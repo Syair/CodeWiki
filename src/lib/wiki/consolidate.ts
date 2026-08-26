@@ -18,6 +18,12 @@
 import type { RoutingMap, RoutingMapEntry } from "@/lib/wiki/routing-map";
 import { roleOf } from "@/lib/wiki/schema";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import {
+  forestNavigator,
+  rootId,
+  wouldCloseParentCycle,
+  type ForestNavigator,
+} from "@/lib/wiki/navigation-forest";
 
 type WithRefs = { entry: RoutingMapEntry; refs: Set<string> };
 
@@ -254,17 +260,7 @@ export function proposeConsolidation(
     (r) => roleOf(r.entry) === "content" && !consumed.has(r.entry.id),
   );
   const parentOf = new Map<string, string | null>(map.pages.map((p) => [p.id, p.parent]));
-  /** Top ancestor in the current forest (tolerates a malformed parent cycle). */
-  const rootOf = (id: string): string => {
-    let cur = id;
-    const seen = new Set<string>([id]);
-    for (;;) {
-      const next = parentOf.get(cur) ?? null;
-      if (next === null || seen.has(next)) return cur;
-      seen.add(next);
-      cur = next;
-    }
-  };
+  const rootOf = (id: string): string => rootId(parentOf, id);
   const candidates: ReparentCandidate[] = [];
   for (const page of movablePages) {
     const currentParentEntry = page.entry.parent ? byId.get(page.entry.parent) : undefined;
@@ -320,24 +316,15 @@ export function proposeConsolidation(
   // applyReparent's cycle guard and surfaces as a failed op. We pre-empt that
   // here: accept edges strongest-first, skipping any that would close a cycle
   // against the accumulated graph (existing parents + edges already accepted).
-  // Mirrors applyReparent's guard, so an approved re-parent never hits it. A
+  // It is literally applyReparent's guard — one predicate, so the detector can
+  // never propose a move the op is bound to reject (COD-199). A
   // dropped page stays in place and may be re-proposed next round once the
   // forest has settled. Reuses the pristine parentOf map from candidate
   // scanning; accepting an edge below mutates it, which is safe because all
   // rootOf shelf checks completed above.
-  const wouldCycle = (page: string, newParent: string): boolean => {
-    let cur: string | null = newParent;
-    const seen = new Set<string>();
-    while (cur && !seen.has(cur)) {
-      if (cur === page) return true;
-      seen.add(cur);
-      cur = parentOf.get(cur) ?? null;
-    }
-    return false;
-  };
   const reparents: ReparentCandidate[] = [];
   for (const c of candidates) {
-    if (c.page === c.newParent || wouldCycle(c.page, c.newParent)) continue;
+    if (wouldCloseParentCycle(parentOf, c.page, c.newParent)) continue;
     parentOf.set(c.page, c.newParent);
     reparents.push(c);
   }
@@ -397,17 +384,18 @@ function ref(id: string, map: RoutingMap): PageRef | null {
  * judge's category context — a move that changes this is the move a reviewer
  * most needs to notice.
  */
-function categoryRootOf(id: string, map: RoutingMap): PageRef | null {
-  const byId = new Map(map.pages.map((p) => [p.id, p]));
-  let cur = byId.get(id);
-  const seen = new Set<string>();
-  while (cur && cur.parent && !seen.has(cur.parent)) {
-    seen.add(cur.id);
-    const next = byId.get(cur.parent);
-    if (!next) break;
-    cur = next;
-  }
-  return cur && roleOf(cur) === "category" ? ref(cur.id, map) : null;
+/**
+ * The Category shelf a Page sits on. Which *role* counts as a shelf stays here
+ * (ADR-0032: the tier is single-level, so a shelf is a root Category); finding
+ * the root is the shared cycle-safe walk (COD-199).
+ */
+function categoryRootOf(
+  id: string,
+  map: RoutingMap,
+  forest: ForestNavigator<RoutingMapEntry>,
+): PageRef | null {
+  const shelf = forest.shelf(id, (page) => roleOf(page) === "category");
+  return shelf ? ref(shelf.id, map) : null;
 }
 
 export type EnrichedMerge = {
@@ -446,13 +434,16 @@ export function enrichProposal(
   proposal: ConsolidationProposal,
   map: RoutingMap,
 ): EnrichedProposal {
+  // One index for the whole proposal: a review resolves two shelves per
+  // candidate, and each used to re-walk the corpus from scratch.
+  const forest = forestNavigator(map.pages);
   const merges: EnrichedMerge[] = [];
   for (const m of proposal.merges) {
     const keep = ref(m.keep, map);
     const dissolve = ref(m.dissolve, map);
     if (keep && dissolve) {
-      const keepCategory = categoryRootOf(keep.id, map);
-      const dissolveCategory = categoryRootOf(dissolve.id, map);
+      const keepCategory = categoryRootOf(keep.id, map, forest);
+      const dissolveCategory = categoryRootOf(dissolve.id, map, forest);
       merges.push({
         keep,
         dissolve,
@@ -470,8 +461,8 @@ export function enrichProposal(
     const currentParent = r.currentParent ? ref(r.currentParent, map) : null;
     const newParent = ref(r.newParent, map);
     if (page && newParent) {
-      const currentCategory = categoryRootOf(page.id, map);
-      const newCategory = categoryRootOf(newParent.id, map);
+      const currentCategory = categoryRootOf(page.id, map, forest);
+      const newCategory = categoryRootOf(newParent.id, map, forest);
       reparents.push({
         page,
         currentParent,

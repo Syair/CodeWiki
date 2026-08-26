@@ -40,27 +40,28 @@ type InternalRefreshStore = {
   runs: Map<
     string,
     {
-      snapshot: RefreshRunSnapshot;
+      runId?: number;
+      entry: { snapshot: RefreshRunSnapshot };
       terminalAt?: number;
       lastAccessOrder?: number;
     }
   >;
-  nextId?: number;
+  nextRunId?: number;
   nextAccessOrder?: number;
   retention?: unknown;
 };
 
 /**
  * Retention and disposal are only observable from inside the store, so these
- * tests reach for it directly. It lives in the shared `run-store` registry,
- * keyed by operation.
+ * tests reach for it directly. Ownership lives in the shared `run-ownership`
+ * registry (COD-201), keyed by operation.
  */
 function internalStore(): InternalRefreshStore | undefined {
   return (
     globalThis as unknown as {
-      __codewikiRunStores?: Map<string, InternalRefreshStore>;
+      __codewikiRunOwnership?: Map<string, InternalRefreshStore>;
     }
-  ).__codewikiRunStores?.get("refresh");
+  ).__codewikiRunOwnership?.get("refresh");
 }
 
 afterEach(() => {
@@ -199,7 +200,7 @@ describe("server-owned refresh runs", () => {
       delete oldRun.lastAccessOrder;
     }
     if (globalRunStore) {
-      delete globalRunStore.nextId;
+      delete globalRunStore.nextRunId;
       delete globalRunStore.nextAccessOrder;
       delete globalRunStore.retention;
     }
@@ -324,14 +325,14 @@ describe("server-owned refresh runs", () => {
 
     const store = internalStore();
     const evicted = store?.runs.get("/payload-0");
-    expect(evicted?.snapshot.pages).toHaveLength(slugs.length);
+    expect(evicted?.entry.snapshot.pages).toHaveLength(slugs.length);
 
     now = 100;
     expect(getRefreshRun("/payload-2")).not.toBeNull();
     expect(store?.runs.size).toBe(2);
-    expect(evicted?.snapshot.pages).toHaveLength(0);
+    expect(evicted?.entry.snapshot.pages).toHaveLength(0);
     const retainedPages = [...(store?.runs.values() ?? [])].reduce(
-      (count, run) => count + run.snapshot.pages.length,
+      (count, run) => count + run.entry.snapshot.pages.length,
       0,
     );
     expect(retainedPages).toBeLessThanOrEqual(2 * slugs.length);

@@ -12,8 +12,11 @@ import { createRunClient, isRunTransportError } from "./run-client";
 export type { RunTransportError as GenRunTransportError } from "./run-client";
 export { isRunTransportError as isGenRunTransportError };
 
-const client = createRunClient<GenRunSnapshot, GenRequest>("/api/generate/run");
+/** The whole client, for the shared lifecycle hook (`useProcessRun`). */
+export const genRunClient = createRunClient<GenRunSnapshot, GenRequest>(
+  "/api/generate/run",
+);
 
-export const startGenRunRequest = client.start;
-export const readGenRun = client.read;
-export const cancelGenRunRequest = client.cancel;
+export const startGenRunRequest = genRunClient.start;
+export const readGenRun = genRunClient.read;
+export const cancelGenRunRequest = genRunClient.cancel;

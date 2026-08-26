@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { pageHrefs, urlEnding } from "./helpers";
+import { clickUntil, pageHrefs, urlEnding } from "./helpers";
 
 /**
  * Journey 3 — use the wiki on a phone. This is the journey that did not exist:
@@ -17,10 +17,7 @@ test("reaches the page forest through the drawer", async ({ page }) => {
   await page.goto("/");
 
   await expect(page.locator(nav)).toBeHidden();
-  const open = page.getByRole("button", { name: /browse wiki/i });
-  await expect(open).toBeVisible();
-
-  await open.click();
+  await clickUntil(page.getByRole("button", { name: /browse wiki/i }), page.locator(nav));
 
   await expect(page.locator(nav)).toBeVisible();
   await expect(page.locator(nav)).toHaveAttribute("aria-modal", "true");
@@ -32,7 +29,7 @@ test("reaches the page forest through the drawer", async ({ page }) => {
 
 test("following a link closes the drawer it covered the page with", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /browse wiki/i }).click();
+  await clickUntil(page.getByRole("button", { name: /browse wiki/i }), page.locator(nav));
 
   // A page link, not the view switcher: following a page is the case that
   // matters, since that is what the drawer is covering.
@@ -45,8 +42,7 @@ test("following a link closes the drawer it covered the page with", async ({ pag
 
 test("Escape closes the drawer", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /browse wiki/i }).click();
-  await expect(page.locator(nav)).toBeVisible();
+  await clickUntil(page.getByRole("button", { name: /browse wiki/i }), page.locator(nav));
 
   await page.keyboard.press("Escape");
 

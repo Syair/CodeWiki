@@ -91,6 +91,7 @@ describe("the packaged codewiki-mcp", () => {
         "repair_crosslink",
         "revalidate_page",
         "save_page",
+        "search_wiki",
       ]);
     } finally {
       await client.close().catch(() => {});

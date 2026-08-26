@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { openPalette, PALETTE } from "./helpers";
+import { clickUntil, openPalette, PALETTE } from "./helpers";
 
 /**
  * Journey 2 — find a page without knowing where it lives. The command palette is
@@ -95,7 +95,10 @@ test("the header search control opens the same palette", async ({ page }) => {
   // only thing that names it — for a screen reader and for this test alike.
   await page.goto("/");
 
-  await page.getByRole("button", { name: "Search wiki" }).click();
+  await clickUntil(
+    page.getByRole("button", { name: "Search wiki" }),
+    page.locator(PALETTE),
+  );
 
   await expect(page.locator(`${PALETTE} input`)).toBeFocused();
 });

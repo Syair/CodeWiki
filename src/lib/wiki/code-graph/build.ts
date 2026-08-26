@@ -14,15 +14,14 @@
  */
 
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { join } from "node:path";
-import { systemGit, type GitPort } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
 import { clustersPath } from "@/lib/wiki/layout";
 import {
   buildImportEdges,
-  loadModuleResolutionConfig,
-  readImportSourceFile,
+  type ImportEdge,
   type ModuleResolutionOptions,
 } from "./imports";
+import { loadImportGraph } from "./graph-source";
 import { partitionFiles, type Area, type PartitionOptions } from "./cluster";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
@@ -37,12 +36,22 @@ export type ClusterArtifact = {
 };
 
 export { CLUSTERS_FILE } from "@/lib/wiki/layout";
+// The File universe walk moved to the canonical acquisition Module (COD-197).
+export { listTrackedFiles } from "./graph-source";
 
 export type CodeGraphBuildOptions = PartitionOptions &
   ModuleResolutionOptions & {
     /** Maximum concurrent bounded source read/extraction tasks for the cold graph. */
     importConcurrency?: number;
   };
+
+/** The Areas plus the two architectural signals mined from the same graph. */
+export type CodeGraphPartition = {
+  areas: Area[];
+  fileCount: number;
+  godNodes: GodNode[];
+  cycles: ImportCycle[];
+};
 
 /** Progress emitted while the repository graph is prepared for bootstrap. */
 export type CodeGraphProgress = {
@@ -52,18 +61,6 @@ export type CodeGraphProgress = {
   activeUnits?: string[];
 };
 
-/**
- * List the repo's tracked files (relative, POSIX). Prefers `git ls-files` so we
- * inherit `.gitignore`; the import resolver and exclude set filter the rest.
- * Returns [] if the directory isn't a git repo or git is unavailable — callers
- * treat that as "nothing to cluster".
- */
-export async function listTrackedFiles(
-  cwd: string,
-  git: GitPort = systemGit,
-): Promise<string[]> {
-  return (await git.listFiles(cwd)) ?? [];
-}
 
 /**
  * The heart of the bootstrap, IO injected for testability: given the file list
@@ -77,7 +74,7 @@ export async function computeAreas(
   read: (path: string) => Promise<string>,
   opts: CodeGraphBuildOptions = {},
   onProgress?: (progress: CodeGraphProgress) => void,
-): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
+): Promise<CodeGraphPartition> {
   const { nodes, edges } = await buildImportEdges(files, read, {
     alias: opts.alias,
     baseUrl: opts.baseUrl,
@@ -91,6 +88,20 @@ export async function computeAreas(
         activeUnits: [],
       }),
   });
+  return partitionGraph(nodes, edges, opts, onProgress);
+}
+
+/**
+ * Everything downstream of the edges. Both the injected seam and the on-disk
+ * adapter fold here, so a graph acquired through the canonical Module
+ * (COD-197) and one built from injected sources become Areas identically.
+ */
+function partitionGraph(
+  nodes: readonly string[],
+  edges: readonly ImportEdge[],
+  opts: CodeGraphBuildOptions,
+  onProgress?: (progress: CodeGraphProgress) => void,
+): CodeGraphPartition {
   onProgress?.({ stage: "clustering", completed: 0, total: 1 });
   // An edgeless graph has no evidence for Areas.  Keep partitionFiles' pure
   // singleton folding behaviour for refresh callers, but bootstrap must stop
@@ -102,27 +113,34 @@ export async function computeAreas(
   return { areas, fileCount: nodes.length, godNodes, cycles };
 }
 
-/** Run the full bootstrap against a real repo on disk. */
-export async function buildCodeGraphAreas(
-  cwd: string,
-  opts: CodeGraphBuildOptions = {},
-  onProgress?: (progress: CodeGraphProgress) => void,
-): Promise<{ areas: Area[]; fileCount: number; godNodes: GodNode[]; cycles: ImportCycle[] }> {
-  onProgress?.({ stage: "indexing", completed: 0 });
-  const files = await listTrackedFiles(cwd);
-  const config = await loadModuleResolutionConfig(cwd);
-  const resolution = {
-    ...opts,
-    baseUrl: opts.baseUrl ?? config.baseUrl,
-    paths: opts.paths ?? config.paths,
-  };
-  const result = await computeAreas(
-    files,
-    (p) => readImportSourceFile(join(cwd, p)),
-    resolution,
-    onProgress,
-  );
-  return result;
+/**
+ * Run the full bootstrap against a real repo on disk. The graph itself comes
+ * from the canonical acquisition Module (COD-197) — same File universe, same
+ * tsconfig/jsconfig resolution, and the same caches live Coverage reads — so
+ * the partition can never be drawn on edges Coverage cannot see. `wikiDir` is
+ * where the shared graph artifact is persisted; omit it and the build simply
+ * skips the disk half.
+ */
+export async function buildCodeGraphAreas(input: {
+  cwd: string;
+  /** Where the shared graph artifact lives; omit to skip the disk half. */
+  wikiDir?: string;
+  git?: GitPort;
+  options?: CodeGraphBuildOptions;
+  onProgress?: (progress: CodeGraphProgress) => void;
+}): Promise<CodeGraphPartition> {
+  const opts = input.options ?? {};
+  input.onProgress?.({ stage: "indexing", completed: 0 });
+  const { nodes, edges } = await loadImportGraph({
+    cwd: input.cwd,
+    wikiDir: input.wikiDir ?? null,
+    git: input.git,
+    resolution: { alias: opts.alias, baseUrl: opts.baseUrl, paths: opts.paths },
+    concurrency: opts.importConcurrency,
+    onFileProgress: ({ completed, total }) =>
+      input.onProgress?.({ stage: "indexing", completed, total, activeUnits: [] }),
+  });
+  return partitionGraph(nodes, edges, opts, input.onProgress);
 }
 
 export function toArtifact(areas: Area[], fileCount: number, now: Date): ClusterArtifact {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -26,9 +26,8 @@ import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
 import {
-  cancelPageBatchRefresh,
-  readPageBatchRefresh,
-  runPageBatchRefresh,
+  pageBatchRefreshClient,
+  type PageBatchRefreshStart,
 } from "@/lib/wiki/page-refresh-client";
 import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
@@ -37,6 +36,7 @@ import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
+import { useProcessRun } from "./use-process-run";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =
@@ -77,16 +77,26 @@ export function DriftDashboard({
   const { agents, agentId, model, effort } = useAgents({
     profile: "maintenance",
   });
-  const [refreshRun, setRefreshRun] = useState<RefreshRunSnapshot | null>(null);
-  const [runObservedAt, setRunObservedAt] = useState<number | null>(null);
-  const [starting, setStarting] = useState(false);
-  const [runTransportError, setRunTransportError] = useState<string | null>(null);
-  const refreshOnTerminalRef = useRef<string | null>(null);
+  // Reattachment, poll-failure tolerance, eviction, cancellation, and
+  // terminal-once are the shared process-run client (COD-196); this view only
+  // decides what a snapshot looks like and what a finished run must refresh.
+  const process = useProcessRun<RefreshRunSnapshot, PageBatchRefreshStart>({
+    client: pageBatchRefreshClient,
+    label: "page refresh run",
+    // Unlike generation, a finished batch is worth rendering on arrival: the
+    // per-page results are the point of the view. `useProcessRun` still
+    // withholds the terminal effect for a run adopted this way.
+    attach: () => true,
+    onTerminal: () => startTransition(() => router.refresh()),
+  });
+  const refreshRun = process.snapshot;
+  const runObservedAt = process.observedAt;
+  const runTransportError = process.error;
   // Bulk refresh can still spend several bounded Agent calls, so it gets an
   // explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
   const runInFlight = refreshRun ? isRefreshRunInFlight(refreshRun.phase) : false;
-  const running = starting || runInFlight;
+  const running = process.running;
   const runMetrics = refreshRun?.metrics ?? null;
   const activeRunAgent = refreshRun && runInFlight
     ? {
@@ -115,76 +125,9 @@ export function DriftDashboard({
   );
   const stalePages = pages.filter((p) => p.state === "stale");
 
-  const applyReadOutcome = useCallback((
-    outcome: Awaited<ReturnType<typeof readPageBatchRefresh>>,
-  ) => {
-    if ("status" in outcome) {
-      setRunTransportError(outcome.message);
-      return;
-    }
-    const next = outcome.run;
-    setRunObservedAt(Date.now());
-    setRefreshRun(next);
-    if (next && isRefreshRunInFlight(next.phase)) {
-      refreshOnTerminalRef.current = next.id;
-    } else if (next && refreshOnTerminalRef.current === next.id) {
-      refreshOnTerminalRef.current = null;
-      startTransition(() => router.refresh());
-    }
-  }, [router]);
-
-  const fetchRun = useCallback(async () => {
-    applyReadOutcome(await readPageBatchRefresh());
-  }, [applyReadOutcome]);
-
-  useEffect(() => {
-    let active = true;
-    void readPageBatchRefresh().then((outcome) => {
-      if (active) applyReadOutcome(outcome);
-    });
-    return () => {
-      active = false;
-    };
-  }, [applyReadOutcome]);
-
-  useEffect(() => {
-    if (!runInFlight) return;
-    const interval = setInterval(() => void fetchRun(), 1_000);
-    return () => clearInterval(interval);
-  }, [runInFlight, refreshRun?.id, fetchRun]);
-
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
-    const runAgent = { id: agentId, model, effort };
-    setStarting(true);
-    setRunTransportError(null);
-    const outcome = await runPageBatchRefresh(
-      {
-        agentId: runAgent.id,
-        model: runAgent.model,
-        effort: runAgent.effort,
-        slugs,
-      },
-    );
-    if ("status" in outcome) {
-      setRunTransportError(outcome.message);
-      await fetchRun();
-    } else {
-      refreshOnTerminalRef.current = outcome.id;
-      setRunObservedAt(Date.now());
-      setRefreshRun(outcome);
-    }
-    setStarting(false);
-  };
-
-  const cancelRun = async () => {
-    const outcome = await cancelPageBatchRefresh();
-    if ("status" in outcome) {
-      setRunTransportError(outcome.message);
-    } else {
-      setRunObservedAt(Date.now());
-      setRefreshRun(outcome.run);
-    }
+    await process.start({ agentId, model, effort, slugs });
   };
 
   const availableAgents = agents?.filter((a) => a.available) ?? [];
@@ -253,7 +196,7 @@ export function DriftDashboard({
           )}
           {runInFlight && (
             <button
-              onClick={() => void cancelRun()}
+              onClick={() => void process.cancel()}
               disabled={refreshRun?.phase === "cancelling"}
               className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
             >

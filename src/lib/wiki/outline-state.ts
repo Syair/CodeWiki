@@ -22,6 +22,15 @@ import type { PageSummary } from "./read";
 import type { ProposedPage, CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
 import { canTransition, isTerminal, type OutlinePhase } from "./outline-phase";
+import {
+  createRunOwnership,
+  DEFAULT_MAX_TERMINAL_RUNS,
+  DEFAULT_RETENTION_GRACE_MS,
+  DEFAULT_RETENTION_TTL_MS,
+  type OwnedRun,
+  type RunOwnershipSeed,
+  type RunRetentionOptions,
+} from "./run-ownership";
 import { emptyUsage, type TokenUsage } from "./token-usage";
 import type { PlanningSlice } from "./planning-slices";
 import type { BatchRunId } from "./handoff-frontier";
@@ -432,48 +441,18 @@ export type OutlineState = {
 export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
 
 /**
- * The store must be a true per-process singleton. Module-level Maps are NOT:
- * the Next.js dev server (and route-level bundling generally) can
- * instantiate this module once per route bundle, giving /api/outline/start
- * and /api/outline/state divergent copies — the UI then reports "idle"
- * while start refuses with "a run is already in flight" that nothing can
- * see or cancel. Anchoring on globalThis guarantees one store per process,
- * surviving hot reloads.
+ * Ownership — the process-global store, run identity, cancellation tokens, the
+ * liveness timer, and terminal retention — is the shared Module (COD-201).
+ * Planning brings only the two things that are its own: the phase machine in
+ * `outline-phase`, and the fact that `review` is *not* terminal. Review is a
+ * human-wait state; treating it as resting would let retention evict a draft
+ * out from under the reviewer.
+ *
+ * A module-level Map would not be a singleton under route-level bundling —
+ * /api/outline/start and /api/outline/state would get divergent copies, and
+ * the UI would report "idle" while start refuses with a run nothing can see or
+ * cancel. The shared Module anchors on `globalThis` for exactly that reason.
  */
-type OutlineStore = {
-  state: Map<string, OutlineState>;
-  aborts: Map<string, AbortController>;
-  /** Run-scoped liveness timers. Timers are always unref'd and identity-gated. */
-  heartbeats: Map<string, { timer: ReturnType<typeof setInterval>; runId: number }>;
-  /**
-   * Source of {@link OutlineState.runId}. Optional so a store left behind by an
-   * older instance of this module across a dev hot reload still mints usable
-   * ids instead of `NaN` (which would compare unequal to itself and silently
-   * mute every runner).
-   */
-  nextRunId?: number;
-  /** Terminal-only retention metadata; optional for hot-reload migration. */
-  terminalMeta?: Map<string, { terminalAt: number; lastAccessOrder: number }>;
-  nextAccessOrder?: number;
-  retention?: OutlineStateRetention;
-};
-
-const globalStore = globalThis as unknown as {
-  __codewikiOutlineStore?: OutlineStore;
-};
-
-const store: OutlineStore = (globalStore.__codewikiOutlineStore ??= {
-  state: new Map(),
-  aborts: new Map(),
-  heartbeats: new Map(),
-  nextRunId: 1,
-});
-// A dev hot-reload can leave a store created by an older module version. Keep
-// every map and policy optional at runtime so adding retention does not strand
-// a live process (or make a route bundle see a different singleton).
-if (!(store.state instanceof Map)) store.state = new Map();
-if (!(store.aborts instanceof Map)) store.aborts = new Map();
-if (!(store.heartbeats instanceof Map)) store.heartbeats = new Map();
 
 /**
  * Terminal outline snapshots remain pollable for this grace period. Once the
@@ -482,84 +461,91 @@ if (!(store.heartbeats instanceof Map)) store.heartbeats = new Map();
  * project's ordinary idle state (with empty draft/output), so callers never
  * observe a stale terminal run as a new one.
  */
-export const OUTLINE_STATE_RETENTION_GRACE_MS = 5 * 60_000;
-export const OUTLINE_STATE_RETENTION_TTL_MS = 30 * 60_000;
-export const OUTLINE_STATE_MAX_TERMINAL_RUNS = 128;
+export const OUTLINE_STATE_RETENTION_GRACE_MS = DEFAULT_RETENTION_GRACE_MS;
+export const OUTLINE_STATE_RETENTION_TTL_MS = DEFAULT_RETENTION_TTL_MS;
+export const OUTLINE_STATE_MAX_TERMINAL_RUNS = DEFAULT_MAX_TERMINAL_RUNS;
 
-export type OutlineStateRetentionOptions = {
-  /** Minimum time a terminal snapshot is retained regardless of capacity. */
-  graceMs?: number;
-  /** Maximum age of a terminal snapshot before lazy cleanup. */
-  ttlMs?: number;
-  /** Soft cap; snapshots younger than grace may temporarily exceed it. */
-  maxTerminalRuns?: number;
-  /** Injectable wall clock, primarily for deterministic tests. */
-  now?: () => number;
+export type OutlineStateRetentionOptions = RunRetentionOptions;
+
+type LegacyOutlineStore = {
+  state: Map<string, OutlineState>;
+  aborts: Map<string, AbortController>;
+  heartbeats: Map<
+    string,
+    { timer: ReturnType<typeof setInterval>; runId: number }
+  >;
+  nextRunId?: number;
+  terminalMeta?: Map<
+    string,
+    { terminalAt: number; lastAccessOrder: number }
+  >;
+  nextAccessOrder?: number;
+  retention?: RunRetentionOptions;
 };
 
-type OutlineStateRetention = {
-  graceMs: number;
-  ttlMs: number;
-  maxTerminalRuns: number;
-  now: () => number;
-};
+/** Adopt the Planning singleton used before ownership moved into COD-201. */
+function adoptLegacyOutlineStore():
+  | RunOwnershipSeed<OutlineState>
+  | undefined {
+  const legacyGlobal = globalThis as unknown as {
+    __codewikiOutlineStore?: LegacyOutlineStore;
+  };
+  const legacy = legacyGlobal.__codewikiOutlineStore;
+  if (!legacy || !(legacy.state instanceof Map)) return undefined;
 
-const defaultRetention: OutlineStateRetention = {
-  graceMs: OUTLINE_STATE_RETENTION_GRACE_MS,
-  ttlMs: OUTLINE_STATE_RETENTION_TTL_MS,
-  maxTerminalRuns: OUTLINE_STATE_MAX_TERMINAL_RUNS,
-  now: () => Date.now(),
-};
-if (!(store.terminalMeta instanceof Map)) store.terminalMeta = new Map();
-if (!Number.isFinite(store.nextAccessOrder)) store.nextAccessOrder = 1;
-
-function normalizeRetention(
-  options: Partial<OutlineStateRetention> = {},
-): OutlineStateRetention {
-  const graceMs = Number.isFinite(options.graceMs)
-    ? Math.max(0, options.graceMs as number)
-    : defaultRetention.graceMs;
-  const ttlMs = Number.isFinite(options.ttlMs)
-    ? Math.max(0, options.ttlMs as number)
-    : defaultRetention.ttlMs;
-  const maxTerminalRuns = Number.isFinite(options.maxTerminalRuns)
-    ? Math.max(0, Math.floor(options.maxTerminalRuns as number))
-    : defaultRetention.maxTerminalRuns;
+  let nextRunId =
+    typeof legacy.nextRunId === "number" && Number.isSafeInteger(legacy.nextRunId)
+      ? Math.max(1, legacy.nextRunId + 1)
+      : 1;
+  const runs = new Map<string, OwnedRun<OutlineState>>();
+  for (const [projectPath, state] of legacy.state) {
+    const runId =
+      typeof state.runId === "number" &&
+      Number.isSafeInteger(state.runId) &&
+      state.runId >= 1
+        ? state.runId
+        : nextRunId++;
+    nextRunId = Math.max(nextRunId, runId + 1);
+    const heartbeat = legacy.heartbeats?.get(projectPath);
+    const terminal = legacy.terminalMeta?.get(projectPath);
+    runs.set(projectPath, {
+      runId,
+      entry: state,
+      controller: legacy.aborts?.get(projectPath) ?? new AbortController(),
+      ...(heartbeat?.runId === runId ? { heartbeat: heartbeat.timer } : {}),
+      terminalAt: terminal?.terminalAt,
+      lastAccessOrder: terminal?.lastAccessOrder,
+    });
+  }
   return {
-    graceMs,
-    ttlMs,
-    maxTerminalRuns,
-    now: typeof options.now === "function" ? options.now : defaultRetention.now,
+    runs,
+    nextRunId,
+    nextAccessOrder: legacy.nextAccessOrder,
+    retention: legacy.retention,
   };
 }
 
-store.retention = normalizeRetention(store.retention);
-
-const STATE = store.state;
-const ABORTS = store.aborts;
-const HEARTBEATS = store.heartbeats;
-
-function retentionNow(): number {
-  const clock = store.retention?.now;
-  const now = typeof clock === "function" ? clock() : Date.now();
-  return Number.isFinite(now) ? now : Date.now();
-}
+const owner = createRunOwnership<OutlineState>({
+  kind: "outline",
+  // The one phase fact ownership is told. `review` is absent on purpose.
+  isTerminal: (state) => isTerminal(state.phase),
+  terminalAt: (state, now) => {
+    const updatedAt = Date.parse(state.updatedAt);
+    return Number.isFinite(updatedAt) ? updatedAt : now;
+  },
+  adoptLegacy: adoptLegacyOutlineStore,
+});
 
 function nowIso(): string {
-  return new Date(retentionNow()).toISOString();
-}
-
-function mintRunId(): number {
-  const next = (store.nextRunId ?? 0) + 1;
-  store.nextRunId = next;
-  return next;
+  return owner.nowIso();
 }
 
 function freshState(projectPath: string): OutlineState {
   const now = nowIso();
   return {
     projectPath,
-    runId: mintRunId(),
+    // Overwritten with the owned identity the moment the state is installed.
+    runId: 0,
     phase: "idle",
     startedAt: now,
     updatedAt: now,
@@ -580,195 +566,29 @@ function freshState(projectPath: string): OutlineState {
   };
 }
 
-function nextAccessOrder(): number {
-  const next = (store.nextAccessOrder ?? 0) + 1;
-  store.nextAccessOrder = next;
-  return next;
-}
-
-function retentionPolicy(): OutlineStateRetention {
-  // `retention` is optional because a hot-reloaded store may predate this
-  // policy. The merge also tolerates a partially-written old policy.
-  return normalizeRetention(store.retention);
-}
-
-function terminalAtFromState(state: OutlineState, fallback: number): number {
-  const updatedAt = Date.parse(state.updatedAt);
-  return Number.isFinite(updatedAt) ? updatedAt : fallback;
-}
-
-/**
- * Record that a state is terminal and therefore eligible for retention. The
- * terminal timestamp is immutable for a run; reads only advance the LRU
- * access order. Active phases never receive metadata.
- */
-function markTerminal(
-  projectPath: string,
-  state: OutlineState,
-  now = retentionNow(),
-): void {
-  if (!isTerminal(state.phase)) {
-    store.terminalMeta?.delete(projectPath);
-    return;
-  }
-  const metadata = store.terminalMeta ??= new Map();
-  let terminal = metadata.get(projectPath);
-  if (!terminal) {
-    terminal = {
-      terminalAt: now,
-      lastAccessOrder: nextAccessOrder(),
-    };
-    metadata.set(projectPath, terminal);
-  } else {
-    terminal.lastAccessOrder = nextAccessOrder();
-  }
-}
-
-function touchTerminal(projectPath: string, state: OutlineState): void {
-  if (!isTerminal(state.phase)) {
-    store.terminalMeta?.delete(projectPath);
-    return;
-  }
-  const metadata = store.terminalMeta ??= new Map();
-  let terminal = metadata.get(projectPath);
-  if (!terminal) {
-    const now = retentionNow();
-    terminal = {
-      terminalAt: terminalAtFromState(state, now),
-      lastAccessOrder: nextAccessOrder(),
-    };
-    metadata.set(projectPath, terminal);
-  } else {
-    terminal.lastAccessOrder = nextAccessOrder();
-  }
-}
-
-/**
- * Remove terminal states only after the grace window. This is intentionally
- * lazy: no process-wide timer is needed, and active runs are never evicted.
- */
-function pruneOutlineStates(now = retentionNow()): void {
-  const retention = retentionPolicy();
-  const metadata = store.terminalMeta ??= new Map();
-  const terminal: Array<[
-    string,
-    OutlineState,
-    { terminalAt: number; lastAccessOrder: number },
-  ]> = [];
-
-  for (const [projectPath, state] of STATE) {
-    if (!isTerminal(state.phase)) {
-      // A stale metadata entry from a prior terminal run must not make an
-      // active replacement eligible for cleanup.
-      metadata.delete(projectPath);
-      continue;
-    }
-    let entry = metadata.get(projectPath);
-    if (!entry) {
-      // Preserve useful age when a dev hot reload leaves only the state map.
-      // Invalid timestamps are treated as fresh, erring toward visibility.
-      entry = {
-        terminalAt: terminalAtFromState(state, now),
-        lastAccessOrder: nextAccessOrder(),
-      };
-      metadata.set(projectPath, entry);
-    } else {
-      if (!Number.isFinite(entry.terminalAt)) entry.terminalAt = now;
-      if (!Number.isFinite(entry.lastAccessOrder)) {
-        entry.lastAccessOrder = nextAccessOrder();
-      }
-    }
-    terminal.push([projectPath, state, entry]);
-  }
-
-  // Drop metadata stranded by an older state map or a manually replaced
-  // project. It is never a source of truth for retention by itself.
-  for (const projectPath of metadata.keys()) {
-    if (!STATE.has(projectPath)) metadata.delete(projectPath);
-  }
-
-  const evict = (projectPath: string, state: OutlineState): void => {
-    // Identity-gate cleanup: a replacement run may have been installed while
-    // a caller was inspecting the old terminal candidate.
-    if (STATE.get(projectPath) !== state) return;
-    const runId = state.runId;
-    const heartbeat = HEARTBEATS.get(projectPath);
-    if (heartbeat) {
-      clearInterval(heartbeat.timer);
-      if (HEARTBEATS.get(projectPath) === heartbeat) HEARTBEATS.delete(projectPath);
-    }
-    const controller = ABORTS.get(projectPath);
-    if (controller && !controller.signal.aborted) controller.abort();
-    // Aborting may synchronously start a replacement run from a listener.
-    // Re-check both object and run identity before touching its resources.
-    if (STATE.get(projectPath) !== state || state.runId !== runId) return;
-    if (ABORTS.get(projectPath) === controller) ABORTS.delete(projectPath);
-    STATE.delete(projectPath);
-    metadata.delete(projectPath);
-  };
-
-  for (const [projectPath, state, entry] of terminal) {
-    const age = now - entry.terminalAt;
-    if (age >= retention.ttlMs && age >= retention.graceMs) {
-      evict(projectPath, state);
-    }
-  }
-
-  const remaining = terminal.filter(([projectPath]) => STATE.has(projectPath));
-  if (remaining.length <= retention.maxTerminalRuns) return;
-
-  // Capacity is a soft cap: a burst may exceed it until each terminal
-  // snapshot has had its minimum grace window for polling.
-  remaining
-    .filter(([, , entry]) => now - entry.terminalAt >= retention.graceMs)
-    .sort(([, , left], [, , right]) => left.lastAccessOrder - right.lastAccessOrder)
-    .slice(0, Math.max(0, remaining.length - retention.maxTerminalRuns))
-    .forEach(([projectPath, state]) => evict(projectPath, state));
+/** Install a fresh state and adopt the identity ownership minted for it. */
+function installFreshState(projectPath: string): OutlineState {
+  const state = freshState(projectPath);
+  const run = owner.install(projectPath, state);
+  state.runId = run.runId;
+  return state;
 }
 
 /** Override retention policy/clock for deterministic tests or an embedding host. */
 export function configureOutlineStateRetention(
   options: OutlineStateRetentionOptions = {},
 ): void {
-  store.retention = {
-    ...retentionPolicy(),
-    ...options,
-  };
-  store.retention = normalizeRetention(store.retention);
-  pruneOutlineStates();
+  owner.configureRetention(options);
 }
 
 /** Restore defaults after a test that configured the process-global store. */
 export function resetOutlineStateRetention(): void {
-  store.retention = { ...defaultRetention };
+  owner.resetRetention();
 }
 
 /** Test-only cleanup for the process-global outline store. */
 export function clearOutlineStates(projectPath?: string): void {
-  if (projectPath) {
-    const state = STATE.get(projectPath);
-    if (state) {
-      const heartbeat = HEARTBEATS.get(projectPath);
-      if (heartbeat) clearInterval(heartbeat.timer);
-      const controller = ABORTS.get(projectPath);
-      if (controller && !controller.signal.aborted) controller.abort();
-    }
-    HEARTBEATS.delete(projectPath);
-    ABORTS.delete(projectPath);
-    STATE.delete(projectPath);
-    store.terminalMeta?.delete(projectPath);
-    return;
-  }
-  for (const project of STATE.keys()) {
-    const heartbeat = HEARTBEATS.get(project);
-    if (heartbeat) clearInterval(heartbeat.timer);
-    const controller = ABORTS.get(project);
-    if (controller && !controller.signal.aborted) controller.abort();
-  }
-  STATE.clear();
-  ABORTS.clear();
-  HEARTBEATS.clear();
-  store.terminalMeta?.clear();
+  owner.clear(projectPath);
 }
 
 /**
@@ -777,16 +597,9 @@ export function clearOutlineStates(projectPath?: string): void {
  * may return this value: go through {@link publicSnapshot} instead.
  */
 export function getState(projectPath: string): OutlineState {
-  pruneOutlineStates();
-  let s = STATE.get(projectPath);
-  if (!s) {
-    s = freshState(projectPath);
-    STATE.set(projectPath, s);
-    markTerminal(projectPath, s);
-  } else {
-    touchTerminal(projectPath, s);
-  }
-  return s;
+  // `get` prunes, migrates hot-reloaded metadata, and refreshes LRU recency;
+  // a project with nothing owned gets a fresh idle state installed here.
+  return owner.get(projectPath)?.entry ?? installFreshState(projectPath);
 }
 
 /**
@@ -813,16 +626,14 @@ export function currentRunId(projectPath: string): number {
   return getState(projectPath).runId;
 }
 
+/**
+ * Replace the project's run wholesale: a fresh state, a fresh identity, and a
+ * fresh cancellation token. Whatever was running under the old identity is
+ * superseded and its writes are dropped by the identity gate.
+ */
 export function resetState(projectPath: string): OutlineState {
-  pruneOutlineStates();
-  stopPlanningHeartbeat(projectPath);
-  const s = freshState(projectPath);
-  store.terminalMeta?.delete(projectPath);
-  STATE.set(projectPath, s);
-  // Replacing a run starts a fresh terminal idle snapshot until the caller
-  // moves it into an active phase.
-  markTerminal(projectPath, s);
-  return s;
+  owner.prune();
+  return installFreshState(projectPath);
 }
 
 /**
@@ -881,39 +692,23 @@ export function heartbeatPlanningProgress(projectPath: string): boolean {
 
 /** Stop the project's heartbeat timer, if one is active. */
 export function stopPlanningHeartbeat(projectPath: string): void {
-  const active = HEARTBEATS.get(projectPath);
-  if (!active) return;
-  clearInterval(active.timer);
-  HEARTBEATS.delete(projectPath);
+  owner.stopHeartbeat(projectPath);
 }
 
 /**
  * Keep a run's heartbeat fresh while asynchronous planning work is in flight.
- * The timer captures run identity, so a superseded runner cannot update the
- * replacement run. Node timers are unref'd where supported to avoid keeping
- * tests or a short-lived process alive.
+ * Identity gating and the unref'd timer are the shared ownership Module's
+ * (COD-201): a superseded runner's timer cannot update the replacement run.
+ * What Planning supplies is the tick — the liveness stamp on its own progress.
  */
 export function startPlanningHeartbeat(
   projectPath: string,
   intervalMs = 5_000,
 ): () => void {
-  stopPlanningHeartbeat(projectPath);
-  const runId = currentRunId(projectPath);
-  const timer = setInterval(() => {
-    const current = HEARTBEATS.get(projectPath);
-    if (!current || current.runId !== runId || currentRunId(projectPath) !== runId) {
-      if (current?.runId === runId) stopPlanningHeartbeat(projectPath);
-      return;
-    }
-    heartbeatPlanningProgress(projectPath);
-  }, intervalMs);
-  const maybeUnref = (timer as unknown as { unref?: () => void }).unref;
-  maybeUnref?.call(timer);
-  HEARTBEATS.set(projectPath, { timer, runId });
-  return () => {
-    const current = HEARTBEATS.get(projectPath);
-    if (current?.runId === runId) stopPlanningHeartbeat(projectPath);
-  };
+  getState(projectPath);
+  return owner.startHeartbeat(projectPath, intervalMs, () =>
+    heartbeatPlanningProgress(projectPath),
+  );
 }
 
 /**
@@ -930,7 +725,7 @@ export function patchState(
     s.surveyMarkdown = capSurveyMarkdown(patch.surveyMarkdown);
   }
   if (patch.batch) normalizeBatchStdout(s.batch);
-  if (patch.phase !== undefined) markTerminal(projectPath, s);
+  if (patch.phase !== undefined) owner.refreshTerminal(projectPath);
   return s;
 }
 
@@ -1084,7 +879,7 @@ export function transitionPhase(
   transitionPlanningThroughput(s.throughput, to, now);
   s.phase = to;
   s.updatedAt = now;
-  markTerminal(projectPath, s, retentionNow());
+  owner.refreshTerminal(projectPath);
   return true;
 }
 
@@ -1101,7 +896,7 @@ export function setError(projectPath: string, message: string): OutlineState {
     ...(errorPhase ? { errorPhase } : {}),
     updatedAt: now,
   });
-  markTerminal(projectPath, s, retentionNow());
+  owner.refreshTerminal(projectPath);
   return s;
 }
 
@@ -1146,28 +941,21 @@ export function terminalPlanningThroughput(
  */
 export function newAbortController(projectPath: string): AbortController {
   const state = getState(projectPath);
-  stopPlanningHeartbeat(projectPath);
-  const old = ABORTS.get(projectPath);
-  if (old && !old.signal.aborted) old.abort();
-  const controller = new AbortController();
-  ABORTS.set(projectPath, controller);
-  // Installing a controller denotes a replacement run. Clear terminal
-  // metadata now, before the caller's phase transition, so lazy cleanup cannot
-  // evict this state in the hand-off between those two synchronous calls.
-  store.terminalMeta?.delete(projectPath);
-  state.runId = mintRunId();
-  return controller;
+  // `renew` stops the heartbeat, aborts the outgoing token, mints the next
+  // identity, and clears terminal metadata before the caller's phase
+  // transition — so lazy cleanup cannot evict this state in the hand-off
+  // between those two synchronous calls.
+  const run = owner.renew(projectPath)!;
+  state.runId = run.runId;
+  return run.controller;
 }
 
 export function getAbortController(
   projectPath: string,
 ): AbortController | undefined {
-  return ABORTS.get(projectPath);
+  return owner.peek(projectPath)?.controller;
 }
 
-export function clearAbortController(projectPath: string): void {
-  ABORTS.delete(projectPath);
-}
 
 /* ------------------------------------------------------------------------ */
 /* Helpers used by the UI / API routes                                       */

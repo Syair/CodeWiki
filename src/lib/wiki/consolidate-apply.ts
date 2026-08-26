@@ -33,6 +33,7 @@ import {
 } from "@/lib/wiki/publication";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
+import { isAncestorId, parentIndex } from "@/lib/wiki/navigation-forest";
 
 /** Consolidation only operates on pages that carry an id (ADR-0013). */
 function identified(docs: PageDoc[]): PageDoc[] {
@@ -158,21 +159,20 @@ function assertMergeableRole(doc: PageDoc, side: "keep" | "dissolve"): void {
   );
 }
 
-/** True if `ancestorId` is `nodeId` or any of its ancestors in the forest. */
+/**
+ * True if `ancestorId` is `nodeId` or any of its ancestors. The shared
+ * predicate the Consolidation detector pre-screens with (COD-199), so an
+ * approved proposal never trips a guard the detector thought it had cleared.
+ */
 function isAncestor(
   pages: PageDoc[],
   ancestorId: string,
   nodeId: string,
 ): boolean {
-  const parentOf = new Map(pages.map((p) => [p.id, (p.data.parent as string) ?? null]));
-  let cur: string | null = nodeId;
-  const seen = new Set<string>();
-  while (cur && !seen.has(cur)) {
-    if (cur === ancestorId) return true;
-    seen.add(cur);
-    cur = parentOf.get(cur) ?? null;
-  }
-  return false;
+  const parents = parentIndex(
+    pages.map((p) => ({ id: p.id, parent: (p.data.parent as string | null) ?? null })),
+  );
+  return isAncestorId(parents, ancestorId, nodeId);
 }
 
 /**

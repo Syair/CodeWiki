@@ -19,7 +19,7 @@ import {
   resetState,
   patchState,
   newAbortController,
-  clearAbortController,
+  clearOutlineStates,
   transitionPhase,
   type BatchPageState,
 } from "./outline-state";
@@ -121,7 +121,7 @@ const run = (generate: GenerateFn) =>
   runBatch({ projectPath: PROJECT, agent, cwd: "/repo", wikiDir: "/repo/.codewiki", generate });
 
 describe("runBatch", () => {
-  afterEach(() => clearAbortController(PROJECT));
+  afterEach(() => clearOutlineStates(PROJECT));
 
   it("generates every queued page, marks them done, and lands in summary", async () => {
     seedBatch([queued("a"), queued("b"), queued("c"), queued("d")]);
@@ -887,7 +887,7 @@ describe("retryOnePage", () => {
     });
     newAbortController(PROJECT);
   });
-  afterEach(() => clearAbortController(PROJECT));
+  afterEach(() => clearOutlineStates(PROJECT));
 
   it("re-runs a single failed page in place and marks it done", async () => {
     await retryOnePage({

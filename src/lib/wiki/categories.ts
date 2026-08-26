@@ -11,6 +11,7 @@
  */
 
 import type { Role } from "@/lib/wiki/schema";
+import { isOnParentCycle, parentIndex } from "@/lib/wiki/navigation-forest";
 
 /**
  * Below this many top-level Pages a wiki reads fine as a flat root list, so no
@@ -75,25 +76,6 @@ export type ForestViolation = {
 };
 
 /**
- * True when `node` sits *on* a parent cycle — its own id reappears while
- * walking its ancestor chain. A self-parent is the length-1 case. A node merely
- * hanging *below* someone else's cycle is not reported: the seen-set stops the
- * walk and only the nodes that close a loop are named, so one corruption yields
- * one violation per looping node rather than one per descendant.
- */
-function onParentCycle(node: ForestNode, byId: Map<string, ForestNode>): boolean {
-  const seen = new Set<string>([node.id]);
-  let cur = node.parent;
-  while (cur) {
-    if (cur === node.id) return true;
-    if (seen.has(cur)) return false;
-    seen.add(cur);
-    cur = byId.get(cur)?.parent ?? null;
-  }
-  return false;
-}
-
-/**
  * Enforce the always-true structural invariants of the navigation forest and
  * its Category tier (ADR-0032). Pure: a routing map / page set in, the list of
  * violations out (empty ⇒ valid). `commitStructuralChange` runs this over the
@@ -117,6 +99,9 @@ function onParentCycle(node: ForestNode, byId: Map<string, ForestNode>): boolean
  */
 export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] {
   const byId = new Map(nodes.map((n) => [n.id, n]));
+  // Cycle detection is the shared traversal policy (COD-199); the *rules*
+  // below — what a Category may carry, where an Area may sit — stay here.
+  const parents = parentIndex(nodes);
   const childCount = new Map<string, number>();
   for (const n of nodes) {
     if (n.parent) childCount.set(n.parent, (childCount.get(n.parent) ?? 0) + 1);
@@ -125,7 +110,7 @@ export function validateForest(nodes: readonly ForestNode[]): ForestViolation[] 
 
   const out: ForestViolation[] = [];
   for (const n of nodes) {
-    if (onParentCycle(n, byId)) {
+    if (isOnParentCycle(parents, n.id)) {
       out.push({
         id: n.id,
         label: n.label,

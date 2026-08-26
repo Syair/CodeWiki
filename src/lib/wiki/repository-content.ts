@@ -87,6 +87,17 @@ export async function repositoryContentKey(
   return [cwd, head, ...stamps].join("\0");
 }
 
+export type ImportGraphIdentityOptions = {
+  /**
+   * Stable fold of the effective tsconfig/jsconfig module resolution the graph
+   * will be built with (`moduleResolutionKey`). Part of the identity because
+   * an alias or `baseUrl` change rewires the graph with every source byte
+   * unchanged — {@link IMPORT_GRAPH_POLICY_VERSION} versions *our* extraction
+   * policy, so it cannot speak for the target's configuration (COD-197).
+   */
+  resolutionKey?: string;
+};
+
 export type ImportGraphContentIdentity = {
   /** Cache key over exactly the graph's build inputs, plus the policy version. */
   key: string;
@@ -121,7 +132,9 @@ export type ImportGraphContentIdentity = {
  *     `ls-files` call, no file reads), working-tree digest for dirty or
  *     untracked ones;
  *   - {@link IMPORT_GRAPH_POLICY_VERSION}, because the exclude/alias policy
- *     changes the graph for identical bytes.
+ *     changes the graph for identical bytes;
+ *   - `options.resolutionKey`, for the same reason on the target's side: its
+ *     tsconfig/jsconfig `paths` and `baseUrl` decide what a specifier hits.
  *
  * Untracked node-eligible files are keyed even though today's build walks only
  * tracked files: over-invalidating on their appearance is safe, serving a
@@ -131,6 +144,7 @@ export type ImportGraphContentIdentity = {
 export async function importGraphContentIdentity(
   cwd: string,
   git: GitPort = systemGit,
+  options: ImportGraphIdentityOptions = {},
 ): Promise<ImportGraphContentIdentity | null> {
   const [shas, visible] = await Promise.all([
     git.listFilesWithShas(cwd),
@@ -161,6 +175,7 @@ export async function importGraphContentIdentity(
   // the key must not.
   const hash = createHash("sha256");
   hash.update(IMPORT_GRAPH_POLICY_VERSION);
+  hash.update(`\0resolution\0${options.resolutionKey ?? ""}`);
   for (const path of [...identities.keys()].sort()) {
     hash.update(`\0${path}\0${identities.get(path)}`);
   }

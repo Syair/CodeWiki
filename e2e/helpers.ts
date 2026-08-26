@@ -28,6 +28,22 @@ export async function pageHrefs(page: Page): Promise<string[]> {
 export const PALETTE = "[role=dialog][aria-label='Search the wiki']";
 
 /**
+ * Click `control` until `opened` shows, retrying a press the app swallowed.
+ *
+ * Same race as {@link openPalette}, reached through a pointer instead of the
+ * keyboard: `click()` waits for the control to be actionable, not for React to
+ * have attached its handler, so a click on a server-rendered but not-yet-
+ * hydrated control lands on nothing and no later click is ever sent. Retrying
+ * asserts the affordance works without asserting how fast hydration is.
+ */
+export async function clickUntil(control: Locator, opened: Locator): Promise<void> {
+  await expect(async () => {
+    await control.click();
+    await expect(opened).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
  * Open the command palette with its keyboard shortcut, retrying until it opens.
  *
  * The shortcut is a `keydown` listener installed by an effect, so pressing it

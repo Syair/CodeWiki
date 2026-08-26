@@ -24,6 +24,12 @@
  *   - retention: terminal snapshots stay pollable long enough for a client to
  *     read the final result, then age out
  *
+ * The mechanics behind those bullets — process-global storage, run identity,
+ * AbortController lifecycle, heartbeat ownership, and terminal retention —
+ * are not implemented here: they are `run-ownership`, shared with Planning
+ * (COD-201). This Module is the *operation* layer above them: the snapshot
+ * wire model, the start/get/cancel verbs, and the execute loop.
+ *
  * What a consumer supplies: the operation-specific detail carried on the
  * snapshot, and the work itself.
  *
@@ -33,6 +39,12 @@
  */
 
 import type { Agent } from "@/lib/agents";
+import {
+  createRunOwnership,
+  type OwnedRun,
+  type RunRetentionOptions,
+  type RunOwnershipSeed,
+} from "./run-ownership";
 
 export type RunPhase =
   | "running"
@@ -89,87 +101,76 @@ export type RunContext<TDetail> = {
   markError(message: string): void;
 };
 
-export type RunRetentionOptions = {
-  /** Minimum time a terminal snapshot is pollable, regardless of capacity. */
-  graceMs?: number;
-  /** Maximum age of a terminal snapshot before lazy TTL cleanup. */
-  ttlMs?: number;
-  /** Soft cap for terminal snapshots; younger-than-grace runs may exceed it. */
-  maxTerminalRuns?: number;
-  /** Injectable wall clock, primarily for deterministic tests. */
-  now?: () => number;
-};
+export type { RunRetentionOptions };
+export {
+  DEFAULT_RETENTION_GRACE_MS,
+  DEFAULT_RETENTION_TTL_MS,
+  DEFAULT_MAX_TERMINAL_RUNS,
+} from "./run-ownership";
 
-type Retention = {
-  graceMs: number;
-  ttlMs: number;
-  maxTerminalRuns: number;
-  now: () => number;
-};
-
-export const DEFAULT_RETENTION_GRACE_MS = 5 * 60_000;
-export const DEFAULT_RETENTION_TTL_MS = 30 * 60_000;
-export const DEFAULT_MAX_TERMINAL_RUNS = 128;
 const DEFAULT_HEARTBEAT_MS = 5_000;
 
-const baseRetention: Retention = {
-  graceMs: DEFAULT_RETENTION_GRACE_MS,
-  ttlMs: DEFAULT_RETENTION_TTL_MS,
-  maxTerminalRuns: DEFAULT_MAX_TERMINAL_RUNS,
-  now: () => Date.now(),
-};
-
-function finiteNonNegative(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0
-    ? value
-    : fallback;
-}
-
-function finitePositiveInteger(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1
-    ? value
-    : fallback;
-}
-
-function normalizeRetention(
-  value: Partial<Retention> | undefined,
-  defaults: Retention,
-): Retention {
-  return {
-    graceMs: finiteNonNegative(value?.graceMs, defaults.graceMs),
-    ttlMs: finiteNonNegative(value?.ttlMs, defaults.ttlMs),
-    maxTerminalRuns: Math.floor(
-      finiteNonNegative(value?.maxTerminalRuns, defaults.maxTerminalRuns),
-    ),
-    now: typeof value?.now === "function" ? value.now : defaults.now,
-  };
-}
-
-type InternalRun<TDetail> = {
+/** What ownership holds for one project: the snapshot plus deferred failure. */
+type RunEntry<TDetail> = {
   snapshot: RunSnapshot<TDetail>;
-  controller: AbortController;
-  /** Optional while a hot-reloaded/evicted run is being disposed. */
-  heartbeat?: ReturnType<typeof setInterval>;
-  /** Monotonic terminal-retention metadata; never exposed to clients. */
-  terminalAt?: number;
-  /** Optional so runs left by an older module version can be migrated. */
-  lastAccessOrder?: number;
   /** Set by `markError`; decides the terminal phase on a clean return. */
   pendingError?: string;
 };
 
-type StoreState<TDetail> = {
-  runs: Map<string, InternalRun<TDetail>>;
-  nextId?: number;
-  nextAccessOrder?: number;
-  retention?: Retention;
+type LegacyRun<TDetail> = {
+  snapshot: RunSnapshot<TDetail>;
+  controller: AbortController;
+  heartbeat?: ReturnType<typeof setInterval>;
+  terminalAt?: number;
+  lastAccessOrder?: number;
+  pendingError?: string;
 };
 
-const globalStores = globalThis as unknown as {
-  __codewikiRunStores?: Map<string, StoreState<unknown>>;
+type LegacyRunStore<TDetail> = {
+  runs: Map<string, LegacyRun<TDetail>>;
+  nextId?: number;
+  nextAccessOrder?: number;
+  retention?: RunRetentionOptions;
 };
-const registry: Map<string, StoreState<unknown>> = (globalStores.__codewikiRunStores ??=
-  new Map());
+
+/** Adopt the per-operation global map used before COD-201. */
+function adoptLegacyRunStore<TDetail>(
+  kind: string,
+): RunOwnershipSeed<RunEntry<TDetail>> | undefined {
+  const legacyGlobal = globalThis as unknown as {
+    __codewikiRunStores?: Map<string, LegacyRunStore<unknown>>;
+  };
+  const legacy = legacyGlobal.__codewikiRunStores?.get(kind) as
+    | LegacyRunStore<TDetail>
+    | undefined;
+  if (!legacy || !(legacy.runs instanceof Map)) return undefined;
+
+  let nextRunId =
+    typeof legacy.nextId === "number" && Number.isSafeInteger(legacy.nextId)
+      ? Math.max(1, legacy.nextId)
+      : 1;
+  const runs = new Map<string, OwnedRun<RunEntry<TDetail>>>();
+  for (const [projectPath, run] of legacy.runs) {
+    if (!run?.snapshot) continue;
+    runs.set(projectPath, {
+      runId: nextRunId++,
+      entry: { snapshot: run.snapshot, pendingError: run.pendingError },
+      controller:
+        run.controller instanceof AbortController
+          ? run.controller
+          : new AbortController(),
+      heartbeat: run.heartbeat,
+      terminalAt: run.terminalAt,
+      lastAccessOrder: run.lastAccessOrder,
+    });
+  }
+  return {
+    runs,
+    nextRunId,
+    nextAccessOrder: legacy.nextAccessOrder,
+    retention: legacy.retention,
+  };
+}
 
 export type StartRunResult<TDetail> =
   | { ok: true; snapshot: RunSnapshot<TDetail> }
@@ -224,314 +225,169 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
   /** Policy overrides; omitted fields take the shared defaults. */
   retention?: Omit<RunRetentionOptions, "now">;
 }): RunStore<TDetail, TInput> {
-  const defaults = normalizeRetention(config.retention, baseRetention);
+  // Storage, identity, controllers, heartbeat timers, and retention are the
+  // shared ownership Module (COD-201). `run-store` supplies only what is
+  // operation-specific: what "resting" means for a run phase, how to date a
+  // hot-reloaded terminal snapshot, and how to release its payload.
+  const owner = createRunOwnership<RunEntry<TDetail>>({
+    kind: config.kind,
+    isTerminal: (entry) => isRunTerminal(entry.snapshot.phase),
+    // A run left by a previous module version has no terminal metadata. Infer
+    // a conservative age from the public timestamp rather than evicting it on
+    // a dev hot reload.
+    terminalAt: (entry, now) => {
+      const updatedAt = Date.parse(entry.snapshot.updatedAt);
+      return Number.isFinite(updatedAt) ? updatedAt : now;
+    },
+    dispose: config.dispose ? (entry) => config.dispose!(entry.snapshot) : undefined,
+    retention: config.retention,
+    adoptLegacy: () => adoptLegacyRunStore<TDetail>(config.kind),
+  });
 
-  const state: StoreState<TDetail> = (() => {
-    const existing = registry.get(config.kind) as StoreState<TDetail> | undefined;
-    if (existing) return existing;
-    const created: StoreState<TDetail> = { runs: new Map(), nextId: 1 };
-    registry.set(config.kind, created as StoreState<unknown>);
-    return created;
-  })();
-
-  // A dev hot reload can leave a store created by an older module version. The
-  // old shape already has `runs` and `nextId`; newer fields are optional and
-  // initialized lazily so existing in-flight work remains usable.
-  if (!(state.runs instanceof Map)) state.runs = new Map();
-  state.nextId = finitePositiveInteger(state.nextId, 1);
-  state.nextAccessOrder = finitePositiveInteger(state.nextAccessOrder, 1);
-  state.retention = normalizeRetention(state.retention, defaults);
-
-  const retentionNow = (): number => {
-    const now = state.retention?.now;
-    if (typeof now !== "function") return Date.now();
-    try {
-      const value = now();
-      return Number.isFinite(value) ? value : Date.now();
-    } catch {
-      return Date.now();
-    }
-  };
-
-  const nowIso = (): string => new Date(retentionNow()).toISOString();
+  const nowIso = (): string => owner.nowIso();
 
   const snapshotOf = (
-    run: InternalRun<TDetail> | undefined,
-  ): RunSnapshot<TDetail> | null => (run ? structuredClone(run.snapshot) : null);
+    entry: RunEntry<TDetail> | undefined,
+  ): RunSnapshot<TDetail> | null => (entry ? structuredClone(entry.snapshot) : null);
 
-  const nextAccessOrder = (): number => {
-    const next = finiteNonNegative(state.nextAccessOrder, 0) + 1;
-    state.nextAccessOrder = next;
-    return next;
-  };
-
-  const touchAccess = (run: InternalRun<TDetail>): void => {
-    run.lastAccessOrder = nextAccessOrder();
-  };
-
-  const isTerminal = (run: InternalRun<TDetail>): boolean =>
-    isRunTerminal(run.snapshot.phase);
-
-  const stopHeartbeat = (run: InternalRun<TDetail>): void => {
-    if (run.heartbeat === undefined) return;
-    clearInterval(run.heartbeat);
-    run.heartbeat = undefined;
-  };
-
-  const disposeRun = (run: InternalRun<TDetail>): void => {
-    stopHeartbeat(run);
-    config.dispose?.(run.snapshot);
-  };
-
-  const markTerminal = (run: InternalRun<TDetail>, now = retentionNow()): void => {
-    if (!isTerminal(run)) {
-      run.terminalAt = undefined;
-      return;
-    }
-    if (!Number.isFinite(run.terminalAt)) run.terminalAt = now;
-    touchAccess(run);
-  };
-
-  const migrateRunMetadata = (run: InternalRun<TDetail>, now: number): void => {
-    // A run left by a previous module version has no terminalAt/access
-    // metadata. Keep it alive and infer a conservative terminal age from the
-    // public timestamp rather than evicting it on a dev hot reload.
-    if (!Number.isFinite(run.lastAccessOrder)) touchAccess(run);
-    if (!isTerminal(run)) {
-      run.terminalAt = undefined;
-      return;
-    }
-    if (Number.isFinite(run.terminalAt)) return;
-    const updatedAt = Date.parse(run.snapshot.updatedAt);
-    run.terminalAt = Number.isFinite(updatedAt) ? updatedAt : now;
-  };
-
-  const prune = (now = retentionNow()): void => {
-    // Re-normalize on every lazy pass so a hot-reloaded/partially-written
-    // policy cannot turn an invalid value into an accidental no-op or mass
-    // eviction.
-    const retention = normalizeRetention(state.retention, defaults);
-    state.retention = retention;
-    const terminal: Array<[string, InternalRun<TDetail>]> = [];
-
-    for (const [projectPath, run] of state.runs) {
-      migrateRunMetadata(run, now);
-      if (!isTerminal(run)) continue;
-      terminal.push([projectPath, run]);
-    }
-
-    const evict = (projectPath: string, run: InternalRun<TDetail>): void => {
-      // Identity-gate cleanup so a replacement run cannot lose its resources.
-      if (state.runs.get(projectPath) !== run) return;
-      disposeRun(run);
-      state.runs.delete(projectPath);
-    };
-
-    for (const [projectPath, run] of terminal) {
-      const age = now - run.terminalAt!;
-      if (age >= retention.ttlMs && age >= retention.graceMs) {
-        evict(projectPath, run);
-      }
-    }
-
-    const remaining = terminal.filter(([projectPath]) => state.runs.has(projectPath));
-    if (remaining.length <= retention.maxTerminalRuns) return;
-    // Capacity cleanup is deliberately grace-aware: a burst of completions may
-    // exceed the soft cap until each snapshot has had its minimum poll window.
-    remaining
-      .filter(([, run]) => now - run.terminalAt! >= retention.graceMs)
-      .sort(([, left], [, right]) => {
-        const order = (left.lastAccessOrder ?? 0) - (right.lastAccessOrder ?? 0);
-        if (order !== 0) return order;
-        return left.snapshot.id.localeCompare(right.snapshot.id);
-      })
-      .slice(0, Math.max(0, remaining.length - retention.maxTerminalRuns))
-      .forEach(([projectPath, run]) => evict(projectPath, run));
-  };
-
-  const touchActivity = (run: InternalRun<TDetail>): void => {
+  const touchActivity = (entry: RunEntry<TDetail>): void => {
     const now = nowIso();
-    run.snapshot.lastActivityAt = now;
-    run.snapshot.heartbeatAt = now;
-    run.snapshot.updatedAt = now;
+    entry.snapshot.lastActivityAt = now;
+    entry.snapshot.heartbeatAt = now;
+    entry.snapshot.updatedAt = now;
   };
 
   const execute = async (
     projectPath: string,
-    run: InternalRun<TDetail>,
+    runId: number,
+    entry: RunEntry<TDetail>,
+    signal: AbortSignal,
     input: TInput,
     work: (input: TInput, ctx: RunContext<TDetail>) => Promise<void>,
   ): Promise<void> => {
-    const isCurrent = () =>
-      state.runs.get(projectPath)?.snapshot.id === run.snapshot.id;
+    const isCurrent = () => owner.isCurrent(projectPath, runId);
     const ctx: RunContext<TDetail> = {
-      signal: run.controller.signal,
+      signal,
       isCurrent,
       update: (mutate) => {
         if (!isCurrent()) return;
-        mutate(run.snapshot);
-        touchActivity(run);
+        mutate(entry.snapshot);
+        touchActivity(entry);
       },
       markError: (message) => {
         if (!isCurrent()) return;
-        run.pendingError = message;
+        entry.pendingError = message;
       },
+    };
+    const settle = (phase: RunPhase, error?: string): void => {
+      entry.snapshot.phase = phase;
+      if (error !== undefined) entry.snapshot.error = error;
+      config.onTerminal?.(entry.snapshot);
+      touchActivity(entry);
+      owner.refreshTerminal(projectPath);
     };
     try {
       await work(input, ctx);
       if (!isCurrent()) return;
-      const cancelled = run.controller.signal.aborted;
-      run.snapshot.phase = cancelled
-        ? "cancelled"
-        : run.pendingError
-          ? "error"
-          : "complete";
-      if (run.snapshot.phase === "error") run.snapshot.error = run.pendingError;
-      config.onTerminal?.(run.snapshot);
-      touchActivity(run);
-      markTerminal(run);
+      settle(
+        signal.aborted ? "cancelled" : entry.pendingError ? "error" : "complete",
+        signal.aborted ? undefined : entry.pendingError,
+      );
     } catch (error) {
       if (!isCurrent()) return;
-      const cancelled = run.controller.signal.aborted;
-      run.snapshot.phase = cancelled ? "cancelled" : "error";
-      if (!cancelled) {
-        run.snapshot.error =
-          error instanceof Error ? error.message : String(error);
-      }
-      config.onTerminal?.(run.snapshot);
-      touchActivity(run);
-      markTerminal(run);
+      settle(
+        signal.aborted ? "cancelled" : "error",
+        signal.aborted
+          ? undefined
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      );
     } finally {
-      if (isCurrent()) stopHeartbeat(run);
+      if (isCurrent()) owner.stopHeartbeat(projectPath);
     }
   };
 
   return {
     start(input, deps = {}) {
       if (deps.now || deps.retention) {
-        state.retention = normalizeRetention(
-          {
-            ...(state.retention ?? defaults),
-            ...deps.retention,
-            ...(deps.now ? { now: deps.now } : {}),
-          },
-          defaults,
-        );
+        owner.configureRetention({
+          ...deps.retention,
+          ...(deps.now ? { now: deps.now } : {}),
+        } as RunRetentionOptions);
       }
-      prune();
-      const existing = state.runs.get(input.cwd);
-      if (existing && isRunInFlight(existing.snapshot.phase)) {
-        touchAccess(existing);
-        return { ok: false, snapshot: snapshotOf(existing)! };
-      }
-      // A terminal run for the same project is superseded by a new start.
-      // Dispose its timer and retained payload before replacing the Map entry;
-      // otherwise a hot-reloaded terminal run could leak its interval forever.
-      if (existing) {
-        disposeRun(existing);
-        state.runs.delete(input.cwd);
+      owner.prune();
+      const existing = owner.peek(input.cwd);
+      if (existing && isRunInFlight(existing.entry.snapshot.phase)) {
+        return { ok: false, snapshot: snapshotOf(existing.entry)! };
       }
 
       const now = nowIso();
-      const nextId = finitePositiveInteger(state.nextId, 1);
-      state.nextId = nextId + 1;
-      const id = `${config.kind}-${retentionNow()}-${nextId}`;
-      const controller = new AbortController();
-      const snapshot = {
-        id,
-        projectPath: input.cwd,
-        phase: "running" as RunPhase,
-        agent: {
-          id: input.agent.id,
-          model: input.agent.model,
-          effort: input.agent.effort,
-        },
-        startedAt: now,
-        updatedAt: now,
-        lastActivityAt: now,
-        heartbeatAt: now,
-        ...config.initialDetail(input),
-      } as RunSnapshot<TDetail>;
-      const heartbeat = setInterval(() => {
-        const current = state.runs.get(input.cwd);
-        if (current?.snapshot.id !== id || !isRunInFlight(current.snapshot.phase)) {
-          return;
-        }
-        const heartbeatAt = nowIso();
-        current.snapshot.heartbeatAt = heartbeatAt;
-        current.snapshot.updatedAt = heartbeatAt;
-      }, deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
-      (heartbeat as unknown as { unref?: () => void }).unref?.();
-      const run: InternalRun<TDetail> = {
-        snapshot,
-        controller,
-        heartbeat,
-        lastAccessOrder: nextAccessOrder(),
+      const entry: RunEntry<TDetail> = {
+        snapshot: {
+          // Provisional: `install` mints the identity this id is built from.
+          id: "",
+          projectPath: input.cwd,
+          phase: "running" as RunPhase,
+          agent: {
+            id: input.agent.id,
+            model: input.agent.model,
+            effort: input.agent.effort,
+          },
+          startedAt: now,
+          updatedAt: now,
+          lastActivityAt: now,
+          heartbeatAt: now,
+          ...config.initialDetail(input),
+        } as RunSnapshot<TDetail>,
       };
-      state.runs.set(input.cwd, run);
-      void execute(input.cwd, run, input, deps.execute ?? config.execute);
-      return { ok: true, snapshot: snapshotOf(run)! };
+      // A terminal run for the same project is superseded by this start;
+      // `install` disposes its payload, timer, and controller first.
+      const run = owner.install(input.cwd, entry);
+      entry.snapshot.id = `${config.kind}-${owner.now()}-${run.runId}`;
+      owner.startHeartbeat(input.cwd, deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, () => {
+        // Identity is the ownership Module's gate; phase is ours.
+        if (!isRunInFlight(entry.snapshot.phase)) return;
+        const heartbeatAt = nowIso();
+        entry.snapshot.heartbeatAt = heartbeatAt;
+        entry.snapshot.updatedAt = heartbeatAt;
+      });
+      void execute(
+        input.cwd,
+        run.runId,
+        entry,
+        run.controller.signal,
+        input,
+        deps.execute ?? config.execute,
+      );
+      return { ok: true, snapshot: snapshotOf(entry)! };
     },
 
     get(projectPath) {
-      prune();
-      const run = state.runs.get(projectPath);
-      if (!run) return null;
-      touchAccess(run);
-      return snapshotOf(run);
+      return snapshotOf(owner.get(projectPath)?.entry);
     },
 
     cancel(projectPath) {
-      prune();
-      const run = state.runs.get(projectPath);
+      const run = owner.get(projectPath);
       if (!run) return null;
-      touchAccess(run);
-      if (run.snapshot.phase === "running") {
-        run.snapshot.phase = "cancelling";
+      if (run.entry.snapshot.phase === "running") {
+        run.entry.snapshot.phase = "cancelling";
         run.controller.abort();
-        touchActivity(run);
+        touchActivity(run.entry);
       }
-      return snapshotOf(run);
+      return snapshotOf(run.entry);
     },
 
     configureRetention(options = {}) {
-      state.retention = normalizeRetention(
-        {
-          ...(state.retention ?? defaults),
-          ...(options.graceMs === undefined ? {} : { graceMs: options.graceMs }),
-          ...(options.ttlMs === undefined ? {} : { ttlMs: options.ttlMs }),
-          ...(options.maxTerminalRuns === undefined
-            ? {}
-            : { maxTerminalRuns: options.maxTerminalRuns }),
-          ...(options.now === undefined ? {} : { now: options.now }),
-        },
-        defaults,
-      );
-      prune();
+      owner.configureRetention(options);
     },
 
     resetRetention() {
-      state.retention = { ...defaults };
+      owner.resetRetention();
     },
 
     clear(projectPath) {
-      if (projectPath) {
-        const run = state.runs.get(projectPath);
-        if (!run) return;
-        if (!run.controller.signal.aborted) run.controller.abort();
-        // An abort listener can synchronously install a replacement run. Do
-        // not dispose or delete that replacement under the old run's identity.
-        if (state.runs.get(projectPath) !== run) return;
-        disposeRun(run);
-        state.runs.delete(projectPath);
-        return;
-      }
-      for (const [path, run] of state.runs) {
-        if (!run.controller.signal.aborted) run.controller.abort();
-        if (state.runs.get(path) !== run) continue;
-        disposeRun(run);
-      }
-      state.runs.clear();
+      owner.clear(projectPath);
     },
   };
 }

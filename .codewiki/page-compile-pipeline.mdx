@@ -28,11 +28,6 @@ references:
     body_hash: 59e304e117daa1cc
     signature_hash: 4fbb6a0a6bb53960
   - kind: symbol
-    path: src/lib/wiki/compile-validation.ts
-    symbol: validatePageCompiles
-    body_hash: eaec9c236c834402
-    signature_hash: 5e4d5313906fed66
-  - kind: symbol
     path: src/lib/wiki/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
     body_hash: 3016235fd16577ca
@@ -125,12 +120,6 @@ capabilities:
     status: exported
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
-  - path: src/lib/wiki/compile-validation.ts
-    symbol: validatePageCompiles
-    purpose: check that MDX source compiles without pulling in the browser UI bundle — headless compile gate for the MCP write path
-    status: exported
-    body_hash: eaec9c236c834402
-    signature_hash: 5e4d5313906fed66
   - path: src/lib/wiki/render.tsx
     symbol: compilePage
     purpose: compile a page with the real reader UI component set (uncached) for generation-time and drift-sweep checks
@@ -148,7 +137,7 @@ provenance: outline
 parent: 01KXHNWGXCKM89XA43QBFDN85W
 ---
 
-A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader first runs **format-health.ts**'s cached `checkPageFormat` preflight, then funnels the renderable source through **compile-cache.ts** and **compile-core.tsx**; writer paths use **renderability.ts** directly, while health-check paths reach that same gate through **format-health.ts**. **compile-validation.ts** remains as a throwing compatibility wrapper over the richer gate.
+A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader first runs **format-health.ts**'s cached `checkPageFormat` preflight, then funnels the renderable source through **compile-cache.ts** and **compile-core.tsx**; writer paths use **renderability.ts** directly, while health-check paths reach that same gate through **format-health.ts**.
 
 <AtAGlance
   purpose="Turn raw Page MDX into either a rendered React tree or a headless renderability verdict that includes Mermaid grammar."
@@ -166,7 +155,7 @@ A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that st
 
 - **compile-cache.ts** wraps `compilePage` (the reader's full-component variant, from `render.tsx`) in a process-level, content-hashed memo. It exists purely for repeat-request speed on the reader path.
 - **renderability.ts** first enforces the locked component names, then compiles with lightweight adapters, walks the controlled React tree to capture final Mermaid props, and parses every chart with the same `mermaid` package used by the reader. It returns structured errors so a generation retry can repair the exact diagram.
-- **format-health.ts** wraps `checkPageRenderability` in a process-level, content-hashed memo of only the `{ ok, errors }` verdict for reader preflight, reformat prompts, and corpus sweeps; direct acceptance callers still use the fresh rich result. `compile-validation.ts` converts that result into the older resolve-or-throw interface for compatibility.
+- **format-health.ts** wraps `checkPageRenderability` in a process-level, content-hashed memo of only the `{ ok, errors }` verdict for reader preflight, reformat prompts, and corpus sweeps; direct acceptance callers still use the fresh rich result.
 
 <Mermaid
   title="Reader compilation and writer acceptance"

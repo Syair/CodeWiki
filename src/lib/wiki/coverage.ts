@@ -24,30 +24,25 @@
  * unit-test seam (same pattern as `computeAreas`); `buildCoverageReport` is its
  * on-disk adapter, shared by the reader route and the Live endpoint.
  *
- * The *graph* half of that adapter is cached in process and on disk (see
- * {@link loadImportGraph}) because it is the expensive half — one tree-sitter
- * parse per tracked file — and it depends on the target repo's source and
- * nothing else. The routing map is deliberately **not** cached: it moves every
- * time an agent writes a page, and it is one JSON read.
+ * The *graph* half of that adapter is not built here: {@link loadImportGraph}
+ * (`code-graph/graph-source`, COD-197) is the single acquisition Module the
+ * bootstrap shares, so Areas and Coverage cannot resolve specifiers
+ * differently. It caches in process and on disk because it is the expensive
+ * half — one tree-sitter parse per tracked file. The routing map is
+ * deliberately **not** cached: it moves every time an agent writes a page, and
+ * it is one JSON read.
  */
 
 import { randomUUID } from "node:crypto";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import { listTrackedFiles } from "@/lib/wiki/code-graph/build";
+import type { ImportEdge } from "@/lib/wiki/code-graph/imports";
 import {
-  buildImportEdges,
-  readImportSourceFile,
-  type ImportEdge,
-} from "@/lib/wiki/code-graph/imports";
+  loadImportGraph,
+  _clearImportGraphCache,
+} from "@/lib/wiki/code-graph/graph-source";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
-import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
-import {
-  readImportGraphArtifact,
-  writeImportGraphArtifact,
-  type CachedImportGraph,
-} from "@/lib/wiki/import-graph-cache";
 import { roleOf } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 
@@ -230,136 +225,17 @@ export function loadBearingDegreeFor(
   );
 }
 
-/** The File universe plus its import edges — the repo-only half of a build. */
-type ImportGraph = CachedImportGraph;
-
 /**
- * Two-level, content-keyed cache for the File universe walk (COD-perf), in the
- * same discipline as `compile-cache.ts`: a small process LRU in front of one
- * machine-local persisted graph per wiki target.
- *
- * The walk reads and tree-sitter-parses every tracked source file in the target
- * repo, and every Coverage surface re-runs it: the reader route, the Live
- * endpoint's op, the planning-slice builders — and `/api/coverage-map`, which
- * fires on *every drill-down click*, so one Coverage Map session used to pay for
- * a full repo scan per node opened.
- *
- * The key is the graph's own build inputs, never a clock and never whole-repo
- * identity ({@link importGraphContentIdentity}): the node-eligible file list,
- * each node file's content identity, and the exclude/alias policy version.
- * Wiki-only and docs-only commits — every cycle of the dogfooding loop —
- * rotate HEAD without touching a node, so they leave the key alone; an edit
- * to any node file moves it, so a stale universe can't be served. When the
- * key moves, the superseded artifact still pays: its per-file extraction memo
- * confines tree-sitter to the files whose identity moved, while resolution
- * re-runs globally (an add/delete changes what a specifier hits). When git
- * can't answer (not a repo, git unavailable) there is no honest key, so
- * nothing is cached and every call rebuilds.
- *
- * Small and insertion-order evicted: one live target plus whatever a project
- * switch left behind, never a set that grows with uptime.
+ * Coverage no longer acquires its own graph. Every graph input — the tracked
+ * File universe, tsconfig/jsconfig module resolution, content identity, the
+ * per-file extraction memo, and both cache levels — belongs to
+ * `code-graph/graph-source` (COD-197), so the bootstrap that partitioned this
+ * repository and the Coverage that accounts for it resolve specifiers the same
+ * way and observe the same edges.
  */
-const GRAPH_CACHE_MAX = 4;
-const graphCache = new Map<string, Promise<ImportGraph>>();
 
-async function loadImportGraph(
-  cwd: string,
-  wikiDir: string,
-  git: GitPort,
-): Promise<ImportGraph> {
-  const read = (p: string) => readImportSourceFile(join(cwd, p));
-
-  const identity = await importGraphContentIdentity(cwd, git);
-  if (identity === null) {
-    const tracked = await listTrackedFiles(cwd, git);
-    const { nodes, edges } = await buildImportEdges(tracked, read);
-    return { nodes, edges };
-  }
-  const { key } = identity;
-
-  const hit = graphCache.get(key);
-  if (hit) {
-    // Refresh recency: re-insert so the live target survives eviction.
-    graphCache.delete(key);
-    graphCache.set(key, hit);
-    return hit;
-  }
-
-  // Set false when the post-build snapshot contradicts `key`; the result is
-  // still served, but must not be retained under a key it does not describe.
-  let describesKey = true;
-  const pending = (async (): Promise<ImportGraph> => {
-    const persisted = await readImportGraphArtifact(wikiDir);
-    if (persisted && persisted.repositoryKey === key) {
-      return { nodes: persisted.nodes, edges: persisted.edges };
-    }
-    // `identity.tracked` is the same snapshot the key hashed — a second
-    // `ls-files` here could straddle a concurrent commit.
-    const { nodes, edges, extraction } = await buildImportEdges(
-      identity.tracked,
-      read,
-      { identities: identity.identities, memo: persisted?.extraction },
-    );
-    // Double-snapshot validation: the build reads bytes *during* the walk,
-    // while `key` and every memo entry's identity describe the snapshot taken
-    // before it. A file edited in that window yields a graph — and a memo
-    // entry — computed from bytes neither identity describes. Re-snapshot and
-    // refuse to store anything the second snapshot contradicts:
-    //
-    // `post.key !== key` means some node file moved mid-build, so neither the
-    // graph nor the memo describes `key`. Serving them to the current request
-    // is right — it matches what an uncached build returns — but storing them
-    // under `key` is not self-correcting: the moment the repo returns to that
-    // state (an editor undo, a `git checkout --`, a branch bounce) the key
-    // matches again and the wrong graph is served, with no rebuild to correct
-    // it. So a contradicted build is served and discarded, artifact and
-    // process cache alike. The key covers every node identity, which is why
-    // this one comparison subsumes per-entry validation.
-    //
-    // A null second snapshot counts as disagreement: unverifiable is not
-    // verified. Residual window — a file changed *and* reverted between the
-    // two snapshots of one build — is undetectable from here and accepted as
-    // microscopic. Costs one extra git call, on the rebuild path only.
-    const post = await importGraphContentIdentity(cwd, git);
-    if (post === null || post.key !== key) {
-      describesKey = false;
-      return { nodes, edges };
-    }
-    try {
-      await writeImportGraphArtifact(wikiDir, {
-        repositoryKey: key,
-        nodes,
-        edges,
-        extraction,
-      });
-    } catch (error) {
-      console.error("[coverage] failed to persist import graph cache:", error);
-    }
-    return { nodes, edges };
-  })();
-  graphCache.set(key, pending);
-  const forget = () => {
-    if (graphCache.get(key) === pending) graphCache.delete(key);
-  };
-  pending.then(
-    () => {
-      if (!describesKey) forget();
-    },
-    // Never cache a failed walk — a transient read error must be retried.
-    forget,
-  );
-
-  if (graphCache.size > GRAPH_CACHE_MAX) {
-    const oldest = graphCache.keys().next().value;
-    if (oldest !== undefined) graphCache.delete(oldest);
-  }
-  return pending;
-}
-
-/** Test/diagnostic hook. */
-export function _clearCoverageGraphCache(): void {
-  graphCache.clear();
-}
+/** Test/diagnostic hook; the cache itself is the canonical Module's. */
+export const _clearCoverageGraphCache = _clearImportGraphCache;
 
 /**
  * A Coverage Map page builds one exact graph snapshot on its initial render.
@@ -447,7 +323,11 @@ export async function buildCoverageReport(
   target: WikiTarget,
   git: GitPort = systemGit,
 ): Promise<CoverageReport> {
-  const { nodes, edges } = await loadImportGraph(target.cwd, target.wikiDir, git);
+  const { nodes, edges } = await loadImportGraph({
+    cwd: target.cwd,
+    wikiDir: target.wikiDir,
+    git,
+  });
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   return computeCoverage({ universe: nodes, edges, map });
 }
@@ -471,7 +351,11 @@ export async function buildCoverageGraph(
   target: WikiTarget,
   git: GitPort = systemGit,
 ): Promise<CoverageGraph> {
-  const { nodes, edges } = await loadImportGraph(target.cwd, target.wikiDir, git);
+  const { nodes, edges } = await loadImportGraph({
+    cwd: target.cwd,
+    wikiDir: target.wikiDir,
+    git,
+  });
   const map = await loadOrBuildRoutingMap(target.wikiDir);
   const report = computeCoverage({ universe: nodes, edges, map });
   return {

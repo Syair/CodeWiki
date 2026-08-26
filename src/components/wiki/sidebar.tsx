@@ -2,14 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-} from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   Activity,
   ChevronDown,
@@ -29,182 +22,17 @@ import {
   X,
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
-import type { PageType } from "@/lib/wiki/schema";
 import { roleOf } from "@/lib/wiki/schema";
-import type { PageDriftSummary, RefStatus } from "@/lib/drift";
-import type {
-  OutlineStateSnapshot,
-  OutlinePhase,
-} from "@/components/wiki/plan/types";
+import type { RefStatus } from "@/lib/drift";
+import type { OutlinePhase } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
-import { activeAncestorSlugs } from "./sidebar-selection";
-import { useDialogPanel } from "./modal-shell";
-
-// Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
-// still orders roots and siblings so the Overview and Flows surface first.
-const TYPE_ORDER: Record<PageType, number> = {
-  overview: 0,
-  flow: 1,
-  module: 2,
-  glossary: 3,
-};
-
-function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
-  return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
-}
-
-/**
- * Navigation forest (ADR-0013): roots + children-by-parent derived from the
- * `parent` pointers. Pre-migration pages (no id/parent) all read as roots, so
- * this degrades to a flat list until the first consolidation/migration runs.
- *
- * Pure and hoisted out of the render body so the sidebar can memoize it — a
- * drag on the resize gutter re-renders at pointer frequency, and rebuilding a
- * few hundred pages' Set, Map, and two `localeCompare` sorts per move event is
- * work the width change cannot possibly have invalidated.
- */
-export function buildForest(pages: readonly PageSummary[]): {
-  roots: PageSummary[];
-  childrenByParent: Map<string, PageSummary[]>;
-} {
-  const ids = new Set(pages.map((p) => p.id).filter(Boolean) as string[]);
-  const childrenByParent = new Map<string, PageSummary[]>();
-  const roots: PageSummary[] = [];
-  for (const p of pages) {
-    if (p.parent && ids.has(p.parent)) {
-      const arr = childrenByParent.get(p.parent) ?? [];
-      arr.push(p);
-      childrenByParent.set(p.parent, arr);
-    } else {
-      roots.push(p);
-    }
-  }
-  roots.sort(byTypeThenTitle);
-  for (const arr of childrenByParent.values()) arr.sort(byTypeThenTitle);
-  return { roots, childrenByParent };
-}
-
-/**
- * Keep matching pages reachable in the forest by retaining their ancestor
- * path. The returned expanded set is intentionally separate from the user's
- * collapsed state so clearing a filter restores their previous choices.
- */
-export function filterPages(
-  pages: readonly PageSummary[],
-  rawQuery: string,
-): {
-  pages: PageSummary[];
-  matchedCount: number;
-  expandedAncestors: Set<string>;
-} {
-  const query = rawQuery.trim().toLocaleLowerCase();
-  if (!query) {
-    return { pages: [...pages], matchedCount: pages.length, expandedAncestors: new Set() };
-  }
-
-  const byId = new Map(
-    pages.flatMap((page) => (page.id ? [[page.id, page] as const] : [])),
-  );
-  const matches = pages.filter((page) =>
-    page.title.toLocaleLowerCase().includes(query),
-  );
-  const visibleSlugs = new Set<string>();
-  const expandedAncestors = new Set<string>();
-
-  for (const match of matches) {
-    visibleSlugs.add(match.slug);
-    let current = match;
-    const seenIds = new Set<string>(current.id ? [current.id] : []);
-
-    while (current.parent) {
-      const parent = byId.get(current.parent);
-      if (!parent || (parent.id && seenIds.has(parent.id))) break;
-      visibleSlugs.add(parent.slug);
-      expandedAncestors.add(parent.slug);
-      if (parent.id) seenIds.add(parent.id);
-      current = parent;
-    }
-  }
-
-  return {
-    pages: pages.filter((page) => visibleSlugs.has(page.slug)),
-    matchedCount: matches.length,
-    expandedAncestors,
-  };
-}
-
-// Resizable sidebar width. Fixed 256px clipped long/nested titles with no
-// recourse; this lets the user widen the rail and remembers the choice.
-const SIDEBAR_WIDTH_KEY = "codewiki:sidebarWidth";
-const SIDEBAR_MIN_W = 200;
-const SIDEBAR_MAX_W = 480;
-const SIDEBAR_DEFAULT_W = 256;
-
-/**
- * Drag-to-resize the sidebar, persisted to localStorage. SSR renders the
- * default width and the saved value is applied after mount, so first paint
- * matches the server (no hydration mismatch). Returns the current width plus a
- * pointer-down handler for the resize gutter.
- */
-function useSidebarWidth(): {
-  width: number;
-  startResize: (e: React.PointerEvent) => void;
-} {
-  const [width, setWidth] = useState(SIDEBAR_DEFAULT_W);
-
-  useEffect(() => {
-    // Read the saved width *after* mount, not during render: the server has no
-    // localStorage, so initializing from it in render would make the client's
-    // first paint (the saved width) disagree with the server's (the default)
-    // and trip a hydration mismatch on the inline width. Post-mount setState is
-    // the intended pattern for hydrating from an external store.
-    const saved = Number(localStorage.getItem(SIDEBAR_WIDTH_KEY));
-    if (Number.isFinite(saved) && saved >= SIDEBAR_MIN_W && saved <= SIDEBAR_MAX_W) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- hydrate from localStorage
-      setWidth(saved);
-    }
-  }, []);
-
-  const startResize = (e: React.PointerEvent) => {
-    e.preventDefault();
-    const startX = e.clientX;
-    const startW = width;
-    let latest = startW;
-    // A high-rate pointer fires several moves per frame, and each setWidth
-    // re-renders the whole page forest. Coalesce to one update per frame — the
-    // rail can't move faster than it paints anyway.
-    let frame = 0;
-    const onMove = (ev: PointerEvent) => {
-      latest = Math.min(
-        SIDEBAR_MAX_W,
-        Math.max(SIDEBAR_MIN_W, startW + (ev.clientX - startX)),
-      );
-      if (frame !== 0) return;
-      frame = requestAnimationFrame(() => {
-        frame = 0;
-        setWidth(latest);
-      });
-    };
-    const onUp = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      if (frame !== 0) cancelAnimationFrame(frame);
-      setWidth(latest);
-      document.body.style.userSelect = "";
-      try {
-        localStorage.setItem(SIDEBAR_WIDTH_KEY, String(latest));
-      } catch {
-        // ignore — width just won't persist
-      }
-    };
-    document.body.style.userSelect = "none";
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  };
-
-  return { width, startResize };
-}
+import { useSidebarForest } from "./sidebar-forest";
+import {
+  useResidentDriftSummary,
+  useResidentPlanningPhase,
+} from "./sidebar-residents";
+import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
@@ -388,29 +216,27 @@ export function WikiSidebar({
   const onModelsRoute = pathname === "/wiki/models";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [pageFilter, setPageFilter] = useState("");
-  const [outlinePhase, setOutlinePhase] = useState<OutlinePhase>("idle");
-  const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus>>({});
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const outlineEtagRef = useRef<string | null>(null);
-  const outlineRequestRef = useRef(false);
   const selectedPageRef = useRef<HTMLAnchorElement>(null);
-  const mobileCloseRef = useRef<HTMLButtonElement>(null);
-  const { width, startResize } = useSidebarWidth();
-  const closeMobile = useCallback(() => setMobileOpen(false), []);
-  const { panelRef, dialogProps } = useDialogPanel({
-    open: mobileOpen,
-    onClose: closeMobile,
-    initialFocus: mobileCloseRef,
-  });
 
-  useEffect(() => {
-    if (!mobileOpen) return;
-    const prior = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prior;
-    };
-  }, [mobileOpen]);
+  // Three internal Modules, one rail (COD-203): what the forest looks like,
+  // what the resident reads say, and how the shell is sized and opened.
+  const forest = useSidebarForest({
+    pages,
+    currentSlug,
+    filter: pageFilter,
+    collapsed,
+  });
+  const driftBySlug = useResidentDriftSummary(pages);
+  const { phase: outlinePhase, active: planActive } = useResidentPlanningPhase();
+  const { width, startResize } = useSidebarWidth();
+  const {
+    open: mobileOpen,
+    setOpen: setMobileOpen,
+    close: closeMobile,
+    closeRef: mobileCloseRef,
+    panelRef,
+    dialogProps,
+  } = useMobileSidebar();
 
   // The wiki layout persists across client-side page navigation, so the
   // sidebar keeps its old scroll position. Reveal the newly active row after
@@ -423,111 +249,6 @@ export function WikiSidebar({
     });
   }, [currentSlug]);
 
-  // "Check all" (ADR-0002): one rollup fetch paints every page's freshness
-  // dot. The key includes each page's generated_at, not just its slug, so the
-  // dots refetch after a *regeneration* too — overwriting a page in place
-  // leaves the slug set unchanged but bumps generated_at, and a router.refresh()
-  // re-renders this sidebar (from the server layout) with the new value. Keying
-  // on slug alone left the left-rail dot stale while the reader already showed
-  // the page as fresh.
-  const driftKey = pages
-    .map((p) => `${p.slug}:${p.generatedAt ?? ""}`)
-    .join(",");
-  useEffect(() => {
-    let cancelled = false;
-    // `no-cache` so the route's ETag can answer 304 when nothing has drifted —
-    // `no-store` would skip the cache and re-download the whole rollup.
-    fetch("/api/drift?all=1", { cache: "no-cache" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d: { pages: PageDriftSummary[] } | null) => {
-        if (cancelled || !d) return;
-        const map: Record<string, RefStatus> = {};
-        for (const p of d.pages) map[p.slug] = p.state;
-        setDriftBySlug(map);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [driftKey]);
-
-  // Poll outline state so the "Plan pages" button can offer "Resume planning →"
-  // when something is in flight.
-  //
-  // This sidebar is resident on every wiki route, so a flat 5s interval was a
-  // request every five seconds for the entire time the app was open — in a
-  // background tab, on an idle wiki, forever, to learn "still idle" (AUD-014).
-  // Two things fix that without losing responsiveness where it matters:
-  //
-  //   - Nothing polls while the tab is hidden. A hidden tab cannot show the
-  //     button, and the state is re-read the moment it comes back.
-  //   - Idle backs off to 30s. A run in flight keeps the 5s cadence, because that
-  //     is when the answer changes; an idle wiki's only source of change is
-  //     another tab or process, which 30s notices soon enough for a nav affordance.
-  //
-  // Both cadences are wall-clock timeouts rather than an interval, so a slow
-  // response cannot stack requests.
-  useEffect(() => {
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let active = false;
-
-    const schedule = () => {
-      if (cancelled || document.hidden) return;
-      timer = setTimeout(tick, active ? 5_000 : 30_000);
-    };
-
-    const tick = async () => {
-      if (cancelled || document.hidden) return;
-      if (outlineRequestRef.current) return;
-      outlineRequestRef.current = true;
-      try {
-        const headers = outlineEtagRef.current
-          ? { "If-None-Match": outlineEtagRef.current }
-          : undefined;
-        const res = await fetch("/api/outline/state?fields=phase", {
-          cache: "no-store",
-          ...(headers ? { headers } : {}),
-        });
-        if (res.status !== 200) return;
-        if (cancelled) return;
-        const etag = res.headers.get("ETag");
-        if (etag && /^"[^"]+"$/.test(etag)) outlineEtagRef.current = etag;
-        const data = (await res.json()) as Pick<OutlineStateSnapshot, "phase">;
-        if (cancelled) return;
-        active =
-          data.phase !== "idle" &&
-          data.phase !== "summary" &&
-          data.phase !== "error";
-        setOutlinePhase(data.phase);
-      } catch {
-        // A failed check is not worth reporting in navigational chrome; the next
-        // one will tell us.
-      } finally {
-        outlineRequestRef.current = false;
-        schedule();
-      }
-    };
-
-    // Coming back to the tab is the moment the answer is most likely stale.
-    const onVisible = () => {
-      if (document.hidden) {
-        clearTimeout(timer);
-        return;
-      }
-      clearTimeout(timer);
-      void tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    void tick();
-
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, []);
-
   const toggle = (slug: string) => {
     setCollapsed((s) => {
       const n = new Set(s);
@@ -537,18 +258,16 @@ export function WikiSidebar({
     });
   };
 
-  const { childrenByParent } = useMemo(() => buildForest(pages), [pages]);
-  const branchSlugs = useMemo(
-    () =>
-      new Set(
-        pages
-          .filter((page) => page.id && childrenByParent.has(page.id))
-          .map((page) => page.slug),
-      ),
-    [childrenByParent, pages],
-  );
-  const allBranchesCollapsed =
-    branchSlugs.size > 0 && [...branchSlugs].every((slug) => collapsed.has(slug));
+  const {
+    visiblePages,
+    roots: visibleRoots,
+    childrenByParent: visibleChildrenByParent,
+    matchedCount,
+    filterExpanded,
+    branchSlugs,
+    allBranchesCollapsed,
+    activeAncestors,
+  } = forest;
   const toggleAll = () => {
     setCollapsed((current) => {
       const next = new Set(current);
@@ -560,23 +279,6 @@ export function WikiSidebar({
       return next;
     });
   };
-
-  const planActive =
-    outlinePhase !== "idle" && outlinePhase !== "summary" && outlinePhase !== "error";
-
-  const {
-    pages: visiblePages,
-    matchedCount,
-    expandedAncestors: filterExpanded,
-  } = useMemo(() => filterPages(pages, pageFilter), [pageFilter, pages]);
-  const { roots: visibleRoots, childrenByParent: visibleChildrenByParent } = useMemo(
-    () => buildForest(visiblePages),
-    [visiblePages],
-  );
-  const activeAncestors = useMemo(
-    () => activeAncestorSlugs(pages, currentSlug),
-    [pages, currentSlug],
-  );
 
   return (
     <>

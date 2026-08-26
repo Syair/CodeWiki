@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildForest, filterPages } from "./sidebar";
+import { buildForest, filterPages } from "./sidebar-forest";
+import { activeAncestorSlugs } from "./sidebar-selection";
+import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
+import { buildRoutingMap, type PageInput } from "@/lib/wiki/routing-map";
 import type { PageSummary } from "@/lib/wiki/read";
 
 function page(p: Partial<PageSummary> & { slug: string }): PageSummary {
@@ -100,5 +103,61 @@ describe("filterPages", () => {
     expect(result.pages).toEqual([]);
     expect(result.matchedCount).toBe(0);
     expect(result.expandedAncestors).toEqual(new Set());
+  });
+});
+
+/**
+ * COD-199 — the Sidebar's two ancestor walks and the Planning Brief's now read
+ * one traversal policy, so what the reader sees expanded and what the Planning
+ * Agent is told about a Page's lineage are the same chain.
+ */
+describe("ancestor chains agree across Sidebar and Planning Brief", () => {
+  const CORPUS = [
+    page({ slug: "shelf", type: "overview" }),
+    page({ slug: "area", type: "overview", parent: "shelf" }),
+    page({ slug: "deep", title: "Deep page", parent: "area" }),
+    page({ slug: "loop", parent: "loop" }),
+    page({ slug: "orphan", parent: "ghost" }),
+  ];
+
+  const briefInput = (id: string): PageInput => {
+    const p = CORPUS.find((c) => c.slug === id)!;
+    return {
+      id: p.slug,
+      slug: p.slug,
+      title: p.title,
+      type: p.type,
+      purpose: `Purpose ${p.slug}`,
+      parent: p.parent,
+      provenance: "outline",
+      referencePaths: p.slug === "deep" ? ["src/a.ts"] : [],
+    };
+  };
+
+  it("expands, selects, and briefs the same ancestors for a nested Page", () => {
+    expect([...activeAncestorSlugs(CORPUS, "deep")]).toEqual(["area", "shelf"]);
+    expect([...filterPages(CORPUS, "Deep page").expandedAncestors]).toEqual([
+      "area",
+      "shelf",
+    ]);
+
+    const map = buildRoutingMap(CORPUS.map((p) => briefInput(p.slug)));
+    const brief = buildPlanningBrief({
+      map,
+      focusFiles: ["src/a.ts"],
+      charBudget: 100_000,
+    });
+    // The focused block is the Page and its ancestors; structural Pages lead.
+    expect(brief.pages.map((p) => p.id)).toEqual(
+      expect.arrayContaining(["deep", "area", "shelf"]),
+    );
+  });
+
+  it("yields no ancestors for malformed pointers, in every surface", () => {
+    for (const slug of ["loop", "orphan"]) {
+      expect([...activeAncestorSlugs(CORPUS, slug)]).toEqual([]);
+    }
+    expect([...filterPages(CORPUS, "loop").expandedAncestors]).toEqual([]);
+    expect([...filterPages(CORPUS, "orphan").expandedAncestors]).toEqual([]);
   });
 });

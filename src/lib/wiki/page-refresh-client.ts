@@ -1,4 +1,5 @@
 import { readActionResponse } from "@/lib/http/action-result";
+import { createRunClient } from "./run-client";
 import type {
   RefreshPageResult,
   RevalidatePageResult,
@@ -48,43 +49,23 @@ export function runPageRefresh(
   return post<RefreshPageResult>("/api/refresh/page", input, signal);
 }
 
-export function runPageBatchRefresh(
-  input: { slugs: string[]; agentId: string; model?: string; effort?: string },
-) {
-  return post<RefreshRunSnapshot>("/api/refresh/pages", input);
-}
+export type PageBatchRefreshStart = {
+  slugs: string[];
+  agentId: string;
+  model?: string;
+  effort?: string;
+};
 
-async function readRun(
-  method: "GET" | "DELETE",
-): Promise<{ run: RefreshRunSnapshot | null } | RefreshTransportError> {
-  try {
-    const response = await fetch("/api/refresh/pages", {
-      method,
-      cache: "no-store",
-    });
-    if (!response.ok) {
-      const result = await readActionResponse(response);
-      return {
-        status: "transport-error",
-        message: result.ok ? `Request failed (${response.status})` : result.error,
-      };
-    }
-    return (await response.json()) as { run: RefreshRunSnapshot | null };
-  } catch (error) {
-    return {
-      status: "transport-error",
-      message: error instanceof Error ? error.message : String(error),
-    };
-  }
-}
-
-export function readPageBatchRefresh() {
-  return readRun("GET");
-}
-
-export function cancelPageBatchRefresh() {
-  return readRun("DELETE");
-}
+/**
+ * Batch refresh is a process-owned run like generation and Categorization, so
+ * it speaks the shared three-verb transport rather than a private GET/DELETE
+ * of its own (COD-196). Single-page refresh above stays a plain POST: it has
+ * no run to reattach to.
+ */
+export const pageBatchRefreshClient = createRunClient<
+  RefreshRunSnapshot,
+  PageBatchRefreshStart
+>("/api/refresh/pages");
 
 export function runPageRevalidation(slug: string, signal?: AbortSignal) {
   return post<RevalidatePageResult>(

@@ -27,9 +27,11 @@ vi.mock("./use-agents", () => ({
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
 vi.mock("@/lib/wiki/page-refresh-client", () => ({
-  readPageBatchRefresh: refreshApi.read,
-  runPageBatchRefresh: refreshApi.start,
-  cancelPageBatchRefresh: refreshApi.cancel,
+  pageBatchRefreshClient: {
+    read: refreshApi.read,
+    start: refreshApi.start,
+    cancel: refreshApi.cancel,
+  },
 }));
 
 function activeRun(): RefreshRunSnapshot {

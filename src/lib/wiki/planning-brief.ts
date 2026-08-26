@@ -10,6 +10,7 @@
 import type { Role } from "./schema";
 import { roleOf } from "./schema";
 import type { RoutingMap, RoutingMapEntry } from "./routing-map";
+import { forestNavigator } from "./navigation-forest";
 
 export const DEFAULT_PLANNING_BRIEF_BUDGET = 32_000;
 
@@ -47,7 +48,7 @@ function orderedCandidates(input: {
   focusAreaIds?: readonly string[];
 }): RoutingMapEntry[] {
   const { map } = input;
-  const byId = new Map(map.pages.map((page) => [page.id, page]));
+  const forest = forestNavigator(map.pages);
   const structural = map.pages
     .filter((page) => roleOf(page) !== "content")
     .sort((a, b) => a.id.localeCompare(b.id));
@@ -56,13 +57,12 @@ function orderedCandidates(input: {
   for (const file of input.focusFiles ?? []) {
     for (const id of map.byFile[file] ?? []) focusIds.add(id);
   }
-  // Keep focused Pages intelligible by including their ancestor chain.
+  // Keep focused Pages intelligible by including their ancestor chain. The walk
+  // is the shared cycle-safe one (COD-199): a self-parented or looping Page is
+  // ordinary corrupt input here, and this loop used to hang the whole Planning
+  // start on it rather than degrade.
   for (const id of [...focusIds]) {
-    let current = byId.get(id);
-    while (current?.parent) {
-      focusIds.add(current.parent);
-      current = byId.get(current.parent);
-    }
+    for (const ancestor of forest.ancestors(id)) focusIds.add(ancestor.id);
   }
 
   const focused = map.pages

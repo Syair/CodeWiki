@@ -16,6 +16,8 @@ import { readActionResponse } from "@/lib/http/action-result";
 export type RunTransportError = {
   status: "transport-error";
   message: string;
+  /** HTTP status when the server returned a response; absent for network errors. */
+  httpStatus?: number;
 };
 
 export function isRunTransportError(value: unknown): value is RunTransportError {
@@ -56,6 +58,7 @@ export function createRunClient<TSnapshot, TStartBody = unknown>(
         return {
           status: "transport-error",
           message: result.ok ? `Request failed (${response.status})` : result.error,
+          httpStatus: response.status,
         };
       }
       return (await response.json()) as T;

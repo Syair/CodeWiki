@@ -9,6 +9,7 @@
  */
 
 import type { Agent } from "@/lib/agents";
+import type { GitPort } from "@/lib/git";
 import type { BootstrapProposedPage } from "../outline-schema";
 import { extractJson } from "../extract";
 import { generateValidatedJson } from "../agent-json";
@@ -117,6 +118,8 @@ export async function nameAreas(input: {
  */
 export async function bootstrapCodeGraph(input: {
   cwd: string;
+  /** Injected git for the graph walk; defaults to the system git. */
+  git?: GitPort;
   /** Wiki output dir where `.clusters.json` is persisted (ADR-0023). */
   wikiDir: string;
   survey: string;
@@ -132,11 +135,15 @@ export async function bootstrapCodeGraph(input: {
   /** Called when naming output needs a validation retry. */
   onValidationRetry?: () => void;
 }): Promise<AreaOutlineResult> {
-  const { areas, fileCount, godNodes, cycles } = await buildCodeGraphAreas(
-    input.cwd,
-    input.partition,
-    input.onProgress,
-  );
+  const { areas, fileCount, godNodes, cycles } = await buildCodeGraphAreas({
+    cwd: input.cwd,
+    // Same persisted graph artifact live Coverage reads (COD-197): bootstrap
+    // warms it rather than paying for a private parse of the same tree.
+    wikiDir: input.wikiDir,
+    git: input.git,
+    options: input.partition,
+    onProgress: input.onProgress,
+  });
   if (areas.length === 0) {
     return {
       ok: false,

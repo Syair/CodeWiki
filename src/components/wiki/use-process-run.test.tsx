@@ -1,0 +1,319 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, renderHook } from "@testing-library/react";
+import type { RunClient, RunTransportError } from "@/lib/wiki/run-client";
+import type { RunPhase } from "@/lib/wiki/run-store";
+import {
+  MAX_RUN_POLL_FAILURES,
+  RUN_POLL_MS,
+  useProcessRun,
+  type ProcessRunLoss,
+} from "./use-process-run";
+
+/**
+ * COD-196 — the lifecycle contract every process-owned run surface now shares.
+ * Generation, Categorization, and Drift batch refresh each used to own a copy
+ * of this, and disagreed: Drift tolerated zero dropped polls where the others
+ * tolerated five. These tests are the contract; the feature tests cover only
+ * how each maps a snapshot into its own view.
+ */
+
+type Snapshot = { id: string; phase: RunPhase; note?: string };
+
+const snap = (phase: RunPhase, id = "run-1"): Snapshot => ({ id, phase });
+
+const transportError = (
+  message = "boom",
+  httpStatus?: number,
+): RunTransportError => ({
+  status: "transport-error",
+  message,
+  ...(httpStatus === undefined ? {} : { httpStatus }),
+});
+
+function fakeClient(): RunClient<Snapshot, { go: true }> & {
+  read: ReturnType<typeof vi.fn>;
+  start: ReturnType<typeof vi.fn>;
+  cancel: ReturnType<typeof vi.fn>;
+} {
+  return {
+    read: vi.fn().mockResolvedValue({ run: null }),
+    start: vi.fn().mockResolvedValue(snap("running")),
+    cancel: vi.fn().mockResolvedValue({ run: snap("cancelled") }),
+  } as never;
+}
+
+/** Let pending microtasks (a read's promise chain) settle. */
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+/** Advance one poll interval and let the read's promise settle. */
+async function tick(times = 1) {
+  for (let i = 0; i < times; i++) {
+    await act(async () => {
+      vi.advanceTimersByTime(RUN_POLL_MS);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+}
+
+describe("useProcessRun", () => {
+  let client: ReturnType<typeof fakeClient>;
+  let terminal: Snapshot[];
+  let losses: ProcessRunLoss[];
+
+  const mount = (options: Partial<Parameters<typeof useProcessRun>[0]> = {}) =>
+    renderHook(() =>
+      useProcessRun<Snapshot, { go: true }>({
+        client,
+        label: "test run",
+        onTerminal: (s) => terminal.push(s),
+        onLost: (loss) => losses.push(loss),
+        ...(options as object),
+      }),
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    client = fakeClient();
+    terminal = [];
+    losses = [];
+  });
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  describe("reattachment", () => {
+    it("adopts an in-flight run found on mount", async () => {
+      client.read.mockResolvedValue({ run: snap("running") });
+      const { result } = mount();
+      await flush();
+    expect(result.current.snapshot?.phase).toBe("running");
+      expect(result.current.running).toBe(true);
+    });
+
+    it("ignores a finished run by default — it belongs to whoever watched it", async () => {
+      client.read.mockResolvedValue({ run: snap("complete") });
+      const { result } = mount();
+      await flush();
+    expect(result.current.snapshot).toBeNull();
+      expect(terminal).toEqual([]);
+    });
+
+    it("honors an attach predicate that refuses someone else's run", async () => {
+      client.read.mockResolvedValue({ run: snap("running", "other") });
+      const { result } = mount({ attach: (s: Snapshot) => s.id === "mine" });
+      await flush();
+    expect(result.current.snapshot).toBeNull();
+    });
+
+    // Drift adopts terminal runs so the per-page results stay on screen; the
+    // terminal *effect* still must not re-fire on every page load.
+    it("renders a terminal run it was told to adopt without re-firing onTerminal", async () => {
+      client.read.mockResolvedValue({ run: snap("complete") });
+      const { result } = mount({ attach: () => true });
+      await flush();
+    expect(result.current.snapshot?.phase).toBe("complete");
+      expect(terminal).toEqual([]);
+    });
+  });
+
+  describe("polling failure tolerance", () => {
+    it("rides out one short of the documented limit and recovers on success", async () => {
+      client.read.mockResolvedValue({ run: snap("running") });
+      const { result } = mount();
+      await flush();
+    expect(result.current.running).toBe(true);
+
+      client.read.mockResolvedValue(transportError());
+      await tick(MAX_RUN_POLL_FAILURES - 1);
+      expect(result.current.snapshot?.phase).toBe("running");
+      expect(losses).toEqual([]);
+
+      // A success resets the counter: the tolerance is for a blip, not a budget.
+      client.read.mockResolvedValue({ run: snap("running") });
+      await tick();
+      client.read.mockResolvedValue(transportError());
+      await tick(MAX_RUN_POLL_FAILURES - 1);
+      expect(losses).toEqual([]);
+    });
+
+    it("reports the run lost at the documented number of consecutive failures", async () => {
+      client.read.mockResolvedValue({ run: snap("running") });
+      const { result } = mount();
+      await flush();
+    expect(result.current.running).toBe(true);
+
+      client.read.mockResolvedValue(transportError("server gone"));
+      await tick(MAX_RUN_POLL_FAILURES);
+
+      expect(result.current.snapshot).toBeNull();
+      expect(result.current.error).toBe("server gone");
+      expect(losses).toEqual([{ message: "server gone", reason: "transport" }]);
+    });
+  });
+
+  it("treats a missing retained snapshot as a loss, not a result", async () => {
+    client.read.mockResolvedValue({ run: snap("running") });
+    const { result } = mount();
+    await flush();
+    expect(result.current.running).toBe(true);
+
+    client.read.mockResolvedValue({ run: null });
+    await tick();
+
+    expect(result.current.snapshot).toBeNull();
+    expect(losses).toEqual([
+      { message: "The test run is no longer available.", reason: "evicted" },
+    ]);
+    expect(terminal).toEqual([]);
+  });
+
+  describe("start", () => {
+    it("adopts the started snapshot and clears a prior error", async () => {
+      const { result } = mount();
+      await flush();
+      let started: unknown;
+      await act(async () => {
+        started = await result.current.start({ go: true });
+      });
+      expect(started).toEqual(snap("running"));
+      expect(result.current.snapshot?.phase).toBe("running");
+      expect(result.current.error).toBeNull();
+    });
+
+    it("surfaces a refused start as a transport error and stays idle", async () => {
+      client.start.mockResolvedValue(transportError("already running"));
+      const { result } = mount();
+      await act(async () => {
+        await result.current.start({ go: true });
+      });
+      expect(result.current.snapshot).toBeNull();
+      expect(result.current.error).toBe("already running");
+      expect(result.current.running).toBe(false);
+    });
+
+
+    it("reattaches to an in-flight run when the server rejects a duplicate start", async () => {
+      client.start.mockResolvedValue(transportError("already running", 409));
+      client.read
+        .mockResolvedValueOnce({ run: null })
+        .mockResolvedValueOnce({ run: snap("running", "server-run") });
+      const { result } = mount();
+      await flush();
+
+      let started: unknown;
+      await act(async () => {
+        started = await result.current.start({ go: true });
+      });
+
+      expect(started).toEqual(snap("running", "server-run"));
+      expect(result.current.snapshot).toEqual(snap("running", "server-run"));
+      expect(result.current.error).toBeNull();
+      expect(result.current.running).toBe(true);
+      expect(client.read).toHaveBeenCalledTimes(2);
+      expect(losses).toEqual([]);
+    });
+
+    it("does not evict the current run for a generic start validation failure", async () => {
+      client.start.mockResolvedValue(transportError("invalid request", 400));
+      client.read.mockResolvedValueOnce({ run: snap("running", "existing-run") });
+      const { result } = mount();
+      await flush();
+
+      await act(async () => {
+        await result.current.start({ go: true });
+      });
+
+      expect(result.current.snapshot).toEqual(snap("running", "existing-run"));
+      expect(result.current.error).toBe("invalid request");
+      expect(result.current.running).toBe(true);
+      // Only the mount reattachment read ran; a validation refusal is not
+      // evidence that a retained run was evicted.
+      expect(client.read).toHaveBeenCalledTimes(1);
+      expect(losses).toEqual([]);
+    });
+  });
+
+  it("adopts the cancelled snapshot the DELETE returns", async () => {
+    client.read.mockResolvedValue({ run: snap("running") });
+    const { result } = mount();
+    await flush();
+    expect(result.current.running).toBe(true);
+
+    await act(async () => {
+      await result.current.cancel();
+    });
+    expect(result.current.snapshot?.phase).toBe("cancelled");
+    expect(terminal.map((s) => s.phase)).toEqual(["cancelled"]);
+  });
+
+  describe("terminal observation", () => {
+    for (const phase of ["complete", "cancelled", "error"] as const) {
+      it(`fires exactly once when a run ends in "${phase}"`, async () => {
+        client.read.mockResolvedValue({ run: snap("running") });
+        const { result } = mount();
+        await flush();
+    expect(result.current.running).toBe(true);
+
+        client.read.mockResolvedValue({ run: snap(phase) });
+        // Several polls land on the same finished run; the effect is not news
+        // twice.
+        await tick(3);
+
+        expect(terminal.map((s) => s.phase)).toEqual([phase]);
+        expect(result.current.running).toBe(false);
+      });
+    }
+
+    it("fires again for a different run identity", async () => {
+      client.read.mockResolvedValue({ run: snap("running") });
+      const { result } = mount();
+      await flush();
+    expect(result.current.running).toBe(true);
+      client.read.mockResolvedValue({ run: snap("complete") });
+      await tick();
+
+      client.start.mockResolvedValue(snap("running", "run-2"));
+      await act(async () => {
+        await result.current.start({ go: true });
+      });
+      client.read.mockResolvedValue({ run: snap("complete", "run-2") });
+      await tick(2);
+
+      expect(terminal.map((s) => s.id)).toEqual(["run-1", "run-2"]);
+    });
+  });
+
+  it("stops polling when the component unmounts, without cancelling the run", async () => {
+    client.read.mockResolvedValue({ run: snap("running") });
+    const { result, unmount } = mount();
+    await flush();
+    expect(result.current.running).toBe(true);
+    const readsWhileMounted = client.read.mock.calls.length;
+
+    unmount();
+    await tick(3);
+
+    expect(client.read.mock.calls.length).toBe(readsWhileMounted);
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+
+  it("detaches without stopping the run", async () => {
+    client.read.mockResolvedValue({ run: snap("running") });
+    const { result } = mount();
+    await flush();
+    expect(result.current.running).toBe(true);
+
+    act(() => result.current.detach());
+    expect(result.current.snapshot).toBeNull();
+    expect(client.cancel).not.toHaveBeenCalled();
+  });
+});

@@ -2,26 +2,23 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, FolderTree, Loader2 } from "lucide-react";
 import type {
   CategorizeRunResult,
   CategorizeRunSnapshot,
 } from "@/lib/wiki/categorize-run-store";
-import { createRunClient, isRunTransportError } from "@/lib/wiki/run-client";
+import { createRunClient } from "@/lib/wiki/run-client";
 import { isRunInFlight } from "@/lib/wiki/run-store";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
+import { useProcessRun } from "./use-process-run";
 
 type CategorizeResult = CategorizeRunResult;
 
-const client = createRunClient<CategorizeRunSnapshot>("/api/categorize");
+type CategorizeStart = { agentId: string; model?: string; effort?: string };
 
-/** Matches the cadence of the other process-owned run surfaces. */
-const POLL_MS = 1_000;
-
-/** Consecutive failed polls tolerated before the run is reported as lost. */
-const MAX_POLL_FAILURES = 5;
+const client = createRunClient<CategorizeRunSnapshot, CategorizeStart>("/api/categorize");
 
 type State =
   | { kind: "idle" }
@@ -60,98 +57,41 @@ export function CategorizeWikiControl({
   const { agents, agentId, model, effort, loadError } = useAgents({
     profile: "maintenance",
   });
-  const [state, setState] = useState<State>({ kind: "idle" });
-  const [running, setRunning] = useState(false);
-  const failuresRef = useRef(0);
-  /** Runs whose completion this client has already acted on. */
-  const settledRef = useRef<string | null>(null);
-
   const onAppliedRef = useRef(onApplied);
   useEffect(() => {
     onAppliedRef.current = onApplied;
   });
 
-  const apply = useCallback(
-    (snapshot: CategorizeRunSnapshot) => {
-      setRunning(isRunInFlight(snapshot.phase));
+  // Lifecycle — reattachment, poll tolerance, eviction, terminal-once — is the
+  // shared process-run client (COD-196). What is left here is the mapping:
+  // which snapshot means which button, and what an applied pass must refresh.
+  const process = useProcessRun<CategorizeRunSnapshot, CategorizeStart>({
+    client,
+    label: "categorization run",
+    onTerminal: (snapshot) => {
       const next = stateFromSnapshot(snapshot);
-      setState(next);
-      if (isRunInFlight(snapshot.phase) || settledRef.current === snapshot.id) {
-        return;
-      }
-      settledRef.current = snapshot.id;
       if (next.kind !== "done") return;
       router.refresh();
       // Only an applied pass moved anything; a skipped-small run changed nothing.
       if (next.result.status === "applied") onAppliedRef.current?.();
     },
-    [router],
-  );
+  });
 
-  // Reattach on mount: the run may have been started before this component
-  // last unmounted, which is the whole point of the store.
-  useEffect(() => {
-    let active = true;
-    void client.read().then((result) => {
-      if (!active || isRunTransportError(result) || !result.run) return;
-      // Only adopt an in-flight run. A finished one belongs to whoever was
-      // watching when it finished; replaying it here would refresh the router
-      // and re-fire `onApplied` on every page load.
-      if (!isRunInFlight(result.run.phase)) return;
-      apply(result.run);
-    });
-    return () => {
-      active = false;
-    };
-  }, [apply]);
-
-  useEffect(() => {
-    if (!running) return;
-    failuresRef.current = 0;
-    let active = true;
-    const interval = setInterval(() => {
-      void client.read().then((result) => {
-        if (!active) return;
-        if (isRunTransportError(result)) {
-          failuresRef.current += 1;
-          if (failuresRef.current < MAX_POLL_FAILURES) return;
-          setRunning(false);
-          setState({ kind: "error", message: result.message });
-          return;
-        }
-        failuresRef.current = 0;
-        if (!result.run) {
-          setRunning(false);
-          setState({
-            kind: "error",
-            message: "The categorization run is no longer available.",
-          });
-          return;
-        }
-        apply(result.run);
-      });
-    }, POLL_MS);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, [running, apply]);
+  const state: State = process.error
+    ? { kind: "error", message: process.error }
+    : process.starting
+      ? { kind: "running" }
+      : process.snapshot
+        ? stateFromSnapshot(process.snapshot)
+        : { kind: "idle" };
 
   const run = async () => {
     if (!agentId) return;
-    setState({ kind: "running" });
-    setRunning(true);
-    const started = await client.start({
+    await process.start({
       agentId,
       model: model || undefined,
       effort: effort || undefined,
     });
-    if (isRunTransportError(started)) {
-      setRunning(false);
-      setState({ kind: "error", message: started.message });
-      return;
-    }
-    apply(started);
   };
 
   const disabled = agents === null || !agentId || state.kind === "running";

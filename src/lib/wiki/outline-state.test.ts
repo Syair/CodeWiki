@@ -22,7 +22,6 @@ import {
   setError,
   newAbortController,
   getAbortController,
-  clearAbortController,
   startPlanningProgress,
   updatePlanningProgress,
   heartbeatPlanningProgress,
@@ -59,8 +58,10 @@ describe("outline-state store", () => {
   });
 
   it("is a per-process singleton anchored on globalThis", () => {
-    const store = (globalThis as unknown as { __codewikiOutlineStore?: unknown })
-      .__codewikiOutlineStore;
+    // Ownership lives in the shared registry (COD-201), keyed by operation.
+    const store = (
+      globalThis as unknown as { __codewikiRunOwnership?: Map<string, unknown> }
+    ).__codewikiRunOwnership?.get("outline");
     expect(store).toBeDefined();
     patchState(P, { surveyMarkdown: "hello" });
     // A second read returns the same mutated object, not a fresh copy.
@@ -223,8 +224,8 @@ describe("outline-state store", () => {
     expect(first.signal.aborted).toBe(true);
     expect(second.signal.aborted).toBe(false);
     expect(getAbortController(P)).toBe(second);
-    clearAbortController(P);
-    expect(getAbortController(P)).toBeUndefined();
+    // Each replacement is a new run, so identity moves with the token.
+    expect(getState(P).runId).toBeGreaterThan(0);
   });
 
   it("tracks semantic progress and keeps heartbeat separate from activity", () => {
@@ -306,6 +307,43 @@ describe("outline-state store", () => {
     expect(getState(P).runId).not.toBe(terminalRunId);
   });
 
+  // Review is a human-wait state, not a resting one: retention must never age
+  // out a draft while someone is reviewing it, however long they take.
+  it("never evicts a run resting in review", () => {
+    clearOutlineStates();
+    let now = 0;
+    configureOutlineStateRetention({
+      now: () => now,
+      graceMs: 100,
+      ttlMs: 500,
+      maxTerminalRuns: 0,
+    });
+    newAbortController(P);
+    transitionPhase(P, "surveying");
+    transitionPhase(P, "outlining");
+    patchState(P, {
+      draftPages: [
+        {
+          id: "keep-me",
+          origin: "agent",
+          title: "Keep me",
+          type: "flow",
+          purpose: "p",
+          topic: "t",
+          candidate_references: [],
+        },
+      ],
+    });
+    transitionPhase(P, "review");
+    const reviewRunId = getState(P).runId;
+
+    now = 10_000;
+    const snapshot = publicSnapshot(P);
+    expect(snapshot.phase).toBe("review");
+    expect(snapshot.draftPages).toHaveLength(1);
+    expect(getState(P).runId).toBe(reviewRunId);
+  });
+
   it("does not evict active runs and cleans controllers and heartbeat timers", () => {
     clearOutlineStates();
     let now = 0;
@@ -333,7 +371,10 @@ describe("outline-state store", () => {
     now = 100;
     expect(publicSnapshot(terminalPath).phase).toBe("idle");
     expect(terminalController.signal.aborted).toBe(true);
-    expect(getAbortController(terminalPath)).toBeUndefined();
+    // The evicted run's token was released; the recreated idle state owns a
+    // fresh, never-used one.
+    expect(getAbortController(terminalPath)).not.toBe(terminalController);
+    expect(getAbortController(terminalPath)?.signal.aborted).toBe(false);
     expect(getAbortController(activePath)).toBe(activeController);
     expect(publicSnapshot(activePath).phase).toBe("surveying");
   });
@@ -367,14 +408,14 @@ describe("outline-state store", () => {
     // Any state access triggers the lazy cleanup. The oldest two terminal
     // projects fall out; the two newest remain available for polling.
     expect(publicSnapshot(paths[3]).errorMessage).toBe("finished-3");
-    const internalStore = (globalThis as unknown as {
-      __codewikiOutlineStore: { state: Map<string, unknown> };
-    }).__codewikiOutlineStore;
-    expect(internalStore.state.size).toBe(2);
-    expect(internalStore.state.has(paths[0])).toBe(false);
-    expect(internalStore.state.has(paths[1])).toBe(false);
-    expect(getAbortController(paths[0])).toBeUndefined();
-    expect(getAbortController(paths[1])).toBeUndefined();
+    const owned = (
+      globalThis as unknown as {
+        __codewikiRunOwnership: Map<string, { runs: Map<string, unknown> }>;
+      }
+    ).__codewikiRunOwnership.get("outline")!.runs;
+    expect(owned.size).toBe(2);
+    expect(owned.has(paths[0])).toBe(false);
+    expect(owned.has(paths[1])).toBe(false);
 
     for (const projectPath of paths.slice(2)) {
       const snapshot = publicSnapshot(projectPath);

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createFakeAgent, type Agent } from "@/lib/agents";
 import { WIKI_DIR } from "./read";
 import {
-  clearAbortController,
+  clearOutlineStates,
   getAbortController,
   getState,
   newAbortController,
@@ -131,7 +131,7 @@ describe("outline-ops", () => {
     await mkdir(wikiDir, { recursive: true });
   });
   afterEach(async () => {
-    clearAbortController(cwd);
+    clearOutlineStates(cwd);
     await rm(cwd, { recursive: true, force: true });
   });
 

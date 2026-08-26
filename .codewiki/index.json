@@ -2232,7 +2232,6 @@
       "parent": "01KXHNWGXC28JVG9X3Y6BKB3ZC",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/compile-validation.ts",
         "src/lib/wiki/page-completeness.ts",
         "src/lib/wiki/page-structure.ts",
         "src/lib/wiki/renderability.ts",
@@ -2241,7 +2240,6 @@
       ],
       "symbols": [],
       "files": [
-        "src/lib/wiki/compile-validation.ts",
         "src/lib/wiki/page-completeness.ts",
         "src/lib/wiki/page-structure.ts",
         "src/lib/wiki/renderability.ts",
@@ -7400,7 +7398,6 @@
       "references": [
         "src/lib/wiki/compile-core.tsx",
         "src/lib/wiki/compile-cache.ts",
-        "src/lib/wiki/compile-validation.ts",
         "src/lib/wiki/component-vocabulary.ts",
         "src/lib/wiki/render.tsx",
         "src/components/mdx/index.ts",
@@ -7420,7 +7417,6 @@
         "src/lib/wiki/compile-cache.ts#compilePageCached",
         "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
         "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions",
-        "src/lib/wiki/compile-validation.ts#validatePageCompiles",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
         "src/lib/wiki/format-health.ts#checkAllPagesFormat",
         "src/lib/wiki/format-health.ts#checkPageFormat",
@@ -7453,14 +7449,6 @@
           "status": "exported",
           "body_hash": "93531a75a0794059",
           "signature_hash": "a10cfab93f8b8f6f"
-        },
-        {
-          "path": "src/lib/wiki/compile-validation.ts",
-          "symbol": "validatePageCompiles",
-          "purpose": "check that MDX source compiles without pulling in the browser UI bundle — headless compile gate for the MCP write path",
-          "status": "exported",
-          "body_hash": "eaec9c236c834402",
-          "signature_hash": "5e4d5313906fed66"
         },
         {
           "path": "src/lib/wiki/render.tsx",
@@ -14581,10 +14569,6 @@
       "01M0JG2QGHZKQJF8FDHPFHWZ22",
       "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
-    "src/lib/wiki/compile-validation.ts": [
-      "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
     "src/lib/wiki/page-completeness.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
@@ -18241,9 +18225,6 @@
     "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
-    "src/lib/wiki/compile-validation.ts#validatePageCompiles": [
-      "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
     "src/lib/wiki/format-health.ts#checkAllPagesFormat": [
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
@@ -19501,5 +19482,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "338e9878f23a1f31908eebf7a4687e8ab0e2aff1"
+  "corpusFingerprint": "9b97f8923d0afc2d5f80977c4b4386104a86c472"
 }
