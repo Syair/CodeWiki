@@ -176,7 +176,12 @@
         "src/lib/agents/resolve.ts",
         "src/lib/agents/capacity.ts",
         "src/app/api/http.ts",
-        "src/lib/agents/failure.ts"
+        "src/lib/agents/failure.ts",
+        "src/app/api/ask/route.ts",
+        "src/app/api/generate/run/route.ts",
+        "src/app/api/generate/target.ts",
+        "src/lib/wiki/gen-run.ts",
+        "src/lib/wiki/run-store.ts"
       ],
       "symbols": [
         "src/app/api/agents/route.ts#GET",
@@ -206,6 +211,9 @@
       "files": [
         "src/app/api/agents/deepseek-credential/route.ts",
         "src/app/api/agents/route.ts",
+        "src/app/api/ask/route.ts",
+        "src/app/api/generate/run/route.ts",
+        "src/app/api/generate/target.ts",
         "src/lib/agents/agent.ts",
         "src/lib/agents/collect.ts",
         "src/lib/agents/credentials.ts",
@@ -216,7 +224,9 @@
         "src/lib/agents/index.ts",
         "src/lib/agents/invoke.ts",
         "src/lib/agents/metered.ts",
-        "src/lib/agents/resolve.ts"
+        "src/lib/agents/resolve.ts",
+        "src/lib/wiki/gen-run.ts",
+        "src/lib/wiki/run-store.ts"
       ],
       "lines": [
         "src/lib/agents/catalog.ts#L61-93"
@@ -1423,11 +1433,17 @@
         "src/lib/drift/classify.ts",
         "src/lib/wiki/page-route.ts",
         "src/lib/wiki/wiki-index.ts",
-        "src/lib/wiki/wiki-pages.ts"
+        "src/lib/wiki/wiki-pages.ts",
+        "src/components/wiki/ask-overlay.tsx",
+        "src/components/wiki/ask-turns.tsx",
+        "src/components/wiki/ask-markdown.tsx"
       ],
       "symbols": [],
       "files": [
         "src/app/(app)/wiki/layout.tsx",
+        "src/components/wiki/ask-markdown.tsx",
+        "src/components/wiki/ask-overlay.tsx",
+        "src/components/wiki/ask-turns.tsx",
         "src/lib/catchup/compute.ts",
         "src/lib/catchup/load.ts",
         "src/lib/drift/check.ts",
@@ -1729,20 +1745,30 @@
         "src/components/wiki/graph-health.tsx",
         "src/components/wiki/review-queue.tsx",
         "src/components/wiki/selection-toolbar.tsx",
-        "src/lib/http/action-result.ts"
+        "src/lib/http/action-result.ts",
+        "src/components/wiki/ask-store.ts",
+        "src/components/wiki/consolidate/refresh-areas-workflow.tsx",
+        "src/components/wiki/consolidate/standard-workflow.tsx",
+        "src/components/wiki/use-process-run.ts",
+        "src/lib/wiki/run-client.ts"
       ],
       "symbols": [],
       "files": [
         "src/app/(app)/wiki/catchup/page.tsx",
         "src/app/(app)/wiki/consolidate/page.tsx",
+        "src/components/wiki/ask-store.ts",
         "src/components/wiki/catchup-time.tsx",
         "src/components/wiki/catchup-view.tsx",
         "src/components/wiki/categorize-wiki-control.tsx",
         "src/components/wiki/consolidate-view.tsx",
+        "src/components/wiki/consolidate/refresh-areas-workflow.tsx",
+        "src/components/wiki/consolidate/standard-workflow.tsx",
         "src/components/wiki/graph-health.tsx",
         "src/components/wiki/review-queue.tsx",
         "src/components/wiki/selection-toolbar.tsx",
-        "src/lib/http/action-result.ts"
+        "src/components/wiki/use-process-run.ts",
+        "src/lib/http/action-result.ts",
+        "src/lib/wiki/run-client.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -2675,12 +2701,15 @@
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/scout-ahead.ts",
         "src/lib/wiki/token-usage.ts",
-        "src/lib/wiki/agent-telemetry.ts"
+        "src/lib/wiki/agent-telemetry.ts",
+        "src/lib/wiki/bounded-stdout.ts",
+        "src/lib/wiki/run-ownership.ts"
       ],
       "symbols": [],
       "files": [
         "src/lib/agents/capacity.ts",
         "src/lib/wiki/agent-telemetry.ts",
+        "src/lib/wiki/bounded-stdout.ts",
         "src/lib/wiki/coverage-result.ts",
         "src/lib/wiki/grouped-generation.ts",
         "src/lib/wiki/outline-batch.ts",
@@ -2690,6 +2719,7 @@
         "src/lib/wiki/planning-result.ts",
         "src/lib/wiki/planning-throughput-service.ts",
         "src/lib/wiki/planning-throughput.ts",
+        "src/lib/wiki/run-ownership.ts",
         "src/lib/wiki/scout-ahead.ts",
         "src/lib/wiki/token-usage.ts"
       ],
@@ -3630,7 +3660,8 @@
         "src/lib/wiki/format-health.ts",
         "src/lib/wiki/page-location-server.ts",
         "src/lib/wiki/page-location.ts",
-        "src/lib/wiki/lag.ts"
+        "src/lib/wiki/lag.ts",
+        "src/components/wiki/sidebar-residents.ts"
       ],
       "symbols": [],
       "files": [
@@ -3639,6 +3670,7 @@
         "src/components/wiki/graph/graph-canvas.tsx",
         "src/components/wiki/graph/graph-theme.ts",
         "src/components/wiki/graph/hull.ts",
+        "src/components/wiki/sidebar-residents.ts",
         "src/lib/drift/index.ts",
         "src/lib/wiki/drift-payload.ts",
         "src/lib/wiki/format-health.ts",
@@ -5216,7 +5248,8 @@
         "src/lib/wiki/import-graph-cache.ts",
         "src/lib/wiki/refresh-areas-service.ts",
         "src/lib/wiki/refresh-areas.ts",
-        "src/lib/wiki/repository-content.ts"
+        "src/lib/wiki/repository-content.ts",
+        "src/lib/wiki/code-graph/graph-source.ts"
       ],
       "symbols": [],
       "files": [
@@ -5231,6 +5264,7 @@
         "src/lib/wiki/code-graph/cluster.ts",
         "src/lib/wiki/code-graph/cycles.ts",
         "src/lib/wiki/code-graph/god-nodes.ts",
+        "src/lib/wiki/code-graph/graph-source.ts",
         "src/lib/wiki/code-graph/imports.ts",
         "src/lib/wiki/coverage-map.ts",
         "src/lib/wiki/coverage.ts",
@@ -7544,14 +7578,20 @@
         "src/lib/wiki/file-references.ts",
         "src/lib/wiki/planning-brief.ts",
         "src/lib/wiki/prompts.ts",
-        "src/lib/wiki/schema.ts"
+        "src/lib/wiki/schema.ts",
+        "src/components/wiki/sidebar-forest.ts",
+        "src/components/wiki/sidebar-shell.ts",
+        "src/lib/wiki/navigation-forest.ts"
       ],
       "symbols": [],
       "files": [
+        "src/components/wiki/sidebar-forest.ts",
         "src/components/wiki/sidebar-selection.ts",
+        "src/components/wiki/sidebar-shell.ts",
         "src/components/wiki/sidebar.tsx",
         "src/lib/wiki/area-files.ts",
         "src/lib/wiki/file-references.ts",
+        "src/lib/wiki/navigation-forest.ts",
         "src/lib/wiki/planning-brief.ts",
         "src/lib/wiki/prompts.ts",
         "src/lib/wiki/schema.ts"
@@ -7597,7 +7637,9 @@
         "src/lib/wiki/gen-events.ts",
         "src/components/wiki/agent-model-control.tsx",
         "src/lib/wiki/page-refresh-client.ts",
-        "src/app/api/generate/page/route.ts"
+        "src/app/api/generate/page/route.ts",
+        "src/lib/wiki/gen-run-client.ts",
+        "src/lib/wiki/gen-run-snapshot.ts"
       ],
       "symbols": [
         "src/app/api/generate/page/route.ts#POST",
@@ -7630,7 +7672,9 @@
         "src/components/wiki/modal-shell.tsx",
         "src/components/wiki/regenerate-modal.tsx",
         "src/components/wiki/use-generation.ts",
-        "src/lib/wiki/gen-events.ts"
+        "src/lib/wiki/gen-events.ts",
+        "src/lib/wiki/gen-run-client.ts",
+        "src/lib/wiki/gen-run-snapshot.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -8423,14 +8467,18 @@
         "src/lib/wiki/planning-decisions.ts",
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/title-match.ts",
-        "src/lib/wiki/categorize-run.ts"
+        "src/lib/wiki/categorize-run.ts",
+        "src/lib/wiki/ask.ts",
+        "src/lib/wiki/categorize-run-store.ts"
       ],
       "symbols": [],
       "files": [
         "scripts/categorize-wiki.ts",
         "src/app/api/categorize/route.ts",
+        "src/lib/wiki/ask.ts",
         "src/lib/wiki/categories-rebalance.ts",
         "src/lib/wiki/categories.ts",
+        "src/lib/wiki/categorize-run-store.ts",
         "src/lib/wiki/categorize-run.ts",
         "src/lib/wiki/category-rollup.ts",
         "src/lib/wiki/category-service.ts",
@@ -9000,7 +9048,10 @@
         "src/lib/http/security-headers.ts",
         "src/lib/wiki/coverage-estimate.ts",
         "src/lib/wiki/planning-queue.ts",
-        "src/proxy.ts"
+        "src/proxy.ts",
+        "src/components/wiki/ask-page.tsx",
+        "src/components/wiki/plan/use-planning-session.ts",
+        "src/app/(app)/wiki/ask/page.tsx"
       ],
       "symbols": [],
       "files": [
@@ -9017,6 +9068,7 @@
         "src/app/(app)/error.tsx",
         "src/app/(app)/wiki/[slug]/error.tsx",
         "src/app/(app)/wiki/[slug]/loading.tsx",
+        "src/app/(app)/wiki/ask/page.tsx",
         "src/app/(app)/wiki/drift/loading.tsx",
         "src/app/(app)/wiki/models/page.tsx",
         "src/app/(app)/wiki/plan/page.tsx",
@@ -9027,6 +9079,7 @@
         "src/components/ui/collapsible.tsx",
         "src/components/wiki/agent-model-control.tsx",
         "src/components/wiki/agent-picker.tsx",
+        "src/components/wiki/ask-page.tsx",
         "src/components/wiki/dashboard-skeleton.tsx",
         "src/components/wiki/deepseek-credential-control.tsx",
         "src/components/wiki/malformed-page.tsx",
@@ -9047,6 +9100,7 @@
         "src/components/wiki/plan/plan-shell-views.tsx",
         "src/components/wiki/plan/review-state.ts",
         "src/components/wiki/plan/types.ts",
+        "src/components/wiki/plan/use-planning-session.ts",
         "src/components/wiki/use-agents.ts",
         "src/components/wiki/vocab.ts",
         "src/lib/agents/catalog.ts",
@@ -13838,6 +13892,21 @@
     "src/lib/agents/failure.ts": [
       "01KYY74C0H768G42C9Z747NKJN"
     ],
+    "src/app/api/ask/route.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
+    "src/app/api/generate/run/route.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
+    "src/app/api/generate/target.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
+    "src/lib/wiki/gen-run.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
+    "src/lib/wiki/run-store.ts": [
+      "01KYY74C0H768G42C9Z747NKJN"
+    ],
     "src/lib/agents/preferences.ts": [
       "01KY53ZTH3CF6JXJB9RA0NDF43",
       "01KYY5NA63RYB88VVH0D260MRK",
@@ -14410,6 +14479,15 @@
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY3VZ26G019TWVT4033J14W7"
     ],
+    "src/components/wiki/ask-overlay.tsx": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/wiki/ask-turns.tsx": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
+    "src/components/wiki/ask-markdown.tsx": [
+      "01KVVYDD0YWJA7JY7GRH11WMQJ"
+    ],
     "src/lib/wiki/categorize-run.ts": [
       "01M0S32ZMWDJ6YB226G3ZBHBK4",
       "01KWBCZBANEXPN4CHEKSN0NXC0"
@@ -14498,6 +14576,21 @@
       "01KXMSFYC4C47QBTW1PY21YCA0",
       "01KX7PFTF5QT3WD73FKF16206N",
       "01KYYEX1MDYJMHRFA2Q4W18TZK"
+    ],
+    "src/components/wiki/ask-store.ts": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/components/wiki/consolidate/refresh-areas-workflow.tsx": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/components/wiki/consolidate/standard-workflow.tsx": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/components/wiki/use-process-run.ts": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
+    ],
+    "src/lib/wiki/run-client.ts": [
+      "01KYYC1MGDTN6GT2BDGEH6TQ47"
     ],
     "src/lib/wiki/categories.ts": [
       "01M0K7AXZCEAEYX69V0ZSNXF8W",
@@ -14686,6 +14779,12 @@
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01M0S2JHY80D2C0H7CDECD81F6"
     ],
+    "src/lib/wiki/bounded-stdout.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
+    ],
+    "src/lib/wiki/run-ownership.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9"
+    ],
     "src/components/wiki/coverage-dashboard.tsx": [
       "01KXGRDZGE2831C4M2ZA7GYSK4",
       "01KWBCVHEZAJFWGD4V9XQKK929",
@@ -14857,6 +14956,9 @@
       "01KVVYD46Z0A7WJ5WEDWNKY9S4",
       "01M0RVRHHH7548MG9W9SKYR5KD",
       "01M0RVYP73QWQ8T770ZEESBN3H"
+    ],
+    "src/components/wiki/sidebar-residents.ts": [
+      "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
     "src/app/(app)/wiki/[slug]/page.tsx": [
       "01KWBCJE04AQZGX646JX055AN4",
@@ -15075,6 +15177,9 @@
       "01M0JGMSYA3K52VY6XYEH5RV9J",
       "01KYYE4PYJQQW02RPD495492NA",
       "01KYYEMJ5H11PHB4AFTB7CEN7P"
+    ],
+    "src/lib/wiki/code-graph/graph-source.ts": [
+      "01KWBCVHEZAJFWGD4V9XQKK929"
     ],
     "src/lib/wiki/regenerate-page.ts": [
       "01M0S2X74W8XRYEVEP9RPYZ2CG",
@@ -15308,6 +15413,15 @@
       "01M06QZPTZ4T9C99QDX94B18FP",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
+    "src/components/wiki/sidebar-forest.ts": [
+      "01M06QZPTZ4T9C99QDX94B18FP"
+    ],
+    "src/components/wiki/sidebar-shell.ts": [
+      "01M06QZPTZ4T9C99QDX94B18FP"
+    ],
+    "src/lib/wiki/navigation-forest.ts": [
+      "01M06QZPTZ4T9C99QDX94B18FP"
+    ],
     "src/components/wiki/use-generation.ts": [
       "01M06QZPTZ65XJVVZQY5K00FNF",
       "01KWBCFNGSTZC2VHQZ77Z1T5WE"
@@ -15317,6 +15431,12 @@
       "01M06QZPTZ76DZ49KMX5567WM3",
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXMSHZZGG5GQJE6D3QJYXHSN"
+    ],
+    "src/lib/wiki/gen-run-client.ts": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
+    ],
+    "src/lib/wiki/gen-run-snapshot.ts": [
+      "01M06QZPTZ65XJVVZQY5K00FNF"
     ],
     "src/lib/wiki/crosslink-repair.ts": [
       "01KVVYBRAN5G7VRZAWZ8GA52H4",
@@ -15389,6 +15509,12 @@
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KY54437TJ6QACMZHWE3CZB0K"
+    ],
+    "src/lib/wiki/ask.ts": [
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
+    ],
+    "src/lib/wiki/categorize-run-store.ts": [
+      "01KWBCZBANEXPN4CHEKSN0NXC0"
     ],
     "src/lib/wiki/page-route.test.ts": [
       "01KY541EPBQXTEFPWR5PKE9QN9"
@@ -15498,6 +15624,15 @@
       "01KVVYE87WH82JZ5H6F9FZ3025",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KYHDJSW86YJ7CR1AC3771EY7"
+    ],
+    "src/components/wiki/ask-page.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/components/wiki/plan/use-planning-session.ts": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/app/(app)/wiki/ask/page.tsx": [
+      "01KVVYE87WH82JZ5H6F9FZ3025"
     ],
     "src/app/api/outline/decision/route.ts": [
       "01KY53X8A66XW6YMB3T0HCBCPQ",
@@ -19482,5 +19617,5 @@
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ]
   },
-  "corpusFingerprint": "9b97f8923d0afc2d5f80977c4b4386104a86c472"
+  "corpusFingerprint": "b9cefd0149ffb47a62b067b61620955cd9c706c1"
 }

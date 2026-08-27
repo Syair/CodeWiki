@@ -5,8 +5,8 @@ type: overview
 role: area
 provenance: outline
 purpose: Explains how CodeWiki combines fixed model allowlists with live CLI capabilities and falls back safely when runtime discovery is unavailable.
-generated_at_sha: b006c05
-generated_at: 2026-08-25T03:48:42.887Z
+generated_at_sha: c9fe37e
+generated_at: 2026-08-26T05:46:47.379Z
 references:
   - kind: file
     path: src/app/api/agents/deepseek-credential/route.ts
@@ -16,7 +16,7 @@ references:
     body_hash: 94117ff0e0d72612
   - kind: file
     path: src/lib/agents/agent.ts
-    body_hash: 6187bc8fb7195dea
+    body_hash: 4de38d485b810504
   - kind: file
     path: src/lib/agents/collect.ts
     body_hash: 1144e3ab94cca7c6
@@ -25,28 +25,28 @@ references:
     body_hash: 0e67a473dd72ae10
   - kind: file
     path: src/lib/agents/deepseek.ts
-    body_hash: a132d8940403f5a3
+    body_hash: 77cd66346ca436dd
   - kind: file
     path: src/lib/agents/detect.ts
-    body_hash: 19e16d7b720264ba
+    body_hash: 9dab3ee909acaf09
   - kind: file
     path: src/lib/agents/index.ts
-    body_hash: aba97870b1cfcc01
+    body_hash: fbc47019838e78f9
   - kind: file
     path: src/lib/agents/invoke.ts
-    body_hash: 943e9886a2f693b6
+    body_hash: 8f88a83bfd45cf9a
   - kind: file
     path: src/lib/agents/metered.ts
-    body_hash: 0604e03a730f542c
+    body_hash: d2ebdd40d9d52ec9
   - kind: symbol
     path: src/lib/agents/agent.ts
     symbol: Agent
-    body_hash: 6a55de94b4e655f4
+    body_hash: 240047878eb64a5f
     signature_hash: d35dca10bd9b49b1
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: detect
-    body_hash: 95222eec901f0d51
+    body_hash: 98697e09cf593a8d
     signature_hash: ef70d463a1ac64c4
   - kind: symbol
     path: src/app/api/agents/route.ts
@@ -63,11 +63,11 @@ references:
     lines:
       - 61
       - 93
-    body_hash: a806c652f29b6ef3
+    body_hash: cb88b0e0da8e4194
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
-    body_hash: cfa6d1e98f986f30
+    body_hash: 4152ae2bfefe3422
     signature_hash: 17a9af44141aa39a
   - kind: symbol
     path: src/lib/agents/collect.ts
@@ -128,12 +128,12 @@ references:
   - kind: symbol
     path: src/lib/agents/deepseek.ts
     symbol: createDeepSeekAgent
-    body_hash: ec329b10ff9aa813
+    body_hash: 9d8ba2e76fb29a57
     signature_hash: b21c269a70a80ccd
   - kind: symbol
     path: src/lib/agents/agent.ts
     symbol: createCliAgent
-    body_hash: 67b0b9de7e3bdefe
+    body_hash: 2b3a320f38887987
     signature_hash: 2e6791aef415023d
   - kind: symbol
     path: src/lib/agents/capacity.ts
@@ -148,12 +148,12 @@ references:
   - kind: symbol
     path: src/lib/agents/metered.ts
     symbol: meteredAgent
-    body_hash: 83f65f92da4c69dd
+    body_hash: 0afb46ff1c32beaf
     signature_hash: 9404c5f6aad24143
   - kind: symbol
     path: src/lib/agents/detect.ts
     symbol: AgentStatus
-    body_hash: 5223d82454a24801
+    body_hash: 7acab3dd13c5bcd9
     signature_hash: 0cdb2720a54a181d
   - kind: symbol
     path: src/lib/agents/detect-cache.ts
@@ -168,6 +168,21 @@ references:
   - kind: file
     path: src/lib/agents/failure.ts
     body_hash: ad34b69de3fccc1d
+  - kind: file
+    path: src/app/api/ask/route.ts
+    body_hash: 3d3098b1fce9dac1
+  - kind: file
+    path: src/app/api/generate/run/route.ts
+    body_hash: 4f9c925648158616
+  - kind: file
+    path: src/app/api/generate/target.ts
+    body_hash: bd0ba5bd8fb9ed18
+  - kind: file
+    path: src/lib/wiki/gen-run.ts
+    body_hash: 5dd12416031329b6
+  - kind: file
+    path: src/lib/wiki/run-store.ts
+    body_hash: cf74807d942efd70
 capabilities:
   - path: src/lib/agents/model-compat.ts
     symbol: filterModelConfigForRuntime
