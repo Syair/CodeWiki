@@ -44,8 +44,10 @@ Navigate with it:
   `<CrossLink>` tags in the prose to related pages.
 
 Read Page bodies through `get_page`. When a title scan misses, `search_wiki`
-searches page *prose* and returns each match's best passage — use plain words
-from the question, then `get_page` on a promising hit.
+searches page *prose* and returns each match's best passage — send the
+question as-is; passages containing every word rank first, and when none does
+the best partial matches come back with the words each is `missing`. Then
+`get_page` on a promising hit.
 For an in-repo fallback only, they may be
 read directly from disk — committed MDX with prose, a small set of components
 (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter `references`

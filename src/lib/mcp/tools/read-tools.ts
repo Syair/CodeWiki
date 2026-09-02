@@ -55,8 +55,11 @@ export function registerReadTools(server: McpServer): void {
         "Passage-level search over wiki page *prose* — the recall tool. " +
         "Returns each matching page's best passage with its enclosing " +
         "heading, so answers can quote real page text. Complements " +
-        "find_related (title match) with body match; use plain words from " +
-        "the question, then get_page to read a promising page in full.",
+        "find_related (title match) with body match. A whole question is " +
+        "fine: passages containing every word rank first; when none does, " +
+        "the best partial matches are returned and each lists the words it " +
+        "is `missing` (empty on a full match). Then get_page to read a " +
+        "promising page in full.",
       inputSchema: {
         query: z.string().min(1),
         limit: z.number().int().min(1).max(50).optional(),
@@ -70,6 +73,7 @@ export function registerReadTools(server: McpServer): void {
             pageTitle: z.string(),
             heading: z.string().nullable(),
             passage: z.string(),
+            missing: z.array(z.string()),
           }),
         ),
       },
@@ -81,7 +85,8 @@ export function registerReadTools(server: McpServer): void {
           ? hits
               .map(
                 (h) =>
-                  `${h.pageTitle}${h.heading ? ` › ${h.heading}` : ""} (${h.slug}): ${h.passage}`,
+                  `${h.pageTitle}${h.heading ? ` › ${h.heading}` : ""} (${h.slug}): ${h.passage}` +
+                  (h.missing.length ? ` [missing: ${h.missing.join(", ")}]` : ""),
               )
               .join("\n")
           : "No page prose matches this query.";

@@ -340,6 +340,65 @@ describe("searchPageBodies", () => {
   it("matches case-insensitively", () => {
     expect(searchPageBodies(corpus, "LAG ANCHOR")).toHaveLength(1);
   });
+
+  it("reports nothing missing on a strict match", () => {
+    const [hit] = searchPageBodies(corpus, "lag drift");
+    expect(hit.missing).toEqual([]);
+  });
+
+  describe("relaxed fallback", () => {
+    it("stays strict unless asked, so the palette is unchanged", () => {
+      expect(searchPageBodies(corpus, "coverage lag")).toEqual([]);
+    });
+
+    it("falls back to partial matches on a strict miss, naming what each lacks", () => {
+      const hits = searchPageBodies(corpus, "coverage lag", { relax: true });
+      const bySlug = Object.fromEntries(hits.map((hit) => [hit.slug, hit]));
+      expect(bySlug.coverage.missing).toEqual(["lag"]);
+      expect(bySlug.lag.missing).toEqual(["coverage"]);
+      expect(bySlug.drift.missing).toEqual(["coverage"]);
+    });
+
+    it("never dilutes a full match with partial ones", () => {
+      // "lag drift" matches strictly, so relax must not add the coverage page.
+      const strict = searchPageBodies(corpus, "lag drift");
+      const relaxed = searchPageBodies(corpus, "lag drift", { relax: true });
+      expect(relaxed).toEqual(strict);
+      expect(relaxed.every((hit) => hit.missing.length === 0)).toBe(true);
+    });
+
+    it("has nothing to relax for a single token", () => {
+      expect(searchPageBodies(corpus, "nowhere", { relax: true })).toEqual([]);
+    });
+
+    it("ranks by rare-token coverage, so glue words cannot outrank the topic", () => {
+      const glue = doc("glue", "Glue", [
+        // Covers three tokens, all of them present in every other block too.
+        { heading: null, text: "how does a widget render" },
+      ]);
+      const topic = doc("topic", "Topic", [
+        // Covers one token — the only one that names the subject.
+        { heading: null, text: "how does a page go stale" },
+      ]);
+      const other = doc("other", "Other", [
+        { heading: null, text: "how does a build run" },
+      ]);
+      const hits = searchPageBodies([glue, other, topic], "how does a page go stale quickly", {
+        relax: true,
+      });
+      expect(hits[0].slug).toBe("topic");
+      expect(hits[0].missing).toEqual(["quickly"]);
+    });
+
+    it("answers a whole question with the passage that names its subject", () => {
+      const hits = searchPageBodies(corpus, "how is lag paired with drift", {
+        relax: true,
+      });
+      expect(hits[0].slug).toBe("lag");
+      expect(hits[0].heading).toBe("Pairing");
+      expect(hits[0].missing).toEqual(["how"]);
+    });
+  });
 });
 
 describe("loadPageBodyCorpus", () => {

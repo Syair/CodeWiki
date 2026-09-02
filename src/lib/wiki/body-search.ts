@@ -14,6 +14,17 @@
  * prose blocks. Recall, not synthesis — an Agent answering questions *across*
  * Pages is a separate concern that would consume this as its retrieval layer.
  *
+ * **Agents ask in sentences; the palette is typed one word at a time.** The
+ * AND rule is right per keystroke — a partial match while typing is noise —
+ * but it makes a whole question ("how does drift decide a page is stale")
+ * return nothing, because no block contains "how", "does" *and* "decide".
+ * Measured on the dogfood wiki, that empty result sent an Agent straight back
+ * to grep. So the Agent surfaces (`search_wiki` on the Live endpoint, Ask) opt
+ * into a **relaxed fallback**: when the strict pass misses, blocks matching
+ * *some* tokens are ranked by the rarity-weighted set of tokens they cover,
+ * and each hit reports the tokens it is `missing` so a partial match is never
+ * mistaken for a full one. The palette route keeps the strict rule.
+ *
  * It stays **server-side** because the corpus cannot ship to the client the way
  * the metadata index does. That index is capped at 512 KB precisely so the
  * palette can hold it in memory and rescore it per keystroke; the prose behind
@@ -83,6 +94,12 @@ export type BodyHit = {
   heading: string | null;
   /** Match in context, elided at both ends where the block continues. */
   passage: string;
+  /**
+   * Query tokens (case-folded) the passage does *not* contain. Always empty on
+   * a strict match; non-empty only when the relaxed fallback produced the hit,
+   * so a caller can tell a full answer from a partial one.
+   */
+  missing: string[];
 };
 
 /**
@@ -333,7 +350,9 @@ function startsWord(haystack: string, at: number): boolean {
 
 /**
  * Every bounded occurrence of every token, ordered by position — or null when
- * any token is absent, which is the AND rule the palette's own matcher applies.
+ * the block misses. With `requireAll` (the AND rule the palette's own matcher
+ * applies) one absent token is a miss; without it only a block containing no
+ * token at all misses, which is the relaxed fallback's rule.
  *
  * Mid-word matches count, exactly as they do there: typing "refere" has to keep
  * finding "reference" while the reader is still typing. They are merely worth
@@ -342,6 +361,7 @@ function startsWord(haystack: string, at: number): boolean {
 function occurrences(
   haystack: string,
   tokens: readonly string[],
+  requireAll: boolean,
 ): Occurrence[] | null {
   const found: Occurrence[] = [];
   for (let token = 0; token < tokens.length; token++) {
@@ -360,10 +380,45 @@ function occurrences(
       hits++;
       from = at + 1;
     }
-    if (hits === 0) return null;
+    if (hits === 0 && requireAll) return null;
   }
+  if (found.length === 0) return null;
   found.sort((a, b) => a.start - b.start || a.end - b.end);
   return found;
+}
+
+/** Indices of the distinct tokens that occur at all. */
+function matchedTokens(found: readonly Occurrence[]): Set<number> {
+  const matched = new Set<number>();
+  for (const occurrence of found) matched.add(occurrence.token);
+  return matched;
+}
+
+/**
+ * Rarity weight per token — the relaxed pass's primary ranking key. A
+ * whole-question query is mostly glue ("how", "does", "is") plus a few words
+ * that name the topic; counting matched tokens would let three glue words
+ * outrank one topic word. Weighting each token by how few blocks contain it
+ * (the classic inverse document frequency) makes a block covering "stale" and
+ * "drift" beat one covering "how", "does" and "a": glue that appears in most
+ * blocks weighs ~0, a word that appears in one weighs the most. Computed over
+ * the same substring test the matcher uses, so weight and match agree.
+ */
+function tokenRarity(
+  documents: readonly PageBodyDocument[],
+  tokens: readonly string[],
+): number[] {
+  let blocks = 0;
+  const frequency = new Array<number>(tokens.length).fill(0);
+  for (const document of documents) {
+    for (const candidateBlock of document.blocks) {
+      blocks++;
+      for (let token = 0; token < tokens.length; token++) {
+        if (candidateBlock.fold.includes(tokens[token])) frequency[token]++;
+      }
+    }
+  }
+  return frequency.map((df) => Math.log((blocks + 1) / (df + 1)));
 }
 
 /** How many distinct tokens appear as whole words rather than inside one. */
@@ -384,13 +439,15 @@ function boundaryTokens(
 type Window = { start: number; end: number; span: number };
 
 /**
- * The tightest run of text covering every token — the proximity signal that
- * separates a paragraph discussing both words from one that merely contains
- * them a screen apart.
+ * The tightest run of text covering every matched token — the proximity signal
+ * that separates a paragraph discussing both words from one that merely
+ * contains them a screen apart. `target` is how many distinct tokens the block
+ * matched: all of them on a strict pass, possibly fewer on a relaxed one.
  */
 function tightestWindow(
   found: readonly Occurrence[],
   tokenCount: number,
+  target: number,
 ): Window {
   const counts = new Array<number>(tokenCount).fill(0);
   let covered = 0;
@@ -403,7 +460,7 @@ function tightestWindow(
 
   for (let right = 0; right < found.length; right++) {
     if (counts[found[right].token]++ === 0) covered++;
-    while (covered === tokenCount) {
+    while (covered === target) {
       const span = found[right].end - found[left].start;
       if (span < best.span) {
         best = { start: found[left].start, end: found[right].end, span };
@@ -451,7 +508,13 @@ function passageAround(text: string, window: Window, budget: number): string {
 
 type Scored = {
   hit: BodyHit;
-  /** Distinct tokens matched as whole words — the primary key. */
+  /**
+   * Rarity-weighted coverage of the query — the relaxed pass's primary key.
+   * Constant (zero) on a strict pass, where every hit covers every token, so
+   * the strict ordering below is untouched by it.
+   */
+  weight: number;
+  /** Distinct tokens matched as whole words — the strict pass's primary key. */
   whole: number;
   span: number;
   matches: number;
@@ -463,6 +526,7 @@ type Scored = {
 /** Ordering shared by block selection and the final ranking. */
 function compareScored(a: Scored, b: Scored): number {
   return (
+    b.weight - a.weight ||
     b.whole - a.whole ||
     a.span - b.span ||
     b.matches - a.matches ||
@@ -471,17 +535,28 @@ function compareScored(a: Scored, b: Scored): number {
   );
 }
 
+/** How one ranking pass matches: the strict AND rule, or the relaxed fallback. */
+type Pass =
+  | { requireAll: true }
+  | { requireAll: false; rarity: readonly number[] };
+
 /** The best-scoring block of one document, or null when the document misses. */
 function bestBlock(
   document: PageBodyDocument,
   tokens: readonly string[],
   passageChars: number,
+  pass: Pass,
 ): Scored | null {
   let best: Scored | null = null;
   for (const candidateBlock of document.blocks) {
-    const found = occurrences(candidateBlock.fold, tokens);
+    const found = occurrences(candidateBlock.fold, tokens, pass.requireAll);
     if (!found) continue;
-    const window = tightestWindow(found, tokens.length);
+    const matched = matchedTokens(found);
+    const window = tightestWindow(found, tokens.length, matched.size);
+    let weight = 0;
+    if (!pass.requireAll) {
+      for (const token of matched) weight += pass.rarity[token];
+    }
     const candidate: Scored = {
       hit: {
         id: document.id,
@@ -489,7 +564,9 @@ function bestBlock(
         pageTitle: document.title,
         heading: candidateBlock.heading,
         passage: passageAround(candidateBlock.text, window, passageChars),
+        missing: tokens.filter((_, token) => !matched.has(token)),
       },
+      weight,
       whole: boundaryTokens(found, tokens.length),
       span: window.span,
       matches: found.length,
@@ -499,6 +576,21 @@ function bestBlock(
     if (!best || compareScored(candidate, best) < 0) best = candidate;
   }
   return best;
+}
+
+/** One ranking pass over the corpus: every document's best block, ordered. */
+function rankPass(
+  documents: readonly PageBodyDocument[],
+  tokens: readonly string[],
+  passageChars: number,
+  pass: Pass,
+): Scored[] {
+  const scored: Scored[] = [];
+  for (const document of documents) {
+    const best = bestBlock(document, tokens, passageChars, pass);
+    if (best) scored.push(best);
+  }
+  return scored.sort(compareScored);
 }
 
 /**
@@ -518,25 +610,32 @@ function bestBlock(
  *      one token's window is always that token. Count leads: a block using a
  *      term repeatedly is more likely about it. Length breaks the ties count
  *      leaves, which on a real corpus is most of them.
+ *
+ * With `relax`, a strict miss on a multi-token query falls back to a second
+ * pass where a block matching *any* token qualifies. That pass ranks by
+ * rarity-weighted coverage first ({@link tokenRarity}) and then by the same
+ * keys, and every hit carries the tokens it is `missing`. The fallback never
+ * runs when the strict pass found anything: a full match must not be diluted
+ * by partial ones, and a single-token query has nothing to relax.
  */
 export function searchPageBodies(
   documents: readonly PageBodyDocument[],
   query: string,
-  opts: { limit?: number; passageChars?: number } = {},
+  opts: { limit?: number; passageChars?: number; relax?: boolean } = {},
 ): BodyHit[] {
   const tokens = bodyQueryTokens(query);
   if (tokens.length === 0) return [];
   const passageChars = opts.passageChars ?? DEFAULT_PASSAGE_CHARS;
+  const limit = opts.limit ?? DEFAULT_LIMIT;
 
-  const scored: Scored[] = [];
-  for (const document of documents) {
-    const best = bestBlock(document, tokens, passageChars);
-    if (best) scored.push(best);
+  let scored = rankPass(documents, tokens, passageChars, { requireAll: true });
+  if (scored.length === 0 && opts.relax && tokens.length > 1) {
+    scored = rankPass(documents, tokens, passageChars, {
+      requireAll: false,
+      rarity: tokenRarity(documents, tokens),
+    });
   }
-  return scored
-    .sort(compareScored)
-    .slice(0, opts.limit ?? DEFAULT_LIMIT)
-    .map((entry) => entry.hit);
+  return scored.slice(0, limit).map((entry) => entry.hit);
 }
 
 type CorpusCacheEntry = { key: string; documents: PageBodyDocument[] };
@@ -614,7 +713,7 @@ export async function loadPageBodyCorpus(
 export async function pageBodyHits(
   wikiDir: string,
   query: string,
-  opts: { limit?: number; passageChars?: number } = {},
+  opts: { limit?: number; passageChars?: number; relax?: boolean } = {},
 ): Promise<BodyHit[]> {
   if (bodyQueryTokens(query).length === 0) return [];
   return searchPageBodies(await loadPageBodyCorpus(wikiDir), query, opts);

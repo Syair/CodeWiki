@@ -145,7 +145,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
       function: {
         name: "search_wiki",
         description:
-          "Passage-level search over wiki page prose. Returns each matching page's best passage with its heading. Use plain words from the question.",
+          "Passage-level search over wiki page prose. Returns each matching page's best passage with its heading. A whole question is fine: when no passage contains every word, the best partial matches are returned and each lists the words it is missing.",
         parameters: {
           type: "object",
           properties: {
@@ -222,6 +222,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
           if (!query) return json({ error: "search_wiki requires a query" });
           const hits = await pageBodyHits(wikiDir, query, {
             limit: limitArg(args.limit, 6),
+            relax: true,
           });
           return json({ hits });
         }
@@ -559,8 +560,11 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
       // No usable channel (codex today): the degraded single-round form —
       // CodeWiki retrieves, the Agent only synthesizes (ADR-0052).
       degraded = true;
+      // The question goes in verbatim, so the relaxed fallback is what keeps
+      // a degraded turn from starting with zero passages.
       passages = await pageBodyHits(wikiDir, question, {
         limit: DEGRADED_PASSAGE_LIMIT,
+        relax: true,
       });
     }
 

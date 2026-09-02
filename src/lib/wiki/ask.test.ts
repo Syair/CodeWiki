@@ -162,6 +162,19 @@ describe("buildAskToolset", () => {
     expect(parsed.hits.some((h) => h.slug === "drift-detection")).toBe(true);
   });
 
+  it("search_wiki answers a whole question with partial matches, not silence", async () => {
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const raw = await toolset.execute(
+      "search_wiki",
+      JSON.stringify({ query: "how does a stale page get refreshed" }),
+    );
+    const parsed = JSON.parse(raw) as {
+      hits: { slug: string; missing: string[] }[];
+    };
+    expect(parsed.hits[0]?.slug).toBe("drift-detection");
+    expect(parsed.hits[0]?.missing).toContain("how");
+  });
+
   it("get_page reads a full page by slug", async () => {
     const toolset = buildAskToolset({ cwd, wikiDir });
     const raw = await toolset.execute("get_page", JSON.stringify({ ref: "lag-accounting" }));

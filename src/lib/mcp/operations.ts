@@ -110,6 +110,10 @@ export async function capabilitySearchOp(
  * passage so a caller can quote real prose instead of paraphrasing from
  * titles. The corpus cache behind `pageBodyHits` is shared with the app
  * route, so a chat turn costs a scan, not a reload.
+ *
+ * Relaxed: an Agent sends a whole question, not a palette keystroke, and the
+ * strict every-token rule turned most questions into an empty result that sent
+ * the caller back to grep. Partial hits report what they are `missing`.
  */
 export async function searchWikiOp(
   query: string,
@@ -117,7 +121,10 @@ export async function searchWikiOp(
   opts: { limit?: number } = {},
 ): Promise<BodyHit[]> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return pageBodyHits(wikiDir, query, { limit: boundedLimit(opts.limit, 6) });
+  return pageBodyHits(wikiDir, query, {
+    limit: boundedLimit(opts.limit, 6),
+    relax: true,
+  });
 }
 
 /** Query→page text search over the routing map (read-only). */

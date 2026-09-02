@@ -23,6 +23,7 @@ const hit = (slug: string): BodyHit => ({
   pageTitle: slug,
   heading: "Section",
   passage: "…a matching passage…",
+  missing: [],
 });
 
 const get = (query: string, headers: Record<string, string> = {}) =>
