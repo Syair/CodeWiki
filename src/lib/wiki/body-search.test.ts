@@ -341,6 +341,28 @@ describe("searchPageBodies", () => {
     expect(searchPageBodies(corpus, "LAG ANCHOR")).toHaveLength(1);
   });
 
+  it("weights a whole-word match on the rare token above one on the common token", () => {
+    // "tag" sits in every block; "drift" in two. A tight window around a
+    // whole-word "tag" used to beat a looser one around a whole-word "drift";
+    // rarity now makes the topic word decide.
+    const rareWhole = doc("rare", "Rare", [
+      { heading: null, text: "the stage is set for drift here" },
+    ]);
+    // "undrifted", not "drifting": a match that *begins* a word counts as
+    // whole, so the rare token has to sit strictly mid-word here.
+    const commonWhole = doc("common", "Common", [
+      { heading: null, text: "tag this undrifted change" },
+    ]);
+    const filler = ["one", "two", "three"].map((n) =>
+      doc(`filler-${n}`, n, [{ heading: null, text: `tag ${n}` }]),
+    );
+    const hits = searchPageBodies(
+      [commonWhole, ...filler, rareWhole],
+      "tag drift",
+    );
+    expect(hits.map((hit) => hit.slug)).toEqual(["rare", "common"]);
+  });
+
   it("reports nothing missing on a strict match", () => {
     const [hit] = searchPageBodies(corpus, "lag drift");
     expect(hit.missing).toEqual([]);

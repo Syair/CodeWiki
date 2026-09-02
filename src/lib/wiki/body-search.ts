@@ -395,14 +395,18 @@ function matchedTokens(found: readonly Occurrence[]): Set<number> {
 }
 
 /**
- * Rarity weight per token — the relaxed pass's primary ranking key. A
+ * Rarity weight per token — what every count in the ranking is scaled by. A
  * whole-question query is mostly glue ("how", "does", "is") plus a few words
- * that name the topic; counting matched tokens would let three glue words
- * outrank one topic word. Weighting each token by how few blocks contain it
- * (the classic inverse document frequency) makes a block covering "stale" and
- * "drift" beat one covering "how", "does" and "a": glue that appears in most
- * blocks weighs ~0, a word that appears in one weighs the most. Computed over
- * the same substring test the matcher uses, so weight and match agree.
+ * that name the topic; counting tokens would let three glue words outrank one
+ * topic word. Weighting each token by how few blocks contain it (inverse
+ * document frequency, in BM25's smoothed form) makes a block covering "stale"
+ * and "drift" beat one covering "how", "does" and "a", and — on the strict
+ * pass, where every hit covers every token — makes a whole-word match or a
+ * repeat of the rare word count for more than one of the common word. The
+ * smoothing keeps a token present in every block at a small positive weight
+ * rather than zero, so a single-token query still ranks on its counts.
+ * Computed over the same substring test the matcher uses, so weight and match
+ * agree.
  */
 function tokenRarity(
   documents: readonly PageBodyDocument[],
@@ -418,22 +422,35 @@ function tokenRarity(
       }
     }
   }
-  return frequency.map((df) => Math.log((blocks + 1) / (df + 1)));
+  return frequency.map((df) => Math.log(1 + (blocks - df + 0.5) / (df + 0.5)));
 }
 
-/** How many distinct tokens appear as whole words rather than inside one. */
-function boundaryTokens(
+/**
+ * Rarity-weighted count of distinct tokens that appear as whole words rather
+ * than inside one — a whole-word hit on the topic word outweighs one on glue.
+ */
+function boundaryWeight(
   found: readonly Occurrence[],
-  tokenCount: number,
+  rarity: readonly number[],
 ): number {
-  const seen = new Array<boolean>(tokenCount).fill(false);
-  let count = 0;
+  const seen = new Array<boolean>(rarity.length).fill(false);
+  let weight = 0;
   for (const occurrence of found) {
     if (!occurrence.boundary || seen[occurrence.token]) continue;
     seen[occurrence.token] = true;
-    count++;
+    weight += rarity[occurrence.token];
   }
-  return count;
+  return weight;
+}
+
+/** Rarity-weighted occurrence count — repeating the topic word counts most. */
+function matchWeight(
+  found: readonly Occurrence[],
+  rarity: readonly number[],
+): number {
+  let weight = 0;
+  for (const occurrence of found) weight += rarity[occurrence.token];
+  return weight;
 }
 
 type Window = { start: number; end: number; span: number };
@@ -510,13 +527,14 @@ type Scored = {
   hit: BodyHit;
   /**
    * Rarity-weighted coverage of the query — the relaxed pass's primary key.
-   * Constant (zero) on a strict pass, where every hit covers every token, so
-   * the strict ordering below is untouched by it.
+   * Constant on a strict pass, where every hit covers every token, so there
+   * the keys below decide.
    */
   weight: number;
-  /** Distinct tokens matched as whole words — the strict pass's primary key. */
+  /** Rarity-weighted distinct whole-word matches — the strict pass's primary key. */
   whole: number;
   span: number;
+  /** Rarity-weighted occurrence count. */
   matches: number;
   /** Block length, the density tiebreak — see {@link searchPageBodies}. */
   length: number;
@@ -536,9 +554,7 @@ function compareScored(a: Scored, b: Scored): number {
 }
 
 /** How one ranking pass matches: the strict AND rule, or the relaxed fallback. */
-type Pass =
-  | { requireAll: true }
-  | { requireAll: false; rarity: readonly number[] };
+type Pass = { requireAll: boolean; rarity: readonly number[] };
 
 /** The best-scoring block of one document, or null when the document misses. */
 function bestBlock(
@@ -554,9 +570,7 @@ function bestBlock(
     const matched = matchedTokens(found);
     const window = tightestWindow(found, tokens.length, matched.size);
     let weight = 0;
-    if (!pass.requireAll) {
-      for (const token of matched) weight += pass.rarity[token];
-    }
+    for (const token of matched) weight += pass.rarity[token];
     const candidate: Scored = {
       hit: {
         id: document.id,
@@ -567,9 +581,9 @@ function bestBlock(
         missing: tokens.filter((_, token) => !matched.has(token)),
       },
       weight,
-      whole: boundaryTokens(found, tokens.length),
+      whole: boundaryWeight(found, pass.rarity),
       span: window.span,
-      matches: found.length,
+      matches: matchWeight(found, pass.rarity),
       length: candidateBlock.text.length,
       slug: document.slug,
     };
@@ -597,7 +611,9 @@ function rankPass(
  * Rank Pages by their best matching passage. Pure over a prepared corpus, so
  * the ranking is fixture-testable without touching disk.
  *
- * Ordering, in order of authority:
+ * Ordering, in order of authority. Every count below is weighted by token
+ * rarity ({@link tokenRarity}), so the word that names the topic decides and
+ * the glue around it does not:
  *
  *   1. **Whole-word matches.** A token found inside a longer word is a weaker
  *      signal than one found as a word — "ratio" inside "gene*ratio*n" is an
@@ -613,10 +629,10 @@ function rankPass(
  *
  * With `relax`, a strict miss on a multi-token query falls back to a second
  * pass where a block matching *any* token qualifies. That pass ranks by
- * rarity-weighted coverage first ({@link tokenRarity}) and then by the same
- * keys, and every hit carries the tokens it is `missing`. The fallback never
- * runs when the strict pass found anything: a full match must not be diluted
- * by partial ones, and a single-token query has nothing to relax.
+ * rarity-weighted coverage first and then by the same keys, and every hit
+ * carries the tokens it is `missing`. The fallback never runs when the strict
+ * pass found anything: a full match must not be diluted by partial ones, and
+ * a single-token query has nothing to relax.
  */
 export function searchPageBodies(
   documents: readonly PageBodyDocument[],
@@ -628,11 +644,15 @@ export function searchPageBodies(
   const passageChars = opts.passageChars ?? DEFAULT_PASSAGE_CHARS;
   const limit = opts.limit ?? DEFAULT_LIMIT;
 
-  let scored = rankPass(documents, tokens, passageChars, { requireAll: true });
+  const rarity = tokenRarity(documents, tokens);
+  let scored = rankPass(documents, tokens, passageChars, {
+    requireAll: true,
+    rarity,
+  });
   if (scored.length === 0 && opts.relax && tokens.length > 1) {
     scored = rankPass(documents, tokens, passageChars, {
       requireAll: false,
-      rarity: tokenRarity(documents, tokens),
+      rarity,
     });
   }
   return scored.slice(0, limit).map((entry) => entry.hit);
