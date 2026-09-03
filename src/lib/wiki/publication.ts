@@ -32,7 +32,10 @@
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
-import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift";
+// Straight from `capture`, not the `@/lib/drift` barrel: the barrel re-exports
+// `repair`, which imports this module — a runtime cycle that only held because
+// nothing on it is called at module evaluation (found by get_code_graph).
+import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
 import { bindCrossLinkIds } from "./crosslinks";
 import { withWikiWrite } from "./expand-lock";
