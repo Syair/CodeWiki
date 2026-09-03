@@ -595,31 +595,115 @@ function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
 /* Persistence — machine-local operational state, never wiki truth           */
 /* ------------------------------------------------------------------------ */
 
-function isFrontier(value: unknown): value is HandoffFrontier {
+const FRONTIER_KINDS: ReadonlySet<string> = new Set<FrontierKind>([
+  "http",
+  "queue",
+  "event",
+  "command",
+  "contract",
+  "import",
+]);
+const FRONTIER_DIRECTIONS: ReadonlySet<string> = new Set<FrontierDirection>(["emit", "consume"]);
+const FRONTIER_STATES: ReadonlySet<string> = new Set<FrontierState>([
+  "unmatched",
+  "matched",
+  "proposed",
+  "stale",
+  "exhausted",
+]);
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+/**
+ * Structural check for one persisted entry, field for field against
+ * {@link FrontierEntry}. Every step above dereferences these fields without
+ * guards (`entry.citedPaths.map`, `weight[entry.state]`, …), so an entry that
+ * fails here would otherwise throw deep inside a batch and be swallowed by the
+ * operation's fail-open catch — disabling the frontier on every later batch
+ * while the file kept the damage. Validation belongs at the read boundary.
+ */
+function isFrontierEntry(value: unknown): value is FrontierEntry {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const entry = value as Record<keyof FrontierEntry, unknown>;
+  return (
+    typeof entry.id === "string" &&
+    typeof entry.kind === "string" &&
+    FRONTIER_KINDS.has(entry.kind) &&
+    typeof entry.key === "string" &&
+    typeof entry.direction === "string" &&
+    FRONTIER_DIRECTIONS.has(entry.direction) &&
+    typeof entry.sourceSliceId === "string" &&
+    isStringArray(entry.sourceAreaIds) &&
+    isStringArray(entry.citedPaths) &&
+    typeof entry.evidenceFingerprint === "string" &&
+    isStringArray(entry.counterpartCandidates) &&
+    typeof entry.state === "string" &&
+    FRONTIER_STATES.has(entry.state) &&
+    typeof entry.lastObservedRun === "string" &&
+    typeof entry.observedRuns === "number" &&
+    Number.isFinite(entry.observedRuns) &&
+    (entry.matchGroup === undefined || typeof entry.matchGroup === "string")
+  );
+}
+
+function isFrontier(value: unknown): value is { version: 1; entries: unknown[] } & Record<string, unknown> {
   if (!value || typeof value !== "object") return false;
   const frontier = value as Partial<HandoffFrontier>;
   return frontier.version === 1 && Array.isArray(frontier.entries);
 }
 
-/** Read the persisted frontier; corrupt or missing state is an empty frontier
- * (fail-open to re-discovery, never to a crash). */
+/**
+ * Read the persisted frontier; corrupt or missing state is an empty frontier
+ * (fail-open to re-discovery, never to a crash — ADR-0046).
+ *
+ * Damage is handled at two grains. An unreadable or unparseable file, or one
+ * that is not a frontier at all, degrades to an empty frontier. A file that
+ * *is* a frontier but carries malformed entries keeps every valid entry and
+ * drops the rest — and, because a read that silently tolerated them would
+ * leave the damage on disk to be re-tolerated (or re-thrown) on every later
+ * batch, the cleaned frontier is written back once, so the corruption cannot
+ * persist. The write-back is itself best-effort: failing to repair the file
+ * must not fail the read.
+ */
 export async function readHandoffFrontier(wikiDir: string): Promise<HandoffFrontier> {
+  let parsed: unknown;
   try {
-    const parsed = JSON.parse(
-      await readFile(handoffFrontierPath(wikiDir), "utf8"),
-    ) as unknown;
-    if (!isFrontier(parsed)) return emptyHandoffFrontier();
-    return {
-      version: 1,
-      entries: parsed.entries,
-      pendingFlowSliceIds: Array.isArray(parsed.pendingFlowSliceIds)
-        ? parsed.pendingFlowSliceIds
-        : [],
-      updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-    };
+    parsed = JSON.parse(await readFile(handoffFrontierPath(wikiDir), "utf8"));
   } catch {
     return emptyHandoffFrontier();
   }
+  if (!isFrontier(parsed)) return emptyHandoffFrontier();
+
+  const entries = parsed.entries.filter(isFrontierEntry);
+  const pending = parsed.pendingFlowSliceIds;
+  const pendingFlowSliceIds = Array.isArray(pending)
+    ? pending.filter((id): id is string => typeof id === "string")
+    : [];
+  const frontier: HandoffFrontier = {
+    version: 1,
+    entries,
+    pendingFlowSliceIds,
+    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
+  };
+
+  const dropped = parsed.entries.length - entries.length;
+  if (dropped > 0) {
+    console.warn(
+      `[handoff-frontier] dropped ${dropped} malformed ${dropped === 1 ? "entry" : "entries"} ` +
+        `from ${handoffFrontierPath(wikiDir)}; keeping ${entries.length} valid, rewriting the file`,
+    );
+    try {
+      await writeHandoffFrontier(wikiDir, frontier);
+    } catch (error) {
+      console.warn(
+        "[handoff-frontier] could not rewrite the repaired frontier:",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+  return frontier;
 }
 
 /** Atomic write — a cancelled run that never reaches this checkpoint leaves
@@ -758,9 +842,27 @@ export async function prepareFrontierBatch(input: {
     await writeHandoffFrontier(input.wikiDir, frontier);
     return flow;
   } catch (error) {
-    console.error("[handoff-frontier] batch preparation failed:", error);
+    // Fail-open is the ADR-0046/0049 contract, so nothing is rethrown — but
+    // what reaches here is no longer expected. Missing or corrupt state is
+    // absorbed by `readHandoffFrontier` before any step runs, and unreadable
+    // cited source hashes as a sentinel. So an error here is either a
+    // repository read failure or a programming error, and the log has to say
+    // which and why, loudly, since the run itself will look healthy.
+    const detail = error instanceof Error ? error.stack ?? error.message : String(error);
+    console.error(
+      `[handoff-frontier] batch preparation failed; degrading this batch to breadth-only ` +
+        `planning (no flow lane). ${isExpectedIoFailure(error) ? "I/O failure" : "UNEXPECTED — likely a bug"}: ${detail}`,
+    );
     return { flowSlices: [], pendingFlowSliceIds: [] };
   }
+}
+
+/** The failures the fail-open path is *meant* to absorb: the repository or
+ * the `.cache` file could not be read or written. Anything else is a bug. */
+function isExpectedIoFailure(error: unknown): boolean {
+  if (error instanceof SyntaxError) return true;
+  const code = (error as { code?: unknown } | null)?.code;
+  return typeof code === "string" && /^E[A-Z]+$/.test(code);
 }
 
 /**

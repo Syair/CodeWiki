@@ -12,7 +12,15 @@
 
 import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -165,6 +173,64 @@ describe("dist/ assembly", () => {
     expect(Object.values(includes).some((files) => files.includes("node_modules/dompurify/**"))).toBe(true);
     expect(Object.values(includes).some((files) => files.includes("node_modules/jsdom/**"))).toBe(true);
     expect(Object.values(includes).some((files) => files.includes("node_modules/mermaid/**"))).toBe(true);
+  });
+});
+
+describe("test artifacts excluded from the tarball", () => {
+  // `npm pack --ignore-scripts --dry-run` once showed dist/e2e/*.spec.ts,
+  // dist/playwright.config.ts, dist/pnpm-workspace.yaml, and dist/screenshots/
+  // (~730 KB of PNGs) in the published tree — outputFileTracingExcludes had no
+  // entry for e2e/screenshots/test artifacts, so Next's tracer (which sweeps
+  // whole directories once it sees fs calls against dynamic paths) pulled them
+  // into .next/standalone, and prepare-standalone.mjs copies that wholesale.
+  const distDir = join(root, "dist");
+
+  /** Every file under `dir` matching `*.spec.ts`, recursing through directories. */
+  function findSpecFiles(dir: string): string[] {
+    const found: string[] = [];
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      // node_modules can be huge and never contains our specs — skip it for speed.
+      if (entry.isDirectory()) {
+        if (entry.name === "node_modules") continue;
+        found.push(...findSpecFiles(join(dir, entry.name)));
+      } else if (entry.name.endsWith(".spec.ts")) {
+        found.push(join(dir, entry.name));
+      }
+    }
+    return found;
+  }
+
+  // dist/ is assembled by `pnpm build:dist` and shared across local runs — this
+  // test reads whatever is already there rather than building it, so it only
+  // proves something once a build has run after the excludes above were fixed.
+  // Rebuild with: pnpm build:dist
+  it.skipIf(!existsSync(distDir))(
+    "leaves e2e specs, screenshots, and Playwright config out of dist/",
+    () => {
+      expect(existsSync(join(distDir, "e2e"))).toBe(false);
+      expect(existsSync(join(distDir, "screenshots"))).toBe(false);
+      expect(existsSync(join(distDir, "playwright.config.ts"))).toBe(false);
+      expect(existsSync(join(distDir, "pnpm-workspace.yaml"))).toBe(false);
+      expect(findSpecFiles(distDir)).toEqual([]);
+    },
+  );
+
+  it("declares the e2e/test-artifact excludes so a future edit can't drop them", () => {
+    // Read as text rather than importing nextConfig: outputFileTracingExcludes
+    // is an object whose key order and glob strings are the actual contract
+    // with Next's tracer, and a text search pins the literal globs directly.
+    const source = readFileSync(join(root, "next.config.ts"), "utf8");
+
+    for (const pattern of [
+      '"./e2e/**"',
+      '"./screenshots/**"',
+      '"./test-results/**"',
+      '"./playwright-report/**"',
+      '"./playwright.config.ts"',
+      '"./pnpm-workspace.yaml"',
+    ]) {
+      expect(source).toContain(pattern);
+    }
   });
 });
 

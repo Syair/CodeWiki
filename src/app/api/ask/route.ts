@@ -80,7 +80,7 @@ export async function POST(req: Request) {
     );
 
     // Cancel on disconnect or ceiling — an abandoned chat must not leave an
-    // agent running (same discipline as /api/expand).
+    // agent running (same discipline as /api/generate).
     const cancel = AbortSignal.any([
       req.signal,
       AbortSignal.timeout(ASK_TIMEOUT_MS),

@@ -48,7 +48,7 @@ import {
 import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
 import { buildPlanningBrief } from "./planning-brief";
 import { DEFAULT_PAGE_BUDGET } from "./merge-run";
-import { isTerminal } from "./outline-phase";
+import { isPrePublicationPhase, isTerminal } from "./outline-phase";
 import {
   getState,
   newAbortController,
@@ -769,6 +769,21 @@ export async function reproposePlanning(
       "conflict",
       `Cannot re-propose in phase "${state.phase}". Re-propose is only valid from review or error.`,
     );
+  }
+  if (state.phase === "error") {
+    // `setError` records the phase that failed. A failure in `batching` or
+    // `categorizing` has already published approved Pages; going back to
+    // `outlining` from there would let a second approval regenerate them. When
+    // the failed phase was never recorded (a state carried across a dev hot
+    // reload), a non-empty batch is the same evidence the error view uses.
+    const failedIn = state.errorPhase ?? (state.batch.length > 0 ? "batching" : undefined);
+    if (failedIn && !isPrePublicationPhase(failedIn)) {
+      return fail(
+        "conflict",
+        `Cannot re-propose a run that failed during "${failedIn}": its approved pages were already written to the wiki. ` +
+          "Start over to plan a new run, or open the Drift page to review the pages it published.",
+      );
+    }
   }
   if (!state.preparedRun) return fail("conflict", "No frozen Planning scope is available.");
   if (

@@ -23,6 +23,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { MCP_TOOL_NAMES } from "@/lib/mcp/tool-names";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "bin", "codewiki-mcp.mjs");
@@ -76,23 +77,10 @@ describe("the packaged codewiki-mcp", () => {
     try {
       await client.connect(transport);
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
-      // Kept identical to the assertion in src/lib/mcp/server.test.ts. If the
-      // two ever disagree, the bundle is not the server this repo tests.
-      expect(names).toEqual([
-        "capability_search",
-        "check_dedup",
-        "check_drift",
-        "find_related",
-        "get_authoring_guide",
-        "get_coverage",
-        "get_page",
-        "get_routing_map",
-        "get_source",
-        "repair_crosslink",
-        "revalidate_page",
-        "save_page",
-        "search_wiki",
-      ]);
+      // The same declaration src/lib/mcp/server.test.ts asserts against, so a
+      // tool added to the source can't pass there and go unnoticed here. If
+      // this disagrees, the bundle is not the server this repo tests.
+      expect(names).toEqual([...MCP_TOOL_NAMES]);
     } finally {
       await client.close().catch(() => {});
     }

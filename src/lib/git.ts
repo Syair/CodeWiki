@@ -173,6 +173,10 @@ async function run(cwd: string, args: string[]): Promise<string | null> {
   }
 }
 
+/**
+ * Newline-separated paths. Only for output produced under
+ * {@link RAW_PATHS}; anywhere git offers `-z`, use {@link splitNul} instead.
+ */
 function splitPaths(stdout: string): string[] {
   return stdout
     .split("\n")
@@ -180,6 +184,26 @@ function splitPaths(stdout: string): string[] {
     .filter(Boolean)
     .map(posix);
 }
+
+/** NUL-separated records from a `-z` listing, in order, empties dropped. */
+function splitNul(stdout: string): string[] {
+  return stdout.split("\u0000").filter(Boolean);
+}
+
+/**
+ * Git's default `core.quotePath=true` prints any path with a byte ≥ 0x80 as an
+ * octal-escaped, double-quoted C string (`"src/\344\270\255..."`). Such a
+ * string never equals the frontmatter path a Page cites, so a Reference into a
+ * Chinese-named file would read "unchanged" forever and Lag would never see
+ * its commits. Every path listing therefore either asks for `-z` (raw bytes,
+ * NUL-terminated — the preferred form) or, where `-z` reshapes the output
+ * beyond what a stable parser can rely on (`log --name-only`), disables the
+ * quoting with this config override placed *before* the subcommand. Paths
+ * holding `"`, `\` or control bytes are still quoted under the override — a
+ * limitation shared with every consumer, accepted for names git itself calls
+ * unusual.
+ */
+const RAW_PATHS = ["-c", "core.quotePath=false"];
 
 /** The real adapter: spawns `git` in the target codebase. */
 export const systemGit: GitPort = {
@@ -190,13 +214,13 @@ export const systemGit: GitPort = {
 
   async changedFilesSince(cwd, sha) {
     if (!isSha(sha)) return null;
-    const out = await run(cwd, ["diff", "--name-only", sha]);
-    return out === null ? null : new Set(splitPaths(out));
+    const out = await run(cwd, ["diff", "--name-only", "-z", sha]);
+    return out === null ? null : new Set(splitNul(out).map(posix));
   },
 
   async dirtyFiles(cwd) {
-    const out = await run(cwd, ["diff", "--name-only", "HEAD"]);
-    return out === null ? null : splitPaths(out);
+    const out = await run(cwd, ["diff", "--name-only", "-z", "HEAD"]);
+    return out === null ? null : splitNul(out).map(posix);
   },
 
   async commitCountSince(cwd, sha) {
@@ -209,12 +233,26 @@ export const systemGit: GitPort = {
 
   async renamedFilesSince(cwd, sha) {
     if (!isSha(sha)) return null;
-    const out = await run(cwd, ["diff", "--name-status", "--find-renames", sha]);
+    const out = await run(cwd, [
+      "diff",
+      "--name-status",
+      "-z",
+      "--find-renames",
+      sha,
+    ]);
     if (out === null) return null;
+    // Under `-z` the status and each path are separate NUL-terminated records:
+    // `M\0path\0` for one-path statuses, `R<score>\0old\0new\0` for renames
+    // (and `C` copies), so the stream is walked by status rather than by line.
     const map = new Map<string, string>();
-    for (const line of out.split("\n")) {
-      const m = /^R\d*\t([^\t]+)\t(.+)$/.exec(line.trim());
-      if (m) map.set(posix(m[1]), posix(m[2]));
+    const records = splitNul(out);
+    for (let i = 0; i < records.length; ) {
+      const status = records[i];
+      const twoPaths = /^[RC]\d*$/.test(status);
+      if (/^R\d*$/.test(status) && records[i + 1] && records[i + 2]) {
+        map.set(posix(records[i + 1]), posix(records[i + 2]));
+      }
+      i += twoPaths ? 3 : 2;
     }
     return map;
   },
@@ -226,25 +264,25 @@ export const systemGit: GitPort = {
 
   async listFiles(cwd, opts) {
     const args = opts?.untracked
-      ? ["ls-files", "--cached", "--others", "--exclude-standard"]
-      : ["ls-files"];
+      ? ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
+      : ["ls-files", "-z"];
     const out = await run(cwd, args);
-    return out === null ? null : splitPaths(out);
+    return out === null ? null : splitNul(out).map(posix);
   },
 
   async listFilesWithShas(cwd) {
     const [staged, modified] = await Promise.all([
-      run(cwd, ["ls-files", "-s"]),
+      run(cwd, ["ls-files", "-s", "-z"]),
       // Worktree-vs-index divergence (unstaged edits and deletions): these
       // paths get a null sha so callers digest the working tree instead of
       // trusting an index blob the file no longer matches.
-      run(cwd, ["ls-files", "-m"]),
+      run(cwd, ["ls-files", "-m", "-z"]),
     ]);
     if (staged === null || modified === null) return null;
-    const divergent = new Set(splitPaths(modified));
+    const divergent = new Set(splitNul(modified).map(posix));
     const map = new Map<string, string | null>();
-    for (const raw of staged.split("\n")) {
-      const m = /^\d+ ([0-9a-f]+) (\d+)\t(.+)$/.exec(raw.trim());
+    for (const raw of splitNul(staged)) {
+      const m = /^\d+ ([0-9a-f]+) (\d+)\t([\s\S]+)$/.exec(raw);
       if (!m) continue;
       const path = posix(m[3]);
       // Conflict stages (stage ≠ 0) carry several candidate blobs — none of
@@ -294,16 +332,19 @@ export const systemGit: GitPort = {
   async firstParentHistory(cwd, branch, opts) {
     if (!isBranchName(branch)) return null;
     // NUL between records and US between the two header fields, so neither can
-    // collide with a path: git quotes unusual paths but a filename may still
-    // contain almost anything else.
+    // collide with a path. `-z` is deliberately *not* used here: it would make
+    // git terminate its own format output and every filename with NUL too,
+    // colliding with the record separator; RAW_PATHS keeps the shape and only
+    // lifts the quoting that would otherwise mangle non-ASCII names.
     const args = [
+      ...RAW_PATHS,
       "log",
       "--first-parent",
       "--name-only",
       "--no-renames",
       "--format=%x00%H%x1f%ct",
       ...(opts?.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
-      branch,
+      `refs/heads/${branch}`,
       "--",
     ];
     const out = await run(cwd, args);

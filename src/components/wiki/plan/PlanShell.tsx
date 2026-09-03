@@ -8,6 +8,8 @@ import type {
   OutlinePhase,
   PlanningIntent,
 } from "./types";
+// Pure rule, no runtime state — safe to pull into the client bundle.
+import { isPrePublicationPhase } from "@/lib/wiki/outline-phase";
 import { readAgentSelection, useAgents } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
@@ -343,7 +345,8 @@ export function PlanShell({
           phaseAtError={describePriorPhase(state)}
           onStartOver={handleCancel}
           onRepropose={
-            state.surveyMarkdown || state.scope?.kind === "batch" || state.scope?.kind === "area"
+            canReproposeAfterError(state) &&
+            (state.surveyMarkdown || state.scope?.kind === "batch" || state.scope?.kind === "area")
               ? handleRepropose
               : undefined
           }
@@ -366,4 +369,16 @@ function describePriorPhase(state: OutlineStateSnapshot): OutlinePhase | null {
   if (state.draftPages.length > 0) return "outlining";
   if (state.surveyMarkdown) return "surveying";
   return null;
+}
+
+/**
+ * Whether the error view may offer Re-propose. Mirrors the server's rule in
+ * `reproposePlanning`: a run that failed after approval (`batching`,
+ * `categorizing`) has already published Pages, so re-proposing it is refused
+ * with a 409. Hiding the button spares the round trip; the banner still shows
+ * the server's message if a stale view sends the request anyway.
+ */
+function canReproposeAfterError(state: OutlineStateSnapshot): boolean {
+  const phaseAtError = describePriorPhase(state);
+  return phaseAtError === null || isPrePublicationPhase(phaseAtError);
 }

@@ -150,6 +150,15 @@ export type RunOwnership<TEntry> = {
    * has been superseded and must stop writing.
    */
   renew(projectPath: string): OwnedRun<TEntry> | undefined;
+  /**
+   * Replace a *spent* cancellation token while keeping the run's identity —
+   * for work that resumes inside an existing run rather than superseding it.
+   * A token that is still live is returned untouched, so nothing working under
+   * it is stopped, and the identity never moves, so no in-flight writer is
+   * superseded. The counterpart to {@link renew}: a new controller is a new
+   * run, a re-token is the same run picking up a fresh token.
+   */
+  retoken(projectPath: string): OwnedRun<TEntry> | undefined;
   /** Whether `runId` still owns this project — the identity gate for writes. */
   isCurrent(projectPath: string, runId: number): boolean;
   /** Re-evaluate retention metadata after the consumer changed a phase. */
@@ -385,6 +394,21 @@ export function createRunOwnership<TEntry>(config: {
       // — before the consumer's phase transition — closes the window in which
       // lazy cleanup could evict the state between those two synchronous
       // calls.
+      run.terminalAt = undefined;
+      touchAccess(run);
+      return run;
+    },
+
+    retoken(projectPath) {
+      const run = state.runs.get(projectPath);
+      if (!run) return undefined;
+      // Only a spent token is replaced. Handing back a live one is the whole
+      // point: the caller wants *a* usable token, not a new run, and every
+      // lane still holding this one keeps working.
+      if (run.controller.signal.aborted) run.controller = new AbortController();
+      // Resuming work restarts the retention clock exactly as `renew` does —
+      // the next read re-stamps it if the phase is still terminal — so lazy
+      // cleanup cannot evict a run while its retry is in flight.
       run.terminalAt = undefined;
       touchAccess(run);
       return run;

@@ -36,14 +36,21 @@ finish.
      gone).
 2. For each affected page, **`get_page`** (by id) and read it against your
    change. If nothing the page *says* became wrong (e.g. an internal tweak
-   that doesn't change the described behavior), a rewrite may still be
-   warranted just to refresh the stamps — resubmitting the same body via
-   `save_page` restamps the page Fresh.
-3. **Rewrite** the body: keep the page's voice and structure, update only what
-   your change invalidated, fix citations (`<Citation path="…" symbol="…" />`)
-   to symbols that exist *now*. First time authoring? Read
-   `get_authoring_guide` — it carries the citation model, component
-   vocabulary, and page-type intent.
+   that doesn't change the described behavior), the page's prose needs no
+   rewrite — call **`revalidate_page`** with its slug or id instead. It
+   re-resolves every Reference, recaptures hashes, and stamps verification
+   separately from generation, without spawning an agent or touching the
+   prose (ADR-0039). Use it only when you're the direct change-author and
+   have actually read the page.
+3. If a reference is `stale` and the prose is now wrong, **rewrite** the
+   body: keep the page's voice and structure, update only what your change
+   invalidated, fix citations (`<Citation path="…" symbol="…" />`) to symbols
+   that exist *now*. First time authoring? Read `get_authoring_guide` — it
+   carries the citation model, component vocabulary, and page-type intent.
+   If the page instead has a dangling `<CrossLink>` (its `from` no longer
+   names a real page — e.g. you renamed or removed the target), use
+   **`repair_crosslink`** to re-point it at the renamed page's title or
+   unwrap it to plain text (`to: null`) rather than hand-editing the link.
 4. **`save_page`** with the page's `id`, its `title`/`type` (unchanged unless
    your change genuinely renames the topic), the rewritten `body`, and the
    page's `capabilities` carried over (updated if your change altered the
@@ -67,16 +74,28 @@ finish.
   healthy sections, and don't create new pages unless your change introduced
   a genuinely undocumented subsystem (then `check_dedup` first).
 - **Never hand-edit Page MDX or `index.json`, wherever the wiki dir lives.**
-  All writes go
-  through `save_page`, which stamps identity, provenance, and drift hashes.
+  All writes go through `save_page`, `revalidate_page`, or `repair_crosslink`,
+  which stamp identity, provenance, and drift hashes/verification themselves.
 
-## Optional nudge hook
+## Recommended trigger: end of session, then the post-merge sweep
+
+Run this skill's sweep yourself at the seam where your work completes — end
+of session, or wrapping up a task. Freshness anchors (`revalidate_page`,
+`save_page`) can only be captured on the trunk (ADR-0040): a branch sha can
+be squashed away by the merge, leaving an unresolvable anchor. On a feature
+branch you can still run `check_drift` and prepare rewrites, but the anchor
+writes land once that work is on trunk. The authoritative catch-up point is
+therefore the **post-merge sweep** — a whole-wiki `check_drift` run at the
+local trunk tip after merge — not a per-branch pre-commit gate.
+
+## Optional compatibility nudge
 
 The npm package ships `codewiki-drift-nudge` (`bin/codewiki-drift-nudge.mjs`)
 — a dependency-free script that prints which wiki pages cite your dirty files
-and **always exits 0**. Wire it wherever you want a reminder (a git
-`pre-commit` hook, a Claude Code Stop hook, a CI step). It never blocks a
-commit: wiki freshness is never worth failing a human's commit for. The nudge
-is the reminder; this skill is the repair. For an external wiki, configure the
-same absolute `CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR` pair used by
-`codewiki-mcp`.
+and **always exits 0**. It predates ADR-0040's trunk-only anchor rule and is
+kept as an optional reminder only (e.g. a git `pre-commit` hook, a Claude
+Code Stop hook), not the recommended trigger — it can't tell you whether an
+anchor write will actually succeed, and it has no notion of the post-merge
+sweep. It never blocks a commit: wiki freshness is never worth failing a
+human's commit for. For an external wiki, configure the same absolute
+`CODEWIKI_TARGET` + `CODEWIKI_WIKI_DIR` pair used by `codewiki-mcp`.

@@ -32,12 +32,40 @@ export async function readPlanningRunHistory(
   }
 }
 
+/**
+ * A cancellation is a decision the user made about this run; "completed" is
+ * only ever *inferred* (`inferPlanningRunStatus`). So once a runId is on record
+ * as cancelled it stays cancelled, however many later reporters close the same
+ * run out.
+ *
+ * The path that needs this: cancelling during `batching` persists `cancelled`
+ * immediately, and `runBatch` then finishes draining its SIGTERMed children and
+ * persists the same runId again. If any page had already landed, the inference
+ * reads a partly-successful batch and says "completed" — and because this upsert
+ * dedups by runId, that would replace the cancellation with it. The later
+ * summary's counters are the more complete ones and are kept; only the status is
+ * held down.
+ */
+function preserveTerminalStatus(
+  summary: PlanningRunSummary,
+  prior: PlanningRunSummary | undefined,
+): PlanningRunSummary {
+  if (!prior || prior.status !== "cancelled" || summary.status !== "completed") {
+    return summary;
+  }
+  return { ...summary, status: "cancelled" };
+}
+
 export async function upsertPlanningRunHistory(
   wikiDir: string,
-  summary: PlanningRunSummary,
+  incoming: PlanningRunSummary,
 ): Promise<void> {
   const path = planningRunHistoryPath(wikiDir);
   const history = await readPlanningRunHistory(wikiDir);
+  const summary = preserveTerminalStatus(
+    incoming,
+    history.find((item) => item.runId === incoming.runId),
+  );
   const next = [summary, ...history.filter((item) => item.runId !== summary.runId)]
     .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
     .slice(0, PLANNING_RUN_HISTORY_LIMIT);

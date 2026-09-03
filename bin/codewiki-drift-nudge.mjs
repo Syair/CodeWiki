@@ -5,9 +5,15 @@
  * A hard freshness gate on human commits would get uninstalled within a
  * week; the nudge reminds, the drift-repair skill repairs.
  *
+ * Optional compatibility reminder, not the recommended trigger (ADR-0040):
+ * freshness anchors can only be captured on the trunk, so the authoritative
+ * catch-up point is the post-merge sweep, not a per-branch pre-commit gate.
+ * This script predates that rule and can't tell you whether an anchor write
+ * will succeed — it just points at pages that may need the drift-repair
+ * skill's sweep.
+ *
  * Dependency-free on purpose: git + the wiki's `index.json` only, no
- * tree-sitter, no bundles — cheap enough for a pre-commit or session-stop
- * hook. Wire it wherever a reminder helps:
+ * tree-sitter, no bundles — cheap enough to wire wherever a reminder helps:
  *
  *   git:          echo "npx codewiki-drift-nudge" >> .git/hooks/pre-commit
  *   Claude Code:  a Stop hook running `codewiki-drift-nudge`

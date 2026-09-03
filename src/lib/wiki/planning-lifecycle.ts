@@ -39,6 +39,7 @@ import {
   patchBatchPage,
   patchState,
   resetState,
+  reviveAbortController,
   setError,
   transitionPhase,
   addDraftPage,
@@ -269,15 +270,25 @@ export async function retryOutlinePage(
     );
   }
 
-  // Ensure the project has a *live* AbortController for the retry run — but
-  // never mint one over a controller something else is still running under.
-  // `newAbortController` aborts the one it replaces, and during `batching` that
-  // is the exact controller `runBatch` captured and threads into every in-flight
-  // `generatePage`: minting here would SIGTERM every running page and drop the
-  // whole queue, which is the opposite of "retry just this one". The same holds
-  // for a second retry launched while the first is still generating.
-  const live = getAbortController(cwd);
-  if (!live || live.signal.aborted) newAbortController(cwd);
+  // Ensure the project has a *live* AbortController for the retry, without
+  // minting a new run: a single-page retry is work inside this run, and
+  // `newAbortController` renews — it aborts the token it replaces and bumps the
+  // run identity.
+  //
+  // Both are wrong here. During `batching` the outgoing token is the exact one
+  // `runBatch` captured and threads into every in-flight `generatePage`, so
+  // aborting it would SIGTERM the whole queue — the opposite of "retry just
+  // this one" — and the same holds for a second retry launched while the first
+  // is still generating. In `summary` the token can already be spent (a cancel
+  // during batching aborts it), and there `renew`'s identity bump is the
+  // damage: the ADR-0036 scout-ahead lane launched at approval outlives the
+  // foreground batch by design, and a bumped `runId` supersedes it — its
+  // invocations stop being metered (`ownedBy`) and its backlog write lands
+  // against a run identity that no longer exists.
+  //
+  // `reviveAbortController` is the narrow move that covers all three: replace
+  // the token only when it is spent, keep the identity, abort nothing.
+  reviveAbortController(cwd);
   // A retry may run under a different picked model than the original batch.
   patchState(cwd, {
     runAgent: {

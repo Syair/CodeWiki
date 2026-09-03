@@ -6,7 +6,7 @@ import { createFakeAgent } from "@/lib/agents";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
-import { getState, patchState, resetState } from "./outline-state";
+import { getState, patchState, resetState, setError } from "./outline-state";
 import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
 import {
@@ -521,5 +521,70 @@ describe("lifecycle-aware Planning Module", () => {
     expect(result.ok).toBe(true);
     expect(calls.at(-1)?.reuseSurvey).toBe(true);
     expect(calls.at(-1)?.preparedRun?.kind).toBe("batch");
+  });
+
+  describe("re-propose from error", () => {
+    const wikiDirOf = (root: string) => join(root, ".codewiki");
+
+    /** A run that has failed in `phase`, with `setError` recording it as the real API does. */
+    async function failedRun(phase: "outlining" | "batching" | "categorizing") {
+      deps.listPages = async () => [existing];
+      await startPlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      patchState(cwd, { phase });
+      setError(cwd, "agent exited with code 1");
+      expect(getState(cwd).errorPhase).toBe(phase);
+    }
+
+    it("is allowed when the outline pass failed — nothing was published yet", async () => {
+      await failedRun("outlining");
+      const before = calls.length;
+      const result = await reproposePlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      expect(result.ok).toBe(true);
+      expect(getState(cwd).phase).toBe("outlining");
+      expect(calls.length).toBe(before + 1);
+    });
+
+    it("is refused when the batch failed — approved pages are already on disk", async () => {
+      await failedRun("batching");
+      const before = calls.length;
+      const result = await reproposePlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "conflict", message: expect.stringContaining('failed during "batching"') },
+      });
+      if (result.ok) throw new Error("unreachable");
+      expect(result.error.message).toMatch(/already written to the wiki/);
+      expect(result.error.message).toMatch(/Start over|Drift page/);
+      // Refusal is inert: the run stays in `error` and no pipeline was spawned.
+      expect(getState(cwd).phase).toBe("error");
+      expect(calls.length).toBe(before);
+    });
+
+    it("is refused when Category reconciliation failed after publication", async () => {
+      await failedRun("categorizing");
+      const result = await reproposePlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "conflict", message: expect.stringContaining('failed during "categorizing"') },
+      });
+      expect(getState(cwd).phase).toBe("error");
+    });
+
+    it("falls back to the batch as evidence when the failed phase was never recorded", async () => {
+      // A state carried across a dev hot reload predates `errorPhase`; a
+      // non-empty batch is the same publication evidence the error view uses.
+      deps.listPages = async () => [existing];
+      await startPlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      patchState(cwd, {
+        phase: "error",
+        errorPhase: undefined,
+        errorMessage: "boom",
+        batch: [
+          { id: "P1", title: "P1", type: "flow", topic: "p1", status: "done", stdout: "", attempts: 1 },
+        ],
+      });
+      const result = await reproposePlanning({ cwd, wikiDir: wikiDirOf(cwd), agentId: "fake" }, deps);
+      expect(result).toMatchObject({ ok: false, error: { code: "conflict" } });
+    });
   });
 });

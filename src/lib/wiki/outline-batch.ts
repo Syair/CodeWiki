@@ -760,7 +760,17 @@ export async function runBatch(
     categoryError: categoryFailure ?? undefined,
   });
   transitionPhase(projectPath, "summary");
-  await persistPlanningThroughput({ projectPath, wikiDir, context: "outline-batch" });
+  // An aborted batch names its own terminal status instead of leaving it to
+  // inference. `inferPlanningRunStatus` only reads "cancelled" out of a batch
+  // in which *every* page carries the cancellation error, so a cancel that
+  // caught a partly-landed batch would close the run out as "completed" — over
+  // the `cancelled` the lifecycle already recorded for this same runId.
+  await persistPlanningThroughput({
+    projectPath,
+    wikiDir,
+    ...(signal.aborted ? { status: "cancelled" as const } : {}),
+    context: "outline-batch",
+  });
 }
 
 /**

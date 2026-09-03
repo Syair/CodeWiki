@@ -3,10 +3,13 @@
  * `codewiki-mcp` — the live agent endpoint (ADR-0020).
  *
  * A stdio MCP server an external agent registers as `command: "codewiki-mcp"`.
- * It exposes the wiki's read surface (routing map + pages) and the expand /
- * find-related operations, operating on the codebase named by CODEWIKI_TARGET
+ * It exposes the wiki's read surface (routing map, pages, source windows,
+ * search, coverage, drift, the import graph) and the Direct-authoring writes
+ * (save_page, revalidate_page, repair_crosslink — withheld under
+ * CODEWIKI_MCP_READONLY), operating on the codebase named by CODEWIKI_TARGET
  * (or the current directory) and, when configured, the out-of-repo wiki named
- * by CODEWIKI_WIKI_DIR. See the bundle entry at src/lib/mcp/main.ts.
+ * by CODEWIKI_WIKI_DIR. See the bundle entry at src/lib/mcp/main.ts and the
+ * tool list in src/lib/mcp/tool-names.ts.
  *
  * This shim just loads the esbuild bundle, which runs the server on import.
  */

@@ -353,6 +353,67 @@ describe("outline-ops", () => {
       expect(getAbortController(cwd)?.signal.aborted).toBe(false);
     });
 
+    it("does not supersede or abort the scout-ahead lane when re-tokening", async () => {
+      // ADR-0036: the speculative lane is launched at approval and outlives the
+      // foreground batch by design. A retry from `summary` used to renew the
+      // project's token — aborting the outgoing one and bumping the run
+      // identity — which SIGTERMs whatever still holds it and un-owns the
+      // lane's telemetry (`ownedBy(runId)`) mid-flight.
+      const aheadSlice = {
+        id: "community:next.ts",
+        kind: "area" as const,
+        seedGaps: ["next.ts"],
+        contextFiles: [],
+        edges: [],
+        areaIds: [],
+        areaTitles: ["Next"],
+        nearbyPages: [],
+        priority: { uniqueGaps: 1, degree: 1, areaCount: 1 },
+      };
+      let lane: AbortController | undefined;
+      let laneRunId: number | undefined;
+      const { deps } = makeDeps({
+        runBatch: () => new Promise<void>(() => {}),
+        runScoutAhead: async () => {
+          // Stand in for the real lane (`scout-ahead.ts`): its own token for
+          // the speculation, plus the run identity it started under — which is
+          // what `ownedBy(runId)` meters it against and what `renew` moved.
+          laneRunId = getState(cwd).runId;
+          lane = new AbortController();
+          await new Promise<void>(() => {});
+        },
+      });
+      patchState(cwd, {
+        phase: "review",
+        draftPages: [draft("p")],
+        preparedRun: {
+          kind: "batch",
+          slices: [],
+          aheadSlices: [aheadSlice],
+          pageBudget: 8,
+          brief: { pages: [], totalPages: 0, includedPages: 0, truncated: false, text: "{}" },
+          map: emptyMap,
+        },
+      });
+      await approveOutline({ cwd, wikiDir, agentId: "c", pageIds: ["p"] }, deps);
+      expect(lane).toBeDefined();
+
+      // A spent project token with the lane still speculating: the state a
+      // retry sees once the foreground batch's token has been aborted.
+      getAbortController(cwd)!.abort();
+      patchState(cwd, { phase: "summary", batch: [{ ...failed, id: "p" }] });
+
+      const r = await retryOutlinePage({ cwd, wikiDir, agentId: "c", pageId: "p" }, deps);
+
+      expect(r.ok).toBe(true);
+      // The retry got a usable token…
+      expect(getAbortController(cwd)?.signal.aborted).toBe(false);
+      // …without aborting the speculative lane or superseding the identity it
+      // is metered and gated against.
+      expect(lane!.signal.aborted).toBe(false);
+      expect(getState(cwd).runId).toBe(laneRunId);
+    });
+
     it("404s an unknown page and 409s a non-failed page or wrong phase", async () => {
       patchState(cwd, { phase: "summary", batch: [failed] });
       expect(

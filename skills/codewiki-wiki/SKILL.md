@@ -1,15 +1,16 @@
 ---
 name: codewiki-wiki
 description: >
-  Read and expand a CodeWiki wiki for the current repository. Use when you need
-  to understand how this codebase works (architecture, flows, where a behavior
-  lives) before answering or editing — and, when the wiki has no page for a
-  concept you need, author one through CodeWiki's live endpoint instead of
-  guessing. Triggers: "how does X work here", "where does X live", onboarding to
-  an unfamiliar repo, or any task that needs the system's mental model.
+  Read and directly author a CodeWiki wiki for the current repository. Use
+  when you need to understand how this codebase works (architecture, flows,
+  where a behavior lives) before answering or editing — and, when the wiki
+  has no page for a concept you need, author one yourself through CodeWiki's
+  live endpoint instead of guessing. Triggers: "how does X work here", "where
+  does X live", onboarding to an unfamiliar repo, or any task that needs the
+  system's mental model.
 ---
 
-# CodeWiki: read and expand the repo's wiki
+# CodeWiki: read and directly author the repo's wiki
 
 This repository is documented by **CodeWiki** — a wiki of MDX pages in its
 configured **wiki dir**, each citing the specific code it describes. The wiki
@@ -25,7 +26,7 @@ Live endpoint is unavailable and this repo has an in-repo `.codewiki/`, read
 `.codewiki/index.json` directly as a fallback. The routing map is a committed,
 derived index of every page. Each `pages[]` entry has:
 
-- `id` — the page's immutable identity (cross-links and the expand endpoint use this)
+- `id` — the page's immutable identity (cross-links and `save_page` updates use this)
 - `slug`, `path` — the file is `<wikiDir>/<path>` (for an in-repo wiki,
   `.codewiki/<slug>.mdx`)
 - `title`, `type` — one of `flow` | `overview` | `module` | `glossary`
@@ -54,8 +55,16 @@ Before changing a file's exports, moving it, or adding a dependency, call
 cycles it sits in, and the pages citing the file *and each neighbor* — read
 those pages, they carry the constraints an import edge cannot. `get_code_graph`
 is the repository at a glance (load-bearing files, cycles) for orienting
-before a cross-cutting change.
-For an in-repo fallback only, they may be
+before a cross-cutting change. Both are read tools over the same import-graph
+snapshot the Gap list uses, so what they tell you about a file's degree never
+disagrees with `get_coverage`.
+
+Before writing a new function or helper, call `capability_search` with what
+it should *do* (intent words, not a guessed symbol name) — it checks whether
+a documented reusable capability already covers it, so you export and call
+the existing one instead of duplicating logic.
+
+For an in-repo fallback only, Pages may be
 read directly from disk — committed MDX with prose, a small set of components
 (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter `references`
 pointing at exact code.
@@ -78,14 +87,14 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
    `status: "invalid"` carries precise errors: fix and resubmit.
 4. After you *edit code*, run **`check_drift`** and repair the affected pages
    — see the companion `codewiki-drift-repair` skill.
+5. If a page you read has a dangling `<CrossLink>` (its `from` title no
+   longer names a real page), fix it with **`repair_crosslink`** — re-point
+   it at the renamed page's title, or `to: null` to unwrap it to plain text
+   if the target genuinely no longer exists. Don't hand-edit the link.
 
-If `codewiki-mcp` is not configured in this session, fall back to the running
-web server's expand endpoint: read `~/.codewiki/server.json` → `url` and
-`localToken`, then `POST <url>/api/expand` with header
-`x-codewiki-local-token: <localToken>` and body
-`{ "concept", "parentId?", "cwd" }` — it generates the page for you (blocks
-~1 minute; dedups the same way). If neither is available, work from what the
-files already give you and tell the user.
+The Live endpoint (`codewiki-mcp`) is the only agent write surface — there is
+deliberately no HTTP fallback (ADR-0027). If `codewiki-mcp` is not configured
+in this session, work from what the files already give you and tell the user.
 
 ## Rules
 
@@ -99,7 +108,7 @@ files already give you and tell the user.
 - **Never hand-edit Page MDX or `index.json`, wherever the wiki dir lives.**
   Pages carry stamped
   identity and drift hashes and the map is derived; hand-edits desync them.
-  All growth goes through `save_page` (or the web server's expand).
+  All growth goes through `save_page` (`repair_crosslink` for CrossLink fixes).
 - **Don't re-parent, merge, or delete pages** — structural change is
   Consolidation's, the human-gated flow.
 - **Re-read** a new Page through `get_page` after a save before relying on it.

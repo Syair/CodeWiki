@@ -12,6 +12,7 @@ import {
   readProposalBacklog,
   readyBacklogDrafts,
   refreshProposalBacklog,
+  sweepStrandedProposals,
   transitionProposalBacklog,
   transitionProposals,
 } from "./proposal-backlog";
@@ -113,6 +114,38 @@ describe("proposal backlog persistence", () => {
       "utf8",
     );
     expect(await readProposalBacklog(wikiDir)).toEqual([]);
+  });
+
+  it("drops one damaged entry and still refreshes its siblings", async () => {
+    // ADR-0035: corruption loses cached work, never fails the pass. A
+    // `sourceHashes: null` entry used to pass the validator (typeof null is
+    // "object"), then `Object.keys(null)` threw inside refreshProposalBacklog
+    // and took every healthy entry's re-validation down with it.
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const [draft] = await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [proposal("Auth flow", a.id, "src/a.ts")],
+      scouts: [scout(a.id)],
+      slices: [a],
+    });
+    const file = JSON.parse(await readFile(planningBacklogPath(wikiDir), "utf8")) as {
+      version: number;
+      entries: Record<string, unknown>[];
+    };
+    file.entries.push({ ...file.entries[0], id: "proposal-damaged", sourceHashes: null });
+    await writeFile(planningBacklogPath(wikiDir), JSON.stringify(file), "utf8");
+
+    const refreshed = await refreshProposalBacklog({
+      cwd,
+      wikiDir,
+      map: buildRoutingMap([]),
+      liveGapFiles: ["src/a.ts"],
+      slices: [a],
+      decisions: [],
+    });
+    expect(refreshed.map((entry) => entry.id)).toEqual([draft.id]);
+    expect(refreshed[0].status).toBe("ready");
   });
 
   it("serializes concurrent per-Page transitions without losing siblings", async () => {
@@ -492,6 +525,58 @@ describe("the backlog as a state machine (COD-171, ADR-0038)", () => {
     await refreshing;
 
     expect(await statusOf(id)).toBe("generating");
+  });
+
+  it("sweeps a claim stranded by a stopped process back to approved", async () => {
+    // `start` ran and the `complete`/`fail` that answers it never will. ADR-0038
+    // gives that "fail": the approval survives so the work can be retried
+    // inside it, and the phantom `mayInvokeAgent` claim is released.
+    const { id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+
+    const result = await sweepStrandedProposals({
+      wikiDir,
+      // Stand in for "claimed before this process started" — the only durable
+      // evidence there is, since the run registry dies with the process.
+      isStranded: () => true,
+    });
+
+    expect(result.applied).toEqual([id]);
+    expect(await statusOf(id)).toBe("approved");
+  });
+
+  it("leaves a claim this process is still working on alone", async () => {
+    const { id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+
+    // The default liveness rule: the claim was stamped after this process
+    // started, so a run here may still answer it.
+    const result = await sweepStrandedProposals({ wikiDir });
+
+    expect(result).toEqual({ applied: [], refused: [] });
+    expect(await statusOf(id)).toBe("generating");
+    // And `complete` still lands, because the claim was never released.
+    await transitionProposals(wikiDir, [id], "complete");
+    expect(await statusOf(id)).toBe("covered");
+  });
+
+  it("refuses to sweep a claim re-made between the snapshot and the write", async () => {
+    const { id } = await seed();
+    await transitionProposals(wikiDir, [id], "approve");
+    await transitionProposals(wikiDir, [id], "start");
+    await transitionProposals(wikiDir, [id], "fail");
+
+    // The sweep decided against `generating`; by the time it writes, the entry
+    // is back at `approved`. `expect` refuses rather than applying blind.
+    const result = await transitionProposalBacklog(wikiDir, [
+      { id, transition: "fail", expect: "generating" },
+    ]);
+
+    expect(result.refused).toEqual([
+      { id, transition: "fail", status: "approved", reason: "superseded" },
+    ]);
   });
 
   it("still recovers an entry left generating by a stopped process", async () => {

@@ -185,7 +185,7 @@ skills/codewiki-wiki/SKILL.md          # Read the wiki and author genuine gaps
 skills/codewiki-drift-repair/SKILL.md  # Repair Pages made stale by code changes
 ```
 
-Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a code change, before committing, so the Pages and source change together in the same work session.
+Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured there (ADR-0040).
 
 ## Generated data
 

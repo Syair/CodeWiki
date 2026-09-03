@@ -77,8 +77,38 @@ export function proposalBacklogId(proposal: EvidenceProposedPage): string {
   }).slice(0, 24)}`;
 }
 
+/** A non-null, non-array object whose values are all strings — the shape of
+ * every `*Hashes` map. `typeof null === "object"` is exactly the slip that let
+ * `sourceHashes: null` through and made `Object.keys(null)` fail the whole
+ * refresh, so the null and array cases are ruled out explicitly. */
+function isStringRecord(value: unknown): value is Record<string, string> {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.values(value).every((item) => typeof item === "string")
+  );
+}
+
+/** The evidence fields the invalidation pass dereferences without guards. */
+function isEvidenceShape(value: unknown): boolean {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const evidence = value as Record<string, unknown>;
+  return (
+    Array.isArray(evidence.sourceSliceIds) &&
+    Array.isArray(evidence.targetFiles) &&
+    Array.isArray(evidence.nearbyPageIds) &&
+    Array.isArray(evidence.areaIds)
+  );
+}
+
+/**
+ * Per-entry structural check at the read boundary. An entry that fails is
+ * dropped on its own — ADR-0035: backlog corruption loses cached work, never
+ * fails the pass that would have re-validated its siblings.
+ */
 function isEntry(value: unknown): value is ProposalBacklogEntry {
-  if (!value || typeof value !== "object") return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entry = value as Partial<ProposalBacklogEntry>;
   return (
     typeof entry.id === "string" &&
@@ -87,11 +117,12 @@ function isEntry(value: unknown): value is ProposalBacklogEntry {
     typeof entry.status === "string" &&
     KNOWN_STATUSES.has(entry.status) &&
     Array.isArray(entry.sourceFiles) &&
+    entry.sourceFiles.every((path) => typeof path === "string") &&
     Array.isArray(entry.candidate_references) &&
-    Boolean(entry.evidence) &&
-    typeof entry.sourceHashes === "object" &&
-    typeof entry.sliceEvidenceHashes === "object" &&
-    typeof entry.localEvidenceHashes === "object"
+    isEvidenceShape(entry.evidence) &&
+    isStringRecord(entry.sourceHashes) &&
+    isStringRecord(entry.sliceEvidenceHashes) &&
+    isStringRecord(entry.localEvidenceHashes)
   );
 }
 
@@ -225,6 +256,70 @@ export async function persistMergedProposals(input: {
   return [...draftsById.values()];
 }
 
+/**
+ * When this process started, to the nearest module-load. Every `generating`
+ * claim a run in *this* process made is stamped after it.
+ */
+const PROCESS_STARTED_AT = Date.now() - Math.floor(process.uptime() * 1_000);
+
+/**
+ * Whether a `generating` claim was left behind by a process that is gone.
+ *
+ * Nothing about run liveness is durable. The run registry, its cancellation
+ * tokens and its heartbeats all live on `globalThis` (`run-ownership`) and die
+ * with the process, and a backlog entry does not record a run id — so the only
+ * persisted evidence about a claim is the `updatedAt` that
+ * `transitionProposalBacklog` stamped when the batch runner claimed it. One
+ * Node process owns a wiki at a time (ADR-0011), so a claim stamped *before*
+ * this process started cannot belong to a run this process could still finish:
+ * `start` ran, and the `complete`/`fail` that answers it never will.
+ *
+ * An unparseable timestamp counts as stranded — a live claim always carries the
+ * ISO string the write queue just wrote.
+ */
+function claimIsStranded(entry: ProposalBacklogEntry): boolean {
+  const claimedAt = Date.parse(entry.updatedAt);
+  return !Number.isFinite(claimedAt) || claimedAt < PROCESS_STARTED_AT;
+}
+
+/**
+ * Recovery sweep for entries stranded mid-generation by a stopped process
+ * (ADR-0038).
+ *
+ * `runOnePage` moves an entry `approved → generating` before it invokes an
+ * Agent and back out again on `complete`/`fail`. Kill the server in between and
+ * the entry keeps a claim nothing will ever answer: `mayInvokeAgent` reports it
+ * as already holding Agent capacity, and `complete`/`fail` are the only moves
+ * legal from there, so no later pass can pick it up.
+ *
+ * `fail` is the move ADR-0038 gives to "generation did not finish": it returns
+ * the entry to `approved`, keeping the authorization the user granted so the
+ * work may be retried inside it rather than needing re-approval. Every move
+ * carries `expect: "generating"`, so a claim made after the snapshot — by a run
+ * that really is live — is refused as superseded instead of recovered out from
+ * under the Agent writing its Page.
+ */
+export async function sweepStrandedProposals(input: {
+  wikiDir: string;
+  now?: string;
+  /** Liveness override; defaults to "claimed before this process started". */
+  isStranded?: (entry: ProposalBacklogEntry) => boolean;
+}): Promise<ProposalTransitionResult> {
+  const isStranded = input.isStranded ?? claimIsStranded;
+  const stranded = (await readProposalBacklog(input.wikiDir)).filter(
+    (entry) => entry.status === "generating" && isStranded(entry),
+  );
+  return transitionProposalBacklog(
+    input.wikiDir,
+    stranded.map((entry) => ({
+      id: entry.id,
+      transition: "fail" as const,
+      expect: "generating" as const,
+    })),
+    input.now,
+  );
+}
+
 function decisionTransition(
   entry: ProposalBacklogEntry,
   decisions: readonly PlanningDecision[],
@@ -287,6 +382,11 @@ export async function refreshProposalBacklog(input: {
   // carried into the queue and re-applied to a freshly read array there — the
   // whole-array write this used to do dropped anything a concurrent
   // `persistMergedProposals` had added while the hashing ran.
+  // Release phantom Agent claims first, so the derivation below sees the
+  // status a stranded entry actually rests in rather than a `generating` no
+  // runner will ever answer. Usually a no-op and always cheap: it moves only
+  // entries claimed before this process started.
+  await sweepStrandedProposals({ wikiDir: input.wikiDir, now });
   const snapshot = await readProposalBacklog(input.wikiDir);
   const sourceFiles = [...new Set(snapshot.flatMap((entry) => entry.sourceFiles))].sort();
   const readSourceFile = input.readSourceFile ?? ((path: string) =>

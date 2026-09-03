@@ -2,6 +2,7 @@ import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WikiNotGeneratedError } from "@/lib/wiki/target";
 import { McpUserError } from "@/lib/mcp/operations";
+import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */
 export type ToolExtra = {
@@ -52,10 +53,13 @@ type ToolHandler<I extends ZodRawShape> = (
  * reference a nominally-distinct `$ZodType` brand than this package's zod and
  * won't unify in types. The schemas are valid zod v4 and validate at runtime;
  * the handler keeps real types via `z.infer` on the input shape.
+ *
+ * `name` is constrained to the declared surface in tool-names.ts so the tool
+ * lists asserted by the tests cannot drift from what is registered here.
  */
 export function addTool<I extends ZodRawShape>(
   server: McpServer,
-  name: string,
+  name: McpToolName,
   config: {
     title?: string;
     description?: string;

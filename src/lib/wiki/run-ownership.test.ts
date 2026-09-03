@@ -93,6 +93,49 @@ describe("cancellation tokens", () => {
     expect(renewed.entry).toBe(held);
   });
 
+  it("retoken replaces a spent token without touching identity", () => {
+    const owner = ownership();
+    const run = owner.install("/p", entry("done"));
+    const spent = run.controller;
+    spent.abort();
+
+    const retokened = owner.retoken("/p")!;
+
+    expect(retokened.controller).not.toBe(spent);
+    expect(retokened.controller.signal.aborted).toBe(false);
+    // The identity is what every in-flight writer gates on: a re-token is the
+    // same run picking up a usable token, so nothing is superseded.
+    expect(retokened.runId).toBe(run.runId);
+    expect(owner.isCurrent("/p", run.runId)).toBe(true);
+  });
+
+  it("retoken leaves a live token alone — nothing working under it is stopped", () => {
+    const owner = ownership();
+    const run = owner.install("/p", entry());
+    const live = run.controller;
+
+    const retokened = owner.retoken("/p")!;
+
+    expect(retokened.controller).toBe(live);
+    expect(live.signal.aborted).toBe(false);
+    expect(retokened.runId).toBe(run.runId);
+  });
+
+  it("retoken restarts the terminal retention clock so a resumed run is not evicted", () => {
+    const owner = ownership();
+    const run = owner.install("/p", entry("done"));
+    owner.get("/p");
+    now = 400;
+
+    owner.retoken("/p");
+    owner.get("/p");
+    now = 800;
+    owner.prune();
+
+    // Terminal at 400, not 0: the ttl window restarted with the resumed work.
+    expect(owner.peek("/p")).toBe(run);
+  });
+
   it("aborts and disposes on removal", () => {
     const owner = ownership();
     const run = owner.install("/p", entry());

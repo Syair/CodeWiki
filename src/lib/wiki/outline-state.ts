@@ -950,6 +950,23 @@ export function newAbortController(projectPath: string): AbortController {
   return run.controller;
 }
 
+/**
+ * A usable cancellation token for work resuming *inside* the current run — a
+ * single-page retry, not a new run. Replaces the token only if it is already
+ * spent, and never mints a new `runId`.
+ *
+ * `newAbortController` is the wrong tool for a retry: it renews, which aborts
+ * the outgoing token and bumps the run identity. Both are load-bearing for a
+ * *replacement* run and both are damage inside a live one — the abort SIGTERMs
+ * whatever still holds the token, and the identity bump silently supersedes
+ * every writer gated on `stillOurs()`/`ownedBy(runId)`, including the ADR-0036
+ * speculative lane launched at approval.
+ */
+export function reviveAbortController(projectPath: string): AbortController {
+  getState(projectPath);
+  return owner.retoken(projectPath)!.controller;
+}
+
 export function getAbortController(
   projectPath: string,
 ): AbortController | undefined {

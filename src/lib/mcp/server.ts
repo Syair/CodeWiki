@@ -3,10 +3,11 @@
  *
  * A thin adapter: it registers the read **Resources** (`codewiki://routing-map`,
  * `codewiki://page/{slug}`, `codewiki://authoring-guide`) and the **Tools**
- * (`capability_search`, `check_dedup`, `check_drift`, `find_related`,
- * `get_authoring_guide`, `get_coverage`, `get_page`, `get_routing_map`,
- * `get_source`, `revalidate_page`, `save_page`) over the domain operations in `operations.ts`,
- * then maps their
+ * enumerated in `tool-names.ts` — wiki reads (routing map, pages, source
+ * windows, related/body/capability search, the import graph), health reads
+ * (dedup precheck, coverage, drift), and the writes (`save_page`,
+ * `revalidate_page`, `repair_crosslink`) that `CODEWIKI_MCP_READONLY`
+ * withholds — over the domain operations in `operations.ts`, then maps their
  * results onto MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
  * the write operation is Direct authoring via `save_page`, and no

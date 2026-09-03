@@ -8,6 +8,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { createCodewikiMcpServer } from "./server";
+import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES } from "./tool-names";
 
 async function pageAt(
   wikiDir: string,
@@ -57,23 +58,12 @@ describe("createCodewikiMcpServer", () => {
   it("exposes the read tools plus the mutating tools by default", async () => {
     const { client } = await connect();
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
-    expect(names).toEqual([
-      "capability_search",
-      "check_dedup",
-      "check_drift",
-      "find_related",
-      "get_authoring_guide",
-      "get_code_graph",
-      "get_coverage",
-      "get_file_imports",
-      "get_page",
-      "get_routing_map",
-      "get_source",
-      "repair_crosslink",
-      "revalidate_page",
-      "save_page",
-      "search_wiki",
-    ]);
+    // Exact equality against the declared surface (tool-names.ts): addTool's
+    // name type catches a registration the list lacks; this catches a listed
+    // name nothing registers. scripts/mcp-bundle.test.ts asserts the same
+    // list against the shipped bundle.
+    expect(names).toEqual([...MCP_TOOL_NAMES]);
+    expect(names).toEqual(expect.arrayContaining([...MCP_WRITE_TOOL_NAMES]));
     // expand is gone from the MCP surface entirely (ADR-0027): the caller is
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
@@ -82,16 +72,13 @@ describe("createCodewikiMcpServer", () => {
 
   it("omits the mutating tools in read-only mode, keeping the read tools", async () => {
     const { client } = await connect({ readOnly: true });
-    const names = (await client.listTools()).tools.map((t) => t.name);
-    expect(names).not.toContain("save_page");
-    expect(names).not.toContain("revalidate_page");
-    expect(names).not.toContain("repair_crosslink");
-    expect(names).toContain("find_related");
-    expect(names).toContain("get_source");
-    // capability_search and check_drift are read-only, so they survive the
-    // readOnly gate (ADR-0025, ADR-0028)
-    expect(names).toContain("capability_search");
-    expect(names).toContain("check_drift");
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    // The gate withholds exactly the write set and nothing else — the health
+    // reads (check_dedup, get_coverage, check_drift) mutate nothing and must
+    // survive it (ADR-0025, ADR-0028).
+    expect(names).toEqual([...MCP_READ_TOOL_NAMES].sort());
+    for (const name of MCP_WRITE_TOOL_NAMES) expect(names).not.toContain(name);
+    expect(MCP_WRITE_TOOL_NAMES).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
   });
 
   it("find_related returns structured matches", async () => {

@@ -69,6 +69,34 @@ describe("Planning throughput history", () => {
     ]);
   });
 
+  it("never downgrades a cancelled run to completed", async () => {
+    // Cancelling during `batching` records `cancelled` at once; `runBatch` then
+    // drains its SIGTERMed children and closes the same runId out again, and a
+    // batch with any landed page infers "completed". The user's decision wins.
+    await upsertPlanningRunHistory(wikiDir, { ...summary(1), status: "cancelled" });
+    await upsertPlanningRunHistory(wikiDir, {
+      ...summary(1),
+      status: "completed",
+      successfulPages: 3,
+    });
+
+    const history = await readPlanningRunHistory(wikiDir);
+    expect(history).toHaveLength(1);
+    expect(history[0].status).toBe("cancelled");
+    // The later reporter's counters are the more complete ones and survive.
+    expect(history[0].successfulPages).toBe(3);
+  });
+
+  it("still lets a cancelled run be corrected to failed, and other runs complete", async () => {
+    await upsertPlanningRunHistory(wikiDir, { ...summary(1), status: "cancelled" });
+    await upsertPlanningRunHistory(wikiDir, { ...summary(1), status: "failed" });
+    await upsertPlanningRunHistory(wikiDir, summary(2));
+
+    const history = await readPlanningRunHistory(wikiDir);
+    expect(history.find((item) => item.runId === "run-1")?.status).toBe("failed");
+    expect(history.find((item) => item.runId === "run-2")?.status).toBe("completed");
+  });
+
   it("bounds retained history to the newest runs", async () => {
     for (let index = 0; index < PLANNING_RUN_HISTORY_LIMIT + 3; index++) {
       await upsertPlanningRunHistory(wikiDir, summary(index));

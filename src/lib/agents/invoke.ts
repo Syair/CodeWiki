@@ -1,4 +1,4 @@
-import { spawn, type ChildProcessByStdio } from "node:child_process";
+import { spawn, type ChildProcess, type ChildProcessByStdio } from "node:child_process";
 import { isAbsolute } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import type { AgentStatus } from "./detect";
@@ -86,6 +86,89 @@ function buildInvokeArgs(
 /** Process handle with piped stdio. stdin is already written and closed. */
 export type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
 
+/* ------------------------------------------------------------------------ */
+/* Process-exit cleanup                                                      */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Every agent CLI this process has spawned and not yet reaped.
+ *
+ * An agent invocation outlives the request that started it (planning runs are
+ * background work, ADR-0011), and killing the server is the ordinary way to
+ * stop one. A spawned `claude`/`codex` is not in the server's process group on
+ * Windows and is not killed with it, so without this the children survive as
+ * orphans — still burning provider quota, still holding the repository open,
+ * and still able to write a Page for a run that no longer exists. The
+ * per-invocation AbortSignal only covers cancellation *inside* a live process.
+ *
+ * Anchored on `globalThis`: a dev hot reload re-evaluates this module while the
+ * previous instance's children are still running, and a module-local set would
+ * lose them.
+ */
+const processState = globalThis as unknown as {
+  __codewikiAgentChildren?: Set<ChildProcess>;
+  __codewikiAgentExitHook?: true;
+};
+const liveChildren: Set<ChildProcess> = (processState.__codewikiAgentChildren ??=
+  new Set());
+
+/** Live agent children, for tests and diagnostics. */
+export function liveAgentChildCount(): number {
+  return liveChildren.size;
+}
+
+/**
+ * SIGTERM every tracked child and forget it — the body of the exit hook below,
+ * exported so the teardown contract is testable without emitting process
+ * signals from a test runner.
+ */
+export function killTrackedAgentChildren(): void {
+  for (const child of [...liveChildren]) {
+    liveChildren.delete(child);
+    try {
+      child.kill("SIGTERM");
+    } catch {
+      // Already gone; there is nothing to report at exit time anyway.
+    }
+  }
+}
+
+/**
+ * Register the exit hooks once per process. `exit` handlers must be
+ * synchronous, which `kill` is.
+ *
+ * A listener on `SIGINT`/`SIGTERM` suppresses Node's default termination, so
+ * this one restores it when nothing else is handling the signal — otherwise
+ * Ctrl-C in `pnpm dev` would stop killing the server.
+ */
+function installExitHook(): void {
+  if (processState.__codewikiAgentExitHook) return;
+  processState.__codewikiAgentExitHook = true;
+  process.on("exit", killTrackedAgentChildren);
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => {
+      killTrackedAgentChildren();
+      if (process.listenerCount(signal) <= 1) {
+        process.removeAllListeners(signal);
+        process.kill(process.pid, signal);
+      }
+    });
+  }
+}
+
+/**
+ * Track a spawned agent child until it exits, so process teardown can SIGTERM
+ * it. Exported for the API-transport agents' own subprocesses, if they ever
+ * grow any; CLI invocations register themselves below.
+ */
+export function trackAgentChild(child: ChildProcess): void {
+  installExitHook();
+  liveChildren.add(child);
+  const forget = () => liveChildren.delete(child);
+  child.once("close", forget);
+  child.once("error", forget);
+}
+
 /**
  * Spawn the agent's CLI in non-interactive mode and deliver the prompt over
  * stdin. The caller is responsible for wiring stdout / stderr / exit / error
@@ -124,5 +207,6 @@ export function invokeAgent(
   child.stdin.on("error", () => {});
   child.stdin.write(prompt, "utf8");
   child.stdin.end();
+  trackAgentChild(child);
   return child;
 }

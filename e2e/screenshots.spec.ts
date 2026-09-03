@@ -1,5 +1,4 @@
 import { expect, test } from "@playwright/test";
-import { pageHrefs } from "./helpers";
 
 /**
  * Screenshots of the surfaces this branch changed, for visual review.

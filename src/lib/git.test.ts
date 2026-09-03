@@ -243,6 +243,97 @@ describe("systemGit trunk operations", () => {
   });
 });
 
+/**
+ * Path fidelity. Under git's default `core.quotePath=true`, any path with a
+ * byte ≥ 0x80 is printed octal-escaped inside double quotes — a string no
+ * frontmatter Reference will ever equal, so a Page citing a Chinese-named file
+ * would read "unchanged" forever and Lag would miss its commits. The fixture
+ * pins `quotePath=true` so the test holds regardless of the developer's global
+ * config, and adds a space in a path since `-z` parsing must not trim or split
+ * on whitespace either.
+ */
+describe("systemGit path fidelity", () => {
+  const cjk = "src/中文/模块.ts";
+  const cjkRenamed = "src/中文/新模块.ts";
+  const spaced = "docs/with space/note.md";
+  let repo: string;
+  let baseSha: string;
+
+  beforeAll(async () => {
+    repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-utf8-")));
+    await git(repo, "init -q -b main");
+    await git(repo, "config core.quotePath true");
+    await mkdir(join(repo, "src/中文"), { recursive: true });
+    await mkdir(join(repo, "docs/with space"), { recursive: true });
+    // Enough distinct lines that a later rename clears --find-renames'
+    // similarity threshold even with one line changed.
+    const body = Array.from({ length: 10 }, (_, i) => `export const v${i} = ${i};`).join("\n");
+    await writeFile(join(repo, cjk), `${body}\n`);
+    await writeFile(join(repo, spaced), "# note\n");
+    await git(repo, "add -A");
+    await git(repo, 'commit -q -m "base"');
+    baseSha = await git(repo, "rev-parse --short HEAD");
+
+    await rename(join(repo, cjk), join(repo, cjkRenamed));
+    await writeFile(join(repo, cjkRenamed), `${body}\nexport const extra = 1;\n`);
+    await writeFile(join(repo, spaced), "# note (edited)\n");
+    await git(repo, "add -A");
+    await git(repo, 'commit -q -m "rename + edit"');
+
+    // Unstaged edit, so dirty listings have a non-ASCII path to report too.
+    await writeFile(join(repo, cjkRenamed), `${body}\nexport const extra = 2;\n`);
+  });
+
+  afterAll(async () => {
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  it("the fixture really quotes: plain `git diff --name-only` mangles the path", async () => {
+    const raw = await git(repo, `diff --name-only ${baseSha}`);
+    expect(raw).not.toContain(cjkRenamed);
+    expect(raw).toMatch(/"src\/\\\d{3}/);
+  });
+
+  it("listFiles returns the raw relative path", async () => {
+    const tracked = await systemGit.listFiles(repo);
+    expect(tracked).toContain(cjkRenamed);
+    expect(tracked).toContain(spaced);
+    expect(await systemGit.listFiles(repo, { untracked: true })).toContain(cjkRenamed);
+  });
+
+  it("changedFilesSince and dirtyFiles return the raw relative path", async () => {
+    // Rename detection is on by default, so `--name-only` reports the rename
+    // under its new path only — the same shape the base fixture asserts.
+    const changed = await systemGit.changedFilesSince(repo, baseSha);
+    expect(changed).toEqual(new Set([cjkRenamed, spaced]));
+    expect(await systemGit.dirtyFiles(repo)).toEqual([cjkRenamed]);
+  });
+
+  it("renamedFilesSince maps raw old → new paths", async () => {
+    const renames = await systemGit.renamedFilesSince(repo, baseSha);
+    expect(renames?.get(cjk)).toBe(cjkRenamed);
+  });
+
+  it("listFilesWithShas keys by the raw path and still sees divergence", async () => {
+    const shas = await systemGit.listFilesWithShas(repo);
+    expect(shas?.get(spaced)).toBe(await git(repo, `rev-parse ":${spaced}"`));
+    expect(shas?.has(cjkRenamed)).toBe(true);
+    expect(shas?.get(cjkRenamed)).toBeNull();
+  });
+
+  it("firstParentHistory reports raw touched paths", async () => {
+    const history = await systemGit.firstParentHistory(repo, "main");
+    expect(history).toHaveLength(2);
+    expect(history?.[0].files).toEqual(
+      expect.arrayContaining([cjk, cjkRenamed, spaced]),
+    );
+    expect(history?.[1].files).toEqual(expect.arrayContaining([cjk, spaced]));
+    for (const commit of history ?? []) {
+      for (const file of commit.files) expect(file).not.toMatch(/^"|\\\d{3}/);
+    }
+  });
+});
+
 describe("isBranchName", () => {
   it("accepts ordinary branch names", () => {
     for (const name of ["main", "master", "develop", "release/2.1", "feat_x-1.0"]) {

@@ -119,8 +119,3 @@ export function expandLockDir(wikiDir: string): string {
   const key = createHash("sha256").update(wikiLockIdentity(wikiDir)).digest("hex");
   return join(wikiLockRoot(), key, "expand");
 }
-
-/** The cross-process expand generation-budget window (ADR-0020). */
-export function expandBudgetPath(wikiDir: string): string {
-  return join(locksDir(wikiDir), "expand-budget.json");
-}

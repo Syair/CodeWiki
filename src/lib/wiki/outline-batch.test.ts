@@ -28,6 +28,8 @@ import type { CommitWikiBatch } from "./batch-commit";
 import { writePage } from "./write";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { createFakeGit } from "@/lib/git";
+import { persistPlanningThroughput } from "./planning-throughput-service";
+import { readPlanningRunHistory } from "./planning-throughput-history";
 
 /** Grouped generation returns a Publication-minted anchor; fakes must too. */
 async function mintTestAnchor(): Promise<ResolvedAnchor> {
@@ -793,6 +795,41 @@ describe("runBatch", () => {
     expect(called).toBe(0);
     expect(s.batch.every((p) => p.status === "failed" && p.error === "Cancelled by user")).toBe(true);
     expect(s.phase).toBe("summary");
+  });
+
+  it("keeps a cancelled run cancelled in history when part of the batch landed", async () => {
+    // Two writers close the same run out: the lifecycle records `cancelled` the
+    // moment the user cancels, then this runner drains and closes it again.
+    // With a landed page, inference reads a partly-successful batch — and the
+    // history dedups by runId, so the cancellation used to be replaced.
+    const wikiDir = await mkdtemp(join(tmpdir(), "outline-batch-cancel-"));
+    try {
+      seedBatch([queued("landed"), queued("cancelled")]);
+      const generate: GenerateFn = async (opts) => {
+        if (opts.topic === "topic cancelled") {
+          // Exactly what cancelOutlineWithThroughput does during `batching`.
+          getAbortController(PROJECT)!.abort();
+          await persistPlanningThroughput({
+            projectPath: PROJECT,
+            wikiDir,
+            status: "cancelled",
+            context: "test-cancel",
+          });
+          return { ok: false, phase: "generate", errors: ["Cancelled"], attempts: 1, message: "Cancelled" };
+        }
+        return okGenerate(opts);
+      };
+
+      await runBatch({ projectPath: PROJECT, agent, cwd: "/repo", wikiDir, generate });
+
+      const history = await readPlanningRunHistory(wikiDir);
+      expect(history).toHaveLength(1);
+      expect(history[0].status).toBe("cancelled");
+      // And the live summary the Summary view reads agrees.
+      expect(getState(PROJECT).throughputSummary?.status).toBe("cancelled");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
   });
 
   it("publishes Pages that finished validation before batch cancellation", async () => {

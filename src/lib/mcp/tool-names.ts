@@ -1,0 +1,57 @@
+/**
+ * The Live endpoint's tool surface, by name (ADR-0020).
+ *
+ * This is the single declaration the registration code and both tool-list
+ * tests (`server.test.ts` against the sources, `scripts/mcp-bundle.test.ts`
+ * against the shipped bundle) read from, so the two can no longer disagree
+ * with each other or with what `createCodewikiMcpServer` registers:
+ *
+ * - `addTool` (tool-registration.ts) accepts only an `McpToolName`, so a tool
+ *   registered under a name missing here fails to typecheck;
+ * - the tests assert `tools/list` equals these lists exactly, so a name kept
+ *   here after its registration is removed fails at runtime.
+ *
+ * Deliberately a leaf module with no imports: the bundle smoke test imports it
+ * without dragging the wiki library into a test about packaging.
+ */
+
+/**
+ * Tools that survive the `CODEWIKI_MCP_READONLY` gate — every read op plus
+ * the health reads (dedup precheck, coverage, drift), which mutate nothing
+ * (ADR-0025, ADR-0028, ADR-0053).
+ */
+export const MCP_READ_TOOL_NAMES = [
+  "capability_search",
+  "check_dedup",
+  "check_drift",
+  "find_related",
+  "get_authoring_guide",
+  "get_code_graph",
+  "get_coverage",
+  "get_file_imports",
+  "get_page",
+  "get_routing_map",
+  "get_source",
+  "search_wiki",
+] as const;
+
+/**
+ * Tools the read-only gate withholds. Direct authoring (`save_page`,
+ * ADR-0027), explicit revalidation, and the shared CrossLink repair — there is
+ * deliberately no `expand`: the caller is itself an Agent (ADR-0027).
+ */
+export const MCP_WRITE_TOOL_NAMES = [
+  "repair_crosslink",
+  "revalidate_page",
+  "save_page",
+] as const;
+
+export type McpToolName =
+  | (typeof MCP_READ_TOOL_NAMES)[number]
+  | (typeof MCP_WRITE_TOOL_NAMES)[number];
+
+/** Every tool the default (writable) server lists, in `tools/list` sort order. */
+export const MCP_TOOL_NAMES: readonly McpToolName[] = [
+  ...MCP_READ_TOOL_NAMES,
+  ...MCP_WRITE_TOOL_NAMES,
+].sort();

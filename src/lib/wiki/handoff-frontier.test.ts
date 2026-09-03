@@ -1,12 +1,14 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   _frontierInternals,
   MAX_ALIAS_PAIRS_PER_RUN,
   MAX_FRONTIER_ENTRIES,
   MAX_UNMATCHED_OBSERVATIONS,
+  newBatchRunId,
+  prepareFrontierBatch,
   readHandoffFrontier,
   writeHandoffFrontier,
   type FrontierEntry,
@@ -681,5 +683,81 @@ describe("persistence", () => {
     const { handoffFrontierPath } = await import("./layout");
     await writeFile(handoffFrontierPath(wikiDir), "not json", "utf8");
     expect((await readHandoffFrontier(wikiDir)).entries).toEqual([]);
+  });
+
+  it("drops a malformed entry, keeps its valid siblings, and repairs the file", async () => {
+    // ADR-0046: a corrupt file degrades to re-discovery, never to a crash — and
+    // never to a *persistent* disablement. Before per-entry validation, one
+    // entry missing `citedPaths` threw inside prepareFrontierBatch, was
+    // swallowed by its fail-open catch, and, because the file was never
+    // rewritten, did so again on every later batch: the frontier was silently
+    // off for good.
+    const { writeFile, readFile } = await import("node:fs/promises");
+    const { handoffFrontierPath } = await import("./layout");
+    const edge = { from: "ui/a.ts", to: "api/b.ts", weight: 1 };
+    const key = `${edge.from} -> ${edge.to}`;
+    const valid: FrontierEntry = {
+      id: frontierEntryId({ kind: "import", key, direction: "emit", sourceSliceId: "area:ui" }),
+      kind: "import",
+      key,
+      direction: "emit",
+      sourceSliceId: "area:ui",
+      sourceAreaIds: ["UI"],
+      citedPaths: [edge.to, edge.from].sort(),
+      evidenceFingerprint: "stale-on-purpose",
+      counterpartCandidates: [],
+      state: "unmatched",
+      lastObservedRun: "run-earlier",
+      observedRuns: 0,
+    };
+    const malformed = { ...valid, id: "frontier-entry:broken", citedPaths: undefined };
+    await writeHandoffFrontier(wikiDir, emptyHandoffFrontier());
+    await writeFile(
+      handoffFrontierPath(wikiDir),
+      JSON.stringify({ version: 1, entries: [valid, malformed], pendingFlowSliceIds: [], updatedAt: "" }),
+      "utf8",
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const read = await readHandoffFrontier(wikiDir);
+      expect(read.entries.map((entry) => entry.id)).toEqual([valid.id]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("dropped 1 malformed entry");
+
+      // The damage is gone from disk, so the next read is clean and silent.
+      const onDisk = JSON.parse(await readFile(handoffFrontierPath(wikiDir), "utf8")) as HandoffFrontier;
+      expect(onDisk.entries.map((entry) => entry.id)).toEqual([valid.id]);
+      warn.mockClear();
+      await readHandoffFrontier(wikiDir);
+      expect(warn).not.toHaveBeenCalled();
+
+      // And the frontier still does its job: the counterpart slice observing
+      // the same edge closes the workflow into a boundary slice this batch.
+      const sources = new Map([
+        [edge.from, "export const a = 1;"],
+        [edge.to, "export const b = 2;"],
+      ]);
+      const flow = await prepareFrontierBatch({
+        wikiDir,
+        cwd: wikiDir,
+        runId: newBatchRunId(1),
+        scope: "batch",
+        slices: [
+          slice({ id: "area:ui", seedGaps: [edge.from], areaIds: ["UI"], frontierEdges: [edge] }),
+          slice({ id: "area:api", seedGaps: [edge.to], areaIds: ["API"], frontierEdges: [edge] }),
+        ],
+        edges: [edge],
+        liveGaps: new Set([edge.from, edge.to]),
+        scoutBudget: 8,
+        readSource: async (path) => sources.get(path) ?? "",
+      });
+      expect(error).not.toHaveBeenCalled();
+      expect(flow.flowSlices.map((s) => s.kind)).toEqual(["boundary"]);
+      expect(flow.flowSlices[0].seedGaps).toEqual([edge.to, edge.from].sort());
+    } finally {
+      warn.mockRestore();
+      error.mockRestore();
+    }
   });
 });

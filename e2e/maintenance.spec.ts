@@ -1,0 +1,197 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Journey — the maintenance surfaces. ADR-0041 calls Drift "the one
+ * maintenance surface"; Coverage, the Coverage Map, Model setup, and Ask sit
+ * alongside it, and none of the five had any browser-level coverage before
+ * this spec. Each check here is content-agnostic (no page is addressed by
+ * title) and agent-agnostic (no assertion requires `claude`/`codex`/DeepSeek
+ * to be installed or configured) — these routes render and behave the same
+ * whether or not a coding Agent is on PATH.
+ */
+
+/** Collect console/page errors the way graph.spec does, for the run of `body`. */
+async function collectConsoleErrors(page: Page, body: () => Promise<void>) {
+  const errors: string[] = [];
+  const onConsole = (message: { type(): string; text(): string }) => {
+    if (message.type() === "error") errors.push(message.text());
+  };
+  const onPageError = (error: Error) => errors.push(error.message);
+  page.on("console", onConsole);
+  page.on("pageerror", onPageError);
+  try {
+    await body();
+  } finally {
+    page.off("console", onConsole);
+    page.off("pageerror", onPageError);
+  }
+  return errors;
+}
+
+test.describe("Drift", () => {
+  test("loads with an h1, no console errors, and a row opens its page", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/wiki/drift");
+      await expect(page.locator("main h1")).toHaveText("Drift");
+    });
+    expect(errors).toEqual([]);
+
+    // Interaction: open the first listed page from its row. Independent of
+    // drift state — this repo's checked-in wiki always has at least one page,
+    // whatever state it is currently in. Scoped away from `#wiki-navigation`
+    // (the sidebar forest, present on every wiki route) by ancestor, since
+    // both surfaces link to the same `/wiki/*` page URLs.
+    const link = page
+      .locator(
+        'xpath=//a[starts-with(@href,"/wiki/") and not(ancestor::*[@id="wiki-navigation"])]',
+      )
+      .first();
+    await expect(link).toBeVisible();
+    await link.click();
+
+    await expect(page.locator("main h1").first()).toBeVisible();
+    await expect(page).not.toHaveURL(/\/wiki\/drift$/);
+  });
+});
+
+test.describe("Coverage", () => {
+  test("loads with an h1, no console errors, and the Map toggle navigates", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/wiki/coverage");
+      await expect(page.locator("main h1")).toHaveText("Coverage");
+    });
+    expect(errors).toEqual([]);
+
+    // Interaction: the List/Map toggle is always rendered once the target has
+    // any source files, which this repo does.
+    await page.getByRole("link", { name: /^Map$/ }).click();
+
+    await expect(page).toHaveURL(/\/wiki\/coverage\/map$/);
+    await expect(page.locator("main h1")).toHaveText("Coverage Map");
+  });
+});
+
+test.describe("Coverage map", () => {
+  test("loads with an h1, no console errors, an svg canvas, and List navigates back", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/wiki/coverage/map");
+      await expect(page.locator("main h1")).toHaveText("Coverage Map");
+    });
+    expect(errors).toEqual([]);
+
+    // The map is drawn as an svg, same technique as graph.spec's canvas check
+    // — scoped to the map's own aria-labelled svg, not the header's icon svgs.
+    await expect(
+      page.locator('main svg[aria-label="Interactive Coverage Map"]'),
+    ).toBeVisible();
+
+    // Interaction: List returns to the flat Coverage view.
+    await page.getByRole("link", { name: /^List$/ }).click();
+
+    await expect(page).toHaveURL(/\/wiki\/coverage$/);
+    await expect(page.locator("main h1")).toHaveText("Coverage");
+  });
+});
+
+test.describe("Model setup", () => {
+  test("loads with an h1, no console errors, and shows the Agent list plus the DeepSeek control unconfigured", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/wiki/models");
+      await expect(page.locator("main h1")).toHaveText("Model setup");
+    });
+    expect(errors).toEqual([]);
+
+    // The Agent list section: one section per feature profile (ADR-0006).
+    await expect(
+      page.getByRole("heading", { name: "Planning & survey" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Page writing" }),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Maintenance" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Ask" })).toBeVisible();
+
+    // The DeepSeek credential control, in whatever state this machine holds.
+    const deepseekSection = page.getByRole("heading", {
+      name: "DeepSeek API credential",
+    });
+    await expect(deepseekSection).toBeVisible();
+
+    const environmentManaged = page.getByText(/Managed by/i);
+    if (await environmentManaged.isVisible().catch(() => false)) {
+      // DEEPSEEK_API_KEY set in the environment — the form isn't rendered at
+      // all, so there is nothing to interact with here without touching a
+      // real credential. The section heading and status are enough.
+      return;
+    }
+
+    // Not environment-managed: the key form renders, whether or not a key is
+    // already stored. Interaction: focus the field without entering
+    // anything into it — this exercises the control without ever typing a
+    // credential (the task forbids that).
+    // The field's label reads "API key" the first time and "Replace stored
+    // key" once one is already saved — match on "key" so either state works.
+    const keyInput = page.getByLabel(/key/i);
+    await expect(keyInput).toBeVisible();
+    await keyInput.click();
+    await expect(keyInput).toBeFocused();
+    await expect(keyInput).toHaveValue("");
+  });
+});
+
+test.describe("Ask", () => {
+  test("full page: loads with an h1, no console errors, and typing enables Send without submitting", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/wiki/ask");
+      await expect(page.locator("h1")).toHaveText("Ask");
+    });
+    expect(errors).toEqual([]);
+
+    const input = page.getByRole("textbox", { name: "Question" });
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    const send = page.getByRole("button", { name: "Send question" });
+    await expect(send).toBeDisabled();
+
+    // Interaction: typing is agent- and content-independent. Not clicking
+    // Send — that would fire a real turn against whatever Agent is
+    // configured, which this suite must not depend on.
+    await input.fill("What does this wiki cover?");
+    await expect(send).toBeEnabled();
+  });
+
+  test("overlay: opens from the reader, shows the input, and Escape closes it", async ({
+    page,
+  }) => {
+    const errors = await collectConsoleErrors(page, async () => {
+      await page.goto("/");
+      await expect(page).toHaveURL(/\/wiki\//);
+    });
+    expect(errors).toEqual([]);
+
+    const trigger = page.getByRole("button", { name: "Ask the wiki" });
+    await expect(trigger).toBeVisible();
+    await trigger.click();
+
+    const dialog = page.locator("[role=dialog][aria-label='Ask the wiki']");
+    await expect(dialog).toBeVisible();
+    const input = dialog.getByRole("textbox", { name: "Question" });
+    await expect(input).toBeVisible();
+    await expect(input).toBeFocused();
+
+    await page.keyboard.press("Escape");
+
+    await expect(dialog).toBeHidden();
+  });
+});
