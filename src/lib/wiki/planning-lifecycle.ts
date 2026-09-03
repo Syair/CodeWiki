@@ -33,6 +33,7 @@ import {
   type PlanningResult,
 } from "./planning-result";
 import {
+  coverageFromScope,
   getAbortController,
   getState,
   newAbortController,
@@ -586,7 +587,7 @@ export type CoverageResultOp =
 
 /**
  * The actual Coverage delta for a scoped run (COD-73). Recomputes live Coverage
- * and diffs it against the run's snapshotted `coverageScope` baseline. Meant to
+ * and diffs it against the baseline frozen in the run's Planning Scope. Meant to
  * be called once the batch is terminal (the Summary view), and again after a
  * retry — it is a fresh read each time, never cached, so it always reflects the
  * pages currently on disk. 400 if the run wasn't launched from Coverage.
@@ -597,10 +598,7 @@ export async function coveragePlanResult(
 ): Promise<CoverageResultOp> {
   const coverageStartedAt = Date.now();
   const state = getState(input.cwd);
-  const coverage =
-    state.scope?.kind === "batch" || state.scope?.kind === "area"
-      ? state.scope.coverage
-      : state.coverageScope;
+  const coverage = coverageFromScope(state.scope);
   if (!coverage) {
     return {
       ok: false,

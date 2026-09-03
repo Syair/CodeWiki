@@ -731,6 +731,13 @@ describe("outline-ops", () => {
       limit: 2,
       capturedAt: "2026-07-11T00:00:00.000Z",
     };
+    /** A batch-scoped run carrying that frozen Coverage snapshot. */
+    const batchScope = {
+      kind: "batch" as const,
+      coverage: scope,
+      batch: { slicesAnalyzed: 1, areasAnalyzed: 1, gapsConsidered: 2, targetAreas: {} },
+      partitionDrift: false,
+    };
     // Fresh report: a.ts got documented, b.ts did not; universe unchanged (4).
     const fresh: CoverageReport = {
       totals: { files: 4, documented: 2, mapped: 0, unmapped: 2 },
@@ -745,7 +752,7 @@ describe("outline-ops", () => {
     };
 
     it("diffs a fresh live recompute against the snapshotted baseline", async () => {
-      patchState(cwd, { phase: "summary", coverageScope: scope });
+      patchState(cwd, { phase: "summary", scope: batchScope });
       const { deps } = makeDeps({ buildCoverage: async () => fresh });
 
       const r = await coveragePlanResult({ cwd, wikiDir }, deps);
@@ -760,14 +767,14 @@ describe("outline-ops", () => {
     });
 
     it("400s when the run wasn't launched from Coverage", async () => {
-      patchState(cwd, { phase: "summary" }); // no coverageScope
+      patchState(cwd, { phase: "summary" }); // no Coverage-launched scope
       const { deps } = makeDeps({ buildCoverage: async () => fresh });
       const r = await coveragePlanResult({ cwd, wikiDir }, deps);
       expect(errCode(r as PlanningResult)).toBe("bad-request");
     });
 
     it("500s when the live recompute throws", async () => {
-      patchState(cwd, { phase: "summary", coverageScope: scope });
+      patchState(cwd, { phase: "summary", scope: batchScope });
       const { deps } = makeDeps({
         buildCoverage: async () => {
           throw new Error("walk failed");

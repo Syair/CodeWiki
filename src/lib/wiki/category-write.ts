@@ -11,13 +11,13 @@
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
-import { unlink } from "node:fs/promises";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug } from "@/lib/wiki/read";
+import { deletePage } from "@/lib/wiki/write";
 import { prepare, publish, type PublicationIntent } from "@/lib/wiki/publication";
 import type { GitPort } from "@/lib/git";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
@@ -366,7 +366,12 @@ async function applyRebalanceUnlocked(input: {
         now,
       });
     }
-    await unlink(doc.path);
+    // Not a raw `unlink(doc.path)`: page removal is `deletePage`'s job, and it
+    // is the one place the slug is validated before a path is derived from it
+    // (ADR-0047). The wiki write lock is re-entrant, so taking it again inside
+    // this structural transaction is free, and the routing-map rebuild stays
+    // where it was — in the caller, after the whole reconciliation.
+    await deletePage(doc.slug, { wikiDir });
     removed.push(id);
   }
 

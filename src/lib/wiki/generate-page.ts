@@ -66,7 +66,7 @@ import { mergeFileReferences } from "./file-references";
  * to an abort signal. Separate from a real failure so callers can map it
  * to a "Cancelled" UI state instead of an error.
  */
-export class CancelledError extends Error {
+class CancelledError extends Error {
   constructor(message = "Cancelled") {
     super(message);
     this.name = "CancelledError";

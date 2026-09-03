@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   List,
@@ -77,10 +77,18 @@ export function ReaderShell({
   );
   const contentRef = useRef<HTMLDivElement>(null);
 
-  const pageById = new Map(
-    pages.flatMap((p) => (p.id ? [[p.id, p] as const] : [])),
+  // Two lookups over every Page in the project, rebuilt on nothing but a new
+  // `pages` array: they are read once per CrossLink in the rendered MDX, so a
+  // per-render rebuild is a full scan of the wiki on every keystroke-scale
+  // state change in the reader.
+  const pageById = useMemo(
+    () => new Map(pages.flatMap((p) => (p.id ? [[p.id, p] as const] : []))),
+    [pages],
   );
-  const titleToPage = new Map(pages.map((p) => [p.title, p]));
+  const titleToPage = useMemo(
+    () => new Map(pages.map((p) => [p.title, p])),
+    [pages],
+  );
 
   // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
   // so a bound link survives its target being retitled on regen. Null for an
@@ -159,15 +167,10 @@ export function ReaderShell({
     return () => observer.disconnect();
   }, [slug, tocEntries]);
 
-  // Esc closes the citation modal.
-  useEffect(() => {
-    if (!openCitation) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenCitation(null);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [openCitation]);
+  // Escape on the citation modal is `useDialogPanel`'s, inside CitationModal —
+  // along with the focus trap and the focus restore that a bare keydown
+  // listener out here never had. A second listener for the same key only made
+  // it ambiguous which one closed it.
 
   return (
     <CitationProvider value={{ onOpen: setOpenCitation }}>

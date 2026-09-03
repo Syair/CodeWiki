@@ -336,7 +336,10 @@ export function ErrorView({
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ThroughputSummary summary={state.throughputSummary} />
+      <ThroughputSummary
+        summary={state.throughputSummary}
+        history={state.runHistory}
+      />
       <div className="mx-auto flex max-w-2xl flex-1 flex-col items-center justify-center gap-6 px-8 py-16 text-center">
       <div className="rounded-full bg-red-100 p-4 dark:bg-red-950">
         <AlertCircle className="size-8 text-red-600 dark:text-red-400" />

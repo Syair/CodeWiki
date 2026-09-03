@@ -23,11 +23,12 @@
  * what makes restart recovery an ordinary read.
  */
 
-import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { shortSha } from "@/lib/util/hash";
+import { repoFileReader } from "@/lib/util/repo-file";
 import type { ImportEdge } from "./code-graph/imports";
-import { hashSliceFiles } from "./scout-cache";
+import { hashSliceFiles, MISSING as MISSING_SOURCE_HASH } from "./scout-cache";
 import {
   MAX_SLICE_AREAS,
   MAX_SLICE_EDGES,
@@ -122,8 +123,9 @@ function normalizeFrontierKey(kind: FrontierKind, key: string): string {
   return /^[a-z]+$/i.test(verb) ? [verb.toUpperCase(), ...rest].join(" ") : collapsed;
 }
 
+/** Frontier ids are persisted across batches — the truncation is format. */
 function sha(payload: string): string {
-  return createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 20);
+  return shortSha(payload);
 }
 
 function frontierEntryId(input: {
@@ -381,6 +383,41 @@ function markStaleEvidence(
 }
 
 /**
+ * Seed path → the current slice that owns it, first slice winning. Used both
+ * to re-home a frontier entry whose source slice vanished and to find the
+ * neighbor most likely to observe an unmatched import edge's far endpoint.
+ */
+function seedOwners(slices: readonly PlanningSlice[]): Map<string, PlanningSlice> {
+  const ownerOf = new Map<string, PlanningSlice>();
+  for (const slice of slices) {
+    for (const seed of slice.seedGaps) {
+      if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
+    }
+  }
+  return ownerOf;
+}
+
+/**
+ * Area id → its title, recovered from the live slices (which the slice builder
+ * already resolved against the Routing map). An id with no live slice keeps
+ * its id as the label rather than inventing one — the same degradation the
+ * mechanical slices apply to an Unmapped community.
+ */
+function areaTitlesFor(
+  areaIds: readonly string[],
+  slices: readonly PlanningSlice[],
+): string[] {
+  const titleOf = new Map<string, string>();
+  for (const slice of slices) {
+    slice.areaIds.forEach((areaId, index) => {
+      const title = slice.areaTitles[index];
+      if (title && !titleOf.has(areaId)) titleOf.set(areaId, title);
+    });
+  }
+  return areaIds.map((areaId) => titleOf.get(areaId) ?? areaId);
+}
+
+/**
  * Reconcile source-slice and Area references against the current slice set
  * (Area refresh/split/merge safety). A vanished slice id remaps to the
  * current slice owning any cited path as a seed; with no owner the entry is
@@ -391,12 +428,7 @@ function reconcileFrontierSlices(
   slices: readonly PlanningSlice[],
 ): void {
   const byId = new Map(slices.map((slice) => [slice.id, slice]));
-  const ownerOf = new Map<string, PlanningSlice>();
-  for (const slice of slices) {
-    for (const seed of slice.seedGaps) {
-      if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
-    }
-  }
+  const ownerOf = seedOwners(slices);
   const invalidGroups = new Set<string>();
   for (const entry of frontier.entries) {
     const current = byId.get(entry.sourceSliceId);
@@ -530,7 +562,12 @@ function planFlowLane(input: {
         .sort((a, b) => a.from.localeCompare(b.from) || a.to.localeCompare(b.to))
         .slice(0, MAX_SLICE_EDGES),
       areaIds,
-      areaTitles: areaIds.length ? areaIds : ["Frontier workflow"],
+      // Titles, not ids: this slice is serialized into a scout prompt, and an
+      // Area id tells the Agent nothing. A group whose Areas all vanished
+      // keeps a generic label so the Flow lane still reads as one crossing.
+      areaTitles: areaIds.length
+        ? areaTitlesFor(areaIds, input.slices)
+        : ["Cross-Area Flow"],
       nearbyPages: [],
       priority: {
         uniqueGaps: seeds.length,
@@ -541,12 +578,7 @@ function planFlowLane(input: {
   }
 
   /* Unmatched import entries → the current slice owning the far endpoint. */
-  const ownerOf = new Map<string, PlanningSlice>();
-  for (const slice of input.slices) {
-    for (const seed of slice.seedGaps) {
-      if (!ownerOf.has(seed)) ownerOf.set(seed, slice);
-    }
-  }
+  const ownerOf = seedOwners(input.slices);
   const neighborIds = new Set<string>();
   for (const entry of [...input.frontier.entries].sort((a, b) => a.id.localeCompare(b.id))) {
     if (entry.state !== "unmatched" || entry.kind !== "import") continue;
@@ -741,7 +773,7 @@ export function newBatchRunId(now = Date.now()): BatchRunId {
 export type ReadSource = (path: string) => Promise<string>;
 
 function sourceReader(cwd: string, override?: ReadSource): ReadSource {
-  return override ?? ((path) => readFile(join(cwd, path), "utf8"));
+  return override ?? repoFileReader(cwd);
 }
 
 async function fingerprinter(
@@ -749,7 +781,7 @@ async function fingerprinter(
   read: ReadSource,
 ): Promise<(path: string) => string> {
   const hashes = await hashSliceFiles([...paths], read);
-  return (path) => hashes[path] ?? "∅";
+  return (path) => hashes[path] ?? MISSING_SOURCE_HASH;
 }
 
 /**

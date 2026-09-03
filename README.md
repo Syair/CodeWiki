@@ -84,6 +84,12 @@ npx @syair/codewiki /absolute/path/to/repo --port 3010
 npx @syair/codewiki /absolute/path/to/repo --no-open
 ```
 
+`--port` names the first port to try; the shim walks forward until it finds a free one. `--no-open` prints the URL instead of launching a browser, as does setting `CODEWIKI_NO_OPEN` to any value. Browser opening is also suppressed automatically on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so a headless or WSL session prints the URL rather than hanging on `xdg-open`.
+
+The shim forwards its environment to the server, so `CODEWIKI_TARGET` seeds the target when no path argument is given, and `CODEWIKI_WIKI_DIR` reaches the server process. Note that the app resolves its own wiki directory from the project registry (including a project's `outputPath` override), so `CODEWIKI_WIKI_DIR` is the binding honored by the headless surfaces — `codewiki-mcp` and `codewiki-drift-nudge` — where it must be an absolute path paired with an absolute `CODEWIKI_TARGET`.
+
+Once the server answers, the CLI writes a discovery record to `~/.codewiki/server.json` — the URL, port, pid, target, and a local API token — so an Agent skill can find the running instance. It is created private (mode `0600`), replaced atomically, and removed on exit, but only when the record still belongs to that process, so a newer instance's record is never clobbered by an older one shutting down.
+
 ### Generate a wiki
 
 1. Open `/wiki/plan`.
@@ -125,6 +131,8 @@ pnpm dev
 | `/wiki/coverage` | See Documented, Mapped, and Unmapped files and the ranked Gap list. |
 | `/wiki/coverage/map` | Explore Coverage as a file-centric graph. |
 | `/wiki/drift` | Find Pages whose References are Stale or Broken and choose a repair path. |
+| `/wiki/consolidate` | Review proposed merges, re-parenting, Category rebalancing, and Refresh Areas before anything is written. |
+| `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. |
 | `/wiki/graph` | Explore the page-centric knowledge graph. |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
 
@@ -174,7 +182,9 @@ It also provides validated write operations:
 - `revalidate_page` for explicitly re-asserting an unchanged Page
 - `repair_crosslink` for re-pointing or unwrapping one dangling CrossLink
 
-The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring. Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface.
+The calling Agent authors the Page body; CodeWiki validates that References resolve, stamps identity and Drift evidence, and prevents duplicate authoring.
+
+Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface: the write tools are withheld from `tools/list` entirely, and the read operations that would otherwise persist a derived import-graph cache compute it in memory instead, so the wiki directory is left untouched. The variable accepts `1`, `true`, `yes`, or `on` to enable read-only and `0`, `false`, `no`, `off`, or empty to disable it (case-insensitive). Any other value enables read-only and logs a warning on stderr — an unreadable setting of a write gate is resolved by keeping the gate closed.
 
 ## Agent skills
 
@@ -187,18 +197,29 @@ skills/codewiki-drift-repair/SKILL.md  # Repair Pages made stale by code changes
 
 Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured there (ADR-0040).
 
+### `codewiki-drift-nudge`
+
+The package also ships a dependency-free reminder hook. `codewiki-drift-nudge [repo-root]` reads the wiki's `index.json` and `git diff --name-only HEAD`, then prints the Pages that cite files you have changed (up to eight, plus a count of the rest) and points at the drift-repair skill. It needs only git and the routing map — no tree-sitter, no bundle — so it is cheap enough to wire into a git `pre-commit` hook or a Claude Code `Stop` hook.
+
+It **always exits 0**, including on configuration errors: a hard freshness gate on commits would get uninstalled within a week, so this nudges and never blocks (ADR-0028). Treat it as a compatibility reminder rather than the recommended trigger — it predates ADR-0040 and cannot tell you whether a freshness anchor can actually be captured, which only holds on the trunk.
+
 ## Generated data
 
 CodeWiki writes wiki artifacts into the configured wiki directory. This repository includes its own dogfooded example under `.codewiki/`:
 
 ```text
 .codewiki/
-├── *.mdx       # Pages
-├── index.json  # Derived routing map and reverse index
-└── .survey.md  # Survey output, when generated
+├── *.mdx            # Pages
+├── index.json       # Derived routing map and reverse index
+├── policy.json      # Shared wiki policy: Trunk and repair thresholds
+├── .survey.md       # Survey output, when generated
+├── .clusters.json   # File-to-Area partition from the import graph
+└── .cache/          # Planning state: handoff frontier, proposal backlog, scout cache
 ```
 
-Machine-local project selection and review state live under `~/.codewiki/` and are not part of the project wiki.
+Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk and the repair-recommendation thresholds (ADR-0040/0041). The dot-prefixed entries are derived: `.survey.md` is the Survey audit artifact, `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022), and `.cache/` holds rebuildable planning state — the handoff frontier, the proposal backlog, run history, and the scout, survey, bootstrap, discovery, and import-graph caches. None of it is wiki truth, and this repository gitignores all of it (`/.codewiki/.*`).
+
+Machine-local state lives under `~/.codewiki/` and is not part of any project wiki: the project registry (`config.json`, holding each project's path and `outputPath` override plus its personal Planning decisions) and the CLI's `server.json` discovery record.
 
 ## Development
 

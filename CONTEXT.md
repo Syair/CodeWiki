@@ -11,7 +11,7 @@ An MDX file in the **WikiTarget**'s wiki dir representing one unit of the user's
 _Avoid_: Doc, article, entry, note; "committed alongside the code" (that is one deployment, not the model)
 
 **Component**:
-A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<AtAGlance>`, `<Citation>`, `<CrossLink>`, `<DataShape>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`, and `<WorkedExample>`. Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with (ADR-0004, ADR-0033).
+A typed React primitive available inside MDX pages. The vocabulary is intentionally small and stable: `<AtAGlance>`, `<Citation>`, `<CrossLink>`, `<DataShape>`, `<Mermaid>`, `<Step>`/`<StepList>`, `<Screenshot>`/`<ScreenshotAnnotation>`, `<CodeEmbed>`, `<Note>`, `<Tabs>`/`<Tab>`, and `<WorkedExample>`. `<Tab>` and `<ScreenshotAnnotation>` are child elements only — they carry no meaning outside their `<Tabs>` or `<Screenshot>` parent, and validation counts them in the same locked list (`component-vocabulary.ts`). Adding a new component is an ADR-level decision because each one becomes part of the page format every existing page must keep working with (ADR-0004, ADR-0033).
 _Avoid_: Block, widget, primitive (as nouns for these specifically)
 
 **Page graph**:
@@ -83,7 +83,7 @@ Page → code. A page's `references:` list lets the reader open any cited symbol
 Code → pages-that-document-it. Computed by inverting all pages' `references:` lists; materialized into the **Routing map** at two granularities — `byFile` (file path → pages) and `bySymbol` (`path#symbol` → pages). Lets a reader land on a code file *or symbol* and discover the wiki pages that cover it.
 
 **Source window**:
-The bounded slice of *current* source that a **Reference** opens onto — symbol-anchored when the Reference names a symbol (a fixed window around the line where the symbol resolves), explicit when it carries a line range, whole-file otherwise; always subject to hard byte/line caps with truncation that is never silent. Resolved at view time against the **WikiTarget**'s source root. Served to the human reader through the citation modal, and (planned) to an external **Agent** through the **Live endpoint**.
+The bounded slice of *current* source that a **Reference** opens onto — symbol-anchored when the Reference names a symbol (a fixed window around the line where the symbol resolves), explicit when it carries a line range, whole-file otherwise; always subject to hard byte/line caps with truncation that is never silent. Resolved at view time against the **WikiTarget**'s source root. Served to the human reader through the citation modal, and to an external **Agent** through the **Live endpoint**'s `get_source` read — which returns the window alongside its **Reverse index** `citedBy`, so the caller lands on the pages covering that code.
 _Avoid_: Snippet, excerpt, preview
 
 **Citation unit**:
@@ -132,8 +132,20 @@ _Avoid_: project dir, target dir (as the canonical noun for the resolved pair)
 The repository-aware runtime CodeWiki invokes for generation. A CLI Agent (for example `claude` or `codex`) is discovered on `PATH` and inspects the project from its process `cwd`; an API Agent is a CodeWiki-owned provider adapter with bounded read-only repository tools and server-side credentials. Every invocation carries a **repository-access policy** — `none` (self-contained prompt, no repository evidence), `scoped` (reads restricted to a caller-supplied allowlist), or `full` (the whole tracked universe, the default) — hard-enforced by API adapters and advisory-only for CLI Agents (ADR-0043). The model is what the Agent talks to, never a synonym for the Agent. See ADR-0006 and ADR-0042.
 _Avoid_: Model, provider, LLM (as nouns for this specifically — Agent is the repository-aware execution boundary)
 
+**Agent capacity**:
+The one per-project ceiling on concurrent **Agent** invocations (`agents/capacity.ts`), a semaphore with a queue that every lane acquires from — foreground generation and speculative **Scout-ahead** alike — so two independently-bounded lanes can never oversubscribe the same provider. Three calls by default, configured by `CODEWIKI_AGENT_CONCURRENCY`. A waiter can be abandoned by its own abort signal without disturbing the calls already holding capacity (ADR-0036).
+_Avoid_: Rate limit (a provider's concern, not this), thread pool, throttle
+
+**Model Setup**:
+The `/wiki/models` surface: which **Agent**s this machine can reach — CLI Agents detected on `PATH`, the DeepSeek API Agent when a credential exists — plus the server-side credential entry that makes the API Agent available. Machine-local configuration, never wiki content.
+_Avoid_: Settings, model picker (the page configures Agents; the model is what an Agent talks to)
+
 **Survey pass**:
 The whole-codebase Agent read used by fresh bootstrap and explicit Discovery. Established Coverage and Area planning skip it in favor of deterministic live slices plus bounded Planning Briefs.
+
+**Discovery**:
+The one **Planning** intent that is not Coverage-driven (`{ kind: "discovery" }`): a **Survey pass** plus a global **Planning Brief**, asking the **Agent** for genuinely emerging concepts the mechanical **Gap list** cannot see, because they are cross-cutting rather than file-shaped. Requires an established wiki — refused on a fresh one, where bootstrap already surveys everything. Its proposals are cached against source, Survey, and prompt identity (`discovery-cache.ts`) so a restart reuses them; explicit Re-propose bypasses that cache.
+_Avoid_: Exploration, brainstorm, re-survey (Discovery is a planning intent, not a second Survey)
 
 **Planning Module**:
 The lifecycle-aware, review-gated flow that decides which Pages should exist next. A fresh wiki bootstraps its Area/Category structure; an established wiki plans the next live-Coverage workflow-slice batch; explicit Area intent filters that same machinery; Discovery surveys for genuinely emerging concepts. One tagged intent enters one deep Module and every proposal carries its purpose and evidence into generation. See ADR-0034.
@@ -161,13 +173,18 @@ _Avoid_: Highlight, span
 The gated reorganization that counters **Expansion** sprawl: it merges duplicate pages, re-parents orphans and mis-filed pages (a direct **Category** child descends only within its own shelf — cross-shelf placement stays rebalance's semantic call, ADR-0050), and forms and rebalances the **Category** tier (the "grouping pages" this vocabulary long reserved). The *only* flow in which AI proposes structural change (merge / move / **Category** seed-split-merge / **Refresh Areas**) — the user approves before anything is written, and a merge rewrites inbound id-links before deleting the dissolved page. Triggered by accumulation, or by Coverage partition drift (the Refresh Areas trigger, ADR-0030), which also refiles new **Area**s into Categories.
 _Avoid_: Cleanup, refactor, regroup (as the canonical noun)
 
+**Category rollup**:
+The **Agent**-drawn pass inside **Consolidation** that partitions top-level **Page**s into named **Category** shelves (`category-rollup.ts`) — the counterpart to Round-1 **Area** *naming*, inverted: there the Louvain partition is mechanical and the Agent only names it, here the grouping itself is the Agent's judgment, because reader shelves are semantic rather than topological. Licensed to be agent-drawn precisely because a Category is reference-less and so makes no coverage claim. The Agent sees only Page titles, purposes, and **Role**s — never source — so a rollup cannot smuggle a file into the **Coverage** denominator; its input is a fixed Page set and its output a partition of exactly those Pages into shelves of a bounded band (ADR-0032).
+_Avoid_: Categorization (the whole gated operation, of which this is the Agent step), bucketing, tagging
+
 **Orphan**:
 A `role: content` **Page** with no **Parent** — sitting at root until **Consolidation** re-parents it under the best existing page (its *hub*) or rebalance shelves it under a **Category**. A **Navigation forest** condition only: it says nothing about inbound links (that is **Unlinked**, an independent condition).
 _Avoid_: Unlinked (the link-graph condition), unfiled, floating page
 
 **Unlinked**:
 A `role: content` **Page** no other page cross-links to — unreachable by traveling the **Page graph**, however well-filed it is in the **Navigation forest**. Only content pages qualify: a **Category** or **Area** is navigation structure whose reachability the forest itself provides, so "no inbound link" says nothing wrong about them. Surfaced as graph-health beside dangling links and as a ring in the **Knowledge graph view**. Independent of **Orphan**: a page can be either, both, or neither.
-_Avoid_: Orphan (the forest condition; also this condition's legacy name in code, being renamed), island (a disconnected cluster, not a single page)
+The code has **not** caught up: `page-graph.ts` and the graph view still call this condition `isOrphan`/`OrphanPage`, and still exempt pages by `type !== "overview"` rather than by **Role**. ADR-0051 decided the rename to the Unlinked vocabulary and the `roleOf(page) !== "content"` rule; until that slice ships, read `isOrphan` in code as **Unlinked**.
+_Avoid_: Orphan (the forest condition; also this condition's current name in code, pending the ADR-0051 rename), island (a disconnected cluster, not a single page)
 
 **Refresh Areas**:
 The Coverage-triggered **Consolidation** operation that re-clusters files into **Area**s when a rising **Unmapped** count signals the bootstrap partition has drifted (ADR-0030). Boundaries stay mechanical (Louvain / import-edge-weight assignment, never agent-drawn); the default *assign* mode places new files into existing Areas without touching any Area identity, while opt-in *re-cluster* mode re-partitions and matches new communities to existing overviews by claimed-file overlap so persisting Areas keep their **Page id**. Editing an Area's jurisdiction *is* rewriting its overview's stamped `references:` — the record **Coverage** and Round-2 scoping already read. Every structural change is reviewed and approved before any write; the result hands newly-**Mapped** files off to the **Gap list** and Area planning, which document them.
@@ -176,6 +193,14 @@ _Avoid_: Re-cluster (names one mode, not the operation), re-bootstrap, repartiti
 **Publication**:
 The single flow by which any draft or edit becomes an accepted **Page**, whichever growth or maintenance flow produced it. CodeWiki — never the caller — decides the **Freshness anchor** (trunk-only, ADR-0040), stamps identity, **Provenance**, and drift evidence, applies the write intent's capture strictness and renderability policy, and integrates the result through one of the write transactions (the content write, the batch write, or the structural commit). Intents are a **closed set**: each fully determines its policies, a new policy combination is a new named intent, and no call site may override one — that closure is what makes "CodeWiki stamps identity, provenance, and drift evidence itself" structural rather than a convention each writer re-implements. See ADR-0047.
 _Avoid_: save, write, persist (as the canonical noun — those name transactions, not the flow)
+
+**Renderability**:
+The shared acceptance seam for a complete Page artifact (`renderability.ts`): the locked **Component** vocabulary is validated, MDX and frontmatter compile, component props are materialized through lightweight adapters, and every **Mermaid** chart is parsed with the same Mermaid package the reader uses — because the real component renders in a browser effect, so MDX compilation alone cannot catch a bad diagram grammar. One server-safe interface used by every Page writer and by the existing-page health sweep (ADR-0007).
+_Avoid_: Validation (too broad — schema validation is a part of this, not a synonym), lint
+
+**Format health** / **Malformed page**:
+Whether a page *file* is still valid wiki MDX — the question **Drift** does not ask. Drift asks whether the *code* a Page cites changed; format health asks whether the Page itself still parses (`format-health.ts`). It matters because external agents edit `.codewiki/*.mdx` directly, through the **Live endpoint** or any tool pointed at the directory, and a bad edit can corrupt the YAML frontmatter, introduce a component outside the vocabulary, or leave MDX that no longer compiles. **Malformed** is defined by reusing the exact **Renderability** gate a generated page must pass: it means "would not have passed generation". Repair is the *reformat* flow — a format-only regeneration that preserves the Page's content.
+_Avoid_: Broken (that is a **Drift** sub-state about code), invalid page, corrupt
 
 **Provenance**:
 The origin stamped into a page's frontmatter — `outline`, `selection`, `agent-expand`, or `direct`. Origin only: it never changes when a page is later updated, whoever updates it.
@@ -206,6 +231,14 @@ _Avoid_: Regeneration (rewrites the complete Page), patch (an internal transport
 An explicit assertion that an unchanged Page still accurately describes the changed source, which recaptures Reference hashes and records verification separately from generation without invoking a new **Agent**. A human or the direct change-author Agent may authorize it; a spawned Page-refresh Agent may only propose `unchanged`, never make the Page **Fresh** by itself (ADR-0039).
 _Avoid_: Auto-refresh, touch, silent freshness reset
 
+**`verified_at_sha` / `verified_at` / `verified_by` / `verified_source_clean`**:
+The **Revalidation** stamp in page frontmatter (`schema.ts`), deliberately separate from the generation stamp because Revalidation changes *evidence*, not prose authorship: `verified_at_sha` becomes the page's **Freshness anchor**, `verified_by` records who was entitled to assert it (`human` or `direct` — never a spawned refresh Agent), and `verified_source_clean` records whether the working tree was clean when the assertion was made. Like `generated_at_sha`, the sha's *shape* is the GitPort's business, not the schema's — a page must stay readable even when its stamp is junk (ADR-0039).
+_Avoid_: Last-verified (as a single field — the four are one stamp), reviewed_at
+
+**`generated_by`**:
+Optional frontmatter recording which **Agent** produced the page — `agent_id` plus an optional version. Provenance of *authorship*, where **Provenance** records the *flow* and `generated_at_sha` the commit. Absent on pages written before it existed, and never load-bearing for drift or coverage.
+_Avoid_: Author, model (the field names the Agent, not the model behind it)
+
 **Lag**:
 How far a **Page** has fallen behind the **Trunk**: the count of first-parent commits after its **Freshness anchor** that touched any file the Page cites. The third question beside **Coverage** ("is there a Page for this file at all?") and **Drift** ("is what's written still true?") — *"and how much has happened since anyone checked?"* A **magnitude, not a verdict**: counted at file granularity and therefore an *upper bound* on relevance, since a commit touching an uncited symbol of a cited file still counts. Only Lag paired with Drift is a trust signal — Drift says *whether* the cited code changed, symbol-precisely; Lag says *how much churn surrounds it*. The pair also *recommends* the repair tool — advisory only, never gating, both actions always offered. The recommendation keys on the **stale-reference ratio** (how many of a Page's citations actually drifted — symbol-precise, and causally tied to whether anchored edits can apply at all, ADR-0039), with Lag as the **escalator**: few stale citations but heavy surrounding churn means the Page is likely *incomplete* rather than wrong, which regeneration fixes and a localized refresh cannot. Lag never decides alone. Always presented with its elapsed time span — "47 commits over 3 weeks" — since the bare count is uninterpretable across repos of different velocity. Lag needs no **File universe** filter — a commit that touched no cited file cannot count. Higher Lag on a broad Page is signal, not distortion: citation surface area is a proxy for consequence.
 _Avoid_: Staleness (that is **Drift**'s axis, and a **Fresh** Page can carry huge Lag), commits behind (a raw git count, blind to what the Page cites), covered/absorbed (**Coverage** owns the first; the second was a commit-centric framing this Page-centric one replaces), debt
@@ -213,6 +246,10 @@ _Avoid_: Staleness (that is **Drift**'s axis, and a **Fresh** Page can carry hug
 **Freshness anchor**:
 The commit a Page's truthfulness is currently pinned to: its **Revalidation** stamp when it has one, else its `generated_at_sha`. It is the single value **Lag** compares commits against, so an explicit Revalidation catches a Page up exactly the way a regeneration does. New anchors are always commits on the **Trunk**, never branch commits — a branch sha can be squashed out of existence, and an anchor nothing can locate cannot support a numeric Lag. Historical unresolvable anchors surface as **Unknown**, with an explicit trunk Revalidation or regeneration action; they are never guessed into the trunk order.
 _Avoid_: Last-touched sha (a prose edit is not an attestation), current sha
+
+**Freshness verdict**:
+The single answer to "what should I do about this Page", composed from **Drift** and **Lag** by one pure, total function (`freshness-verdict.ts`): a tone, a headline, a reason, one *recommended* **repair action** (`refresh` / `regenerate` / `revalidate` / `investigate`), and the alternates that stay live beside it. Neither Drift nor Lag answers that question alone, and before this every surface answered it for itself — so the page banner and the drift dashboard now read the same verdict and cannot suggest different repairs for the same Page. Advisory, never gating: a badly-set threshold in **Wiki policy** costs a poor suggestion, never a blocked repair (ADR-0039/0041).
+_Avoid_: Drift state (that is one input), recommendation engine, score
 
 **Wiki policy**:
 The settings a team sharing a wiki should agree on, kept in `policy.json` in the **WikiTarget**'s wiki dir — the **Trunk** and the repair-recommendation thresholds. The counterpart to the home-dir registry, which holds only what is *personal* (**Planning** decisions) or *machine-local* (`outputPath`). The dividing rule: if two developers sharing one wiki could legitimately disagree about it, it is registry state; otherwise it is policy. A key lives in exactly one of the two, so there is never precedence to resolve. Readable by the **Live endpoint**, which deliberately bypasses the registry (ADR-0020).
@@ -280,9 +317,17 @@ _Avoid_: Handoff queue, frontier cache (it is evidence with a lifecycle, not a c
 The bounded, parallel **Agent** runs that turn **Planning slice**s into page proposals — the exploration lane of a **planning batch**. An *Area scout* inspects one **Area slice** and returns coherent Flow/Module candidates, candidate **Reference**s, the seed gaps each candidate addresses, and the **Handoff**s leaving the Area. A *Boundary scout* works a **Boundary slice** and proposes a Flow spanning its Areas. Concurrency is bounded independently of repository size (≤ 3 by default, the existing generation concurrency) — scouts are the expensive step, so a batch bounds *how many run*, never "the first N files." Distinct from the **Survey pass** (whole-codebase, one call) and per-page **Generate**.
 _Avoid_: Explorer, worker, probe
 
+**Scout-ahead**:
+Speculative scouting of the *next* bounded slice selection while the approved batch is still generating (`scout-ahead.ts`) — the lane that fills the Agent idle time review and generation used to waste. Its results are provisional: written aside and rechecked after generation, because foreground generation moves **Coverage** and the **Routing map** underneath them. Safe only because both lanes draw from one **Agent capacity** semaphore, and because the speculative lane carries its own cancellation signal — cancelling it never touches active foreground generation (ADR-0036).
+_Avoid_: Prefetch, background planning (it scouts; it never lands a batch), pipelining
+
 **Planning batch**:
 One run of Coverage-driven planning: the complete live **Gap list** considered mechanically, a bounded set of **Planning slice**s scouted in parallel, merged/deduped, then landed in the **Planning Module** review gate and generated. Bounded by scout-call and proposed-**Page** budgets (a reviewable 6–10 pages by default), never by a file-count cap — so widening the repository never widens one Agent prompt to all files. The user-facing action is **Plan next batch**: "next" because one batch is not meant to cover every gap; remaining Areas rotate into later batches rather than being permanently starved.
 _Avoid_: Coverage plan (the older top-N-file run this replaces)
+
+**Planning throughput**:
+What one **Planning batch** cost and produced, attributed per **Agent** invocation and rolled up by pipeline stage (`survey`, `outline`, `scout`, `merge`, `frontier`, `generation`, `categorize`, `other`) — calls, token counts with explicit provenance (`provider` / `estimated` / `unavailable`, so an approximation never poses as a measurement), durations, and the run's terminal status. Work *avoided* is recorded too: a scout-cache hit lands as an avoided invocation, so reuse is visible rather than merely absent. Bounded on purpose — the in-memory record cap counts what it dropped instead of silently truncating, and terminal summaries persist to a bounded machine-local history under `.cache` (`planning-throughput*.ts`).
+_Avoid_: Metrics, telemetry (nothing leaves the machine), budget (**Planning authorization** owns the bounds; throughput only observes)
 
 **Planning Brief**:
 A deterministic, serialized, 32,000-character view of the existing wiki used by Planning: every structural Category and Area with hierarchy and purpose, then locally relevant Pages, then remaining Page summaries while budget remains. Local briefs feed scouts and Page generation; a bounded global brief feeds merge and Discovery. The complete Routing map remains the authority for duplicate checks.
@@ -318,4 +363,4 @@ _Avoid_: Continuous mode (describes scheduling, not authority), goal (a Coverage
 
 ## Flagged ambiguities
 
-- "orphan" was used for two independent conditions — parentless in the **Navigation forest** (the Consolidation/ADR-0015 sense) and no inbound cross-link in the **Page graph** (the `isOrphan`/`OrphanPage` sense in code) — resolved: **Orphan** keeps the forest meaning; the link-graph condition is **Unlinked**, and the code identifiers are being renamed to match.
+- "orphan" was used for two independent conditions — parentless in the **Navigation forest** (the Consolidation/ADR-0015 sense) and no inbound cross-link in the **Page graph** (the `isOrphan`/`OrphanPage` sense in code) — resolved in the vocabulary: **Orphan** keeps the forest meaning, the link-graph condition is **Unlinked**. The code still uses `isOrphan`/`OrphanPage` for the link-graph condition; the rename to match is decided but unimplemented (ADR-0051).

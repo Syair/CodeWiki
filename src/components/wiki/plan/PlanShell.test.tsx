@@ -16,20 +16,26 @@ import { PlanShell } from "./PlanShell";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
 }));
+/**
+ * Both of PlanShell's Agent selections — planning and generation — now come
+ * from the one profile-resolving hook, so the mock supplies that shape rather
+ * than a hook plus a loose selection reader.
+ */
+const SELECTION = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
 vi.mock("../use-agents", () => ({
-  useAgents: () => ({
+  useAgentSettings: () => ({
     agents: [{ id: "codex", available: true, models: [] }],
-    agentId: "codex",
+    selections: {
+      planning: SELECTION,
+      generation: SELECTION,
+      maintenance: SELECTION,
+      ask: SELECTION,
+    },
     setAgentId: () => {},
-    model: "gpt-5.6-sol",
     setModel: () => {},
-    effort: "medium",
     setEffort: () => {},
-  }),
-  readAgentSelection: () => ({
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
+    refreshAgents: async () => {},
+    loadError: null,
   }),
 }));
 

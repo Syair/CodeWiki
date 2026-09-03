@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import {
+  buildGroupedPagePrompt,
   extractGroupedPageOutputs,
   MAX_GROUPED_PAGES,
   planGenerationGroups,
@@ -111,5 +112,45 @@ ${CODEWIKI_PAGE_COMPLETE}
     expect(outputs[0]).toMatchObject({ pageId: "a", complete: true });
     expect(outputs[1]).toMatchObject({ pageId: "b", complete: false });
     expect(outputs[2]).toEqual({ pageId: "missing", source: null, complete: false });
+  });
+});
+
+describe("buildGroupedPagePrompt", () => {
+  /**
+   * The header is the contract `extractGroupedPageOutputs` parses. Pinned
+   * verbatim so the shared `groupedResponseContract` cannot quietly reword what
+   * the Agent is told to emit; the member prompts themselves are covered by
+   * `prompts.test.ts`.
+   */
+  it("opens with the manifest contract and joins members with a rule", () => {
+    const prompt = buildGroupedPagePrompt([
+      { id: "p1", title: "Alpha", prompt: "ALPHA-INSTRUCTION" },
+      { id: "p2", title: "Beta", prompt: "BETA-INSTRUCTION" },
+    ]);
+
+    expect(prompt).toBe(`Generate 2 complete CodeWiki Pages in one response.
+
+The response contract is strict:
+1. Start with this exact manifest in a fenced JSON block: \`{"pages":[{"id":"p1","title":"Alpha"},{"id":"p2","title":"Beta"}]}\`.
+2. Then emit one independently extractable section per manifest entry, in manifest order:
+   <CODEWIKI_PAGE id="PAGE_ID">
+   \`\`\`mdx
+   ...the complete Page...
+   \`\`\`
+   CODEWIKI_PAGE_COMPLETE
+   </CODEWIKI_PAGE>
+3. Never combine documents or place one Page inside another Page's fence.
+
+Each Page has its own full authoring instruction below. Follow every instruction except its single-document response framing; the grouped response contract above replaces that framing.
+
+## p1: Alpha
+
+ALPHA-INSTRUCTION
+
+---
+
+## p2: Beta
+
+BETA-INSTRUCTION`);
   });
 });

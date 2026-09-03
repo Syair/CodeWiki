@@ -117,6 +117,36 @@ describe("hiding a proposal", () => {
     expect(state.hiddenDraftPages).toEqual({});
   });
 
+  it("keeps both decisions when two hides interleave across the registry write", async () => {
+    inReview();
+    // Hold the first write open until the second has been issued, so the first
+    // resumes against a state the second already changed.
+    let releaseFirst: () => void = () => {};
+    const firstIsWriting = new Promise<void>((resolve) => {
+      registry.save.mockImplementationOnce(async () => {
+        resolve();
+        await new Promise<void>((release) => {
+          releaseFirst = release;
+        });
+      });
+    });
+
+    const first = hidePlanningProposal({ cwd, pageId: "p1", reason: "defer" });
+    await firstIsWriting;
+    const second = await hidePlanningProposal({ cwd, pageId: "p2", reason: "not-useful" });
+    releaseFirst();
+
+    expect((await first).ok).toBe(true);
+    expect(second.ok).toBe(true);
+    const state = getState(cwd);
+    expect(state.draftPages).toEqual([]);
+    expect(state.planningDecisions).toHaveLength(2);
+    expect(Object.values(state.hiddenDraftPages).map((page) => page.id).sort()).toEqual([
+      "p1",
+      "p2",
+    ]);
+  });
+
   it("refuses a decision outside review", async () => {
     inReview();
     patchState(cwd, { phase: "batching" });

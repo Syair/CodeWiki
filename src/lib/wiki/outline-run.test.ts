@@ -48,6 +48,9 @@ describe("runOutlinePipeline (fake agent)", () => {
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     newAbortController(cwd);
+    // `planning-ops` transitions idle → surveying before it launches the
+    // pipeline, so every direct call here starts from the same phase.
+    patchState(cwd, { phase: "surveying" });
   });
   afterEach(async () => {
     await rm(cwd, { recursive: true, force: true });
@@ -123,6 +126,40 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(agent.calls).toHaveLength(3);
   });
 
+  it("waits out a transient provider failure in the outline pass", async () => {
+    // A busy provider is not a bad answer: the outline pass runs on the shared
+    // `generateValidatedJson` loop, so it repeats the same prompt after a
+    // backoff instead of spending a validation attempt on it.
+    const overloaded = {
+      stdout: "API Error: 529 Overloaded. This is a server-side issue, usually temporary.",
+      stderr: "",
+      code: 1,
+    };
+    const waits: number[] = [];
+    const agent = createFakeAgent({
+      respond: [SURVEY, overloaded, outlineJson("Retry logic")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase, state.errorMessage).toBe("review");
+    expect(state.draftPages[0].title).toBe("Retry logic");
+    expect(waits).toEqual([2_000]);
+    expect(state.outlineAttempt).toBe(1);
+    expect(agent.calls).toHaveLength(3);
+    expect(agent.calls[1].prompt).toBe(agent.calls[2].prompt);
+  });
+
   it("reuses the completed Survey for Discovery Re-propose", async () => {
     patchState(cwd, { surveyMarkdown: SURVEY, surveyDone: true, phase: "review" });
     const agent = createFakeAgent({ respond: [outlineJson("Page schema")] });
@@ -165,6 +202,7 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     resetState(cwd);
     newAbortController(cwd);
+    patchState(cwd, { phase: "surveying" });
     const secondAgent = createFakeAgent({ respond: [] });
     await runOutlinePipeline({
       projectPath: cwd,
@@ -237,6 +275,7 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     resetState(cwd);
     newAbortController(cwd);
+    patchState(cwd, { phase: "surveying" });
     const secondAgent = createFakeAgent({ respond: [] });
     await runOutlinePipeline({
       projectPath: cwd,
@@ -309,6 +348,7 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     resetState(cwd);
     newAbortController(cwd);
+    patchState(cwd, { phase: "surveying" });
     const changedSurvey = "# Survey\nThe repository changed.";
     const secondAgent = createFakeAgent({
       respond: [changedSurvey, outlineJson("Changed proposal")],
@@ -346,6 +386,7 @@ describe("runOutlinePipeline (fake agent)", () => {
 
     resetState(cwd);
     newAbortController(cwd);
+    patchState(cwd, { phase: "surveying" });
     await writeFile(sourcePath, "export const version = 200;\n", "utf8");
     const changedSurvey = "# Survey\nThe working tree changed.";
     const secondAgent = createFakeAgent({

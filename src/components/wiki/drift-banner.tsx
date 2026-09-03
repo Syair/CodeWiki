@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Unlink, ChevronDown, Info, RefreshCw } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
@@ -52,6 +52,9 @@ export function DriftBanner({
   onOpenRef: (ref: CitationRef) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  // Several banners can share a page (one per Page render is the norm, but the
+  // reader mounts them per route), so the controlled id has to be per-instance.
+  const detailsId = useId();
   const broken = drift.refs.filter((r) => r.status === "broken");
   const stale = drift.refs.filter((r) => r.status === "stale");
   const unknown = drift.refs.filter((r) => r.status === "unknown");
@@ -88,18 +91,24 @@ export function DriftBanner({
           </Button>
         )}
         <Button
+          type="button"
           variant={verdict.recommended === "investigate" ? "default" : "ghost"}
           size="sm"
+          // The chevron rotation is the only thing that said "expanded", which
+          // is nothing at all to a screen reader.
+          aria-expanded={expanded}
+          aria-controls={detailsId}
           onClick={() => setExpanded((v) => !v)}
         >
           {isBroken ? "Investigate" : "Details"}
           <ChevronDown
+            aria-hidden="true"
             className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
           />
         </Button>
       </div>
       {expanded && (
-        <div className="mt-3 space-y-4 border-t border-current/15 pt-3">
+        <div id={detailsId} className="mt-3 space-y-4 border-t border-current/15 pt-3">
           {/* The tooltip ADR-0041 asks for, decomposed: this badge now carries
               several indicators at once, so the parts have to be readable. */}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">

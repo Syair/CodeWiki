@@ -38,6 +38,17 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
       - run: pnpm typecheck
+      # `typecheck` is the native TS 7 compiler; the declared `typescript`
+      # dependency is TS 6, which is what a consumer's editor and toolchain
+      # resolve. The two disagree often enough that only checking one of them
+      # leaves the other's breaks to be found by hand.
+      - run: pnpm typecheck:compat
+      # The bin shims must keep LF endings or the published CLI breaks on a
+      # POSIX shell. `check:bin-eol` was wired only to `prepack`, and the dist
+      # job runs `npm pack --ignore-scripts`, so nothing in CI ever ran it —
+      # and this repo is developed on Windows, where CRLF is what an editor
+      # hands you. Run it explicitly, on both halves of the matrix.
+      - run: pnpm check:bin-eol
       - run: pnpm test
 
   e2e:

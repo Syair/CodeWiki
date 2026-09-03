@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@/lib/util/hash";
 import type { CandidateReference } from "./outline-schema";
 import type { RoutingMap } from "./routing-map";
 import type { ScoutResult, ScoutHandoff } from "./scout-run";
@@ -103,7 +103,7 @@ export function aggregateProposalEvidence(input: {
     handoffs: input.joinableHandoffs.filter((handoff) =>
       wantedHandoffs.has(handoffIdentity(handoff.kind, handoff.key)),
     ),
-    evidenceHash: createHash("sha256").update(evidencePayload, "utf8").digest("hex"),
+    evidenceHash: sha256Hex(evidencePayload),
     noveltyMatches: noveltyMatches({
       title: input.title,
       candidateReferences: input.candidateReferences,

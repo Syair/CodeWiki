@@ -15,7 +15,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Drift" };
 
 export default async function DriftPage() {
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  const target = await resolveAppWikiTarget();
+  const { cwd, wikiDir } = target;
   // Three whole-corpus consumers on this page; one read feeds all of them
   // (COD-47) — and, sharing the layout's `cache()`d read, the dashboard adds
   // no directory walk of its own. It also gives the three checks one
@@ -24,7 +25,7 @@ export default async function DriftPage() {
   // Cached + request-deduped: a hard load of this page also fires the
   // sidebar's /api/drift?all=1 fetch, and both now share one sweep.
   const [sweep, graph, malformed, headSha, thresholds] = await Promise.all([
-    sweepDrift({ cwd, wikiDir, selection: { kind: "all" }, pages: loaded, cached: true }),
+    sweepDrift({ target, selection: { kind: "all" }, pages: loaded, cached: true }),
     checkPageGraph(wikiDir),
     checkAllPagesFormat(wikiDir, loaded),
     systemGit.headSha(cwd),

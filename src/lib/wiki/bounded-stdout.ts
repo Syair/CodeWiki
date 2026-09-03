@@ -14,12 +14,12 @@
 
 export const STDOUT_TRUNCATION_MARKER = "[... earlier agent output truncated ...]\n";
 
-export function utf8Bytes(value: string): number {
+function utf8Bytes(value: string): number {
   return Buffer.byteLength(value, "utf8");
 }
 
 /** Keep a valid UTF-8 suffix without beginning in the middle of a code point. */
-export function utf8Tail(value: string, maxBytes: number): string {
+function utf8Tail(value: string, maxBytes: number): string {
   if (maxBytes <= 0) return "";
   const bytes = Buffer.from(value, "utf8");
   if (bytes.byteLength <= maxBytes) return value;

@@ -1,24 +1,21 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, unlink, writeFile, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGit } from "@/lib/git";
 import {
-  applyRepair,
   MAX_PARSED_FILES,
   proposeRepairsForPage,
   REPAIR_READ_CONCURRENCY,
 } from "./repair";
-import { checkPageDrift } from "./check";
-import { splitPage, joinPage } from "./frontmatter";
+import { joinPage } from "./frontmatter";
 import { contentHash } from "./hash";
-import { resolveSymbol } from "./treesitter";
+import { resolveSymbol } from "./symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
+import type { WikiTarget } from "@/lib/wiki/target";
 import { WIKI_DIR } from "@/lib/wiki/read";
-import { withExpandLock } from "@/lib/wiki/expand-lock";
-import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
 
 const exec = promisify(execCb);
 
@@ -95,6 +92,11 @@ async function capturedHashes(
   };
 }
 
+/** The WikiTarget a fixture repo documents: its own in-repo `.codewiki/`. */
+function target(dir: string): WikiTarget {
+  return { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
+}
+
 describe("proposeRepairsForPage", () => {
   let dir: string;
   let sha: string;
@@ -120,7 +122,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     expect(result).not.toBeNull();
     expect(result!.repairs).toHaveLength(1);
     const [repair] = result!.repairs;
@@ -144,7 +146,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "first", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("exact");
     expect(best.ref).toMatchObject({ path: "auth.ts", symbol: "first" });
@@ -162,7 +164,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login" },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("exact");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "auth.ts" });
@@ -176,7 +178,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("exact");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "session.ts" });
@@ -199,7 +201,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const best = result!.repairs[0].candidates[0];
     expect(best.confidence).toBe("signature");
     expect(best.ref).toMatchObject({ kind: "symbol", path: "auth.ts" });
@@ -219,7 +221,7 @@ describe("proposeRepairsForPage", () => {
     ]);
     await writeFile(join(dir, "login.ts"), cited + "\n", "utf8");
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const [repair] = result!.repairs;
     expect(repair.candidates.length).toBeGreaterThan(0);
     const best = repair.candidates[0];
@@ -236,7 +238,7 @@ describe("proposeRepairsForPage", () => {
     await git(dir, 'commit -q -m "rename"');
     await writeWikiPage(dir, sha, [{ kind: "file", path: "login.ts" }]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const [repair] = result!.repairs;
     expect(repair.candidates).toHaveLength(1);
     expect(repair.candidates[0]).toMatchObject({
@@ -252,7 +254,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     expect(result!.repairs).toHaveLength(1);
     expect(result!.repairs[0].candidates).toHaveLength(0);
   });
@@ -263,7 +265,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "handle", body_hash: "captured" },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     expect(result!.repairs).toHaveLength(1);
     expect(result!.repairs[0].candidates).toEqual([]);
   });
@@ -274,7 +276,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "api.handle", body_hash: "captured" },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     const candidates = result!.repairs[0].candidates;
     expect(candidates.length).toBeGreaterThan(0);
     expect(candidates[0].ref).toMatchObject({
@@ -295,7 +297,7 @@ describe("proposeRepairsForPage", () => {
       { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
     ]);
 
-    const result = await proposeRepairsForPage("testpage", dir, join(dir, WIKI_DIR));
+    const result = await proposeRepairsForPage("testpage", target(dir));
     expect(result!.repairs).toHaveLength(0);
   });
 
@@ -323,8 +325,7 @@ describe("proposeRepairsForPage", () => {
       let maxActive = 0;
       const result = await proposeRepairsForPage(
         "testpage",
-        dir,
-        join(dir, WIKI_DIR),
+        target(dir),
         {
           git: fake,
           maxParsedFiles: MAX_PARSED_FILES,
@@ -394,8 +395,7 @@ describe("proposeRepairsForPage", () => {
     const reads: string[] = [];
     const result = await proposeRepairsForPage(
       "testpage",
-      dir,
-      join(dir, WIKI_DIR),
+      target(dir),
       {
         git: fake,
         maxParsedFiles: 4,
@@ -417,306 +417,6 @@ describe("proposeRepairsForPage", () => {
     );
   });
 });
-
-describe("applyRepair", () => {
-  let dir: string;
-  let sha: string;
-
-  beforeEach(async () => {
-    ({ dir, sha } = await makeRepo());
-  });
-
-  afterEach(async () => {
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it("re-points the anchor, preserves hashes, and the page checks out fresh", async () => {
-    const hashes = await capturedHashes(TS_FILE, "login");
-    await writeFile(
-      join(dir, "login.ts"),
-      "export function logout(): void {}\n",
-      "utf8",
-    );
-    await writeFile(join(dir, "auth.ts"), LOGIN_DECL + "\n", "utf8");
-    await git(dir, "add auth.ts login.ts");
-    const original: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "login",
-      ...hashes,
-    };
-    await writeWikiPage(dir, sha, [
-      original,
-      { kind: "file", path: "login.ts" },
-    ], { custom_key: "keep-me" });
-
-    const replacement: Reference = {
-      kind: "symbol",
-      path: "auth.ts",
-      symbol: "login",
-      body_hash: "attacker-body-hash",
-      signature_hash: "attacker-signature-hash",
-    };
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      replacement,
-      join(dir, WIKI_DIR),
-      { cwd: dir },
-    );
-    expect(result.kind).toBe("ok");
-
-    const source = await readFile(
-      join(dir, ".codewiki", "testpage.mdx"),
-      "utf8",
-    );
-    const page = splitPage(source)!;
-    expect(page.frontmatter.references[0]).toMatchObject({
-      kind: "symbol",
-      path: "auth.ts",
-      symbol: "login",
-      body_hash: hashes.body_hash,
-      signature_hash: hashes.signature_hash,
-    });
-    expect(page.frontmatter.references[0]).not.toMatchObject({
-      body_hash: "attacker-body-hash",
-      signature_hash: "attacker-signature-hash",
-    });
-    // Untouched sibling reference and unknown frontmatter keys survive.
-    expect(page.frontmatter.references[1]).toMatchObject({
-      kind: "file",
-      path: "login.ts",
-    });
-    expect(page.data.custom_key).toBe("keep-me");
-
-    const report = await checkPageDrift(page.frontmatter, dir);
-    expect(report.refs[0].status).toBe("fresh");
-  });
-
-  it("carries original evidence instead of trusting current or caller hashes", async () => {
-    const originalHashes = await capturedHashes(TS_FILE, "login");
-    const changedDeclaration = LOGIN_DECL.replace(
-      "user.length > 0",
-      "user.trim().length > 0",
-    );
-    await writeFile(
-      join(dir, "login.ts"),
-      "export function logout(): void {}\n",
-      "utf8",
-    );
-    await writeFile(join(dir, "auth.ts"), changedDeclaration + "\n", "utf8");
-    const original: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "login",
-      ...originalHashes,
-    };
-    await writeWikiPage(dir, sha, [original]);
-    const replacement: Reference = {
-      kind: "symbol",
-      path: "auth.ts",
-      symbol: "login",
-      body_hash: "attacker-current-body-hash",
-      signature_hash: "attacker-current-signature-hash",
-    };
-
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      replacement,
-      join(dir, WIKI_DIR),
-      { cwd: dir },
-    );
-
-    expect(result.kind).toBe("ok");
-    const page = splitPage(await readFile(join(dir, ".codewiki", "testpage.mdx"), "utf8"))!;
-    expect(page.frontmatter.references[0]).toMatchObject({
-      kind: "symbol",
-      path: "auth.ts",
-      symbol: "login",
-      body_hash: originalHashes.body_hash,
-      signature_hash: originalHashes.signature_hash,
-    });
-    expect(page.frontmatter.references[0]).not.toMatchObject({
-      body_hash: "attacker-current-body-hash",
-      signature_hash: "attacker-current-signature-hash",
-    });
-    expect((await checkPageDrift(page.frontmatter, dir)).refs[0].status).toBe("stale");
-  });
-
-  it("drops caller hashes when the replacement cannot be attested", async () => {
-    const original: Reference = { kind: "symbol", path: "login.ts", symbol: "login" };
-    await writeWikiPage(dir, sha, [original]);
-    const replacement: Reference = {
-      kind: "symbol",
-      path: "missing.ts",
-      symbol: "login",
-      body_hash: "attacker-body-hash",
-      signature_hash: "attacker-signature-hash",
-    };
-
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      replacement,
-      join(dir, WIKI_DIR),
-      { cwd: dir },
-    );
-
-    expect(result.kind).toBe("ok");
-    const page = splitPage(await readFile(join(dir, ".codewiki", "testpage.mdx"), "utf8"))!;
-    expect(page.frontmatter.references[0]).toEqual({
-      kind: "symbol",
-      path: "missing.ts",
-      symbol: "login",
-    });
-  });
-
-  it("publishes the repaired reference in the routing map before succeeding", async () => {
-    const original: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "login",
-    };
-    await writeWikiPage(dir, sha, [original]);
-    const wikiDir = join(dir, WIKI_DIR);
-    await writeRoutingMap(wikiDir);
-
-    const before = await loadRoutingMap(wikiDir);
-    expect(before!.byFile["login.ts"]).toEqual(["TEST_PAGE"]);
-    expect(before!.bySymbol["login.ts#login"]).toEqual(["TEST_PAGE"]);
-
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      { kind: "symbol", path: "auth.ts", symbol: "login" },
-      wikiDir,
-      { cwd: dir },
-    );
-
-    expect(result.kind).toBe("ok");
-    const after = await loadRoutingMap(wikiDir);
-    expect(after!.byFile["login.ts"]).toBeUndefined();
-    expect(after!.bySymbol["login.ts#login"]).toBeUndefined();
-    expect(after!.byFile["auth.ts"]).toEqual(["TEST_PAGE"]);
-    expect(after!.bySymbol["auth.ts#login"]).toEqual(["TEST_PAGE"]);
-  });
-
-  it("re-checks the proposal after a concurrent writer releases the wiki lock", async () => {
-    const original: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "login",
-    };
-    const changed: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "logout",
-    };
-    await writeWikiPage(dir, sha, [original]);
-    const wikiDir = join(dir, WIKI_DIR);
-
-    let holderEntered!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      holderEntered = resolve;
-    });
-    let publishChange!: () => void;
-    const changeRequested = new Promise<void>((resolve) => {
-      publishChange = resolve;
-    });
-    const holder = withExpandLock(wikiDir, async () => {
-      holderEntered();
-      await changeRequested;
-      await writeWikiPage(dir, sha, [changed]);
-    });
-    await entered;
-
-    const pending = applyRepair(
-      "testpage",
-      0,
-      original,
-      { kind: "symbol", path: "auth.ts", symbol: "login" },
-      wikiDir,
-      { cwd: dir, lockWaitMs: 1_000 },
-    );
-    publishChange();
-    await holder;
-
-    await expect(pending).resolves.toMatchObject({ kind: "mismatch" });
-    const source = await readFile(join(wikiDir, "testpage.mdx"), "utf8");
-    expect(splitPage(source)!.frontmatter.references[0]).toMatchObject(changed);
-  });
-
-  it("returns busy rather than writing unlocked when the wiki lock stays occupied", async () => {
-    const original: Reference = { kind: "file", path: "login.ts" };
-    await writeWikiPage(dir, sha, [original]);
-    const wikiDir = join(dir, WIKI_DIR);
-
-    let holderEntered!: () => void;
-    const entered = new Promise<void>((resolve) => {
-      holderEntered = resolve;
-    });
-    let releaseHolder!: () => void;
-    const release = new Promise<void>((resolve) => {
-      releaseHolder = resolve;
-    });
-    const holder = withExpandLock(wikiDir, async () => {
-      holderEntered();
-      await release;
-    });
-    await entered;
-
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      { kind: "file", path: "auth.ts" },
-      wikiDir,
-      { cwd: dir, lockWaitMs: 0 },
-    );
-    releaseHolder();
-    await holder;
-
-    expect(result).toMatchObject({ kind: "busy" });
-    const source = await readFile(join(wikiDir, "testpage.mdx"), "utf8");
-    expect(splitPage(source)!.frontmatter.references[0]).toMatchObject(original);
-  });
-
-  it("rejects a proposal whose original no longer matches the page", async () => {
-    const original: Reference = {
-      kind: "symbol",
-      path: "login.ts",
-      symbol: "login",
-    };
-    await writeWikiPage(dir, sha, [
-      { kind: "symbol", path: "login.ts", symbol: "logout" },
-    ]);
-
-    const result = await applyRepair(
-      "testpage",
-      0,
-      original,
-      { kind: "symbol", path: "auth.ts", symbol: "login" },
-      join(dir, WIKI_DIR),
-      { cwd: dir },
-    );
-    expect(result.kind).toBe("mismatch");
-  });
-
-  it("rejects an out-of-range index", async () => {
-    await writeWikiPage(dir, sha, []);
-    const ref: Reference = { kind: "file", path: "login.ts" };
-    const result = await applyRepair("testpage", 0, ref, ref, join(dir, WIKI_DIR), {
-      cwd: dir,
-    });
-    expect(result.kind).toBe("mismatch");
-  });
-});
-
 /** 1-based inclusive slice, mirroring how References cite lines. */
 function sliceForTest(source: string, start: number, end: number): string {
   return source.split("\n").slice(start - 1, end).join("\n");

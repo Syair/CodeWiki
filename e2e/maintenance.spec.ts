@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { clickUntil } from "./helpers";
 
 /**
  * Journey — the maintenance surfaces. ADR-0041 calls Drift "the one
@@ -182,9 +183,13 @@ test.describe("Ask", () => {
 
     const trigger = page.getByRole("button", { name: "Ask the wiki" });
     await expect(trigger).toBeVisible();
-    await trigger.click();
 
+    // `clickUntil`, not a bare `click()`: the floating button is server-
+    // rendered before React attaches its handler, so a single click lands on
+    // nothing about one run in four and no later click is ever sent. Same race
+    // the palette's helpers already document.
     const dialog = page.locator("[role=dialog][aria-label='Ask the wiki']");
+    await clickUntil(trigger, dialog);
     await expect(dialog).toBeVisible();
     const input = dialog.getByRole("textbox", { name: "Question" });
     await expect(input).toBeVisible();

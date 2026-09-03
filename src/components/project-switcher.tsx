@@ -11,7 +11,8 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Project, Registry } from "@/lib/projects/registry";
-import { readActionResponse } from "@/lib/http/action-result";
+import { fetchJson, getJson, postJson } from "@/lib/http/action-result";
+import { useDialogPanel } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/page-location";
 
 /**
@@ -45,6 +46,10 @@ export function ProjectSwitcher({ initial }: Props) {
   const [managingPath, setManagingPath] = useState<string | null>(null);
   const [outputDraft, setOutputDraft] = useState("");
   const [outputError, setOutputError] = useState<string | null>(null);
+  // Removing a project is destructive and irreversible from here, so it is
+  // confirmed in the app's own dialog rather than a `window.confirm` the page
+  // cannot style, label, or make screen-reader-correct.
+  const [pendingRemoval, setPendingRemoval] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const panelRef = useRef<HTMLDivElement>(null);
   // Ids for the label/description/error wiring below. `useId` rather than fixed
@@ -64,8 +69,8 @@ export function ProjectSwitcher({ initial }: Props) {
     null;
 
   const refresh = async () => {
-    const res = await fetch("/api/projects", { cache: "no-store" });
-    if (res.ok) setRegistry((await res.json()) as EnrichedRegistry);
+    const result = await getJson<EnrichedRegistry>("/api/projects");
+    if (result.ok) setRegistry(result.data);
   };
 
   useEffect(() => {
@@ -92,12 +97,7 @@ export function ProjectSwitcher({ initial }: Props) {
 
   const switchTo = async (path: string) => {
     setError(null);
-    const res = await fetch("/api/projects/current", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
-    });
-    const result = await readActionResponse(res);
+    const result = await postJson("/api/projects/current", { path });
     if (!result.ok) {
       setError(result.error);
       return;
@@ -120,12 +120,10 @@ export function ProjectSwitcher({ initial }: Props) {
       setError("Path required");
       return;
     }
-    const add = await fetch("/api/projects", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path, outputPath: newOutput.trim() || undefined }),
+    const result = await postJson<Project>("/api/projects", {
+      path,
+      outputPath: newOutput.trim() || undefined,
     });
-    const result = await readActionResponse<Project>(add);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -138,15 +136,13 @@ export function ProjectSwitcher({ initial }: Props) {
   };
 
   const remove = async (path: string) => {
-    if (!confirm(`Remove ${path} from the project list?`)) return;
     setError(null);
+    setPendingRemoval(null);
     const wasCurrent = path === registry.currentPath;
-    const res = await fetch("/api/projects", {
+    const result = await fetchJson("/api/projects", {
       method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ path }),
+      body: { path },
     });
-    const result = await readActionResponse(res);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -169,16 +165,10 @@ export function ProjectSwitcher({ initial }: Props) {
   // op:"edit" repoints the registry only; op:"migrate" moves the wiki first.
   const saveOutput = async (path: string, op: "edit" | "migrate") => {
     setOutputError(null);
-    const res = await fetch("/api/projects", {
+    const result = await fetchJson("/api/projects", {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        path,
-        op,
-        outputPath: outputDraft.trim() || null,
-      }),
+      body: { path, op, outputPath: outputDraft.trim() || null },
     });
-    const result = await readActionResponse(res);
     if (!result.ok) {
       setOutputError(result.error);
       return;
@@ -255,7 +245,7 @@ export function ProjectSwitcher({ initial }: Props) {
                         <FolderInput className="size-3 text-muted-foreground" />
                       </button>
                       <button
-                        onClick={() => remove(p.path)}
+                        onClick={() => setPendingRemoval(p.path)}
                         title={`Remove ${p.name} from the project list`}
                         className="rounded p-1 opacity-0 transition-opacity hover:bg-destructive/10 focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100"
                         aria-label={`Remove ${p.name}`}
@@ -463,6 +453,75 @@ export function ProjectSwitcher({ initial }: Props) {
           </div>
         </div>
       )}
+
+      {pendingRemoval !== null && (
+        <RemoveProjectDialog
+          path={pendingRemoval}
+          onCancel={() => setPendingRemoval(null)}
+          onConfirm={() => void remove(pendingRemoval)}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * The confirmation `window.confirm` used to give: same question, but as a real
+ * dialog — focus moves into it, Escape and Cancel both dismiss, Tab stays
+ * inside, and focus returns to the trash button that opened it.
+ */
+function RemoveProjectDialog({
+  path,
+  onCancel,
+  onConfirm,
+}: {
+  path: string;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const titleId = useId();
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const { panelRef, dialogProps } = useDialogPanel({
+    onClose: onCancel,
+    initialFocus: confirmRef,
+  });
+
+  return (
+    <>
+      <div className="fixed inset-0 z-[60] bg-black/50" onClick={onCancel} />
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-6">
+        <div
+          ref={panelRef}
+          {...dialogProps}
+          aria-labelledby={titleId}
+          className="w-full max-w-sm rounded-xl border border-border bg-background p-5 shadow-2xl outline-none"
+        >
+          <h2 id={titleId} className="text-sm font-semibold">
+            Remove {path} from the project list?
+          </h2>
+          <p className="mt-2 text-xs text-muted-foreground">
+            The registry entry is removed. Nothing on disk is deleted — the
+            codebase and its wiki directory stay where they are.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              ref={confirmRef}
+              onClick={onConfirm}
+              className="rounded-md bg-destructive/10 px-3 py-1.5 text-xs font-medium text-destructive hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30"
+            >
+              Remove
+            </button>
+          </div>
+        </div>
+      </div>
+    </>
   );
 }

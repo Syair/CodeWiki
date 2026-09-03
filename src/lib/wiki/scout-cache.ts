@@ -26,12 +26,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile, readdir, stat, unlink } from "node:fs/promises";
+import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { contentHash } from "@/lib/drift/hash";
-import { atomicReplace } from "./atomic-file";
 import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
+import { versionedArtifact } from "./versioned-artifact";
 import {
   boundScoutSliceEvidence,
   MAX_SCOUT_CACHE_CHARS,
@@ -50,12 +50,23 @@ export const SCOUT_CACHE_VERSION = 8;
 /** Maximum number of entries retained in one persistent scout-cache directory. */
 export const SCOUT_CACHE_MAX_ENTRIES = 256;
 /** Entries older than this are stale even when the count budget is not full. */
-export const SCOUT_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
+const SCOUT_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 
-const ScoutCacheEntrySchema = z.object({
-  version: z.literal(SCOUT_CACHE_VERSION),
-  result: ScoutResultSchema,
-});
+const ScoutCacheEntrySchema = z.object({ result: ScoutResultSchema });
+
+/**
+ * One entry file. Unlike the single-artifact caches, the budget guard runs on
+ * the raw bytes: a hostile or runaway entry must be rejected before it is
+ * parsed into memory, and the same bound gates the write.
+ */
+function entryArtifact(dir: string, key: string) {
+  return versionedArtifact({
+    path: join(dir, `${key}.json`),
+    version: SCOUT_CACHE_VERSION,
+    schema: ScoutCacheEntrySchema,
+    accept: (raw) => withinScoutBudget(raw, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS),
+  });
+}
 
 export type ScoutCachePruneOptions = {
   /** Test/caller override for the deterministic count budget. */
@@ -164,7 +175,7 @@ export async function pruneScoutCache(
 }
 
 /** Sentinel hash for a scoped file that is confirmed missing. */
-const MISSING = "∅"; // ∅
+export const MISSING = "∅"; // ∅
 
 /**
  * File reads are intentionally narrower than Agent concurrency. A Planning
@@ -173,9 +184,9 @@ const MISSING = "∅"; // ∅
  * bounded prevents a large backlog from opening one descriptor per path.
  */
 /** Default number of file reads allowed in flight by {@link hashSliceFiles}. */
-export const DEFAULT_HASH_CONCURRENCY = 8;
+const DEFAULT_HASH_CONCURRENCY = 8;
 /** Hard upper bound on file reads, even when a caller requests a larger pool. */
-export const MAX_HASH_CONCURRENCY = 32;
+const MAX_HASH_CONCURRENCY = 32;
 
 export type HashSliceFileFailure = {
   path: string;
@@ -333,14 +344,7 @@ export async function readScoutCache(
   dir: string,
   key: string,
 ): Promise<ScoutResult | null> {
-  try {
-    const raw = await readFile(join(dir, `${key}.json`), "utf8");
-    if (!withinScoutBudget(raw, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return null;
-    const parsed = ScoutCacheEntrySchema.safeParse(JSON.parse(raw));
-    return parsed.success ? parsed.data.result : null;
-  } catch {
-    return null;
-  }
+  return (await entryArtifact(dir, key).read())?.result ?? null;
 }
 
 /**
@@ -360,19 +364,16 @@ export async function writeScoutCache(
     }).nearbyPages;
     const bounded = ScoutResultSchema.safeParse({ ...result, nearbyPages });
     if (!bounded.success) return;
-    const serialized = JSON.stringify({
-      version: SCOUT_CACHE_VERSION,
-      result: bounded.data,
-    });
+    const entry = entryArtifact(dir, key);
+    const serialized = entry.serialize({ result: bounded.data });
     // An unusually large Agent response should not turn the persistent cache
     // into an unbounded payload. It remains a successful live result; only the
     // advisory reuse entry is skipped and the next run can scout again.
     if (!withinScoutBudget(serialized, MAX_SCOUT_CACHE_CHARS, MAX_SCOUT_CACHE_TOKENS)) return;
     await enqueueDirectoryTask(dir, async () => {
-      await mkdir(dir, { recursive: true });
       // Keep the durable write atomic; a cache reader can observe either the
       // prior complete entry or this complete entry, never a partial JSON file.
-      await atomicReplace(join(dir, `${key}.json`), serialized);
+      await entry.writeSerialized(serialized);
       try {
         if (pruneHookForTests) await pruneHookForTests(dir, key);
         else await pruneScoutCacheDirectory(dir, key, options);

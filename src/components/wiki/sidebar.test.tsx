@@ -345,3 +345,80 @@ describe("WikiSidebar page type markers", () => {
     expect(marker).not.toHaveClass("bg-rose-500");
   });
 });
+
+/**
+ * The maintenance rail is the only always-mounted surface in the app, which
+ * makes it where two things have to be reachable: Ask, whose floating button
+ * was its sole entry point (ADR-0052), and a due Consolidation, which has no
+ * daemon to announce itself (ADR-0015).
+ */
+describe("WikiSidebar maintenance views", () => {
+  it("offers Ask as a nav link alongside the other views", () => {
+    render(<WikiSidebar pages={PAGES} />);
+
+    const ask = screen.getByRole("link", { name: /^Ask$/ });
+    expect(ask).toHaveAttribute("href", "/wiki/ask");
+    // The chord belongs on the affordance, so it is discoverable from here too.
+    expect(ask).toHaveAttribute("title", expect.stringContaining("⇧⌘A"));
+  });
+
+  it("marks the active view with aria-current-free accent state on Ask's route", () => {
+    pathname.current = "/wiki/ask";
+    render(<WikiSidebar pages={PAGES} />);
+
+    expect(screen.getByRole("link", { name: /^Ask$/ })).toHaveClass(
+      "border-primary",
+    );
+  });
+
+  it("badges Consolidate with an accessible name when consolidation is due", async () => {
+    vi.mocked(globalThis.fetch).mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.startsWith("/api/consolidate")) {
+        return new Response(JSON.stringify({ status: { due: true } }), {
+          status: 200,
+        });
+      }
+      if (url.startsWith("/api/drift")) {
+        return new Response(JSON.stringify({ pages: [] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ phase: "idle" }), { status: 200 });
+    });
+
+    render(<WikiSidebar pages={PAGES} />);
+
+    // The dot is a colour, so its meaning has to be text as well.
+    await waitFor(() =>
+      expect(screen.getByText("Consolidation due")).toBeInTheDocument(),
+    );
+    expect(
+      screen.getByRole("link", { name: /Consolidate/ }),
+    ).toHaveTextContent("Consolidation due");
+  });
+
+  it("shows no badge when nothing has accumulated", async () => {
+    render(<WikiSidebar pages={PAGES} />);
+
+    // The default stub answers `{}` — no status, so no claim either way.
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: /^Ask$/ })).toBeInTheDocument(),
+    );
+    expect(screen.queryByText("Consolidation due")).not.toBeInTheDocument();
+  });
+});
+
+describe("WikiSidebar Category rows", () => {
+  it("names a Category once, in the row's own text rather than on its icon", () => {
+    const withCategory: PageSummary[] = [
+      { ...PAGES[0], role: "category" } as PageSummary,
+      ...PAGES.slice(1),
+    ];
+    render(<WikiSidebar pages={withCategory} />);
+
+    // An `aria-label` on the decorative icon made the row announce the icon and
+    // the title as two separate things inside one link.
+    const link = screen.getByRole("link", { name: /Auth flow, Category/ });
+    expect(link.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+    expect(link.querySelector('[aria-label="Category"]')).toBeNull();
+  });
+});

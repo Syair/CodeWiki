@@ -11,6 +11,7 @@ import {
   getRoutingMapOp,
   getSourceOp,
   searchWikiOp,
+  type OpsPolicy,
 } from "@/lib/mcp/operations";
 import {
   addTool,
@@ -44,7 +45,10 @@ const fileNeighborShape = z.object({
 /** A cycle is its member paths in walk order; `[a, b]` means `a → b → a`. */
 const cycleShape = z.array(z.string());
 
-export function registerReadTools(server: McpServer): void {
+export function registerReadTools(
+  server: McpServer,
+  policy: OpsPolicy = {},
+): void {
   addTool(server, "find_related",
     {
       title: "Find related pages",
@@ -151,7 +155,7 @@ export function registerReadTools(server: McpServer): void {
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const summary = await codeGraphOp(callCwd, { limit });
+        const summary = await codeGraphOp(callCwd, { limit, ...policy });
         const top = summary.loadBearing
           .map((n) => `${n.file} (in ${n.inDegree}, out ${n.outDegree})`)
           .join("\n");
@@ -209,7 +213,7 @@ export function registerReadTools(server: McpServer): void {
     },
     async ({ path, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await fileImportsOp(path, callCwd, { limit });
+        const result = await fileImportsOp(path, callCwd, { limit, ...policy });
         const list = (neighbors: typeof result.importers) =>
           neighbors
             .map(

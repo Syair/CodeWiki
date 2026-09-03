@@ -18,7 +18,7 @@ import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
  *   6. Otherwise return null — extraction failed and the caller should treat
  *      this as a validation failure.
  */
-export function extractFencedBlock(
+function extractFencedBlock(
   stdout: string,
   opts: {
     /** Fence labels accepted as an explicit match (case-insensitive). */

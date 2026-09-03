@@ -2,16 +2,19 @@
 
 import { useState, type FormEvent } from "react";
 import { KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
+import { fetchJson, type ActionFailure } from "@/lib/http/action-result";
 import type { Agent } from "./use-agents";
 
-async function responseError(response: Response): Promise<string> {
-  try {
-    const body = (await response.json()) as { error?: string };
-    if (body.error) return body.error;
-  } catch {
-    // Fall through to the status-only message.
-  }
-  return `Credential request failed (${response.status})`;
+/**
+ * The credential endpoint answers `{ error }` like every other route, so the
+ * shared reader already has the message. What stays local is the fallback: a
+ * status-only failure names *this* request, not a generic one.
+ */
+function credentialError(failure: ActionFailure): string {
+  if (failure.status === undefined) return failure.error;
+  return failure.error === `Request failed (${failure.status})`
+    ? `Credential request failed (${failure.status})`
+    : failure.error;
 }
 
 export function DeepSeekCredentialControl({
@@ -43,12 +46,11 @@ export function DeepSeekCredentialControl({
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch("/api/agents/deepseek-credential", {
+      const result = await fetchJson("/api/agents/deepseek-credential", {
         method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ apiKey }),
+        body: { apiKey },
       });
-      if (!response.ok) throw new Error(await responseError(response));
+      if (!result.ok) throw new Error(credentialError(result));
       await refreshAfterMutation();
       setNotice(stored ? "DeepSeek API key replaced." : "DeepSeek API key saved.");
     } catch (cause) {
@@ -64,10 +66,10 @@ export function DeepSeekCredentialControl({
     setError(null);
     setNotice(null);
     try {
-      const response = await fetch("/api/agents/deepseek-credential", {
+      const result = await fetchJson("/api/agents/deepseek-credential", {
         method: "DELETE",
       });
-      if (!response.ok) throw new Error(await responseError(response));
+      if (!result.ok) throw new Error(credentialError(result));
       await refreshAfterMutation();
       setNotice("DeepSeek API key removed.");
     } catch (cause) {

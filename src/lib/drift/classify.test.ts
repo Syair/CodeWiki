@@ -7,7 +7,7 @@ import {
   type RefStatus,
 } from "./classify";
 import { contentHash } from "./hash";
-import type { ResolvedSymbol } from "./treesitter";
+import type { ResolvedSymbol } from "./symbol";
 import type { Reference } from "@/lib/wiki/schema";
 
 /**

@@ -76,7 +76,7 @@ describe("checkDriftForPaths", () => {
     );
 
     const git = createFakeGit({ changedFiles: ["src/auth.ts"] });
-    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], { git });
+    const result = await checkDriftForPaths({ cwd, wikiDir }, ["src/auth.ts"], { git });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.pages).toHaveLength(1);
@@ -101,7 +101,7 @@ describe("checkDriftForPaths", () => {
     );
 
     const git = createFakeGit({ changedFiles: ["src/auth.ts"] });
-    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], { git });
+    const result = await checkDriftForPaths({ cwd, wikiDir }, ["src/auth.ts"], { git });
     expect(result.ok && result.pages[0].state).toBe("broken");
   });
 
@@ -144,8 +144,7 @@ describe("checkDriftForPaths", () => {
     // The FileCache and resolver lifetimes belong to the sweep now (COD-170);
     // only the resolver stays reachable, as a counting seam.
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/auth.ts"] },
       git,
       _resolver: async () => {
@@ -175,7 +174,7 @@ describe("checkDriftForPaths", () => {
       dirtyFiles: ["src/auth.ts"],
       changedFiles: ["src/auth.ts"],
     });
-    const result = await checkDriftForPaths(cwd, wikiDir, undefined, { git });
+    const result = await checkDriftForPaths({ cwd, wikiDir }, undefined, { git });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.paths).toEqual(["src/auth.ts"]);
@@ -191,12 +190,12 @@ describe("checkDriftForPaths", () => {
       symbol: "login",
     });
 
-    const clean = await checkDriftForPaths(cwd, wikiDir, undefined, {
+    const clean = await checkDriftForPaths({ cwd, wikiDir }, undefined, {
       git: createFakeGit({ dirtyFiles: [] }),
     });
     expect(clean).toEqual({ ok: true, paths: [], pages: [] });
 
-    const uncited = await checkDriftForPaths(cwd, wikiDir, ["src/other.ts"], {
+    const uncited = await checkDriftForPaths({ cwd, wikiDir }, ["src/other.ts"], {
       git: createFakeGit({}),
     });
     expect(uncited.ok && uncited.pages).toEqual([]);
@@ -228,7 +227,7 @@ describe("checkDriftForPaths", () => {
     });
     await writeFile(join(wikiDir, "unrelated.mdx"), "not frontmatter\n", "utf8");
 
-    const result = await checkDriftForPaths(cwd, wikiDir, ["src/auth.ts"], {
+    const result = await checkDriftForPaths({ cwd, wikiDir }, ["src/auth.ts"], {
       git: createFakeGit({ changedFiles: ["src/auth.ts"] }),
     });
     expect(result.ok).toBe(true);
@@ -243,7 +242,7 @@ describe("checkDriftForPaths", () => {
   });
 
   it("fails with no-git when dirty files can't be determined and no paths given", async () => {
-    const result = await checkDriftForPaths(cwd, wikiDir, undefined, {
+    const result = await checkDriftForPaths({ cwd, wikiDir }, undefined, {
       git: createFakeGit({}),
     });
     expect(result.ok).toBe(false);

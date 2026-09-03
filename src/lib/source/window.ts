@@ -25,15 +25,17 @@
  * their params without fabricating a discriminant.
  *
  * Static imports are Node built-ins plus `@/lib/drift/treesitter` (itself
- * Next- and React-free, wasm lazily loaded inside), per the expand-service
- * discipline, so the Live endpoint's bundle can consume this module.
+ * Next- and React-free, wasm lazily loaded inside) and `@/lib/repository-path`
+ * (which owns the shared containment gate), per the expand-service discipline,
+ * so the Live endpoint's bundle can consume this module.
  */
 
 import { createReadStream } from "node:fs";
 import { readFile, realpath } from "node:fs/promises";
-import { isAbsolute, normalize, resolve, sep } from "node:path";
+import { resolve } from "node:path";
+import { resolveContainedPath } from "@/lib/repository-path";
 import { StringDecoder } from "node:string_decoder";
-import { locateSymbolLine } from "@/lib/drift/treesitter";
+import { locateSymbolLine } from "@/lib/drift/fallback-locate";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */
 export const MAX_BYTES = 200_000;
@@ -209,11 +211,6 @@ export function parseLineRange(
   return m ? [parseInt(m[1], 10), parseInt(m[2], 10)] : undefined;
 }
 
-function extOf(p: string): string {
-  const dot = p.lastIndexOf(".");
-  return dot === -1 ? "" : p.slice(dot).toLowerCase();
-}
-
 function fail(
   code: SourceWindowErrorCode,
   message: string,
@@ -221,54 +218,51 @@ function fail(
   return { ok: false, code, message };
 }
 
+/**
+ * The seam's one errno → domain-code rule, applied identically wherever the
+ * filesystem answers: path resolution, the whole-file read, and the streaming
+ * scan. Anything unrecognized is rethrown — not a domain outcome, the
+ * adapter's generic 500 path.
+ */
+function failForErrno(err: unknown): never | ReturnType<typeof fail> {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code === "ENOENT" || code === "ENOTDIR") return fail("not-found", "File not found");
+  if (code === "EISDIR") return fail("is-directory", "Path is a directory");
+  if (code === "EACCES" || code === "EPERM") return fail("not-readable", "File is not readable");
+  throw err;
+}
+
 type ResolvedSourcePath =
   | { ok: true; ext: string; path: string }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
-/** Perform the source seam's three containment checks without reading bytes. */
+/**
+ * Perform the source seam's containment checks without reading bytes. The
+ * lexical rule here is deliberately the looser one: an interior `..` that
+ * resolves back inside the root has always been accepted at this seam (drift's
+ * frontmatter reads use the strict authoring rule instead), and the resolved +
+ * realpath checks are what make that safe.
+ */
 async function resolveSourcePath(
   path: string,
   opts: ReadCappedSourceFileOptions,
 ): Promise<ResolvedSourcePath> {
-  // Containment, part 1 — before any path resolution or I/O.
-  if (isAbsolute(path) || path.includes("\0")) {
+  const contained = await resolveContainedPath(opts.cwd, path, {
+    lexical: "relative",
+    allowedExtensions: ALLOWED_SOURCE_EXTENSIONS,
+    realRoot: opts.realRoot,
+  });
+  if (contained.ok) return { ok: true, ext: contained.ext, path: contained.real };
+  if (contained.reason === "extension-not-allowed") {
+    return fail("extension-not-allowed", `Extension not allowed: ${contained.ext}`);
+  }
+  if (contained.reason === "not-relative") {
     return fail("escapes-root", "Path must be project-relative");
   }
-  const ext = extOf(path);
-  if (!ALLOWED_SOURCE_EXTENSIONS.has(ext)) {
-    return fail("extension-not-allowed", `Extension not allowed: ${ext}`);
-  }
-  // Containment, part 2 — the resolved path must stay inside cwd.
-  const root = resolve(opts.cwd);
-  const abs = resolve(root, normalize(path));
-  if (abs !== root && !abs.startsWith(root + sep)) {
+  if (contained.reason === "escapes-root") {
     return fail("escapes-root", "Path escapes the project root");
   }
-
-  try {
-    // Containment, part 3 — canonicalize both sides before opening. Reading
-    // the canonical path leaves no link for a post-check symlink swap.
-    const [realRoot, real] = await Promise.all([
-      opts.realRoot === undefined ? realpath(root) : opts.realRoot,
-      realpath(abs),
-    ]);
-    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
-      return fail("escapes-root", "Path escapes the project root");
-    }
-    return { ok: true, ext, path: real };
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return fail("not-found", "File not found");
-    }
-    if (code === "EISDIR") {
-      return fail("is-directory", "Path is a directory");
-    }
-    if (code === "EACCES" || code === "EPERM") {
-      return fail("not-readable", "File is not readable");
-    }
-    throw err;
-  }
+  return failForErrno(contained.error);
 }
 
 /**
@@ -288,17 +282,7 @@ export async function readCappedSourceFile(
   try {
     raw = await readFile(resolved.path, "utf8");
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return fail("not-found", "File not found");
-    }
-    if (code === "EISDIR") {
-      return fail("is-directory", "Path is a directory");
-    }
-    if (code === "EACCES" || code === "EPERM") {
-      return fail("not-readable", "File is not readable");
-    }
-    throw err;
+    return failForErrno(err);
   }
 
   const byteCapped = raw.length > MAX_BYTES;
@@ -368,17 +352,7 @@ export async function scanSourceFile(
     // never match a non-empty query, so avoid manufacturing an extra result.
     if (text.length > 0 || tail.length > 0 || matched) finishLine();
   } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") {
-      return fail("not-found", "File not found");
-    }
-    if (code === "EISDIR") {
-      return fail("is-directory", "Path is a directory");
-    }
-    if (code === "EACCES" || code === "EPERM") {
-      return fail("not-readable", "File is not readable");
-    }
-    throw err;
+    return failForErrno(err);
   }
   return { ok: true, matches, found };
 }

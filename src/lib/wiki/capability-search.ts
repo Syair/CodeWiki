@@ -31,7 +31,7 @@ import {
   type FileCache,
   type RefStatus,
 } from "@/lib/drift/check";
-import { type SymbolResolver } from "@/lib/drift/treesitter";
+import { type SymbolResolver } from "@/lib/drift/symbol-index";
 import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
 import {
   loadOrBuildRoutingMapReadOnly,

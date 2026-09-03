@@ -2,7 +2,15 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { FileCode2, FileText, Hash, Loader2, Search, TextSearch } from "lucide-react";
+import {
+  FileCode2,
+  FileText,
+  Hash,
+  Loader2,
+  MessageCircleQuestion,
+  Search,
+  TextSearch,
+} from "lucide-react";
 import {
   type SearchEntry,
   type SearchIndexPayload,
@@ -12,6 +20,7 @@ import type { BodyHit } from "@/lib/wiki/body-search";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
+import { ASK_SHORTCUT_LABEL } from "./ask-store";
 
 /** Event other chrome (the sidebar's search button) fires to open us. */
 export const OPEN_SEARCH_EVENT = "codewiki:open-search";
@@ -47,6 +56,32 @@ const GROUP_LABEL: Record<SearchEntry["kind"], string> = {
   reference: "Code references",
 };
 const BODY_GROUP_LABEL = "In page text";
+const COMMAND_GROUP_LABEL = "Commands";
+
+/**
+ * Non-search destinations the palette offers.
+ *
+ * Ask was reachable only from its floating button, which is the least
+ * discoverable control in the reader (ADR-0052 asks for a synthesis surface, not
+ * a hidden one). It navigates like every other palette row rather than raising
+ * the overlay: the palette's whole vocabulary is "pick a place, go there", and
+ * the chord in `keys` is the affordance for readers who want the panel instead.
+ *
+ * `terms` is what the row matches on, so "question" or "chat" finds it even
+ * though the row is titled "Ask".
+ */
+const COMMANDS = [
+  {
+    id: "ask",
+    title: "Ask the wiki",
+    context: "Synthesis across Pages",
+    href: "/wiki/ask",
+    keys: ASK_SHORTCUT_LABEL,
+    terms: "ask the wiki question chat synthesis answer",
+  },
+] as const;
+
+type PaletteCommand = (typeof COMMANDS)[number];
 
 /**
  * A rendered row. Metadata entries come from the client-held index; body hits
@@ -56,6 +91,7 @@ const BODY_GROUP_LABEL = "In page text";
  * reference (see `search-payload.ts`).
  */
 type PaletteRow =
+  | { kind: "command"; command: PaletteCommand }
   | { kind: "entry"; entry: SearchEntry }
   | { kind: "body"; hit: BodyHit };
 
@@ -71,14 +107,24 @@ function contextText(e: SearchEntry): string {
 }
 
 function groupLabel(row: PaletteRow): string {
+  if (row.kind === "command") return COMMAND_GROUP_LABEL;
   return row.kind === "body" ? BODY_GROUP_LABEL : GROUP_LABEL[row.entry.kind];
 }
 
 function rowKey(row: PaletteRow): string {
+  if (row.kind === "command") return `command-${row.command.id}`;
   if (row.kind === "body") {
     return `body-${row.hit.slug}-${row.hit.heading ?? ""}`;
   }
   return `${row.entry.kind}-${row.entry.slug}-${searchText(row.entry)}`;
+}
+
+/** Commands whose terms cover every typed token; all of them with no query. */
+function matchCommands(tokens: string[]): PaletteCommand[] {
+  if (tokens.length === 0) return [...COMMANDS];
+  return COMMANDS.filter((command) =>
+    tokens.every((token) => command.terms.includes(token)),
+  );
 }
 
 /**
@@ -225,12 +271,20 @@ export function CommandPalette() {
 
   const results = useMemo<PaletteRow[]>(() => {
     if (!entries) return [];
+    // Commands lead: they are a short fixed list, so they neither crowd the
+    // matches nor move as a query narrows.
+    const commandRows = matchCommands(tokens).map(
+      (command): PaletteRow => ({ kind: "command", command }),
+    );
     if (tokens.length === 0) {
-      // Browse mode: just the pages, in sidebar order.
-      return entries
-        .filter((e) => e.kind === "page")
-        .slice(0, BROWSE_LIMIT)
-        .map((entry) => ({ kind: "entry", entry }));
+      // Browse mode: the commands, then just the pages in sidebar order.
+      return [
+        ...commandRows,
+        ...entries
+          .filter((e) => e.kind === "page")
+          .slice(0, BROWSE_LIMIT)
+          .map((entry): PaletteRow => ({ kind: "entry", entry })),
+      ];
     }
 
     const matched = entries
@@ -253,6 +307,7 @@ export function CommandPalette() {
       .slice(0, MAX_BODY_ROWS);
 
     return [
+      ...commandRows,
       ...matched.map((entry): PaletteRow => ({ kind: "entry", entry })),
       ...proseRows.map((hit): PaletteRow => ({ kind: "body", hit })),
     ];
@@ -264,6 +319,10 @@ export function CommandPalette() {
 
   const navigate = (row: PaletteRow) => {
     setOpen(false);
+    if (row.kind === "command") {
+      router.push(row.command.href);
+      return;
+    }
     if (row.kind === "body") {
       const { hit } = row;
       const url = pageUrl({ id: hit.id, title: hit.pageTitle, slug: hit.slug });
@@ -342,6 +401,7 @@ export function CommandPalette() {
                 setSelected(0);
               }}
               onKeyDown={onInputKey}
+              aria-label="Search or run a command"
               placeholder="Search pages, headings, cited code, page text…"
               className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             />
@@ -374,6 +434,7 @@ export function CommandPalette() {
                       </p>
                     )}
                     <button
+                      type="button"
                       data-selected={i === active}
                       onClick={() => navigate(row)}
                       onMouseMove={() => setSelected(i)}
@@ -381,7 +442,22 @@ export function CommandPalette() {
                         i === active ? "bg-muted" : ""
                       }`}
                     >
-                      {row.kind === "body" ? (
+                      {row.kind === "command" ? (
+                        <span className="flex items-center gap-2.5">
+                          <MessageCircleQuestion className="size-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1 truncate">
+                            {row.command.title}
+                          </span>
+                          <span className="shrink-0 text-[11px] text-muted-foreground">
+                            {row.command.context}
+                          </span>
+                          {/* The chord lives on the row it triggers, so the
+                              palette is where the shortcut is documented. */}
+                          <kbd className="shrink-0 rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground">
+                            {row.command.keys}
+                          </kbd>
+                        </span>
+                      ) : row.kind === "body" ? (
                         <>
                           <span className="flex items-center gap-2.5">
                             <TextSearch className="size-3.5 shrink-0 text-muted-foreground" />

@@ -1,5 +1,7 @@
 # Reuse from graphify by reimplementing selectively, not by depending on it or porting its code
 
+> **Amended (2026-09-03).** The **inline intent markers** borrow below (`NOTE`/`WHY`/`HACK`, [#29](https://github.com/Syair/CodeWiki/issues/29)) was not adopted: its scanner (`src/lib/wiki/code-graph/intent-markers.ts`) was never wired into any authoring or graph path and has been removed. Every other borrow in the list stands.
+
 > **Relates to [ADR-0022](0022-bootstrap-structure-from-code-graph.md), [ADR-0016](0016-knowledge-graph-view-is-page-centric.md), [ADR-0018](0018-page-relatedness-adamic-adar-source-overlap.md).** We evaluated [graphify](https://github.com/safishamsi/graphify) (MIT — Copyright (c) 2026 Safi Shamsi) — a Python "code → knowledge graph" tool with a large, active community — to see whether we should reuse it. This ADR records the comparison and the decision: graphify and CodeWiki share a real core (build a repo graph → community-detect → emit a markdown wiki), but the overlap is small, standard, and cross-runtime. We take a handful of its *ideas* and reimplement them natively; we do **not** take a dependency on it, port its code, or adopt its wiki generator.
 
 ## What graphify is, versus what we are

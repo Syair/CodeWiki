@@ -33,7 +33,11 @@
 import type { CoverageGap, AreaCoverage } from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
-import { roleOf, type PageType, type Role } from "./schema";
+import { roleOf, type Role } from "./schema";
+import { nearbyPageOf, type NearbyPage } from "./nearby-page";
+
+export { nearbyPageOf } from "./nearby-page";
+export type { NearbyPage } from "./nearby-page";
 
 export type PlanningSliceKind = "area" | "boundary";
 
@@ -103,16 +107,16 @@ export const MAX_SLICE_CONTEXT_FILES = 24;
 /** Max import edges serialized into the slice. */
 export const MAX_SLICE_EDGES = 80;
 /** Max Areas a slice may cross. Mechanical slices carry at most two (one per
- * `area` slice, an Area pair per `boundary` slice), but a frontier workflow
- * group (ADR-0046) unions the source Areas of every entry it joins — bounded
+ * `area` slice, an Area pair per `boundary` slice), but a frontier Flow group
+ * (ADR-0046) unions the source Areas of every entry it joins — bounded
  * here so slice evidence and the ScoutResult schema stay small. */
 export const MAX_SLICE_AREAS = 8;
 /** Max retained frontier edges (workflow continuations leaving the slice). */
 export const MAX_FRONTIER_EDGES = 40;
 /** Max wiki pages serialized into the local Planning Brief. */
-export const MAX_BRIEF_PAGES = 24;
+const MAX_BRIEF_PAGES = 24;
 /** Max Area/ancestor pages retained as the structural part of local context. */
-export const MAX_BRIEF_AREA_PAGES = 8;
+const MAX_BRIEF_AREA_PAGES = 8;
 /** Max nearby Pages retained in a slice's reusable scout evidence. */
 export const MAX_NEARBY_PAGES = 24;
 /** Ceiling on the serialized evidence payload (seeds + context + edges +
@@ -129,7 +133,7 @@ export const MAX_SCOUT_PROMPT_TOKENS = Math.floor(
   MAX_SCOUT_PROMPT_CHARS / SCOUT_CHARS_PER_TOKEN,
 );
 /** Headroom reserved for fixed scout instructions, targets, and edge lists. */
-export const SCOUT_PROMPT_HEADROOM_CHARS = 12_000;
+const SCOUT_PROMPT_HEADROOM_CHARS = 12_000;
 /** Total Area/nearby/brief evidence budget before it enters a prompt/cache. */
 export const MAX_SCOUT_EVIDENCE_CHARS =
   MAX_SCOUT_PROMPT_CHARS - SCOUT_PROMPT_HEADROOM_CHARS;
@@ -153,16 +157,6 @@ export function withinScoutBudget(
     Math.ceil(value.length / SCOUT_CHARS_PER_TOKEN) <= maxTokens
   );
 }
-
-/** A page as a slice points at it — enough to dedup and show at review. */
-export type NearbyPage = {
-  id: string;
-  title: string;
-  type: PageType;
-  role: Role;
-  parent: string | null;
-  purpose: string;
-};
 
 /**
  * The evidence fields shared by the scout prompt, evidence hash, and result
@@ -188,7 +182,7 @@ export function serializeScoutSliceEvidence(evidence: ScoutSliceEvidence): strin
 export const MAX_SCOUT_PAGE_FIELD_CHARS = 256;
 
 /** Shorten one field deterministically; this is safe inside JSON string values. */
-export function boundScoutText(value: string | undefined, maxChars: number): string | undefined {
+function boundScoutText(value: string | undefined, maxChars: number): string | undefined {
   if (value === undefined) return undefined;
   if (value.length <= maxChars) return value;
   if (maxChars <= 1) return value.slice(0, maxChars);
@@ -297,7 +291,7 @@ export type PlanningSlice = {
   /** Import edges among the supplied files (seed ∪ context). */
   edges: ImportEdge[];
   /** Area overview ids crossed — one for `area`, an Area pair for a mechanical
-   * `boundary`, up to {@link MAX_SLICE_AREAS} for a frontier workflow group.
+   * `boundary`, up to {@link MAX_SLICE_AREAS} for a frontier Flow group.
    * Empty for an Unmapped community. */
   areaIds: string[];
   /** Parallel Area titles (a synthetic label for an Unmapped community). */
@@ -434,14 +428,7 @@ function nearbyPagesFor(
         a.page.id.localeCompare(b.page.id),
     )
     .slice(0, MAX_NEARBY_PAGES)
-    .map(({ page }) => ({
-      id: page.id,
-      title: page.title,
-      type: page.type,
-      role: roleOf(page),
-      parent: page.parent,
-      purpose: page.purpose,
-    }));
+    .map(({ page }) => nearbyPageOf(page));
 }
 
 function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage[] {
@@ -453,14 +440,7 @@ function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage
     while (page) {
       if (!seen.has(page.id)) {
         seen.add(page.id);
-        pages.push({
-          id: page.id,
-          title: page.title,
-          type: page.type,
-          role: roleOf(page),
-          parent: page.parent,
-          purpose: page.purpose,
-        });
+        pages.push(nearbyPageOf(page));
       }
       page = page.parent ? pageById.get(page.parent) : undefined;
     }

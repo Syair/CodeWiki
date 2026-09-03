@@ -17,22 +17,23 @@
  * proposal or wire request are never trusted. Existing captured evidence on
  * the persisted original follows the anchor, so changed replacement content
  * remains Stale and hashless originals remain hashless.
+ *
+ * Read-only by construction: accepting a proposal writes a Page, so it lives
+ * in `wiki/repair-apply.ts` behind Publication (ADR-0047) rather than here.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
-import { ReferenceSchema, type Reference } from "@/lib/wiki/schema";
+import { mapBounded } from "@/lib/util/async";
+import { toPosixPath } from "@/lib/util/path";
+import type { Reference } from "@/lib/wiki/schema";
 import { readPage } from "@/lib/wiki/read";
-import { withExpandLock } from "@/lib/wiki/expand-lock";
-import { prepare, publish } from "@/lib/wiki/publication";
-import { splitPage, joinPage } from "./frontmatter";
+import type { WikiTarget } from "@/lib/wiki/target";
+import { splitPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
-import {
-  langForPath,
-  defaultSymbolResolver,
-  type LangId,
-  type ResolvedSymbol,
-} from "./treesitter";
+import { langForPath, type LangId } from "./treesitter";
+import { defaultSymbolResolver } from "./symbol-index";
+import type { ResolvedSymbol } from "./symbol";
 import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
 
 export type RepairConfidence = "exact" | "signature" | "rename" | "name";
@@ -85,10 +86,6 @@ type CandidateCorpus = {
   symbols: Map<string, Promise<ResolvedSymbol | null>>;
 };
 
-function posix(p: string): string {
-  return p.replace(/\\/g, "/");
-}
-
 const CONFIDENCE_RANK: Record<RepairConfidence, number> = {
   exact: 0,
   signature: 1,
@@ -106,7 +103,7 @@ function rankFiles(
   brokenPath: string,
   renamedTarget: string | undefined,
 ): string[] {
-  const oldPosix = posix(brokenPath);
+  const oldPosix = toPosixPath(brokenPath);
   const slash = oldPosix.lastIndexOf("/");
   const oldDir = slash === -1 ? "" : oldPosix.slice(0, slash + 1);
   const oldBase = oldPosix.slice(slash + 1);
@@ -127,7 +124,7 @@ function symbolCandidateFiles(
 ): string[] {
   return rankFiles(
     projectFiles.filter(
-      (file) => langForPath(file) !== null && file !== posix(ref.path),
+      (file) => langForPath(file) !== null && file !== toPosixPath(ref.path),
     ),
     ref.path,
     renamedTarget,
@@ -140,7 +137,7 @@ function linesCandidateFiles(
   projectFiles: string[],
   renames: Map<string, string>,
 ): string[] {
-  const oldPosix = posix(ref.path);
+  const oldPosix = toPosixPath(ref.path);
   const base = oldPosix.slice(oldPosix.lastIndexOf("/") + 1);
   const renamedTarget = renames.get(oldPosix);
   return [
@@ -190,9 +187,10 @@ function boundedReadConcurrency(value: number | undefined): number {
 
 /**
  * Read one reserved, deduplicated candidate corpus. Reservation happens by
- * slicing the complete deterministic order before any worker starts; workers
- * then claim one reserved index synchronously before awaiting its read, so
- * neither concurrency nor delayed completion can exceed the hard cap.
+ * slicing the complete deterministic order before any worker starts;
+ * {@link mapBounded} then claims one reserved index synchronously before
+ * awaiting its read, so neither concurrency nor delayed completion can exceed
+ * the hard cap.
  */
 async function readCandidateCorpus(
   cwd: string,
@@ -202,27 +200,14 @@ async function readCandidateCorpus(
   const reserved = orderedPaths.slice(0, boundedMaxParsedFiles(opts.maxParsedFiles));
   const read = opts.readFile ?? readProjectFile;
   const files = new Map<string, ProjectFile>();
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const index = next;
-      if (index >= reserved.length) return;
-      next += 1;
-      const path = reserved[index];
-      try {
-        files.set(path, await read(cwd, path));
-      } catch {
-        // A single unreadable candidate is the same as a failed search for
-        // this proposal; keep the rest of the page's corpus useful.
-      }
+  await mapBounded(reserved, boundedReadConcurrency(opts.readConcurrency), async (path) => {
+    try {
+      files.set(path, await read(cwd, path));
+    } catch {
+      // A single unreadable candidate is the same as a failed search for
+      // this proposal; keep the rest of the page's corpus useful.
     }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(boundedReadConcurrency(opts.readConcurrency), reserved.length) },
-      worker,
-    ),
-  );
+  });
   return { files, symbols: new Map() };
 }
 
@@ -269,7 +254,7 @@ async function proposeForSymbol(
     }
   }
 
-  const renamedTarget = renames.get(posix(ref.path));
+  const renamedTarget = renames.get(toPosixPath(ref.path));
   const bare = ref.symbol.includes(".")
     ? ref.symbol.slice(ref.symbol.lastIndexOf(".") + 1)
     : ref.symbol;
@@ -370,7 +355,7 @@ async function proposeForLines(
   const bodyHash = ref.body_hash ?? contentHash(cited);
 
   // Same file first, then the rename target, then files sharing the basename.
-  const oldPosix = posix(ref.path);
+  const oldPosix = toPosixPath(ref.path);
   const searchSet = linesCandidateFiles(ref, projectFiles, renames);
 
   const candidates: RepairCandidate[] = [];
@@ -402,7 +387,7 @@ function proposeForFile(
   ref: Extract<Reference, { kind: "file" }>,
   renames: Map<string, string>,
 ): RepairCandidate[] {
-  const renamedTarget = renames.get(posix(ref.path));
+  const renamedTarget = renames.get(toPosixPath(ref.path));
   if (!renamedTarget) return [];
   return [
     {
@@ -421,10 +406,10 @@ function proposeForFile(
  */
 export async function proposeRepairsForPage(
   slug: string,
-  cwd: string,
-  wikiDir: string,
+  target: WikiTarget,
   opts?: RepairProposalOptions,
 ): Promise<PageRepairs | null> {
+  const { cwd, wikiDir } = target;
   const git = opts?.git ?? systemGit;
   const raw = await readPage(slug, wikiDir);
   const page = raw ? splitPage(raw.source) : null;
@@ -446,7 +431,7 @@ export async function proposeRepairsForPage(
 
   const rankedCandidates = broken.map(({ ref }) => {
     if (ref.kind === "symbol") {
-      return symbolCandidateFiles(ref, projectFiles, renames.get(posix(ref.path)));
+      return symbolCandidateFiles(ref, projectFiles, renames.get(toPosixPath(ref.path)));
     }
     if (ref.kind === "lines") {
       return linesCandidateFiles(ref, projectFiles, renames);
@@ -497,149 +482,4 @@ export async function proposeRepairsForPage(
     });
   }
   return { slug, repairs };
-}
-
-/** Anchor-identity comparison — hashes deliberately excluded. */
-function sameAnchor(a: Reference, b: Reference): boolean {
-  if (a.kind !== b.kind || posix(a.path) !== posix(b.path)) return false;
-  if (a.kind === "symbol" && b.kind === "symbol") return a.symbol === b.symbol;
-  if (a.kind === "lines" && b.kind === "lines") {
-    return a.lines[0] === b.lines[0] && a.lines[1] === b.lines[1];
-  }
-  return true;
-}
-
-/** Drop all proposal/wire evidence before resolving the replacement. */
-function anchorOnly(ref: Reference): Reference {
-  switch (ref.kind) {
-    case "symbol":
-      return { kind: "symbol", path: ref.path, symbol: ref.symbol };
-    case "lines":
-      return { kind: "lines", path: ref.path, lines: ref.lines };
-    case "file":
-      return { kind: "file", path: ref.path };
-  }
-}
-
-/** Carry only evidence already persisted on the matched original anchor. */
-function carryPersistedEvidence(anchor: Reference, persisted: Reference): Reference {
-  if (anchor.kind !== persisted.kind) return anchor;
-  if (anchor.kind === "symbol" && persisted.kind === "symbol") {
-    return {
-      ...anchor,
-      ...(persisted.body_hash !== undefined ? { body_hash: persisted.body_hash } : {}),
-      ...(persisted.signature_hash !== undefined
-        ? { signature_hash: persisted.signature_hash }
-        : {}),
-    };
-  }
-  if (persisted.body_hash !== undefined) {
-    return { ...anchor, body_hash: persisted.body_hash };
-  }
-  return anchor;
-}
-
-export type ApplyRepairResult =
-  | { kind: "ok" }
-  | { kind: "busy"; message: string }
-  | { kind: "not-found"; message: string }
-  | { kind: "mismatch"; message: string }
-  | { kind: "invalid"; message: string };
-
-/**
- * Replace one reference's anchor in a page's frontmatter and rewrite the page
- * atomically. `original` must still match what's on disk at `refIndex` — the
- * page may have been regenerated since the proposal was made.
- *
- * Mutates the raw frontmatter object (not the validated twin) so keys outside
- * the schema survive, mirroring how capture writes hashes.
- *
- * Unlike ordinary page writes, a repair may be safely retried by its human
- * caller. It therefore uses the strict lock rather than `withWikiWrite`'s
- * busy-lock fallback: proceeding unlocked would put the proposal check before
- * a concurrent write and permit this stale repair to overwrite it.
- */
-export async function applyRepair(
-  slug: string,
-  refIndex: number,
-  original: Reference,
-  replacement: Reference,
-  wikiDir: string,
-  opts: { cwd: string; lockWaitMs?: number },
-): Promise<ApplyRepairResult> {
-  const { cwd } = opts;
-  const parsed = ReferenceSchema.safeParse(replacement);
-  if (!parsed.success) {
-    return { kind: "invalid", message: "Replacement is not a valid Reference." };
-  }
-
-  const locked = await withExpandLock<ApplyRepairResult>(
-    wikiDir,
-    async () => {
-      // The page must be captured only after the lock is held. A proposal may
-      // have waited behind refresh/generation, so any pre-lock read is stale by
-      // definition and cannot safely authorize an overwrite.
-      const raw = await readPage(slug, wikiDir);
-      const page = raw ? splitPage(raw.source) : null;
-      if (!page) {
-        return {
-          kind: "not-found",
-          message: `Page "${slug}" not found or unparseable.`,
-        };
-      }
-
-      const refs = page.frontmatter.references;
-      if (refIndex < 0 || refIndex >= refs.length) {
-        return { kind: "mismatch", message: "Reference index is out of range." };
-      }
-      if (!sameAnchor(refs[refIndex], original)) {
-        return {
-          kind: "mismatch",
-          message: "The page changed since this repair was proposed — re-check drift.",
-        };
-      }
-
-      const rawRefs = page.data.references as Record<string, unknown>[];
-      const target = rawRefs[refIndex];
-      for (const key of [
-        "kind",
-        "path",
-        "symbol",
-        "lines",
-        "body_hash",
-        "signature_hash",
-      ]) {
-        delete target[key];
-      }
-      const trustedReplacement = carryPersistedEvidence(
-        anchorOnly(parsed.data),
-        refs[refIndex],
-      );
-      Object.assign(target, trustedReplacement);
-
-      // Publication carries the attested evidence through untouched: this
-      // re-anchors one Reference, so it captures nothing, advances no
-      // Freshness anchor, and asserts no new attestation (ADR-0047). Its
-      // policy also owns the awaited map rebuild — a repair changes the
-      // materialized byFile/bySymbol indexes, so `ok` must mean both the Page
-      // and its routing contract were published under this same lock.
-      const accepted = await prepare({
-        intent: { kind: "repair-anchor" },
-        source: joinPage(page.data, page.body),
-        cwd,
-        wikiDir,
-        slug,
-      });
-      if (!accepted.ok) {
-        return { kind: "invalid", message: accepted.errors.join(" ") };
-      }
-      await publish(accepted.page, { wikiDir, context: "drift repair" });
-      return { kind: "ok" };
-    },
-    { waitMs: opts.lockWaitMs },
-  );
-
-  return locked.ok
-    ? locked.value
-    : { kind: "busy", message: "The wiki is busy — retry the repair." };
 }

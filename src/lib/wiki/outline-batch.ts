@@ -260,7 +260,7 @@ async function runOnePage(
 
   try {
     const runState = getState(projectPath);
-    const bootstrapRun = runState.scope?.kind === "bootstrap" || runState.areaBootstrap === true;
+    const bootstrapRun = runState.scope?.kind === "bootstrap";
     const result = await generate({
       agent,
       topic: page.topic,
@@ -700,9 +700,7 @@ export async function runBatch(
     (page) => page.status === "done" && page.parent === undefined,
   );
   const shouldReconcileCategories =
-    afterBatch.scope?.kind === "bootstrap" ||
-    afterBatch.areaBootstrap ||
-    createdPotentialRoot;
+    afterBatch.scope?.kind === "bootstrap" || createdPotentialRoot;
   if (shouldReconcileCategories && !signal.aborted) {
     transitionPhase(projectPath, "categorizing");
     try {

@@ -5,11 +5,11 @@ export {
 } from "./capture";
 export {
   checkPageDrift,
-  checkAllPages,
   checkAllPagesDetailed,
   checkAllPagesDetailedCached,
   createSweepResolver,
   type FileCache,
+  type SweepOptions,
   type DriftReport,
   type PageDriftSummary,
   type PageDriftDetail,
@@ -22,14 +22,14 @@ export {
   type DriftSweepInput,
   type DriftSweepResult,
 } from "./sweep";
+export { langForPath } from "./treesitter";
 export {
-  langForPath,
   resolveSymbol,
   defaultSymbolResolver,
-  locateSymbolLine,
-  type ResolvedSymbol,
   type SymbolResolver,
-} from "./treesitter";
+} from "./symbol-index";
+export { locateSymbolLine } from "./fallback-locate";
+export type { ResolvedSymbol } from "./symbol";
 export {
   classifyReference,
   REF_STATUS_SEVERITY,
@@ -40,13 +40,11 @@ export {
 export { contentHash } from "./hash";
 export {
   proposeRepairsForPage,
-  applyRepair,
   type PageRepairs,
   type RefRepair,
   type RepairCandidate,
   type RepairConfidence,
   type RepairProposalOptions,
-  type ApplyRepairResult,
   MAX_PARSED_FILES,
   REPAIR_READ_CONCURRENCY,
 } from "./repair";

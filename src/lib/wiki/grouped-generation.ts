@@ -2,7 +2,7 @@ import { agentFailureDetail, type Agent } from "@/lib/agents";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { extractMdx } from "./extract";
 import type { BatchPageState } from "./outline-state";
-import { buildPagePrompt, type ExistingPage } from "./prompts";
+import { buildPagePrompt, groupedResponseContract, type ExistingPage } from "./prompts";
 import { loadRoutingMap } from "./routing-map";
 
 export const MAX_GROUPED_PAGES = 3;
@@ -92,6 +92,41 @@ export function extractGroupedPageOutputs(
   });
 }
 
+/** One member of a grouped generation call: its Page id, title, and own prompt. */
+export type GroupedPagePrompt = {
+  id: string;
+  title: string;
+  prompt: string;
+};
+
+/**
+ * The grouped generation prompt: the response contract that makes each Page
+ * independently extractable, then every member's full single-Page instruction.
+ */
+export function buildGroupedPagePrompt(
+  pagePrompts: readonly GroupedPagePrompt[],
+): string {
+  return groupedResponseContract({
+    lead: `Generate ${pagePrompts.length} complete CodeWiki Pages in one response.`,
+    manifest: JSON.stringify({
+      pages: pagePrompts.map((page) => ({ id: page.id, title: page.title })),
+    }),
+    entryQualifier: ", in manifest order",
+    entryShape: `   <CODEWIKI_PAGE id="PAGE_ID">
+   \`\`\`mdx
+   ...the complete Page...
+   \`\`\`
+   CODEWIKI_PAGE_COMPLETE
+   </CODEWIKI_PAGE>`,
+    rules: ["Never combine documents or place one Page inside another Page's fence."],
+    framing:
+      "Each Page has its own full authoring instruction below. Follow every instruction except its single-document response framing; the grouped response contract above replaces that framing.",
+    sections: pagePrompts.map(
+      (page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`,
+    ),
+  });
+}
+
 export async function generatePageGroup(input: {
   pages: readonly BatchPageState[];
   agent: Agent;
@@ -133,25 +168,7 @@ export async function generatePageGroup(input: {
       existingPages,
     }),
   }));
-  const manifest = JSON.stringify({
-    pages: pagePrompts.map((page) => ({ id: page.id, title: page.title })),
-  });
-  const prompt = `Generate ${pagePrompts.length} complete CodeWiki Pages in one response.
-
-The response contract is strict:
-1. Start with this exact manifest in a fenced JSON block: \`${manifest}\`.
-2. Then emit one independently extractable section per manifest entry, in manifest order:
-   <CODEWIKI_PAGE id="PAGE_ID">
-   \`\`\`mdx
-   ...the complete Page...
-   \`\`\`
-   CODEWIKI_PAGE_COMPLETE
-   </CODEWIKI_PAGE>
-3. Never combine documents or place one Page inside another Page's fence.
-
-Each Page has its own full authoring instruction below. Follow every instruction except its single-document response framing; the grouped response contract above replaces that framing.
-
-${pagePrompts.map((page) => `## ${page.id}: ${page.title}\n\n${page.prompt}`).join("\n\n---\n\n")}`;
+  const prompt = buildGroupedPagePrompt(pagePrompts);
 
   const result = await input.agent.invoke(prompt, {
     cwd: input.cwd,

@@ -13,10 +13,10 @@
  * and drops out; it never halts the batch.
  */
 
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-import { createHash } from "node:crypto";
 import type { Agent } from "@/lib/agents";
+import { shortSha } from "@/lib/util/hash";
+import { repoFileReader } from "@/lib/util/repo-file";
+import { foldTitleCase } from "@/lib/util/title-key";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
@@ -28,6 +28,7 @@ import {
   MAX_SLICE_TARGETS,
   withinScoutBudget,
   type PlanningSlice,
+  type ScoutSliceEvidence,
 } from "./planning-slices";
 import {
   computeScoutCacheKey,
@@ -70,17 +71,19 @@ export const SCOUT_CONCURRENCY = 3;
 type ProcessedScoutOutput = { candidates: ScoutCandidate[]; handoffs: ScoutHandoff[] };
 
 function candidateId(sliceId: string, candidate: ScoutCandidateInput): string {
+  // A cached scout result is replayed against this id, so the payload shape,
+  // the fold, and the 20-hex truncation are all persisted identity.
   const payload = JSON.stringify({
     sliceId,
-    title: candidate.title.trim().toLowerCase(),
+    title: foldTitleCase(candidate.title),
     type: candidate.type,
     gaps: [...candidate.seed_gaps_addressed].sort(),
     refs: candidate.candidate_references,
   });
-  return `candidate:${createHash("sha256").update(payload, "utf8").digest("hex").slice(0, 20)}`;
+  return `candidate:${shortSha(payload)}`;
 }
 
-export function extractScoutJson(stdout: string): string | null {
+function extractScoutJson(stdout: string): string | null {
   return extractJson(stdout, { requiredKey: "candidates" });
 }
 
@@ -345,17 +348,16 @@ function withinSliceScope(result: ScoutResult, slice: PlanningSlice): boolean {
 export async function scoutEvidenceHashForSlice(
   slice: PlanningSlice,
   cwd: string,
-): Promise<string> {
-  const boundedScope = boundScoutFileScope(slice);
-  const boundedEvidence = boundScoutSliceEvidence({
+  /** Reuse an already-bounded evidence view; recomputed when omitted. */
+  boundedEvidence: ScoutSliceEvidence = boundScoutSliceEvidence({
     nearbyPages: slice.nearbyPages,
     areaContext: slice.areaContext,
     planningBrief: slice.planningBrief,
-  });
+  }),
+): Promise<string> {
+  const boundedScope = boundScoutFileScope(slice);
   const scopedFiles = [...boundedScope.seedGaps, ...boundedScope.contextFiles];
-  const fileHashes = await hashSliceFiles(scopedFiles, (path) =>
-    readFile(join(cwd, path), "utf8"),
-  );
+  const fileHashes = await hashSliceFiles(scopedFiles, repoFileReader(cwd));
   return computeScoutEvidenceHash({
     fileHashes,
     areaContext: boundedEvidence.areaContext,
@@ -390,7 +392,7 @@ export function withScoutCache(
       areaContext: input.slice.areaContext,
       planningBrief: input.slice.planningBrief,
     });
-    const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root);
+    const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root, boundedEvidence);
     const key = computeScoutCacheKey({
       prompt: buildScoutPrompt({ slice: input.slice }),
       evidenceHash,

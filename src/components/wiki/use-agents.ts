@@ -25,6 +25,7 @@ import {
   withPreferredModel,
   writeAgentPreferences,
 } from "@/lib/agents/preferences";
+import { getJson } from "@/lib/http/action-result";
 
 /** A detected coding-agent CLI, as /api/agents reports it. */
 export type Agent = {
@@ -52,22 +53,33 @@ export type Agent = {
 
 let inFlightAgentRequest: Promise<Agent[]> | null = null;
 
-export async function fetchAgents(rescan = false): Promise<Agent[]> {
-  if (rescan) {
-    const response = await fetch("/api/agents?rescan=1", { cache: "no-store" });
-    if (!response.ok) throw new Error(`Agent detection failed (${response.status})`);
-    return ((await response.json()) as { agents: Agent[] }).agents;
+/**
+ * Detection is a read like any other, so it goes through the shared
+ * `getJson` — but this is the one client that still *throws*: its two callers
+ * (the mount effect and the explicit rescan) both turn a failure into the same
+ * `loadError` string, and the rescan's promise rejection is what tells the
+ * settings screen its button failed.
+ */
+async function readAgents(query: string): Promise<Agent[]> {
+  const result = await getJson<{ agents: Agent[] }>(`/api/agents${query}`);
+  if (!result.ok) {
+    throw new Error(
+      // The bare status line was the whole message before; keep naming
+      // detection so the surfaced string still says what failed.
+      result.status === undefined
+        ? result.error
+        : `Agent detection failed (${result.status})`,
+    );
   }
+  return result.data.agents;
+}
+
+export async function fetchAgents(rescan = false): Promise<Agent[]> {
+  if (rescan) return readAgents("?rescan=1");
   if (!inFlightAgentRequest) {
-    inFlightAgentRequest = fetch("/api/agents", { cache: "no-store" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Agent detection failed (${response.status})`);
-        const data = (await response.json()) as { agents: Agent[] };
-        return data.agents;
-      })
-      .finally(() => {
-        inFlightAgentRequest = null;
-      });
+    inFlightAgentRequest = readAgents("").finally(() => {
+      inFlightAgentRequest = null;
+    });
   }
   return inFlightAgentRequest;
 }

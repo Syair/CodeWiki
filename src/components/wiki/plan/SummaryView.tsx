@@ -10,6 +10,7 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
+import { getJson } from "@/lib/http/action-result";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
@@ -37,7 +38,10 @@ export function SummaryView(props: {
   if (state.outcome) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <ThroughputSummary summary={state.throughputSummary} />
+        <ThroughputSummary
+          summary={state.throughputSummary}
+          history={state.runHistory}
+        />
         <NoWorkSummary state={state} onStartOver={props.onStartOver} />
       </div>
     );
@@ -45,14 +49,20 @@ export function SummaryView(props: {
   if (state.scope?.kind !== "batch" && state.scope?.kind !== "area") {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
-        <ThroughputSummary summary={state.throughputSummary} />
+        <ThroughputSummary
+          summary={state.throughputSummary}
+          history={state.runHistory}
+        />
         <BatchProgressView {...batchProps} />
       </div>
     );
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ThroughputSummary summary={state.throughputSummary} />
+      <ThroughputSummary
+        summary={state.throughputSummary}
+        history={state.runHistory}
+      />
       <CoveragePlanResultPanel
         state={state}
         canReplan={Boolean(agent && onReplan)}
@@ -82,21 +92,24 @@ function CoveragePlanResultPanel({
 
   const load = useCallback(async () => {
     setLoading(true);
-    try {
-      const res = await fetch("/api/outline/coverage-result", { cache: "no-store" });
-      if (!res.ok) {
-        const body = (await res.json().catch(() => null)) as { error?: string } | null;
-        setError(body?.error ?? "Couldn't measure Coverage impact.");
-        setResult(null);
-      } else {
-        setResult((await res.json()) as CoveragePlanResult);
-        setError(null);
-      }
-    } catch {
-      setError("Couldn't measure Coverage impact.");
-    } finally {
-      setLoading(false);
+    const measured = await getJson<CoveragePlanResult>(
+      "/api/outline/coverage-result",
+    );
+    if (measured.ok) {
+      setResult(measured.data);
+      setError(null);
+    } else {
+      // A route message when there is one; the generic line for a request that
+      // never reached the server (`status` is absent exactly then), which is
+      // also what a non-JSON failure body used to degrade to.
+      setError(
+        measured.status === undefined
+          ? "Couldn't measure Coverage impact."
+          : measured.error,
+      );
+      if (measured.status !== undefined) setResult(null);
     }
+    setLoading(false);
   }, []);
 
   useEffect(() => {

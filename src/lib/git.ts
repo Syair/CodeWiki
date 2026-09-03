@@ -24,16 +24,12 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { promisify } from "node:util";
+import { toPosixPath } from "@/lib/util/path";
 
 const execFile = promisify(execFileCb);
 
 const TIMEOUT_MS = 30_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
-
-/** Frontmatter paths are posix-style; keep git output comparable. */
-function posix(path: string): string {
-  return path.replace(/\\/g, "/");
-}
 
 /**
  * An abbreviated-or-full git object name — the only shape allowed onto a git
@@ -84,8 +80,6 @@ export interface GitPort {
    * "what did I just touch" set for drift repair); null on any git failure.
    */
   dirtyFiles(cwd: string): Promise<string[] | null>;
-  /** Commits on HEAD since `sha` (exclusive); null on any git failure. */
-  commitCountSince(cwd: string, sha: string): Promise<number | null>;
   /** old-path → new-path renames between `sha` and the working tree; null on failure. */
   renamedFilesSince(cwd: string, sha: string): Promise<Map<string, string> | null>;
   /** File contents as of `sha`; null when git can't produce them. */
@@ -182,7 +176,7 @@ function splitPaths(stdout: string): string[] {
     .split("\n")
     .map((l) => l.trim())
     .filter(Boolean)
-    .map(posix);
+    .map(toPosixPath);
 }
 
 /** NUL-separated records from a `-z` listing, in order, empties dropped. */
@@ -215,20 +209,12 @@ export const systemGit: GitPort = {
   async changedFilesSince(cwd, sha) {
     if (!isSha(sha)) return null;
     const out = await run(cwd, ["diff", "--name-only", "-z", sha]);
-    return out === null ? null : new Set(splitNul(out).map(posix));
+    return out === null ? null : new Set(splitNul(out).map(toPosixPath));
   },
 
   async dirtyFiles(cwd) {
     const out = await run(cwd, ["diff", "--name-only", "-z", "HEAD"]);
-    return out === null ? null : splitNul(out).map(posix);
-  },
-
-  async commitCountSince(cwd, sha) {
-    if (!isSha(sha)) return null;
-    const out = await run(cwd, ["rev-list", "--count", `${sha}..HEAD`]);
-    if (out === null) return null;
-    const n = parseInt(out.trim(), 10);
-    return Number.isFinite(n) ? n : null;
+    return out === null ? null : splitNul(out).map(toPosixPath);
   },
 
   async renamedFilesSince(cwd, sha) {
@@ -250,7 +236,7 @@ export const systemGit: GitPort = {
       const status = records[i];
       const twoPaths = /^[RC]\d*$/.test(status);
       if (/^R\d*$/.test(status) && records[i + 1] && records[i + 2]) {
-        map.set(posix(records[i + 1]), posix(records[i + 2]));
+        map.set(toPosixPath(records[i + 1]), toPosixPath(records[i + 2]));
       }
       i += twoPaths ? 3 : 2;
     }
@@ -259,7 +245,7 @@ export const systemGit: GitPort = {
 
   async showFileAtSha(cwd, sha, path) {
     if (!isSha(sha)) return null;
-    return run(cwd, ["show", `${sha}:${posix(path)}`]);
+    return run(cwd, ["show", `${sha}:${toPosixPath(path)}`]);
   },
 
   async listFiles(cwd, opts) {
@@ -267,7 +253,7 @@ export const systemGit: GitPort = {
       ? ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
       : ["ls-files", "-z"];
     const out = await run(cwd, args);
-    return out === null ? null : splitNul(out).map(posix);
+    return out === null ? null : splitNul(out).map(toPosixPath);
   },
 
   async listFilesWithShas(cwd) {
@@ -279,12 +265,12 @@ export const systemGit: GitPort = {
       run(cwd, ["ls-files", "-m", "-z"]),
     ]);
     if (staged === null || modified === null) return null;
-    const divergent = new Set(splitNul(modified).map(posix));
+    const divergent = new Set(splitNul(modified).map(toPosixPath));
     const map = new Map<string, string | null>();
     for (const raw of splitNul(staged)) {
       const m = /^\d+ ([0-9a-f]+) (\d+)\t([\s\S]+)$/.exec(raw);
       if (!m) continue;
-      const path = posix(m[3]);
+      const path = toPosixPath(m[3]);
       // Conflict stages (stage ≠ 0) carry several candidate blobs — none of
       // them is the working tree, so no sha is vouched for.
       if (m[2] !== "0" || divergent.has(path)) map.set(path, null);
@@ -390,7 +376,6 @@ export type FakeGitFixture = {
   changedFiles?: string[];
   /** Paths dirty against HEAD. Omit ⇒ no usable git (null). */
   dirtyFiles?: string[];
-  commitCount?: number;
   /** old-path → new-path renames. */
   renames?: Record<string, string>;
   /** `"<sha>:<path>"` → file contents for showFileAtSha. */
@@ -447,30 +432,27 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return fixture.headSha ?? null;
     },
     async changedFilesSince() {
-      return fixture.changedFiles ? new Set(fixture.changedFiles.map(posix)) : null;
+      return fixture.changedFiles ? new Set(fixture.changedFiles.map(toPosixPath)) : null;
     },
     async dirtyFiles() {
-      return fixture.dirtyFiles ? fixture.dirtyFiles.map(posix) : null;
-    },
-    async commitCountSince() {
-      return fixture.commitCount ?? null;
+      return fixture.dirtyFiles ? fixture.dirtyFiles.map(toPosixPath) : null;
     },
     async renamedFilesSince() {
       return fixture.renames ? new Map(Object.entries(fixture.renames)) : null;
     },
     async showFileAtSha(_cwd, sha, path) {
-      return fixture.filesAtSha?.[`${sha}:${posix(path)}`] ?? null;
+      return fixture.filesAtSha?.[`${sha}:${toPosixPath(path)}`] ?? null;
     },
     async listFiles(_cwd, opts) {
       if (!fixture.files) return null;
       return opts?.untracked
-        ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(posix)
-        : fixture.files.map(posix);
+        ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(toPosixPath)
+        : fixture.files.map(toPosixPath);
     },
     async listFilesWithShas() {
       if (!fixture.fileShas) return null;
       return new Map(
-        Object.entries(fixture.fileShas).map(([path, sha]) => [posix(path), sha]),
+        Object.entries(fixture.fileShas).map(([path, sha]) => [toPosixPath(path), sha]),
       );
     },
 

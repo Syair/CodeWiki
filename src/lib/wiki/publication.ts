@@ -722,11 +722,6 @@ async function claimSlug(
   }
 }
 
-/** The published bytes, for callers that must inspect what they just accepted. */
-export function preparedSource(page: PreparedPage): string {
-  return page.source;
-}
-
 /**
  * The Revalidation stamp a prepared Page carries, for the surface that has to
  * report what it just attested. Null for every intent that does not stamp one.

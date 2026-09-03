@@ -80,9 +80,35 @@ async function readRoutingMapResource(uri: URL) {
   };
 }
 
+/**
+ * Parse `CODEWIKI_MCP_READONLY`.
+ *
+ * `Boolean(env)` was wrong in the one direction that matters: `=0`, `=false`
+ * and `=off` are the shapes a user writes to *disable* a flag, and every one
+ * of them is a non-empty string. So the affirmative and negative spellings are
+ * both enumerated, and anything unrecognized **enables** read-only with a
+ * warning on stderr — a value we cannot read is a user who meant to say
+ * something about the flag, and the safe reading of an ambiguous instruction
+ * about a write gate is to keep the gate closed.
+ */
+export function parseReadOnlyEnv(
+  raw: string | undefined,
+  warn: (message: string) => void = (message) => console.warn(message),
+): boolean {
+  const value = raw?.trim().toLowerCase() ?? "";
+  if (value === "") return false;
+  if (["1", "true", "yes", "on"].includes(value)) return true;
+  if (["0", "false", "no", "off"].includes(value)) return false;
+  warn(
+    `codewiki: CODEWIKI_MCP_READONLY="${raw}" is not a recognized boolean ` +
+      `(1/true/yes/on, 0/false/no/off); treating it as read-only.`,
+  );
+  return true;
+}
+
 export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpServer {
   const readOnly =
-    opts.readOnly ?? Boolean(process.env.CODEWIKI_MCP_READONLY);
+    opts.readOnly ?? parseReadOnlyEnv(process.env.CODEWIKI_MCP_READONLY);
 
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
 
@@ -211,8 +237,13 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
 
   // ---- Tools ----------------------------------------------------------
 
-  registerReadTools(server);
-  registerHealthTools(server);
+  // Read-only means the wiki dir is untouched, not merely that the write tools
+  // are missing: the import-graph ops persist their derived cache under
+  // `<wikiDir>/.cache/` as a side effect of reading. `persistCache: false`
+  // computes the same graph in memory and never writes it (COD read-only gate).
+  const policy = { persistCache: !readOnly } as const;
+  registerReadTools(server, policy);
+  registerHealthTools(server, policy);
   if (!readOnly) registerWriteTools(server);
 
   return server;

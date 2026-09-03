@@ -9,9 +9,9 @@ import type {
 } from "@/components/wiki/plan/types";
 
 /**
- * The Sidebar's two *resident* reads (COD-203): the wiki-wide Drift rollup that
- * paints each row's freshness dot, and the Planning phase that turns "Plan
- * pages" into "Resume planning →".
+ * The Sidebar's *resident* reads (COD-203): the wiki-wide Drift rollup that
+ * paints each row's freshness dot, the Planning phase that turns "Plan pages"
+ * into "Resume planning →", and whether Consolidation is due.
  *
  * They are separated from forest rendering because their defining problem is
  * not navigation but *residency*: this rail is mounted on every wiki route, so
@@ -27,6 +27,11 @@ function isPlanningActive(phase: OutlinePhase): boolean {
 
 /**
  * One rollup fetch paints every page's freshness dot ("Check all", ADR-0002).
+ *
+ * This is the single client-side reader of `/api/drift?all=1`: any other
+ * surface that wants per-slug freshness (the Graph's node tint, say) should
+ * call this rather than repeating the fetch, since the two would otherwise
+ * both run on a route where both are mounted.
  *
  * The dependency key includes each page's `generatedAt`, not just its slug, so
  * the dots refetch after a *regeneration* too: overwriting a page in place
@@ -60,6 +65,52 @@ export function useResidentDriftSummary(
   }, [driftKey]);
 
   return driftBySlug;
+}
+
+/**
+ * Whether Consolidation is due — ADR-0015's "surfaced on open".
+ *
+ * `GET /api/consolidate` answers `status.due`, but it computes the whole
+ * enriched proposal to do it (reference-overlap detection across every Page,
+ * on top of a routing-map fingerprint check). That is far too expensive to
+ * poll on an interval, and it does not need to be: `due` is a function of the
+ * Page count against the last-consolidated baseline, so it can only change
+ * when one of those two moves.
+ *
+ * So this fetches on mount and re-reads on exactly the two events that can
+ * change the answer:
+ *
+ *   - the corpus grew or shrank (`pageCount`), which moves the numerator;
+ *   - the reader entered or left `/wiki/consolidate`, which is the only place
+ *     the baseline is advanced (apply, or "mark consolidated").
+ *
+ * A failed read leaves the badge off. An unasked-for badge is worse than a
+ * missing one in navigational chrome, and the next navigation re-reads.
+ */
+export function useResidentConsolidationDue(input: {
+  pageCount: number;
+  onConsolidateRoute: boolean;
+}): boolean {
+  const { pageCount, onConsolidateRoute } = input;
+  const [due, setDue] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    // `no-cache` rather than `no-store` for the same reason as the drift
+    // rollup: an unchanged answer should cost a 304, not a recompute.
+    fetch("/api/consolidate", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { status?: { due?: boolean } } | null) => {
+        if (cancelled) return;
+        setDue(body?.status?.due === true);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pageCount, onConsolidateRoute]);
+
+  return due;
 }
 
 /**

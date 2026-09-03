@@ -1,13 +1,13 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execSync } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "@/lib/wiki/read";
-import { createCodewikiMcpServer } from "./server";
+import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES } from "./tool-names";
 
 async function pageAt(
@@ -31,6 +31,39 @@ async function connect(opts: { readOnly?: boolean } = {}) {
   await Promise.all([server.connect(serverT), client.connect(clientT)]);
   return { server, client };
 }
+
+describe("parseReadOnlyEnv", () => {
+  const warnings: string[] = [];
+  const parse = (raw: string | undefined) =>
+    parseReadOnlyEnv(raw, (m) => {
+      warnings.push(m);
+    });
+  beforeEach(() => {
+    warnings.length = 0;
+  });
+
+  it("treats the affirmative spellings as read-only", () => {
+    for (const raw of ["1", "true", "TRUE", "yes", "on", " on "]) {
+      expect(parse(raw), raw).toBe(true);
+    }
+    expect(warnings).toEqual([]);
+  });
+
+  it("treats unset, empty and the negative spellings as writable", () => {
+    // The bug this replaces: `Boolean(env)` made every one of these enable
+    // read-only, so `CODEWIKI_MCP_READONLY=0` withheld save_page.
+    for (const raw of [undefined, "", "  ", "0", "false", "FALSE", "no", "off"]) {
+      expect(parse(raw), String(raw)).toBe(false);
+    }
+    expect(warnings).toEqual([]);
+  });
+
+  it("enables read-only with a warning on an unrecognized value", () => {
+    expect(parse("maybe")).toBe(true);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toContain("CODEWIKI_MCP_READONLY");
+  });
+});
 
 describe("createCodewikiMcpServer", () => {
   let cwd: string;
@@ -97,6 +130,40 @@ describe("createCodewikiMcpServer", () => {
 
     const miss = await client.callTool({ name: "get_page", arguments: { ref: "nope" } });
     expect(miss.isError).toBe(true);
+  });
+
+  it("get_page resolves an id with no index.json on disk", async () => {
+    // index.json is a rebuildable cache, not the source of truth (ADR-0020),
+    // and a fresh clone or a `git clean` leaves it absent. get_routing_map
+    // already rebuilt in memory; get_page consulted the map without building
+    // it, so by-id lookups failed on exactly the wikis that need them most.
+    // An id that is not also the slug — on a case-insensitive filesystem the
+    // uppercased slug would resolve as a filename and prove nothing.
+    await writeFile(
+      join(cwd, WIKI_DIR, "queue-worker.mdx"),
+      [
+        "---",
+        "id: PGID9Q",
+        "title: Queue worker",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "---",
+        "",
+        "# Queue worker",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    await expect(access(join(cwd, WIKI_DIR, "index.json"))).rejects.toThrow();
+    const { client } = await connect();
+    const res = await client.callTool({
+      name: "get_page",
+      arguments: { ref: "PGID9Q" },
+    });
+    expect(res.isError).toBeFalsy();
+    expect((res.structuredContent as { slug: string }).slug).toBe("queue-worker");
+    // Still a read: resolving an id must not materialize the map.
+    await expect(access(join(cwd, WIKI_DIR, "index.json"))).rejects.toThrow();
   });
 
   it("get_routing_map returns the slimmed navigation map", async () => {
@@ -516,6 +583,36 @@ describe("createCodewikiMcpServer", () => {
       area: expect.objectContaining({ slug: "auth-area" }),
     });
     expect(report.gapsTruncated).toBe(false);
+
+    // Read-only means the wiki dir is untouched, not merely that the write
+    // tools are absent: the import-graph snapshot behind Coverage is computed
+    // in memory and its derived artifact is never persisted.
+    await expect(access(join(cwd, WIKI_DIR, ".cache"))).rejects.toThrow();
+  });
+
+  it("persists the import-graph cache when not read-only", async () => {
+    // The negative assertion above only means something if the same call does
+    // write the artifact with the gate open.
+    execSync("git init -q", { cwd });
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "billing.ts"),
+      ['import { ledger } from "./ledger";', "export const b = ledger;", ""].join("\n"),
+      "utf8",
+    );
+    await writeFile(
+      join(cwd, "src", "ledger.ts"),
+      ["export const ledger = 1;", ""].join("\n"),
+      "utf8",
+    );
+    execSync("git add src", { cwd });
+
+    const { client } = await connect();
+    const res = await client.callTool({ name: "get_coverage", arguments: {} });
+    expect(res.isError).toBeFalsy();
+    await expect(
+      access(join(cwd, WIKI_DIR, ".cache", "import-graph.json")),
+    ).resolves.toBeUndefined();
   });
 
   it("check_drift lists the pages citing the given paths", async () => {

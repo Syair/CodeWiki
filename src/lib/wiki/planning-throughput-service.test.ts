@@ -158,6 +158,29 @@ describe("persistence", () => {
     expect(getState(cwd).throughputSummary).toMatchObject({ runId: summary.runId });
   });
 
+  it("stamps the project's previous runs on the state for the Summary to show", async () => {
+    // Three runs in the same wiki, each closing out under its own identity.
+    patchState(cwd, { runAgent: { id: "claude", model: "opus", effort: null } });
+    const first = await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "test" });
+    resetState(cwd);
+    const second = await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "test" });
+    resetState(cwd);
+    const third = await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "test" });
+
+    // The run that just closed is the headline summary, so the list beside it
+    // holds only the earlier ones.
+    expect(getState(cwd).runHistory?.map((run) => run.runId)).toEqual([
+      second.runId,
+      first.runId,
+    ]);
+    expect(third.agent).toBeUndefined(); // reset cleared the run's Agent
+    expect(getState(cwd).runHistory?.[1].agent).toEqual({
+      id: "claude",
+      model: "opus",
+      effort: null,
+    });
+  });
+
   it("honors an explicitly named status over the inferred one", async () => {
     const summary = await persistPlanningThroughput({
       projectPath: cwd,

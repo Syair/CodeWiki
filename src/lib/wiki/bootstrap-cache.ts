@@ -8,20 +8,18 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
-import { atomicReplace } from "./atomic-file";
 import { bootstrapCachePath, clustersPath } from "./layout";
 import {
   BootstrapProposedPageSchema,
   type BootstrapProposedPage,
 } from "./outline-schema";
+import { versionedArtifact } from "./versioned-artifact";
 
 const BOOTSTRAP_CACHE_VERSION = 2;
 
 const BootstrapCacheSchema = z.object({
-  version: z.literal(BOOTSTRAP_CACHE_VERSION),
   repositoryKey: z.string(),
   surveyHash: z.string(),
   clustersHash: z.string(),
@@ -32,28 +30,31 @@ function hash(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
+function cache(wikiDir: string) {
+  return versionedArtifact({
+    path: bootstrapCachePath(wikiDir),
+    version: BOOTSTRAP_CACHE_VERSION,
+    schema: BootstrapCacheSchema,
+  });
+}
+
 export async function readCachedBootstrap(input: {
   wikiDir: string;
   repositoryKey: string;
   survey: string;
 }): Promise<BootstrapProposedPage[] | null> {
-  try {
-    const parsed = BootstrapCacheSchema.safeParse(
-      JSON.parse(await readFile(bootstrapCachePath(input.wikiDir), "utf8")),
-    );
+  const entry = await cache(input.wikiDir).read(async (value) => {
     if (
-      !parsed.success ||
-      parsed.data.repositoryKey !== input.repositoryKey ||
-      parsed.data.surveyHash !== hash(input.survey)
+      value.repositoryKey !== input.repositoryKey ||
+      value.surveyHash !== hash(input.survey)
     ) {
-      return null;
+      return false;
     }
-    const clusters = await readFile(clustersPath(input.wikiDir), "utf8");
-    if (hash(clusters) !== parsed.data.clustersHash) return null;
-    return parsed.data.pages;
-  } catch {
-    return null;
-  }
+    // The clusters artifact is the third input; a missing one is a miss, not
+    // an error — the bootstrap simply re-partitions.
+    return hash(await readFile(clustersPath(input.wikiDir), "utf8")) === value.clustersHash;
+  });
+  return entry?.pages ?? null;
 }
 
 export async function writeBootstrapCache(input: {
@@ -63,16 +64,10 @@ export async function writeBootstrapCache(input: {
   pages: readonly BootstrapProposedPage[];
 }): Promise<void> {
   const clusters = await readFile(clustersPath(input.wikiDir), "utf8");
-  const path = bootstrapCachePath(input.wikiDir);
-  await mkdir(dirname(path), { recursive: true });
-  await atomicReplace(
-    path,
-    JSON.stringify({
-      version: BOOTSTRAP_CACHE_VERSION,
-      repositoryKey: input.repositoryKey,
-      surveyHash: hash(input.survey),
-      clustersHash: hash(clusters),
-      pages: input.pages,
-    }),
-  );
+  await cache(input.wikiDir).write({
+    repositoryKey: input.repositoryKey,
+    surveyHash: hash(input.survey),
+    clustersHash: hash(clusters),
+    pages: [...input.pages],
+  });
 }

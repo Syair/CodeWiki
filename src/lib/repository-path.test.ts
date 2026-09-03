@@ -1,12 +1,13 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it, afterEach } from "vitest";
 import { createFakeGit } from "@/lib/git";
 import {
   canonicalizePageReferences,
   createRepositoryPathResolver,
   normalizeRepositoryPath,
+  resolveContainedPath,
 } from "./repository-path";
 
 describe("repository path canonicalization", () => {
@@ -159,5 +160,83 @@ describe("repository path canonicalization", () => {
     expect(result.source).toContain('<Citation path="src/Auth.ts" />');
     expect(result.source).toContain('<Citation path="SRC/auth.ts" />');
     expect(result.source).toContain('<Citation path="src\\\\AUTH.ts" />');
+  });
+});
+
+describe("resolveContainedPath", () => {
+  let dirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+    dirs = [];
+  });
+
+  async function fixture(): Promise<string> {
+    const cwd = await mkdtemp(join(tmpdir(), "contained-path-"));
+    dirs.push(cwd);
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(join(cwd, "src", "auth.ts"), "export const value = 1;\n", "utf8");
+    return cwd;
+  }
+
+  it("returns the canonical path for a contained file", async () => {
+    const cwd = await fixture();
+    const result = await resolveContainedPath(cwd, "src\\auth.ts", {
+      lexical: "repository",
+    });
+    expect(result).toMatchObject({ ok: true, path: "src/auth.ts", ext: ".ts" });
+  });
+
+  it("applies the strict repository rule to every traversal segment", async () => {
+    const cwd = await fixture();
+    // The `repository` policy rejects an interior `..` outright...
+    await expect(
+      resolveContainedPath(cwd, "src/../src/auth.ts", { lexical: "repository" }),
+    ).resolves.toMatchObject({ ok: false, reason: "not-relative" });
+    // ...while the source seam's looser rule resolves it back inside the root.
+    await expect(
+      resolveContainedPath(cwd, "src/../src/auth.ts", { lexical: "relative" }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+
+  it("separates a lexical refusal from an escape, under both policies", async () => {
+    const cwd = await fixture();
+    for (const lexical of ["repository", "relative"] as const) {
+      await expect(
+        resolveContainedPath(cwd, resolve(cwd, "src/auth.ts"), { lexical }),
+      ).resolves.toMatchObject({ ok: false, reason: "not-relative" });
+      await expect(
+        resolveContainedPath(cwd, "a\0b.ts", { lexical }),
+      ).resolves.toMatchObject({ ok: false, reason: "not-relative" });
+    }
+    await expect(
+      resolveContainedPath(cwd, "../outside.ts", { lexical: "relative" }),
+    ).resolves.toMatchObject({ ok: false, reason: "escapes-root" });
+  });
+
+  it("enforces an extension policy before touching the filesystem", async () => {
+    const cwd = await fixture();
+    await expect(
+      resolveContainedPath(cwd, "src/secret.env", {
+        lexical: "repository",
+        allowedExtensions: new Set([".ts"]),
+      }),
+    ).resolves.toEqual({ ok: false, reason: "extension-not-allowed", ext: ".env" });
+    // The file need not exist: the refusal precedes any I/O.
+    await expect(
+      resolveContainedPath(cwd, "src/auth.ts", {
+        lexical: "repository",
+        allowedExtensions: new Set([".ts"]),
+      }),
+    ).resolves.toMatchObject({ ok: true });
+  });
+
+  it("hands the caller the errno instead of choosing a domain meaning", async () => {
+    const cwd = await fixture();
+    const result = await resolveContainedPath(cwd, "src/gone.ts", {
+      lexical: "repository",
+    });
+    expect(result).toMatchObject({ ok: false, reason: "io-error" });
+    if (result.ok || result.reason !== "io-error") return;
+    expect(result.error.code).toBe("ENOENT");
   });
 });

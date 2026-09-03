@@ -114,10 +114,61 @@ function phaseDuration(summary: PlanningRunSummary, phases: Array<keyof Planning
   return phases.reduce((total, phase) => total + (summary.phaseDurationsMs[phase] ?? 0), 0);
 }
 
+/** How a finished run reads in the recent-runs list. */
+function runStatusLabel(status: PlanningRunSummary["status"]): string {
+  return status === "completed" ? "completed" : status;
+}
+
+/**
+ * The Agent that drove a run. Absent for runs recorded before the history list
+ * carried one, and for runs that ended before any CLI phase started — "—"
+ * rather than a guess, since the current global selection is not what ran.
+ */
+function runAgentLabel(agent: PlanningRunSummary["agent"]): string {
+  if (!agent) return "—";
+  return agent.model ? `${agent.id} · ${agent.model}` : agent.id;
+}
+
+/**
+ * The project's previous runs (COD-95 history), which until now was written and
+ * never shown. Four facts each — how it ended, how many Pages landed, how long
+ * it took, what drove it — which is what makes the headline run above legible
+ * as fast or slow *for this wiki*.
+ */
+function RecentRuns({ history }: { history: readonly PlanningRunSummary[] }) {
+  if (history.length === 0) return null;
+  return (
+    <details className="mx-auto mt-2 max-w-3xl text-xs text-muted-foreground">
+      <summary className="cursor-pointer select-none font-medium text-foreground">
+        Recent runs
+      </summary>
+      <ul className="mt-1.5 space-y-1" aria-label="Recent runs">
+        {history.map((run) => (
+          <li key={run.runId} className="flex flex-wrap items-center gap-x-3">
+            <span className="text-foreground">{runStatusLabel(run.status)}</span>
+            <span>
+              {run.successfulPages}
+              {run.approvedPages > 0 ? `/${run.approvedPages}` : ""} Pages
+            </span>
+            <span>{duration(run.elapsedMs)}</span>
+            <span>{runAgentLabel(run.agent)}</span>
+            <time dateTime={run.finishedAt} className="ml-auto tabular-nums">
+              {run.finishedAt.slice(0, 16).replace("T", " ")}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function ThroughputSummary({
   summary,
+  history = [],
 }: {
   summary: PlanningRunSummary | undefined;
+  /** Previous runs for this project, newest first. */
+  history?: readonly PlanningRunSummary[];
 }) {
   if (!summary) return null;
   const calls = summary.planningCalls + summary.generationCalls;
@@ -173,6 +224,7 @@ export function ThroughputSummary({
         )}
       </div>
       <StageCostTable summary={summary} />
+      <RecentRuns history={history} />
     </section>
   );
 }

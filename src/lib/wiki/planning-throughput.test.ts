@@ -93,8 +93,12 @@ describe("Planning throughput", () => {
       speculativeCacheHits: 1,
       speculativeDiscarded: 1,
       hiddenPlanningMs: 750,
-      foregroundWaitSavedMs: 750,
     });
+    // `foregroundWaitSavedMs` is counted on the live run but deliberately not
+    // carried into the summary: nothing renders it, and today it is exactly
+    // `hiddenPlanningMs` restated.
+    expect(summary).not.toHaveProperty("foregroundWaitSavedMs");
+    expect(throughput.foregroundWaitSavedMs).toBe(750);
     expect(summary.phaseDurationsMs).toMatchObject({
       preparing: 1_000,
       idle: 1_000,

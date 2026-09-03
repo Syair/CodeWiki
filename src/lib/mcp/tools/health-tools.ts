@@ -4,10 +4,14 @@ import {
   checkDedupOp,
   checkDriftOp,
   coverageOp,
+  type OpsPolicy,
 } from "@/lib/mcp/operations";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 
-export function registerHealthTools(server: McpServer): void {
+export function registerHealthTools(
+  server: McpServer,
+  policy: OpsPolicy = {},
+): void {
   addTool(server, "check_dedup",
     {
       title: "Dedup check (duplicate-page precheck)",
@@ -126,7 +130,7 @@ export function registerHealthTools(server: McpServer): void {
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const report = await coverageOp(callCwd);
+        const report = await coverageOp(callCwd, policy);
         const max = limit ?? 50;
         const gaps = report.gaps.slice(0, max);
         const { totals } = report;

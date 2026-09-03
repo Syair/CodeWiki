@@ -1,6 +1,8 @@
-import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
+import { sha256Hex, shortSha } from "@/lib/util/hash";
+import { repoFileReader } from "@/lib/util/repo-file";
+import { normalizeTitleKey } from "@/lib/util/title-key";
 import { findDuplicate } from "./expand";
 import { planningBacklogLockDir, planningBacklogPath } from "./layout";
 import { atomicReplace } from "./atomic-file";
@@ -28,7 +30,7 @@ export {
 } from "./proposal-status";
 export type { ProposalBacklogStatus, ProposalTransition } from "./proposal-status";
 
-export const PLANNING_BACKLOG_VERSION = 1;
+const PLANNING_BACKLOG_VERSION = 1;
 
 export type ProposalBacklogEntry = DraftPage & {
   status: ProposalBacklogStatus;
@@ -47,7 +49,7 @@ export type ProposalBacklogSourceReader = (path: string) => Promise<string>;
 const KNOWN_STATUSES = new Set<string>(BACKLOG_STATUSES);
 
 function stable(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(value), "utf8").digest("hex");
+  return sha256Hex(JSON.stringify(value));
 }
 
 function localEvidenceHash(slice: PlanningSlice): string {
@@ -69,12 +71,17 @@ function sourceHashesFor(
   return hashes;
 }
 
-export function proposalBacklogId(proposal: EvidenceProposedPage): string {
-  return `proposal-${stable({
-    title: proposal.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
-    type: proposal.type,
-    evidence: proposal.evidence.evidenceHash,
-  }).slice(0, 24)}`;
+function proposalBacklogId(proposal: EvidenceProposedPage): string {
+  // A persisted id: the 24-hex truncation and the title-key policy are both
+  // part of the on-disk format, not a formatting choice.
+  return `proposal-${shortSha(
+    JSON.stringify({
+      title: normalizeTitleKey(proposal.title),
+      type: proposal.type,
+      evidence: proposal.evidence.evidenceHash,
+    }),
+    24,
+  )}`;
 }
 
 /** A non-null, non-array object whose values are all strings — the shape of
@@ -200,8 +207,7 @@ export async function persistMergedProposals(input: {
     return { id, proposal, sourceSlices, sourceFiles };
   });
   const sourceFiles = [...new Set(prepared.flatMap((item) => item.sourceFiles))].sort();
-  const readSourceFile = input.readSourceFile ?? ((path: string) =>
-    readFile(join(input.cwd, path), "utf8"));
+  const readSourceFile = input.readSourceFile ?? repoFileReader(input.cwd);
   const sourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
 
   // Hashing all proposal source files is slow, so it runs *once* outside the
@@ -389,8 +395,7 @@ export async function refreshProposalBacklog(input: {
   await sweepStrandedProposals({ wikiDir: input.wikiDir, now });
   const snapshot = await readProposalBacklog(input.wikiDir);
   const sourceFiles = [...new Set(snapshot.flatMap((entry) => entry.sourceFiles))].sort();
-  const readSourceFile = input.readSourceFile ?? ((path: string) =>
-    readFile(join(input.cwd, path), "utf8"));
+  const readSourceFile = input.readSourceFile ?? repoFileReader(input.cwd);
   const currentSourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
   const moves: ProposalBacklogMove[] = [];
   for (const entry of snapshot) {
@@ -527,6 +532,18 @@ export function transitionProposals(
   );
 }
 
+/**
+ * The Areas an entry spreads over, for the round-robin that keeps one Area
+ * from monopolizing a review batch. Source slice ids stand in when the entry
+ * carries no Area — a slice is the finest partition available then, so the
+ * fairness rule still has something to spread across.
+ */
+function entryAreaKeys(entry: ProposalBacklogEntry): readonly string[] {
+  return entry.evidence?.areaIds.length
+    ? entry.evidence.areaIds
+    : (entry.evidence?.sourceSliceIds ?? []);
+}
+
 export function readyBacklogDrafts(
   entries: readonly ProposalBacklogEntry[],
   sliceIds: readonly string[],
@@ -549,9 +566,7 @@ export function readyBacklogDrafts(
     let bestScore = Number.NEGATIVE_INFINITY;
     for (let index = 0; index < candidates.length; index += 1) {
       const entry = candidates[index];
-      const areaKeys = entry.evidence?.areaIds.length
-        ? entry.evidence.areaIds
-        : (entry.evidence?.sourceSliceIds ?? []);
+      const areaKeys = entryAreaKeys(entry);
       const newAreas = areaKeys.filter((areaId) => !coveredAreas.has(areaId)).length;
       const newGaps = (entry.evidence?.targetFiles ?? [])
         .filter((path) => !coveredGaps.has(path)).length;
@@ -565,10 +580,7 @@ export function readyBacklogDrafts(
     }
     const [entry] = candidates.splice(bestIndex, 1);
     chosen.push(entry);
-    const areaKeys = entry.evidence?.areaIds.length
-      ? entry.evidence.areaIds
-      : (entry.evidence?.sourceSliceIds ?? []);
-    areaKeys.forEach((areaId) => coveredAreas.add(areaId));
+    entryAreaKeys(entry).forEach((areaId) => coveredAreas.add(areaId));
     entry.evidence?.targetFiles.forEach((path) => coveredGaps.add(path));
   }
   return chosen

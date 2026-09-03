@@ -23,6 +23,36 @@ import { readActionResponse } from "@/lib/http/action-result";
  */
 const TRANSCRIPT_WINDOW = 6;
 
+/**
+ * Event any other chrome fires to raise the Ask overlay (the palette's Ask
+ * command, a future toolbar action). It lives here rather than in the overlay
+ * so a caller can open Ask without importing the component — the same seam
+ * the palette already exposes as `OPEN_SEARCH_EVENT`.
+ */
+export const OPEN_ASK_EVENT = "codewiki:open-ask";
+
+/**
+ * The keyboard shortcut that raises Ask, in one place so the overlay binds it
+ * and the palette can document it without the two drifting apart. Cmd/Ctrl-K
+ * is search (ADR-0052 keeps Ask distinct from recall), so Ask takes the
+ * Shift-A chord.
+ */
+export const ASK_SHORTCUT_LABEL = "⇧⌘A";
+
+/** True for the Ask chord on either platform. */
+export function isAskShortcut(event: {
+  key: string;
+  metaKey: boolean;
+  ctrlKey: boolean;
+  shiftKey: boolean;
+}): boolean {
+  return (
+    (event.metaKey || event.ctrlKey) &&
+    event.shiftKey &&
+    event.key.toLowerCase() === "a"
+  );
+}
+
 /** The wire shape of a successful `POST /api/ask`. */
 export type AskResponse = AskAnswer & {
   agent: { id: string; model: string };

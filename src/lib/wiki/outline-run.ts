@@ -22,6 +22,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
 import { agentFailureDetail, type Agent } from "@/lib/agents";
+import { generateValidatedJson } from "@/lib/wiki/agent-json";
 import { surveyPath } from "@/lib/wiki/layout";
 import {
   buildSurveyPrompt,
@@ -109,6 +110,8 @@ export type RunPipelineOptions = {
   bootstrap?: typeof bootstrapCodeGraph;
   /** The sink the resolved Agent reports through, so this run can claim it. */
   telemetry?: ProjectAgentTelemetry;
+  /** Transient-backoff wait, injected so tests don't sit one out. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
 
 /**
@@ -138,6 +141,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     loadCurrentMap = loadOrBuildRoutingMap,
     git = systemGit,
     bootstrap = bootstrapCodeGraph,
+    sleep,
   } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for outline run");
@@ -192,9 +196,11 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
 
   let repositoryKey: string | null = null;
   try {
-    /* Survey pass */
+    /* Survey pass — already in `surveying`: `planning-ops` transitions idle →
+     * surveying before launching this pipeline, and the paths that would need
+     * the phase set here (Re-propose, batch, area) are exactly the ones
+     * `skipSurvey` excludes. */
     if (!skipSurvey) {
-      transitionPhase(projectPath, "surveying");
       repositoryKey = await repositoryContentKey(cwd, git, repositoryKeyOptions);
       const cachedSurvey = repositoryKey
         ? await readCachedSurvey(wikiDir, repositoryKey)
@@ -549,7 +555,6 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       return;
     }
 
-    let attempt = 1;
     const discoveryIdentity =
       !reuseSurvey && repositoryKey && preparedRun.kind === "discovery"
         ? {
@@ -565,7 +570,6 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
     let outline: ProposalSet | null = cachedDiscovery
       ? { pages: cachedDiscovery }
       : null;
-    let lastErrors: string[] = [];
 
     if (cachedDiscovery) {
       reportProgress({
@@ -577,93 +581,82 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       });
     }
 
-    while (attempt <= 2 && !outline) {
-      const validationErrors = lastErrors.length > 0 ? lastErrors : undefined;
-      const prompt = buildOutlinePrompt({
-        survey,
-        existingPages,
-        planningBrief:
-          preparedRun.kind === "discovery" ? preparedRun.brief.text : undefined,
-        validationErrors,
-      });
-      patchState(projectPath, { outlineAttempt: attempt });
-      if (attempt > 1) recordPlanningThroughput(projectPath, { kind: "validation-retry" });
-      reportProgress({
-        stage: "proposing",
-        completed: 0,
-        total: 1,
-        activeUnits: ["outline"],
-      });
-
-      const collected = await agent.invoke(prompt, {
+    if (!outline) {
+      // The shared agent → JSON → validate → retry loop (COD-46), which also
+      // brings the transient-provider backoff this pass used to lack; the
+      // callbacks below are the outline pass's own live polling state.
+      const outcome = await generateValidatedJson<ProposalSet, ProposalSet>({
+        agent,
+        label: "Outline",
         cwd,
         signal,
+        attribution: { stage: "outline" },
+        maxAttempts: 2,
+        ...(sleep ? { sleep } : {}),
+        buildPrompt: (validationErrors) =>
+          buildOutlinePrompt({
+            survey,
+            existingPages,
+            planningBrief:
+              preparedRun.kind === "discovery" ? preparedRun.brief.text : undefined,
+            validationErrors:
+              validationErrors.length > 0 ? validationErrors : undefined,
+          }),
+        onAttempt: (attempt) => {
+          patchState(projectPath, { outlineAttempt: attempt });
+          if (attempt > 1) recordPlanningThroughput(projectPath, { kind: "validation-retry" });
+          reportProgress({
+            stage: "proposing",
+            completed: 0,
+            total: 1,
+            activeUnits: ["outline"],
+          });
+        },
+        onValidationRetry: (validationErrors) => {
+          patchState(projectPath, { outlineErrors: validationErrors });
+        },
         onChunk: (s) => {
           if (!stillOurs()) return;
           appendOutlineStdout(projectPath, s);
           updatePlanningProgress(projectPath, {});
         },
-        attribution: { stage: "outline" },
+        // Extraction is the first thing done with a good response, so this is
+        // where the pass stops proposing and starts validating.
+        extract: (stdout) => {
+          reportProgress({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] });
+          return extractOutlineJson(stdout);
+        },
+        schema: ProposalSetSchema,
+        // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
+        // agent retries with topic nouns instead of process/how-to phrasing.
+        transform: (proposals) => {
+          const titleIssues = proposals.pages
+            .map((p) => {
+              const reason = flagRunbookTitle(p.title);
+              return reason ? `title "${p.title}": ${reason}` : null;
+            })
+            .filter((x): x is string => x !== null);
+          return titleIssues.length > 0
+            ? { errors: titleIssues }
+            : { value: proposals };
+        },
       });
 
-      if (signal.aborted) {
-        failRun("Cancelled");
+      if (!outcome.ok) {
+        // `errors` is present only when the attempt budget ran out, which is
+        // what separates a badly answered pass from a cancelled or crashed one.
+        if (outcome.errors) {
+          patchState(projectPath, { outlineErrors: outcome.errors });
+          failRun(
+            `Outline validation failed${outcome.errors.length > 0 ? `: ${outcome.errors.join("; ")}` : ""}`,
+          );
+        } else {
+          failRun(outcome.error);
+        }
         return;
       }
-      if (collected.code !== 0) {
-        failRun(
-          `Outline agent exited with code ${collected.code}${detailSuffix(collected)}`,
-        );
-        return;
-      }
 
-      reportProgress({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] });
-      const json = extractOutlineJson(collected.stdout);
-      if (!json) {
-        lastErrors = ["Could not extract a JSON block from the outline agent's output."];
-        patchState(projectPath, { outlineErrors: lastErrors });
-        attempt++;
-        continue;
-      }
-
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(json);
-      } catch (err) {
-        lastErrors = [
-          `Outline JSON failed to parse: ${err instanceof Error ? err.message : String(err)}`,
-        ];
-        patchState(projectPath, { outlineErrors: lastErrors });
-        attempt++;
-        continue;
-      }
-
-      const parsed = ProposalSetSchema.safeParse(parsedJson);
-      if (!parsed.success) {
-        lastErrors = parsed.error.issues.map(
-          (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
-        );
-        patchState(projectPath, { outlineErrors: lastErrors });
-        attempt++;
-        continue;
-      }
-
-      // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
-      // agent retries with topic nouns instead of process/how-to phrasing.
-      const titleIssues = parsed.data.pages
-        .map((p) => {
-          const reason = flagRunbookTitle(p.title);
-          return reason ? `title "${p.title}": ${reason}` : null;
-        })
-        .filter((x): x is string => x !== null);
-      if (titleIssues.length > 0) {
-        lastErrors = titleIssues;
-        patchState(projectPath, { outlineErrors: lastErrors });
-        attempt++;
-        continue;
-      }
-
-      outline = parsed.data;
+      outline = outcome.value;
       reportProgress({
         stage: "proposing",
         completed: outline.pages.length,
@@ -671,13 +664,6 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         activeUnits: [],
         candidateCount: outline.pages.length,
       });
-    }
-
-    if (!outline) {
-      failRun(
-        `Outline validation failed${lastErrors.length > 0 ? `: ${lastErrors.join("; ")}` : ""}`,
-      );
-      return;
     }
     if (
       !cachedDiscovery &&

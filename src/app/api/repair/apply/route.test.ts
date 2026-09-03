@@ -6,8 +6,7 @@ const repair = vi.hoisted(() => ({ applyRepair: vi.fn() }));
 vi.mock("@/lib/wiki/target", () => ({
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
-vi.mock("@/lib/drift", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/drift")>()),
+vi.mock("@/lib/wiki/repair-apply", () => ({
   applyRepair: repair.applyRepair,
 }));
 

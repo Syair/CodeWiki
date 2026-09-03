@@ -180,7 +180,7 @@ describe("savePage (create)", () => {
     expect(map?.byFile["src/Session.ts"]).toEqual([outcome.page.id]);
     const coverage = computeCoverage({ universe: ["src/Session.ts"], edges: [], map: map! });
     expect(coverage.totals.documented).toBe(1);
-    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\session.ts"], {
+    const drift = await checkDriftForPaths({ cwd, wikiDir }, [".\\src\\session.ts"], {
       git: createFakeGit({
         files: ["src/Session.ts"],
         changedFiles: ["src/Session.ts"],

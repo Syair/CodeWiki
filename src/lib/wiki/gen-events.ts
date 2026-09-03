@@ -27,6 +27,7 @@ import {
   type AgentFeatureProfile,
 } from "@/lib/agents/preferences";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
+import type { RunAgentRef } from "@/lib/wiki/run-store";
 
 export type GenEvent =
   | { kind: "start"; agentId: string; agentVersion?: string | null; agentModel?: string | null; agentEffort?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
@@ -277,7 +278,7 @@ export type GenResultSummary = {
 export type GenProgress = {
   phase: GenUiPhase;
   /** Server-recorded identity of this run, unaffected by later global changes. */
-  runAgent: { id: string; model: string | null; effort: string | null } | null;
+  runAgent: RunAgentRef | null;
   stdout: string;
   validationErrors: string[];
   attempts: number;

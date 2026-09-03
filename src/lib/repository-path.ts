@@ -18,14 +18,15 @@
  */
 
 import { readdir, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { isAbsolute, join, normalize, resolve, sep } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
+import { toPosixPath } from "@/lib/util/path";
 
 /** A lexical path after repository-relative normalization. */
 export function normalizeRepositoryPath(path: string): string | null {
   if (path.includes("\0")) return null;
-  const slashed = path.replace(/\\/g, "/").trim();
+  const slashed = toPosixPath(path).trim();
   if (slashed.startsWith("/") || /^[A-Za-z]:/.test(slashed)) return null;
   const segments = slashed.split("/").filter((segment) => segment !== "" && segment !== ".");
   if (segments.length === 0 || segments.includes("..")) return null;
@@ -343,4 +344,106 @@ export async function canonicalizePageReferences(
   }
   if (errors.length > 0) return { ok: false, errors: [...new Set(errors)] };
   return { ok: true, source: joinPage(page.data, body.body) };
+}
+
+/* ------------------------------------------------------------------------ */
+/* Containment                                                               */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Which lexical rule a caller applies before any I/O.
+ *
+ * - `repository` runs the full authoring-boundary normalization
+ *   ({@link normalizeRepositoryPath}): separators folded, `.` segments
+ *   removed, and every absolute or `..`-bearing path rejected outright. Drift
+ *   capture and check read frontmatter paths this way.
+ * - `relative` rejects only absolute paths and NUL, then lets `resolve()`
+ *   collapse the rest — so an interior `..` that stays inside the root is
+ *   admitted. The Source window seam has always accepted those, and the
+ *   containment check below is what makes that safe.
+ */
+export type ContainedLexicalPolicy = "repository" | "relative";
+
+export type ContainedPathOptions = {
+  lexical: ContainedLexicalPolicy;
+  /** When present, an extension outside the set fails before any I/O. */
+  allowedExtensions?: ReadonlySet<string>;
+  /** Precomputed real path of `root`, hoisted by high-volume scanners. */
+  realRoot?: string;
+};
+
+export type ContainedPathResult =
+  | { ok: true; path: string; real: string; ext: string }
+  /** Failed the lexical rule before any path resolution or I/O. */
+  | { ok: false; reason: "not-relative" }
+  /** Resolved (or canonicalized) to somewhere outside the root. */
+  | { ok: false; reason: "escapes-root" }
+  | { ok: false; reason: "extension-not-allowed"; ext: string }
+  | { ok: false; reason: "io-error"; error: NodeJS.ErrnoException };
+
+/** Lowercased extension including the dot, or `""` when there is none. */
+function extensionOf(path: string): string {
+  const dot = path.lastIndexOf(".");
+  return dot === -1 ? "" : path.slice(dot).toLowerCase();
+}
+
+/**
+ * The containment gate three seams had each written out: a lexical rule, then
+ * a resolved-path prefix check, then a realpath check on *both* sides.
+ *
+ * All three parts are load-bearing. `resolve()` does not follow links, so the
+ * lexical check alone would let a symlink or a Windows junction inside the
+ * scanned codebase read its target outside it; and the root must be
+ * canonicalized too, because a `cwd` that is itself reached through a link
+ * would otherwise never match its own children. The canonical path is
+ * returned so the caller opens *that* — leaving no link for a post-check swap
+ * to redirect (the check-to-use gap).
+ *
+ * I/O failures are returned rather than mapped: each caller has its own domain
+ * vocabulary for a missing, unreadable, or non-directory path, and one of them
+ * deliberately rethrows what it does not recognize.
+ */
+export async function resolveContainedPath(
+  cwd: string,
+  relPath: string,
+  opts: ContainedPathOptions,
+): Promise<ContainedPathResult> {
+  let lexical: string;
+  if (opts.lexical === "repository") {
+    const normalized = normalizeRepositoryPath(relPath);
+    if (!normalized) return { ok: false, reason: "not-relative" };
+    lexical = normalized;
+  } else {
+    if (isAbsolute(relPath) || relPath.includes("\0")) {
+      return { ok: false, reason: "not-relative" };
+    }
+    lexical = normalize(relPath);
+  }
+
+  const ext = extensionOf(relPath);
+  if (opts.allowedExtensions && !opts.allowedExtensions.has(ext)) {
+    return { ok: false, reason: "extension-not-allowed", ext };
+  }
+
+  // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
+  // slashes on Windows), while `resolve()` always emits the OS-native
+  // separator — comparing against the raw `cwd` would then never match.
+  const root = resolve(cwd);
+  const abs = resolve(root, lexical);
+  if (abs !== root && !abs.startsWith(root + sep)) {
+    return { ok: false, reason: "escapes-root" };
+  }
+
+  try {
+    const [realRoot, real] = await Promise.all([
+      opts.realRoot === undefined ? realpath(root) : opts.realRoot,
+      realpath(abs),
+    ]);
+    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+      return { ok: false, reason: "escapes-root" };
+    }
+    return { ok: true, path: lexical, real, ext };
+  } catch (err) {
+    return { ok: false, reason: "io-error", error: err as NodeJS.ErrnoException };
+  }
 }

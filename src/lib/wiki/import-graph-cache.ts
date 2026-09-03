@@ -10,19 +10,16 @@
  * old-version files are advisory misses and never block a live rebuild.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { z } from "zod";
 import type { ImportEdge, SpecifierExtraction } from "./code-graph/imports";
-import { atomicReplace } from "./atomic-file";
 import { importGraphCachePath } from "./layout";
+import { versionedArtifact } from "./versioned-artifact";
 
 // v2 added the extraction memo; a v1 artifact fails the literal and is
 // discarded — never partially read as a graph without a memo.
 const IMPORT_GRAPH_CACHE_VERSION = 2;
 
 const ImportGraphCacheSchema = z.object({
-  version: z.literal(IMPORT_GRAPH_CACHE_VERSION),
   repositoryKey: z.string(),
   nodes: z.array(z.string()),
   edges: z.array(z.object({
@@ -52,41 +49,37 @@ export type ImportGraphArtifact = CachedImportGraph & {
   extraction: ReadonlyMap<string, SpecifierExtraction>;
 };
 
+function cache(wikiDir: string) {
+  return versionedArtifact({
+    path: importGraphCachePath(wikiDir),
+    version: IMPORT_GRAPH_CACHE_VERSION,
+    schema: ImportGraphCacheSchema,
+  });
+}
+
 export async function readImportGraphArtifact(
   wikiDir: string,
 ): Promise<ImportGraphArtifact | null> {
-  try {
-    const parsed = ImportGraphCacheSchema.safeParse(
-      JSON.parse(await readFile(importGraphCachePath(wikiDir), "utf8")),
-    );
-    if (!parsed.success) return null;
-    return {
-      repositoryKey: parsed.data.repositoryKey,
-      nodes: parsed.data.nodes,
-      edges: parsed.data.edges,
-      // A Map, not the raw record: memo lookups are keyed by repo paths, and a
-      // path like `__proto__` must stay data, not prototype.
-      extraction: new Map(Object.entries(parsed.data.extraction)),
-    };
-  } catch {
-    return null;
-  }
+  const entry = await cache(wikiDir).read();
+  if (!entry) return null;
+  return {
+    repositoryKey: entry.repositoryKey,
+    nodes: entry.nodes,
+    edges: entry.edges,
+    // A Map, not the raw record: memo lookups are keyed by repo paths, and a
+    // path like `__proto__` must stay data, not prototype.
+    extraction: new Map(Object.entries(entry.extraction)),
+  };
 }
 
 export async function writeImportGraphArtifact(
   wikiDir: string,
   artifact: ImportGraphArtifact,
 ): Promise<void> {
-  const path = importGraphCachePath(wikiDir);
-  await mkdir(dirname(path), { recursive: true });
-  await atomicReplace(
-    path,
-    JSON.stringify({
-      version: IMPORT_GRAPH_CACHE_VERSION,
-      repositoryKey: artifact.repositoryKey,
-      nodes: artifact.nodes,
-      edges: artifact.edges,
-      extraction: Object.fromEntries(artifact.extraction),
-    }),
-  );
+  await cache(wikiDir).write({
+    repositoryKey: artifact.repositoryKey,
+    nodes: [...artifact.nodes],
+    edges: [...artifact.edges],
+    extraction: Object.fromEntries(artifact.extraction),
+  });
 }

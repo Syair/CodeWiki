@@ -17,6 +17,3 @@ export const genRunClient = createRunClient<GenRunSnapshot, GenRequest>(
   "/api/generate/run",
 );
 
-export const startGenRunRequest = genRunClient.start;
-export const readGenRun = genRunClient.read;
-export const cancelGenRunRequest = genRunClient.cancel;

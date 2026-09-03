@@ -53,15 +53,14 @@ const slugs = (result: Awaited<ReturnType<typeof sweepDrift>>) =>
 
 describe("selection", () => {
   it("covers every Page, including one that cites nothing", async () => {
-    const result = await sweepDrift({ cwd, wikiDir, selection: { kind: "all" }, git: git() });
+    const result = await sweepDrift({ target: { cwd, wikiDir }, selection: { kind: "all" }, git: git() });
 
     expect(slugs(result).sort()).toEqual(["alpha", "beta", "gamma"]);
   });
 
   it("covers exactly the named Pages, deduped and in slug order", async () => {
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "slugs", slugs: ["beta", "alpha", "beta"] },
       git: git(),
     });
@@ -71,8 +70,7 @@ describe("selection", () => {
 
   it("ignores a named Page that does not exist rather than failing the sweep", async () => {
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "slugs", slugs: ["alpha", "nope"] },
       git: git(),
     });
@@ -84,8 +82,7 @@ describe("selection", () => {
     // Overlapping selection: `src/b.ts` is cited by both Pages, and `alpha`
     // cites `src/a.ts` too — which this selection must not report on.
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/b.ts"] },
       git: git(),
     });
@@ -98,8 +95,7 @@ describe("selection", () => {
 
   it("reports a Page once when several selected paths overlap on it", async () => {
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/a.ts", "src/b.ts", "src/a.ts"] },
       git: git(),
     });
@@ -111,14 +107,12 @@ describe("selection", () => {
 
   it("selects nothing for an uncited path, and nothing for no paths at all", async () => {
     const uncited = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/c.ts"] },
       git: git(),
     });
     const empty = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: [] },
       git: git(),
     });
@@ -129,8 +123,7 @@ describe("selection", () => {
 
   it("follows the dirty tree when no path is named", async () => {
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "dirty" },
       git: createFakeGit({ dirtyFiles: ["src/a.ts"], changedFiles: ["src/a.ts"] }),
     });
@@ -141,8 +134,7 @@ describe("selection", () => {
 
   it("reports no-git rather than guessing when the dirty set is unknowable", async () => {
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "dirty" },
       git: { ...createFakeGit({}), dirtyFiles: async () => null },
     });
@@ -158,8 +150,7 @@ describe("selection", () => {
     await rm(join(wikiDir, "beta.mdx"));
 
     const result = await sweepDrift({
-      cwd,
-      wikiDir,
+      target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/b.ts"] },
       pages: loaded,
       git: git(),

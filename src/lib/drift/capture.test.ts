@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
 import { splitPage } from "./frontmatter";
 import { contentHash } from "./hash";
-import { resolveSymbol } from "./treesitter";
+import { resolveSymbol } from "./symbol-index";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;

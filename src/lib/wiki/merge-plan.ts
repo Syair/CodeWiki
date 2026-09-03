@@ -11,6 +11,7 @@
  * ordering.
  */
 
+import { typedTitleKey } from "@/lib/util/title-key";
 import type { CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
 import type { ScoutCandidate, ScoutHandoff, ScoutResult } from "./scout-run";
@@ -22,10 +23,13 @@ import { findDuplicate } from "./expand";
 /* Identity helpers                                                          */
 /* ------------------------------------------------------------------------ */
 
-/** Exact-title identity: case, surrounding and repeated whitespace ignored. */
-export function normalizeTitle(title: string): string {
-  return title.trim().toLowerCase().replace(/\s+/g, " ");
-}
+/**
+ * Exact-title identity: case, surrounding and repeated whitespace ignored —
+ * deliberately *not* the punctuation-folding key Planning decisions and the
+ * backlog persist. Two titles differing by punctuation are an ambiguity for
+ * the semantic pass to judge, never a silent merge (see `planMerge`).
+ */
+export { exactTitleIdentity as normalizeTitle, typedTitleKey } from "@/lib/util/title-key";
 
 /** Canonical serialization of one reference — the equality key the semantic
  * step is validated against (it may reuse these, never mint new ones). */
@@ -136,12 +140,6 @@ export type MergePlan = {
   components: AmbiguityComponent[];
   /** All exact joins, for evidence aggregation. */
   joins: JoinedHandoff[];
-  /** The only candidate ids the semantic output may cite. */
-  allowedCandidateIds: string[];
-  /** The only handoff keys the semantic output may cite. */
-  allowedHandoffKeys: string[];
-  /** Canonical forms of the only references the semantic output may carry. */
-  allowedReferences: string[];
 };
 
 export type PlanMergeOutcome =
@@ -281,7 +279,7 @@ export function planMerge(input: {
   /* Exact duplicate groups: type + normalized title. */
   const groups = new Map<string, CandidateEntry[]>();
   for (const entry of entries) {
-    const key = `${entry.candidate.type}::${normalizeTitle(entry.candidate.title)}`;
+    const key = typedTitleKey(entry.candidate.type, entry.candidate.title);
     (groups.get(key) ?? groups.set(key, []).get(key)!).push(entry);
   }
   const groupKeys = [...groups.keys()].sort();
@@ -354,26 +352,5 @@ export function planMerge(input: {
     components.push({ kind: "handoff", join, related });
   }
 
-  const componentEntries = components.flatMap((component) =>
-    component.kind === "alias" ? component.entries : component.related,
-  );
-  return {
-    ok: true,
-    plan: {
-      resolved,
-      components,
-      joins,
-      allowedCandidateIds: [
-        ...new Set(componentEntries.map((entry) => entry.candidate.candidateId)),
-      ].sort(),
-      allowedHandoffKeys: joins.map((join) => join.key).sort(),
-      allowedReferences: [
-        ...new Set(
-          componentEntries.flatMap((entry) =>
-            entry.candidate.candidate_references.map(canonicalReference),
-          ),
-        ),
-      ].sort(),
-    },
-  };
+  return { ok: true, plan: { resolved, components, joins } };
 }

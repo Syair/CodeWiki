@@ -1,6 +1,7 @@
 /** Pure matching and expiry rules for personal Planning decision memory. */
 
-import { createHash } from "node:crypto";
+import { sha256Hex } from "@/lib/util/hash";
+import { normalizeTitleKey } from "@/lib/util/title-key";
 import type { PageType } from "./schema";
 import type { ProposalEvidence } from "./proposal-evidence";
 import type { RoutingMap } from "./routing-map";
@@ -23,18 +24,14 @@ export type DecisionProposal = {
   evidence?: ProposalEvidence;
 };
 
-function normalizeTitle(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-}
-
-export function planningDecisionKey(proposal: DecisionProposal): string {
+function planningDecisionKey(proposal: DecisionProposal): string {
   const payload = JSON.stringify({
-    title: normalizeTitle(proposal.title),
+    title: normalizeTitleKey(proposal.title),
     type: proposal.type,
     areas: [...(proposal.evidence?.areaIds ?? [])].sort(),
     targets: [...(proposal.evidence?.targetFiles ?? [])].sort(),
   });
-  return createHash("sha256").update(payload, "utf8").digest("hex");
+  return sha256Hex(payload);
 }
 
 export function decisionIsActive(

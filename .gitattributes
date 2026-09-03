@@ -7,8 +7,3 @@
 # host then fails to exec it with `env: 'node\r': No such file or directory`.
 # The repository index was always LF; only the checkout was not.
 * text=auto eol=lf
-
-# The sweep cache key contains a NUL separator; keep this TypeScript file
-# reviewable as text without changing its existing CRLF storage. Must stay
-# after the wildcard above — later rules win.
-src/lib/drift/check.ts -text diff whitespace=cr-at-eol

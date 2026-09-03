@@ -186,7 +186,7 @@ function structuredCloneProfile(
   };
 }
 
-export function serializeAgentPreferences(preferences: AgentPreferences): string {
+function serializeAgentPreferences(preferences: AgentPreferences): string {
   return JSON.stringify(preferences);
 }
 

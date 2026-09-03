@@ -10,6 +10,7 @@
  */
 
 import type { Reference } from "./schema";
+import { groupedResponseContract } from "./prompts";
 import { MAX_EDITS } from "./refresh-proposal";
 import type { PreparedRefresh } from "./refresh-evidence";
 
@@ -111,32 +112,27 @@ export type PreparedBatchPage = {
 export function groupedRefreshPrompt(
   pages: readonly PreparedBatchPage[],
 ): string {
-  const manifest = JSON.stringify({
-    pages: pages.map(({ slug }) => ({ slug })),
-  });
-  return `Assess ${pages.length} Stale CodeWiki Pages in one bounded response.
-
-The response contract is strict:
-1. Start with this exact manifest in a fenced JSON block: \`${manifest}\`.
-2. Then emit one independently extractable section per manifest entry:
-   <CODEWIKI_REFRESH slug="PAGE_SLUG">
+  return groupedResponseContract({
+    lead: `Assess ${pages.length} Stale CodeWiki Pages in one bounded response.`,
+    manifest: JSON.stringify({
+      pages: pages.map(({ slug }) => ({ slug })),
+    }),
+    entryShape: `   <CODEWIKI_REFRESH slug="PAGE_SLUG">
    {"disposition":"patch","edits":[{"find":"exact current text","replaceWith":"replacement text"}],"summary":"short reason"}
-   </CODEWIKI_REFRESH>
-3. An unchanged Page uses:
+   </CODEWIKI_REFRESH>`,
+    rules: [
+      `An unchanged Page uses:
    <CODEWIKI_REFRESH slug="PAGE_SLUG">
    {"disposition":"unchanged","summary":"why the current prose remains accurate"}
-   </CODEWIKI_REFRESH>
-4. Keep each result independent. Never copy prose, edits, or evidence between Pages.
-
-Each Page below contains its own exact revision, current source, bounded stale
+   </CODEWIKI_REFRESH>`,
+      "Keep each result independent. Never copy prose, edits, or evidence between Pages.",
+    ],
+    framing: `Each Page below contains its own exact revision, current source, bounded stale
 evidence, and localized-edit rules. Follow every instruction except its
 single-Page "Return JSON only" framing; the grouped response contract above
-replaces that framing.
-
-${pages
-  .map(
-    ({ slug, prepared }) =>
-      `## ${slug}\n\n${buildRefreshPrompt(prepared)}`,
-  )
-  .join("\n\n---\n\n")}`;
+replaces that framing.`,
+    sections: pages.map(
+      ({ slug, prepared }) => `## ${slug}\n\n${buildRefreshPrompt(prepared)}`,
+    ),
+  });
 }

@@ -24,13 +24,11 @@ import type { PageType } from "./schema";
 import { canTransition, isTerminal, type OutlinePhase } from "./outline-phase";
 import {
   createRunOwnership,
-  DEFAULT_MAX_TERMINAL_RUNS,
   DEFAULT_RETENTION_GRACE_MS,
   DEFAULT_RETENTION_TTL_MS,
-  type OwnedRun,
-  type RunOwnershipSeed,
   type RunRetentionOptions,
 } from "./run-ownership";
+import type { RunAgentRef } from "./run-store";
 import { emptyUsage, type TokenUsage } from "./token-usage";
 import type { PlanningSlice } from "./planning-slices";
 import type { BatchRunId } from "./handoff-frontier";
@@ -139,10 +137,8 @@ export type PlanningBatchInfo = {
   targetAreas: Record<string, string>;
 };
 
-/** @deprecated Compatibility aliases while legacy start adapters are removed. */
+/** The name the Coverage-delta modules (`coverage-result`) use for a snapshot. */
 export type CoverageScope = CoverageSnapshot;
-/** @deprecated Compatibility alias while legacy start adapters are removed. */
-export type PlanBatchInfo = PlanningBatchInfo;
 
 export type PlanningIntent =
   | { kind: "default" }
@@ -293,19 +289,6 @@ export type BatchPageState = {
   parent?: string;
 };
 
-/**
- * Set when a run is an Area-scoped plan (COD-71, ADR-0022). Carries the Area
- * overview's immutable page id so approved detail pages generate as its
- * children, plus its slug/title for the proposal pass and the scope banner.
- */
-export type AreaPlanScope = {
-  /** The Area overview's forest id — the parent for generated detail pages. */
-  parentId: string | null;
-  /** The overview slug — the proposal pass re-reads it for the Area's files. */
-  overviewSlug: string;
-  areaTitle: string;
-};
-
 export type OutlineState = {
   projectPath: string;
   /**
@@ -358,15 +341,6 @@ export type OutlineState = {
   planningDecisions: PlanningDecision[];
   /** Ephemeral proposal copies that let Restore act inline without persisting drafts. */
   hiddenDraftPages: Record<string, DraftPage>;
-  /** @deprecated Legacy adapters only; new callers use `scope`. */
-  coverageScope?: CoverageSnapshot;
-  /** @deprecated Legacy adapters only; new callers use the tagged area scope. */
-  areaPlan?: AreaPlanScope;
-
-  /**
-   * Set for an Area-scoped plan (COD-71). Present alongside `coverageScope`;
-   * carries the parent id so approved pages become children of the Area.
-   */
 
   /**
    * Per-slice scout progress for a coverage planning batch (COD-94). Present
@@ -374,14 +348,6 @@ export type OutlineState = {
    * and Area plans. Drives the batch progress list.
    */
   scouts?: ScoutState[];
-  /** @deprecated Legacy adapters only; new callers use `scope.batch`. */
-  planBatchInfo?: PlanningBatchInfo;
-
-  /**
-   * Batch-level analysis breadth for a coverage planning batch (COD-94, WI8).
-   * Present alongside `coverageScope` for a batch run; drives the review's
-   * "gaps considered / slices / Areas / cross-Area Flows" summary.
-   */
 
   /**
    * Estimated token spend for this run, split into the planning session
@@ -394,6 +360,14 @@ export type OutlineState = {
   throughput: PlanningThroughput;
   /** Terminal snapshot shown by Summary/Error and persisted machine-locally. */
   throughputSummary?: PlanningRunSummary;
+  /**
+   * The project's most recent *previous* runs, newest first, stamped when this
+   * run closes out (`persistPlanningThroughput`). It rides the ordinary state
+   * snapshot rather than a route of its own so the Summary can show "how did
+   * the last few runs go" without a second fetch and without the ~1s state poll
+   * re-reading `planning-run-history.json`.
+   */
+  runHistory?: PlanningRunSummary[];
 
   /**
    * The coding Agent + model driving the current planning or generation run.
@@ -401,16 +375,7 @@ export type OutlineState = {
    * new global selection. `model` is null when the CLI runs its own default.
    * Persisted server-side so changing the header cannot rewrite run history.
    */
-  runAgent?: { id: string; model: string | null; effort: string | null };
-  /** @deprecated Legacy batch completion reads `scope.kind === "bootstrap"`. */
-  areaBootstrap?: boolean;
-
-  /**
-   * Set when this run is a Round-1 Area bootstrap (ADR-0022) whose approved
-   * Area overviews should be categorized (ADR-0032) once the batch has written
-   * them to disk. Read at batch completion to trigger the Category rollup;
-   * absent for ordinary outline, Area-plan, and coverage-batch runs.
-   */
+  runAgent?: RunAgentRef;
 
   doneRedirectSlug?: string;
   errorMessage?: string;
@@ -463,67 +428,8 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
  */
 export const OUTLINE_STATE_RETENTION_GRACE_MS = DEFAULT_RETENTION_GRACE_MS;
 export const OUTLINE_STATE_RETENTION_TTL_MS = DEFAULT_RETENTION_TTL_MS;
-export const OUTLINE_STATE_MAX_TERMINAL_RUNS = DEFAULT_MAX_TERMINAL_RUNS;
 
 export type OutlineStateRetentionOptions = RunRetentionOptions;
-
-type LegacyOutlineStore = {
-  state: Map<string, OutlineState>;
-  aborts: Map<string, AbortController>;
-  heartbeats: Map<
-    string,
-    { timer: ReturnType<typeof setInterval>; runId: number }
-  >;
-  nextRunId?: number;
-  terminalMeta?: Map<
-    string,
-    { terminalAt: number; lastAccessOrder: number }
-  >;
-  nextAccessOrder?: number;
-  retention?: RunRetentionOptions;
-};
-
-/** Adopt the Planning singleton used before ownership moved into COD-201. */
-function adoptLegacyOutlineStore():
-  | RunOwnershipSeed<OutlineState>
-  | undefined {
-  const legacyGlobal = globalThis as unknown as {
-    __codewikiOutlineStore?: LegacyOutlineStore;
-  };
-  const legacy = legacyGlobal.__codewikiOutlineStore;
-  if (!legacy || !(legacy.state instanceof Map)) return undefined;
-
-  let nextRunId =
-    typeof legacy.nextRunId === "number" && Number.isSafeInteger(legacy.nextRunId)
-      ? Math.max(1, legacy.nextRunId + 1)
-      : 1;
-  const runs = new Map<string, OwnedRun<OutlineState>>();
-  for (const [projectPath, state] of legacy.state) {
-    const runId =
-      typeof state.runId === "number" &&
-      Number.isSafeInteger(state.runId) &&
-      state.runId >= 1
-        ? state.runId
-        : nextRunId++;
-    nextRunId = Math.max(nextRunId, runId + 1);
-    const heartbeat = legacy.heartbeats?.get(projectPath);
-    const terminal = legacy.terminalMeta?.get(projectPath);
-    runs.set(projectPath, {
-      runId,
-      entry: state,
-      controller: legacy.aborts?.get(projectPath) ?? new AbortController(),
-      ...(heartbeat?.runId === runId ? { heartbeat: heartbeat.timer } : {}),
-      terminalAt: terminal?.terminalAt,
-      lastAccessOrder: terminal?.lastAccessOrder,
-    });
-  }
-  return {
-    runs,
-    nextRunId,
-    nextAccessOrder: legacy.nextAccessOrder,
-    retention: legacy.retention,
-  };
-}
 
 const owner = createRunOwnership<OutlineState>({
   kind: "outline",
@@ -533,7 +439,6 @@ const owner = createRunOwnership<OutlineState>({
     const updatedAt = Date.parse(state.updatedAt);
     return Number.isFinite(updatedAt) ? updatedAt : now;
   },
-  adoptLegacy: adoptLegacyOutlineStore,
 });
 
 function nowIso(): string {
@@ -918,6 +823,9 @@ export function terminalPlanningThroughput(
     tokenUsage: state.tokenUsage,
     pages: state.batch,
     status,
+    // Recorded on the state when a CLI phase started; the history list names
+    // the Agent a run used, and the global selection may have moved since.
+    agent: state.runAgent,
     now,
   });
   finishPlanningThroughput(state.throughput, summary);
@@ -978,22 +886,6 @@ export function getAbortController(
 /* Helpers used by the UI / API routes                                       */
 /* ------------------------------------------------------------------------ */
 
-export function batchTerminalCount(state: OutlineState): {
-  done: number;
-  failed: number;
-  running: number;
-  queued: number;
-  total: number;
-} {
-  return {
-    total: state.batch.length,
-    done: state.batch.filter((p) => p.status === "done").length,
-    failed: state.batch.filter((p) => p.status === "failed").length,
-    running: state.batch.filter((p) => p.status === "running").length,
-    queued: state.batch.filter((p) => p.status === "queued").length,
-  };
-}
-
 export function nextDraftId(prefix = "dp"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
@@ -1015,16 +907,5 @@ export function draftFromProposed(
     candidate_references: p.candidate_references,
     ...(p.area_files ? { area_files: p.area_files } : {}),
     ...(p.evidence ? { evidence: p.evidence } : {}),
-  };
-}
-
-export function proposedFromDraft(d: DraftPage): ProposedPage & { area_files?: string[] } {
-  return {
-    title: d.title,
-    type: d.type,
-    purpose: d.purpose,
-    topic: d.topic,
-    candidate_references: d.candidate_references,
-    ...(d.area_files ? { area_files: d.area_files } : {}),
   };
 }

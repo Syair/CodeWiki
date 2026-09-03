@@ -33,8 +33,8 @@ import {
   canonicalReference,
   draftFromGroup,
   handoffIdentity,
-  normalizeTitle,
   planMerge,
+  typedTitleKey,
   type AmbiguityComponent,
   type MergedDraft,
   type MergePlan,
@@ -154,7 +154,7 @@ function conservativeAliasDrafts(components: readonly AmbiguityComponent[]): Mer
     if (component.kind !== "alias") continue;
     const groups = new Map<string, typeof component.entries>();
     for (const entry of component.entries) {
-      const key = `${entry.candidate.type}::${normalizeTitle(entry.candidate.title)}`;
+      const key = typedTitleKey(entry.candidate.type, entry.candidate.title);
       (groups.get(key) ?? groups.set(key, []).get(key)!).push(entry);
     }
     for (const key of [...groups.keys()].sort()) drafts.push(draftFromGroup(groups.get(key)!));
@@ -272,7 +272,12 @@ export type ScoutMergeResult =
 
 /** Deterministic final assembly shared by both paths: dedup by typed identity,
  * order by gaps-addressed then title, cap, aggregate evidence, apply
- * decisions. */
+ * decisions.
+ *
+ * The existing-Page duplicate filter here is *not* a repeat of `planMerge`'s:
+ * that one screens the scout candidates, this one screens the drafts, whose
+ * titles the semantic pass may have rewritten into something that now collides
+ * with an existing Page. Different input, same rule. */
 function finalizeMerge(input: {
   drafts: readonly MergedDraft[];
   scouts: readonly ScoutResult[];
@@ -286,7 +291,7 @@ function finalizeMerge(input: {
   const enriched = [...input.drafts]
     .sort((a, b) => b.uniqueGaps - a.uniqueGaps || a.title.localeCompare(b.title))
     .filter((draft) => {
-      const identity = `${draft.type}::${normalizeTitle(draft.title)}`;
+      const identity = typedTitleKey(draft.type, draft.title);
       if (seen.has(identity)) return false;
       seen.add(identity);
       return true;

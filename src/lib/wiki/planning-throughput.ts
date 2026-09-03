@@ -1,5 +1,6 @@
 import type { AgentCall } from "@/lib/agents";
 import type { OutlinePhase } from "./outline-phase";
+import type { RunAgentRef } from "./run-store";
 import { estimateTokens, type TokenUsage } from "./token-usage";
 
 export type PlanningRunStatus = "running" | "completed" | "failed" | "cancelled";
@@ -149,7 +150,12 @@ export type PlanningRunSummary = {
   speculativeCacheHits: number;
   speculativeDiscarded: number;
   hiddenPlanningMs: number;
-  foregroundWaitSavedMs: number;
+  /**
+   * The Agent + model that drove the run. Optional because summaries persisted
+   * before the recent-runs list carry none, and because a run can reach a
+   * terminal status before any CLI phase stamped one.
+   */
+  agent?: RunAgentRef;
   /* COD-106 attribution — optional so pre-COD-106 persisted summaries
    * (COD-95 history) remain valid values of this type when read back. */
   stageCosts?: PlanningStageCost[];
@@ -456,6 +462,8 @@ export function summarizePlanningThroughput(input: {
   tokenUsage: TokenUsage;
   pages: readonly { status: "queued" | "running" | "done" | "failed" }[];
   status: Exclude<PlanningRunStatus, "running">;
+  /** The run's frozen Agent identity, carried into the durable history. */
+  agent?: RunAgentRef;
   now?: string;
 }): PlanningRunSummary {
   const now = input.now ?? new Date().toISOString();
@@ -507,7 +515,7 @@ export function summarizePlanningThroughput(input: {
     speculativeCacheHits: input.throughput.speculativeCacheHits,
     speculativeDiscarded: input.throughput.speculativeDiscarded,
     hiddenPlanningMs: input.throughput.hiddenPlanningMs,
-    foregroundWaitSavedMs: input.throughput.foregroundWaitSavedMs,
+    ...(input.agent ? { agent: { ...input.agent } } : {}),
     stageCosts: aggregateStageCosts(invocations),
     ...(exhausted
       ? {

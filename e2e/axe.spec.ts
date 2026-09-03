@@ -45,6 +45,7 @@ const ROUTES = [
   "/wiki/coverage",
   "/wiki/coverage/map",
   "/wiki/ask",
+  "/wiki/models",
 ];
 
 for (const route of ROUTES) {
@@ -55,23 +56,6 @@ for (const route of ROUTES) {
     expect(await blockingViolations(page)).toEqual([]);
   });
 }
-
-// `/wiki/models` has a real, pre-existing violation this spec surfaced rather
-// than caused: `scrollable-region-focusable` on the page's own
-// `.overflow-y-auto.min-h-0.flex-1` content wrapper (src/components/wiki/
-// model-setup.tsx) — a scrollable region with no focusable content and no
-// `tabindex`, so a keyboard user cannot scroll it. Fixing that is a src/
-// change outside this spec's scope; the threshold stays at `serious`/
-// `critical` rather than being loosened to hide it.
-test.fixme(
-  "no serious accessibility violations on /wiki/models",
-  async ({ page }) => {
-    await page.goto("/wiki/models");
-    await expect(page.locator("#main-content")).toBeAttached();
-
-    expect(await blockingViolations(page)).toEqual([]);
-  },
-);
 
 test("no serious accessibility violations on a wiki page", async ({ page }) => {
   // Reader content is agent-authored MDX, so this is also a check on the

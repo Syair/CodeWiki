@@ -80,12 +80,19 @@ export async function hidePlanningProposal(input: {
     };
   }
   removeDraftPage(input.cwd, input.pageId);
+  // Read the decision lists *after* the registry write, never from the value
+  // captured before it: a concurrent hide can land its own decision while this
+  // one awaits, and rebuilding from a pre-await copy would drop it. Today
+  // `getState` hands back the live state object, so the pre-await binding
+  // happens to stay current — this re-read is what makes that a property of
+  // this function rather than of `getState`'s aliasing.
+  const settled = getState(input.cwd);
   patchState(input.cwd, {
     planningDecisions: [
-      ...state.planningDecisions.filter((item) => item.key !== decision.key),
+      ...settled.planningDecisions.filter((item) => item.key !== decision.key),
       decision,
     ],
-    hiddenDraftPages: { ...state.hiddenDraftPages, [decision.key]: proposal },
+    hiddenDraftPages: { ...settled.hiddenDraftPages, [decision.key]: proposal },
   });
   return { ok: true, snapshot: snapshot(input.cwd) };
 }

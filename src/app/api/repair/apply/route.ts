@@ -9,7 +9,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ReferenceSchema } from "@/lib/wiki/schema";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { applyRepair } from "@/lib/drift";
+import { applyRepair } from "@/lib/wiki/repair-apply";
 import { internalError, jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -30,7 +30,7 @@ export async function POST(req: Request) {
     return jsonError("Invalid request body", 400);
   }
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
+  const target = await resolveAppWikiTarget();
   let result: Awaited<ReturnType<typeof applyRepair>>;
   try {
     result = await applyRepair(
@@ -38,8 +38,7 @@ export async function POST(req: Request) {
       body.refIndex,
       body.original,
       body.replacement,
-      wikiDir,
-      { cwd },
+      target,
     );
   } catch (err) {
     // Disk full, permissions, .codewiki/ vanished mid-write. The reason is an

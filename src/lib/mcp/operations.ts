@@ -30,7 +30,7 @@ import {
   type CapabilityHit,
 } from "@/lib/wiki/capability-search";
 import {
-  buildCoverageReport,
+  computeCoverage,
   type CoverageReport,
 } from "@/lib/wiki/coverage";
 import { findDuplicates } from "@/lib/wiki/expand";
@@ -67,8 +67,6 @@ import {
 import { resolveAgentWikiTarget } from "@/lib/wiki/target";
 import {
   citingPagesFor,
-  loadRoutingMap,
-  loadOrBuildRoutingMap,
   loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
   slimRoutingMap,
@@ -80,6 +78,20 @@ export { resolveAgentWikiTarget };
 
 export const MCP_QUERY_LIMIT_MAX = 50;
 export const MCP_QUERY_OFFSET_MAX = 1_000_000;
+
+/**
+ * Per-server policy the read ops honor. `persistCache: false` is what
+ * `CODEWIKI_MCP_READONLY` means for a *read* that has a write side effect: the
+ * import-graph snapshot is still built with the target's real resolution, it
+ * just isn't written under the wiki dir (see `loadImportGraph`'s
+ * `wikiDir: null`). Defaults to persisting, so the app adapters are unchanged.
+ */
+export type OpsPolicy = { persistCache?: boolean };
+
+/** The wiki dir `loadImportGraph` may persist into, or null under read-only. */
+function cacheDir(wikiDir: string, policy: OpsPolicy | undefined): string | null {
+  return policy?.persistCache === false ? null : wikiDir;
+}
 
 function boundedLimit(value: number | undefined, fallback: number): number {
   return Math.max(1, Math.min(MCP_QUERY_LIMIT_MAX, value ?? fallback));
@@ -157,6 +169,28 @@ export type PageView = {
 };
 
 /**
+ * Resolve a caller-supplied Page reference — a slug, or the immutable `id` —
+ * to a slug and its source. Shared by `get_page` and `revalidate_page`, which
+ * had drifted apart: one consulted the map without building it, so a by-id
+ * lookup failed outright whenever `index.json` was absent (it is a rebuildable
+ * cache, not the source of truth). Both now take the read-only load-or-build,
+ * which reconstructs a missing map in memory without writing the wiki dir.
+ */
+async function resolvePageRef(
+  ref: string,
+  wikiDir: string,
+): Promise<{ slug: string; source: string } | null> {
+  const direct = await readPage(ref, wikiDir);
+  if (direct) return { slug: ref, source: direct.source };
+
+  // Not a slug — try resolving it as a page id via the map.
+  const byId = routingMapPageById(await loadOrBuildRoutingMapReadOnly(wikiDir), ref);
+  if (!byId) return null;
+  const raw = await readPage(byId.slug, wikiDir);
+  return raw ? { slug: byId.slug, source: raw.source } : null;
+}
+
+/**
  * Fetch one page by slug, or by immutable id (resolved through the map). Returns
  * null when nothing matches — the caller turns that into an `isError` result.
  */
@@ -165,18 +199,9 @@ export async function getPageOp(
   callCwd?: string,
 ): Promise<PageView | null> {
   const { wikiDir } = await resolveAgentWikiTarget(callCwd);
-  let slug = ref;
-  let raw = await readPage(slug, wikiDir);
-  if (!raw) {
-    // Not a slug — try resolving it as a page id via the map.
-    const map = await loadRoutingMap(wikiDir);
-    const byId = map ? routingMapPageById(map, ref) : null;
-    if (byId) {
-      slug = byId.slug;
-      raw = await readPage(slug, wikiDir);
-    }
-  }
+  const raw = await resolvePageRef(ref, wikiDir);
   if (!raw) return null;
+  const { slug } = raw;
   const split = splitPage(raw.source);
   if (!split) return null;
   const fm = split.frontmatter;
@@ -333,12 +358,30 @@ export async function checkDedupOp(
  * File-universe file classified unmapped / mapped / documented, with per-Area
  * rollups and the degree-ranked **Gap list**. Computed against current source
  * on every call, never cached or committed; the same
- * {@link buildCoverageReport} core the `/wiki/coverage` reader route renders,
- * so the two consumers cannot disagree.
+ * {@link computeCoverage} core the `/wiki/coverage` reader route renders, so
+ * the two consumers cannot disagree.
+ *
+ * This composes that core itself rather than calling `buildCoverageReport`,
+ * for one reason: both of the report's inputs have a write side effect the
+ * on-disk adapter takes unconditionally — the import-graph artifact under the
+ * wiki dir, and the persisted routing map — and the Live endpoint has a
+ * read-only mode in which asking about coverage must leave the wiki dir
+ * byte-identical. Only the adapter differs; the accounting is the same pure
+ * function, so the two surfaces still cannot disagree.
  */
-export async function coverageOp(callCwd?: string): Promise<CoverageReport> {
-  const target = await resolveAgentWikiTarget(callCwd);
-  return buildCoverageReport(target);
+export async function coverageOp(
+  callCwd?: string,
+  policy?: OpsPolicy,
+  git: GitPort = systemGit,
+): Promise<CoverageReport> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const { nodes, edges } = await loadImportGraph({
+    cwd,
+    wikiDir: cacheDir(wikiDir, policy),
+    git,
+  });
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  return computeCoverage({ universe: nodes, edges, map });
 }
 
 /**
@@ -349,11 +392,15 @@ export async function coverageOp(callCwd?: string): Promise<CoverageReport> {
  */
 export async function codeGraphOp(
   callCwd?: string,
-  opts: { limit?: number } = {},
+  opts: { limit?: number } & OpsPolicy = {},
   git: GitPort = systemGit,
 ): Promise<CodeGraphSummary> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  const snapshot = await loadImportGraph({ cwd, wikiDir, git });
+  const snapshot = await loadImportGraph({
+    cwd,
+    wikiDir: cacheDir(wikiDir, opts),
+    git,
+  });
   return codeGraphSummary(snapshot, { limit: boundedLimit(opts.limit, 10) });
 }
 
@@ -367,11 +414,15 @@ export async function codeGraphOp(
 export async function fileImportsOp(
   path: string,
   callCwd?: string,
-  opts: { limit?: number } = {},
+  opts: { limit?: number } & OpsPolicy = {},
   git: GitPort = systemGit,
 ): Promise<FileImports> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  const snapshot = await loadImportGraph({ cwd, wikiDir, git });
+  const snapshot = await loadImportGraph({
+    cwd,
+    wikiDir: cacheDir(wikiDir, opts),
+    git,
+  });
   // Read-only: a missing or stale derived index is rebuilt in memory, never
   // written as a side effect of asking about a file.
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
@@ -392,8 +443,10 @@ export async function checkDriftOp(
   paths?: string[],
   callCwd?: string,
 ): Promise<Extract<CheckDriftResult, { ok: true }>> {
-  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  const result = await checkDriftForPaths(cwd, wikiDir, paths);
+  const result = await checkDriftForPaths(
+    await resolveAgentWikiTarget(callCwd),
+    paths,
+  );
   if (!result.ok) throw new McpUserError(result.message);
   return result;
 }
@@ -444,19 +497,14 @@ export async function revalidatePageOp(
   callCwd?: string,
 ): Promise<RevalidatePageResult> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  let slug = ref;
-  if (!(await readPage(slug, wikiDir))) {
-    const map = await loadOrBuildRoutingMap(wikiDir);
-    const page = routingMapPageById(map, ref);
-    if (!page) {
-      throw new McpUserError(
-        `No Page with slug or id "${ref}" — inspect get_page or the routing map first.`,
-      );
-    }
-    slug = page.slug;
+  const resolved = await resolvePageRef(ref, wikiDir);
+  if (!resolved) {
+    throw new McpUserError(
+      `No Page with slug or id "${ref}" — inspect get_page or the routing map first.`,
+    );
   }
   return revalidatePage({
-    slug,
+    slug: resolved.slug,
     authority: "direct",
     cwd,
     wikiDir,

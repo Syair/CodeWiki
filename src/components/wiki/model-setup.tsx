@@ -38,7 +38,19 @@ export function ModelSetup() {
   const deepseek = agents?.find((agent) => agent.id === "deepseek") ?? null;
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    // The route's scroll container, so it needs to be keyboard-scrollable:
+    // `#main-content` above is `tabIndex={-1}` (a skip-link target, not a tab
+    // stop) and this page's own focusable content is inside cards that a
+    // reader may never reach — while Agents are still being detected there is
+    // no focusable content in here at all, which is the state axe's
+    // `scrollable-region-focusable` caught. A named `region` with a tab stop
+    // gives Arrow/PageDown somewhere to land and announces what it holds.
+    <div
+      role="region"
+      aria-label="Model setup"
+      tabIndex={0}
+      className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
       <div className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8 sm:py-10">
         <div className="max-w-3xl">
           <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-primary">

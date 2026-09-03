@@ -13,19 +13,84 @@
  * unchanged; capture must never lose a validated page.
  */
 
-import {
-  langForPath,
-  defaultSymbolResolver,
-  symbolAmbiguityGuidance,
-} from "./treesitter";
+import { langForPath } from "./treesitter";
+import { defaultSymbolResolver } from "./symbol-index";
+import { symbolAmbiguityGuidance } from "./symbol";
 import { contentHash } from "./hash";
 import { splitPage, joinPage } from "./frontmatter";
 import { readProjectFile, sliceLines } from "./read-source";
-import type { Reference } from "@/lib/wiki/schema";
 
 export type StrictCaptureResult =
   | { ok: true; source: string }
   | { ok: false; errors: string[] };
+
+/** The raw frontmatter entry a capture stamps its hashes onto. */
+type RawEntry = Record<string, unknown>;
+
+/**
+ * Read one cited file for a capture, or describe why it cannot be hashed.
+ * References and Capabilities differ only in how they label the entry, so the
+ * label is the parameter and everything else — the reason wording, the
+ * best-effort/strict contract, the `continue`-on-failure shape — is shared.
+ */
+async function captureSource(
+  cwd: string,
+  path: string,
+  label: string,
+  errors: string[],
+): Promise<string | null> {
+  const file = await readProjectFile(cwd, path);
+  if (file.kind === "ok") return file.text;
+  errors.push(
+    `${label}: ${
+      file.kind === "missing"
+        ? "file does not exist"
+        : file.kind === "oversized"
+          ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
+          : "unsafe path"
+    }.`,
+  );
+  return null;
+}
+
+/**
+ * Resolve one cited symbol and stamp its body/signature hashes. Ambiguity
+ * *removes* any previously captured hash: an ambiguous anchor has no single
+ * content to be fresh against, so keeping a stale hash would let the check
+ * compare against code the Reference may not even name. `noun` distinguishes
+ * the two callers' wording without duplicating the rule.
+ */
+async function captureSymbolHashes(
+  raw: RawEntry,
+  text: string,
+  path: string,
+  symbol: string,
+  label: string,
+  noun: string,
+  errors: string[],
+): Promise<void> {
+  const lang = langForPath(path);
+  if (!lang) {
+    errors.push(`${label}: language is not supported.`);
+    return;
+  }
+  const resolved = await defaultSymbolResolver(text, lang, symbol);
+  if (!resolved) {
+    errors.push(`${label}: ${noun} does not resolve.`);
+    return;
+  }
+  if (resolved.ambiguous) {
+    delete raw.body_hash;
+    delete raw.signature_hash;
+    errors.push(
+      `${label}: ${noun} is ambiguous — ` +
+        `${symbolAmbiguityGuidance(symbol, resolved.ambiguousContainers)}`,
+    );
+    return;
+  }
+  raw.body_hash = contentHash(resolved.text);
+  raw.signature_hash = contentHash(resolved.signature);
+}
 
 async function capture(
   source: string,
@@ -46,51 +111,26 @@ async function capture(
   const refs = rawRefs.length > 0 ? page.frontmatter.references : [];
   for (let i = 0; i < refs.length; i++) {
     const ref = refs[i];
-    const raw = rawRefs[i] as Record<string, unknown>;
+    const raw = rawRefs[i] as RawEntry;
+    // A Reference labels its failures by path alone for a whole-file Reference
+    // and by anchor otherwise; a Capability is always symbol-anchored.
+    const label =
+      ref.kind === "symbol"
+        ? `${ref.path}#${ref.symbol}`
+        : ref.kind === "lines"
+          ? `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`
+          : ref.path;
     try {
-      const file = await readProjectFile(cwd, ref.path);
-      if (file.kind !== "ok") {
-        errors.push(
-          `${ref.path}: ${
-            file.kind === "missing"
-              ? "file does not exist"
-              : file.kind === "oversized"
-                ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
-                : "unsafe path"
-          }.`,
-        );
-        continue;
-      }
+      const text = await captureSource(cwd, ref.path, ref.path, errors);
+      if (text === null) continue;
       if (ref.kind === "file") {
-        raw.body_hash = contentHash(file.text);
+        raw.body_hash = contentHash(text);
       } else if (ref.kind === "symbol") {
-        const lang = langForPath(ref.path);
-        if (!lang) {
-          errors.push(`${ref.path}#${ref.symbol}: language is not supported.`);
-          continue;
-        }
-        const resolved = await defaultSymbolResolver(file.text, lang, ref.symbol);
-        if (!resolved) {
-          errors.push(`${ref.path}#${ref.symbol}: symbol does not resolve.`);
-          continue;
-        }
-        if (resolved.ambiguous) {
-          delete raw.body_hash;
-          delete raw.signature_hash;
-          errors.push(
-            `${ref.path}#${ref.symbol}: symbol is ambiguous — ` +
-              `${symbolAmbiguityGuidance(ref.symbol, resolved.ambiguousContainers)}`,
-          );
-          continue;
-        }
-        raw.body_hash = contentHash(resolved.text);
-        raw.signature_hash = contentHash(resolved.signature);
+        await captureSymbolHashes(raw, text, ref.path, ref.symbol, label, "symbol", errors);
       } else {
-        const slice = sliceLines(file.text, ref.lines);
+        const slice = sliceLines(text, ref.lines);
         if (slice === null) {
-          errors.push(
-            `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}: line range does not resolve.`,
-          );
+          errors.push(`${label}: line range does not resolve.`);
           continue;
         }
         raw.body_hash = contentHash(slice);
@@ -105,46 +145,22 @@ async function capture(
   const caps = rawCaps.length > 0 ? page.frontmatter.capabilities : [];
   for (let i = 0; i < caps.length; i++) {
     const cap = caps[i];
-    const raw = rawCaps[i] as Record<string, unknown>;
+    const raw = rawCaps[i] as RawEntry;
+    const label = `${cap.path}#${cap.symbol}`;
     try {
-      const file = await readProjectFile(cwd, cap.path);
-      if (file.kind !== "ok") {
-        errors.push(
-          `${cap.path}#${cap.symbol}: ${
-            file.kind === "missing"
-              ? "file does not exist"
-              : file.kind === "oversized"
-                ? `file exceeds the ${file.limit}-byte budget (observed at least ${file.bytes} bytes)`
-                : "unsafe path"
-          }.`,
-        );
-        continue;
-      }
-      const lang = langForPath(cap.path);
-      if (!lang) {
-        errors.push(`${cap.path}#${cap.symbol}: language is not supported.`);
-        continue;
-      }
-      const resolved = await defaultSymbolResolver(file.text, lang, cap.symbol);
-      if (!resolved) {
-        errors.push(`${cap.path}#${cap.symbol}: capability symbol does not resolve.`);
-        continue;
-      }
-      if (resolved.ambiguous) {
-        delete raw.body_hash;
-        delete raw.signature_hash;
-        errors.push(
-          `${cap.path}#${cap.symbol}: capability symbol is ambiguous — ` +
-            `${symbolAmbiguityGuidance(cap.symbol, resolved.ambiguousContainers)}`,
-        );
-        continue;
-      }
-      raw.body_hash = contentHash(resolved.text);
-      raw.signature_hash = contentHash(resolved.signature);
-    } catch (err) {
-      errors.push(
-        `${cap.path}#${cap.symbol}: ${err instanceof Error ? err.message : String(err)}`,
+      const text = await captureSource(cwd, cap.path, label, errors);
+      if (text === null) continue;
+      await captureSymbolHashes(
+        raw,
+        text,
+        cap.path,
+        cap.symbol,
+        label,
+        "capability symbol",
+        errors,
       );
+    } catch (err) {
+      errors.push(`${label}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -181,7 +197,3 @@ export async function captureReferenceHashesStrict(
   }
 }
 
-/** Exposed for the check side: a Reference carries hashes only after capture. */
-export function hasCapturedHash(ref: Reference): boolean {
-  return typeof ref.body_hash === "string";
-}

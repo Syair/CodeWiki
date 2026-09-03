@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react";
 import { runGeneration } from "@/lib/wiki/gen-events";
@@ -32,6 +33,12 @@ const PHASE_LABEL: Record<string, string> = {
   validating: "Validating…",
   writing: "Writing page…",
 };
+
+/**
+ * How long a `selectionchange` storm has to settle before the panel moves.
+ * One frame is enough to coalesce a held Shift-Arrow without feeling laggy.
+ */
+const SELECTION_SETTLE_MS = 120;
 
 type Mode =
   | { kind: "toolbar" }
@@ -67,11 +74,25 @@ export function SelectionToolbar({
     setMode({ kind: "toolbar" });
   }, []);
 
-  // Capture a selection inside the article on mouse-up.
+  // Capture a selection inside the article.
+  //
+  // `mouseup` alone meant the toolbar existed only for a mouse: selecting with
+  // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all, so
+  // ADR-0014's two actions were unreachable from the keyboard. `keyup` covers
+  // the deliberate case and `selectionchange` the rest (a caret drag, a
+  // programmatic selection, Select-All from a menu).
+  //
+  // `selectionchange` fires on every extended character, so it is debounced —
+  // one frame's worth of settling, which also stops the panel from
+  // re-positioning under a still-moving selection. The mouse and key paths
+  // stay immediate: their event *is* the end of the gesture.
   useEffect(() => {
-    const onMouseUp = (e: MouseEvent) => {
-      // Clicks inside our own panel must not re-evaluate the selection.
-      if (panelRef.current && e.target instanceof Node && panelRef.current.contains(e.target)) {
+    // Re-read the live selection rather than trusting the event: by the time a
+    // debounced tick runs, only the document knows what is selected.
+    const evaluate = (target: EventTarget | null) => {
+      // Interaction inside our own panel must not re-evaluate the selection —
+      // clicking "Find related" collapses it, which would dismiss us.
+      if (panelRef.current && target instanceof Node && panelRef.current.contains(target)) {
         return;
       }
       const selection = window.getSelection();
@@ -89,8 +110,29 @@ export function SelectionToolbar({
       setSel({ text, top: rect.top, left: rect.left });
       setMode({ kind: "toolbar" });
     };
+
+    const onMouseUp = (e: MouseEvent) => evaluate(e.target);
+    const onKeyUp = (e: KeyboardEvent) => {
+      // Escape has its own handler (dismiss); re-evaluating on it would
+      // resurrect the panel from a selection the reader has just abandoned.
+      if (e.key === "Escape") return;
+      evaluate(e.target);
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onSelectionChange = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => evaluate(document.activeElement), SELECTION_SETTLE_MS);
+    };
+
     document.addEventListener("mouseup", onMouseUp);
-    return () => document.removeEventListener("mouseup", onMouseUp);
+    document.addEventListener("keyup", onKeyUp);
+    document.addEventListener("selectionchange", onSelectionChange);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("keyup", onKeyUp);
+      document.removeEventListener("selectionchange", onSelectionChange);
+    };
   }, [contentRef, dismiss]);
 
   // Esc dismisses; scrolling dismisses unless a generation is in flight.
@@ -200,7 +242,11 @@ export function SelectionToolbar({
       className="w-72 overflow-hidden rounded-lg border border-border bg-background shadow-2xl"
     >
       {mode.kind === "toolbar" && (
-        <div className="flex divide-x divide-border">
+        <div
+          role="toolbar"
+          aria-label="Selection actions"
+          className="flex divide-x divide-border"
+        >
           <ToolbarButton onClick={findRelated} icon={<Search className="size-3.5" />}>
             Find related
           </ToolbarButton>
@@ -227,16 +273,18 @@ export function SelectionToolbar({
             <ul>
               {mode.results.map((r) => (
                 <li key={r.id}>
-                  <button
-                    onClick={() => {
-                      dismiss();
-                      router.push(r.url);
-                    }}
+                  {/* A real link, not a button that pushes (AUD-011, guarded
+                      by reader.spec): Find related is retrieval, and its rows
+                      have to Cmd-click, middle-click, and copy like every
+                      other page link in the reader. */}
+                  <Link
+                    href={r.url}
+                    onClick={dismiss}
                     className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-sm hover:bg-muted"
                   >
                     <span className="flex-1 truncate">{r.title}</span>
-                    <ArrowRight className="size-3 shrink-0 text-muted-foreground" />
-                  </button>
+                    <ArrowRight className="size-3 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -284,17 +332,19 @@ export function SelectionToolbar({
             prefix="Run"
             className="mt-2"
           />
-          <button
+          {/* Also a link (AUD-011). The refresh still fires on click: the new
+              sub-page has to appear in the sidebar forest, which is server-
+              rendered by the layout above this route. */}
+          <Link
+            href={mode.url}
             onClick={() => {
-              const url = mode.url;
               dismiss();
-              router.push(url);
               router.refresh();
             }}
             className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
           >
-            Open new page <ArrowRight className="size-3" />
-          </button>
+            Open new page <ArrowRight className="size-3" aria-hidden="true" />
+          </Link>
         </div>
       )}
     </div>
@@ -312,6 +362,7 @@ function ToolbarButton({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className="flex flex-1 items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-foreground/80 transition-colors hover:bg-muted hover:text-foreground"
     >

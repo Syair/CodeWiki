@@ -9,7 +9,9 @@ import {
   scanSourceFile,
   resolveRealRoot,
 } from "@/lib/source/window";
-import { normalizeRepositoryPath } from "@/lib/repository-path";
+import { normalizeRepositoryPath, resolveContainedPath } from "@/lib/repository-path";
+import { mapBounded } from "@/lib/util/async";
+import { toPosixPath } from "@/lib/util/path";
 
 export { normalizeRepositoryPath } from "@/lib/repository-path";
 
@@ -25,26 +27,6 @@ const MAX_SEARCH_RESULTS = 100;
 const SEARCH_CONCURRENCY = 16;
 const MAX_TOOL_RESULT_CHARS = 80_000;
 const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
-
-async function mapBounded<T, R>(
-  values: readonly T[],
-  concurrency: number,
-  mapper: (value: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(values.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const index = next++;
-      if (index >= values.length) return;
-      out[index] = await mapper(values[index], index);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(concurrency, values.length) }, worker),
-  );
-  return out;
-}
 
 export const DEEPSEEK_REPOSITORY_TOOLS = [
   {
@@ -173,10 +155,16 @@ async function canonicalScopeRoots(
   const resolved = await Promise.all(
     entries.map(async (lexical): Promise<CanonicalScopeRoot | null> => {
       try {
-        const canonical = await realpath(resolve(cwd, lexical));
-        if (canonical !== root && !canonical.startsWith(root + sep)) return null;
-        const metadata = await stat(canonical);
-        return { lexical, canonical, directory: metadata.isDirectory() };
+        // The same containment gate the source seam applies, against the
+        // already-canonical root — a scope root reached through a link that
+        // leaves the repository is not a scope root.
+        const contained = await resolveContainedPath(cwd, lexical, {
+          lexical: "relative",
+          realRoot: root,
+        });
+        if (!contained.ok) return null;
+        const metadata = await stat(contained.real);
+        return { lexical, canonical: contained.real, directory: metadata.isDirectory() };
       } catch {
         // Missing, malformed, inaccessible, or escaping scope roots fail
         // closed rather than broadening the scoped universe.
@@ -232,7 +220,7 @@ export function createRepositoryToolExecutor(
       (entry) => inScope(path, entry.lexical) && canonicalInScope(canonical, entry),
     );
     if (!allowed) return null;
-    const relativePath = relative(roots.root, canonical).replace(/\\/g, "/");
+    const relativePath = toPosixPath(relative(roots.root, canonical));
     return relativePath && relativePath !== "." ? relativePath : null;
   };
 
@@ -347,44 +335,31 @@ export function createRepositoryToolExecutor(
         // Scan every candidate, even after the response limit is reached, so
         // response truncation and scan completeness remain independent. Reads
         // fan out; per-file results retain serial candidate order.
-        const perFile = new Array<
-          { matches: { path: string; line: number; text: string }[]; found: number } | undefined
-        >(candidates.length);
-        let nextIndex = 0;
         let filesSearched = 0;
         let filesFailed = 0;
-        const worker = async (): Promise<void> => {
-          while (nextIndex < candidates.length) {
-            const index = nextIndex++;
-            const path = candidates[index];
-            const scanPath = await canonicalScopedPath(path);
-            if (scanPath === null) {
-              filesFailed += 1;
-              continue;
-            }
-            const scanned = await scanSourceFile(scanPath, {
-              cwd,
-              realRoot,
-              query,
-              caseSensitive,
-              maxMatches: limit,
-            });
-            if (!scanned.ok) {
-              filesFailed += 1;
-              continue;
-            }
-            filesSearched += 1;
-            perFile[index] = {
-              matches: scanned.matches.map((match) => ({ path, ...match })),
-              found: scanned.found,
-            };
+        const perFile = await mapBounded(candidates, SEARCH_CONCURRENCY, async (path) => {
+          const scanPath = await canonicalScopedPath(path);
+          if (scanPath === null) {
+            filesFailed += 1;
+            return undefined;
           }
-        };
-        await Promise.all(
-          Array.from({ length: Math.min(SEARCH_CONCURRENCY, candidates.length) }, () =>
-            worker(),
-          ),
-        );
+          const scanned = await scanSourceFile(scanPath, {
+            cwd,
+            realRoot,
+            query,
+            caseSensitive,
+            maxMatches: limit,
+          });
+          if (!scanned.ok) {
+            filesFailed += 1;
+            return undefined;
+          }
+          filesSearched += 1;
+          return {
+            matches: scanned.matches.map((match) => ({ path, ...match })),
+            found: scanned.found,
+          };
+        });
 
         const matches: { path: string; line: number; text: string }[] = [];
         let totalMatches = 0;

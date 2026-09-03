@@ -14,6 +14,13 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Assembled npm bundle (scripts/prepare-standalone.mjs) — generated code.
     "dist/**",
+    // Playwright and pnpm scratch output: generated reports, screenshots, and
+    // a vendored store, none of it source.
+    "test-results/**",
+    "playwright-report/**",
+    "screenshots/**",
+    ".pnpm-store/**",
+    ".playwright-cli/**",
     // Claude Code keeps complete nested git worktrees here. Linting them
     // repeats the repository several times and reports stale branch failures.
     ".claude/**",

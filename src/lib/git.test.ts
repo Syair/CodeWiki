@@ -76,11 +76,6 @@ describe("systemGit", () => {
     expect(await systemGit.changedFilesSince(dir, "deadbeef")).toBeNull();
   });
 
-  it("commitCountSince counts commits, null on failure", async () => {
-    expect(await systemGit.commitCountSince(dir, baseSha)).toBe(1);
-    expect(await systemGit.commitCountSince(plainDir, baseSha)).toBeNull();
-  });
-
   it("renamedFilesSince maps old → new path", async () => {
     const renames = await systemGit.renamedFilesSince(dir, baseSha);
     expect(renames?.get("src/util.ts")).toBe("src/helpers.ts");
@@ -97,7 +92,6 @@ describe("systemGit", () => {
     expect(await systemGit.changedFilesSince(dir, baseFullSha)).toContain(
       "src/login.ts",
     );
-    expect(await systemGit.commitCountSince(dir, baseFullSha)).toBe(1);
   });
 
   it("rejects a sha that is not a sha before it becomes argv", async () => {
@@ -109,7 +103,6 @@ describe("systemGit", () => {
 
     expect(await systemGit.changedFilesSince(dir, payload)).toBeNull();
     expect(await systemGit.renamedFilesSince(dir, payload)).toBeNull();
-    expect(await systemGit.commitCountSince(dir, payload)).toBeNull();
     expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toBeNull();
     expect(existsSync(victim)).toBe(false);
 

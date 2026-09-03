@@ -106,6 +106,33 @@ The \`references\` list MUST include every symbol/file the page cites. Each entr
 - \`{ kind: file, path }\` — file-level reference, used by Module pages`;
 }
 
+/**
+ * The response framing shared by generation and reformat: one MDX document in
+ * one four-backtick fence, then the completion marker. Both prompts must state
+ * it identically — `extractMdx` and the completeness check parse exactly this
+ * shape, and the grouped prompts override it by name ("its single-document
+ * response framing"), which only works while there is one of it.
+ */
+function outputDisciplineSection(): string {
+  return `## Output discipline (strict)
+
+Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
+
+Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
+
+\`\`\`\`mdx
+---
+title: ...
+---
+
+prose and components here
+\`\`\`\`
+
+${CODEWIKI_PAGE_COMPLETE}
+
+${completionProtocolSection()}`;
+}
+
 function completionProtocolSection(): string {
   return `After the closing MDX fence, write this exact transport marker as the final line:
 
@@ -116,6 +143,52 @@ The marker is not part of the MDX page. CodeWiki strips it before validation and
 
 // The component rules and reference table live in authoring-guide.ts (COD-65)
 // — one contract text shared with the live endpoint's authoring guide.
+
+export type GroupedResponseContractInput = {
+  /** Opening line: what the Agent is asked to do for the whole group. */
+  lead: string;
+  /** The exact manifest the response must open with, already serialized. */
+  manifest: string;
+  /** Appended to rule 2's sentence, e.g. `", in manifest order"`. */
+  entryQualifier?: string;
+  /** Rule 2's worked shape, indented as it should appear in the prompt. */
+  entryShape: string;
+  /** Rules 3, 4, … in order. Each may span lines; the numbering is added here. */
+  rules: readonly string[];
+  /** The paragraph handing control to the per-member instructions below. */
+  framing: string;
+  /** One block per member, joined by a horizontal rule. */
+  sections: readonly string[];
+};
+
+/**
+ * The grouped-response contract every batching prompt opens with: a manifest,
+ * one independently extractable section per entry, then each member's own
+ * single-item instruction with its response framing overridden.
+ *
+ * Written once because the extractors depend on it — a group whose members are
+ * not separable gets one Page's edits applied to another (`grouped-generation`,
+ * `refresh-proposal`), so the manifest-then-delimiters shape must not drift
+ * between the passes that share those parsers.
+ */
+export function groupedResponseContract(
+  input: GroupedResponseContractInput,
+): string {
+  const numbered = input.rules
+    .map((rule, index) => `${index + 3}. ${rule}`)
+    .join("\n");
+  return `${input.lead}
+
+The response contract is strict:
+1. Start with this exact manifest in a fenced JSON block: \`${input.manifest}\`.
+2. Then emit one independently extractable section per manifest entry${input.entryQualifier ?? ""}:
+${input.entryShape}
+${numbered}
+
+${input.framing}
+
+${input.sections.join("\n\n---\n\n")}`;
+}
 
 /**
  * Build the prompt for generating one wiki page. Agent-neutral per ADR-0007 —
@@ -142,23 +215,7 @@ Document this topic by reading the codebase in your current working directory:
 
 ${typeHint}${purposeHint}
 
-## Output discipline (strict)
-
-Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
-
-Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
-
-\`\`\`\`mdx
----
-title: ...
----
-
-prose and components here
-\`\`\`\`
-
-${CODEWIKI_PAGE_COMPLETE}
-
-${completionProtocolSection()}
+${outputDisciplineSection()}
 
 ## Title rule (strict)
 
@@ -299,23 +356,7 @@ Re-format the page so it passes validation again, **preserving its content**:
 - Restore links: page→page links must be \`<CrossLink page="Exact Title" />\` (see the existing-pages list for exact titles); code citations must be \`<Citation path="..." symbol="..." />\`.
 - You are in the codebase directory — verify cited paths and symbols actually exist when reconstructing \`references\`.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
-
-Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
-
-\`\`\`\`mdx
----
-title: ...
----
-
-prose and components here
-\`\`\`\`
-
-${CODEWIKI_PAGE_COMPLETE}
-
-${completionProtocolSection()}
+${outputDisciplineSection()}
 
 ${frontmatterShapeSection(input)}
 

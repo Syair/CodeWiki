@@ -17,6 +17,7 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
+import { toPosixPath } from "@/lib/util/path";
 import { readPage } from "@/lib/wiki/read";
 import {
   loadOrBuildRoutingMapReadOnly,
@@ -28,7 +29,8 @@ import {
   checkAllPagesDetailedCached,
   type PageDriftDetail,
 } from "./check";
-import type { SymbolResolver } from "./treesitter";
+import type { SymbolResolver } from "./symbol-index";
+import type { WikiTarget } from "@/lib/wiki/target";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 
 /**
@@ -41,7 +43,7 @@ export type DriftSelection =
   | { kind: "all" }
   /** Named Pages, whatever they cite. */
   | { kind: "slugs"; slugs: readonly string[] }
-  /** Pages citing these source paths, rolled up over *those* citations only. */
+  /** Pages citing these source paths, rolled up over *those* References only. */
   | { kind: "citing"; paths: readonly string[] }
   /** Pages citing anything dirty against HEAD (ADR-0028's default). */
   | { kind: "dirty" };
@@ -56,8 +58,8 @@ export type DriftSweepResult =
   | { ok: false; code: "no-git"; message: string };
 
 export type DriftSweepInput = {
-  cwd: string;
-  wikiDir: string;
+  /** Which codebase, which wiki dir — resolved once at the request boundary. */
+  target: WikiTarget;
   selection: DriftSelection;
   git?: GitPort;
   /**
@@ -80,11 +82,6 @@ export type DriftSweepInput = {
   _resolver?: SymbolResolver;
 };
 
-/** Frontmatter paths are posix-style; keep caller paths comparable. */
-function posix(path: string): string {
-  return path.replace(/\\/g, "/");
-}
-
 export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResult> {
   const git = input.git ?? systemGit;
 
@@ -93,7 +90,7 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
     return {
       ok: true,
       paths: [],
-      pages: await sweep(input.cwd, input.wikiDir, {
+      pages: await sweep(input.target, {
         git,
         ...(input.pages ? { pages: input.pages } : {}),
         ...(input._resolver ? { resolver: input._resolver } : {}),
@@ -116,7 +113,7 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
   const targetSet = new Set(targets.paths);
   const candidates = await citingSlugs(input, targetSet);
   // The response contract is about the requested paths, so the roll-up sees
-  // only those citations: an unrelated broken citation elsewhere on the Page
+  // only those References: an unrelated broken Reference elsewhere on the Page
   // must not make a targeted check report `broken`. The Page keeps its
   // `type`/`role`, so the Role-derived coarse policy (COD-167) still applies —
   // the narrowing is to References, not to the policy.
@@ -127,11 +124,11 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
   return { ok: true, paths: targets.paths, pages: await runSweep(input, git, narrowed) };
 }
 
-/** Restrict a Page to the citations that name one of `paths`, or drop it. */
+/** Restrict a Page to the References that name one of `paths`, or drop it. */
 function narrowToPaths(page: LoadedPage, paths: Set<string>): LoadedPage | null {
   const frontmatter = page.frontmatter;
   if (!frontmatter) return null;
-  const references = frontmatter.references.filter((ref) => paths.has(posix(ref.path)));
+  const references = frontmatter.references.filter((ref) => paths.has(toPosixPath(ref.path)));
   if (references.length === 0) return null;
   return { ...page, frontmatter: { ...frontmatter, references } };
 }
@@ -142,24 +139,24 @@ async function resolveTargets(
   git: GitPort,
 ): Promise<{ ok: true; paths: string[] } | Extract<DriftSweepResult, { ok: false }>> {
   if (input.selection.kind === "dirty") {
-    const dirty = await git.dirtyFiles(input.cwd);
+    const dirty = await git.dirtyFiles(input.target.cwd);
     if (dirty === null) {
       return {
         ok: false,
         code: "no-git",
         message:
-          `Cannot determine dirty files: ${input.cwd} is not a git repository (or git is unavailable). ` +
+          `Cannot determine dirty files: ${input.target.cwd} is not a git repository (or git is unavailable). ` +
           `Pass explicit paths instead.`,
       };
     }
-    return { ok: true, paths: [...new Set(dirty.map(posix))] };
+    return { ok: true, paths: [...new Set(dirty.map(toPosixPath))] };
   }
   if (input.selection.kind !== "citing" || input.selection.paths.length === 0) {
     return { ok: true, paths: [] };
   }
   // Caller paths may be absolute, or relative to somewhere other than the
   // repository root; an unresolvable one selects nothing rather than failing.
-  const resolvePath = await createRepositoryPathResolver(input.cwd, git);
+  const resolvePath = await createRepositoryPathResolver(input.target.cwd, git);
   const resolved = await Promise.all(
     input.selection.paths.map((path) => resolvePath(path)),
   );
@@ -169,7 +166,7 @@ async function resolveTargets(
       ...new Set(
         resolved
           .filter((result): result is { ok: true; path: string } => result.ok)
-          .map((result) => posix(result.path)),
+          .map((result) => toPosixPath(result.path)),
       ),
     ],
   };
@@ -187,11 +184,11 @@ async function citingSlugs(input: DriftSweepInput, paths: Set<string>): Promise<
   if (input.pages) {
     return input.pages
       .filter((page) =>
-        page.frontmatter?.references.some((ref) => paths.has(posix(ref.path))),
+        page.frontmatter?.references.some((ref) => paths.has(toPosixPath(ref.path))),
       )
       .map((page) => page.slug);
   }
-  const map = await loadOrBuildRoutingMapReadOnly(input.wikiDir);
+  const map = await loadOrBuildRoutingMapReadOnly(input.target.wikiDir);
   const ids = new Set([...paths].flatMap((path) => map.byFile[path] ?? []));
   return [...ids]
     .map((id) => routingMapPageById(map, id))
@@ -213,7 +210,7 @@ async function readSelected(
   }
   const loaded = await Promise.all(
     ordered.map(async (slug) => {
-      const raw = await readPage(slug, input.wikiDir);
+      const raw = await readPage(slug, input.target.wikiDir);
       if (!raw) return null;
       const split = splitPage(raw.source);
       // A Page whose fence doesn't parse cites nothing; the format-health sweep
@@ -243,7 +240,7 @@ function runSweep(
   pages: LoadedPage[],
 ): Promise<PageDriftDetail[]> {
   if (pages.length === 0) return Promise.resolve([]);
-  return checkAllPagesDetailed(input.cwd, input.wikiDir, {
+  return checkAllPagesDetailed(input.target, {
     git,
     pages,
     ...(input._resolver ? { resolver: input._resolver } : {}),

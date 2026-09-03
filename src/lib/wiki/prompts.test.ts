@@ -3,6 +3,7 @@ import {
   buildPagePrompt,
   buildPageRetryPrompt,
   buildReformatPrompt,
+  groupedResponseContract,
 } from "./prompts";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 
@@ -135,5 +136,95 @@ describe("buildReformatPrompt", () => {
     expect(p).toContain("content-preserving format repair");
     expect(p).toContain("verify every existing section still has complete content");
     expect(p).toContain("````mdx");
+  });
+});
+
+/**
+ * The output-discipline block is one section builder shared by generation and
+ * reformat, and its wording is a contract: `extractMdx` and the completeness
+ * check parse exactly this shape, and the grouped prompts override it by name.
+ * Pinning the emitted bytes here is what makes de-duplicating it safe — a change
+ * that fails this test is a change to what every Agent is told.
+ */
+describe("output discipline", () => {
+  const BLOCK = `## Output discipline (strict)
+
+Respond with **ONLY a single MDX document followed by the required completion marker**. No prose before. No other prose after. No "Here is your page:" preamble. No closing remarks. Start the MDX with the YAML frontmatter delimiter \`---\`.
+
+Wrap the entire response in a single **four-backtick** fenced code block. The outer fence must use four backticks so ordinary triple-backtick code examples remain inside the MDX document:
+
+\`\`\`\`mdx
+---
+title: ...
+---
+
+prose and components here
+\`\`\`\`
+
+${CODEWIKI_PAGE_COMPLETE}
+
+After the closing MDX fence, write this exact transport marker as the final line:
+
+${CODEWIKI_PAGE_COMPLETE}
+
+The marker is not part of the MDX page. CodeWiki strips it before validation and storage. Missing or misplaced markers are treated as incomplete output.`;
+
+  it("is emitted verbatim by the generation prompt", () => {
+    expect(buildPagePrompt(base)).toContain(BLOCK);
+  });
+
+  it("is emitted verbatim by the reformat prompt", () => {
+    expect(
+      buildReformatPrompt({
+        ...base,
+        brokenSource: "---\ntitle: X\n---\n\nbody\n",
+        errors: [],
+      }),
+    ).toContain(BLOCK);
+  });
+});
+
+/**
+ * The grouped-response contract, pinned for the same reason: the manifest and
+ * the per-entry delimiters are what `grouped-generation` and `refresh-proposal`
+ * parse, so a group whose members stop being separable silently applies one
+ * Page's output to another.
+ */
+describe("groupedResponseContract", () => {
+  it("numbers the rules from three and joins members with a rule", () => {
+    expect(
+      groupedResponseContract({
+        lead: "Do two things at once.",
+        manifest: '{"pages":[{"slug":"a"}]}',
+        entryQualifier: ", in manifest order",
+        entryShape: `   <TAG id="ID">
+   ...
+   </TAG>`,
+        rules: ["First extra rule.", "Second extra rule."],
+        framing: "Each member below carries its own instruction.",
+        sections: ["## a\n\nfirst", "## b\n\nsecond"],
+      }),
+    ).toBe(`Do two things at once.
+
+The response contract is strict:
+1. Start with this exact manifest in a fenced JSON block: \`{"pages":[{"slug":"a"}]}\`.
+2. Then emit one independently extractable section per manifest entry, in manifest order:
+   <TAG id="ID">
+   ...
+   </TAG>
+3. First extra rule.
+4. Second extra rule.
+
+Each member below carries its own instruction.
+
+## a
+
+first
+
+---
+
+## b
+
+second`);
   });
 });

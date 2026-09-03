@@ -1,16 +1,26 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "./read";
 import { writePage } from "./write";
+import * as writeModule from "./write";
 import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
 import { validateForest, type ForestNode } from "./categories";
 import { applyCategoryPlan, applyRebalance } from "./category-write";
+
+// ADR-0047: every Page removal goes through `deletePage`, which is the one
+// place a slug is validated before a filesystem path is derived from it. The
+// spy is what keeps the dissolve path from quietly regressing to a raw
+// `unlink(doc.path)` — a behavioural assertion cannot tell the two apart.
+vi.mock("./write", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./write")>();
+  return { ...actual, deletePage: vi.fn(actual.deletePage) };
+});
 
 const areaPage = (id: string, title: string, refs: string[]) =>
   joinPage(
@@ -159,6 +169,9 @@ describe("applyRebalance cross-link integrity", () => {
   });
 
   it("repoints inbound links before deleting a dissolved Category", async () => {
+    const deletePage = vi.mocked(writeModule.deletePage);
+    deletePage.mockClear();
+
     await applyRebalance({
       wikiDir,
       cwd: root,
@@ -181,5 +194,13 @@ describe("applyRebalance cross-link integrity", () => {
     const areaA = docs.find((doc) => doc.id === "AREA_A");
     expect(areaA?.body).toContain('id="CAT_A"');
     expect(areaA?.body).not.toContain('id="CAT_B"');
+
+    // Removed by slug through the Publication-adjacent write seam, not by a
+    // raw path unlink, so the slug validation and the write lock both apply.
+    expect(deletePage).toHaveBeenCalledTimes(1);
+    expect(deletePage).toHaveBeenCalledWith("category-b", { wikiDir });
+    await expect(
+      access(join(wikiDir, "category-b.mdx")),
+    ).rejects.toThrow();
   });
 });

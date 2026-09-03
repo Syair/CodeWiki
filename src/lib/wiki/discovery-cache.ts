@@ -7,14 +7,12 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
 import { z } from "zod";
 import type { PageSummary } from "./read";
-import { atomicReplace } from "./atomic-file";
 import { discoveryCachePath } from "./layout";
 import { buildOutlinePrompt } from "./outline-prompts";
 import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
+import { versionedArtifact } from "./versioned-artifact";
 
 /**
  * v2: `contextHash` → `promptHash` (see {@link promptHash}). Old entries fail
@@ -23,7 +21,6 @@ import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
 const DISCOVERY_CACHE_VERSION = 2;
 
 const DiscoveryCacheSchema = z.object({
-  version: z.literal(DISCOVERY_CACHE_VERSION),
   repositoryKey: z.string(),
   surveyHash: z.string(),
   promptHash: z.string(),
@@ -69,26 +66,24 @@ export type DiscoveryCacheIdentity = {
   planningBrief?: string;
 };
 
+function cache(wikiDir: string) {
+  return versionedArtifact({
+    path: discoveryCachePath(wikiDir),
+    version: DISCOVERY_CACHE_VERSION,
+    schema: DiscoveryCacheSchema,
+  });
+}
+
 export async function readCachedDiscovery(
   wikiDir: string,
   identity: DiscoveryCacheIdentity,
 ): Promise<ProposedPage[] | null> {
-  try {
-    const parsed = DiscoveryCacheSchema.safeParse(
-      JSON.parse(await readFile(discoveryCachePath(wikiDir), "utf8")),
-    );
-    if (
-      !parsed.success ||
-      parsed.data.repositoryKey !== identity.repositoryKey ||
-      parsed.data.surveyHash !== hash(identity.survey) ||
-      parsed.data.promptHash !== promptHash(identity)
-    ) {
-      return null;
-    }
-    return parsed.data.pages;
-  } catch {
-    return null;
-  }
+  const entry = await cache(wikiDir).read((value) =>
+    value.repositoryKey === identity.repositoryKey &&
+    value.surveyHash === hash(identity.survey) &&
+    value.promptHash === promptHash(identity),
+  );
+  return entry?.pages ?? null;
 }
 
 export async function writeDiscoveryCache(
@@ -96,16 +91,10 @@ export async function writeDiscoveryCache(
   identity: DiscoveryCacheIdentity,
   pages: readonly ProposedPage[],
 ): Promise<void> {
-  const path = discoveryCachePath(wikiDir);
-  await mkdir(dirname(path), { recursive: true });
-  await atomicReplace(
-    path,
-    JSON.stringify({
-      version: DISCOVERY_CACHE_VERSION,
-      repositoryKey: identity.repositoryKey,
-      surveyHash: hash(identity.survey),
-      promptHash: promptHash(identity),
-      pages,
-    }),
-  );
+  await cache(wikiDir).write({
+    repositoryKey: identity.repositoryKey,
+    surveyHash: hash(identity.survey),
+    promptHash: promptHash(identity),
+    pages: [...pages],
+  });
 }

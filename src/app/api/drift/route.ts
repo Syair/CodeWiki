@@ -21,14 +21,13 @@ export async function GET(req: Request) {
   // ?all=1 — the "check all" rollup that feeds the sidebar freshness dots and
   // the graph's drift overlay.
   if (url.searchParams.get("all") === "1") {
-    const { cwd, wikiDir } = await resolveAppWikiTarget();
+    const target = await resolveAppWikiTarget();
     // The cached sweep is what makes the repeat case cheap on the *compute*
     // side: the full tree-sitter sweep re-runs only when the repo or a page
     // actually changed, and concurrent callers (sidebar + drift page on a hard
     // load) share one run. The ETag below still saves the response bytes.
     const sweep = await sweepDrift({
-      cwd,
-      wikiDir,
+      target,
       selection: { kind: "all" },
       cached: true,
     });
@@ -59,10 +58,10 @@ export async function GET(req: Request) {
   const slug = url.searchParams.get("slug");
   if (!slug) return jsonError("Missing slug", 400);
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  if (!(await readPage(slug, wikiDir))) return jsonError("Page not found", 404);
+  const target = await resolveAppWikiTarget();
+  if (!(await readPage(slug, target.wikiDir))) return jsonError("Page not found", 404);
 
-  const sweep = await sweepDrift({ cwd, wikiDir, selection: { kind: "slugs", slugs: [slug] } });
+  const sweep = await sweepDrift({ target, selection: { kind: "slugs", slugs: [slug] } });
   const row = sweep.ok ? sweep.pages[0] : undefined;
   // The sweep drops a Page whose fence will not parse — it cites nothing, so
   // drift has nothing to say about it and format health owns the failure.

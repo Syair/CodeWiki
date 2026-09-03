@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { planningRunHistoryPath } from "./layout";
 import {
   PLANNING_RUN_HISTORY_LIMIT,
@@ -44,7 +44,6 @@ const summary = (index: number): PlanningRunSummary => ({
   speculativeCacheHits: 0,
   speculativeDiscarded: 0,
   hiddenPlanningMs: 0,
-  foregroundWaitSavedMs: 0,
 });
 
 beforeEach(async () => {
@@ -112,6 +111,25 @@ describe("Planning throughput history", () => {
     await upsertPlanningRunHistory(wikiDir, summary(1));
     await writeFile(planningRunHistoryPath(wikiDir), "not json", "utf8");
     expect(await readPlanningRunHistory(wikiDir)).toEqual([]);
+  });
+
+  it("reads a record written before runs recorded their Agent", async () => {
+    // The on-disk format only ever grows optional fields, so a file written by
+    // an older CodeWiki must still parse — and a record with no `agent` is what
+    // the recent-runs list renders as "unknown", not a reason to drop the run.
+    const { mkdir } = await import("node:fs/promises");
+    await mkdir(dirname(planningRunHistoryPath(wikiDir)), { recursive: true });
+    await writeFile(
+      planningRunHistoryPath(wikiDir),
+      JSON.stringify([{ ...summary(1), foregroundWaitSavedMs: 120 }], null, 2),
+      "utf8",
+    );
+
+    const history = await readPlanningRunHistory(wikiDir);
+
+    expect(history).toHaveLength(1);
+    expect(history[0].runId).toBe("run-1");
+    expect(history[0].agent).toBeUndefined();
   });
 
   it("keeps pre-COD-106 summaries readable alongside attributed ones", async () => {

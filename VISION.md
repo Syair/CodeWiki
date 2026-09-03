@@ -57,7 +57,8 @@ id: 01J8Z...            # immutable; cross-links & routes resolve by this
 title: Login flow
 type: flow              # metadata only (drift sort, outline bias)
 parent: 01J8A...        # forest parent; absent ⇒ this page is a root
-provenance: outline     # outline | selection | agent-expand
+role: content           # content | area | category (structural axis, ADR-0032)
+provenance: outline     # outline | selection | agent-expand | direct | structural
 generated_at_sha: a1b2c3d
 references:
   - src/auth/login.ts:12-80
@@ -76,8 +77,8 @@ The `references:` list is the linchpin. It enables:
 
 Notion-style three-pane:
 
-- **Left sidebar** — the **navigation forest**: roots with their sub-pages nested beneath, plus a "Recently changed" section at top (type-grouping retired — see ADR-0013)
-- **Center** — rendered page with breadcrumbs and an explicit freshness banner: `Generated at a1b2c3d · 3 referenced files have changed since · [regenerate]`
+- **Left sidebar** — the **navigation forest**: Category shelves and Area roots with their sub-pages nested beneath (type-grouping retired — see ADR-0013; "Recently changed" retired with catch-up — ADR-0041)
+- **Center** — rendered page with breadcrumbs and an explicit freshness banner carrying **Lag**: `Stale · 2 of 7 citations changed · 47 commits over 3 weeks · [Refresh] [Regenerate]` — one recommended action with the alternates live beside it (ADR-0039/0041)
 - **Right slide-over** — clicking a code reference opens the source inline, syntax-highlighted, anchored to the line range
 - **Selection toolbar** — selecting text in a page floats two actions: *find related* (jump to existing pages that cover it) and *expand* (generate a sub-page that deepens it). See ADR-0014.
 
@@ -93,6 +94,8 @@ Two-pass:
 
 1. **Survey** — Claude reads the tree, package manifests, READMEs, and a sample of key files to understand the system shape
 2. **Outline** — Claude proposes a page graph; user reviews and confirms before per-page generation runs
+
+The whole-codebase Survey turned out to be the *bootstrap* case only. An established wiki plans off deterministic evidence instead: mechanically-built **planning slices** from the live Gap list and import edges, scouted in parallel by bounded Agent runs, merged into a reviewable batch (ADR-0034/0044). The confirm gate is unchanged — only what feeds it got cheaper.
 
 Subsequent maintenance is **Drift-aware**: compare each Page's captured Reference evidence with current source, use Lag to prioritize the whole-wiki post-merge sweep, and refresh or regenerate only affected Pages.
 
@@ -124,7 +127,7 @@ Beyond this top-down pass, the wiki also grows **bottom-up** (ADR-0014): a reade
 - Shiki for code syntax highlighting
 - Generation uses one Agent port. CLI adapters spawn user-installed Agents via `node:child_process`; API adapters use Node-runtime HTTP plus bounded repository tools (see ADR-0006/0042).
 - `fast-glob` + `ignore` for repo scanning that respects `.gitignore`
-- Zustand for client state
+- No client state library: shared client state is `useSyncExternalStore` over small module singletons, everything else is local component state
 
 ## Open Questions
 
@@ -179,17 +182,21 @@ If "regain control" is the goal, the wiki must never silently hallucinate. Open 
 - Multi-user / hosted version
 - Additional native API providers beyond the explicitly configured DeepSeek adapter
 - Real-time updates (e.g. watching the filesystem)
-- Diagrams (Mermaid etc.) — likely v1.1
 
 ## Current State
 
-- **Reader shipped** — three-pane docs site at `/wiki/[slug]` (ADR-0005): sidebar grouped by page type, MDX rendering with the locked component vocabulary, citation peek via `/api/source`
-- **Generation shipped** — local CLI agent detection/invocation (ADR-0006), full outline pass (Survey → Outline → `/wiki/plan` review → batch generate, ADR-0011), per-page generate + regen-in-place (ADR-0010), post-generation validation (ADR-0007)
-- **Drift detection shipped** — per-symbol `body_hash`/`signature_hash` captured at generation time, re-resolved via tree-sitter (web-tree-sitter; TS/TSX/JS/Python) at view time, Fresh/Stale/Broken state machine with git-diff fallback for pre-hash pages (ADR-0001/0002); reader shows the freshness banner with `[regenerate]` (stale) / `[investigate]` (broken); `/api/drift?slug=` for on-demand re-checks
-- **Multi-project switcher shipped** (ADR-0009)
-- **Monday catch-up shipped, then removed** — `/wiki/catchup` (ADR-0012) delivered the delta from a per-user baseline into *affected pages* and *blind spots*. **ADR-0041 decided its deletion**, and the removal landed 2026-08-23 as an outright one: the route, API, delta engine, and the Review queue (ADR-0021) are gone, with no redirect. Affected-pages-with-drift becomes **Lag** on each page's own banner and blind spots move to the Coverage view when Lag is built; it counts against the trunk order directly rather than reusing the deleted engine.
-- **Distribution shipped** — `npx @syair/codewiki [path]` (ADR-0008): `bin/codewiki.mjs` shim finds a free port, runs the standalone bundle assembled into `dist/` by `pnpm build:dist`, registers/selects the target project, and opens the browser (suppressed by `--no-open` / `CODEWIKI_NO_OPEN` / headless Linux); the bundle contains only product routes
-- **Reader chrome complete** — sidebar "check all" drift dots (`/api/drift?all=1`), "Recently changed" section, Shiki-highlighted citation peek with reverse-index "Also cited by", custom 404, project switch lands on the new project's wiki
-- Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki (overview regenerated by Codex via the stdin pipeline)
-- **Built on a branch, not yet merged** — the hierarchy/expansion/consolidation pivot: immutable ids + **flat storage with a derived navigation forest** + routing map (ADR-0013), selection & agent **expansion** (ADR-0014), accumulation-triggered **consolidation** (ADR-0015). Supersedes the type-grouped sidebar; the first consolidation run doubles as the id/parent migration of the existing pages.
-- **Not yet built**: actual first `npm publish`
+*As of 2026-09-03.*
+
+- **Shipped and published** — `@syair/codewiki` is on npm (`0.1.2` latest; `main` sits at `0.2.0`). `npx @syair/codewiki [path]` (ADR-0008): `bin/codewiki.mjs` finds a free port, runs the standalone bundle `pnpm build:dist` assembles into `dist/`, registers/selects the target project, writes `~/.codewiki/server.json` for skill discovery, and opens the browser (suppressed by `--no-open` / `CODEWIKI_NO_OPEN` / headless Linux)
+- **Reader** — three-pane docs site at `/wiki/<title>--<id>` (ADR-0005): the sidebar is the **navigation forest** (Category shelves, Area roots, nested sub-pages; type-grouping and "Recently changed" both retired), MDX with the locked component vocabulary, Shiki citation peek via `/api/source` with reverse-index "Also cited by", selection toolbar, knowledge graph at `/wiki/graph` — now chartered as a structure diagnostic rather than a navigation surface (ADR-0051)
+- **Hierarchy, growth, consolidation — all merged** — immutable ids + flat storage with a derived navigation forest + routing map (ADR-0013), **Categories** as the bounded semantic top tier with `role` as the structural axis (ADR-0032), accumulation-triggered **consolidation** at `/wiki/consolidate` (ADR-0015) including Refresh Areas (ADR-0030). All page writes now flow through one **Publication** module that alone stamps identity, provenance, and drift evidence (ADR-0047)
+- **Expansion** — reader-selection growth goes through `/api/generate/page` with provenance `selection`; the dedicated `/api/expand` endpoint was deleted (d83347c, 2026-09-03) as a redundant second path. Agent-side growth is **Direct authoring** through the Live endpoint's `save_page` (ADR-0027)
+- **Drift + Lag** — per-symbol `body_hash`/`signature_hash` captured at write time, re-resolved via web-tree-sitter WASM grammars for TS/TSX/JS/Python/Go/Rust/Java (ADR-0001/0002); Fresh/Stale/Broken rolled up worst-wins with the Area softening (ADR-0048). **Lag** is built (`src/lib/wiki/lag.ts`): first-parent trunk commits touching cited files since the page's freshness anchor, anchors trunk-only (ADR-0040). One shared **freshness verdict** (`freshness-verdict.ts`) picks the recommended repair — Refresh / Regenerate / Revalidate / Investigate — and both the page banner and `/wiki/drift` render it, so they can no longer disagree (ADR-0039/0041)
+- **Coverage** — live tri-state accounting (Unmapped / Mapped / Documented) over a mechanical file universe, never committed, with the import-degree-ranked **Gap list** at `/wiki/coverage` and the file-centric **Coverage map** at `/wiki/coverage/map` (ADR-0029). Areas are bootstrapped from Louvain communities of the import graph (ADR-0022)
+- **Planning** — the lifecycle-aware **Planning Module** at `/wiki/plan` (ADR-0034): deterministic planning **slices**, parallel Area/Boundary **scouts** under one Agent capacity semaphore (ADR-0036), micro-slice subdivision for oversized scopes (ADR-0044), a restart-safe **handoff frontier** that closes cross-batch workflows (ADR-0046), a durable proposal queue with personal planning decisions, and bounded authorization (ADR-0038)
+- **Ask** — `/wiki/ask`, a read-only grounded synthesis overlay over the shared read operations; slugs are validated against the routing map and quotes against page bodies server-side, and a miss becomes a Gap-list offer instead of a guess (ADR-0052)
+- **Agents** — CLI detection/invocation for `claude` and `codex` (ADR-0006) plus the DeepSeek API Agent with bounded read-only repository tools (ADR-0042), every invocation carrying a `none`/`scoped`/`full` repository-access policy (ADR-0043). Configured at `/wiki/models`
+- **Live endpoint + skills** — the stdio MCP server (ADR-0020) serves the routing map, pages, source windows, coverage/gap list, dedup and capability search, drift checks, and the import-graph reads (ADR-0053), with validated `save_page` / `revalidate_page` / `repair_crosslink` writes. Two portable `SKILL.md` files ship in the package (wiki authoring, drift repair), plus the always-exit-0 `codewiki-drift-nudge` hook (ADR-0028)
+- **Monday catch-up shipped, then removed** — `/wiki/catchup` (ADR-0012) delivered the delta from a per-user baseline into *affected pages* and *blind spots*. **ADR-0041 decided its deletion**, and the removal landed 2026-08-23 as an outright one: the route, API, delta engine, and the Review queue (ADR-0021) are gone, with no redirect. Affected-pages-with-drift became **Lag** on each page's own banner; the "blind spots" idea was not ported — Coverage's three tiers and its Gap list answer that question in the vocabulary that stuck (ADR-0029)
+- **Multi-project switcher shipped** (ADR-0009); machine-local registry under `~/.codewiki/`
+- Dogfooded: `.codewiki/` holds CodeWiki's own generated wiki, and doubles as the e2e fixture

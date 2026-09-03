@@ -13,7 +13,7 @@
  * what happens when history cannot be written.
  */
 
-import { getState, terminalPlanningThroughput } from "./outline-state";
+import { getState, patchState, terminalPlanningThroughput } from "./outline-state";
 import {
   recordApprovedPages,
   recordCoverageRecompute,
@@ -29,6 +29,9 @@ import {
   type PlanningThroughput,
 } from "./planning-throughput";
 import { upsertPlanningRunHistory } from "./planning-throughput-history";
+
+/** How many previous runs the Summary's recent-runs list shows. */
+export const RECENT_PLANNING_RUNS = 5;
 
 /**
  * Everything a planning run can report about its own throughput. Closed on
@@ -143,7 +146,15 @@ export async function persistPlanningThroughput(input: {
     input.status ?? inferPlanningRunStatus(input.projectPath),
   );
   try {
-    await upsertPlanningRunHistory(input.wikiDir, summary);
+    const history = await upsertPlanningRunHistory(input.wikiDir, summary);
+    // The run that just closed is already the headline summary, so the list
+    // beside it is the *previous* runs. Stamped on the state here — the one
+    // moment history changes — so the state poll never re-reads the file.
+    patchState(input.projectPath, {
+      runHistory: history
+        .filter((run) => run.runId !== summary.runId)
+        .slice(0, RECENT_PLANNING_RUNS),
+    });
   } catch (error) {
     console.error(
       `[${input.context}] failed to persist Planning throughput history:`,

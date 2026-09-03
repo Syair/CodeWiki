@@ -5,9 +5,8 @@
  * inclusive).
  */
 
-import { open, realpath } from "node:fs/promises";
-import { resolve, sep } from "node:path";
-import { normalizeRepositoryPath } from "@/lib/repository-path";
+import { open } from "node:fs/promises";
+import { resolveContainedPath } from "@/lib/repository-path";
 
 export type ProjectFile =
   | { kind: "ok"; text: string }
@@ -24,32 +23,22 @@ export async function readProjectFile(
   cwd: string,
   relPath: string,
 ): Promise<ProjectFile> {
-  const normalizedPath = normalizeRepositoryPath(relPath);
-  if (!normalizedPath) {
-    return { kind: "unsafe-path" };
-  }
-  // `cwd` may arrive un-normalized (e.g. CODEWIKI_TARGET set with forward
-  // slashes on Windows), while `resolve()` always emits the OS-native
-  // separator — comparing against the raw `cwd` would then never match.
-  const root = resolve(cwd);
-  const abs = resolve(root, normalizedPath);
-  if (abs !== root && !abs.startsWith(root + sep)) {
-    return { kind: "unsafe-path" };
+  // Frontmatter paths carry the strict authoring-boundary rule: no absolute
+  // path, no `..` segment at all. Containment is then the shared gate — the
+  // realpath half matters because `resolve()` does not follow links, so a
+  // symlink (or Windows junction) inside the scanned codebase would otherwise
+  // read its target outside the root.
+  const contained = await resolveContainedPath(cwd, relPath, { lexical: "repository" });
+  if (!contained.ok) {
+    if (contained.reason !== "io-error") return { kind: "unsafe-path" };
+    if (contained.error.code === "ENOENT") return { kind: "missing" };
+    throw contained.error;
   }
   try {
-    // The lexical check above is only half of containment: `resolve()` does
-    // not follow links, so a symlink (or Windows junction) inside the scanned
-    // codebase would otherwise read its target outside the root. Realpath both
-    // sides — a `cwd` that is itself reached through a link must still match —
-    // and read the canonical path, leaving no link to race against.
-    const [realRoot, real] = await Promise.all([realpath(root), realpath(abs)]);
-    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
-      return { kind: "unsafe-path" };
-    }
     // Read through the already-canonical path, but retain at most one byte
     // beyond the policy limit. That byte proves oversize without allocating or
     // decoding an arbitrarily large generated file.
-    const handle = await open(real, "r");
+    const handle = await open(contained.real, "r");
     try {
       const bytes = Buffer.allocUnsafe(MAX_CITED_FILE_BYTES + 1);
       let total = 0;

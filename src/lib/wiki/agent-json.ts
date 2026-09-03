@@ -11,10 +11,9 @@
  * Built on the `Agent` port (COD-42): the only I/O is `agent.invoke`, so the
  * whole loop is testable through a fake agent with no CLI on PATH.
  *
- * The flat-outline pass in `outline-run.ts` runs a fourth copy of this loop; it
- * additionally patches live polling state each attempt. It can adopt this helper
- * via `onAttempt`, but is deliberately left out of COD-46's scope (it is the
- * pre-bootstrap path ADR-0022 is phasing out).
+ * The flat-outline pass in `outline-run.ts` runs on this loop too: it patches
+ * live polling state from `onAttempt`/`onValidationRetry` and reads the
+ * exhausted attempt's `errors` off the outcome to keep its own failure wording.
  */
 
 import type { ZodType } from "zod";
@@ -29,9 +28,9 @@ import {
 } from "@/lib/agents";
 
 /** Transport retries before a busy provider is reported as a failure. */
-export const DEFAULT_TRANSIENT_RETRIES = 2;
+const DEFAULT_TRANSIENT_RETRIES = 2;
 /** First transient backoff; doubled per retry. */
-export const DEFAULT_TRANSIENT_BACKOFF_MS = 2_000;
+const DEFAULT_TRANSIENT_BACKOFF_MS = 2_000;
 
 /** Abortable wait — a cancelled run must not sit out a backoff. */
 function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
@@ -54,7 +53,17 @@ function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
 
 export type AgentJsonOutcome<T> =
   | { ok: true; value: T }
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * The last attempt's validation errors — present only when the loop spent
+       * its whole attempt budget, so a caller can tell "the agent kept answering
+       * badly" from a cancellation or a crashed agent and word its own failure
+       * accordingly. Absent on every other failure.
+       */
+      errors?: string[];
+    };
 
 /**
  * Domain step over schema-valid data: return the finished value, or a list of
@@ -202,5 +211,6 @@ export async function generateValidatedJson<S, T>(
   return {
     ok: false,
     error: `${input.label} failed after ${maxAttempts} attempts${errors.length ? `: ${errors.join("; ")}` : ""}`,
+    errors,
   };
 }

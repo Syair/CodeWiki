@@ -94,8 +94,8 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
     const frontmatter = splitPage(raw!.source)!.frontmatter;
 
     const reader = await checkPageDrift(frontmatter, cwd, undefined, { git });
-    const sweep = await checkAllPagesDetailed(cwd, wikiDir, { git });
-    const live = await checkDriftForPaths(cwd, wikiDir, [CITED], { git });
+    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, { git });
+    const live = await checkDriftForPaths({ cwd, wikiDir }, [CITED], { git });
     if (!live.ok) throw new Error(`live endpoint failed: ${live.message}`);
 
     return {

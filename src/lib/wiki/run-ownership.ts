@@ -103,19 +103,6 @@ export type OwnedRun<TEntry> = {
   lastAccessOrder?: number;
 };
 
-/**
- * One-time seed used to adopt a store left under a pre-COD-201 global key.
- * The ownership registry remains the only live store after construction; the
- * seed exists solely so a hot reload does not make an already-running job
- * disappear when the shared ownership Module is introduced.
- */
-export type RunOwnershipSeed<TEntry> = {
-  runs: Map<string, OwnedRun<TEntry>>;
-  nextRunId?: number;
-  nextAccessOrder?: number;
-  retention?: RunRetentionOptions;
-};
-
 type OwnershipState<TEntry> = {
   runs: Map<string, OwnedRun<TEntry>>;
   nextRunId?: number;
@@ -208,25 +195,13 @@ export function createRunOwnership<TEntry>(config: {
   dispose?: (entry: TEntry) => void;
   /** Policy overrides; omitted fields take the shared defaults. */
   retention?: Omit<RunRetentionOptions, "now">;
-  /** Adopt entries left under an older process-global registry key. */
-  adoptLegacy?: () => RunOwnershipSeed<TEntry> | undefined;
 }): RunOwnership<TEntry> {
   const defaults = normalizeRetention(config.retention, baseRetention);
 
   const state: OwnershipState<TEntry> = (() => {
     const existing = registry.get(config.kind) as OwnershipState<TEntry> | undefined;
     if (existing) return existing;
-    const legacy = config.adoptLegacy?.();
-    const created: OwnershipState<TEntry> = legacy
-      ? {
-          runs: legacy.runs,
-          nextRunId: legacy.nextRunId,
-          nextAccessOrder: legacy.nextAccessOrder,
-          retention: legacy.retention
-            ? normalizeRetention(legacy.retention, defaults)
-            : undefined,
-        }
-      : { runs: new Map(), nextRunId: 1 };
+    const created: OwnershipState<TEntry> = { runs: new Map(), nextRunId: 1 };
     registry.set(config.kind, created as OwnershipState<unknown>);
     return created;
   })();

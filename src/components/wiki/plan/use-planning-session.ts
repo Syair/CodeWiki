@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { readActionResponse } from "@/lib/http/action-result";
+import { fetchJson, postJson } from "@/lib/http/action-result";
 import type { PlanningBatchPreset } from "@/lib/wiki/planning-queue";
 import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 import { isTerminalPhase } from "./types";
@@ -137,6 +137,10 @@ export function usePlanningSession(): PlanningSession {
     if (readInFlightRef.current) return;
     readInFlightRef.current = true;
     try {
+      // Conditional, not `readActionResponse`: this read's 304 is a success
+      // that carries no body, and the ETag has to come off the response before
+      // the body is decoded. It is the one Planning request the shared reader
+      // would have to be told to ignore.
       const headers = etagRef.current
         ? { "If-None-Match": etagRef.current }
         : undefined;
@@ -179,35 +183,27 @@ export function usePlanningSession(): PlanningSession {
       networkError: string;
     }): Promise<boolean> => {
       setError(null);
-      try {
-        const res = await fetch(input.path, {
-          method: "POST",
-          ...(input.body === undefined
-            ? {}
-            : {
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(input.body),
-              }),
-        });
-        const result = await readActionResponse<OutlineStateSnapshot>(res);
-        if (!result.ok) {
-          if (mountedRef.current) setError(result.error);
-          // Refusals are usually about server state this view is behind on —
-          // a 409 names an in-flight run it never saw. Re-read so the UI
-          // reattaches to the authoritative run (where Cancel lives).
-          await refresh();
-          return false;
+      const result =
+        input.body === undefined
+          ? await fetchJson<OutlineStateSnapshot>(input.path, { method: "POST" })
+          : await postJson<OutlineStateSnapshot>(input.path, input.body);
+      if (!result.ok) {
+        // A request that never reached the server has no server message; the
+        // per-verb wording stands in for it. `status` is absent exactly then.
+        if (mountedRef.current) {
+          setError(result.status === undefined ? input.networkError : result.error);
         }
-        // The response already *is* the current snapshot; a follow-up GET
-        // would be a slower way to learn the same thing.
-        if (isSnapshot(result.data)) applySnapshot(result.data);
-        else await refresh();
-        return true;
-      } catch {
-        if (mountedRef.current) setError(input.networkError);
+        // Refusals are usually about server state this view is behind on —
+        // a 409 names an in-flight run it never saw. Re-read so the UI
+        // reattaches to the authoritative run (where Cancel lives).
         await refresh();
         return false;
       }
+      // The response already *is* the current snapshot; a follow-up GET
+      // would be a slower way to learn the same thing.
+      if (isSnapshot(result.data)) applySnapshot(result.data);
+      else await refresh();
+      return true;
     },
     [applySnapshot, refresh],
   );

@@ -7,21 +7,15 @@
  * then the remaining corpus until the serialized character budget is full.
  */
 
-import type { Role } from "./schema";
 import { roleOf } from "./schema";
 import type { RoutingMap, RoutingMapEntry } from "./routing-map";
 import { forestNavigator } from "./navigation-forest";
+import { nearbyPageOf, type NearbyPage } from "./nearby-page";
 
-export const DEFAULT_PLANNING_BRIEF_BUDGET = 32_000;
+const DEFAULT_PLANNING_BRIEF_BUDGET = 32_000;
 
-export type PlanningBriefPage = {
-  id: string;
-  title: string;
-  type: RoutingMapEntry["type"];
-  role: Role;
-  parent: string | null;
-  purpose: string;
-};
+/** The brief and a Planning slice describe the same wiki in the same shape. */
+export type PlanningBriefPage = NearbyPage;
 
 export type PlanningBrief = {
   pages: PlanningBriefPage[];
@@ -30,17 +24,6 @@ export type PlanningBrief = {
   truncated: boolean;
   text: string;
 };
-
-function briefPage(page: RoutingMapEntry): PlanningBriefPage {
-  return {
-    id: page.id,
-    title: page.title,
-    type: page.type,
-    role: roleOf(page),
-    parent: page.parent,
-    purpose: page.purpose,
-  };
-}
 
 function orderedCandidates(input: {
   map: RoutingMap;
@@ -89,7 +72,7 @@ export function buildPlanningBrief(input: {
   const budget = Math.max(256, Math.floor(input.charBudget ?? DEFAULT_PLANNING_BRIEF_BUDGET));
   const pages: PlanningBriefPage[] = [];
   for (const page of orderedCandidates(input)) {
-    const candidate = [...pages, briefPage(page)];
+    const candidate = [...pages, nearbyPageOf(page)];
     if (JSON.stringify(candidate).length > budget) break;
     pages.push(candidate[candidate.length - 1]);
   }

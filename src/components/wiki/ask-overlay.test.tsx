@@ -1,14 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AskAnswer } from "@/lib/wiki/ask";
-import { _resetAskConversation } from "./ask-store";
+import { OPEN_ASK_EVENT, _resetAskConversation } from "./ask-store";
 import { AskOverlay } from "./ask-overlay";
 
 const router = { push: vi.fn() };
+const pathname = vi.hoisted(() => ({ current: "/wiki/coverage" }));
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
-  usePathname: () => "/wiki/coverage",
+  usePathname: () => pathname.current,
 }));
 
 // The Agent selection is the "ask" feature profile's business, not this
@@ -75,6 +76,7 @@ async function openAndAsk(user: ReturnType<typeof userEvent.setup>, text: string
 }
 
 beforeEach(() => {
+  pathname.current = "/wiki/coverage";
   // The conversation lives in a module store shared with /wiki/ask; reset it
   // so turns don't leak between specs.
   _resetAskConversation();
@@ -87,7 +89,10 @@ afterEach(() => {
 
 describe("AskOverlay", () => {
   it("posts the question with a transcript bounded to the last six turns", async () => {
-    const user = userEvent.setup();
+    // Eight round trips of real per-keystroke typing is the slow part here;
+    // `delay: null` types synchronously and keeps this test fast under load
+    // instead of raising the timeout.
+    const user = userEvent.setup({ delay: null });
     const fetchMock = stubAsk((turn) => ({
       body: {
         ...answer({ answer: `Answer ${turn}` }),
@@ -186,6 +191,60 @@ describe("AskOverlay", () => {
       const input = screen.getByLabelText("Question");
       expect(input).not.toBeDisabled();
       expect(input).toHaveValue("Why?");
+    });
+  });
+
+  /**
+   * ADR-0052's discoverability problem: the floating button was the only way
+   * in. It stays, but the chord and the palette's Ask command both have to
+   * raise the same panel — and neither may fire on `/wiki/ask`, where the page
+   * itself owns the conversation.
+   */
+  describe("ways in", () => {
+    it("opens on the Cmd/Ctrl-Shift-A chord", async () => {
+      const user = userEvent.setup();
+      render(<AskOverlay />);
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
+
+      const dialog = await screen.findByRole("dialog", { name: "Ask the wiki" });
+      expect(dialog).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText("Question")).toHaveFocus());
+    });
+
+    it("opens on the palette's open event", async () => {
+      render(<AskOverlay />);
+
+      act(() => {
+        window.dispatchEvent(new Event(OPEN_ASK_EVENT));
+      });
+
+      expect(
+        await screen.findByRole("dialog", { name: "Ask the wiki" }),
+      ).toBeInTheDocument();
+    });
+
+    it("stays inert on /wiki/ask, where the page is the conversation", async () => {
+      pathname.current = "/wiki/ask";
+      const user = userEvent.setup();
+      render(<AskOverlay />);
+
+      await user.keyboard("{Control>}{Shift>}a{/Shift}{/Control}");
+      act(() => {
+        window.dispatchEvent(new Event(OPEN_ASK_EVENT));
+      });
+
+      // Two surfaces over one store would double-render the same transcript.
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Ask the wiki")).not.toBeInTheDocument();
+    });
+
+    it("keeps the floating button as the visible entry point, chord and all", () => {
+      render(<AskOverlay />);
+
+      const trigger = screen.getByLabelText("Ask the wiki");
+      expect(trigger).toHaveAttribute("title", expect.stringContaining("⇧⌘A"));
     });
   });
 });

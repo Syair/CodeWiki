@@ -24,11 +24,9 @@
 
 import type { GitPort } from "@/lib/git";
 import { systemGit } from "@/lib/git";
-import {
-  langForPath,
-  defaultSymbolResolver,
-  symbolAmbiguityGuidance,
-} from "@/lib/drift/treesitter";
+import { langForPath } from "@/lib/drift/treesitter";
+import { defaultSymbolResolver } from "@/lib/drift/symbol-index";
+import { symbolAmbiguityGuidance } from "@/lib/drift/symbol";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";

@@ -10,9 +10,16 @@
  * rather than throwing.
  */
 
-export type ActionResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: string };
+export type ActionFailure = {
+  ok: false;
+  error: string;
+  /** HTTP status when the server answered; absent for a transport failure. */
+  status?: number;
+  /** True when the caller's own AbortSignal ended the request. */
+  aborted?: boolean;
+};
+
+export type ActionResult<T> = { ok: true; data: T } | ActionFailure;
 
 export async function readActionResponse<T>(
   res: Response,
@@ -21,7 +28,65 @@ export async function readActionResponse<T>(
   if (res.ok) {
     return { ok: true, data: (raw ? safeJson(raw) : undefined) as T };
   }
-  return { ok: false, error: errorMessage(raw, res.status) };
+  return { ok: false, error: errorMessage(raw, res.status), status: res.status };
+}
+
+/**
+ * The whole request, not just the response: `fetch` + {@link readActionResponse}
+ * with the network failure folded into the same `ActionResult`. Every
+ * hand-rolled `fetch(...)` / `res.ok` / `res.json()` triple in the client was a
+ * fresh chance to disagree about what an error message is — a bare status here,
+ * a `body.error` there, an unhandled `TypeError` on a dropped connection. This
+ * never throws, so a caller branches once on `ok` and nothing else.
+ *
+ * `body` is the *value* to send: it is JSON-stringified and given the header,
+ * so callers stop repeating that pair. Pass a string/FormData/etc. through
+ * `init.body` instead when a route wants a non-JSON payload.
+ */
+export async function fetchJson<T>(
+  input: string,
+  init: Omit<RequestInit, "body"> & { body?: unknown } = {},
+): Promise<ActionResult<T>> {
+  const { body, headers, ...rest } = init;
+  try {
+    const res = await fetch(input, {
+      ...rest,
+      ...(body === undefined
+        ? { ...(headers ? { headers } : {}) }
+        : {
+            headers: { "Content-Type": "application/json", ...headers },
+            body: JSON.stringify(body),
+          }),
+    });
+    return await readActionResponse<T>(res);
+  } catch (err) {
+    // An abort is the caller's own doing, not a failure to report: it is
+    // flagged so a superseded request can be dropped silently.
+    if (err instanceof Error && err.name === "AbortError") {
+      return { ok: false, error: "Cancelled", aborted: true };
+    }
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+    };
+  }
+}
+
+/** A read that must not be served from the browser cache. */
+export function getJson<T>(
+  input: string,
+  init: Omit<RequestInit, "body" | "method"> = {},
+): Promise<ActionResult<T>> {
+  return fetchJson<T>(input, { cache: "no-store", ...init });
+}
+
+/** A JSON mutation: the method plus the body/header pair, in one call. */
+export function postJson<T>(
+  input: string,
+  body: unknown,
+  init: Omit<RequestInit, "body" | "method"> = {},
+): Promise<ActionResult<T>> {
+  return fetchJson<T>(input, { ...init, method: "POST", body });
 }
 
 /** Extract a failure message: the `{ error }` field, else any text body, else

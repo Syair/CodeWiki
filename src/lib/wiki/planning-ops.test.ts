@@ -97,6 +97,57 @@ describe("lifecycle-aware Planning Module", () => {
     expect(calls[0]?.preparedRun).toEqual({ kind: "bootstrap" });
   });
 
+  describe("two tabs starting at once", () => {
+    it("refuses the second start while the first is still preparing", async () => {
+      // Hold resolution open so both starts sit inside the window the phase
+      // check alone leaves open.
+      let releaseResolution: () => void = () => {};
+      const firstIsResolving = new Promise<void>((resolve) => {
+        deps.listPages = async () => {
+          resolve();
+          await new Promise<void>((release) => {
+            releaseResolution = release;
+          });
+          return [];
+        };
+      });
+
+      const first = startPlanning(
+        { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+        deps,
+      );
+      await firstIsResolving;
+      const second = await startPlanning(
+        { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+        deps,
+      );
+
+      expect(second).toMatchObject({ ok: false, error: { code: "conflict" } });
+      releaseResolution();
+      expect((await first).ok).toBe(true);
+      // One preparation, so one Survey: the second start never reset the run.
+      expect(calls).toHaveLength(1);
+    });
+
+    it("releases the claim when preparation fails, so a retry can start", async () => {
+      deps.listPages = async () => {
+        throw new Error("coverage unreadable");
+      };
+      const failed = await startPlanning(
+        { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+        deps,
+      );
+      expect(failed).toMatchObject({ ok: false, error: { code: "internal" } });
+
+      deps.listPages = async () => [];
+      const retry = await startPlanning(
+        { cwd, wikiDir: join(cwd, ".codewiki"), agentId: "fake" },
+        deps,
+      );
+      expect(retry.ok).toBe(true);
+    });
+  });
+
   it("returns a successful no-gaps summary without invoking an Agent pipeline", async () => {
     deps.listPages = async () => [existing];
     deps.buildCoverageGraph = async () => graph([]);

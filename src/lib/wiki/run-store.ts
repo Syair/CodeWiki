@@ -39,12 +39,21 @@
  */
 
 import type { Agent } from "@/lib/agents";
-import {
-  createRunOwnership,
-  type OwnedRun,
-  type RunRetentionOptions,
-  type RunOwnershipSeed,
-} from "./run-ownership";
+import { createRunOwnership, type RunRetentionOptions } from "./run-ownership";
+
+/**
+ * The coding Agent + model driving a run, as it is recorded *on* the run.
+ *
+ * Deliberately not `Agent`: what a snapshot keeps is the identity the run was
+ * launched with, frozen, so changing the global selection cannot rewrite run
+ * history. Planning's `OutlineState.runAgent` carries the same three fields for
+ * the same reason, so the shape is declared once here.
+ */
+export type RunAgentRef = {
+  id: string;
+  model: string | null;
+  effort: string | null;
+};
 
 export type RunPhase =
   | "running"
@@ -58,7 +67,7 @@ export type RunCore = {
   id: string;
   projectPath: string;
   phase: RunPhase;
-  agent: { id: string; model: string | null; effort: string | null };
+  agent: RunAgentRef;
   startedAt: string;
   updatedAt: string;
   lastActivityAt: string;
@@ -116,61 +125,6 @@ type RunEntry<TDetail> = {
   /** Set by `markError`; decides the terminal phase on a clean return. */
   pendingError?: string;
 };
-
-type LegacyRun<TDetail> = {
-  snapshot: RunSnapshot<TDetail>;
-  controller: AbortController;
-  heartbeat?: ReturnType<typeof setInterval>;
-  terminalAt?: number;
-  lastAccessOrder?: number;
-  pendingError?: string;
-};
-
-type LegacyRunStore<TDetail> = {
-  runs: Map<string, LegacyRun<TDetail>>;
-  nextId?: number;
-  nextAccessOrder?: number;
-  retention?: RunRetentionOptions;
-};
-
-/** Adopt the per-operation global map used before COD-201. */
-function adoptLegacyRunStore<TDetail>(
-  kind: string,
-): RunOwnershipSeed<RunEntry<TDetail>> | undefined {
-  const legacyGlobal = globalThis as unknown as {
-    __codewikiRunStores?: Map<string, LegacyRunStore<unknown>>;
-  };
-  const legacy = legacyGlobal.__codewikiRunStores?.get(kind) as
-    | LegacyRunStore<TDetail>
-    | undefined;
-  if (!legacy || !(legacy.runs instanceof Map)) return undefined;
-
-  let nextRunId =
-    typeof legacy.nextId === "number" && Number.isSafeInteger(legacy.nextId)
-      ? Math.max(1, legacy.nextId)
-      : 1;
-  const runs = new Map<string, OwnedRun<RunEntry<TDetail>>>();
-  for (const [projectPath, run] of legacy.runs) {
-    if (!run?.snapshot) continue;
-    runs.set(projectPath, {
-      runId: nextRunId++,
-      entry: { snapshot: run.snapshot, pendingError: run.pendingError },
-      controller:
-        run.controller instanceof AbortController
-          ? run.controller
-          : new AbortController(),
-      heartbeat: run.heartbeat,
-      terminalAt: run.terminalAt,
-      lastAccessOrder: run.lastAccessOrder,
-    });
-  }
-  return {
-    runs,
-    nextRunId,
-    nextAccessOrder: legacy.nextAccessOrder,
-    retention: legacy.retention,
-  };
-}
 
 export type StartRunResult<TDetail> =
   | { ok: true; snapshot: RunSnapshot<TDetail> }
@@ -241,7 +195,6 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
     },
     dispose: config.dispose ? (entry) => config.dispose!(entry.snapshot) : undefined,
     retention: config.retention,
-    adoptLegacy: () => adoptLegacyRunStore<TDetail>(config.kind),
   });
 
   const nowIso = (): string => owner.nowIso();

@@ -10,7 +10,7 @@ import type {
 } from "./types";
 // Pure rule, no runtime state — safe to pull into the client bundle.
 import { isPrePublicationPhase } from "@/lib/wiki/outline-phase";
-import { readAgentSelection, useAgents } from "../use-agents";
+import { useAgentSettings } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
@@ -58,21 +58,40 @@ export function PlanShell({
   } = session;
   const [pendingScopedLaunch, setPendingScopedLaunch] =
     useState<ScopedPlanLaunch | null>(initialScopedLaunch);
+  // Planning needs *two* profile selections — the planning Agent it surveys
+  // and outlines with, and the generation Agent every published Page is
+  // written by. `useAgentSettings` already resolves every profile from one
+  // detection read and one preferences subscription, so both come from it;
+  // pairing `useAgents` with a bare `readAgentSelection` meant one selection
+  // tracked preference changes and the other only re-read on render.
   const {
     agents,
+    selections,
+    setAgentId,
+    setModel: setProfileModel,
+    setEffort: setProfileEffort,
+  } = useAgentSettings();
+  const {
     agentId: selectedAgentId,
-    setAgentId: setSelectedAgentId,
     model: selectedModel,
-    setModel: setSelectedModel,
     effort: selectedEffort,
-    setEffort: setSelectedEffort,
-  } = useAgents({ profile: "planning" });
+  } = selections.planning;
+  const setSelectedAgentId = useCallback(
+    (id: string) => setAgentId("planning", id),
+    [setAgentId],
+  );
+  const setSelectedModel = useCallback(
+    (model: string) => setProfileModel("planning", model),
+    [setProfileModel],
+  );
+  const setSelectedEffort = useCallback(
+    (effort: string) => setProfileEffort("planning", effort),
+    [setProfileEffort],
+  );
   const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
 
   const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
-  const writingSelection = agents
-    ? readAgentSelection(agents, "generation")
-    : { agentId: "", model: "", effort: "" };
+  const writingSelection = selections.generation;
   const writingAgent =
     agents?.find((candidate) => candidate.id === writingSelection.agentId) ?? null;
 

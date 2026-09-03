@@ -191,8 +191,6 @@ describe("planMerge", () => {
       "candidate:a1",
       "candidate:b1",
     ]);
-    // The semantic step may cite only the ambiguous candidates.
-    expect(planned.plan.allowedCandidateIds).toEqual(["candidate:a1", "candidate:b1"]);
   });
 
   it("treats a normalized-title collision across types as ambiguous, not identical", () => {
@@ -261,7 +259,6 @@ describe("planMerge", () => {
       "candidate:api1",
       "candidate:fe1",
     ]);
-    expect(planned.plan.allowedHandoffKeys).toEqual(["POST /api/login"]);
   });
 
   it("does not join identical keys across different Handoff kinds", () => {

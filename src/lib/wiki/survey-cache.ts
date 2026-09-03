@@ -8,44 +8,45 @@
  */
 
 import { createHash } from "node:crypto";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
-import { atomicReplace } from "./atomic-file";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import { surveyCachePath, surveyPath } from "./layout";
+import { versionedArtifact } from "./versioned-artifact";
 
 const SURVEY_CACHE_VERSION = 1;
 
-type SurveyCacheFile = {
-  version: number;
-  repositoryKey: string;
-  surveyHash: string;
-};
+const SurveyCacheSchema = z.object({
+  repositoryKey: z.string(),
+  surveyHash: z.string(),
+});
 
 function surveyHash(markdown: string): string {
   return createHash("sha256").update(markdown, "utf8").digest("hex");
+}
+
+function cache(wikiDir: string) {
+  return versionedArtifact({
+    path: surveyCachePath(wikiDir),
+    version: SURVEY_CACHE_VERSION,
+    schema: SurveyCacheSchema,
+  });
 }
 
 export async function readCachedSurvey(
   wikiDir: string,
   repositoryKey: string,
 ): Promise<string | null> {
-  try {
-    const metadata = JSON.parse(
-      await readFile(surveyCachePath(wikiDir), "utf8"),
-    ) as Partial<SurveyCacheFile>;
-    if (
-      metadata.version !== SURVEY_CACHE_VERSION ||
-      metadata.repositoryKey !== repositoryKey ||
-      typeof metadata.surveyHash !== "string"
-    ) {
-      return null;
-    }
-    const markdown = await readFile(surveyPath(wikiDir), "utf8");
-    if (!markdown.trim() || surveyHash(markdown) !== metadata.surveyHash) return null;
-    return markdown;
-  } catch {
-    return null;
-  }
+  // The sidecar alone is not a hit: the markdown it describes must still be
+  // present and byte-identical, so a hand-edited `.survey.md` re-surveys.
+  const matched: { markdown?: string } = {};
+  const metadata = await cache(wikiDir).read(async (value) => {
+    if (value.repositoryKey !== repositoryKey) return false;
+    const contents = await readFile(surveyPath(wikiDir), "utf8");
+    if (!contents.trim() || surveyHash(contents) !== value.surveyHash) return false;
+    matched.markdown = contents;
+    return true;
+  });
+  return metadata === null ? null : matched.markdown ?? null;
 }
 
 export async function writeSurveyCache(
@@ -53,14 +54,5 @@ export async function writeSurveyCache(
   repositoryKey: string,
   markdown: string,
 ): Promise<void> {
-  const path = surveyCachePath(wikiDir);
-  await mkdir(dirname(path), { recursive: true });
-  await atomicReplace(
-    path,
-    JSON.stringify({
-      version: SURVEY_CACHE_VERSION,
-      repositoryKey,
-      surveyHash: surveyHash(markdown),
-    } satisfies SurveyCacheFile),
-  );
+  await cache(wikiDir).write({ repositoryKey, surveyHash: surveyHash(markdown) });
 }

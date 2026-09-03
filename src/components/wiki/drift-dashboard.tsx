@@ -133,7 +133,16 @@ export function DriftDashboard({
   const availableAgents = agents?.filter((a) => a.available) ?? [];
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    // Same scroll-container reasoning as model-setup.tsx: this is the route's
+    // only scrollable region, and a keyboard user needs a tab stop inside it
+    // to scroll it. It happens to hold focusable rows today, so axe is quiet —
+    // but a wiki with no drifted pages renders none of them.
+    <div
+      role="region"
+      aria-label="Drift"
+      tabIndex={0}
+      className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
       <div className="mx-auto max-w-4xl px-8 pb-24 pt-10">
         <div className="mb-2 flex items-center gap-2">
           <Activity className="size-4 text-muted-foreground" />

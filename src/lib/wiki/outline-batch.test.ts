@@ -280,7 +280,7 @@ describe("runBatch", () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-"));
     try {
       seedBatch([queued("core", "overview"), queued("ui", "overview")]);
-      patchState(PROJECT, { areaBootstrap: true });
+      patchState(PROJECT, { scope: { kind: "bootstrap" } });
       let calls = 0;
       const categorize: CategorizeFn = async () => {
         calls++;

@@ -3,41 +3,30 @@
 /**
  * Knowledge graph view shell (ADR-0016/0017) — the renderer-agnostic side of
  * the boundary. Owns interaction state (selection, type filters, drift overlay,
- * search) and the controls/peek-card chrome; delegates drawing to GraphCanvas,
- * which is the only sigma-coupled piece and is loaded client-only (sigma needs
- * `window`).
+ * search) and the URL that state is mirrored into; delegates drawing to
+ * GraphCanvas, which is the only sigma-coupled piece and is loaded client-only
+ * (sigma needs `window`), and the chrome to the legend / controls / peek-card
+ * siblings.
  */
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Search,
-  Activity,
-  Loader2,
-  X,
-  ExternalLink,
-  FileCode,
-  Spline,
-  Boxes,
-} from "lucide-react";
+import { FileCode, Loader2, X } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
-import type { PageDriftSummary, RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift";
 import type { CitedFile } from "@/lib/wiki/page-graph";
 import {
   type GraphPayload,
   unpackGraphPayload,
 } from "@/lib/wiki/graph-payload";
-import {
-  TYPE_COLOR,
-  TYPE_ORDER,
-  ORPHAN_RING,
-  OVERLAP_EDGE_COLOR,
-} from "./graph-theme";
-import { PAGE_TYPE_LABEL } from "../vocab";
+import { TYPE_ORDER } from "./graph-theme";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import { graphStateToQuery, type GraphViewState } from "./graph-url-state";
+import { fetchDriftMap } from "./graph-drift";
+import { GraphLegend } from "./graph-legend";
+import { GraphControls } from "./graph-controls";
+import { GraphPeekCard } from "./graph-peek-card";
 
 const GraphCanvas = dynamic(() => import("./graph-canvas"), {
   ssr: false,
@@ -47,19 +36,6 @@ const GraphCanvas = dynamic(() => import("./graph-canvas"), {
     </div>
   ),
 });
-
-/** The per-page drift sweep, keyed by slug. Empty when the check itself fails. */
-async function fetchDriftMap(): Promise<Record<string, RefStatus>> {
-  try {
-    // `no-cache`, so the route's ETag can answer 304 on an unchanged rollup.
-    const res = await fetch("/api/drift?all=1", { cache: "no-cache" });
-    if (!res.ok) return {};
-    const body = (await res.json()) as { pages: PageDriftSummary[] };
-    return Object.fromEntries(body.pages.map((p) => [p.slug, p.state]));
-  } catch {
-    return {};
-  }
-}
 
 export function GraphView({
   data: payload,
@@ -115,7 +91,6 @@ export function GraphView({
     () => new Set(initial.types ?? TYPE_ORDER),
   );
   const [query, setQuery] = useState(initial.query);
-  const searchId = useId();
   const [driftOn, setDriftOn] = useState(initial.drift);
   const [driftBySlug, setDriftBySlug] = useState<Record<string, RefStatus> | null>(
     null,
@@ -157,9 +132,8 @@ export function GraphView({
     }
   }, [urlQuery]);
 
-  // Drift overlay (COD-11): the existing per-page sweep, from the same endpoint
-  // the sidebar dots use — no second drift path. An empty map on failure, since
-  // the overlay degrades to "no rings" rather than an error.
+  // Drift overlay (COD-11): the sweep is only run when the layer is first
+  // asked for, and an empty map on failure degrades to "no rings".
   const ensureDrift = () => {
     if (driftBySlug || driftLoading) return;
     setDriftLoading(true);
@@ -282,257 +256,50 @@ export function GraphView({
         </div>
       )}
 
-      {/* Top-left: legend + type filters + counts */}
-      <div className="pointer-events-auto absolute left-4 top-4 w-56 rounded-lg border border-border bg-background/90 p-3 text-xs shadow-sm backdrop-blur">
-        <p className="mb-2 font-semibold uppercase tracking-wider text-[10px] text-muted-foreground">
-          Page types
-        </p>
-        <ul className="space-y-1">
-          {TYPE_ORDER.map((t) => {
-            const on = visibleTypes.has(t);
-            return (
-              <li key={t}>
-                <button
-                  onClick={() => toggleType(t)}
-                  className={`flex w-full items-center gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-muted ${
-                    on ? "" : "opacity-40"
-                  }`}
-                >
-                  <span
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ background: TYPE_COLOR[t] }}
-                  />
-                  <span className="flex-1">{PAGE_TYPE_LABEL[t]}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-2 flex items-center gap-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
-          <span
-            className="size-2.5 shrink-0 rounded-full ring-2"
-            style={{ color: ORPHAN_RING, boxShadow: `0 0 0 2px ${ORPHAN_RING}` }}
-          />
-          <span>
-            {unlinkedCount} unlinked page{unlinkedCount === 1 ? "" : "s"}
-          </span>
-        </div>
-        <p className="mt-2 border-t border-border pt-2 text-[11px] text-muted-foreground">
-          {data.nodes.length} pages · {data.edges.length} links
-        </p>
-      </div>
+      <GraphLegend
+        visibleTypes={visibleTypes}
+        onToggleType={toggleType}
+        unlinkedCount={unlinkedCount}
+        nodeCount={data.nodes.length}
+        edgeCount={data.edges.length}
+      />
 
-      {/* Top-right: search + drift toggle */}
-      <div className="absolute right-4 top-4 flex w-64 flex-col gap-2">
-        <div className="relative">
-          <div className="flex items-center gap-2 rounded-md border border-border bg-background/90 px-2.5 py-1.5 text-xs shadow-sm backdrop-blur">
-            <Search className="size-3.5 text-muted-foreground" aria-hidden="true" />
-            {/* Hidden rather than absent: the magnifier and the placeholder are
-                enough for a sighted user, but a placeholder is not an accessible
-                name and disappears the moment anything is typed. */}
-            <label htmlFor={searchId} className="sr-only">
-              Find a page or file in the graph
-            </label>
-            <input
-              id={searchId}
-              name="graphQuery"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Find a page or file…"
-              // Page titles and repo paths: nothing the browser has stored is a
-              // sensible completion, and it must not offer the user's own data.
-              autoComplete="off"
-              spellCheck={false}
-              className="w-full bg-transparent outline-none placeholder:text-muted-foreground"
-            />
-          </div>
-          {(matches.length > 0 || fileMatches.length > 0) && (
-            <ul className="absolute z-10 mt-1 w-full overflow-hidden rounded-md border border-border bg-popover shadow-md">
-              {matches.map((n) => (
-                <li key={n.id}>
-                  <button
-                    onClick={() => selectAndCenter(n.id)}
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-muted"
-                  >
-                    <span
-                      className="size-2 shrink-0 rounded-full"
-                      style={{ background: TYPE_COLOR[n.type] }}
-                    />
-                    <span className="flex-1 truncate">{n.title}</span>
-                  </button>
-                </li>
-              ))}
-              {fileMatches.length > 0 && (
-                <li className="border-t border-border px-2.5 pb-0.5 pt-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Code files
-                </li>
-              )}
-              {fileMatches.map((f) => (
-                <li key={f.path}>
-                  <button
-                    onClick={() => focusFile(f)}
-                    className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-muted"
-                    title={`${f.path} — cited by ${f.pageIds.length} page${f.pageIds.length === 1 ? "" : "s"}`}
-                  >
-                    <FileCode className="size-3 shrink-0 text-slate-500" />
-                    <span className="flex-1 truncate">{f.path}</span>
-                    <span className="shrink-0 text-[10px] text-muted-foreground">
-                      {f.pageIds.length}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <GraphControls
+        query={query}
+        onQueryChange={setQuery}
+        matches={matches}
+        fileMatches={fileMatches}
+        onPickNode={selectAndCenter}
+        onPickFile={focusFile}
+        driftOn={driftOn}
+        driftLoading={driftLoading}
+        onToggleDrift={toggleDrift}
+        overlapCount={data.overlapEdges.length}
+        showOverlap={showOverlap}
+        onToggleOverlap={() => setShowOverlap((v) => !v)}
+        showHulls={showHulls}
+        onToggleHulls={() => setShowHulls((v) => !v)}
+      />
 
-        <button
-          onClick={toggleDrift}
-          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors ${
-            driftOn
-              ? "border-primary bg-primary/10 font-medium text-foreground"
-              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
-          }`}
-          title="Ring each page by drift state (stale/broken). Runs the freshness sweep on first use."
-        >
-          {driftLoading ? (
-            <Loader2 className="size-3.5 animate-spin" />
-          ) : (
-            <Activity className="size-3.5" />
-          )}
-          {driftOn ? "Drift overlay on" : "Show drift"}
-        </button>
-
-        {/* Shared-citation overlap edges (COD-12) */}
-        <button
-          onClick={() => setShowOverlap((v) => !v)}
-          disabled={data.overlapEdges.length === 0}
-          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
-            showOverlap
-              ? "border-primary bg-primary/10 font-medium text-foreground"
-              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
-          }`}
-          title="Show shared-citation links: page pairs that cite the same code but aren't cross-linked."
-        >
-          <Spline className="size-3.5" style={showOverlap ? { color: OVERLAP_EDGE_COLOR } : undefined} />
-          {showOverlap ? "Shared-citation on" : "Shared-citation links"}
-          <span className="text-[10px]">{data.overlapEdges.length}</span>
-        </button>
-
-        {/* Louvain community hulls (COD-13) */}
-        <button
-          onClick={() => setShowHulls((v) => !v)}
-          className={`flex items-center justify-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs shadow-sm backdrop-blur transition-colors ${
-            showHulls
-              ? "border-primary bg-primary/10 font-medium text-foreground"
-              : "border-border bg-background/90 text-muted-foreground hover:text-foreground"
-          }`}
-          title="Shade clusters: communities detected over links + shared citations, drawn as background regions."
-        >
-          <Boxes className="size-3.5" />
-          {showHulls ? "Clusters on" : "Show clusters"}
-        </button>
-      </div>
-
-      {/* Peek card for the focused node */}
       {selected && (
-        <div className="absolute bottom-4 left-4 w-72 rounded-lg border border-border bg-background/95 p-3 shadow-md backdrop-blur">
-          <div className="flex items-start gap-2">
-            <span
-              className="mt-1 size-2.5 shrink-0 rounded-full"
-              style={{ background: TYPE_COLOR[selected.type] }}
-            />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">{selected.title}</p>
-              <p className="text-[11px] text-muted-foreground">
-                {PAGE_TYPE_LABEL[selected.type]}
-                {selected.isOrphan && " · unlinked"}
-                {driftOn &&
-                  driftBySlug &&
-                  ` · ${driftBySlug[selected.slug] ?? "unknown"}`}
-              </p>
-            </div>
-            <button
-              onClick={() => setSelectedId(null)}
-              className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground"
-              aria-label="Close"
-            >
-              <X className="size-3.5" />
-            </button>
-          </div>
-
-          <p className="mt-2 text-[11px] text-muted-foreground">
-            {adjacency.inn.get(selected.id)?.size ?? 0} inbound ·{" "}
-            {adjacency.out.get(selected.id)?.size ?? 0} outbound
-          </p>
-
-          <NeighborChips
-            ids={[
-              ...(adjacency.out.get(selected.id) ?? []),
-              ...(adjacency.inn.get(selected.id) ?? []),
-            ]}
-            nodeById={nodeById}
-            onPick={selectAndCenter}
-          />
-
-          {/* A link, not a button that pushes: this is the one control in the
-              graph whose whole purpose is going somewhere, and the natural thing
-              to do from an exploration view is open the page in a new tab while
-              keeping the graph. A button gives up middle-click, Cmd-click, and
-              "Copy link address" for nothing. */}
-          <Link
-            href={canonicalPageUrl(selected)}
-            className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <ExternalLink className="size-3.5" aria-hidden="true" />
-            Open page
-          </Link>
-          <p className="mt-1.5 text-center text-[10px] text-muted-foreground">
-            Double-click a node to open it
-          </p>
-        </div>
+        <GraphPeekCard
+          node={selected}
+          inbound={adjacency.inn.get(selected.id)?.size ?? 0}
+          outbound={adjacency.out.get(selected.id)?.size ?? 0}
+          neighborIds={[
+            ...(adjacency.out.get(selected.id) ?? []),
+            ...(adjacency.inn.get(selected.id) ?? []),
+          ]}
+          nodeById={nodeById}
+          driftState={
+            driftOn && driftBySlug
+              ? driftBySlug[selected.slug] ?? "unknown"
+              : null
+          }
+          onPick={selectAndCenter}
+          onClose={() => setSelectedId(null)}
+        />
       )}
-    </div>
-  );
-}
-
-function NeighborChips({
-  ids,
-  nodeById,
-  onPick,
-}: {
-  ids: string[];
-  nodeById: Map<string, { id: string; title: string; type: PageType }>;
-  onPick: (id: string) => void;
-}) {
-  const unique = [...new Set(ids)].slice(0, 6);
-  if (unique.length === 0) {
-    return (
-      <p className="mt-2 text-[11px] italic text-muted-foreground">
-        No linked pages.
-      </p>
-    );
-  }
-  return (
-    <div className="mt-2 flex flex-wrap gap-1">
-      {unique.map((id) => {
-        const n = nodeById.get(id);
-        if (!n) return null;
-        return (
-          <button
-            key={id}
-            onClick={() => onPick(id)}
-            className="flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] text-foreground/80 hover:bg-muted"
-          >
-            <span
-              className="size-1.5 rounded-full"
-              style={{ background: TYPE_COLOR[n.type] }}
-            />
-            <span className="max-w-[8rem] truncate">{n.title}</span>
-          </button>
-        );
-      })}
     </div>
   );
 }

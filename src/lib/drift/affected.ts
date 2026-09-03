@@ -14,6 +14,7 @@
  */
 
 import type { GitPort } from "@/lib/git";
+import type { WikiTarget } from "@/lib/wiki/target";
 import { sweepDrift } from "./sweep";
 import type { RefStatus, RefDrift } from "./check";
 
@@ -33,14 +34,12 @@ export type CheckDriftResult =
   | { ok: false; code: "no-git"; message: string };
 
 export async function checkDriftForPaths(
-  cwd: string,
-  wikiDir: string,
+  target: WikiTarget,
   paths?: string[],
   opts?: { git?: GitPort },
 ): Promise<CheckDriftResult> {
   const sweep = await sweepDrift({
-    cwd,
-    wikiDir,
+    target,
     selection:
       paths && paths.length > 0 ? { kind: "citing", paths } : { kind: "dirty" },
     ...(opts?.git ? { git: opts.git } : {}),

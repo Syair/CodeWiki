@@ -14,6 +14,7 @@ import {
   Gauge,
   Loader2,
   Combine,
+  MessageCircleQuestion,
   Network,
   Search,
   SlidersHorizontal,
@@ -29,9 +30,11 @@ import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
 import { useSidebarForest } from "./sidebar-forest";
 import {
+  useResidentConsolidationDue,
   useResidentDriftSummary,
   useResidentPlanningPhase,
 } from "./sidebar-residents";
+import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
@@ -68,9 +71,13 @@ function PageLink({
       {/* A Category reads as a section header, not a page: a small icon +
           bolder title set it apart from the ordinary 3px type tick (ADR-0032). */}
       {roleOf(page) === "category" ? (
+        // Decorative: an `aria-label` here named the icon *inside* the link,
+        // so the row's accessible name led with "Category" before the title it
+        // is actually about. The icon is hidden and the role is spoken as
+        // visually-hidden text after the title instead.
         <Boxes
           className="size-3.5 shrink-0 text-violet-500 dark:text-violet-400"
-          aria-label="Category"
+          aria-hidden="true"
         />
       ) : (
         <span
@@ -83,6 +90,10 @@ function PageLink({
         className={`flex-1 truncate ${roleOf(page) === "category" ? "font-semibold" : ""}`}
       >
         {page.title}
+        {/* Comma, not a bracketed word: the accessible name concatenates
+            adjacent text with no whitespace, so " (Category)" announced as
+            "Auth flow(Category)". */}
+        {roleOf(page) === "category" && <span className="sr-only">, Category</span>}
       </span>
       {/* Quiet freshness (ADR-0002): a dot only when the page needs attention —
           stale or broken. Fresh/unknown show nothing, so the eye lands on the
@@ -214,6 +225,7 @@ export function WikiSidebar({
   const onConsolidateRoute = pathname === "/wiki/consolidate";
   const onGraphRoute = pathname === "/wiki/graph";
   const onModelsRoute = pathname === "/wiki/models";
+  const onAskRoute = pathname === "/wiki/ask";
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [pageFilter, setPageFilter] = useState("");
   const selectedPageRef = useRef<HTMLAnchorElement>(null);
@@ -228,6 +240,10 @@ export function WikiSidebar({
   });
   const driftBySlug = useResidentDriftSummary(pages);
   const { phase: outlinePhase, active: planActive } = useResidentPlanningPhase();
+  const consolidationDue = useResidentConsolidationDue({
+    pageCount: pages.length,
+    onConsolidateRoute,
+  });
   const { width, startResize } = useSidebarWidth();
   const {
     open: mobileOpen,
@@ -409,6 +425,28 @@ export function WikiSidebar({
         >
           <Combine className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Consolidate</span>
+          {/* ADR-0015's "surfaced on open": with no daemon to run it, the only
+              way a due consolidation reaches the user is chrome that is on
+              every route. The dot carries its own name — colour alone would
+              say nothing to a screen reader, and nothing at all to a reader
+              who has never seen this rail without it. */}
+          {consolidationDue && (
+            <span
+              title="Consolidation due"
+              className="size-1.5 shrink-0 rounded-full bg-amber-500 dark:bg-amber-400"
+            >
+              <span className="sr-only">Consolidation due</span>
+            </span>
+          )}
+        </NavLink>
+
+        <NavLink
+          href="/wiki/ask"
+          active={onAskRoute}
+          title={`Ask a question that spans several pages — answers quote the wiki and link to its pages (${ASK_SHORTCUT_LABEL})`}
+        >
+          <MessageCircleQuestion className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Ask</span>
         </NavLink>
 
         <NavLink

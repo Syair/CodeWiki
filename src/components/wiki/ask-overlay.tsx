@@ -9,7 +9,10 @@ import {
   X,
 } from "lucide-react";
 import {
+  ASK_SHORTCUT_LABEL,
+  OPEN_ASK_EVENT,
   cancelAskTurn,
+  isAskShortcut,
   submitAskQuestion,
   useAskConversation,
 } from "./ask-store";
@@ -68,6 +71,27 @@ export function AskOverlay() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
+  // The three ways in besides the floating button (ADR-0052 discoverability):
+  // the keyboard chord, and the open event the palette's Ask command fires.
+  // Both are inert on `/wiki/ask`, where the page already *is* the
+  // conversation and this component renders nothing.
+  const onAskRoute = pathname === "/wiki/ask";
+  useEffect(() => {
+    if (onAskRoute) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (!isAskShortcut(e)) return;
+      e.preventDefault();
+      setOpen(true);
+    };
+    const onOpen = () => setOpen(true);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener(OPEN_ASK_EVENT, onOpen);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener(OPEN_ASK_EVENT, onOpen);
+    };
+  }, [onAskRoute]);
+
   useEffect(() => {
     if (open) inputRef.current?.focus();
   }, [open]);
@@ -93,13 +117,15 @@ export function AskOverlay() {
 
   // The full page owns the conversation on its route; a second surface over
   // it would double-render the same store.
-  if (pathname === "/wiki/ask") return null;
+  if (onAskRoute) return null;
 
   if (!open) {
     return (
       <button
+        type="button"
         onClick={() => setOpen(true)}
         aria-label="Ask the wiki"
+        title={`Ask the wiki (${ASK_SHORTCUT_LABEL})`}
         className="fixed bottom-4 right-4 z-30 flex size-11 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-lg transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <MessageCircleQuestion className="size-5" />

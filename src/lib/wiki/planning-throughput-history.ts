@@ -56,10 +56,11 @@ function preserveTerminalStatus(
   return { ...summary, status: "cancelled" };
 }
 
+/** Appends `incoming` and returns the history as it now stands on disk. */
 export async function upsertPlanningRunHistory(
   wikiDir: string,
   incoming: PlanningRunSummary,
-): Promise<void> {
+): Promise<PlanningRunSummary[]> {
   const path = planningRunHistoryPath(wikiDir);
   const history = await readPlanningRunHistory(wikiDir);
   const summary = preserveTerminalStatus(
@@ -71,4 +72,5 @@ export async function upsertPlanningRunHistory(
     .slice(0, PLANNING_RUN_HISTORY_LIMIT);
   await mkdir(dirname(path), { recursive: true });
   await atomicReplace(path, JSON.stringify(next, null, 2));
+  return next;
 }

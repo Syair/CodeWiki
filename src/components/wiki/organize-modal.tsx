@@ -11,8 +11,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PageSummary } from "@/lib/wiki/read";
-import type { ApplyResults } from "@/lib/wiki/consolidate-apply";
-import { readActionResponse } from "@/lib/http/action-result";
+import { applyConsolidationOps } from "@/lib/wiki/consolidate-client";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { useDialogPanel } from "./modal-shell";
 
@@ -122,37 +121,28 @@ export function OrganizeModal({
     if (!pageId || !target?.id) return;
     setApplying(true);
     setError(null);
-    try {
-      const body = isMerge
-        ? { op: "apply", merges: [{ keep: target.id, dissolve: pageId }] }
-        : { op: "apply", reparents: [{ page: pageId, newParent: target.id }] };
-      const res = await fetch("/api/consolidate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      const result = await readActionResponse<{
-        ok: boolean;
-        results?: ApplyResults;
-      }>(res);
-      if (!result.ok) {
-        setError(result.error);
-        setApplying(false);
-        return;
-      }
-      const data = result.data;
-      const failed = data.results?.failed ?? [];
-      if (!data.ok || failed.length > 0) {
-        setError(failed[0]?.error ?? "The operation could not be applied.");
-        setApplying(false);
-        return;
-      }
-      if (isMerge) onMerged(target.slug);
-      else onReparented();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed.");
+    // Same apply path as the Consolidate view's approved ops, so ordering,
+    // link-rewrites, and the routing-map rebuild are all reused.
+    const result = await applyConsolidationOps(
+      isMerge
+        ? { merges: [{ keep: target.id, dissolve: pageId }] }
+        : { reparents: [{ page: pageId, newParent: target.id }] },
+    );
+    if (!result.ok) {
+      // A request that never reached the server has no message worth showing
+      // here — `status` is absent exactly then.
+      setError(result.status === undefined ? "Request failed." : result.error);
       setApplying(false);
+      return;
     }
+    const failed = result.data.results.failed;
+    if (!result.data.ok || failed.length > 0) {
+      setError(failed[0]?.error ?? "The operation could not be applied.");
+      setApplying(false);
+      return;
+    }
+    if (isMerge) onMerged(target.slug);
+    else onReparented();
   }
 
   return (

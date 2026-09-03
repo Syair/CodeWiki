@@ -3,6 +3,7 @@ import { StrictMode, type PropsWithChildren } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { PageSummary } from "@/lib/wiki/read";
 import {
+  useResidentConsolidationDue,
   useResidentDriftSummary,
   useResidentPlanningPhase,
 } from "./sidebar-residents";
@@ -20,6 +21,7 @@ const page = (slug: string, generatedAt: string | null = null): PageSummary =>
 let requests: string[];
 let driftBody: { pages: { slug: string; state: string }[] };
 let phaseBody: { phase: string };
+let consolidateBody: unknown;
 let hidden: boolean;
 
 const json = (body: unknown, init: ResponseInit = {}) =>
@@ -38,10 +40,12 @@ beforeEach(() => {
     configurable: true,
     get: () => hidden,
   });
+  consolidateBody = { status: { due: false } };
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
     requests.push(url);
     if (url.startsWith("/api/drift")) return json(driftBody);
+    if (url.startsWith("/api/consolidate")) return json(consolidateBody);
     return json(phaseBody, { headers: { ETag: '"p1"' } });
   });
 });
@@ -202,5 +206,90 @@ describe("useResidentPlanningPhase", () => {
     unmount();
     await vi.advanceTimersByTimeAsync(60_000);
     expect(phaseReads()).toHaveLength(afterMount);
+  });
+});
+
+/**
+ * ADR-0015 has no daemon to run consolidation, so a due one only ever reaches
+ * the user through chrome that is mounted on every route. `GET /api/consolidate`
+ * computes the whole enriched proposal to answer `status.due`, which is why
+ * these cases are about *when* it is read, not only what it returns.
+ */
+describe("useResidentConsolidationDue", () => {
+  const consolidateReads = () =>
+    requests.filter((u) => u.startsWith("/api/consolidate"));
+
+  it("reports the route's due flag from a single read", async () => {
+    consolidateBody = { status: { due: true, sinceCount: 7, threshold: 5 } };
+    const { result } = renderHook(() =>
+      useResidentConsolidationDue({ pageCount: 12, onConsolidateRoute: false }),
+    );
+    await flush();
+    expect(result.current).toBe(true);
+    expect(consolidateReads()).toHaveLength(1);
+  });
+
+  it("stays quiet when nothing has accumulated", async () => {
+    consolidateBody = { status: { due: false } };
+    const { result } = renderHook(() =>
+      useResidentConsolidationDue({ pageCount: 3, onConsolidateRoute: false }),
+    );
+    await flush();
+    expect(result.current).toBe(false);
+  });
+
+  // The whole reason this is not on an interval: the read is expensive, and
+  // `due` can only move when the corpus or the baseline does.
+  it("re-reads when the corpus grows, and not on an unrelated re-render", async () => {
+    consolidateBody = { status: { due: true } };
+    const { rerender } = renderHook(
+      (props: { pageCount: number; onConsolidateRoute: boolean }) =>
+        useResidentConsolidationDue(props),
+      { initialProps: { pageCount: 4, onConsolidateRoute: false } },
+    );
+    await flush();
+    expect(consolidateReads()).toHaveLength(1);
+
+    rerender({ pageCount: 4, onConsolidateRoute: false });
+    await flush();
+    expect(consolidateReads()).toHaveLength(1);
+
+    rerender({ pageCount: 9, onConsolidateRoute: false });
+    await flush();
+    expect(consolidateReads()).toHaveLength(2);
+  });
+
+  // Consolidate is the one route that advances the baseline (apply, or
+  // "mark consolidated"), so entering and leaving it are the other two moments
+  // the answer can change.
+  it("re-reads when the reader enters and leaves the Consolidate route", async () => {
+    consolidateBody = { status: { due: true } };
+    const { rerender } = renderHook(
+      (props: { pageCount: number; onConsolidateRoute: boolean }) =>
+        useResidentConsolidationDue(props),
+      { initialProps: { pageCount: 9, onConsolidateRoute: false } },
+    );
+    await flush();
+    expect(consolidateReads()).toHaveLength(1);
+
+    rerender({ pageCount: 9, onConsolidateRoute: true });
+    await flush();
+    expect(consolidateReads()).toHaveLength(2);
+
+    consolidateBody = { status: { due: false } };
+    rerender({ pageCount: 9, onConsolidateRoute: false });
+    await flush();
+    expect(consolidateReads()).toHaveLength(3);
+  });
+
+  it("leaves the badge off when the read fails rather than reporting it", async () => {
+    vi.stubGlobal("fetch", async () => {
+      throw new Error("offline");
+    });
+    const { result } = renderHook(() =>
+      useResidentConsolidationDue({ pageCount: 12, onConsolidateRoute: false }),
+    );
+    await flush();
+    expect(result.current).toBe(false);
   });
 });

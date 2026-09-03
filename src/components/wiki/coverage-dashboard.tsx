@@ -136,7 +136,15 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
   const belowFold = gaps.slice(GAPS_ABOVE_FOLD);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
+    // Same scroll-container reasoning as model-setup.tsx: the route's only
+    // scrollable region needs a tab stop of its own so it can be scrolled from
+    // the keyboard, whether or not the gap list below renders any links.
+    <div
+      role="region"
+      aria-label="Coverage"
+      tabIndex={0}
+      className="min-h-0 flex-1 overflow-y-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+    >
       <div className="mx-auto max-w-4xl px-8 pb-24 pt-10">
         <div className="mb-2 flex items-center gap-2">
           <Gauge className="size-4 text-muted-foreground" />

@@ -13,8 +13,9 @@
  * on-disk adapter.
  */
 
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir } from "node:fs/promises";
 import type { GitPort } from "@/lib/git";
+import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { clustersPath } from "@/lib/wiki/layout";
 import {
   buildImportEdges,
@@ -152,7 +153,9 @@ export async function writeClustersArtifact(
   artifact: ClusterArtifact,
 ): Promise<void> {
   await mkdir(wikiDir, { recursive: true });
-  await writeFile(clustersPath(wikiDir), JSON.stringify(artifact, null, 2) + "\n", "utf8");
+  // Atomic: `bootstrap-cache` fingerprints these exact bytes, so a torn write
+  // is a permanent bootstrap miss, not a recoverable one.
+  await atomicReplace(clustersPath(wikiDir), JSON.stringify(artifact, null, 2) + "\n");
 }
 
 export async function readClustersArtifact(

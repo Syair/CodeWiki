@@ -1,12 +1,22 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-/** Routes the sidebar's fixed view switcher points at, as opposed to pages. */
+/**
+ * Routes the sidebar's fixed view switcher points at, as opposed to pages.
+ *
+ * Must list *every* entry in that nav. A view left out of this list survives
+ * the filter below and is handed to a journey as though it were a Page — the
+ * spec still passes (these routes have an h1 and change the URL too) while
+ * quietly stopping exercising the thing it is named after. `/wiki/ask` and
+ * `/wiki/models` were both such holes.
+ */
 const VIEW_ROUTES = [
   "/wiki/plan",
   "/wiki/graph",
   "/wiki/drift",
   "/wiki/coverage",
   "/wiki/consolidate",
+  "/wiki/ask",
+  "/wiki/models",
 ];
 
 /**

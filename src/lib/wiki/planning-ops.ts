@@ -613,6 +613,23 @@ export async function resolvePlanningIntent(
 }
 
 /**
+ * Projects with a start between its phase check and the state write that
+ * publishes the run.
+ *
+ * The phase check alone does not exclude a second start: resolution reads live
+ * Coverage, builds slices and a Planning Brief, and only *then* calls
+ * `initialize` — so two tabs clicking Start both observe a terminal phase, both
+ * prepare, and the second `resetState` supersedes the first, burning the Survey
+ * the first one had already begun. The claim is taken synchronously right after
+ * the check, which closes that window.
+ *
+ * In-memory and unreplicated on purpose: one Node process owns a wiki
+ * (ADR-0011), so a Set is the whole mutual exclusion — the same assumption the
+ * run store itself rests on.
+ */
+const preparingProjects = new Set<string>();
+
+/**
  * Start a Planning run: resolve the intent, then act on it. Everything that
  * decides *what* would run lives in {@link resolvePlanningIntent}; what is
  * left here is claiming the Agent, refusing a run that is already in flight,
@@ -647,60 +664,74 @@ export async function startPlanning(
       `A planning run is already in flight (phase: ${current.phase}). Cancel it first.`,
     );
   }
-
-  const resolution = await resolvePlanningIntent(input, deps);
-  if (!resolution.ok) return resolution.result;
-
-  const { existingPages, scope, preparedRun, planningDecisions } = resolution;
-  initialize(
-    input.cwd,
-    existingPages,
-    scope,
-    preparedRun,
-    planningDecisions,
-    resolution.preparationMs,
-  );
-
-  if (resolution.start === "no-gaps") {
-    patchState(input.cwd, { outcome: resolution.outcome });
-    transitionPhase(input.cwd, "summary");
-    return ok(input.cwd);
+  if (preparingProjects.has(input.cwd)) {
+    return fail(
+      "conflict",
+      "A planning run is already being prepared for this project. Wait for it to start, or cancel it first.",
+    );
   }
+  preparingProjects.add(input.cwd);
 
-  if (resolution.start === "warm-queue") {
-    patchState(input.cwd, { draftPages: resolution.reusableDrafts, outcome: undefined });
-    transitionPhase(input.cwd, "outlining");
-    transitionPhase(input.cwd, "review");
-    if (
-      deps.runScoutAhead &&
-      (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
-      preparedRun.aheadSlices?.length
-    ) {
-      void deps.runScoutAhead({
-        projectPath: input.cwd,
-        agent: agent.agent,
-        cwd: input.cwd,
-        wikiDir: input.wikiDir,
-        slices: preparedRun.aheadSlices,
-        pageBudget: resolution.pageBudget,
-        generation: Promise.resolve(),
-        persistTelemetry: false,
-      }).catch((error) => {
-        console.error("[planning-ops] queue refresh failed (non-fatal):", error);
-      });
+  try {
+    const resolution = await resolvePlanningIntent(input, deps);
+    if (!resolution.ok) return resolution.result;
+
+    const { existingPages, scope, preparedRun, planningDecisions } = resolution;
+    initialize(
+      input.cwd,
+      existingPages,
+      scope,
+      preparedRun,
+      planningDecisions,
+      resolution.preparationMs,
+    );
+
+    if (resolution.start === "no-gaps") {
+      patchState(input.cwd, { outcome: resolution.outcome });
+      transitionPhase(input.cwd, "summary");
+      return ok(input.cwd);
     }
-    return ok(input.cwd);
-  }
 
-  spawnPipeline({
-    ...input,
-    existingPages,
-    preparedRun,
-    agent: agent.agent,
-    telemetry,
-    deps,
-  });
-  return ok(input.cwd);
+    if (resolution.start === "warm-queue") {
+      patchState(input.cwd, { draftPages: resolution.reusableDrafts, outcome: undefined });
+      transitionPhase(input.cwd, "outlining");
+      transitionPhase(input.cwd, "review");
+      if (
+        deps.runScoutAhead &&
+        (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
+        preparedRun.aheadSlices?.length
+      ) {
+        void deps.runScoutAhead({
+          projectPath: input.cwd,
+          agent: agent.agent,
+          cwd: input.cwd,
+          wikiDir: input.wikiDir,
+          slices: preparedRun.aheadSlices,
+          pageBudget: resolution.pageBudget,
+          generation: Promise.resolve(),
+          persistTelemetry: false,
+        }).catch((error) => {
+          console.error("[planning-ops] queue refresh failed (non-fatal):", error);
+        });
+      }
+      return ok(input.cwd);
+    }
+
+    spawnPipeline({
+      ...input,
+      existingPages,
+      preparedRun,
+      agent: agent.agent,
+      telemetry,
+      deps,
+    });
+    return ok(input.cwd);
+  } finally {
+    // Released on every exit, including a resolution that failed before any
+    // state was written — otherwise a preparation error would wedge the
+    // project against every later start.
+    preparingProjects.delete(input.cwd);
+  }
 }
 
 const emptyQueueSummary = (remainingLiveGaps = 0): PlanningQueueSummary => ({

@@ -373,7 +373,7 @@ describe("generatePage (fake agent)", () => {
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
     const coverage = computeCoverage({ universe: ["src/Auth.ts"], edges: [], map: map! });
     expect(coverage.totals.documented).toBe(1);
-    const drift = await checkDriftForPaths(cwd, wikiDir, [".\\src\\auth.ts"], {
+    const drift = await checkDriftForPaths({ cwd, wikiDir }, [".\\src\\auth.ts"], {
       git: createFakeGit({ files: ["src/Auth.ts"], changedFiles: ["src/Auth.ts"] }),
     });
     expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["authentication"]);
@@ -461,7 +461,7 @@ describe("generatePage (fake agent)", () => {
     const source = await readFile(join(wikiDir, "ambiguous-handles.mdx"), "utf8");
     const page = splitPage(source)!;
     expect(page.frontmatter.references[0].body_hash).toBeUndefined();
-    const drift = await checkDriftForPaths(cwd, wikiDir, ["src/ambiguous.ts"], { git });
+    const drift = await checkDriftForPaths({ cwd, wikiDir }, ["src/ambiguous.ts"], { git });
     expect(drift.ok).toBe(true);
     if (drift.ok) expect(drift.pages[0].state).toBe("unknown");
   });

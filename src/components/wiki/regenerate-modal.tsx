@@ -10,7 +10,7 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
 import {
   runPageRefresh,
   runPageRevalidation,
@@ -209,27 +209,12 @@ export function RegenerateModal({
   const showingConfirm = local.phase === "idle" && !generationActive;
   const shaChanged = !!headSha && headSha !== currentSha;
 
-  const footerStatus = showingConfirm
-    ? availableAgents.length === 0
-      ? "Revalidation is available; localized refresh needs a coding Agent."
-      : "Choose the cheapest truthful freshness action."
-    : local.phase === "running"
-      ? local.action === "refresh"
-        ? "Agent is assessing only the affected content…"
-        : "Recapturing current evidence without generation…"
-      : local.phase === "done"
-        ? local.message
-        : local.phase === "review"
-          ? "Agent proposed unchanged; your explicit confirmation is required."
-          : local.phase === "error"
-            ? "Freshness action did not write the Page."
-            : generationProgress
-              ? GEN_PHASE_LABELS[progress.phase]
-              : generationDone
-                ? `Rebuilt in ${progress.attempts} attempt${progress.attempts === 1 ? "" : "s"}.`
-                : generationError
-                  ? "Full Page rebuild failed."
-                  : null;
+  const footerStatus = footerStatusFor({
+    showingConfirm,
+    canRunAgent: availableAgents.length > 0,
+    local,
+    progress,
+  });
 
   return (
     <ModalShell
@@ -452,6 +437,54 @@ export function RegenerateModal({
       {generationActive && <GenerationProgress progress={progress} />}
     </ModalShell>
   );
+}
+
+/**
+ * The one line under the modal, resolved from the two things that can be
+ * happening: a local freshness action ({@link LocalState}) or a full rebuild
+ * running through the generation pipeline.
+ *
+ * A lookup keyed by phase rather than a ternary chain: the chain read as a
+ * priority order it did not actually have — the two machines are disjoint (a
+ * local phase past `idle` means no rebuild is in flight, and vice versa) — and
+ * every added phase deepened the nesting instead of adding a row.
+ */
+function footerStatusFor({
+  showingConfirm,
+  canRunAgent,
+  local,
+  progress,
+}: {
+  showingConfirm: boolean;
+  canRunAgent: boolean;
+  local: LocalState;
+  progress: GenProgress;
+}): string | null {
+  if (showingConfirm) {
+    return canRunAgent
+      ? "Choose the cheapest truthful freshness action."
+      : "Revalidation is available; localized refresh needs a coding Agent.";
+  }
+
+  const localStatus: Record<LocalState["phase"], (s: LocalState) => string | null> = {
+    idle: () => null,
+    running: (s) =>
+      s.phase === "running" && s.action === "refresh"
+        ? "Agent is assessing only the affected content…"
+        : "Recapturing current evidence without generation…",
+    done: (s) => (s.phase === "done" ? s.message : null),
+    review: () => "Agent proposed unchanged; your explicit confirmation is required.",
+    error: () => "Freshness action did not write the Page.",
+  };
+  if (local.phase !== "idle") return localStatus[local.phase](local);
+
+  // Only a rebuild is left: `showingConfirm` already excluded an idle pipeline.
+  if (progress.phase === "done") {
+    return `Rebuilt in ${progress.attempts} attempt${progress.attempts === 1 ? "" : "s"}.`;
+  }
+  if (progress.phase === "error") return "Full Page rebuild failed.";
+  if (progress.phase === "idle") return null;
+  return GEN_PHASE_LABELS[progress.phase];
 }
 
 function ConfirmView({

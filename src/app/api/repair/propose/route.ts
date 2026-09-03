@@ -17,8 +17,7 @@ export async function GET(req: Request) {
   const slug = url.searchParams.get("slug");
   if (!slug) return jsonError("Missing slug", 400);
 
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  const result = await proposeRepairsForPage(slug, cwd, wikiDir);
+  const result = await proposeRepairsForPage(slug, await resolveAppWikiTarget());
   if (!result) {
     return jsonError("Page not found or has no parseable frontmatter", 404);
   }
