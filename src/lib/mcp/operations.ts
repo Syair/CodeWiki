@@ -36,6 +36,16 @@ import {
 import { findDuplicates } from "@/lib/wiki/expand";
 import { pageRef, type PageRef } from "@/lib/wiki/expand-service";
 import { pageBodyHits, type BodyHit } from "@/lib/wiki/body-search";
+import { systemGit, type GitPort } from "@/lib/git";
+import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
+import {
+  codeGraphSummary,
+  explainNonNode,
+  fileImports,
+  normalizeGraphPath,
+  type CodeGraphSummary,
+  type FileImports,
+} from "@/lib/wiki/code-graph/neighborhood";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import {
@@ -329,6 +339,47 @@ export async function checkDedupOp(
 export async function coverageOp(callCwd?: string): Promise<CoverageReport> {
   const target = await resolveAgentWikiTarget(callCwd);
   return buildCoverageReport(target);
+}
+
+/**
+ * **Import graph** overview (ADR-0053, read-only): the repository's file-level
+ * import graph at a glance — load-bearing files and import cycles. The same
+ * `loadImportGraph` snapshot Coverage ranks by, so this and the Gap list
+ * cannot disagree about which files the repo leans on.
+ */
+export async function codeGraphOp(
+  callCwd?: string,
+  opts: { limit?: number } = {},
+  git: GitPort = systemGit,
+): Promise<CodeGraphSummary> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const snapshot = await loadImportGraph({ cwd, wikiDir, git });
+  return codeGraphSummary(snapshot, { limit: boundedLimit(opts.limit, 10) });
+}
+
+/**
+ * One file's **Import graph** neighborhood (ADR-0053, read-only): importers,
+ * imports, the cycles it sits in, and the pages citing it and each neighbor.
+ * A path that is not a graph node is a caller-facing error naming why —
+ * policy exclusion or an untracked file — never an empty neighborhood, which
+ * would read as "nothing depends on this".
+ */
+export async function fileImportsOp(
+  path: string,
+  callCwd?: string,
+  opts: { limit?: number } = {},
+  git: GitPort = systemGit,
+): Promise<FileImports> {
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const snapshot = await loadImportGraph({ cwd, wikiDir, git });
+  // Read-only: a missing or stale derived index is rebuilt in memory, never
+  // written as a side effect of asking about a file.
+  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  const result = fileImports(snapshot, map, path, {
+    limit: boundedLimit(opts.limit, 25),
+  });
+  if (!result) throw new McpUserError(explainNonNode(normalizeGraphPath(path)));
+  return result;
 }
 
 /**

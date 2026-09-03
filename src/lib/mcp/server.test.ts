@@ -63,7 +63,9 @@ describe("createCodewikiMcpServer", () => {
       "check_drift",
       "find_related",
       "get_authoring_guide",
+      "get_code_graph",
       "get_coverage",
+      "get_file_imports",
       "get_page",
       "get_routing_map",
       "get_source",
@@ -833,5 +835,95 @@ describe("createCodewikiMcpServer", () => {
       expect(out.status).toBe("invalid");
       expect(out.errors?.[0]).toContain("src/nope.ts");
     });
+  });
+});
+
+describe("import-graph reads (ADR-0053)", () => {
+  let cwd: string;
+  const prevTarget = process.env.CODEWIKI_TARGET;
+  const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "mcp-graph-"));
+    process.env.CODEWIKI_TARGET = cwd;
+    delete process.env.CODEWIKI_WIKI_DIR;
+    await mkdir(join(cwd, WIKI_DIR, "src"), { recursive: true });
+    await mkdir(join(cwd, "src"), { recursive: true });
+    // a → b ⇄ c, plus a test file the graph policy excludes.
+    await writeFile(join(cwd, "src", "a.ts"), 'import { b } from "./b";\nexport const a = b;\n', "utf8");
+    await writeFile(join(cwd, "src", "b.ts"), 'import { c } from "./c";\nexport const b = c;\n', "utf8");
+    await writeFile(join(cwd, "src", "c.ts"), 'import type { b } from "./b";\nexport const c: typeof b = 1;\n', "utf8");
+    await writeFile(join(cwd, "src", "a.test.ts"), 'import { a } from "./a";\nvoid a;\n', "utf8");
+    await writeFile(
+      join(cwd, WIKI_DIR, "b-internals.mdx"),
+      ["---", "id: PAGE_B", "title: B internals", "type: module", "generated_at_sha: abc1234", "references:", "  - kind: file", "    path: src/b.ts", "---", "", "# B internals", ""].join("\n"),
+      "utf8",
+    );
+    // The File universe is `git ls-files`, so the sources must be staged.
+    execSync("git init -q", { cwd });
+    execSync("git add -A", { cwd });
+  });
+  afterEach(async () => {
+    process.env.CODEWIKI_TARGET = prevTarget;
+    if (prevWikiDir === undefined) delete process.env.CODEWIKI_WIKI_DIR;
+    else process.env.CODEWIKI_WIKI_DIR = prevWikiDir;
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  it("get_file_imports joins a file's neighborhood to the pages citing it", async () => {
+    const { client } = await connect({ readOnly: true });
+    const res = await client.callTool({
+      name: "get_file_imports",
+      arguments: { path: "src/b.ts" },
+    });
+    expect(res.isError).toBeFalsy();
+    const out = res.structuredContent as {
+      inDegree: number;
+      outDegree: number;
+      importers: { path: string; pages: { slug: string }[] }[];
+      imports: { path: string }[];
+      cycles: string[][];
+      pages: { slug: string }[];
+    };
+    expect(out.inDegree).toBe(2);
+    expect(out.outDegree).toBe(1);
+    expect(out.importers.map((n) => n.path)).toEqual(["src/a.ts", "src/c.ts"]);
+    expect(out.imports.map((n) => n.path)).toEqual(["src/c.ts"]);
+    expect(out.cycles).toEqual([["src/b.ts", "src/c.ts"]]);
+    expect(out.pages.map((p) => p.slug)).toEqual(["b-internals"]);
+    expect((res.content as { text: string }[])[0].text).toContain("b-internals");
+  });
+
+  it("get_file_imports refuses a non-node with the reason, never an empty neighborhood", async () => {
+    const { client } = await connect();
+    const excluded = await client.callTool({
+      name: "get_file_imports",
+      arguments: { path: "src/a.test.ts" },
+    });
+    expect(excluded.isError).toBe(true);
+    expect((excluded.content as { text: string }[])[0].text).toContain("excluded");
+
+    const unknown = await client.callTool({
+      name: "get_file_imports",
+      arguments: { path: "src/nope.ts" },
+    });
+    expect(unknown.isError).toBe(true);
+    expect((unknown.content as { text: string }[])[0].text).toContain("not a tracked");
+  });
+
+  it("get_code_graph ranks the load-bearing file first and lists the cycle", async () => {
+    const { client } = await connect();
+    const res = await client.callTool({ name: "get_code_graph", arguments: {} });
+    expect(res.isError).toBeFalsy();
+    const out = res.structuredContent as {
+      fileCount: number;
+      edgeCount: number;
+      loadBearing: { file: string; degree: number }[];
+      cycles: string[][];
+    };
+    expect(out.fileCount).toBe(3);
+    expect(out.edgeCount).toBe(3);
+    expect(out.loadBearing[0]).toMatchObject({ file: "src/b.ts", degree: 3 });
+    expect(out.cycles).toEqual([["src/b.ts", "src/c.ts"]]);
   });
 });

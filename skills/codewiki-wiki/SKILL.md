@@ -48,6 +48,13 @@ searches page *prose* and returns each match's best passage — send the
 question as-is; passages containing every word rank first, and when none does
 the best partial matches come back with the words each is `missing`. Then
 `get_page` on a promising hit.
+
+Before changing a file's exports, moving it, or adding a dependency, call
+`get_file_imports` on it: importers and imports with weights, the import
+cycles it sits in, and the pages citing the file *and each neighbor* — read
+those pages, they carry the constraints an import edge cannot. `get_code_graph`
+is the repository at a glance (load-bearing files, cycles) for orienting
+before a cross-cutting change.
 For an in-repo fallback only, they may be
 read directly from disk — committed MDX with prose, a small set of components
 (`<Citation>`, `<CrossLink>`, `<CodeEmbed>`, …), and frontmatter `references`

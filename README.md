@@ -163,7 +163,8 @@ CodeWiki ships a stdio MCP server so coding Agents can use the wiki while workin
 The endpoint provides read operations such as:
 
 - `get_routing_map`, `get_page`, and `get_source`
-- `find_related` and `capability_search`
+- `find_related`, `search_wiki`, and `capability_search`
+- `get_code_graph` and `get_file_imports` (the import graph: load-bearing files, cycles, and one file's importers/imports joined to the pages citing them)
 - `get_coverage`, `check_dedup`, and `check_drift`
 - `get_authoring_guide`
 

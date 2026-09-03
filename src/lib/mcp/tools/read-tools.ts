@@ -4,6 +4,8 @@ import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
 import { parseLineRange } from "@/lib/source/window";
 import {
   capabilitySearchOp,
+  codeGraphOp,
+  fileImportsOp,
   findRelatedOp,
   getPageOp,
   getRoutingMapOp,
@@ -24,6 +26,21 @@ const relatedHitShape = {
   url: z.string(),
   score: z.number(),
 };
+
+const citingPageShape = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+});
+
+const fileNeighborShape = z.object({
+  path: z.string(),
+  weight: z.number(),
+  pages: z.array(citingPageShape),
+});
+
+/** A cycle is its member paths in walk order; `[a, b]` means `a → b → a`. */
+const cycleShape = z.array(z.string());
 
 export function registerReadTools(server: McpServer): void {
   addTool(server, "find_related",
@@ -91,6 +108,133 @@ export function registerReadTools(server: McpServer): void {
               .join("\n")
           : "No page prose matches this query.";
         return { content: text(summary), structuredContent: { hits } };
+      }),
+  );
+
+  addTool(server, "get_code_graph",
+    {
+      title: "Import graph overview (load-bearing files + cycles)",
+      description:
+        "The repository's file-level import graph at a glance: how many " +
+        "source files and import edges, the most load-bearing files (ranked " +
+        "by distinct import relationships, barrels excluded — the same " +
+        "ranking get_coverage's gaps use), and the shortest import cycles. " +
+        "Orient here before a cross-cutting change or when deciding what " +
+        "deserves a page; then get_file_imports for one file's neighborhood. " +
+        "Tests, configs, generated and vendored code are not graph nodes.",
+      inputSchema: {
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Max load-bearing files and cycles to return (default 10)"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        fileCount: z.number(),
+        edgeCount: z.number(),
+        loadBearing: z.array(
+          z.object({
+            file: z.string(),
+            inDegree: z.number(),
+            outDegree: z.number(),
+            degree: z.number(),
+          }),
+        ),
+        cycles: z.array(cycleShape),
+        cyclesTruncated: z.boolean(),
+      },
+    },
+    async ({ limit, cwd: callCwd }) =>
+      guard(async () => {
+        const summary = await codeGraphOp(callCwd, { limit });
+        const top = summary.loadBearing
+          .map((n) => `${n.file} (in ${n.inDegree}, out ${n.outDegree})`)
+          .join("\n");
+        const cycles = summary.cycles.map((c) => c.join(" → ")).join("\n");
+        const text_ =
+          `${summary.fileCount} source files, ${summary.edgeCount} import edges.` +
+          (top ? `\nLoad-bearing:\n${top}` : "") +
+          (cycles
+            ? `\nImport cycles${summary.cyclesTruncated ? " (truncated)" : ""}:\n${cycles}`
+            : "\nNo import cycles.");
+        return {
+          content: text(text_),
+          structuredContent: summary as unknown as Record<string, unknown>,
+        };
+      }),
+  );
+
+  addTool(server, "get_file_imports",
+    {
+      title: "One file's import neighborhood",
+      description:
+        "Who depends on this file and what it depends on, from the import " +
+        "graph: importers (fan-in) and imports (fan-out) with edge weights, " +
+        "the import cycles the file sits in, and — for the file and every " +
+        "neighbor — the wiki pages citing it, so an edit's blast radius " +
+        "comes with the prose that constrains it. Call it before changing a " +
+        "file's exports, moving it, or adding a dependency; read the cited " +
+        "pages of the importers you will affect. Paths are project-relative. " +
+        "A file that is not a graph node (test, config, generated, untracked, " +
+        "or an unsupported language) is an error naming why — never an " +
+        "empty neighborhood.",
+      inputSchema: {
+        path: z.string().min(1).describe("Project-relative source path"),
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(50)
+          .optional()
+          .describe("Max importers, imports and cycles to return (default 25)"),
+        cwd: z.string().optional(),
+      },
+      outputSchema: {
+        path: z.string(),
+        inDegree: z.number(),
+        outDegree: z.number(),
+        importers: z.array(fileNeighborShape),
+        importersTruncated: z.boolean(),
+        imports: z.array(fileNeighborShape),
+        importsTruncated: z.boolean(),
+        cycles: z.array(cycleShape),
+        cyclesTruncated: z.boolean(),
+        pages: z.array(citingPageShape),
+      },
+    },
+    async ({ path, limit, cwd: callCwd }) =>
+      guard(async () => {
+        const result = await fileImportsOp(path, callCwd, { limit });
+        const list = (neighbors: typeof result.importers) =>
+          neighbors
+            .map(
+              (n) =>
+                `  ${n.path} (×${n.weight})` +
+                (n.pages.length ? ` — ${n.pages.map((p) => p.slug).join(", ")}` : ""),
+            )
+            .join("\n");
+        const summary =
+          `${result.path}: ${result.inDegree} importers, ${result.outDegree} imports, ` +
+          `${result.cycles.length} cycles` +
+          (result.pages.length
+            ? `; cited by ${result.pages.map((p) => p.slug).join(", ")}`
+            : "; cited by no page") +
+          (result.importers.length
+            ? `\nImporters${result.importersTruncated ? " (truncated)" : ""}:\n${list(result.importers)}`
+            : "") +
+          (result.imports.length
+            ? `\nImports${result.importsTruncated ? " (truncated)" : ""}:\n${list(result.imports)}`
+            : "") +
+          (result.cycles.length
+            ? `\nCycles:\n${result.cycles.map((c) => `  ${c.join(" → ")}`).join("\n")}`
+            : "");
+        return {
+          content: text(summary),
+          structuredContent: result as unknown as Record<string, unknown>,
+        };
       }),
   );
 
