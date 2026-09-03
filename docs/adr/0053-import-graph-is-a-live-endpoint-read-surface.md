@@ -12,7 +12,7 @@ Measured on the dogfood wiki, an agent asking "who depends on this file" or "wha
 
 **File-level, and honest about what is not a node.** The graph's nodes are what `isGraphNodePath` admits: tracked source files in a supported language, minus the policy exclusions ADR-0022 made load-bearing (tests, configs, generated and vendored code). A request for anything else is a caller-facing error that says which side of the policy the path fell on — never an empty neighborhood, which would read as "nothing depends on this". Symbol-level edges are not approximated: that is the roadmap question ADR-0024 defers, and a file-level answer labelled as such is more useful than a symbol-level guess.
 
-**Bounded, like every other read.** Neighbors are capped per direction with a truncation flag and a full degree count; cycles for one file come from a bounded repo-wide enumeration (the walk de-duplicates rotations by starting at each cycle's smallest member, so it cannot start from an arbitrary file) and the flag says when that pool itself was capped.
+**Bounded, like every other read.** Neighbors are capped per direction with a truncation flag and a full degree count; each neighbor carries at most five citing pages plus the total (a hub neighbor is cited by a dozen pages and would otherwise dominate every neighborhood it appears in — the subject file keeps its full list); cycles for one file come from a bounded repo-wide enumeration (the walk de-duplicates rotations by starting at each cycle's smallest member, so it cannot start from an arbitrary file) and the flag says when that pool itself was capped.
 
 ## Consequences
 

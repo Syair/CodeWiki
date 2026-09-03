@@ -39,7 +39,9 @@ export type FileNeighbor = {
   path: string;
   /** Import count along this edge — how many statements bind the two files. */
   weight: number;
+  /** Up to {@link NEIGHBOR_PAGE_LIMIT} citing pages; `pageCount` is the total. */
   pages: CitingPage[];
+  pageCount: number;
 };
 
 export type FileImports = {
@@ -72,6 +74,13 @@ export type CodeGraphSummary = {
 const DEFAULT_NEIGHBOR_LIMIT = 25;
 /** Load-bearing files and cycles returned when the caller names no limit. */
 const DEFAULT_SUMMARY_LIMIT = 10;
+/**
+ * Citing pages carried per neighbor. A hub neighbor (`operations.ts` is cited
+ * by thirteen pages on the dogfood wiki) would otherwise dominate the payload
+ * of every file that touches it; the subject file keeps its full list, since
+ * it is what the caller asked about, and `pageCount` says what was cut.
+ */
+const NEIGHBOR_PAGE_LIMIT = 5;
 /**
  * Cycles enumerated repo-wide before filtering to one file. Cycle enumeration
  * cannot start from an arbitrary member (the walk de-duplicates rotations by
@@ -151,11 +160,15 @@ export function fileImports(
     [...edges]
       .sort(byWeightThenPath)
       .slice(0, limit)
-      .map(([neighbor, weight]) => ({
-        path: neighbor,
-        weight,
-        pages: citingPages(map, neighbor),
-      }));
+      .map(([neighbor, weight]) => {
+        const pages = citingPages(map, neighbor);
+        return {
+          path: neighbor,
+          weight,
+          pages: pages.slice(0, NEIGHBOR_PAGE_LIMIT),
+          pageCount: pages.length,
+        };
+      });
 
   const pool = findImportCycles(snapshot.edges, { limit: CYCLE_POOL });
   const mine = pool.filter((cycle) => cycle.includes(path));

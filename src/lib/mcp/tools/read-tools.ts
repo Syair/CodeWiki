@@ -36,7 +36,9 @@ const citingPageShape = z.object({
 const fileNeighborShape = z.object({
   path: z.string(),
   weight: z.number(),
+  /** Capped per neighbor; `pageCount` is the total number citing it. */
   pages: z.array(citingPageShape),
+  pageCount: z.number(),
 });
 
 /** A cycle is its member paths in walk order; `[a, b]` means `a → b → a`. */
@@ -213,7 +215,8 @@ export function registerReadTools(server: McpServer): void {
             .map(
               (n) =>
                 `  ${n.path} (×${n.weight})` +
-                (n.pages.length ? ` — ${n.pages.map((p) => p.slug).join(", ")}` : ""),
+                (n.pages.length ? ` — ${n.pages.map((p) => p.slug).join(", ")}` : "") +
+                (n.pageCount > n.pages.length ? ` +${n.pageCount - n.pages.length} more` : ""),
             )
             .join("\n");
         const summary =

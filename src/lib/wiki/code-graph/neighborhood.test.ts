@@ -71,9 +71,23 @@ describe("fileImports", () => {
         path: "src/d.ts",
         weight: 1,
         pages: [{ id: "P_B", slug: "b-internals", title: "B internals" }],
+        pageCount: 1,
       },
     ]);
     expect(result!.pages.map((p) => p.slug)).toEqual(["b-internals"]);
+  });
+
+  it("caps the pages carried per neighbor but keeps the subject's full list", () => {
+    const hubMap = buildRoutingMap(
+      Array.from({ length: 7 }, (_, i) =>
+        page(`P${i}`, `page-${i}`, `Page ${i}`, ["src/a.ts", "src/b.ts"]),
+      ),
+    );
+    const result = fileImports(snapshot, hubMap, "src/b.ts")!;
+    const a = result.importers.find((n) => n.path === "src/a.ts")!;
+    expect(a.pages).toHaveLength(5);
+    expect(a.pageCount).toBe(7);
+    expect(result.pages).toHaveLength(7);
   });
 
   it("returns only the cycles the file is a member of", () => {
