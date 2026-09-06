@@ -1,0 +1,394 @@
+/**
+ * The benchmark runner CLI (COD-205).
+ *
+ * Everything that costs money or touches the network lives here rather than in
+ * `src/lib/bench/`, so the scoring, aggregation, and fingerprint logic stays
+ * pure and testable and a real Agent invocation can never be reached from
+ * `pnpm test`.
+ *
+ *   pnpm bench --set smoke
+ *   pnpm bench --set blessed --trials 5 --agent deepseek --effort high
+ *
+ * The runner refuses to invent a baseline. A missing credential is a
+ * configuration error with a fix in it, never a fabricated result.
+ */
+
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import process from "node:process";
+
+import type { Agent } from "@/lib/agents/agent";
+import { AGENTS } from "@/lib/agents/catalog";
+import { resolveAgent } from "@/lib/agents/resolve";
+import {
+  MAX_TOOL_ROUNDS,
+} from "@/lib/agents/deepseek";
+import {
+  MAX_INVOCATION_TOOL_CHARS,
+  MAX_TOOL_RESULT_CHARS,
+} from "@/lib/agents/repository-tools";
+import { systemGit } from "@/lib/git";
+
+import { withAnchor } from "@/lib/bench/anchor";
+import { aggregateRun } from "@/lib/bench/aggregate";
+import {
+  digestManifest,
+  digestPromptTemplates,
+} from "@/lib/bench/fingerprint";
+import type { GoldGap } from "@/lib/bench/manifest";
+import {
+  ManifestError,
+  casesByAnchor,
+  describeGoldGaps,
+  loadManifest,
+  precheckGold,
+  selectCases,
+} from "@/lib/bench/manifest";
+import { newRunId, writeRunArtifacts } from "@/lib/bench/serialize";
+import { buildTrial } from "@/lib/bench/trial";
+
+import type { Invocation } from "./bench-drivers";
+import { driveCase, recordingAgent, toCall, writeTranscript } from "./bench-drivers";
+import type {
+  BenchCase,
+  BenchCaseSet,
+  BenchFailureCategory,
+  BenchFingerprint,
+  BenchTrial,
+  BenchWorkflow,
+  ScorerVerdict,
+} from "@/lib/bench/types";
+
+/** Prompt templates whose wording silently redefines what a baseline measured. */
+const PROMPT_TEMPLATE_SOURCES = [
+  "src/lib/wiki/prompts.ts",
+  "src/lib/wiki/authoring-guide.ts",
+  "src/lib/wiki/refresh-prompt.ts",
+];
+
+const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
+
+/** The frozen baseline treatment (COD-205). Overridable for reference configs. */
+const DEFAULT_AGENT = "deepseek";
+const DEFAULT_MODEL = "deepseek-v4-flash";
+const DEFAULT_EFFORT = "high";
+const DEFAULT_TRIALS = 5;
+
+type Args = {
+  set: BenchCaseSet;
+  trials: number;
+  agentId: string;
+  model: string | undefined;
+  effort: string | undefined;
+  manifest: string;
+};
+
+class UsageError extends Error {}
+
+function parseArgs(argv: readonly string[]): Args {
+  const args: Args = {
+    set: "smoke",
+    trials: DEFAULT_TRIALS,
+    agentId: DEFAULT_AGENT,
+    model: DEFAULT_MODEL,
+    effort: DEFAULT_EFFORT,
+    manifest: DEFAULT_MANIFEST,
+  };
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const flag = argv[i];
+    const value = argv[i + 1];
+    const need = () => {
+      if (value === undefined || value.startsWith("--")) {
+        throw new UsageError(`${flag} needs a value`);
+      }
+      i += 1;
+      return value;
+    };
+
+    switch (flag) {
+      case "--set": {
+        const v = need();
+        if (v !== "smoke" && v !== "blessed") {
+          throw new UsageError(`--set must be "smoke" or "blessed", got "${v}"`);
+        }
+        args.set = v;
+        break;
+      }
+      case "--trials": {
+        const n = Number(need());
+        if (!Number.isInteger(n) || n < 1) {
+          throw new UsageError("--trials must be a positive integer");
+        }
+        args.trials = n;
+        break;
+      }
+      case "--agent":
+        args.agentId = need();
+        // A reference config picks its own model/effort from its catalog entry.
+        if (args.agentId !== DEFAULT_AGENT) {
+          args.model = undefined;
+          args.effort = undefined;
+        }
+        break;
+      case "--model":
+        args.model = need();
+        break;
+      case "--effort":
+        args.effort = need();
+        break;
+      case "--manifest":
+        args.manifest = need();
+        break;
+      case "--help":
+      case "-h":
+        throw new UsageError("");
+      default:
+        throw new UsageError(`unknown flag "${flag}"`);
+    }
+  }
+
+  return args;
+}
+
+const USAGE = `
+codewiki bench — measure a frozen Agent configuration against gold evidence
+
+  pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
+             [--model M] [--effort E] [--manifest PATH]
+
+Defaults reproduce the COD-205 baseline treatment:
+  --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
+
+A smoke run is one case per workflow: it measures variance, not coverage,
+and is never a baseline. Only a blessed run writes into bench/results/.
+`.trim();
+
+async function readPromptTemplates(
+  repoRoot: string,
+): Promise<{ path: string; contents: string }[]> {
+  return Promise.all(
+    PROMPT_TEMPLATE_SOURCES.map(async (path) => ({
+      path,
+      contents: await readFile(join(repoRoot, path), "utf8"),
+    })),
+  );
+}
+
+async function main(): Promise<number> {
+  let args: Args;
+  try {
+    args = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    const message = (err as Error).message;
+    if (message) console.error(`error: ${message}\n`);
+    console.error(USAGE);
+    return message ? 2 : 0;
+  }
+
+  const repoRoot = process.cwd();
+
+  // 1. Manifest — the environment half of the run's identity.
+  const manifest = await loadManifest(join(repoRoot, args.manifest)).catch(
+    (err: unknown) => {
+      throw err instanceof ManifestError ? err : err;
+    },
+  );
+  const cases = selectCases(manifest, args.set);
+  if (!cases.length) {
+    console.error(`error: no cases in set "${args.set}"`);
+    return 1;
+  }
+
+  // 2. Agent — resolved before any expensive setup, so a missing credential
+  //    fails in a second rather than after a worktree checkout.
+  const resolved = await resolveAgent({
+    agentId: args.agentId,
+    model: args.model,
+    effort: args.effort,
+    policy: { capacityKey: repoRoot },
+  });
+  if (!resolved.ok) {
+    console.error(
+      [
+        `error: cannot resolve Agent "${args.agentId}": ${resolved.message}`,
+        "",
+        "A baseline must come from a real Agent. The runner will not substitute",
+        "fabricated results. Set DEEPSEEK_API_KEY, or configure the credential in",
+        "Model Setup, then re-run.",
+      ].join("\n"),
+    );
+    return 1;
+  }
+  const agent = resolved.agent;
+
+  // 3. Treatment — what this run is experimenting with.
+  const repositoryAccess: Record<BenchWorkflow, "none" | "scoped" | "full"> = {
+    qa: "full",
+    flow: "full",
+    diff: "full",
+  };
+  const treatment: BenchFingerprint["treatment"] = {
+    agent: {
+      id: agent.id,
+      model: agent.model ?? null,
+      effort: agent.effort ?? null,
+      // From the catalog, not from `toolChannel`: those answer different
+      // questions (how tools reach the model vs. how the process is invoked),
+      // and they only coincide for today's three entries.
+      transport: AGENTS.find((e) => e.id === agent.id)?.transport ?? "cli",
+      version: agent.version ?? null,
+    },
+    repositoryAccess,
+    budgets: {
+      maxToolRounds: MAX_TOOL_ROUNDS,
+      maxToolResultChars: MAX_TOOL_RESULT_CHARS,
+      maxInvocationToolChars: MAX_INVOCATION_TOOL_CHARS,
+      maxOutputTokens: 64_000,
+    },
+    promptTemplateDigest: digestPromptTemplates(await readPromptTemplates(repoRoot)),
+    // The CodeWiki doing the documenting, distinct from the anchor, which
+    // pins what is documented. COD-211 moves this and leaves the anchor alone.
+    codewikiSha: await systemGit.headSha(repoRoot),
+  };
+  const environment: BenchFingerprint["environment"] = {
+    manifestDigest: digestManifest(manifest),
+    caseSet: args.set,
+    scorerVersion: manifest.scorerVersion,
+    trials: args.trials,
+  };
+
+  console.log(
+    [
+      `manifest   ${args.manifest} (${cases.length} case(s) in "${args.set}")`,
+      `agent      ${treatment.agent.id} · ${treatment.agent.model ?? "—"} · ${treatment.agent.effort ?? "—"} · ${treatment.agent.transport}`,
+      `anchor     ${manifest.anchor}`,
+      `trials     ${args.trials}`,
+      "",
+    ].join("\n"),
+  );
+
+  // 4. Anchor + gold precheck. A gold Page that no longer resolves must stop
+  //    the run: left alone it scores zero and reads as "the Agent got worse".
+  // Gold precheck before anything is spent — once per distinct anchor, because
+  // a diff case's gold describes the wiki at *its* shaBefore, not the
+  // manifest's.
+  const gaps: GoldGap[] = [];
+  for (const [sha, group] of casesByAnchor(manifest, cases)) {
+    gaps.push(
+      ...(await withAnchor(repoRoot, sha, (anchor) => precheckGold(group, anchor.wikiDir))),
+    );
+  }
+  if (gaps.length > 0) {
+    console.error(describeGoldGaps(gaps, manifest.anchor));
+    return 1;
+  }
+  console.log(
+    `gold       ${cases.length} case(s) verified at ` +
+      [...casesByAnchor(manifest, cases).keys()].join(", "),
+  );
+
+  // `diff` has no driver yet. Skipping it loudly beats recording fabricated
+  // failures that would enter the distributions as if they were measurements.
+  const runnable = cases.filter((c) => c.workflow !== "diff");
+  const skipped = cases.length - runnable.length;
+  if (skipped > 0) {
+    console.warn(`skipped    ${skipped} diff case(s) — no driver yet (COD-205)`);
+  }
+  if (runnable.length === 0) {
+    console.error("error: every case in this set needs a driver that does not exist yet");
+    return 1;
+  }
+
+  const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
+  const trials: BenchTrial[] = [];
+
+  for (const benchCase of runnable) {
+    for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {
+      const trial = await runTrial({ runId, benchCase, trialIndex, agent, repoRoot, anchorSha: manifest.anchor });
+      trials.push(trial);
+      console.log(
+        `  ${benchCase.id} #${trialIndex + 1}  ${trial.success ? "pass" : "fail"}` +
+          `  ${(trial.durationMs / 1000).toFixed(1)}s` +
+          (trial.failure ? `  ${trial.failure}` : ""),
+      );
+    }
+  }
+
+  const run = aggregateRun(runId, { environment, treatment }, trials);
+  const written = await writeRunArtifacts(repoRoot, run, trials);
+
+  console.log(["", `report     ${written.reportPath}`, `trials     ${written.trialsPath}`].join("\n"));
+  return 0;
+}
+
+/** One Agent invocation, kept whole — stderr included. */
+
+/**
+ * Run one trial end to end.
+ *
+ * Every trial gets its own worktree. `flow` writes a Page into the checkout, and
+ * a Page left behind would appear in the next trial's prompt through the
+ * existing-Pages section — trial 2 would be answering a different question than
+ * trial 1, which is precisely the confound the anchor exists to prevent. It also
+ * means the benchmark never writes into the real repository.
+ *
+ * Nothing here throws. A trial that fails is recorded with its category and the
+ * loop continues: one bad case must not abort the cases around it.
+ */
+async function runTrial(input: {
+  runId: string;
+  benchCase: BenchCase;
+  trialIndex: number;
+  agent: Agent;
+  repoRoot: string;
+  anchorSha: string;
+}): Promise<BenchTrial> {
+  const { runId, benchCase, trialIndex, repoRoot, anchorSha } = input;
+  const invocations: Invocation[] = [];
+  const agent = recordingAgent(input.agent, (inv) => invocations.push(inv));
+
+  const startedAt = Date.now();
+  let verdict: ScorerVerdict | null = null;
+  let workflowFailure: BenchFailureCategory | null = null;
+  let thrown = false;
+
+  try {
+    const result = await withAnchor(repoRoot, anchorSha, (anchor) =>
+      driveCase(benchCase, agent, anchor),
+    );
+    verdict = result.verdict;
+    // A Page that never validated is a failed trial, not one that scored zero:
+    // the Agent produced no artifact at all, and the distinction is what tells
+    // "missed the gold" apart from "produced nothing".
+    if (result.workflow === "flow" && !result.output.validationPassed) {
+      workflowFailure = "validation-failed";
+    }
+  } catch (err) {
+    thrown = true;
+    console.error(`  ! ${benchCase.id} #${trialIndex + 1}: ${(err as Error).message}`);
+  }
+
+  await writeTranscript(repoRoot, runId, `${benchCase.id}-${trialIndex + 1}`, invocations);
+
+  return buildTrial({
+    runId,
+    caseId: benchCase.id,
+    workflow: benchCase.workflow,
+    trialIndex,
+    durationMs: Date.now() - startedAt,
+    calls: invocations.map(toCall),
+    verdict,
+    thrown,
+    workflowFailure,
+  });
+}
+
+main().then(
+  (code) => process.exit(code),
+  (err) => {
+    console.error(err instanceof Error ? `error: ${err.message}` : err);
+    process.exit(1);
+  },
+);

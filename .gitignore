@@ -69,3 +69,8 @@ next-env.d.ts
 .playwright-cli
 # cygwin/git-bash crash artifacts
 *.stackdump
+
+# Benchmark harness (COD-205): smoke output and full traces stay local.
+bench/local/
+bench/transcripts/
+.bench/

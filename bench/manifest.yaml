@@ -1,0 +1,109 @@
+# CodeWiki benchmark manifest (COD-205).
+#
+# This file is the *environment* half of a run's identity: the anchor sha, every
+# case's gold, and each diff case's sha pair. It lives at HEAD rather than inside
+# the anchored worktree, because gold is authored by a person and is not a
+# property of the commit being measured.
+#
+# `anchor` pins the worktree checkout for qa/flow cases, freezing `src/` and
+# `.codewiki/` together and consistently. Moving it is a re-anchor: all gold must
+# be re-verified, and results either side of the move are NOT comparable.
+#
+# GOLD STATUS
+#
+# `qa` and `flow` were seeded by the agreed method — the union of
+# claude/opus/max ×3 and codex/gpt-5.6-sol/max ×3, human-pruned, with DeepSeek
+# excluded so the Agent under test does not set its own exam — then annotated by
+# hand. The seeder's raw output is kept under bench/seeds/ as the gold's
+# provenance. `diff` was annotated entirely by hand; see its own note below.
+#
+# The union earned its keep on `flow`: three Claude Opus runs never cited
+# `DEFAULT_GLOBAL_AGENT_CAPACITY`, and codex caught it in two. The reverse holds
+# for `requireAgent`, `meteredAgent` and `runScoutAhead`, which claude found in
+# 3/3 and codex never. Neither agent's blind spots are the other's.
+#
+# Only one case set is `smoke`-eligible per workflow, and a smoke run measures
+# variance rather than coverage. See bench/ANNOTATING.md before changing tiers.
+
+version: 1
+anchor: 0d5ad65
+scorerVersion: 1
+
+cases:
+  # ── code question answering ────────────────────────────────────────────
+  - id: qa-agent-capacity-pool
+    workflow: qa
+    sets: [smoke, blessed]
+    question: >-
+      How does CodeWiki bound the number of Agent invocations running at once,
+      and what happens to a call that arrives while the pool is full?
+    gold:
+      pages:
+        required:
+          - 01KY3X2XCHH178DZBVGFABW9BJ # Agent capacity pool
+        acceptable:
+          - 01KY44PY8FWM73B2HB4GT3MG76 # Agents and models
+
+  # ── Flow Page generation ───────────────────────────────────────────────
+  - id: flow-agent-capacity-pool
+    workflow: flow
+    sets: [smoke, blessed]
+    topic: Agent capacity pool
+    gold:
+      references:
+        required:
+          # The following symbols are directly from src/lib/agents/capacity.ts
+          - { path: src/lib/agents/capacity.ts, symbol: poolFor }
+          - { path: src/lib/agents/capacity.ts, symbol: dispatch }
+          - { path: src/lib/agents/capacity.ts, symbol: acquireAgentCapacity }
+          - { path: src/lib/agents/capacity.ts, symbol: capacityLimitedAgent }
+          - { path: src/lib/agents/capacity.ts, symbol: configuredAgentCapacity }
+          - { path: src/lib/agents/capacity.ts, symbol: DEFAULT_GLOBAL_AGENT_CAPACITY }
+        acceptable:
+          # The following symbols are related to Agent capacity but are exported from other files
+          - { path: src/lib/agents/agent.ts, symbol: Agent }
+          - { path: src/lib/agents/resolve.ts, symbol: bounded }
+          - { path: src/lib/agents/resolve.ts, symbol: AgentPolicy }
+          - { path: src/lib/agents/resolve.ts, symbol: resolveAgent }
+          - { path: src/app/api/http.ts, symbol: requireAgent }
+          - { path: src/lib/agents/metered.ts, symbol: meteredAgent }
+
+  # ── diff refresh ───────────────────────────────────────────────────────
+  # Blessed-only: its gold cannot be derived, it must be annotated by hand.
+  # Deriving it from CodeWiki's own Reference matching would be circular —
+  # that matcher is the system under test here.
+  #
+  # COD-176 narrowed `buildCoverageMapView(graph, nodeId, parentId)` to drop its
+  # third argument: Parent is now derived server-side from the node id. The route
+  # stopped reading `?parent=` and the client stopped sending it.
+  #
+  # Two Pages state the vanished parameter outright — in prose, in an inputs
+  # summary, and inside Mermaid diagrams — so both are genuinely stale.
+  # `import-graph-insight-miners-graphify-borrows` (01KWBCVHEZAJFWGD4V9XQKK929)
+  # is deliberately NOT gold: it carries only a `kind: file` Reference to
+  # route.ts, so its body_hash no longer matches and CodeWiki's matcher will
+  # flag it, but nothing it says became wrong. It is this case's expected
+  # false positive, which the asymmetric verdict records without failing.
+  #
+  # Known coverage gaps in this pair, for whoever adds the second diff case:
+  #   - no cited symbol was deleted (communityView was rewritten, not removed),
+  #     so `mustNotContain` is empty and that half of the judgement is untested;
+  #   - no Page describes the changed behaviour in prose without citing a
+  #     changed file, so "the matcher missed a Page" is untested too.
+  #
+  # `mustContain` stays empty on purpose: the new helpers `communityNodeId` and
+  # `communityParentOf` are internal, and demanding a refreshed Page cite them
+  # would be dictating how the Agent writes rather than measuring whether
+  # refresh identified the right Pages.
+  - id: diff-coverage-map-parent
+    workflow: diff
+    sets: [blessed]
+    shaBefore: 68e4c3f
+    shaAfter: 728f9e7
+    gold:
+      affectedPages:
+        - 01KY5442S38PBWMPMHPK5PBA85   # coverage-map-projection
+        - 01KY53WYP1NDT02332VC8SVJDS   # coverage-map-viewer
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []

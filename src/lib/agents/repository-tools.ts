@@ -23,8 +23,10 @@ const MAX_SEARCH_RESULTS = 100;
  * full universe cannot EMFILE.
  */
 const SEARCH_CONCURRENCY = 16;
-const MAX_TOOL_RESULT_CHARS = 80_000;
-const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
+// Exported so the benchmark fingerprint (COD-205) records the real budgets
+// rather than a copy that drifts out of step with them.
+export const MAX_TOOL_RESULT_CHARS = 80_000;
+export const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
 
 async function mapBounded<T, R>(
   values: readonly T[],
