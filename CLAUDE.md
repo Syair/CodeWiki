@@ -26,6 +26,9 @@ pnpm test:e2e:install    # One-time Chromium install (--with-deps)
 pnpm test:e2e e2e/reader.spec.ts       # Single e2e spec
 pnpm build:dist          # Publishable app + MCP bundles (what prepack runs)
 pnpm mcp:dev             # Build the MCP bundle and run it (scripts/mcp-dev.mjs; tsx-from-source breaks the compile gate)
+pnpm bench --set smoke   # Agent benchmark against gold evidence (COD-205); see bench/README.md
+pnpm bench --set blessed # The baseline run — writes committed results under bench/results/
+pnpm bench:seed --case ID --agent claude --model opus --effort max --runs 3   # Gold candidates; see bench/ANNOTATING.md
 ```
 
 Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.

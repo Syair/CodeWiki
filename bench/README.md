@@ -1,0 +1,165 @@
+# Agent benchmark (COD-205)
+
+Measures a frozen Agent configuration against hand-annotated gold evidence, so
+that a later experiment's improvement is attributable to CodeWiki's engineering
+rather than to drift in the environment.
+
+```bash
+pnpm bench --set smoke                    # harness check, local output only
+pnpm bench --set blessed                  # the baseline run, committed results
+pnpm bench --set blessed --agent claude    # a reference config
+```
+
+Defaults reproduce the frozen baseline treatment: `deepseek` /
+`deepseek-v4-flash` / effort `high` / 5 trials.
+
+## Baseline vs reference config
+
+There is exactly **one baseline** — the frozen DeepSeek configuration. It is the
+denominator of every "improved X to Y" claim, because CodeWiki's engineering
+acts on its own native runtime and nothing else.
+
+Claude Code and Codex are **reference configs**: measured on the same cases with
+the same scorers, reported alongside, never used as a denominator. Their
+orchestration is external to CodeWiki (ADR-0006), so there is nothing in them to
+improve. A future `gpt-api` arrives as another reference config, not a second
+baseline.
+
+Useful second-order number: *gap closure*. If the baseline scores 0.40, Claude
+Code scores 0.90, and the baseline later reaches 0.70, the work closed 60% of
+the gap — a stronger claim than "0.40 → 0.70", and the one the project set out
+to answer.
+
+## The anchor
+
+`anchor` in `manifest.yaml` is a commit. The runner checks it out into a
+throwaway `git worktree`, which pins `src/` **and** `.codewiki/` together and
+consistently: the wiki at that sha is the wiki those sources actually had.
+
+Do not maintain a separate wiki fixture. The skew between a hand-kept fixture
+and the sources it describes is exactly what the worktree removes.
+
+`anchor` is distinct from `codewikiSha`, which is the CodeWiki *doing* the
+measuring. An experiment like COD-211 moves `codewikiSha` and leaves the anchor
+alone — that is what makes it controlled.
+
+### Re-anchoring
+
+Moving the anchor means re-verifying every gold annotation, and it **severs the
+result history**: runs either side of the move are not comparable and must not
+be drawn on one trend line. The fingerprint enforces this — `manifestDigest`
+changes, and `compareFingerprints` returns `comparable: false`.
+
+## Case sets
+
+- `smoke` — one case per workflow. Measures *variance*, not coverage. Output
+  goes to the gitignored `bench/local/`. **This is not a baseline**, and the
+  report says so.
+- `blessed` — the full case set. Output goes to `bench/results/`, committed.
+
+The split also keeps "I am debugging the harness" separate from "I am
+measuring", which is a common way for eval work to lose track of itself.
+
+## Gold annotation
+
+Gold is authored by hand and lives at HEAD, never inside the anchored worktree.
+
+The agreed method is the **union of Claude Code and Codex runs, human-pruned,
+with DeepSeek deliberately excluded** — the Agent under test does not get to set
+its own exam. Two reasons:
+
+- A single-agent seed **under-specifies recall**. Reviewing its output, you
+  delete what is wrong because it is on screen; you cannot see what is missing.
+  Under-specified gold inflates recall permanently, for every agent, forever.
+- Seeding from the agent under test gives it home-field advantage on its own
+  blind spots.
+
+Gold Pages are annotated by immutable frontmatter **id**, not slug — Pages get
+renamed. The runner verifies every gold id still resolves at the anchor before
+spending a token, and stops with the case and id named. A gold Page that
+silently scores zero reads as "the Agent got worse", which is the most expensive
+failure mode a benchmark has.
+
+**Diff gold must be annotated by hand.** Deriving it from CodeWiki's own
+Reference matching would be circular: that matcher is the system under test.
+`bench:seed` refuses `diff` cases for this reason.
+
+### The procedure
+
+```bash
+pnpm bench:seed --case flow-agent-capacity-pool \
+  --agent claude --model opus --effort max --runs 3
+pnpm bench:seed --case flow-agent-capacity-pool \
+  --agent codex --model gpt-5.6 --effort max --runs 3
+```
+
+Each invocation drives the case through the **same driver the benchmark uses** —
+seeding down a different path would produce gold describing something other than
+what is scored — and merges what the Agent cited into
+`bench/seeds/<caseId>/<agent>__<model>__<effort>.json` — one file per seeder
+configuration, so the two commands above can run concurrently and still build
+one union. `--agent deepseek` is refused: the Agent under test does not set its own
+exam.
+
+The seed files are committed. They are the gold's provenance: months later, "why is
+this symbol `required`?" is answerable only if what the seeding Agents actually
+produced is still on record.
+
+The command then prints a triage block, ordered by how many runs cited each
+candidate:
+
+```
+  - { path: src/lib/agents/capacity.ts, symbol: poolFor }   # claude 3/3, codex 3/3
+  - { path: src/lib/agents/agent.ts, symbol: Agent }        # codex 1/3
+```
+
+Your job is the part no tool can do — decide each candidate's tier and paste it
+into `manifest.yaml`. **[ANNOTATING.md](ANNOTATING.md) is the step-by-step
+instruction for that**, including the omission pass and a worked example on this
+repository's own capacity-pool case. In short:
+
+- **`required`** — a reader who did not get this was misled. Strictly scored.
+- **`acceptable`** — defensible to cite, defensible to omit. Neither earns credit
+  nor counts against precision.
+- **drop** — wrong or irrelevant.
+
+A high count is weak evidence for `required` and a count of 1 is weak evidence
+for `acceptable`, but neither is the decision. **The candidate list cannot
+contain what every seeding Agent missed**, and those omissions are the ones that
+permanently inflate recall. So finish by reading the code and asking what is
+absent — that step is the entire reason this is not automated.
+
+## Results
+
+| artifact | location | committed | free text |
+| --- | --- | --- | --- |
+| aggregate JSON + Markdown report | `bench/results/<runId>/` | blessed only | no |
+| per-trial JSONL | `bench/results/<runId>/` | blessed only | no |
+| full transcripts | `bench/transcripts/` | never | yes |
+
+The privacy boundary is the *file*, not a per-field redaction pass — a field
+added later inherits the wrong default under redaction, and the right one under
+location. CodeWiki can be pointed at any repository through `CODEWIKI_TARGET`, so
+a record that is only safe because "we measure ourselves" is not safe.
+
+## Known gaps
+
+- **No `diff` driver.** `qa` and `flow` run end to end; `diff` cases are skipped
+  with a warning rather than recorded as failures, so nothing fabricated enters
+  the distributions. Wiring it needs `checkDriftForPaths`
+  (`src/lib/drift/affected.ts:35`) to identify affected Pages, and an anchor
+  that checks out `shaAfter` then restores `.codewiki/` from `shaBefore` — the
+  wiki describes the old code, which is the whole point of the workflow.
+- **Tool-event capture.** Repository-tool telemetry buckets calls by tool name
+  and records no paths, so read-path `Recall@K` has no producer and every trial
+  reports `toolRetrieval: unavailable`. This belongs to COD-209, which
+  therefore wants to land before COD-207 and COD-211 — those two move the read
+  path, and this is the signal that would show it.
+- **`qa` is wiki-scoped.** Ask reads Pages and never source (ADR-0052), so its
+  gold is Pages. COD-205's wording asks for "supporting files and symbols";
+  `flow` and `diff` are where repository evidence is actually measured. A
+  source-grounded QA case type can be added later without disturbing this one.
+- **Reference resolvability is not independently checked.** `flow` infers it
+  from validation, because generation refuses to publish an unresolvable
+  Reference. Re-resolving against the anchored sources would be the honest
+  check.

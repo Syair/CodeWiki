@@ -1,0 +1,24 @@
+{
+  "caseId": "flow-agent-capacity-pool",
+  "workflow": "flow",
+  "seeder": {
+    "key": "codex/gpt-5.6-sol/max",
+    "agentId": "codex",
+    "model": "gpt-5.6-sol",
+    "effort": "max",
+    "version": "codex-cli 0.146.0",
+    "runs": 3
+  },
+  "counts": {
+    "src/lib/agents/capacity.ts::DEFAULT_GLOBAL_AGENT_CAPACITY": 2,
+    "src/lib/agents/capacity.ts::acquireAgentCapacity": 3,
+    "src/lib/agents/capacity.ts::capacityLimitedAgent": 3,
+    "src/lib/agents/capacity.ts::configuredAgentCapacity": 3,
+    "src/lib/agents/capacity.ts::poolFor": 3,
+    "src/lib/agents/capacity.ts::dispatch": 3,
+    "src/lib/agents/resolve.ts::AgentPolicy": 3,
+    "src/lib/agents/resolve.ts::bounded": 3,
+    "src/lib/agents/agent.ts::Agent": 2,
+    "src/lib/agents/resolve.ts::resolveAgent": 1
+  }
+}

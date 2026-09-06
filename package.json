@@ -49,6 +49,8 @@
     "build:dist": "next build && node scripts/prepare-standalone.mjs && node scripts/build-mcp.mjs",
     "mcp:dev": "node scripts/mcp-dev.mjs",
     "categorize": "tsx scripts/categorize-wiki.ts",
+    "bench": "node scripts/build-bench.mjs && node .bench/bench.mjs",
+    "bench:seed": "node scripts/build-bench.mjs && node .bench/bench-seed.mjs",
     "validate:wiki": "vitest run src/lib/wiki/format-health.test.ts -t \"repo's own committed corpus\"",
     "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",
     "check:bin-eol": "node scripts/check-bin-eol.mjs",

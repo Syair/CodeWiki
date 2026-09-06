@@ -1,0 +1,17 @@
+{
+  "caseId": "qa-agent-capacity-pool",
+  "workflow": "qa",
+  "seeder": {
+    "key": "claude/opus/max",
+    "agentId": "claude",
+    "model": "opus",
+    "effort": "max",
+    "version": "2.1.261 (Claude Code)",
+    "runs": 3
+  },
+  "counts": {
+    "01KY3X2XCHH178DZBVGFABW9BJ": 3,
+    "01KY44PY8FWM73B2HB4GT3MG76": 1,
+    "01KY3X0G6T932G2RKGZ71SZCEM": 1
+  }
+}
