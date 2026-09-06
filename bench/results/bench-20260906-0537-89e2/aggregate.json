@@ -1,0 +1,145 @@
+{
+  "runId": "bench-20260906-0537-89e2",
+  "fingerprint": {
+    "environment": {
+      "manifestDigest": "03b2c69038eca995",
+      "caseSet": "blessed",
+      "scorerVersion": 1,
+      "trials": 5
+    },
+    "treatment": {
+      "agent": {
+        "id": "deepseek",
+        "model": "deepseek-v4-flash",
+        "effort": "high",
+        "transport": "api",
+        "version": null
+      },
+      "repositoryAccess": {
+        "qa": "full",
+        "flow": "full",
+        "diff": "full"
+      },
+      "budgets": {
+        "maxToolRounds": 24,
+        "maxToolResultChars": 80000,
+        "maxInvocationToolChars": 1000000,
+        "maxOutputTokens": 64000
+      },
+      "promptTemplateDigest": "8b36d1e6ab3a2163",
+      "codewikiSha": "0d5ad65"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "qa-agent-capacity-pool",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 30078,
+          "p95": 33446,
+          "mean": 23501.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 5,
+            "p95": 7,
+            "mean": 4.4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 36785,
+            "p95": 279155,
+            "mean": 77684.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 4107,
+            "p95": 4478,
+            "mean": 3269.4
+          }
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "flow-agent-capacity-pool",
+      "workflow": "flow",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 0.8333333333333334,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9428571428571428
+        },
+        "f1": {
+          "p50": 0.9090909090909091,
+          "p95": 1,
+          "mean": 0.8508158508158509
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 203694,
+          "p95": 308210,
+          "mean": 215311
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 25,
+            "p95": 25,
+            "mean": 25
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 817012,
+            "p95": 890449,
+            "mean": 794037.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 24974,
+            "p95": 37545,
+            "mean": 25852.8
+          }
+        }
+      },
+      "failures": {}
+    }
+  ]
+}
