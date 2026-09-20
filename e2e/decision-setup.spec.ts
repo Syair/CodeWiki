@@ -5,7 +5,8 @@ import AxeBuilder from "@axe-core/playwright";
 // credentials/configuration or call a paid model. Server persistence and the real
 // Jev wire contract are exercised separately by route/adapter integration tests.
 test("configures the decision pilot, preserves selection on reload, and has accessible controls", async ({ page }) => {
-  let settings = { version: 1, enabled: false, mode: "shadow", provider: "typesafe", model: "jev-1.13.0" };
+  let settings = { version: 2, provider: "typesafe", model: "jev-1.13.0",
+    tasks: { consolidation: "off", frontierAlias: "off", scoutContext: "off" } };
   let credential = { configured: false, source: null as string | null };
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -21,20 +22,26 @@ test("configures the decision pilot, preserves selection on reload, and has acce
   });
   await page.goto("/wiki/models");
   const panel = page.getByRole("region", { name: "Decision acceleration", exact: true });
-  const toggle = panel.getByRole("switch");
-  await expect(toggle).toBeDisabled();
+  const frontier = panel.getByLabel("Planning · Handoff matching", { exact: true });
+  const scout = panel.getByLabel("Planning · Scout context", { exact: true });
+  const consolidate = panel.getByLabel("Consolidate review", { exact: true });
+  await expect(frontier.locator('option[value="shadow"]')).toHaveJSProperty("disabled", true);
+  await expect(consolidate).toHaveValue("off");
   const key = panel.getByLabel("API key", { exact: true });
   await expect(key).toHaveAttribute("type", "password");
   await key.fill("test-key-never-sent-to-a-provider");
   await panel.getByRole("button", { name: "Save key" }).click();
-  await expect(toggle).toBeEnabled();
-  await toggle.click();
-  await expect(toggle).toBeChecked();
-  await panel.getByLabel("Decision mode", { exact: true }).selectOption("active");
+  await expect(frontier.locator('option[value="shadow"]')).toHaveJSProperty("disabled", false);
+  await frontier.selectOption("shadow");
+  await expect(frontier).toHaveValue("shadow");
+  await scout.selectOption("active");
+  await expect(scout).toHaveValue("active");
+  expect(settings.tasks).toEqual({ consolidation: "off", frontierAlias: "shadow", scoutContext: "active" });
   await expect(panel.getByText(/thresholds have not been calibrated/)).toBeVisible();
   await page.reload();
-  await expect(toggle).toBeChecked();
-  await expect(panel.getByLabel("Decision mode", { exact: true })).toHaveValue("active");
+  await expect(frontier).toHaveValue("shadow");
+  await expect(scout).toHaveValue("active");
+  await expect(consolidate).toHaveValue("off");
   await expect(panel.getByLabel("Replace stored key")).toHaveValue("");
   const accessibility = await new AxeBuilder({ page }).include('[aria-labelledby="decision-setup-title"]').analyze();
   expect(accessibility.violations.filter((v) => v.impact === "serious" || v.impact === "critical")).toEqual([]);
