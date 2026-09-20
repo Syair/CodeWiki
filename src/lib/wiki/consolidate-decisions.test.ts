@@ -7,7 +7,7 @@ import type { EnrichedProposal, PageRef } from "./consolidate";
 const page = (id: string): PageRef => ({ id, title: id, slug: id, url: `/wiki/${id}`, purpose: `Meaning of ${id}` });
 const proposal: EnrichedProposal = { merges: [{ keep: page("keep"), dissolve: page("dissolve"), keepCategory: null, dissolveCategory: null,
   crossCategory: false, score: 0.8, sharedRefs: ["SECRET-SOURCE-PATH"] }], reparents: [] };
-const settings = { ...DEFAULT_DECISION_SETTINGS, enabled: true, mode: "active" as const };
+const settings = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };
 const original = { ok: true as const, verdicts: [{ kind: "merge" as const, id: "dissolve", target: "keep", verdict: "flag" as const, reason: "Original reason" }] };
 function provider(choice = "endorse", confidence = 0.99): DecisionProvider {
   return { id: "typesafe", model: "jev-1.13.0", evaluate: vi.fn(async (request: DecisionRequest): Promise<DecisionResult> => ({
@@ -21,6 +21,12 @@ describe("Consolidate decision pilot", () => {
   it("off preserves the original result without a provider call", async () => {
     const engine = provider(); const fallback = vi.fn(async () => original);
     const result = await reviewConsolidation({ proposal, settings: DEFAULT_DECISION_SETTINGS, provider: engine, fallback, record });
+    expect(result).toEqual(original); expect(engine.evaluate).not.toHaveBeenCalled(); expect(fallback).toHaveBeenCalledOnce();
+  });
+  it("Planning toggles do not reactivate Consolidate", async () => {
+    const engine = provider(); const fallback = vi.fn(async () => original);
+    const result = await reviewConsolidation({ proposal, settings: { ...DEFAULT_DECISION_SETTINGS,
+      tasks: { consolidation: "off", frontierAlias: "shadow", scoutContext: "active" } }, provider: engine, fallback, record });
     expect(result).toEqual(original); expect(engine.evaluate).not.toHaveBeenCalled(); expect(fallback).toHaveBeenCalledOnce();
   });
   it("active uses accepted judgments while preserving move identity and the meaning-only firewall", async () => {
@@ -43,11 +49,11 @@ describe("Consolidate decision pilot", () => {
     expect(result).toMatchObject({ ...original, decision: { reason: "unavailable", requests: 0 } });
   });
   it("shadow keeps original verdicts and records disagreement without changing selection", async () => {
-    const result = await reviewConsolidation({ proposal, settings: { ...settings, mode: "shadow" }, provider: provider(), fallback: async () => original, record });
+    const result = await reviewConsolidation({ proposal, settings: { ...settings, tasks: { ...settings.tasks, consolidation: "shadow" } }, provider: provider(), fallback: async () => original, record });
     expect(result).toMatchObject({ ...original, decision: { outcome: "shadow", compared: 1, disagreements: 1, avoidedAgentCalls: 0, baseline: "completed" } });
   });
   it("does not conceal a failed baseline in shadow mode", async () => {
-    const result = await reviewConsolidation({ proposal, settings: { ...settings, mode: "shadow" }, provider: provider(), fallback: async () => ({ ok: false, error: "agent failed" }), record });
+    const result = await reviewConsolidation({ proposal, settings: { ...settings, tasks: { ...settings.tasks, consolidation: "shadow" } }, provider: provider(), fallback: async () => ({ ok: false, error: "agent failed" }), record });
     expect(result).toMatchObject({ ok: false, error: "agent failed", decision: { baseline: "failed", compared: 0 } });
   });
   it("provider errors yield to the original Agent", async () => {

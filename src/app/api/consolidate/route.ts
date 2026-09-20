@@ -65,8 +65,9 @@ export async function GET() {
   const proposal = enrichProposal(proposeConsolidation(map), map);
   const settings = await readDecisionSettings();
   const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-  const available = settings.enabled && (await getProviderCredentialStatus(provider.id)).configured;
-  return NextResponse.json({ status, proposal, decisionReview: { enabled: settings.enabled, mode: settings.mode, available } });
+  const mode = settings.tasks.consolidation;
+  const available = mode !== "off" && (await getProviderCredentialStatus(provider.id)).configured;
+  return NextResponse.json({ status, proposal, decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available } });
 }
 
 type Body =

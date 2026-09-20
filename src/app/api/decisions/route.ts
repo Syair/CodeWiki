@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
-import { DecisionSettingsSchema } from "@/lib/decisions/settings";
+import { DecisionSettingsSchema, decisionsEnabled } from "@/lib/decisions/settings";
 import { readDecisionSettings, saveDecisionSettings, readDecisionHistory } from "@/lib/decisions/store";
 import { getProviderCredentialStatus } from "@/lib/agents/credentials";
 
@@ -22,7 +22,7 @@ export async function PUT(request: Request) {
   return handle(async () => {
     const settings = DecisionSettingsSchema.parse(await parseJson<unknown>(request));
     const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-    if (settings.enabled && !(await getProviderCredentialStatus(provider.id)).configured) {
+    if (decisionsEnabled(settings) && !(await getProviderCredentialStatus(provider.id)).configured) {
       throw new HttpError(409, `Configure a ${provider.name} API key before enabling decision acceleration.`);
     }
     await saveDecisionSettings(settings);

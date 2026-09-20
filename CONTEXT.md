@@ -141,7 +141,7 @@ The `/wiki/models` surface: which **Agent**s this machine can reach — CLI Agen
 _Avoid_: Settings, model picker (the page configures Agents; the model is what an Agent talks to)
 
 **Decision provider**:
-A runtime that evaluates typed questions over evidence CodeWiki supplies, without repository tools or text generation. Separate from an **Agent**. Model Setup's optional **Decision acceleration** configures one machine-local provider/model for supported steps, snapshotted at review start. The first consumer is Consolidation's semantic judge: comparison mode retains the Maintenance Agent's verdicts; active mode uses accepted decisions and falls back when uncertain or unavailable. Structural changes still require the existing Consolidation approval. See ADR-0054.
+A runtime that evaluates typed questions over evidence CodeWiki supplies, without repository tools or text generation. Separate from an **Agent**. Model Setup configures one machine-local provider/model and independent `off` / `shadow` / `active` modes for Consolidation review, Planning Handoff alias matching, and the Scout context experiment. Consolidation snapshots per review; foreground and speculative Planning snapshot per batch. Shadow preserves the original Agent result or Scout input. Active decisions fall back when uncertain or unavailable; Scout selection can omit only optional purpose summaries, preserving page identities, source scope and required evidence. Structural changes still require the existing review boundary. See ADR-0054 and ADR-0055.
 
 **Survey pass**:
 The whole-codebase Agent read used by fresh bootstrap and explicit Discovery. Established Coverage and Area planning skip it in favor of deterministic live slices plus bounded Planning Briefs.

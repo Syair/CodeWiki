@@ -10,7 +10,7 @@ vi.mock("@/lib/wiki/consolidate-judge", async (original) => ({ ...await original
 import { POST } from "./route";
 const run = () => POST(new Request("http://localhost/api/consolidate", { method: "POST", body: JSON.stringify({ op: "judge", agentId: "deepseek" }) }));
 beforeEach(() => {
-  vi.clearAllMocks(); deps.settings.mockResolvedValue({ ...DEFAULT_DECISION_SETTINGS, enabled: true, mode: "active" });
+  vi.clearAllMocks(); deps.settings.mockResolvedValue({ ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } });
   deps.resolve.mockResolvedValue({ id: "typesafe", model: "jev-1.13.0", evaluate: async () => ({ ok: true, model: "jev-1.13.0", requests: 1, durationMs: 1, answers: { C0: { kind: "choice", value: "endorse", confidence: 0.99, probabilities: { endorse: 0.99 } } } }) });
   deps.record.mockResolvedValue(undefined); deps.agent.mockResolvedValue({ id: "deepseek" });
   deps.judge.mockResolvedValue({ ok: true, verdicts: [{ kind: "merge", id: "old", target: "keep", verdict: "flag", reason: "Agent reason" }] });

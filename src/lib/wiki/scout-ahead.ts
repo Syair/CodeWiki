@@ -1,3 +1,4 @@
+import { readDecisionSettings } from "@/lib/decisions/store";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { Agent } from "@/lib/agents";
@@ -123,6 +124,7 @@ export async function runScoutAhead(input: {
     sliceIds: input.slices.map((slice) => slice.id),
   });
   const startedAt = deps.now();
+  const decisionSettings = await readDecisionSettings();
   // Read before the wait: by the time speculation finishes, this run may be
   // over, and an Area-scoped proposal that loses its jurisdiction is marked
   // stale by the very next backlog refresh (COD-169).
@@ -165,6 +167,7 @@ export async function runScoutAhead(input: {
   let provisional: RunScoutsResult;
   try {
     provisional = await deps.runScouts({
+      decisionSettings,
       slices: input.slices,
       agent,
       cwd: input.cwd,
@@ -264,6 +267,7 @@ export async function runScoutAhead(input: {
       // these results were scouted from, so the evidence check is at least as
       // strict here as in the foreground lane.
       const folded = await deps.fold({
+        decisionSettings,
         lane: "speculative",
         cwd: input.cwd,
         wikiDir: input.wikiDir,

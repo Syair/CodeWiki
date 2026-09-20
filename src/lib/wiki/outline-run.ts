@@ -1,3 +1,4 @@
+import { readDecisionSettings } from "@/lib/decisions/store";
 /**
  * Orchestrates the Survey + Outline agent runs that produce a draft outline.
  *
@@ -292,7 +293,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         })),
       });
 
+      const decisionSettings = await readDecisionSettings();
       const { results } = await runScouts({
+        decisionSettings,
         slices: preparedRun.slices,
         agent,
         cwd,
@@ -366,6 +369,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
       // (COD-169). The progress reporting around it is this lane's own.
       const foldScope = getState(projectPath).scope;
       const folded = await foldScoutResults({
+        decisionSettings,
         lane: "foreground",
         cwd,
         wikiDir,

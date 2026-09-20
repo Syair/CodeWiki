@@ -1,3 +1,4 @@
+import type { DecisionSettings } from "@/lib/decisions/settings";
 /**
  * The one scout pipeline spine (COD-169, ADR-0036).
  *
@@ -64,6 +65,7 @@ const defaultDeps: ScoutPipelineDeps = {
 };
 
 export type FoldScoutsInput = {
+  decisionSettings?: DecisionSettings;
   lane: ScoutLane;
   cwd: string;
   wikiDir: string;
@@ -145,6 +147,7 @@ export async function foldScoutResults(
 
   try {
     await deps.foldHandoffs({
+      decisionSettings: input.decisionSettings,
       wikiDir: input.wikiDir,
       cwd: input.cwd,
       ...(input.runId ? { runId: input.runId } : {}),

@@ -15,13 +15,13 @@ describe("decision settings endpoint", () => {
     expect(body).not.toHaveProperty("apiKey");
   });
   it("refuses enabling without a key but always allows disabling", async () => {
-    expect((await put({ ...DEFAULT_DECISION_SETTINGS, enabled: true })).status).toBe(409);
+    expect((await put({ ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, frontierAlias: "shadow" } })).status).toBe(409);
     expect(deps.save).not.toHaveBeenCalled();
     expect((await put(DEFAULT_DECISION_SETTINGS)).status).toBe(200);
   });
   it("persists the selected mode with a configured credential", async () => {
     deps.credential.mockResolvedValue({ configured: true, source: "environment" });
-    const settings = { ...DEFAULT_DECISION_SETTINGS, enabled: true, mode: "active" };
+    const settings = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };
     expect((await put(settings)).status).toBe(200); expect(deps.save).toHaveBeenCalledWith(settings);
   });
   it.each([{ enabled: true }, { ...DEFAULT_DECISION_SETTINGS, model: "jev-latest" }, { ...DEFAULT_DECISION_SETTINGS, apiKey: "not-here" }])("rejects malformed or unregistered settings", async (body) => {

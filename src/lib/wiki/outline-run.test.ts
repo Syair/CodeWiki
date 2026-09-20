@@ -1,4 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+// Never consult machine credentials/settings from a unit test.
+vi.mock("@/lib/decisions/store", async () => {
+  const { DEFAULT_DECISION_SETTINGS } = await import("@/lib/decisions/settings");
+  return { readDecisionSettings: async () => DEFAULT_DECISION_SETTINGS, recordDecisionReview: async () => {} };
+});
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
