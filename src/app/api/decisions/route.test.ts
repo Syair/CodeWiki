@@ -19,6 +19,14 @@ describe("decision settings endpoint", () => {
     expect(deps.save).not.toHaveBeenCalled();
     expect((await put(DEFAULT_DECISION_SETTINGS)).status).toBe(200);
   });
+  it("can disable one step after key removal while another remains enabled", async () => {
+    const previous = { ...DEFAULT_DECISION_SETTINGS, tasks: { consolidation: "active", frontierAlias: "shadow", scoutContext: "off" } };
+    deps.read.mockResolvedValue(previous);
+    const reduced = { ...previous, tasks: { ...previous.tasks, consolidation: "off" } };
+    expect((await put(reduced)).status).toBe(200);
+    expect(deps.save).toHaveBeenCalledWith(reduced);
+    expect((await put({ ...reduced, tasks: { ...reduced.tasks, scoutContext: "shadow" } })).status).toBe(409);
+  });
   it("persists the selected mode with a configured credential", async () => {
     deps.credential.mockResolvedValue({ configured: true, source: "environment" });
     const settings = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };
