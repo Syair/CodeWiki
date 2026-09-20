@@ -30,6 +30,10 @@ import {
   type MergeOp,
   type ReparentOp,
 } from "@/lib/wiki/consolidate-apply";
+import { reviewConsolidation } from "@/lib/wiki/consolidate-decisions";
+import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
+import { readDecisionSettings } from "@/lib/decisions/store";
+import { getProviderCredentialStatus } from "@/lib/agents/credentials";
 import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
 import {
   handle,
@@ -59,7 +63,10 @@ export async function GET() {
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
   const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
-  return NextResponse.json({ status, proposal });
+  const settings = await readDecisionSettings();
+  const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
+  const available = settings.enabled && (await getProviderCredentialStatus(provider.id)).configured;
+  return NextResponse.json({ status, proposal, decisionReview: { enabled: settings.enabled, mode: settings.mode, available } });
 }
 
 type Body =
@@ -133,16 +140,20 @@ export async function POST(req: Request) {
       // and a candidate the recompute changed stays unjudged. Keyed on the
       // subject alone this silently mis-joined: a verdict about "file P under
       // X" landed on a row proposing "file P under Y".
-      const agent = await requireAgent(body.agentId, body.model, body.effort);
       const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
       const proposal = enrichProposal(proposeConsolidation(map), map);
-      const outcome = await judgeConsolidation({
+      const outcome = await reviewConsolidation({
         proposal,
-        agent,
-        cwd: project.path,
+        signal: req.signal,
+        fallback: async () => judgeConsolidation({
+          proposal,
+          agent: await requireAgent(body.agentId, body.model, body.effort),
+          cwd: project.path,
+          signal: req.signal,
+        }),
       });
       if (!outcome.ok) throw new HttpError(502, outcome.error);
-      return NextResponse.json({ ok: true, verdicts: outcome.verdicts });
+      return NextResponse.json({ ok: true, verdicts: outcome.verdicts, decision: outcome.decision });
     }
 
     if (body.op === "refresh-areas-preview") {

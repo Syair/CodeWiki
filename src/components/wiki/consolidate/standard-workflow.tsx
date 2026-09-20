@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Combine, Loader2, AlertCircle, RefreshCw } from "lucide-react";
@@ -54,8 +54,15 @@ export function StandardConsolidateView() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const { agents, agentId, model, effort } = useAgents({ profile: "maintenance" });
   const [judge, setJudge] = useState<JudgeState>({ kind: "idle" });
+  const judgeController = useRef<AbortController | null>(null);
+  const cancelJudge = useCallback(() => {
+    judgeController.current?.abort();
+    judgeController.current = null;
+    setJudge({ kind: "idle" });
+  }, []);
 
   const load = useCallback(async () => {
+    cancelJudge();
     const result = await readConsolidation();
     if (!result.ok) {
       setState({ kind: "error", message: result.error });
@@ -65,12 +72,16 @@ export function StandardConsolidateView() {
     setSelected(defaultSelection(result.data));
     // Verdicts are per-proposal; a reloaded proposal starts unjudged.
     setJudge({ kind: "idle" });
-  }, []);
+  }, [cancelJudge]);
 
   const runJudge = useCallback(async () => {
-    if (!agentId) return;
+    judgeController.current?.abort();
+    const controller = new AbortController();
+    judgeController.current = controller;
     setJudge({ kind: "running" });
-    const result = await judgeConsolidationProposal({ agentId, model, effort });
+    const result = await judgeConsolidationProposal({ agentId, model, effort }, controller.signal);
+    if (controller.signal.aborted) return;
+    judgeController.current = null;
     if (!result.ok) {
       setJudge({ kind: "error", message: result.error });
       return;
@@ -78,7 +89,7 @@ export function StandardConsolidateView() {
     const verdicts = new Map<string, CandidateVerdict>(
       result.data.verdicts.map((v) => [verdictKey(v), v]),
     );
-    setJudge({ kind: "done", verdicts });
+    setJudge({ kind: "done", verdicts, decision: result.data.decision });
     // A flag never removes a row — it only keeps the flagged candidate out
     // of the pre-checked set a reviewer bulk-applies.
     setSelected((s) => new Set([...s].filter((k) => verdicts.get(k)?.verdict !== "flag")));
@@ -97,6 +108,7 @@ export function StandardConsolidateView() {
     });
     return () => {
       active = false;
+      judgeController.current?.abort();
     };
   }, []);
 
@@ -109,6 +121,7 @@ export function StandardConsolidateView() {
     });
 
   const apply = async (data: Data) => {
+    cancelJudge();
     const ops = selectedOps(data, selected);
     setState({ kind: "applying" });
     const result = await applyConsolidationOps(ops);
@@ -121,6 +134,7 @@ export function StandardConsolidateView() {
   };
 
   const dismiss = async () => {
+    cancelJudge();
     setState({ kind: "applying" });
     const result = await markConsolidated();
     // A dismiss that never reached the server leaves the proposal standing;
@@ -197,11 +211,13 @@ export function StandardConsolidateView() {
           judgeBar={
             <JudgeBar
               judge={judge}
+              decisionReview={state.data.decisionReview}
               agents={agents}
               agentId={agentId}
               model={model}
               effort={effort}
               onRun={() => void runJudge()}
+              onCancel={cancelJudge}
             />
           }
           onToggle={toggle}

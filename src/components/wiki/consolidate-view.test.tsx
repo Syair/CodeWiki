@@ -107,7 +107,7 @@ describe("ConsolidateView judge join", () => {
     await user.click(screen.getByRole("button", { name: "Review with Agent" }));
 
     await waitFor(() =>
-      expect(screen.getByText(/Agent flagged:/)).toBeInTheDocument(),
+      expect(screen.getByText(/Review flagged:/)).toBeInTheDocument(),
     );
   });
 
@@ -129,7 +129,7 @@ describe("ConsolidateView judge join", () => {
     await waitFor(() =>
       expect(screen.getByText(/flagged 1 candidate/)).toBeInTheDocument(),
     );
-    expect(screen.queryByText(/Agent flagged:/)).toBeNull();
+    expect(screen.queryByText(/Review flagged:/)).toBeNull();
     // And the row keeps the selection it had: a verdict that judged another
     // move must not silently un-check this one.
     expect(row.closest("li")!.querySelector("input")).toBeChecked();
@@ -154,4 +154,28 @@ describe("ConsolidateView freshness", () => {
     await waitFor(() => expect(screen.getByText("Coverage shelf")).toBeInTheDocument());
     expect(calls.filter((c) => c === "GET")).toHaveLength(2);
   });
+});
+
+
+it("cancels an in-flight review without applying late flags", async () => {
+  const user = userEvent.setup();
+  let reviewSignal: AbortSignal | null | undefined;
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    if (init?.method === "POST") {
+      reviewSignal = init.signal;
+      return new Promise((resolve) => {
+        init.signal?.addEventListener("abort", () => resolve(Response.json({ ok: true, verdicts: [flagFor("ID_NEW")] })), { once: true });
+      });
+    }
+    return Response.json({ status, proposal: proposal("ID_NEW", "Plan screens") });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<ConsolidateView />);
+  const row = await screen.findByText("Model setup");
+  await user.click(screen.getByRole("button", { name: "Review with Agent" }));
+  await user.click(screen.getByRole("button", { name: "Cancel review" }));
+  expect(reviewSignal?.aborted).toBe(true);
+  await waitFor(() => expect(screen.getByRole("button", { name: "Review with Agent" })).toBeEnabled());
+  expect(screen.queryByText(/Review flagged:/)).toBeNull();
+  expect(row.closest("li")!.querySelector("input")).toBeChecked();
 });

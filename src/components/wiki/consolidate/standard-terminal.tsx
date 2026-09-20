@@ -25,37 +25,47 @@ import type { JudgeState } from "./standard-proposal";
  */
 export function JudgeBar({
   judge,
+  decisionReview,
   agents,
   agentId,
   model,
   effort,
   onRun,
+  onCancel,
 }: {
   judge: JudgeState;
+  decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
   agents: DetectedAgent[] | null;
   agentId: string;
   model: string;
   effort: string;
   onRun: () => void;
+  onCancel?: () => void;
 }) {
   const flagged =
     judge.kind === "done"
       ? [...judge.verdicts.values()].filter((v) => v.verdict === "flag").length
       : 0;
-  const disabled = agents === null || !agentId || judge.kind === "running";
+  const decisionActive = decisionReview?.available && decisionReview.mode === "active";
+  const disabled = (!decisionActive && (agents === null || !agentId)) || judge.kind === "running";
 
   return (
     <div className="mb-5 rounded-lg border border-border bg-muted/20 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="flex items-center gap-1.5 text-sm font-medium">
-            <Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Agent review
+            <Sparkles className="size-3.5 text-primary" aria-hidden="true" /> Candidate review
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Ask the Maintenance Agent to sanity-check each candidate by meaning.
+            Review each candidate by meaning using the configuration in Model setup.
             Flagged rows stay listed but are un-checked and carry the objection.
-            The Agent sees titles and purposes only — never source.
+            Reviewers see titles and purposes only — never source.
           </p>
+          {decisionReview?.enabled ? <p className="mt-2 text-xs text-muted-foreground">
+            {decisionReview.available
+              ? decisionActive ? "Decision acceleration enabled; Maintenance Agent is the fallback." : "Decision comparison enabled; Maintenance Agent verdicts are used."
+              : "Decision provider unavailable; using the Maintenance Agent."}
+          </p> : null}
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {agents === null ? (
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
@@ -88,8 +98,10 @@ export function JudgeBar({
           ) : (
             <Sparkles className="size-3.5" />
           )}
-          {judge.kind === "running" ? "Reviewing..." : "Review with Agent"}
+          {judge.kind === "running" ? "Reviewing..." : decisionReview?.enabled ? "Review candidates" : "Review with Agent"}
         </button>
+        {judge.kind === "running" && onCancel ? <button type="button" onClick={onCancel}
+          className="rounded-md border border-border px-3 py-1.5 text-xs hover:bg-muted">Cancel review</button> : null}
       </div>
 
       {judge.kind === "error" && (
@@ -98,12 +110,20 @@ export function JudgeBar({
         </p>
       )}
 
+      {judge.kind === "done" && judge.decision ? <p role="status" className="mt-3 text-xs text-muted-foreground">
+        {judge.decision.outcome === "accelerated"
+          ? `${judge.decision.model} supplied all verdicts; Maintenance Agent skipped.`
+          : judge.decision.mode === "shadow"
+            ? `Comparison only. Maintenance Agent verdicts used; ${judge.decision.disagreements} disagreements across ${judge.decision.compared} compared candidates.`
+            : `Maintenance Agent used. Decision fallback: ${judge.decision.reason ?? "unavailable"}.`}
+        {` Decision time: ${judge.decision.decisionMs} ms.`}
+      </p> : null}
       {judge.kind === "done" && (
         <p className="mt-3 flex items-start gap-2 border-t border-border pt-3 text-xs text-muted-foreground">
           <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
           {flagged === 0
-            ? "The Agent endorsed every candidate."
-            : `The Agent flagged ${flagged} candidate${flagged === 1 ? "" : "s"} — flagged rows below are un-checked and show the objection.`}
+            ? "The review endorsed every candidate."
+            : `The review flagged ${flagged} candidate${flagged === 1 ? "" : "s"} — flagged rows below are un-checked and show the objection.`}
         </p>
       )}
     </div>
