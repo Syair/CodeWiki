@@ -140,6 +140,9 @@ _Avoid_: Rate limit (a provider's concern, not this), thread pool, throttle
 The `/wiki/models` surface: which **Agent**s this machine can reach — CLI Agents detected on `PATH`, the DeepSeek API Agent when a credential exists — plus the server-side credential entry that makes the API Agent available. Machine-local configuration, never wiki content.
 _Avoid_: Settings, model picker (the page configures Agents; the model is what an Agent talks to)
 
+**Decision provider**:
+A runtime that evaluates typed questions over evidence CodeWiki supplies, without repository tools or text generation. Separate from an **Agent**. Model Setup's optional **Decision acceleration** configures one machine-local provider/model for supported steps, snapshotted at review start. The first consumer is Consolidation's semantic judge: comparison mode retains the Maintenance Agent's verdicts; active mode uses accepted decisions and falls back when uncertain or unavailable. Structural changes still require the existing Consolidation approval. See ADR-0054.
+
 **Survey pass**:
 The whole-codebase Agent read used by fresh bootstrap and explicit Discovery. Established Coverage and Area planning skip it in favor of deterministic live slices plus bounded Planning Briefs.
 

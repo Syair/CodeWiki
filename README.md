@@ -69,6 +69,14 @@ flowchart LR
   - `claude` or `codex` installed and available on `PATH`.
   - A DeepSeek API key saved in Model Setup or exposed as `DEEPSEEK_API_KEY`.
 
+### Optional decision acceleration
+
+Model Setup includes a disabled-by-default TypeSafe/Jev pilot for **Consolidate review**. Save a TypeSafe key there, or set `TYPESAFE_API_KEY`; like DeepSeek, saved keys stay in the local user's `~/.codewiki/secrets.json` and environment keys take precedence.
+
+Enable the switch to compare Jev with the Maintenance Agent while retaining the Agent's verdicts. Select **Use judgments (pilot)** to use sufficiently confident Jev decisions, with the original Agent as fallback. Neither mode applies structural changes without your approval. Recent reviews show comparison counts, fallback reasons, latency, and Agent calls avoided; confidence thresholds are experimental, not accuracy guarantees.
+
+This pilot does not change Planning, Drift, or page writing. Provider/model selection is independent of the existing Agent profiles. See [the decision-provider contract](docs/adr/0054-pluggable-decision-providers-and-consolidation-pilot.md) for limits and adding another provider.
+
 ### Run the packaged app
 
 No global install is required:

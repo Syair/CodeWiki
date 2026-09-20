@@ -1,3 +1,4 @@
+import type { DecisionReviewReport } from "@/lib/decisions/report";
 /**
  * The vocabulary Standard Consolidation's shell and its views both need: how a
  * proposed move is keyed, how a judge verdict joins to it, and which rows a
@@ -40,7 +41,7 @@ export type JudgeState =
   | { kind: "idle" }
   | { kind: "running" }
   | { kind: "error"; message: string }
-  | { kind: "done"; verdicts: Map<string, CandidateVerdict> };
+  | { kind: "done"; verdicts: Map<string, CandidateVerdict>; decision?: DecisionReviewReport };
 
 /**
  * Pre-check merges and only the *confident* re-parents (≥0.6). Weaker

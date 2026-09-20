@@ -16,6 +16,7 @@ import {
 import { AgentPicker } from "./agent-picker";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgentSettings } from "./use-agents";
+import { DecisionSetup } from "./decision-setup";
 import { DeepSeekCredentialControl } from "./deepseek-credential-control";
 
 const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
@@ -94,6 +95,8 @@ export function ModelSetup() {
             {loadError}
           </p>
         ) : null}
+
+        <DecisionSetup />
 
         <div className="mt-8 grid gap-5">
           {AGENT_FEATURE_PROFILES.map((profile) => {

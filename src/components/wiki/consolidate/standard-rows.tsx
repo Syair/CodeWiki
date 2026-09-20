@@ -269,7 +269,7 @@ function FlagNote({ reason }: { reason?: string }) {
   return (
     <span className="mt-1 flex items-start gap-1 text-xs font-medium text-amber-700 dark:text-amber-400">
       <AlertCircle className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
-      <span>Agent flagged: {reason ?? "no reason given"}</span>
+      <span>Review flagged: {reason ?? "no reason given"}</span>
     </span>
   );
 }

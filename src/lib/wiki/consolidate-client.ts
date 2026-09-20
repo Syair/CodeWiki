@@ -1,3 +1,4 @@
+import type { DecisionReviewReport } from "@/lib/decisions/report";
 /**
  * Browser transport for the Consolidation surface (ADR-0015 / ADR-0030).
  *
@@ -45,6 +46,7 @@ const ENDPOINT = "/api/consolidate";
 
 /** What `GET /api/consolidate` answers: accumulation status + enriched proposal. */
 export type ConsolidationView = {
+  decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
   status: ConsolidationStatus;
   proposal: EnrichedProposal;
 };
@@ -60,6 +62,7 @@ export type ConsolidationApplyResult = {
 export type ConsolidationJudgeResult = {
   ok: true;
   verdicts: CandidateVerdict[];
+  decision?: DecisionReviewReport;
 };
 
 /** What `{op:"mark-consolidated"}` answers. */
