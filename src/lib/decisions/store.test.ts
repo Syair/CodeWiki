@@ -12,7 +12,7 @@ describe("machine-local decision configuration and credentials", () => {
   it("defaults off, persists across reloads, and fails closed on invalid configuration", async () => {
     let store = await import("./store");
     expect(await store.readDecisionSettings()).toEqual(DEFAULT_DECISION_SETTINGS);
-    const enabled = { ...DEFAULT_DECISION_SETTINGS, enabled: true, mode: "active" as const };
+    const enabled = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };
     await store.saveDecisionSettings(enabled);
     vi.resetModules(); store = await import("./store");
     expect(await store.readDecisionSettings()).toEqual(enabled);

@@ -5,6 +5,9 @@ import type { BatchPageState } from "./outline-state";
 import { buildPagePrompt, groupedResponseContract, type ExistingPage } from "./prompts";
 import { loadRoutingMap } from "./routing-map";
 
+import { buildGenerationEvidence, type GenerationEvidence } from "./generation-evidence";
+import { createGenerationTiming } from "./generation-timing";
+
 export const MAX_GROUPED_PAGES = 3;
 
 export type GenerationGroup = {
@@ -52,10 +55,12 @@ export type GroupedPageOutput = {
   pageId: string;
   source: string | null;
   complete: boolean;
+  evidence?: GenerationEvidence;
 };
 
 export type GroupedGenerationResult = {
   outputs: GroupedPageOutput[];
+  timingId?: string;
   /** The one anchor every Page of this group is stamped with (ADR-0047). */
   anchor: ResolvedAnchor;
 };
@@ -134,57 +139,75 @@ export async function generatePageGroup(input: {
   wikiDir: string;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
+  parentTimingId?: string;
 }): Promise<GroupedGenerationResult> {
   if (input.pages.length < 2 || input.pages.length > MAX_GROUPED_PAGES) {
     throw new Error(`Grouped generation requires 2-${MAX_GROUPED_PAGES} Pages.`);
   }
-  // One anchor for the whole group (ADR-0047): every Page the Agent writes in
-  // this single call describes the same commit, so they must all be stamped
-  // with the one it actually read — and the Trunk refusal lands before the
-  // group's Agent run rather than on each Page afterwards.
-  const resolved = await resolveAnchor({ cwd: input.cwd, wikiDir: input.wikiDir });
-  if (!resolved.ok) throw new Error(resolved.errors.join(" "));
-  const anchor = resolved.anchor;
-  const generatedAtSha = anchor.sha;
-  const generatedAt = anchor.at;
-  const map = await loadRoutingMap(input.wikiDir);
-  const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
-    title: page.title,
-    type: page.type,
-    purpose: page.purpose,
-  }));
-  const pagePrompts = input.pages.map((page) => ({
-    id: page.id,
-    title: page.title,
-    prompt: buildPagePrompt({
-      topic: page.topic,
+  const timing = createGenerationTiming({ wikiDir: input.wikiDir, agent: input.agent, kind: "group", parentId: input.parentTimingId,
+    onTiming: (event) => input.onChunk?.(`\n[timing: group ${event.stage} ${event.durationMs}ms]\n`) });
+  let completed = false;
+  try {
+    // One anchor for the whole group (ADR-0047): every Page the Agent writes in
+    // this single call describes the same commit, so they must all be stamped
+    // with the one it actually read — and the Trunk refusal lands before the
+    // group's Agent run rather than on each Page afterwards.
+    const resolved = await timing.measure("anchor", () => resolveAnchor({ cwd: input.cwd, wikiDir: input.wikiDir }));
+    if (!resolved.ok) throw new Error(resolved.errors.join(" "));
+    const anchor = resolved.anchor;
+    const generatedAtSha = anchor.sha;
+    const generatedAt = anchor.at;
+    const map = await loadRoutingMap(input.wikiDir);
+    const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
+      title: page.title,
       type: page.type,
       purpose: page.purpose,
-      planningBrief: page.planningBrief,
-      generatedAtSha,
-      generatedAt,
-      agentId: input.agent.id,
-      agentVersion: input.agent.version,
-      existingPages,
-    }),
-  }));
-  const prompt = buildGroupedPagePrompt(pagePrompts);
+    }));
+    const evidence = await timing.measure("source-evidence", () => Promise.all(input.pages.map((page) =>
+      buildGenerationEvidence({ cwd: input.cwd, signal: input.signal,
+        references: process.env.CODEWIKI_GENERATION_EVIDENCE === "0" ? [] : page.candidate_references,
+        targetFiles: process.env.CODEWIKI_GENERATION_EVIDENCE === "0" ? [] : page.evidence?.targetFiles,
+      }))));
+    timing.evidence({ requested: evidence.reduce((n, row) => n + row.requested, 0),
+      included: evidence.reduce((n, row) => n + row.included, 0), omitted: evidence.reduce((n, row) => n + row.omitted, 0) });
+    const pagePrompts = input.pages.map((page, index) => ({
+      id: page.id,
+      title: page.title,
+      prompt: buildPagePrompt({
+        topic: page.topic,
+        type: page.type,
+        purpose: page.purpose,
+        planningBrief: page.planningBrief,
+        sourceEvidence: evidence[index].prompt,
+        generatedAtSha,
+        generatedAt,
+        agentId: input.agent.id,
+        agentVersion: input.agent.version,
+        existingPages,
+      }),
+    }));
+    const prompt = buildGroupedPagePrompt(pagePrompts);
 
-  const result = await input.agent.invoke(prompt, {
-    cwd: input.cwd,
-    signal: input.signal,
-    attribution: { stage: "generation" },
-    onChunk: input.onChunk,
-  });
-  if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");
-  if (result.code !== 0) {
-    const detail = agentFailureDetail(result);
-    throw new Error(
-      `Grouped generation agent exited with code ${result.code}${detail ? `: ${detail}` : ""}`,
-    );
-  }
-  return {
-    outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id)),
-    anchor,
-  };
+    const result = await timing.measure("model", () => input.agent.invoke(prompt, {
+      onTiming: timing.record,
+      cwd: input.cwd,
+      signal: input.signal,
+      attribution: { stage: "generation" },
+      onChunk: input.onChunk,
+    }), 1);
+    if (input.signal?.aborted || result.code === 143) throw new Error("Cancelled");
+    if (result.code !== 0) {
+      const detail = agentFailureDetail(result);
+      throw new Error(
+        `Grouped generation agent exited with code ${result.code}${detail ? `: ${detail}` : ""}`,
+      );
+    }
+    completed = true;
+    return {
+      outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id))
+        .map((output, index) => ({ ...output, evidence: evidence[index] })),
+      anchor,
+      timingId: timing.id,
+    };
+  } finally { await timing.finish(input.signal?.aborted ? "cancelled" : completed ? "completed" : "failed"); }
 }

@@ -1,6 +1,6 @@
 # Typed decisions have a provider boundary separate from Agents
 
-Status: accepted for the Consolidation pilot.
+Status: accepted for the Consolidation pilot. Task-scoped settings and Planning consumers are extended by ADR-0055.
 
 An Agent generates text and can inspect a repository. A decision provider evaluates a fixed set of typed questions against evidence supplied by CodeWiki. Jev cannot replace an Agent's text generation contract. The two ports therefore remain separate: `Agent.invoke` for authorship, `DecisionProvider.evaluate` for choice, boolean probability, and rubric scoring. TypeSafe wire primitives are translated only in its adapter. No decision provider gets repository tools or a write operation.
 

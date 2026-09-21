@@ -159,6 +159,7 @@ describe("invocation cost attribution (COD-106)", () => {
         invocation: {
           transport: "api",
           terminalReason: "completed",
+          queueMs: 0, executionMs: 120,
           apiRounds: 5,
           toolCalls: { read_file: 3, search_text: 1 },
           retries: 1,
@@ -183,6 +184,7 @@ describe("invocation cost attribution (COD-106)", () => {
         reasoningTokens: 30,
       },
       apiRounds: 5,
+      queueMs: 0, executionMs: 120,
       toolCalls: { read_file: 3, search_text: 1 },
       retries: 1,
       durationMs: 120,

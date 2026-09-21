@@ -14,6 +14,8 @@
  */
 
 import type { Agent } from "@/lib/agents";
+import { DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "@/lib/decisions/settings";
+import { prepareScoutContext, recordScoutContext, type ScoutContextSelection } from "./scout-context-decisions";
 import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { foldTitleCase } from "@/lib/util/title-key";
@@ -244,12 +246,20 @@ export type ScoutOneResult =
  */
 export async function proposeSliceScout(input: {
   slice: PlanningSlice;
+  decisionSettings?: DecisionSettings;
+  contextPrepared?: boolean;
   agent: Agent;
   cwd?: string;
   signal?: AbortSignal;
   maxAttempts?: number;
   onValidationRetry?: () => void;
 }): Promise<ScoutOneResult> {
+  const started = Date.now();
+  const originalSlice = input.slice;
+  const selection = input.contextPrepared ? { slice: input.slice, identity: "" } : await prepareScoutContext({
+    slice: input.slice, settings: input.decisionSettings ?? DEFAULT_DECISION_SETTINGS, signal: input.signal,
+  });
+  input = { ...input, slice: selection.slice };
   const bounded = scopedSlice(input.slice);
   const seedSet = new Set(bounded.seedGaps);
   const allowedReferencePaths = new Set([
@@ -306,11 +316,12 @@ export async function proposeSliceScout(input: {
     signal: input.signal,
     onValidationRetry: input.onValidationRetry,
   });
+  await recordScoutContext({ selection, agent: input.agent, started, completed: outcome.ok, signal: input.signal });
   if (!outcome.ok) return { ok: false, error: outcome.error };
   const boundedEvidence = boundScoutSliceEvidence({
-    nearbyPages: input.slice.nearbyPages,
-    areaContext: input.slice.areaContext,
-    planningBrief: input.slice.planningBrief,
+    nearbyPages: originalSlice.nearbyPages,
+    areaContext: originalSlice.areaContext,
+    planningBrief: originalSlice.planningBrief,
   });
   const result = ScoutResultSchema.parse({
     sliceId: input.slice.id,
@@ -386,6 +397,8 @@ export function withScoutCache(
   },
 ): ProposeSliceScout {
   return async (input) => {
+    const started = Date.now();
+    const settings = input.decisionSettings ?? DEFAULT_DECISION_SETTINGS;
     const root = input.cwd ?? process.cwd();
     const boundedEvidence = boundScoutSliceEvidence({
       nearbyPages: input.slice.nearbyPages,
@@ -393,8 +406,12 @@ export function withScoutCache(
       planningBrief: input.slice.planningBrief,
     });
     const evidenceHash = await scoutEvidenceHashForSlice(input.slice, root, boundedEvidence);
+    let selection: ScoutContextSelection = { slice: input.slice, identity: "" };
+    if (settings.tasks.scoutContext === "active") {
+      selection = await prepareScoutContext({ slice: input.slice, settings, evidenceHash, cacheDir: opts.dir, signal: input.signal });
+    }
     const key = computeScoutCacheKey({
-      prompt: buildScoutPrompt({ slice: input.slice }),
+      prompt: buildScoutPrompt({ slice: selection.slice }) + (selection.identity ? `\nDecision policy: ${selection.identity}` : ""),
       evidenceHash,
       agentId: input.agent.id,
       model: input.agent.model,
@@ -404,6 +421,9 @@ export function withScoutCache(
     const cached = await readScoutCache(opts.dir, key);
     if (cached && withinSliceScope(cached, input.slice)) {
       opts.onCache?.("hit", input.slice.id);
+      if (selection.report && !selection.report.decisionCacheHit) {
+        await recordScoutContext({ selection, agent: input.agent, started, signal: input.signal });
+      }
       return {
         ok: true,
         result: {
@@ -419,7 +439,11 @@ export function withScoutCache(
     }
 
     opts.onCache?.("miss", input.slice.id);
-    const outcome = await inner(input);
+    if (settings.tasks.scoutContext === "shadow") {
+      selection = await prepareScoutContext({ slice: input.slice, settings, evidenceHash, cacheDir: opts.dir, signal: input.signal });
+    }
+    const outcome = await inner({ ...input, slice: selection.slice, contextPrepared: true });
+    await recordScoutContext({ selection, agent: input.agent, started, completed: outcome.ok, signal: input.signal });
     if (!outcome.ok) return outcome;
     const stamped = {
       ...outcome.result,
@@ -453,6 +477,7 @@ export type RunScoutsResult = {
  * and returns whatever completed.
  */
 export async function runScouts(input: {
+  decisionSettings?: DecisionSettings;
   slices: readonly PlanningSlice[];
   agent: Agent;
   cwd?: string;
@@ -483,7 +508,7 @@ export async function runScouts(input: {
     if (cursor >= slices.length) return false;
     const slice = slices[cursor++];
     onProgress?.({ sliceId: slice.id, status: "running" });
-    const p = propose({ slice, agent, cwd, signal, onValidationRetry: input.onValidationRetry })
+    const p = propose({ slice, agent, cwd, signal, decisionSettings: input.decisionSettings, onValidationRetry: input.onValidationRetry })
       .then((r) => {
         if (r.ok) {
           results.push(r.result);

@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
-import { DecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
+import { DecisionSettingsSchema, StoredDecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
 import { DecisionReviewReportSchema, type DecisionReviewReport } from "./report";
 
 const directory = join(homedir(), ".codewiki");
@@ -13,9 +13,9 @@ const historyPath = join(directory, "decision-history.json");
 /** A missing or invalid configuration never enables external requests. */
 export async function readDecisionSettings(): Promise<DecisionSettings> {
   try {
-    return DecisionSettingsSchema.parse(JSON.parse(await readFile(settingsPath, "utf8")));
+    return StoredDecisionSettingsSchema.parse(JSON.parse(await readFile(settingsPath, "utf8")));
   } catch {
-    return { ...DEFAULT_DECISION_SETTINGS };
+    return { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks } };
   }
 }
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {

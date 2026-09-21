@@ -82,6 +82,41 @@ describe("generatePage (fake agent)", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  it("reuses current Planning evidence and rejects a changed excerpt before deferred publication", async () => {
+    await writeFile(join(cwd, "entry.ts"), "export const value = 1;\n");
+    const agent = createFakeAgent({ respond: validPage("Evidence page") });
+    const events: GenEvent[] = [];
+    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "Evidence page", type: "module",
+      candidateReferences: [{ kind: "file", path: "entry.ts" }], deferPublish: true, onEvent: event => events.push(event) });
+    expect(agent.calls[0].prompt).toContain("export const value = 1");
+    expect(events).toContainEqual(expect.objectContaining({ kind: "timing", stage: "source-evidence" }));
+    expect(result.ok).toBe(true);
+    if (!result.ok || !("publish" in result)) throw new Error("Expected deferred page");
+    await writeFile(join(cwd, "entry.ts"), "export const value = 2;\n");
+    await expect(result.publish()).rejects.toThrow(/evidence/i);
+  });
+
+  it("refuses evidence changed while the model was writing", async () => {
+    await writeFile(join(cwd, "entry.ts"), "export const value = 1;\n");
+    const fake = createFakeAgent({ respond: validPage("Changed evidence") });
+    const agent = { ...fake, invoke: async (...args: Parameters<typeof fake.invoke>) => {
+      await writeFile(join(cwd, "entry.ts"), "export const value = 2;\n");
+      return fake.invoke(...args);
+    } };
+    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "Changed evidence", type: "module",
+      targetFiles: ["entry.ts"] });
+    expect(result).toMatchObject({ ok: false, phase: "evidence" });
+  });
+
+  it("can disable evidence reuse without removing generation", async () => {
+    await writeFile(join(cwd, "entry.ts"), "export const privateMarker = 1;\n");
+    const agent = createFakeAgent({ respond: validPage("No evidence") });
+    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "No evidence", type: "module",
+      candidateReferences: [{ kind: "file", path: "entry.ts" }], reuseSourceEvidence: false });
+    expect(result.ok).toBe(true);
+    expect(agent.calls[0].prompt).not.toContain("privateMarker");
+  });
+
   it("generates a page, streams stdout, and writes it to disk", async () => {
     const agent = createFakeAgent({
       respond: fence(

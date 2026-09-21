@@ -1,6 +1,6 @@
 import { getProviderCredential } from "@/lib/agents/credentials";
 import type { DecisionProvider } from "./provider";
-import type { DecisionSettings } from "./settings";
+import { decisionsEnabled, type DecisionSettings } from "./settings";
 import { createTypeSafeProvider } from "./typesafe";
 
 // Register new adapters here; feature callers only depend on DecisionProvider.
@@ -11,6 +11,6 @@ const factories: Record<string, (model: string) => Promise<DecisionProvider | nu
   },
 };
 export async function resolveDecisionProvider(settings: DecisionSettings): Promise<DecisionProvider | null> {
-  if (!settings.enabled) return null;
+  if (!decisionsEnabled(settings)) return null;
   return factories[settings.provider]?.(settings.model) ?? null;
 }

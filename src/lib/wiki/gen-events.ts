@@ -29,7 +29,10 @@ import {
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { RunAgentRef } from "@/lib/wiki/run-store";
 
+import type { GenerationTiming } from "./generation-timing";
+
 export type GenEvent =
+  | ({ kind: "timing" } & GenerationTiming)
   | { kind: "start"; agentId: string; agentVersion?: string | null; agentModel?: string | null; agentEffort?: string | null; topic: string; type: PageType | null; cwd: string; generatedAtSha: string; overwriteSlug?: string }
   | { kind: "phase"; phase: GenPhase; code?: number | null }
   | { kind: "agent-stdout"; data: string }
@@ -312,6 +315,8 @@ const RUN_PHASES: readonly GenPhase[] = [
  */
 export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
   switch (ev.kind) {
+    case "timing":
+      return { ...p, stdout: p.stdout + `\n[timing: ${ev.stage}${ev.attempt === undefined ? "" : ` attempt=${ev.attempt}`} ${ev.durationMs}ms]\n` };
     case "start":
       return {
         ...p,

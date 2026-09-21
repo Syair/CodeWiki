@@ -141,7 +141,7 @@ The `/wiki/models` surface: which **Agent**s this machine can reach — CLI Agen
 _Avoid_: Settings, model picker (the page configures Agents; the model is what an Agent talks to)
 
 **Decision provider**:
-A runtime that evaluates typed questions over evidence CodeWiki supplies, without repository tools or text generation. Separate from an **Agent**. Model Setup's optional **Decision acceleration** configures one machine-local provider/model for supported steps, snapshotted at review start. The first consumer is Consolidation's semantic judge: comparison mode retains the Maintenance Agent's verdicts; active mode uses accepted decisions and falls back when uncertain or unavailable. Structural changes still require the existing Consolidation approval. See ADR-0054.
+A runtime that evaluates typed questions over evidence CodeWiki supplies, without repository tools or text generation. Separate from an **Agent**. Model Setup configures one machine-local provider/model and independent `off` / `shadow` / `active` modes for Consolidation review, Planning Handoff alias matching, and the Scout context experiment. Consolidation snapshots per review; foreground and speculative Planning snapshot per batch. Shadow preserves the original Agent result or Scout input. Active decisions fall back when uncertain or unavailable; Scout selection can omit only optional purpose summaries, preserving page identities, source scope and required evidence. Structural changes still require the existing review boundary. See ADR-0054 and ADR-0055.
 
 **Survey pass**:
 The whole-codebase Agent read used by fresh bootstrap and explicit Discovery. Established Coverage and Area planning skip it in favor of deterministic live slices plus bounded Planning Briefs.
@@ -330,6 +330,7 @@ _Avoid_: Coverage plan (the older top-N-file run this replaces)
 
 **Planning throughput**:
 What one **Planning batch** cost and produced, attributed per **Agent** invocation and rolled up by pipeline stage (`survey`, `outline`, `scout`, `merge`, `frontier`, `generation`, `categorize`, `other`) — calls, token counts with explicit provenance (`provider` / `estimated` / `unavailable`, so an approximation never poses as a measurement), durations, and the run's terminal status. Work *avoided* is recorded too: a scout-cache hit lands as an avoided invocation, so reuse is visible rather than merely absent. Bounded on purpose — the in-memory record cap counts what it dropped instead of silently truncating, and terminal summaries persist to a bounded machine-local history under `.cache` (`planning-throughput*.ts`).
+Generation also records bounded local phase timings, including capacity queue, writing attempts, reference/format validation, publication and Category finalization. Approved Planning source locations feed bounded current excerpts to the writing Agent, with missing-context tool reads retained and supplied-window changes checked before publication (ADR-0056).
 _Avoid_: Metrics, telemetry (nothing leaves the machine), budget (**Planning authorization** owns the bounds; throughput only observes)
 
 **Planning Brief**:

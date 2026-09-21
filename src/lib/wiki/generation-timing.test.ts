@@ -1,0 +1,30 @@
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { mkdtemp, readFile, readdir, writeFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createGenerationTiming } from "./generation-timing";
+let wikiDir: string;
+beforeEach(async () => { wikiDir = await mkdtemp(join(tmpdir(), "generation-timing-")); });
+afterEach(async () => { await rm(wikiDir, { recursive: true, force: true }); });
+it("records failed stages and updates the same prepared report after publication", async () => {
+ const timing = createGenerationTiming({ wikiDir, agent: { id: "fake", model: null, effort: null }, onTiming() { throw new Error("observer failure"); } });
+ await expect(timing.measure("model", async () => { throw new Error("model failure"); }, 2)).rejects.toThrow("model failure");
+ await timing.finish("prepared");
+ await timing.measure("publish", async () => 1);
+ await timing.finish("completed");
+ const dir = join(wikiDir, ".cache", "generation-runs");
+ expect(await readdir(dir)).toEqual([`${timing.id}.json`]);
+ const report = JSON.parse(await readFile(join(dir, `${timing.id}.json`), "utf8"));
+ expect(report.status).toBe("completed");
+ expect(report.stages).toEqual([expect.objectContaining({ stage: "model", attempt: 2 }), expect.objectContaining({ stage: "publish" })]);
+ expect(report).not.toHaveProperty("prompt");
+});
+it("bounds stage history and tolerates unwritable storage", async () => {
+ const timing = createGenerationTiming({ wikiDir, agent: { id: "fake", model: null, effort: null } });
+ for (let i = 0; i < 70; i++) timing.record({ stage: "validation", durationMs: 1 });
+ await timing.finish("failed");
+ const report = JSON.parse(await readFile(join(wikiDir, ".cache", "generation-runs", `${timing.id}.json`), "utf8"));
+ expect(report.stages).toHaveLength(64); expect(report.droppedTimings).toBe(6);
+ const file = join(wikiDir, "not-a-directory"); await writeFile(file, "block");
+ await expect(createGenerationTiming({ wikiDir: file, agent: { id: "fake", model: null, effort: null } }).finish("completed")).resolves.toBeUndefined();
+});

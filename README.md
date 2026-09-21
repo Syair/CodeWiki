@@ -71,11 +71,11 @@ flowchart LR
 
 ### Optional decision acceleration
 
-Model Setup includes a disabled-by-default TypeSafe/Jev pilot for **Consolidate review**. Save a TypeSafe key there, or set `TYPESAFE_API_KEY`; like DeepSeek, saved keys stay in the local user's `~/.codewiki/secrets.json` and environment keys take precedence.
+Model Setup includes independent, disabled-by-default TypeSafe/Jev switches for **Consolidate review**, **Planning Handoff matching**, and a **Scout context experiment**. Save a TypeSafe key there, or set `TYPESAFE_API_KEY`; saved keys stay in the local user's `~/.codewiki/secrets.json` and environment keys take precedence. Selecting one registered provider/model applies it to the enabled steps; enabling Planning does not enable Consolidate.
 
-Enable the switch to compare Jev with the Maintenance Agent while retaining the Agent's verdicts. Select **Use judgments (pilot)** to use sufficiently confident Jev decisions, with the original Agent as fallback. Neither mode applies structural changes without your approval. Recent reviews show comparison counts, fallback reasons, latency, and Agent calls avoided; confidence thresholds are experimental, not accuracy guarantees.
+**Compare with Agent** keeps the original reviewer results. **Observe selection** keeps the original Scout input and measures potential context reduction. Both add evaluation cost. **Use judgments (experimental)** opts that step into accepted decisions, with conservative fallback. Scout selection preserves page identities, target gaps and source scope. Recent reviews identify the step and baseline model; confidence thresholds are experimental, not accuracy guarantees.
 
-This pilot does not change Planning, Drift, or page writing. Provider/model selection is independent of the existing Agent profiles. See [the decision-provider contract](docs/adr/0054-pluggable-decision-providers-and-consolidation-pilot.md) for limits and adding another provider.
+Drift, Survey, proposal authorship and page writing continue to use their existing paths. Decision provider/model selection is independent of Agent profiles. See [the provider contract](docs/adr/0054-pluggable-decision-providers-and-consolidation-pilot.md) and [Planning decision boundaries](docs/adr/0055-task-scoped-planning-decisions.md) for caching, limits, evaluation and adding providers.
 
 ### Run the packaged app
 

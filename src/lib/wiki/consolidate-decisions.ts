@@ -33,13 +33,14 @@ export async function reviewConsolidation(input: {
 }): Promise<ConsolidationReviewOutcome> {
   const started = Date.now();
   const settings = input.settings ?? await readDecisionSettings();
+  const mode = settings.tasks.consolidation;
   const candidates = judgeCandidates(input.proposal);
   if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
-  if (!settings.enabled || candidates.length === 0) {
+  if (mode === "off" || candidates.length === 0) {
     return candidates.length ? input.fallback() : { ok: true, verdicts: [] };
   }
   const report: DecisionReviewReport = {
-    at: new Date().toISOString(), task: "consolidation", mode: settings.mode,
+    at: new Date().toISOString(), task: "consolidation", mode,
     provider: settings.provider, model: settings.model, outcome: "fallback",
     candidates: candidates.length, accepted: 0, abstained: candidates.length,
     compared: 0, disagreements: 0, requests: 0, avoidedAgentCalls: 0,
@@ -124,7 +125,7 @@ export async function reviewConsolidation(input: {
   };
 
   let outcome: JudgeOutcome;
-  if (settings.mode === "shadow") {
+  if (mode === "shadow") {
     const [original, decisions] = await Promise.all([baseline(), decide()]);
     outcome = original;
     report.outcome = "shadow";

@@ -54,6 +54,8 @@ export type PlanningTokenAttribution = {
  * never enter this record.
  */
 export type PlanningInvocationRecord = {
+  queueMs?: number;
+  executionMs?: number;
   stage: PlanningStage;
   /** Bounded unit id inside the stage (e.g. slice id "area:auth"). */
   unit?: string;
@@ -270,6 +272,8 @@ export function invocationRecordFromCall(input: {
       : { source: "unavailable", promptTokens: 0, outputTokens: 0 };
   const invocation = call.invocation;
   return {
+    ...(invocation?.queueMs !== undefined ? { queueMs: invocation.queueMs } : {}),
+    ...(invocation?.executionMs !== undefined ? { executionMs: invocation.executionMs } : {}),
     stage,
     ...(call.attribution?.unit !== undefined ? { unit: call.attribution.unit } : {}),
     agentId: input.agent.id,
