@@ -330,6 +330,7 @@ _Avoid_: Coverage plan (the older top-N-file run this replaces)
 
 **Planning throughput**:
 What one **Planning batch** cost and produced, attributed per **Agent** invocation and rolled up by pipeline stage (`survey`, `outline`, `scout`, `merge`, `frontier`, `generation`, `categorize`, `other`) — calls, token counts with explicit provenance (`provider` / `estimated` / `unavailable`, so an approximation never poses as a measurement), durations, and the run's terminal status. Work *avoided* is recorded too: a scout-cache hit lands as an avoided invocation, so reuse is visible rather than merely absent. Bounded on purpose — the in-memory record cap counts what it dropped instead of silently truncating, and terminal summaries persist to a bounded machine-local history under `.cache` (`planning-throughput*.ts`).
+Generation also records bounded local phase timings, including capacity queue, writing attempts, reference/format validation, publication and Category finalization. Approved Planning source locations feed bounded current excerpts to the writing Agent, with missing-context tool reads retained and supplied-window changes checked before publication (ADR-0056).
 _Avoid_: Metrics, telemetry (nothing leaves the machine), budget (**Planning authorization** owns the bounds; throughput only observes)
 
 **Planning Brief**:

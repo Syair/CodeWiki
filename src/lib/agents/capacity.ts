@@ -74,14 +74,26 @@ export function capacityLimitedAgent(
   return {
     ...agent,
     async invoke(prompt, opts = {}) {
-      const release = await acquireAgentCapacity({
-        key: input.key,
-        limit: input.limit,
-        signal: opts.signal,
-      });
+      const queuedAt = performance.now();
+      const report = (stage: "queue" | "agent-execution", durationMs: number) => {
+        try { opts.onTiming?.({ stage, durationMs }); } catch { /* best-effort telemetry */ }
+      };
+      let queueMs = 0;
+      let release: () => void;
       try {
-        return await agent.invoke(prompt, opts);
+        release = await acquireAgentCapacity({ key: input.key, limit: input.limit, signal: opts.signal });
       } finally {
+        queueMs = Math.max(0, performance.now() - queuedAt);
+        report("queue", queueMs);
+      }
+      const executionAt = performance.now();
+      try {
+        const result = await agent.invoke(prompt, opts);
+        return { ...result, ...(result.invocation ? { invocation: {
+          ...result.invocation, queueMs, executionMs: Math.max(0, performance.now() - executionAt),
+        } } : {}) };
+      } finally {
+        report("agent-execution", Math.max(0, performance.now() - executionAt));
         release();
       }
     },

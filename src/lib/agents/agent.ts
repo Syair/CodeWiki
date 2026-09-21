@@ -124,6 +124,8 @@ export type AgentToolset = {
 };
 
 export type AgentInvokeOptions = {
+  /** Host timings; internal reasoning and decoding remain unobservable. */
+  onTiming?: (event: { stage: "queue" | "agent-execution"; durationMs: number }) => void;
   /** Working directory for the run. Defaults to process.cwd(). */
   cwd?: string;
   /** SIGTERMs the underlying child when it fires; the run resolves via its code. */
@@ -171,6 +173,8 @@ export type AgentTerminalReason =
  * adapter reports everything.
  */
 export type AgentInvocationTelemetry = {
+  queueMs?: number;
+  executionMs?: number;
   transport: "api" | "cli";
   terminalReason: AgentTerminalReason;
   /** Provider request rounds actually initiated. Absent = unobservable. */

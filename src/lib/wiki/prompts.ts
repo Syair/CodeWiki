@@ -34,6 +34,7 @@ export type PagePromptInput = {
   purpose?: string;
   /** Bounded hierarchy-aware wiki context from the Planning Brief Module. */
   planningBrief?: string;
+  sourceEvidence?: string;
 };
 
 /** At most this many existing titles go into the prompt — keep it token-cheap. */
@@ -244,11 +245,13 @@ ${SELF_REVIEW_GUIDANCE}
 
 ${existingPagesSection(input.existingPages ?? [])}
 
-${planningContext}
+${planningContext}${input.sourceEvidence ? `
+
+${input.sourceEvidence}` : ""}
 
 ## Source of truth
 
-You are in the codebase directory. Use your file-reading tools to find what's actually in the code. Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
+You are in the codebase directory. ${input.sourceEvidence ? "Inspect the supplied source excerpts first; use your file-reading tools for missing context and dependencies." : "Use your file-reading tools to find what's actually in the code."} Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
 
 Respond now with the fenced MDX block followed by the exact completion marker.`;
 }
