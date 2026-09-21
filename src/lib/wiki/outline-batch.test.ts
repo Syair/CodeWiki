@@ -495,6 +495,7 @@ describe("runBatch", () => {
 
   it("uses one grouped Agent call while preserving independent Page results", async () => {
     seedBatch([grouped("a"), grouped("bad"), grouped("c")]);
+    const evidence = { prompt: "original evidence", snapshots: [], requested: 1, included: 1, omitted: 0 };
     let groupCalls = 0;
     const generateGroup: GenerateGroupFn = async ({ pages }) => {
       groupCalls++;
@@ -503,12 +504,15 @@ describe("runBatch", () => {
           pageId: page.id,
           source: page.id === "bad" ? null : `source ${page.id}`,
           complete: page.id !== "bad",
+          evidence,
         })),
         anchor: await mintTestAnchor(),
       };
     };
     const generate: GenerateFn = async (opts) => {
       expect(opts.initialOutput).toBeDefined();
+      expect(opts.initialEvidence).toBe(evidence);
+      expect(opts.parentTimingId).toBeDefined();
       if (!opts.initialOutput?.source) {
         return { ok: false, phase: "validation", errors: ["truncated"], attempts: 2 };
       }

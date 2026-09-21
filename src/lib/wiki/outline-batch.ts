@@ -10,6 +10,7 @@
  * pages and SIGTERMs in-flight agent children via generatePage's signal.
  */
 
+import { createGenerationTiming } from "./generation-timing";
 import {
   generatePage,
   type DeferredGenerateResult,
@@ -225,6 +226,8 @@ type RunOnePageOptions = {
   abortSignal: AbortSignal;
   generate: GenerateFn;
   initialOutput?: { source: string | null; complete: boolean };
+  initialEvidence?: import("./generation-evidence").GenerationEvidence;
+  parentTimingId?: string;
   /** The group's shared Freshness anchor, when this Page came from one. */
   anchor?: ResolvedAnchor;
   deferPublish?: boolean;
@@ -267,6 +270,10 @@ async function runOnePage(
       type: page.type,
       purpose: page.purpose,
       planningBrief: page.planningBrief,
+      candidateReferences: page.candidate_references,
+      targetFiles: page.evidence?.targetFiles,
+      initialEvidence: opts.initialEvidence,
+      parentTimingId: opts.parentTimingId,
       cwd,
       wikiDir,
       // COD-71: Area-detail pages carry an explicit forest parent (the Area
@@ -288,6 +295,9 @@ async function runOnePage(
       abortSignal,
       onEvent: (event) => {
         switch (event.kind) {
+          case "timing":
+            appendBatchStdout(projectPath, page.id, `\n[timing: ${event.stage}${event.attempt === undefined ? "" : ` attempt=${event.attempt}`} ${event.durationMs}ms]\n`);
+            break;
           case "agent-stdout":
           case "agent-stderr":
             appendBatchStdout(projectPath, page.id, event.data);
@@ -393,6 +403,7 @@ async function runGroupedPages(input: {
   signal: AbortSignal;
   generate: GenerateFn;
   generateGroup: GenerateGroupFn;
+  parentTimingId?: string;
   updateBacklogStatus: UpdateBacklogStatusFn;
 }): Promise<DeferredBatchPage[]> {
   const {
@@ -417,6 +428,7 @@ async function runGroupedPages(input: {
   let grouped: GroupedGenerationResult;
   try {
     grouped = await generateGroup({
+      parentTimingId: input.parentTimingId,
       pages,
       agent,
       cwd,
@@ -453,6 +465,7 @@ async function runGroupedPages(input: {
           abortSignal: signal,
           generate,
           deferPublish: true,
+          parentTimingId: input.parentTimingId,
           updateBacklogStatus,
         })),
       );
@@ -476,6 +489,8 @@ async function runGroupedPages(input: {
       generate,
       deferPublish: true,
       initialOutput: { source: output.source, complete: output.complete },
+      initialEvidence: output.evidence,
+      parentTimingId: grouped.timingId ?? input.parentTimingId,
       anchor: grouped.anchor,
       updateBacklogStatus,
     })));
@@ -488,8 +503,31 @@ async function runGroupedPages(input: {
  * state.batch with queued entries and called transitionPhase("batching").
  * Resolves when the entire batch reaches a terminal phase ("summary").
  */
-export async function runBatch(
+export async function runBatch(opts: StartBatchOptions): Promise<void> {
+  const runId = currentRunId(opts.projectPath);
+  const signal = getAbortController(opts.projectPath)?.signal;
+  const timing = createGenerationTiming({
+    wikiDir: opts.wikiDir, agent: opts.agent, kind: "batch",
+    onTiming: event => {
+      if (currentRunId(opts.projectPath) === runId) {
+        appendCategoryStdout(opts.projectPath, `\n[timing: ${event.stage} ${event.durationMs}ms]\n`);
+      }
+    },
+  });
+  let completed = false;
+  try {
+    await runBatchEngine(opts, timing);
+    const state = getState(opts.projectPath);
+    completed = currentRunId(opts.projectPath) === runId && state.phase !== "error"
+      && !state.categoryError && !state.batch.some((page) => page.status === "failed");
+  } finally {
+    await timing.finish(signal?.aborted || currentRunId(opts.projectPath) !== runId ? "cancelled" : completed ? "completed" : "failed");
+  }
+}
+
+async function runBatchEngine(
   opts: StartBatchOptions,
+  timing: ReturnType<typeof createGenerationTiming>,
 ): Promise<void> {
   const {
     projectPath,
@@ -560,6 +598,7 @@ export async function runBatch(
           signal,
           generate,
           generateGroup,
+          parentTimingId: timing.id,
           updateBacklogStatus,
         })
       : runOnePage({
@@ -571,6 +610,7 @@ export async function runBatch(
           abortSignal: signal,
           generate,
           deferPublish: true,
+          parentTimingId: timing.id,
           updateBacklogStatus,
         });
     const p = task
@@ -611,7 +651,7 @@ export async function runBatch(
         (pageOrder.get(a.page.id) ?? Number.MAX_SAFE_INTEGER) -
         (pageOrder.get(b.page.id) ?? Number.MAX_SAFE_INTEGER),
     );
-    const committed = await commitBatch(
+    const committed = await timing.measure("batch-commit", () => commitBatch(
       wikiDir,
       deferred.map(({ prepared }) => async () => ({
         changed: true,
@@ -621,7 +661,7 @@ export async function runBatch(
         afterMutations: (context) =>
           reconcileBatchCrossLinks(projectPath, cwd, wikiDir, deferred, context),
       },
-    );
+    ));
     if (!committed.ok) {
       const reason =
         committed.reason === "busy"
@@ -707,7 +747,7 @@ export async function runBatch(
       {
         // Publication resolves and trunk-checks the anchor for every Category
         // page it stamps, so this no longer pre-reads HEAD to hand one over.
-        const res = await categorize({
+        const res = await timing.measure("categorize", () => categorize({
           wikiDir,
           agent,
           cwd,
@@ -715,7 +755,7 @@ export async function runBatch(
           onChunk: (chunk) => {
             if (stillOurs()) appendCategoryStdout(projectPath, chunk);
           },
-        });
+        }));
         if (!signal.aborted && res.ok && res.status === "applied") {
           // category-service owns the one routing-map rebuild for its writes.
           categoryLanding = res.created[0]?.slug;

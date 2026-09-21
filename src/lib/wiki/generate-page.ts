@@ -60,6 +60,9 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "./file-references";
+import type { CandidateReference } from "./outline-schema";
+import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
+import { createGenerationTiming } from "./generation-timing";
 
 /**
  * Thrown when the agent child exits because we sent it SIGTERM in response
@@ -114,6 +117,13 @@ export type GenerateOptions = {
   purpose?: string;
   /** Bounded hierarchy-aware context prepared by lifecycle-aware Planning. */
   planningBrief?: string;
+  candidateReferences?: readonly CandidateReference[];
+  targetFiles?: readonly string[];
+  /** Defaults on; disable for controlled baseline measurements. */
+  reuseSourceEvidence?: boolean;
+  /** Private first-attempt evidence supplied by grouped generation. */
+  initialEvidence?: GenerationEvidence;
+  parentTimingId?: string;
   /**
    * Auto-file under a parent inferred from this page's citations (ADR-0015)
    * when no explicit `parent` is given and this isn't a regen. Set by the
@@ -307,6 +317,35 @@ export async function _runRegeneration(
   target: RegenTarget | null,
   reformat = false,
 ): Promise<GenerateExecutionResult> {
+  const timing = createGenerationTiming({ wikiDir: opts.wikiDir, agent: opts.agent, parentId: opts.parentTimingId,
+    onTiming: (event) => opts.onEvent?.({ kind: "timing", ...event }) });
+  try {
+    const result = await runGenerationEngine(opts, target, reformat, timing);
+    if (result.ok && "publish" in result) {
+      await timing.finish("prepared");
+      return { ...result, publish: async () => {
+        try { const written = await result.publish(); await timing.finish("completed"); return written; }
+        catch (error) { await timing.finish("failed"); throw error; }
+      } };
+    }
+    await timing.finish(result.ok ? "completed" : result.phase === "cancelled" ? "cancelled" : "failed");
+    return result;
+  } catch (error) {
+    await timing.finish(opts.abortSignal?.aborted ? "cancelled" : "failed");
+    if (opts.abortSignal?.aborted) {
+      opts.onEvent?.({ kind: "cancelled" });
+      return { ok: false, phase: "cancelled", errors: [], attempts: 0, message: "Cancelled" };
+    }
+    throw error;
+  }
+}
+
+async function runGenerationEngine(
+  opts: GenerateExecutionOptions,
+  target: RegenTarget | null,
+  reformat: boolean,
+  timing: ReturnType<typeof createGenerationTiming>,
+): Promise<GenerateExecutionResult> {
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
 
@@ -319,7 +358,7 @@ export async function _runRegeneration(
   if (opts.anchor) {
     anchor = opts.anchor;
   } else {
-    const resolved = await resolveAnchor({ cwd, wikiDir, git: opts.git });
+    const resolved = await timing.measure("anchor", () => resolveAnchor({ cwd, wikiDir, git: opts.git }));
     if (!resolved.ok) {
       const phase = resolved.code === "off-trunk" ? "trunk" : "git";
       const message = resolved.errors.join(" ");
@@ -345,6 +384,7 @@ export async function _runRegeneration(
     ...(target ? { overwriteSlug: target.slug } : {}),
   });
 
+  let invocationAttempt = opts.initialOutput ? 1 : 0;
   const runOnce = async (
     prompt: string,
   ): Promise<{
@@ -354,14 +394,16 @@ export async function _runRegeneration(
     code: number | null;
   }> => {
     emit({ kind: "phase", phase: "spawning" });
-    const { stdout, stderr, code } = await agent.invoke(prompt, {
+    const currentAttempt = ++invocationAttempt;
+    const { stdout, stderr, code } = await timing.measure("model", () => agent.invoke(prompt, {
+      onTiming: (event) => timing.record({ ...event, attempt: currentAttempt }),
       cwd,
       signal: abortSignal,
       attribution: { stage: "generation", unit: target?.slug ?? topic },
       onChunk: (chunk) => {
         emit({ kind: "agent-stdout", data: chunk });
       },
-    });
+    }), currentAttempt);
     if (stderr) emit({ kind: "agent-stderr", data: stderr });
     emit({ kind: "phase", phase: "agent-exited", code });
     if (code !== 0) {
@@ -406,6 +448,13 @@ export async function _runRegeneration(
     };
   }
 
+  const reuse = opts.reuseSourceEvidence ?? process.env.CODEWIKI_GENERATION_EVIDENCE !== "0";
+  const evidence = opts.initialEvidence ?? await timing.measure("source-evidence", () => buildGenerationEvidence({
+    cwd, signal: abortSignal,
+    references: reuse && !target ? opts.candidateReferences : undefined,
+    targetFiles: reuse && !target ? opts.targetFiles : undefined,
+  }));
+  timing.evidence(evidence);
   let firstPrompt: string;
   if (reformat && target) {
     // The subject of a reformat is the broken file itself, not the topic — the
@@ -440,6 +489,7 @@ export async function _runRegeneration(
       existingPages,
       purpose: opts.purpose,
       planningBrief: opts.planningBrief,
+      sourceEvidence: evidence.prompt,
     });
   }
 
@@ -552,12 +602,12 @@ export async function _runRegeneration(
       ],
     };
   } else {
-    const canonical = await canonicalizeGeneratedSource(source);
+    const canonical = await timing.measure("references", () => canonicalizeGeneratedSource(source!), attempt);
     if (!canonical.ok) {
       valid = canonical;
     } else {
       source = canonical.source;
-      valid = await tryValidate(source);
+      valid = await timing.measure("validation", () => tryValidate(source!), attempt);
     }
   }
 
@@ -591,12 +641,12 @@ export async function _runRegeneration(
         ],
       };
     } else {
-      const canonical = await canonicalizeGeneratedSource(source);
+      const canonical = await timing.measure("references", () => canonicalizeGeneratedSource(source!), attempt);
       if (!canonical.ok) {
         valid = canonical;
       } else {
         source = canonical.source;
-        valid = await tryValidate(source);
+        valid = await timing.measure("validation", () => tryValidate(source!), attempt);
       }
     }
   }
@@ -712,7 +762,12 @@ export async function _runRegeneration(
   // CrossLink id binding against the map generation began with, and the
   // acceptance gate over the exact bytes to be published (ADR-0047). The
   // Agent's own values for those fields are untrusted and overwritten.
-  const prepared = await prepare({
+  if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
+    const message = "Source evidence changed during generation. Nothing was published; regenerate with current source.";
+    emit({ kind: "error", phase: "evidence", message });
+    return { ok: false, phase: "evidence", errors: [message], message, attempts: attempt, preservedSource: source };
+  }
+  const prepared = await timing.measure("prepare-publication", () => prepare({
     intent: target
       ? { kind: "regen-in-place", identity }
       : { kind: "generate", identity },
@@ -723,7 +778,7 @@ export async function _runRegeneration(
     map: existingMap,
     anchor,
     git: opts.git,
-  });
+  }));
   if (!prepared.ok) {
     const phase = prepared.code === "invalid" ? "validation" : prepared.code === "off-trunk" ? "trunk" : "git";
     emit({
@@ -746,14 +801,17 @@ export async function _runRegeneration(
   const publishPage = async (
     rebuildRoutingMap: boolean,
   ): Promise<Extract<GenerateResult, { ok: true }>> => {
-    const written = await publish(prepared.page, {
+    if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
+      throw new Error("Source evidence changed before publication. Regenerate with current source.");
+    }
+    const written = await timing.measure("publish", () => publish(prepared.page, {
       wikiDir,
       rebuildRoutingMap,
       context: "generate_page publish",
       onRebuildFailure: (message) => {
         emit({ kind: "error", phase: "routing-map", message });
       },
-    });
+    }));
 
     const url = canonicalPageUrl({ id: pageId, title });
     emit({
