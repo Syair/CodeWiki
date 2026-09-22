@@ -221,7 +221,7 @@ describe("generatePage (fake agent)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors.join("\n")).toContain(
-        '<Citation>: missing required "path" attribute',
+        'missing required "path" attribute',
       );
     }
     expect(agent.calls).toHaveLength(1);
@@ -239,14 +239,11 @@ describe("generatePage (fake agent)", () => {
           "type: overview",
           "role: area",
           "generated_at_sha: untrusted",
-          "references:",
-          "  - kind: file",
-          "    path: src/auth.ts",
           "---",
           "",
           "# Authentication overview",
           "",
-          "This overview explains the authentication boundary.",
+          'This overview explains the authentication boundary in <Citation path="src/auth.ts" />.',
           "",
         ].join("\n"),
       ),
@@ -338,7 +335,7 @@ describe("generatePage (fake agent)", () => {
           `    path: ${files[0]}`,
           "---",
           "",
-          '# Large subsystem\n\nSee <Citation path="src/community/0.ts" symbol="value_src_community_0_ts" />.',
+          '# Large subsystem\n\nSee <Citation path="src/community/0.ts" symbol="valuesrc_community_0_ts" />.',
           "",
         ].join("\n"),
       ),
@@ -359,7 +356,7 @@ describe("generatePage (fake agent)", () => {
     expect(written.frontmatter.references.map((reference) => reference.path)).toEqual([...files].sort());
     expect(written.frontmatter.references[0]?.body_hash).toMatch(/^[0-9a-f]{16}$/);
     expect(written.body).toContain(
-      '<Citation path="src/community/0.ts" symbol="value_src_community_0_ts" />',
+      '<Citation path="src/community/0.ts" symbol="valuesrc_community_0_ts" />',
     );
 
     const map = await loadRoutingMap(wikiDir);
@@ -414,7 +411,7 @@ describe("generatePage (fake agent)", () => {
     expect(drift.ok && drift.pages.map((page) => page.slug)).toEqual(["authentication"]);
   });
 
-  it("canonicalizes generated frontmatter References even without body Citations", async () => {
+  it("derives References from canonicalized Citations and ignores an Agent-written list (ADR-0057)", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
       join(cwd, "src", "Auth.ts"),
@@ -427,16 +424,14 @@ describe("generatePage (fake agent)", () => {
           "---",
           "title: Authentication",
           "type: flow",
-          "generated_at_sha: fake123",
           "references:",
-          "  - kind: symbol",
-          "    path: SRC\\\\auth.ts",
-          "    symbol: login",
+          "  - kind: file",
+          "    path: src/invented.ts",
           "---",
           "",
           "# Authentication",
           "",
-          "This page explains the authentication flow.",
+          'This page explains <Citation path="SRC\\\\auth.ts" symbol="login" />.',
           "",
         ].join("\n"),
       ),
@@ -452,10 +447,13 @@ describe("generatePage (fake agent)", () => {
     expect(result.ok).toBe(true);
     const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
     const page = splitPage(source)!;
+    expect(page.frontmatter.references).toHaveLength(1);
     expect(page.frontmatter.references[0].path).toBe("src/Auth.ts");
     expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
+    expect(page.frontmatter.generated_at_sha).toBe("fake123");
     const map = await loadRoutingMap(wikiDir);
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
+    expect(map?.byFile["src/invented.ts"]).toBeUndefined();
   });
 
   it("keeps ambiguous generated symbol evidence hashless instead of guessing", async () => {
