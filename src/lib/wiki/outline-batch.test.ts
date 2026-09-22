@@ -7,7 +7,7 @@ import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
 import {
   runBatch,
   retryOnePage,
-  BATCH_CONCURRENCY,
+  batchConcurrency,
   type GenerateFn,
   type CategorizeFn,
   type GenerateGroupFn,
@@ -436,7 +436,7 @@ describe("runBatch", () => {
     }
   });
 
-  it("runs exactly BATCH_CONCURRENCY pages at once, never more", async () => {
+  it("runs exactly batchConcurrency() pages at once, never more", async () => {
     // Both halves of the claim are asserted, and neither leans on timing. An
     // earlier version had each generate sleep 5ms and asserted the observed peak
     // equalled the cap — which is a race: under load a page could finish before
@@ -447,7 +447,7 @@ describe("runBatch", () => {
     // forced rather than hoped for: if the implementation ran pages serially the
     // barrier would never resolve and this times out; if it ran more than the
     // cap, `maxActive` records it.
-    seedBatch(["a", "b", "c", "d", "e", "f"].map((id) => queued(id)));
+    seedBatch(Array.from({ length: batchConcurrency() + 2 }, (_, i) => queued(`p${i}`)));
     let active = 0;
     let maxActive = 0;
     let saturate!: () => void;
@@ -457,7 +457,7 @@ describe("runBatch", () => {
     const gate: GenerateFn = async (opts) => {
       active++;
       maxActive = Math.max(maxActive, active);
-      if (active >= BATCH_CONCURRENCY) saturate();
+      if (active >= batchConcurrency()) saturate();
       await saturated;
       active--;
       return okGenerate(opts);
@@ -465,7 +465,7 @@ describe("runBatch", () => {
 
     await run(gate);
 
-    expect(maxActive).toBe(BATCH_CONCURRENCY);
+    expect(maxActive).toBe(batchConcurrency());
     expect(getState(PROJECT).batch.every((p) => p.status === "done")).toBe(true);
   });
 

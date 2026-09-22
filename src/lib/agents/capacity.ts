@@ -1,6 +1,12 @@
 import type { Agent } from "./agent";
 
-export const DEFAULT_GLOBAL_AGENT_CAPACITY = 3;
+/**
+ * Default per-project Agent calls in flight (ADR-0007). Page writing time is
+ * dominated by the model's own output, not by local work, so batch wall-clock
+ * scales with this bound; provider capacity refusals are retried once rather
+ * than lowering it for everyone. `CODEWIKI_AGENT_CONCURRENCY` overrides.
+ */
+export const DEFAULT_GLOBAL_AGENT_CAPACITY = 5;
 
 type Waiter = {
   resolve: (release: () => void) => void;

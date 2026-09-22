@@ -14,7 +14,29 @@ const OVERLOADED_529 =
   "API Error: 529 Overloaded. This is a server-side issue, usually temporary — " +
   "try again in a moment. If it persists, check https://status.claude.com.\n";
 
+/**
+ * Codex's stderr on a capacity refusal (0.146, observed 2026-09-21): banner,
+ * echoed prompt, then the reason — twice. Trimmed; the shape is what matters.
+ */
+const CODEX_AT_CAPACITY = [
+  "OpenAI Codex v0.146.0",
+  "--------",
+  "workdir: C:\\repo",
+  "model: gpt-5.6-sol",
+  "--------",
+  "user",
+  "Document the capacity pool: what happens when the Selected model is at capacity?",
+  "ERROR: Selected model is at capacity. Please try a different model.",
+  "ERROR: Selected model is at capacity. Please try a different model.",
+].join("\n");
+
 describe("agentFailureDetail", () => {
+  it("reports Codex's ERROR lines rather than its banner", () => {
+    expect(agentFailureDetail({ stdout: "", stderr: CODEX_AT_CAPACITY })).toBe(
+      "ERROR: Selected model is at capacity. Please try a different model.",
+    );
+  });
+
   it("prefers stderr when the process wrote any", () => {
     expect(agentFailureDetail({ stdout: "product output", stderr: "  boom  " })).toBe(
       "boom",
@@ -88,6 +110,12 @@ describe("isTransientAgentFailure", () => {
     expect(isTransientAgentFailure({ stdout: OVERLOADED_529, stderr: "", code: null })).toBe(
       false,
     );
+  });
+
+  it("retries Codex's capacity refusal, but not the same words inside the echoed prompt", () => {
+    expect(isTransientAgentFailure({ stdout: "", stderr: CODEX_AT_CAPACITY, code: 1 })).toBe(true);
+    const promptOnly = CODEX_AT_CAPACITY.split("\n").filter((line) => !line.startsWith("ERROR:")).join("\n");
+    expect(isTransientAgentFailure({ stdout: "", stderr: `${promptOnly}\nERROR: Invalid model`, code: 1 })).toBe(false);
   });
 
   it("ignores the agent's own prose about rate limits", () => {
