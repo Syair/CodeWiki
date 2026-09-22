@@ -1013,6 +1013,30 @@ describe("generatePage (fake agent)", () => {
     if (!result.ok) expect(result.phase).toBe("agent");
   });
 
+  it("retries a provider capacity refusal once, then succeeds (ADR-0007)", async () => {
+    const refusal = { stdout: "", stderr: "OpenAI Codex v0.156.0\nERROR: Selected model is at capacity. Please try a different model.", code: 1 };
+    const agent = createFakeAgent({ respond: [refusal, validPage("Thing")] });
+    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    expect(result.ok).toBe(true);
+    expect(agent.calls).toHaveLength(2);
+  });
+
+  it("does not retry a transient failure twice, nor a non-transient one at all", async () => {
+    const refusal = { stdout: "", stderr: "ERROR: Selected model is at capacity. Please try a different model.", code: 1 };
+    const twice = createFakeAgent({ respond: [refusal, refusal] });
+    const busy = await generatePage({ agent: twice, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    expect(busy.ok).toBe(false);
+    if (!busy.ok) {
+      expect(busy.phase).toBe("agent");
+      expect(busy.message).toContain("Selected model is at capacity");
+    }
+    expect(twice.calls).toHaveLength(2);
+
+    const crashed = createFakeAgent({ respond: { stdout: "", stderr: "kaboom", code: 1 } });
+    await generatePage({ agent: crashed, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    expect(crashed.calls).toHaveLength(1);
+  });
+
   it("regen preserves the page's role stamp instead of demoting a Category (ADR-0032)", async () => {
     // A Category shelf: role is stamped in code at write time and never authored
     // by the agent, so a regen that doesn't read it back drops the key — and

@@ -52,7 +52,14 @@ const TRANSIENT_PATTERNS: readonly RegExp[] = [
   /\btoo many requests\b/i,
   /\b(?:service|server) (?:is )?(?:temporarily )?unavailable\b/i,
   /\brequest tim(?:ed out|eout)\b/i,
+  // Codex CLI's refusal when the chosen model has no free capacity. Anchored to
+  // its own `ERROR:` line: Codex echoes the whole prompt on stderr, and a Page
+  // about capacity must not look like a refused invocation.
+  /^ERROR: Selected model is at capacity\b/m,
 ];
+
+/** CLI diagnostic lines (`ERROR: …`) — Codex prints these after a long banner and the echoed prompt. */
+const ERROR_LINE = /^ERROR: .+$/gm;
 
 /** Exit code the CLI adapter reports for our own SIGTERM (128 + 15). */
 const CANCELLED_EXIT_CODE = 143;
@@ -69,16 +76,20 @@ function clampTail(text: string, chars: number): string {
  * The best available human-readable reason a non-zero-exit invocation failed,
  * or null when the process said nothing at all.
  *
- * stderr wins when it has content — that is where a well-behaved CLI puts
- * diagnostics, and `collectAgentOutput` already keeps its *head*, which is where
- * the first error appears. stdout is the fallback, read from the *tail*: it
- * carries the agent's product first and its dying words last.
+ * Explicit `ERROR:` lines win: Codex opens stderr with a version/config banner
+ * and the echoed prompt, so its head is never the reason. Otherwise stderr wins
+ * when it has content — that is where a well-behaved CLI puts diagnostics, and
+ * `collectAgentOutput` already keeps its *head*, which is where the first error
+ * appears. stdout is the fallback, read from the *tail*: it carries the agent's
+ * product first and its dying words last.
  */
 export function agentFailureDetail(res: {
   stdout?: string;
   stderr?: string;
 }): string | null {
   const stderr = (res.stderr ?? "").trim();
+  const errors = [...new Set(stderr.match(ERROR_LINE) ?? [])];
+  if (errors.length > 0) return clampHead(errors.join("\n"), AGENT_FAILURE_DETAIL_CHARS);
   if (stderr) return clampHead(stderr, AGENT_FAILURE_DETAIL_CHARS);
   const stdout = (res.stdout ?? "").trim();
   if (!stdout) return null;

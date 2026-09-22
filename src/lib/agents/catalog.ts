@@ -171,6 +171,9 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
       // Current documented Codex choices. Entitlement checks remain the CLI's
       // responsibility; this allowlist keeps shell argv catalog-controlled.
       options: [
+        { id: "gpt-6-sol", label: "GPT-6 Sol", efforts: STANDARD_EFFORTS },
+        { id: "gpt-6-luna", label: "GPT-6 Luna", efforts: STANDARD_EFFORTS },
+        { id: "gpt-6-astra", label: "GPT-6 Astra", efforts: STANDARD_EFFORTS },
         { id: "gpt-5.6-sol", label: "GPT-5.6 Sol", efforts: STANDARD_EFFORTS },
         { id: "gpt-5.6-terra", label: "GPT-5.6 Terra", efforts: STANDARD_EFFORTS },
         { id: "gpt-5.6-luna", label: "GPT-5.6 Luna", efforts: STANDARD_EFFORTS },
