@@ -1,6 +1,6 @@
 /**
  * Batch runner for the outline-pass approve step. Drives many per-page
- * `generatePage` calls with bounded concurrency (3, per ADR-0007), pipes
+ * `generatePage` calls with bounded concurrency (the Agent capacity bound, per ADR-0007), pipes
  * per-page events into the OutlineState batch slot, and applies the
  * partial-failure-continue policy from ADR-0011.
  *
@@ -36,6 +36,7 @@ import {
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
 import type { Agent } from "@/lib/agents";
+import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
@@ -66,7 +67,12 @@ import {
   type ProposalTransition,
 } from "@/lib/wiki/proposal-backlog";
 
-export const BATCH_CONCURRENCY = 3;
+/**
+ * Batch tasks in flight. The same bound as the project's Agent capacity pool:
+ * a larger batch cap would only queue inside the pool, and a smaller one (the
+ * old fixed 3) silently ignored `CODEWIKI_AGENT_CONCURRENCY`.
+ */
+export const batchConcurrency = configuredAgentCapacity;
 
 /** The generation call, injectable so the runner's concurrency + partial-failure
  *  logic is unit-testable without a real Agent, filesystem, or MDX runtime. */
@@ -625,14 +631,16 @@ async function runBatchEngine(
     return true;
   };
 
-  // Prime the pump.
-  for (let i = 0; i < BATCH_CONCURRENCY; i++) {
+  // Prime the pump. The bound is read once so a mid-run env change cannot
+  // resize a batch that is already scheduling.
+  const concurrency = batchConcurrency();
+  for (let i = 0; i < concurrency; i++) {
     if (!launchNext()) break;
   }
 
   while (inFlight.size > 0) {
     await Promise.race(inFlight);
-    while (inFlight.size < BATCH_CONCURRENCY) {
+    while (inFlight.size < concurrency) {
       if (!launchNext()) break;
     }
   }
