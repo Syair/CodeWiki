@@ -25,7 +25,7 @@ export const AGENT_FEATURE_PROFILES = [
     description:
       "New pages, approved planning batches, and content expanded from a selection.",
     recommendation:
-      "A middle-tier model at Medium effort is the usual cost-quality sweet spot.",
+      "Codex defaults to GPT-6 Sol at Low effort: in a blinded trial it kept the prior writer's accuracy at about 2.5× its speed (ADR-0058). Higher effort mostly adds time.",
   },
   {
     id: "maintenance",
@@ -70,6 +70,46 @@ export type SelectableAgent = {
 
 export type AgentSelection = { agentId: string; model: string; effort: string };
 
+/**
+ * CodeWiki's starting selection for a profile (ADR-0058). It fills only what
+ * the user has not chosen: an unset Agent, or an unset model/effort for the
+ * default Agent. An explicit "Provider default" is stored as "" and wins, and
+ * every value still passes the runtime allowlist, so a CLI that does not offer
+ * the model degrades to its own default instead of failing the run.
+ */
+export const PROFILE_DEFAULTS: Partial<
+  Record<AgentFeatureProfile, AgentSelection>
+> = {
+  generation: { agentId: "codex", model: "gpt-6-sol", effort: "low" },
+};
+
+/** The stored model for an Agent, or the profile default when none is stored. */
+function wantedModel(
+  preferences: AgentPreferences,
+  profile: AgentFeatureProfile,
+  agentId: string,
+): string {
+  const models = preferences.profiles[profile].models;
+  if (Object.hasOwn(models, agentId)) return models[agentId];
+  const fallback = PROFILE_DEFAULTS[profile];
+  return fallback?.agentId === agentId ? fallback.model : "";
+}
+
+/** The stored effort for an Agent's model, or the profile default for it. */
+function wantedEffort(
+  preferences: AgentPreferences,
+  profile: AgentFeatureProfile,
+  agentId: string,
+  model: string,
+): string {
+  const efforts = preferences.profiles[profile].efforts[agentId];
+  if (efforts && Object.hasOwn(efforts, model)) return efforts[model];
+  const fallback = PROFILE_DEFAULTS[profile];
+  return fallback?.agentId === agentId && fallback.model === model
+    ? fallback.effort
+    : "";
+}
+
 function emptyProfile(): AgentProfilePreferences {
   return { agentId: "", models: {}, efforts: {} };
 }
@@ -94,7 +134,9 @@ function parseProfile(value: unknown): AgentProfilePreferences {
     for (const [agentId, model] of Object.entries(
       record.models as Record<string, unknown>,
     )) {
-      if (typeof model === "string" && model.length > 0) models[agentId] = model;
+      // "" is a deliberate "Provider default" choice that overrides
+      // PROFILE_DEFAULTS, so it is kept rather than dropped as empty.
+      if (typeof model === "string") models[agentId] = model;
     }
   }
 
@@ -108,9 +150,7 @@ function parseProfile(value: unknown): AgentProfilePreferences {
       for (const [model, effort] of Object.entries(
         values as Record<string, unknown>,
       )) {
-        if (typeof effort === "string" && effort.length > 0) {
-          perModel[model] = effort;
-        }
+        if (typeof effort === "string") perModel[model] = effort;
       }
       if (Object.keys(perModel).length > 0) efforts[agentId] = perModel;
     }
@@ -222,10 +262,7 @@ export function withPreferredModel(
   profile: AgentFeatureProfile = "generation",
 ): AgentPreferences {
   return withProfile(preferences, profile, (current) => {
-    const models = { ...current.models };
-    if (model) models[agentId] = model;
-    else delete models[agentId];
-    return { ...current, models };
+    return { ...current, models: { ...current.models, [agentId]: model } };
   });
 }
 
@@ -239,34 +276,36 @@ export function withPreferredEffort(
   if (!model) return preferences;
   return withProfile(preferences, profile, (current) => {
     const efforts = { ...current.efforts };
-    const perModel = { ...(efforts[agentId] ?? {}) };
-    if (effort) perModel[model] = effort;
-    else delete perModel[model];
-    if (Object.keys(perModel).length > 0) efforts[agentId] = perModel;
-    else delete efforts[agentId];
+    efforts[agentId] = { ...(efforts[agentId] ?? {}), [model]: effort };
     return { ...current, efforts };
   });
 }
 
 /** Resolve one feature profile against executable, currently allowlisted
- * agents. Stale values degrade to the first available Agent and CLI defaults. */
+ * agents. Stale values degrade to the profile default Agent, then the first
+ * available Agent, and to CLI defaults for model and effort. */
 export function resolveAgentSelection(
   agents: readonly SelectableAgent[],
   preferences: AgentPreferences,
   profile: AgentFeatureProfile = "generation",
 ): AgentSelection {
   const saved = preferences.profiles[profile];
+  const available = (id: string | undefined) =>
+    agents.find((agent) => agent.available && agent.id === id);
   const selected =
-    agents.find((agent) => agent.available && agent.id === saved.agentId) ??
+    available(saved.agentId) ??
+    available(PROFILE_DEFAULTS[profile]?.agentId) ??
     agents.find((agent) => agent.available);
   if (!selected) return { agentId: "", model: "", effort: "" };
 
-  const requested = saved.models[selected.id] ?? "";
+  const requested = wantedModel(preferences, profile, selected.id);
   const model = selected.model?.options.some((option) => option.id === requested)
     ? requested
     : "";
   const modelOption = selected.model?.options.find((option) => option.id === model);
-  const requestedEffort = model ? saved.efforts[selected.id]?.[model] ?? "" : "";
+  const requestedEffort = model
+    ? wantedEffort(preferences, profile, selected.id, model)
+    : "";
   const effort = modelOption?.efforts?.includes(
     requestedEffort as NonNullable<typeof modelOption.efforts>[number],
   )
@@ -333,7 +372,7 @@ export function preferredModelForAgent(
   profile: AgentFeatureProfile = "generation",
 ): string {
   const agent = catalog.find((entry) => entry.id === agentId);
-  const requested = preferences.profiles[profile].models[agentId] ?? "";
+  const requested = wantedModel(preferences, profile, agentId);
   return agent?.model?.options.some((option) => option.id === requested)
     ? requested
     : "";
@@ -351,8 +390,7 @@ export function preferredEffortForAgent(
   const modelOption = catalog
     .find((entry) => entry.id === agentId)
     ?.model?.options.find((option) => option.id === model);
-  const requested =
-    preferences.profiles[profile].efforts[agentId]?.[model] ?? "";
+  const requested = wantedEffort(preferences, profile, agentId, model);
   return modelOption?.efforts?.includes(
     requested as NonNullable<typeof modelOption.efforts>[number],
   )
