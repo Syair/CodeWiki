@@ -59,8 +59,10 @@ type Props = {
 /**
  * Wiki-wide drift dashboard. The reader banner answers "is this page fresh?";
  * this view answers "where has the wiki drifted?" and lets the user refresh
- * stale pages in one pass. Bulk refresh runs sequentially — each run
- * spawns an agent CLI, and one agent at a time keeps the machine usable.
+ * stale pages in one pass. Bulk refresh adjudicates a few groups at once,
+ * held below the shared Agent capacity so other lanes keep a slot (ADR-0036),
+ * and each group publishes as it lands — so several rows can be "running"
+ * together, and rows finish out of order.
  * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.
@@ -237,10 +239,12 @@ export function DriftDashboard({
             </p>
             <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-200/90">
               This asks the selected Agent/model for localized edits in bounded
-              groups of up to three Pages. Each Page still applies and validates
-              independently. Unaffected prose and hand-edits are preserved.
-              An unchanged proposal stays Stale until you explicitly confirm
-              Revalidation on that Page. You can cancel partway through.
+              groups of up to three Pages, a few groups at a time. Each Page
+              still applies and validates independently, and each group is
+              published as soon as it finishes. Unaffected prose and hand-edits
+              are preserved. An unchanged proposal stays Stale until you
+              explicitly confirm Revalidation on that Page. You can cancel
+              partway through; Pages already refreshed stay refreshed.
             </p>
             <AgentModelBadge
               agents={agents}
@@ -446,9 +450,9 @@ function RefreshRunProgress({
   const liveness = staleHeartbeat
     ? "Heartbeat stale — the refresh may be stalled."
     : quiet
-      ? "The Agent is still running; waiting for output."
+      ? "Agent calls are still running; waiting for output."
       : inFlight
-        ? "The Agent is active and reporting progress."
+        ? "Agent calls are active and reporting progress."
         : null;
 
   return (

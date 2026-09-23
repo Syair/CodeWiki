@@ -28,7 +28,9 @@ export {
 export {
   agentFailureDetail,
   isTransientAgentFailure,
+  sleepUnlessAborted,
   AGENT_FAILURE_DETAIL_CHARS,
+  TRANSIENT_RETRY_DELAY_MS,
 } from "./failure";
 export {
   type Agent,

@@ -133,7 +133,7 @@ The repository-aware runtime CodeWiki invokes for generation. A CLI Agent (for e
 _Avoid_: Model, provider, LLM (as nouns for this specifically — Agent is the repository-aware execution boundary)
 
 **Agent capacity**:
-The one per-project ceiling on concurrent **Agent** invocations (`agents/capacity.ts`), a semaphore with a queue that every lane acquires from — foreground generation and speculative **Scout-ahead** alike — so two independently-bounded lanes can never oversubscribe the same provider. Three calls by default, configured by `CODEWIKI_AGENT_CONCURRENCY`. A waiter can be abandoned by its own abort signal without disturbing the calls already holding capacity (ADR-0036).
+The one per-project ceiling on concurrent **Agent** invocations (`agents/capacity.ts`), a semaphore with a queue that every lane acquires from — foreground generation and speculative **Scout-ahead** alike — so two independently-bounded lanes can never oversubscribe the same provider. Five calls by default, configured by `CODEWIKI_AGENT_CONCURRENCY`; bulk **Page refresh** keeps its share strictly below that ceiling so it can never hold every slot. A waiter can be abandoned by its own abort signal without disturbing the calls already holding capacity (ADR-0036).
 _Avoid_: Rate limit (a provider's concern, not this), thread pool, throttle
 
 **Model Setup**:

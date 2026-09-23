@@ -9,6 +9,33 @@ export type GenerationTimingStage = "anchor" | "source-evidence" | "model" | "qu
 export type GenerationTiming = { stage: GenerationTimingStage; durationMs: number; attempt?: number };
 export const GENERATION_TIMING_HISTORY_LIMIT = 100;
 
+/** A report id whose lexical order is its chronological order — pruning sorts on it. */
+export function timingReportId(): string {
+  return `${Date.now()}-${randomUUID()}`;
+}
+
+/**
+ * Write one run report to `.cache/<folder>/<id>.json` under the wiki dir and
+ * keep only the newest {@link GENERATION_TIMING_HISTORY_LIMIT} in that folder
+ * (ADR-0056). Every timed lane — generation, Page refresh — persists through
+ * here so they share one retention rule. Best-effort by contract: unwritable
+ * telemetry must never discard the work it was observing.
+ */
+export async function persistTimingReport(
+  wikiDir: string,
+  folder: string,
+  id: string,
+  report: unknown,
+): Promise<void> {
+  try {
+    const dir = join(cacheDir(wikiDir), folder);
+    await mkdir(dir, { recursive: true });
+    await atomicReplace(join(dir, `${id}.json`), JSON.stringify(report, null, 2));
+    const files = (await readdir(dir)).filter((name) => /^\d+-[\da-f-]+\.json$/.test(name)).sort().reverse();
+    await Promise.all(files.slice(GENERATION_TIMING_HISTORY_LIMIT).map((name) => unlink(join(dir, name)).catch(() => {})));
+  } catch { /* Unwritable telemetry must not discard a generated Page. */ }
+}
+
 /** Bounded history of observed phases. No source, prompts, or credentials. */
 export function createGenerationTiming(input: {
   wikiDir: string;
@@ -18,7 +45,7 @@ export function createGenerationTiming(input: {
   onTiming?: (event: GenerationTiming) => void;
 }) {
   const started = performance.now();
-  const id = `${Date.now()}-${randomUUID()}`;
+  const id = timingReportId();
   const report = {
     version: 1, id, parentId: input.parentId, kind: input.kind ?? "page", startedAt: new Date().toISOString(),
     agent: { id: input.agent.id, model: input.agent.model, effort: input.agent.effort },
@@ -47,13 +74,7 @@ export function createGenerationTiming(input: {
       report.status = status;
       report.elapsedMs = Math.max(0, Math.round(performance.now() - started));
       report.updatedAt = new Date().toISOString();
-      try {
-        const dir = join(cacheDir(input.wikiDir), "generation-runs");
-        await mkdir(dir, { recursive: true });
-        await atomicReplace(join(dir, `${id}.json`), JSON.stringify(report, null, 2));
-        const files = (await readdir(dir)).filter((name) => /^\d+-[\da-f-]+\.json$/.test(name)).sort().reverse();
-        await Promise.all(files.slice(GENERATION_TIMING_HISTORY_LIMIT).map((name) => unlink(join(dir, name)).catch(() => {})));
-      } catch { /* Unwritable telemetry must not discard a generated Page. */ }
+      await persistTimingReport(input.wikiDir, "generation-runs", id, report);
     },
   };
 }

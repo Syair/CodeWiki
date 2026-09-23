@@ -15,7 +15,13 @@
  * stays thin.
  */
 
-import { agentFailureDetail, isTransientAgentFailure, type Agent } from "@/lib/agents";
+import {
+  agentFailureDetail,
+  isTransientAgentFailure,
+  sleepUnlessAborted,
+  TRANSIENT_RETRY_DELAY_MS,
+  type Agent,
+} from "@/lib/agents";
 import {
   buildPagePrompt,
   buildPageRetryPrompt,
@@ -79,17 +85,8 @@ class CancelledError extends Error {
   }
 }
 
-/** Pause before the single transient retry; provider capacity clears in seconds, not milliseconds. */
-export const TRANSIENT_RETRY_DELAY_MS = 10_000;
-
-function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) return resolve();
-    const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
+// The retry pause is shared with Page refresh; it lives beside the classifier.
+export { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents";
 
 /**
  * The References a Page already carries, read item by item: a Page sent for

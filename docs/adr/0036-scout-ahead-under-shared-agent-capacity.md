@@ -1,5 +1,7 @@
 # Scout ahead under one shared Agent capacity
 
+> **Amended (2026-09-23).** The default bound is five calls, not three. ADR-0007's amendment of the same date raised it and made the generation batch runner use this pool's `CODEWIKI_AGENT_CONCURRENCY` bound. Bulk **Page refresh** (ADR-0039) now runs several grouped calls at once from this same pool. Its width (`CODEWIKI_REFRESH_CONCURRENCY`, default three) is always clamped below the cap. A long refresh run therefore cannot take every slot of the FIFO queue from foreground generation and Scout-ahead.
+
 **Status:** Accepted
 
 ## Context
