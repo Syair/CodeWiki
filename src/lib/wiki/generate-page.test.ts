@@ -456,6 +456,38 @@ describe("generatePage (fake agent)", () => {
     expect(map?.byFile["src/invented.ts"]).toBeUndefined();
   });
 
+  it("rejects a backticked Citation of a real file and repairs it on the one retry", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    await writeFile(
+      join(cwd, "src", "Auth.ts"),
+      "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+      "utf8",
+    );
+    const authPage = (citation: string) =>
+      fence(`---\ntitle: Authentication\ntype: flow\n---\n\n# Authentication\n\nLogin starts here. ${citation}\n`);
+    const agent = createFakeAgent({
+      respond: [
+        authPage('`<Citation path="src/Auth.ts" symbol="login" />`'),
+        authPage('<Citation path="src/Auth.ts" symbol="login" />'),
+      ],
+    });
+    const result = await generatePage({
+      agent,
+      topic: "Authentication",
+      cwd,
+      wikiDir,
+      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.attempts).toBe(2);
+    expect(agent.calls[1].prompt).toContain("is wrapped in backticks, so it renders as code and cites nothing");
+    const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
+    expect(splitPage(source)!.frontmatter.references).toMatchObject([
+      { kind: "symbol", path: "src/Auth.ts", symbol: "login" },
+    ]);
+  });
+
   it("keeps ambiguous generated symbol evidence hashless instead of guessing", async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "ambiguous.ts"), AMBIGUOUS_HANDLE, "utf8");

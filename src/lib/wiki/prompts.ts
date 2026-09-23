@@ -92,10 +92,15 @@ capabilities: # any page citing reusable functions; preserve existing (ADR-0025,
 ---
 \`\`\`
 
-Write no other frontmatter. Do NOT write \`references\`, \`generated_at_sha\`, \`generated_at\`, \`generated_by\` or \`id\` — CodeWiki stamps provenance itself and derives \`references\` from the body's \`<Citation>\` tags. So every file or symbol the page relies on must be cited inline:
-- \`<Citation path="src/some/file.ts" symbol="someFunction" />\` — a named function/class/type (preferred)
-- \`<Citation path="prisma/schema.prisma" lines={[10, 40]} />\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
-- \`<Citation path="README.md" />\` — a whole file, e.g. what a Module page documents`;
+Write no other frontmatter. Do NOT write \`references\`, \`generated_at_sha\`, \`generated_at\`, \`generated_by\` or \`id\` — CodeWiki stamps provenance itself and derives \`references\` from the body's \`<Citation>\` tags. So every file or symbol the page relies on must be cited inline, as a bare tag in the prose — never inside backticks, where it renders as literal code and cites nothing (validation rejects it):
+
+\`\`\`mdx
+The handler validates input first. <Citation path="src/some/file.ts" symbol="someFunction" />
+Limits come from config. <Citation path="prisma/schema.prisma" lines={[10, 40]} />
+The package is described in <Citation path="README.md" />.
+\`\`\`
+
+Prefer a named function/class/type (\`symbol\`); fall back to \`lines\` only when there is no enclosing symbol (config blocks, top-level constants); cite a whole file when the file itself is the subject, e.g. what a Module page documents.`;
 }
 
 /**

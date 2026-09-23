@@ -226,6 +226,29 @@ describe("savePage (create)", () => {
     expect(splitPage(source)!.frontmatter.references).toEqual([]);
   });
 
+  it("rejects a backticked citation of a real file, but keeps a syntax example", async () => {
+    const wrapped = await savePage(
+      input({ body: 'Auth starts at `<Citation path="src/auth.ts" symbol="login" />`.\n' }),
+      { cwd, wikiDir, git },
+    );
+    expect(wrapped.status).toBe("invalid");
+    if (wrapped.status !== "invalid") return;
+    expect(wrapped.errors).toEqual([
+      expect.stringContaining("Remove the backticks to cite src/auth.ts"),
+    ]);
+    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"))).toEqual([]);
+
+    const example = await savePage(
+      input({
+        body:
+          'A citation is written `<Citation path="..." symbol="..." />`, as here: ' +
+          '<Citation path="src/auth.ts" symbol="login" />.\n',
+      }),
+      { cwd, wikiDir, git },
+    );
+    expect(example.status).toBe("created");
+  });
+
   it("rejects a non-resolving symbol and writes nothing", async () => {
     const outcome = await savePage(
       input({

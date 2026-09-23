@@ -86,6 +86,8 @@ Markdown prose (headings, paragraphs, lists, links, inline code, emphasis) is al
 
 Component references in this prompt (e.g. \`<Citation>\`, \`<StepList>\`) are the *only* PascalCase-tag-style names that may appear unwrapped in prose, and only because they are real components.
 
+**The reverse also holds:** never wrap a component you are *using* in backticks. The backticks in this prompt's tables only mark syntax. In your page a backticked \`<Citation path="..." />\` renders as literal code and records no Reference, and validation rejects it when its path is a real file.
+
 ### Component reference
 
 ${COMPONENT_REFERENCE}
@@ -204,7 +206,9 @@ ${TITLE_RULE_PROMPT} Keep it under ~50 characters.
   one citation names a symbol **or** a range, never both.
 - Every citation is validated against the current source — cite only files
   and symbols you actually inspected. Citations inside code fences are
-  examples and are ignored.
+  examples and are ignored. Write a real citation as a bare tag: one wrapped
+  in inline backticks cites nothing and is rejected when its path is a real
+  file.
 
 ${componentRulesSection()}
 

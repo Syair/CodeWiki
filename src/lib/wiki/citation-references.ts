@@ -4,8 +4,9 @@
  * reader can see, so neither path takes a supplied `references` list.
  */
 
+import { resolveContainedPath, type RepositoryPathResolver } from "@/lib/repository-path";
 import { referenceUnitKey, type Reference } from "./schema";
-import { scannableBody } from "./validate";
+import { inlineCodeSpans, scannableBody } from "./validate";
 
 /** Read one string-literal attribute off a JSX tag's attribute region. */
 function readStringAttr(attrs: string, name: string): string | null {
@@ -90,4 +91,46 @@ export function deriveReferences(body: string): {
   }
 
   return { references, errors };
+}
+
+/**
+ * Reject Citation tags wrapped in inline code whose path names a real
+ * repository file. Derivation skips inline code (above), so such a tag renders
+ * as literal code and records no Reference: the Page silently cites less than
+ * its prose claims, and Coverage, Drift and Lag never see it. Generation Agents
+ * make exactly this slip, copying the backticked examples a prompt shows.
+ *
+ * Only a span holding one whole tag counts, and only when its path exists in
+ * the source root: a tag about syntax (`path="..."`, an invented file) stays a
+ * legitimate inline example, while a real file is what a citation, not an
+ * example, points at. The resolver canonicalizes spelling (case, separators)
+ * but accepts missing paths, so existence is checked on its result. It is only
+ * requested when such a span exists.
+ */
+export async function codeWrappedCitationErrors(
+  body: string,
+  cwd: string,
+  getResolver: () => Promise<RepositoryPathResolver>,
+): Promise<string[]> {
+  const wrapped = new Map<string, string>();
+  for (const span of inlineCodeSpans(body)) {
+    const tag = span.trim();
+    if (!/^<Citation\b[^<>]*\/>$/.test(tag)) continue;
+    const path = readStringAttr(tag.slice("<Citation".length, -2), "path");
+    if (path) wrapped.set(tag, path);
+  }
+  if (wrapped.size === 0) return [];
+
+  const resolve = await getResolver();
+  const errors: string[] = [];
+  for (const [tag, path] of wrapped) {
+    const canonical = await resolve(path);
+    if (!canonical.ok) continue;
+    if (!(await resolveContainedPath(cwd, canonical.path, { lexical: "repository" })).ok) continue;
+    errors.push(
+      `\`${tag}\` is wrapped in backticks, so it renders as code and cites nothing. ` +
+        `Remove the backticks to cite ${path} (a syntax example belongs in a fenced code block).`,
+    );
+  }
+  return errors;
 }
