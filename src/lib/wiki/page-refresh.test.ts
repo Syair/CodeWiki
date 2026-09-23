@@ -3,7 +3,7 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   DEFAULT_REFRESH_GROUP_CONCURRENCY,
@@ -875,6 +875,15 @@ describe("refresh group concurrency", () => {
 
 const REFRESHED = "now requires at least three characters";
 
+/** A commit HEAD could fast-forward to: the cited symbol changes again. */
+const FAST_FORWARDED_SOURCE = `export function login(user: string): boolean {
+  return user.trim().length >= 5;
+}
+`;
+
+const sleep = (ms: number) =>
+  new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** Resolve once `condition` holds; the batch under test runs real file I/O. */
 async function until(condition: () => boolean, timeoutMs = 20_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
@@ -950,6 +959,10 @@ describe("fast batch refresh", () => {
     readFile(join(wikiDir, `${slug}.mdx`), "utf8");
 
   beforeEach(async () => {
+    // The width these tests request is clamped by the ambient Agent capacity;
+    // pin it so a developer's CODEWIKI_AGENT_CONCURRENCY cannot narrow a run.
+    vi.stubEnv("CODEWIKI_AGENT_CONCURRENCY", "5");
+    vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "");
     cwd = await mkdtemp(join(tmpdir(), "page-refresh-fast-"));
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
@@ -958,6 +971,8 @@ describe("fast batch refresh", () => {
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
     await rm(cwd, { recursive: true, force: true });
   });
 
@@ -1005,6 +1020,96 @@ describe("fast batch refresh", () => {
     expect(JSON.stringify(single)).toContain("detached HEAD");
     expect(agent.calls).toHaveLength(0);
   });
+
+  it(
+    "stamps every Page with the one anchor the run resolved, wherever HEAD moves after",
+    async () => {
+      const slugs = await writePages(4);
+      const headSha = vi
+        .fn<GitPort["headSha"]>()
+        .mockResolvedValueOnce("new1234")
+        .mockResolvedValue("later99");
+      const git: GitPort = {
+        ...onTrunk(),
+        headSha,
+        // Both commits sit on the Trunk, so a Page that resolved its own
+        // anchor would publish too — stamped with the later one.
+        firstParentContains: async () => true,
+      };
+
+      const result = await refreshPages({
+        slugs,
+        agent: createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) }),
+        cwd,
+        wikiDir,
+        git,
+        groupConcurrency: 2,
+      });
+
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual(
+        slugs.map(() => "updated"),
+      );
+      for (const slug of slugs) {
+        expect(splitPage(await pageText(slug))?.frontmatter.generated_at_sha).toBe(
+          "new1234",
+        );
+      }
+      expect(headSha).toHaveBeenCalledTimes(1);
+    },
+    60_000,
+  );
+
+  it(
+    "resolves the anchor only after preparation has bound every source revision",
+    async () => {
+      const slugs = await writePages(2);
+      const before = await Promise.all(slugs.map(pageText));
+      // HEAD fast-forwards onto a commit that changes the cited file just
+      // after the anchor is read. A run that read the anchor before preparing
+      // would prepare from the newer bytes, pass publication's revision check,
+      // and stamp an anchor older than the evidence the Agent saw.
+      const headMovesAfterAnchor = (): GitPort => {
+        const git = onTrunk();
+        let moved = false;
+        return {
+          ...git,
+          async firstParentContains(dir, branch, sha) {
+            const onTrunkNow = await git.firstParentContains(dir, branch, sha);
+            if (!moved) {
+              moved = true;
+              await writeFile(join(cwd, "src", "auth.ts"), FAST_FORWARDED_SOURCE, "utf8");
+            }
+            return onTrunkNow;
+          },
+        };
+      };
+      const agent = createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) });
+
+      const batch = await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: headMovesAfterAnchor(),
+      });
+      for (const { result: page } of batch.pages) {
+        expect(page).toMatchObject({ status: "conflict", target: "source" });
+      }
+      expect(await Promise.all(slugs.map(pageText))).toEqual(before);
+
+      await writeFile(join(cwd, "src", "auth.ts"), CHANGED_SOURCE, "utf8");
+      const single = await refreshPage({
+        slug: slugs[0],
+        agent,
+        cwd,
+        wikiDir,
+        git: headMovesAfterAnchor(),
+      });
+      expect(single).toMatchObject({ status: "conflict", target: "source" });
+      expect(await pageText(slugs[0])).toBe(before[0]);
+    },
+    60_000,
+  );
 
   it(
     "overlaps groups without ever exceeding the configured width, publishing each as it lands",
@@ -1138,6 +1243,157 @@ describe("fast batch refresh", () => {
   );
 
   it(
+    "keeps a group's valid siblings when one member's localized retry throws",
+    async () => {
+      const slugs = await writePages(3);
+      const before = await pageText("page-2");
+      const agent = scriptedAgent((_prompt, call) => {
+        if (call === 0) {
+          return {
+            stdout: groupedResponse([
+              { slug: "page-1", raw: patch },
+              { slug: "page-2", raw: "not-json" },
+              { slug: "page-3", raw: patch },
+            ]),
+            stderr: "",
+            code: 0,
+          };
+        }
+        throw new Error("Agent output exceeded the runaway cap.");
+      });
+
+      const result = await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: onTrunk(),
+      });
+
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual([
+        "updated",
+        "needs-full-repair",
+        "updated",
+      ]);
+      expect(result.pages[1].result).toMatchObject({
+        attempts: 2,
+        errors: ["Agent output exceeded the runaway cap."],
+      });
+      expect(agent.prompts).toHaveLength(2);
+      expect(await pageText("page-1")).toContain(REFRESHED);
+      expect(await pageText("page-2")).toBe(before);
+      expect(await pageText("page-3")).toContain(REFRESHED);
+      expect(result.metrics.fallbackReasons).toEqual({
+        "Agent output exceeded the runaway cap.": 1,
+      });
+    },
+    60_000,
+  );
+
+  it(
+    "loses only the group whose commit finds the wiki lock busy",
+    async () => {
+      // Groups of 3, 3 and 1; the middle commit is refused as busy.
+      const slugs = await writePages(7);
+      const before = await Promise.all(slugs.map(pageText));
+      const agent = createFakeAgent({
+        respond: (prompt) => answerFor(prompt, slugs),
+      });
+      let commits = 0;
+      const commitBatch: CommitWikiBatch = async (dir, mutations) =>
+        ++commits === 2
+          ? { ok: false, reason: "busy" }
+          : commitWikiBatch(dir, mutations);
+
+      const result = await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: onTrunk(),
+        groupConcurrency: 1,
+        commitBatch,
+      });
+
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual([
+        "updated",
+        "updated",
+        "updated",
+        "busy",
+        "busy",
+        "busy",
+        "updated",
+      ]);
+      // The group after the busy one still started and published.
+      expect(agent.calls).toHaveLength(3);
+      expect(commits).toBe(3);
+      for (const index of [0, 1, 2, 6]) {
+        expect(await pageText(slugs[index])).toContain(REFRESHED);
+      }
+      for (const index of [3, 4, 5]) {
+        expect(await pageText(slugs[index])).toBe(before[index]);
+      }
+    },
+    60_000,
+  );
+
+  it(
+    "validates proposals without contending for the lock a sibling group's commit holds",
+    async () => {
+      // Groups [page-1..3] and [page-4] run side by side.
+      const slugs = await writePages(4);
+      const warn = vi.spyOn(console, "warn");
+      const lockBusy = () =>
+        warn.mock.calls.some(([message]) => String(message).includes("lock busy"));
+      let firstMemberWritten = false;
+      let secondAnswered = false;
+      const agent = scriptedAgent(async (prompt) => {
+        if (!prompt.includes("## page-1\n")) {
+          await until(() => firstMemberWritten);
+          secondAnswered = true;
+        }
+        return { stdout: answerFor(prompt, slugs), stderr: "", code: 0 };
+      });
+      let commits = 0;
+      const commitBatch: CommitWikiBatch = async (dir, mutations) => {
+        if (++commits > 1) return commitWikiBatch(dir, mutations);
+        const [first, ...rest] = mutations;
+        return commitWikiBatch(dir, [
+          async () => {
+            const written = await first();
+            firstMemberWritten = true;
+            // Hold the lock, with the Routing map stale behind this write,
+            // while the other group validates its proposal — long enough for
+            // a validation that tried to persist the map to give up waiting.
+            await until(() => secondAnswered);
+            const deadline = performance.now() + 1_000;
+            await until(() => lockBusy() || performance.now() > deadline);
+            return written;
+          },
+          ...rest,
+        ]);
+      };
+
+      const result = await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: onTrunk(),
+        groupConcurrency: 2,
+        commitBatch,
+      });
+
+      expect(lockBusy()).toBe(false);
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual(
+        slugs.map(() => "updated"),
+      );
+      for (const slug of slugs) expect(await pageText(slug)).toContain(REFRESHED);
+    },
+    60_000,
+  );
+
+  it(
     "still publishes an accepted group when the run is cancelled, and starts no other",
     async () => {
       const slugs = await writePages(4);
@@ -1171,6 +1427,59 @@ describe("fast batch refresh", () => {
       expect(await pageText("page-1")).toContain(REFRESHED);
       const [report] = await readRunReports(wikiDir);
       expect(report.status).toBe("cancelled");
+    },
+    60_000,
+  );
+
+  it(
+    "publishes members accepted before a cancel that lands mid-group",
+    async () => {
+      // Groups [page-1..3] and [page-4..6]; page-2's section is malformed.
+      const slugs = await writePages(6);
+      const before = await Promise.all(slugs.map(pageText));
+      const controller = new AbortController();
+      const agent = scriptedAgent((_prompt, call) => {
+        if (call === 0) {
+          return {
+            stdout: groupedResponse([
+              { slug: "page-1", raw: patch },
+              { slug: "page-2", raw: "not-json" },
+              { slug: "page-3", raw: patch },
+            ]),
+            stderr: "",
+            code: 0,
+          };
+        }
+        // page-2's localized retry: the user cancels while it runs, before
+        // the group has decided whether to publish.
+        controller.abort();
+        return { stdout: "", stderr: "", code: 143 };
+      });
+
+      const result = await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: onTrunk(),
+        groupConcurrency: 1,
+        abortSignal: controller.signal,
+      });
+
+      expect(agent.prompts).toHaveLength(2);
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual([
+        "updated",
+        "cancelled",
+        "updated",
+        "cancelled",
+        "cancelled",
+        "cancelled",
+      ]);
+      expect(await pageText("page-1")).toContain(REFRESHED);
+      expect(await pageText("page-3")).toContain(REFRESHED);
+      for (const index of [1, 3, 4, 5]) {
+        expect(await pageText(slugs[index])).toBe(before[index]);
+      }
     },
     60_000,
   );
@@ -1252,13 +1561,45 @@ describe("fast batch refresh", () => {
     }
   });
 
+  it("retries a transient failure at most once, and only after the pause", async () => {
+    const slugs = await writePages(2);
+    const calledAt: number[] = [];
+    const agent = scriptedAgent(() => {
+      calledAt.push(performance.now());
+      return { stdout: "API Error: 529 Overloaded", stderr: "", code: 1 };
+    });
+
+    const result = await refreshPages({
+      slugs,
+      agent,
+      cwd,
+      wikiDir,
+      git: onTrunk(),
+      transientRetryDelayMs: 50,
+    });
+
+    expect(agent.prompts).toHaveLength(2);
+    expect(calledAt[1] - calledAt[0]).toBeGreaterThanOrEqual(45);
+    for (const { result: page } of result.pages) {
+      expect(page).toMatchObject({
+        status: "needs-full-repair",
+        errors: ["API Error: 529 Overloaded"],
+      });
+    }
+    const [report] = await readRunReports(wikiDir);
+    expect(report.transientRetries).toBe(1);
+  }, 60_000);
+
   it(
     "persists a per-phase run report without Page content",
     async () => {
       // Four Pages for the batch, and a fifth still Stale for the single run.
       const slugs = (await writePages(5)).slice(0, 4);
-      const agent = createFakeAgent({
-        respond: (prompt) => answerFor(prompt, slugs),
+      // An Agent that takes measurable time, so the agent phase cannot round
+      // to zero and pass by accident.
+      const agent = scriptedAgent(async (prompt) => {
+        await sleep(25);
+        return { stdout: answerFor(prompt, slugs), stderr: "", code: 0 };
       });
 
       await refreshPages({
@@ -1288,11 +1629,15 @@ describe("fast batch refresh", () => {
         agentCalls: 2,
         outcomes: { updated: 4 },
       });
-      for (const phases of [batch.phases, ...batch.groups.map((g) => g.phases)]) {
-        for (const phase of ["prepare", "agent", "validate", "publish"] as const) {
-          expect(phases[phase]).toBeGreaterThanOrEqual(0);
-        }
-      }
+      // Each phase is wired to real work: the Agent's own time, the members'
+      // preparation (tree-sitter parsing is never free), their validation (an
+      // MDX compile), and the commit.
+      const [firstGroup] = batch.groups;
+      expect(firstGroup.phases.agent).toBeGreaterThanOrEqual(20);
+      expect(firstGroup.phases.prepare).toBeGreaterThan(0);
+      expect(firstGroup.phases.validate).toBeGreaterThan(0);
+      expect(firstGroup.phases.publish).toBeGreaterThan(0);
+      expect(batch.phases.agent).toBeGreaterThanOrEqual(40);
       expect(batch.phases.publish).toBeGreaterThan(0);
       expect(batch.groups.map(({ index, slugs: members, outcomes }) => ({
         index,
@@ -1312,6 +1657,48 @@ describe("fast batch refresh", () => {
       const raw = JSON.stringify(reports);
       expect(raw).not.toContain("hand-written nuance");
       expect(raw).not.toContain("user.trim()");
+    },
+    60_000,
+  );
+
+  it(
+    "times each group's own commit as publish, and its wait behind an earlier commit apart",
+    async () => {
+      // Groups [page-1..3] and [page-4]; the second answers once the first
+      // group's commit has begun, so its commit queues behind that one.
+      const slugs = await writePages(4);
+      let commitStarted = false;
+      const agent = scriptedAgent(async (prompt) => {
+        if (!prompt.includes("## page-1\n")) await until(() => commitStarted);
+        return { stdout: answerFor(prompt, slugs), stderr: "", code: 0 };
+      });
+      const commitBatch: CommitWikiBatch = async (dir, mutations) => {
+        if (!commitStarted) {
+          commitStarted = true;
+          await sleep(1_000);
+        }
+        return commitWikiBatch(dir, mutations);
+      };
+
+      await refreshPages({
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: onTrunk(),
+        groupConcurrency: 2,
+        commitBatch,
+      });
+
+      const [batch] = await readRunReports(wikiDir);
+      const [first, second] = batch.groups;
+      expect(first.phases.publish).toBeGreaterThanOrEqual(990);
+      expect(second.publishQueueMs).toBeGreaterThan(0);
+      expect(batch.publishQueueMs).toBeGreaterThan(0);
+      // The run commits one group at a time, so summed commit time is real
+      // wall time. Counting the queue as publish would charge the slow commit
+      // twice and push the sum past the run's own elapsed time.
+      expect(batch.phases.publish).toBeLessThanOrEqual(batch.elapsedMs);
     },
     60_000,
   );

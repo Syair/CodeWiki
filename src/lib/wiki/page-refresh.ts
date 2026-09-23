@@ -44,7 +44,10 @@ import {
 import { scannableBody } from "./validate";
 import { validatePageCompleteness } from "./page-completeness";
 import { checkPageRenderability } from "./renderability";
-import { loadOrBuildRoutingMap } from "./routing-map";
+import {
+  loadOrBuildRoutingMap,
+  loadOrBuildRoutingMapReadOnly,
+} from "./routing-map";
 import {
   commitWikiBatch,
   type CommitWikiBatch,
@@ -188,8 +191,9 @@ export type RefreshPagesOptions = Omit<
   /** Maximum number of Page snapshots prepared concurrently (clamped 1..32). */
   prepareConcurrency?: number;
   /**
-   * Refresh groups adjudicated at once. Always held below the shared Agent
-   * capacity — see {@link refreshGroupConcurrency}.
+   * Refresh groups adjudicated at once. Clamped to at most one less than the
+   * shared Agent capacity when that is at least two; at a capacity of one the
+   * lane takes FIFO turns instead — see {@link refreshGroupConcurrency}.
    */
   groupConcurrency?: number;
 };
@@ -353,6 +357,7 @@ async function validateCandidate(
   original: SplitPage,
   body: string,
   wikiDir: string,
+  opts: { persistMap?: boolean } = {},
 ): Promise<{ source: string } | { errors: string[] }> {
   const errors: string[] = [];
   if (
@@ -379,7 +384,16 @@ async function validateCandidate(
   // Load-or-build (COD-47): a missing or version-stale `index.json` is a cold
   // cache, not an empty wiki. Reading it as nullable here would fail every
   // authored CrossLink on a Page this seam never touched.
-  const map = await loadOrBuildRoutingMap(wikiDir);
+  //
+  // Only a caller already holding the wiki write lock may persist the rebuild.
+  // Adjudication runs outside it, while a sibling group's commit can be midway
+  // through its members — the map is stale by design until that commit's own
+  // rebuild — so persisting from there would wait out the lock and then write
+  // `index.json` unlocked. An in-memory build answers the same question.
+  const map =
+    opts.persistMap === false
+      ? await loadOrBuildRoutingMapReadOnly(wikiDir)
+      : await loadOrBuildRoutingMap(wikiDir);
   errors.push(
     ...validateCrossLinkTargets(source, map, [original.frontmatter.title]),
   );
@@ -470,7 +484,11 @@ type ProposalAssessment =
   | { kind: "candidate"; candidate: RefreshCandidate }
   | { kind: "rejected"; errors: string[] };
 
-/** Parse, apply and validate one proposal against the prepared Page. */
+/**
+ * Parse, apply and validate one proposal against the prepared Page. Runs
+ * outside the wiki write lock, so it only reads the Routing map; the locked
+ * publication tail validates again against the persisted one.
+ */
 async function assessProposal(
   prepared: PreparedRefresh,
   raw: string,
@@ -482,7 +500,9 @@ async function assessProposal(
   if (proposal.disposition === "unchanged") return { kind: "unchanged", ...summary };
   const applied = applyAnchoredEdits(prepared.page.body, proposal.edits);
   if ("errors" in applied) return { kind: "rejected", errors: applied.errors };
-  const validated = await validateCandidate(prepared.page, applied.body, wikiDir);
+  const validated = await validateCandidate(prepared.page, applied.body, wikiDir, {
+    persistMap: false,
+  });
   if ("errors" in validated) return { kind: "rejected", errors: validated.errors };
   return {
     kind: "candidate",
@@ -727,6 +747,16 @@ async function runRefreshPage(
  * that Publication would refuse — off the Trunk, or no usable git — is refused
  * here, with Publication's own caller-facing error, so the Agent is never paid
  * for a proposal that could not be published.
+ *
+ * Callers resolve it *after* preparation has bound every proposal's source
+ * revision, never before. Resolved first, a fast-forward landing between the
+ * anchor and preparation would let a Page be prepared from bytes newer than
+ * its anchor: publication re-checks only the working tree against the prepared
+ * revision, which would match, and the Page would be stamped with a commit its
+ * evidence does not describe — Lag above zero the moment it was refreshed.
+ * Resolved after, any such move changes the working tree away from the
+ * prepared revision, which publication reports as a conflict. Preparation
+ * calls no Agent, so failing fast loses nothing by waiting for it.
  */
 function resolveRunAnchor(
   opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "now">,
@@ -751,7 +781,8 @@ function runStatus(
 }
 
 /**
- * Refresh one Stale Page: anchor first, then preparation, then the Agent, and
+ * Refresh one Stale Page: preparation, then the anchor (see
+ * {@link resolveRunAnchor} for why in that order), then the Agent, and
  * publication under the wiki lock. The run leaves a timing report beside the
  * batch ones.
  */
@@ -768,15 +799,15 @@ export async function refreshPage(
   let refused = false;
   let result: RefreshPageResult;
   try {
+    const clock = timing.group(0, [opts.slug]);
+    const prepared = await timing.measure("prepare", () =>
+      clock.measure("prepare", () => prepareRefresh(opts)),
+    );
     const anchored = await resolveRunAnchor(opts, timing);
     if (!anchored.ok) {
       refused = true;
       result = { status: "invalid", errors: anchored.errors };
     } else {
-      const clock = timing.group(0, [opts.slug]);
-      const prepared = await timing.measure("prepare", () =>
-        clock.measure("prepare", () => prepareRefresh(opts)),
-      );
       result =
         "rawSource" in prepared
           ? ((await runRefreshPage(
@@ -785,8 +816,8 @@ export async function refreshPage(
               { anchor: anchored.anchor, clock, deferPublish: false },
             )) as RefreshPageResult)
           : prepared;
-      clock.finish([result.status]);
     }
+    clock.finish([result.status]);
   } catch (error) {
     await timing.finish(opts.abortSignal?.aborted ? "cancelled" : "failed", []);
     throw error;
@@ -844,18 +875,21 @@ function metricsFor(
 /**
  * Refresh a dashboard batch.
  *
- * **One anchor, resolved first.** A HEAD off the Trunk refuses the whole run
- * before any Agent call (ADR-0040), instead of paying for grouped calls that
- * Publication would then refuse one by one. Every Page is stamped with that
- * same anchor — the commit the Agents read, not wherever HEAD drifted during a
- * long run (ADR-0047). That is safe because a proposal is bound to the source
- * revision captured when the run prepared it, over every cited file, and
- * publication re-checks that revision: a cited file that changed meanwhile is a
+ * **One anchor, resolved before any Agent call.** A HEAD off the Trunk refuses
+ * the whole run before any Agent call (ADR-0040), instead of paying for grouped
+ * calls that Publication would then refuse one by one. The anchor is resolved
+ * once, after every proposal's source revision is bound and before any group
+ * starts, and every Page is stamped with it — the commit the Agents read, not
+ * wherever HEAD drifted during a long run (ADR-0047). That is safe because a
+ * proposal is bound to the source revision captured when the run prepared it,
+ * over every cited file, and publication re-checks that revision: a cited file
+ * that changed after preparation — before the anchor was read or after — is a
  * conflict, never a Page stamped with an anchor its evidence does not describe.
  *
  * **Groups run concurrently.** Groups of at most three Pages (ADR-0039) are
- * adjudicated by a bounded pool held below the shared Agent capacity
- * ({@link refreshGroupConcurrency}), each call with one transient retry.
+ * adjudicated by a bounded pool that leaves the other lanes a share of the
+ * shared Agent capacity ({@link refreshGroupConcurrency}), each call with one
+ * transient retry.
  *
  * **Each group publishes as it lands** — one strict lock and one Routing-map
  * rebuild per group — so Pages turn Fresh progressively, lock holds stay short,
@@ -943,15 +977,6 @@ async function runRefreshBatch(run: {
 }): Promise<boolean> {
   const { opts, agent, slugs, timing, results, preparedBySlug, recordResult } = run;
 
-  const anchored = await resolveRunAnchor(opts, timing);
-  if (!anchored.ok) {
-    for (const slug of slugs) {
-      recordResult(slug, { status: "invalid", errors: anchored.errors });
-    }
-    return false;
-  }
-  const { anchor } = anchored;
-
   // Preparation overlaps Page reads, source snapshots, drift probes, and
   // evidence assembly while the shared context deduplicates each source read
   // and symbol index. The helper keeps the concurrency bounded, preserves
@@ -976,6 +1001,18 @@ async function runRefreshBatch(run: {
       },
     ),
   );
+
+  // Every source revision is bound now, so the anchor cannot predate the
+  // evidence any proposal will be checked against ({@link resolveRunAnchor}).
+  // A refusal replaces every preparation result, so each Page reports done once.
+  const anchored = await resolveRunAnchor(opts, timing);
+  if (!anchored.ok) {
+    for (const slug of slugs) {
+      recordResult(slug, { status: "invalid", errors: anchored.errors });
+    }
+    return false;
+  }
+  const { anchor } = anchored;
 
   // Flush preparation results in input order so a fast worker cannot reorder
   // the externally visible completion stream.
@@ -1037,9 +1074,21 @@ async function runRefreshBatch(run: {
   // This run's own group commits queue here rather than poll one another for
   // the wiki lock: the lock's bounded wait exists for *other* writers, and a
   // group that lost a race to its sibling would be reported busy for nothing.
+  //
+  // `publish` is timed inside the turn, so it is this group's commit alone;
+  // the wait behind earlier groups' commits is reported apart as
+  // `publishQueueMs`. Timed around the turn, one slow commit would be charged
+  // again to every group queued behind it.
   let publications: Promise<void> = Promise.resolve();
-  const publishInTurn = (deferred: readonly DeferredMember[]): Promise<void> => {
-    const turn = publications.then(() => commitGroup(deferred));
+  const publishInTurn = (
+    deferred: readonly DeferredMember[],
+    clock: RefreshGroupClock,
+  ): Promise<void> => {
+    const queuedAt = performance.now();
+    const turn = publications.then(() => {
+      clock.publishQueue(performance.now() - queuedAt);
+      return clock.measure("publish", () => commitGroup(deferred));
+    });
     publications = turn.catch(() => {});
     return turn;
   };
@@ -1085,11 +1134,41 @@ async function runRefreshBatch(run: {
         transientRetryDelayMs: opts.transientRetryDelayMs,
         ...(seededProposal ? { seededProposal } : {}),
       });
+      const failed = (slug: string, error: unknown, attempts: number): RefreshPageResult =>
+        opts.abortSignal?.aborted
+          ? { status: "cancelled" }
+          : {
+              status: "needs-full-repair",
+              slug,
+              attempts,
+              errors: [error instanceof Error ? error.message : String(error)],
+            };
+      // Each member settles on its own, throw included (an Agent output cap, a
+      // failed spawn, a local I/O fault): members are independent Pages, and a
+      // throw during one member's localized retry must not discard a valid
+      // sibling that is already paid for (ADR-0039). A seeded member calls the
+      // Agent only for that retry, so its throw is counted as a second attempt.
+      const runMember = async (
+        slug: string,
+        prepared: PreparedRefresh,
+        seededProposal?: RefreshPageOptions["seededProposal"],
+      ): Promise<void> => {
+        let outcome: RefreshPageResult | DeferredRefreshPublication;
+        try {
+          outcome = await runRefreshPage(
+            member(slug, seededProposal),
+            prepared,
+            context,
+          );
+        } catch (error) {
+          outcome = failed(slug, error, seededProposal ? 2 : 1);
+        }
+        settle(slug, outcome);
+      };
 
       try {
         if (group.length === 1) {
-          const { slug, prepared } = group[0];
-          settle(slug, await runRefreshPage(member(slug), prepared, context));
+          await runMember(group[0].slug, group[0].prepared);
         } else {
           const response = await invokeWithTransientRetry(
             groupAgent,
@@ -1120,44 +1199,27 @@ async function runRefreshBatch(run: {
               group.map(({ slug }) => slug),
             );
             for (const { slug, prepared } of group) {
-              const raw =
-                proposals.get(slug) ??
-                "Grouped response omitted this Page's independently extractable proposal.";
-              settle(
-                slug,
-                await runRefreshPage(
-                  member(slug, {
-                    raw,
-                    pageRevision: prepared.pageRevision,
-                    sourceRevision: prepared.source.revision,
-                  }),
-                  prepared,
-                  context,
-                ),
-              );
+              await runMember(slug, prepared, {
+                raw:
+                  proposals.get(slug) ??
+                  "Grouped response omitted this Page's independently extractable proposal.",
+                pageRevision: prepared.pageRevision,
+                sourceRevision: prepared.source.revision,
+              });
             }
           }
         }
       } catch (error) {
-        // An Agent that throws (an output cap, a failed spawn) or a local I/O
-        // fault ends only the members still unsettled: members already
-        // accepted publish below, and sibling groups never see it.
-        const message = error instanceof Error ? error.message : String(error);
+        // Members catch their own throws, so what is left to land here is the
+        // grouped call itself or splitting its response: the members still
+        // unsettled share that one failed attempt. Sibling groups never see it.
         for (const { slug } of group) {
-          if (settled.has(slug)) continue;
-          settle(
-            slug,
-            opts.abortSignal?.aborted
-              ? { status: "cancelled" }
-              : { status: "needs-full-repair", slug, attempts: 1, errors: [message] },
-          );
+          if (!settled.has(slug)) settle(slug, failed(slug, error, 1));
         }
       }
 
       // Published even after a cancel: an accepted proposal is finished work.
-      if (deferred.length > 0) {
-        await clock.measure("publish", () => publishInTurn(deferred));
-      }
+      if (deferred.length > 0) await publishInTurn(deferred, clock);
     } finally {
       clock.finish(
         group.map(({ slug }) => results.get(slug)?.status ?? "unsettled"),

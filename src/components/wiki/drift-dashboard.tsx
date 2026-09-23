@@ -60,9 +60,9 @@ type Props = {
  * Wiki-wide drift dashboard. The reader banner answers "is this page fresh?";
  * this view answers "where has the wiki drifted?" and lets the user refresh
  * stale pages in one pass. Bulk refresh adjudicates a few groups at once,
- * held below the shared Agent capacity so other lanes keep a slot (ADR-0036),
- * and each group publishes as it lands — so several rows can be "running"
- * together, and rows finish out of order.
+ * held below the shared Agent capacity whenever it has room, so other lanes
+ * keep a slot (ADR-0036), and each group publishes as it lands — so several
+ * rows can be "running" together, and rows finish out of order.
  * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
  * [Investigate] surface instead.

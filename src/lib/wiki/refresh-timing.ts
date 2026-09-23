@@ -13,13 +13,16 @@
  *     before a transient retry;
  *   - `validate` — parsing, applying and validating proposals;
  *   - `publish`  — the locked publication tail: revision re-checks, strict
- *     capture, the gate, the write and the Routing-map rebuild.
+ *     capture, the gate, the write and the Routing-map rebuild. A batch
+ *     group's wait for earlier groups' commits is not part of it; that is
+ *     reported separately as `publishQueueMs`.
  *
  * Run-level `prepare` is wall time: it is one stage that finishes before any
- * group starts. Run-level `agent`/`validate`/`publish` are *summed* over groups,
- * which run concurrently, so they can exceed `elapsedMs`; that excess is the
- * overlap the concurrent run bought. Reports hold slugs, counts and durations
- * only — never source, prompts, or credentials.
+ * group starts. Run-level `agent`/`validate` are *summed* over groups, which
+ * run concurrently, so they can exceed `elapsedMs`; that excess is the overlap
+ * the concurrent run bought. Run-level `publish` is summed too, but a run
+ * commits one group at a time, so it stays within `elapsedMs`. Reports hold
+ * slugs, counts and durations only — never source, prompts, or credentials.
  */
 
 import type { Agent } from "@/lib/agents";
@@ -52,6 +55,8 @@ export type RefreshGroupReport = {
   agentCalls: number;
   transientRetries: number;
   capacityQueueMs: number;
+  /** Time this group's accepted Pages waited behind earlier groups' commits. */
+  publishQueueMs: number;
   /** `prepare` sums the members' own preparation, which ran before the group. */
   phases: PhaseTotals;
   outcomes: Record<string, number>;
@@ -72,6 +77,7 @@ export type RefreshRunReport = {
   agentCalls: number;
   transientRetries: number;
   capacityQueueMs: number;
+  publishQueueMs: number;
   outcomes: Record<string, number>;
   groups: RefreshGroupReport[];
   droppedGroups: number;
@@ -88,6 +94,8 @@ export type RefreshGroupClock = RefreshPhaseClock & {
   /** Wrap an Agent so every call it makes is charged to this group. */
   timeAgent(agent: Agent): Agent;
   transientRetry(): void;
+  /** Charge time spent queued behind this run's earlier group commits. */
+  publishQueue(durationMs: number): void;
   /** Close the group with its members' outcomes. Idempotent. */
   finish(outcomes: readonly string[]): void;
 };
@@ -132,6 +140,7 @@ export function createRefreshTiming(input: {
     agentCalls: 0,
     transientRetries: 0,
     capacityQueueMs: 0,
+    publishQueueMs: 0,
     outcomes: {},
     groups: [],
     droppedGroups: 0,
@@ -166,6 +175,7 @@ export function createRefreshTiming(input: {
         agentCalls: 0,
         transientRetries: 0,
         capacityQueueMs: 0,
+        publishQueueMs: 0,
         phases: zeroPhases(),
         outcomes: {},
       };
@@ -206,11 +216,16 @@ export function createRefreshTiming(input: {
           group.transientRetries += 1;
           report.transientRetries += 1;
         },
+        publishQueue(durationMs) {
+          group.publishQueueMs += durationMs;
+          report.publishQueueMs += durationMs;
+        },
         finish(outcomes) {
           if (finished) return;
           finished = true;
           group.elapsedMs = ms(performance.now() - groupStart);
           group.capacityQueueMs = ms(group.capacityQueueMs);
+          group.publishQueueMs = ms(group.publishQueueMs);
           for (const phase of Object.keys(group.phases) as RefreshPhase[]) {
             group.phases[phase] = ms(group.phases[phase]);
           }
@@ -229,6 +244,7 @@ export function createRefreshTiming(input: {
       report.elapsedMs = ms(performance.now() - started);
       report.updatedAt = new Date().toISOString();
       report.capacityQueueMs = ms(report.capacityQueueMs);
+      report.publishQueueMs = ms(report.publishQueueMs);
       for (const phase of Object.keys(report.phases) as RefreshPhase[]) {
         report.phases[phase] = ms(report.phases[phase]);
       }
