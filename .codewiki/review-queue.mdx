@@ -1,0 +1,66 @@
+---
+title: Review queue
+type: glossary
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:40:24.401Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.156.0
+references:
+  - kind: lines
+    path: docs/adr/0021-review-queue-for-autonomous-growth.md
+    lines:
+      - 1
+      - 5
+    body_hash: 818f563c396e6dcc
+  - kind: lines
+    path: docs/adr/0021-review-queue-for-autonomous-growth.md
+    lines:
+      - 9
+      - 39
+    body_hash: 74b4ed75cf01f2d7
+  - kind: lines
+    path: docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md
+    lines:
+      - 19
+      - 19
+    body_hash: 1cb5e8e795e1e588
+  - kind: lines
+    path: src/lib/wiki/schema.ts
+    lines:
+      - 49
+      - 59
+    body_hash: 70f8d306d37d73aa
+  - kind: lines
+    path: src/lib/wiki/publication.ts
+    lines:
+      - 390
+      - 401
+    body_hash: 83f9ec8c2d905353
+  - kind: lines
+    path: docs/adr/0021-review-queue-for-autonomous-growth.md
+    lines:
+      - 3
+      - 3
+    body_hash: c7e22e3ab61a3cd2
+  - kind: lines
+    path: CONTEXT.md
+    lines:
+      - 342
+      - 347
+    body_hash: e4aee6c21b74316b
+id: 01M35YRPTVCT9DTGZPTA865TPY
+provenance: outline
+---
+
+The **Review queue** was a proposed place to inspect pages added through ungated growth. It was retired with the Catch Up surface on 2026-08-23. The planned `/wiki/review` route never shipped, and the queue, sidebar badge, discard action, and per-user review state were removed. <Citation path="docs/adr/0021-review-queue-for-autonomous-growth.md" lines={[1, 5]} />
+
+## Intended behavior
+
+The design would have listed newly created pages with `selection`, `agent-expand`, or `direct` provenance for asynchronous human review. A personal growth cursor and reviewed-page set would have determined which pages remained pending. Accepting, editing, merging, and discarding were proposed dispositions; these are historical design details, not current UI actions. <Citation path="docs/adr/0021-review-queue-for-autonomous-growth.md" lines={[9, 39]} /> <Citation path="docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md" lines={[19, 19]} />
+
+## What remains
+
+Pages still carry **provenance** as an origin marker. The schema retains its provenance values, and direct authoring stamps `direct` on creation. Provenance alone does not create a review task or imply that a page has been accepted. <Citation path="src/lib/wiki/schema.ts" lines={[49, 59]} /> <Citation path="src/lib/wiki/publication.ts" lines={[390, 401]} /> <Citation path="docs/adr/0021-review-queue-for-autonomous-growth.md" lines={[3, 3]} />
+
+The current **Proposal queue** concerns reviewed proposals and permission to generate pages; it is a different concept. <Citation path="CONTEXT.md" lines={[342, 347]} /> <CrossLink id="01M0K7WKFG9NGJF5B9FQ4SJX3G" page="Planning and review" />

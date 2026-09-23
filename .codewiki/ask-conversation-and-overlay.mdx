@@ -1,0 +1,63 @@
+---
+title: Ask conversation and overlay
+type: module
+capabilities:
+  - path: src/components/wiki/ask-store.ts
+    symbol: isAskShortcut
+    status: exported
+    purpose: recognize the Ask keyboard shortcut on Mac and Windows
+    body_hash: 1873e4839cd04d89
+    signature_hash: 6710663654c69c33
+  - path: src/components/wiki/ask-store.ts
+    symbol: submitAskQuestion
+    status: exported
+    purpose: send a question with recent Ask conversation context
+    body_hash: 085450d7e9e65e51
+    signature_hash: 488c3ac1887f441f
+  - path: src/components/wiki/ask-store.ts
+    symbol: cancelAskTurn
+    status: exported
+    purpose: cancel an in-flight Ask question
+    body_hash: 47723ccc6fb410b5
+    signature_hash: cf9d8fc10e319c84
+  - path: src/components/wiki/ask-store.ts
+    symbol: clearAskConversation
+    status: exported
+    purpose: clear the temporary Ask conversation
+    body_hash: a659667a7832e35a
+    signature_hash: 6fd6d76feee935d0
+  - path: src/components/wiki/ask-store.ts
+    symbol: useAskConversation
+    status: exported
+    purpose: subscribe a React component to the shared Ask conversation
+    body_hash: 0aab7d9f4b663eb0
+    signature_hash: 40f37bce427b2c8b
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:37:09.602Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.156.0
+references: []
+id: 01M35YMBWSNQ6DTRJZ24F7Q1MV
+provenance: outline
+purpose: Explain the temporary conversation shared by the Ask overlay and full page, and how readers interact with the overlay.
+parent: 01M35YPN556V424BD71RKY0MC8
+---
+
+The Ask overlay and `/wiki/ask` page read one temporary, client-side conversation. The module singleton in `ask-store.ts` holds the exchanges; it uses no storage, so a hard reload starts a new conversation. `<Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" />`
+
+## Shared state
+
+`useAskConversation` subscribes through `useSyncExternalStore`. Store updates replace the conversation snapshot and notify subscribers. Its server snapshot is a stable, empty conversation, allowing the collapsed overlay and empty full page to hydrate consistently. Each exchange has a key and question; an answer means success, an error means failure, and both fields being `null` means the turn is in flight. The conversation also exposes `pending`. `<Citation path="src/components/wiki/ask-store.ts" symbol="useAskConversation" />` `<Citation path="src/components/wiki/ask-store.ts" lines={[61, 112]} />`
+
+`submitAskQuestion` trims the input and returns without sending when it is empty or another turn is pending. It adds an in-flight exchange before making a blocking JSON `POST /api/ask`. The request carries the question, optional agent, model, and effort selection, and the last six *answered* exchanges as `{ question, answer, pageSlugs }`; failed and pending exchanges do not enter that window. The server parses and bounds the client-held transcript again. `<Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />` `<Citation path="src/app/api/ask/route.ts" symbol="parseTranscript" />`
+
+On success, the response fills the exchange’s answer. On a response error or fetch failure, the exchange records an error and the submit outcome returns the question for the caller to restore to its input. Cancellation aborts the request and removes that unfinished exchange. `clearAskConversation` cancels any active request and empties the shared state; the full page exposes this action in its cited Pages rail. `<Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />` `<Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" />` `<Citation path="src/components/wiki/ask-store.ts" symbol="clearAskConversation" />` `<Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" />`
+
+## Overlay interaction
+
+`WikiLayout` mounts one `AskOverlay` across wiki routes. The overlay is a floating panel rather than a focus-trapping modal, so readers can follow Page links while it stays open. On `/wiki/ask`, it renders nothing because the full page displays the same store. `<Citation path="src/app/(app)/wiki/layout.tsx" symbol="WikiLayout" />` `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />`
+
+The floating button, the Ask open event, and Cmd/Ctrl+Shift+A open the panel; the shortcut and event are inactive on `/wiki/ask`. Opening focuses the question input and enables lazy Ask-profile Agent selection. New exchanges scroll into view. Escape or the close button closes the panel and cancels its active turn. Expand hides the panel and navigates to `/wiki/ask` while retaining the shared transcript. `<Citation path="src/components/wiki/ask-store.ts" symbol="isAskShortcut" />` `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />`
+
+The overlay’s input text is local component state, separate from shared exchanges. Submitting clears that input and places the question in the store; a failed outcome restores the text in the submitting surface. The full page has its own local input, but renders the same turns and offers more room for quotes and cited Pages. `<Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />` `<Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" />`

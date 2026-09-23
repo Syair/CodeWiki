@@ -1,0 +1,101 @@
+---
+title: Agent detection cache
+type: module
+capabilities:
+  - path: src/lib/agents/detect-cache.ts
+    symbol: detectAgents
+    purpose: get the shared cached agent discovery result for this process
+    status: exported
+    body_hash: e8406ae11521cbc5
+    signature_hash: f3cc704e1df021c3
+  - path: src/lib/agents/detect-cache.ts
+    symbol: rescan
+    purpose: probe available agents again and replace cached discovery
+    status: exported
+    body_hash: 8bd5b2fe230cea5a
+    signature_hash: 07a38a45693a1382
+  - path: src/lib/agents/detect-cache.ts
+    symbol: invalidateAgentCache
+    purpose: clear cached agent discovery so the next request probes again
+    status: exported
+    body_hash: 03e3006d54d4069d
+    signature_hash: 3409b9d40ec47976
+  - path: src/lib/agents/detect.ts
+    symbol: detect
+    purpose: probe catalog agents and return their availability and model status
+    status: exported
+    body_hash: 98697e09cf593a8d
+    signature_hash: ef70d463a1ac64c4
+  - path: src/lib/agents/resolve.ts
+    symbol: resolveAgent
+    purpose: resolve a requested or default agent into an invokable agent
+    status: exported
+    body_hash: 4f1d503a880e7b1f
+    signature_hash: 7e0f8392c00120f8
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:37:57.447Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.156.0
+references:
+  - kind: symbol
+    path: src/lib/agents/detect-cache.ts
+    symbol: detectAgents
+    body_hash: e8406ae11521cbc5
+    signature_hash: f3cc704e1df021c3
+  - kind: symbol
+    path: src/lib/agents/detect-cache.ts
+    symbol: rescan
+    body_hash: 8bd5b2fe230cea5a
+    signature_hash: 07a38a45693a1382
+  - kind: symbol
+    path: src/lib/agents/detect-cache.ts
+    symbol: invalidateAgentCache
+    body_hash: 03e3006d54d4069d
+    signature_hash: 3409b9d40ec47976
+  - kind: symbol
+    path: src/app/api/agents/deepseek-credential/route.ts
+    symbol: PUT
+    body_hash: 02f3c592e42f0312
+    signature_hash: 6f91a54a002bcd2a
+  - kind: symbol
+    path: src/app/api/agents/deepseek-credential/route.ts
+    symbol: DELETE
+    body_hash: edbba3285d2698af
+    signature_hash: 6657dc05e42ffb49
+  - kind: symbol
+    path: src/lib/agents/detect-cache.ts
+    symbol: remember
+    body_hash: d3b0026277dbbd3d
+    signature_hash: cb9d3748c38e6b1e
+  - kind: symbol
+    path: src/lib/agents/detect.ts
+    symbol: detect
+    body_hash: 98697e09cf593a8d
+    signature_hash: ef70d463a1ac64c4
+  - kind: symbol
+    path: src/lib/agents/resolve.ts
+    symbol: resolveAgent
+    body_hash: 4f1d503a880e7b1f
+    signature_hash: 7e0f8392c00120f8
+id: 01M35YMSPNFT01AKYM429CG08T
+provenance: outline
+purpose: Explains how agent discovery is shared across callers within one process, including concurrent first requests, explicit rescans, invalidation, and recovery after a failed probe.
+parent: 01KYY74C0H768G42C9Z747NKJN
+---
+
+`detect-cache.ts` shares agent discovery across callers in one process. Its module-level cache holds a `Promise<AgentStatus[]>`, so two callers arriving during the first probe await the same round; later callers receive its settled result. <Citation path="src/lib/agents/detect-cache.ts" symbol="detectAgents" />
+
+## Cache operations
+
+- `detectAgents` returns the current promise, or starts and stores a `detect()` call when the cache is empty. <Citation path="src/lib/agents/detect-cache.ts" symbol="detectAgents" />
+- `rescan` starts a new probe immediately and replaces the cached promise, even if an earlier round is still running. <Citation path="src/lib/agents/detect-cache.ts" symbol="rescan" />
+- `invalidateAgentCache` clears the cache without probing; the next `detectAgents` call starts a new round. Credential save and removal use this operation so subsequent discovery reflects the stored DeepSeek credential. <Citation path="src/lib/agents/detect-cache.ts" symbol="invalidateAgentCache" /> <Citation path="src/app/api/agents/deepseek-credential/route.ts" symbol="PUT" /> <Citation path="src/app/api/agents/deepseek-credential/route.ts" symbol="DELETE" />
+
+The internal `remember` helper attaches a rejection handler that clears the cache **only if the rejected promise is still current**. A failed probe therefore reaches its waiting callers, while the next call can retry. If a rescan has already replaced that promise, the older rejection cannot erase the newer round. <Citation path="src/lib/agents/detect-cache.ts" symbol="remember" />
+
+## Discovery and resolution
+
+`detect()` probes catalog entries concurrently and builds each `AgentStatus`. For CLI agents, it checks the executable path and probes version and runtime model catalog before filtering the configured model choices. For API agents, it checks credential availability. The cache stores the resulting discovery promise; it does not perform the runtime model compatibility checks itself. <Citation path="src/lib/agents/detect.ts" symbol="detect" /> See <CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="Agent model compatibility" /> for the filtering policy.
+
+`resolveAgent` consumes the cached statuses through `detectAgents` unless its caller supplies a `detected` array. It selects the requested ID or first available status, then validates the requested model and effort while binding an invokable agent. Thus a cache hit reuses the detected availability and model status, while resolution still checks each caller’s selection. <Citation path="src/lib/agents/resolve.ts" symbol="resolveAgent" />

@@ -1,8 +1,8 @@
 ---
 title: Page Generation, Growth & Indexing
 type: overview
-generated_at_sha: 84fdafc
-generated_at: 2026-08-23T22:34:40.368Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: direct
   version: null
@@ -12,13 +12,13 @@ references:
     body_hash: facd7d849fe313f2
   - kind: file
     path: src/lib/wiki/category-write.ts
-    body_hash: e267ea7810fd6a73
+    body_hash: aaa53cb80305e281
   - kind: file
     path: src/lib/wiki/commit.ts
     body_hash: 7c42bb72b5857f2c
   - kind: file
     path: src/lib/wiki/consolidate-apply.ts
-    body_hash: 83c37d0354f21488
+    body_hash: a9b4bc2a00721fa1
   - kind: file
     path: src/lib/wiki/crosslink-repair.ts
     body_hash: 456dfa9ab90db4d1
@@ -36,7 +36,7 @@ references:
     body_hash: 574d8e947dd6848c
   - kind: file
     path: src/lib/wiki/publication.ts
-    body_hash: c409d887b1f38cf4
+    body_hash: 853ba659f79bf7ac
   - kind: file
     path: src/lib/wiki/refresh-areas-apply.ts
     body_hash: 98493d7cba9bcf23
@@ -49,10 +49,13 @@ references:
   - kind: file
     path: src/lib/wiki/regenerate-page.ts
     body_hash: 41c2171bc65d0f63
+  - kind: file
+    path: src/lib/wiki/repair-apply.ts
+    body_hash: d1f92f426d566d11
 id: 01KVVYBRAN5G7VRZAWZ8GA52H4
 provenance: outline
 role: area
-parent: 01M06TJKST6414H2HC8Y1BR3B1
+parent: 01M35YPN55960HBHAWD7WNQ5ZX
 ---
 
 This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest *on demand* as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on. Three concerns intertwine here — **generation** (make a correct page), **growth** (decide whether to make one at all, safely), and **indexing** (the routing map, id-keyed cross-links, and the knowledge graph). The unifying principle, recurring across ADR-0013/0014/0015/0020, is *dedup-at-source plus immutable identity*: never create a near-duplicate when an existing page covers the concept, and give every page a permanent id so links and structure survive renames and merges.

@@ -1,8 +1,8 @@
 ---
 title: Import-graph insight miners
 type: overview
-generated_at_sha: c9fe37e
-generated_at: 2026-08-26T05:46:47.379Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: claude
   version: 2.1.204 (Claude Code)
@@ -12,16 +12,16 @@ references:
     body_hash: 37bc4e8b7d887058
   - kind: file
     path: src/app/api/consolidate/route.ts
-    body_hash: 38150ef145311892
+    body_hash: 3542c0d3d40d2edb
   - kind: file
     path: src/app/api/coverage-map/route.ts
     body_hash: 72087d0668215e53
   - kind: file
     path: src/components/wiki/coverage-dashboard.tsx
-    body_hash: df3bb4e2ec6c471a
+    body_hash: de26cffe98f28322
   - kind: file
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
-    body_hash: 2dc7341590f85786
+    body_hash: 157c6e34dcea2cf3
   - kind: file
     path: src/lib/wiki/code-graph/area-naming.ts
     body_hash: c28c95a66b35b15e
@@ -30,7 +30,7 @@ references:
     body_hash: 2eef8e20c304295a
   - kind: file
     path: src/lib/wiki/code-graph/build.ts
-    body_hash: 65d5d8c72cf45d30
+    body_hash: 57c18d7ab1758e1b
   - kind: file
     path: src/lib/wiki/code-graph/cluster.ts
     body_hash: 95186cbeb791289a
@@ -51,7 +51,7 @@ references:
     body_hash: eb7586a93f30032a
   - kind: file
     path: src/lib/wiki/import-graph-cache.ts
-    body_hash: 59f2a4925ac0ce7b
+    body_hash: 8840de7323919f61
   - kind: file
     path: src/lib/wiki/refresh-areas-service.ts
     body_hash: 02c94099c1dadad8
@@ -64,6 +64,21 @@ references:
   - kind: file
     path: src/lib/wiki/code-graph/graph-source.ts
     body_hash: 689a27b0f203d401
+  - kind: file
+    path: src/components/wiki/consolidate/refresh-areas-rows.tsx
+    body_hash: f8273946839d555e
+  - kind: file
+    path: src/components/wiki/coverage-map/coverage-map-canvas.tsx
+    body_hash: f98fb5ca58bddc5b
+  - kind: file
+    path: src/components/wiki/coverage-map/coverage-map-panels.tsx
+    body_hash: 7726076949554f74
+  - kind: file
+    path: src/components/wiki/coverage-map/coverage-map-theme.ts
+    body_hash: b2a8d308cfc0bc82
+  - kind: file
+    path: src/lib/wiki/code-graph/neighborhood.ts
+    body_hash: fb569f40f534ab0f
 capabilities:
   - path: src/lib/wiki/code-graph/god-nodes.ts
     symbol: rankLoadBearing
@@ -110,7 +125,7 @@ capabilities:
 id: 01KWBCVHEZAJFWGD4V9XQKK929
 provenance: outline
 role: area
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01M35YPN55SYZDWD6RBDGF4TAN
 ---
 
 The **insight miners** are a small family of pure functions in `src/lib/wiki/code-graph/` that squeeze extra architectural signal out of the file-level import graph the bootstrap **already builds** — without running any new extraction. Each is a native TypeScript re-implementation of an idea borrowed from [graphify](https://github.com/safishamsi/graphify), an MIT-licensed Python "code → knowledge graph" tool.

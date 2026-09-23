@@ -1,0 +1,92 @@
+---
+title: Ask exchange rendering
+type: module
+capabilities:
+  - path: src/components/wiki/ask-turns.tsx
+    symbol: AskExchangeView
+    purpose: render an Ask question with its pending, error, or answer state
+    status: exported
+    body_hash: 7001f0d0f20d45aa
+    signature_hash: 67e6b3286f934607
+  - path: src/components/wiki/ask-turns.tsx
+    symbol: AskAnswerView
+    purpose: render an Ask answer with copy control, Page links, sources, and retrieval notice
+    status: exported
+    body_hash: 62318fb01c8bfd35
+    signature_hash: d18b1cb2b89e90b6
+  - path: src/components/wiki/ask-markdown.tsx
+    symbol: AskMarkdown
+    purpose: render limited markdown in an Ask answer as safe React elements
+    status: exported
+    body_hash: e642b57611d58ce8
+    signature_hash: 895eff509459704c
+  - path: src/components/wiki/ask-markdown.tsx
+    symbol: renderAskInline
+    purpose: render bold, italic, and inline code in Ask text or quotes
+    status: exported
+    body_hash: c3e62323b7d30500
+    signature_hash: 35a02c636644b671
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:37:09.524Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.156.0
+references:
+  - kind: symbol
+    path: src/components/wiki/ask-page.tsx
+    symbol: AskPage
+    body_hash: ac03eb63895ba1be
+    signature_hash: c809d0cc2408d158
+  - kind: symbol
+    path: src/components/wiki/ask-overlay.tsx
+    symbol: AskOverlay
+    body_hash: 4ad973ccf1c30eb5
+    signature_hash: 6c9b4c00b9cee753
+  - kind: symbol
+    path: src/components/wiki/ask-turns.tsx
+    symbol: AskExchangeView
+    body_hash: 7001f0d0f20d45aa
+    signature_hash: 67e6b3286f934607
+  - kind: symbol
+    path: src/components/wiki/ask-store.ts
+    symbol: AskExchange
+    body_hash: 11a0927e0d43aa48
+    signature_hash: 6670dc67d05837bb
+  - kind: symbol
+    path: src/components/wiki/ask-turns.tsx
+    symbol: AskAnswerView
+    body_hash: 62318fb01c8bfd35
+    signature_hash: d18b1cb2b89e90b6
+  - kind: symbol
+    path: src/components/wiki/ask-markdown.tsx
+    symbol: AskMarkdown
+    body_hash: e642b57611d58ce8
+    signature_hash: 895eff509459704c
+  - kind: symbol
+    path: src/components/wiki/ask-markdown.tsx
+    symbol: renderAskInline
+    body_hash: c3e62323b7d30500
+    signature_hash: 35a02c636644b671
+id: 01M35YJSRXN0RWV4YE0MC13QDK
+provenance: outline
+purpose: Document shared exchange rendering and the limited formatter for answers and quotes.
+parent: 01M35YPN556V424BD71RKY0MC8
+---
+
+The overlay and `/wiki/ask` page render the same exchange component. The page passes `quotesDefaultOpen`, while the overlay leaves sources closed initially. <Citation path="src/components/wiki/ask-page.tsx" symbol="AskPage" /> <Citation path="src/components/wiki/ask-overlay.tsx" symbol="AskOverlay" />
+
+## Exchange states
+
+`AskExchangeView` always shows the question. It shows an error message when `error` is set, a spinner with “Asking the wiki…” while `answer` is null, or `AskAnswerView` when an answer arrives. The exchange type defines null answer and null error as the pending state. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskExchangeView" /> <Citation path="src/components/wiki/ask-store.ts" symbol="AskExchange" />
+
+## Answer and sources
+
+`AskAnswerView` renders the answer, then validated Page results as title chips linked through their supplied URLs. Its “Copy answer” button copies the original answer text; successful copying briefly swaps the icon to a check, while clipboard denial leaves it unconfirmed. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskAnswerView" />
+
+When quotes exist, a Sources disclosure reports the counts of verbatim and unverified quotes even while closed. Open quotes use green borders and text for verified excerpts, amber for unverified ones, and a footer with the Page title and verification label. Quote text uses the inline formatter. If `degraded` is true, a notice says the answer was produced without live retrieval because the Agent has no tool channel. <Citation path="src/components/wiki/ask-turns.tsx" symbol="AskAnswerView" />
+
+## Limited answer formatter
+
+`AskMarkdown` groups nonblank prose lines into paragraphs, recognizes one to four leading `#` characters as heading-styled paragraphs, and renders `-` or `*` bullets and numbered items using `.` or `)` as lists. Adjacent items of the same ordered or unordered kind share a list; a paragraph, heading, or change of list kind starts another block. <Citation path="src/components/wiki/ask-markdown.tsx" symbol="AskMarkdown" />
+
+`renderAskInline` recognizes backtick code, `**bold**`, and `*italic*`, with emphasis markers required to touch nonspace content. Code contents are left opaque to other styling. The formatter builds React text and elements without HTML insertion; it does not turn markdown links into navigation. Page navigation comes from the separate chips. <Citation path="src/components/wiki/ask-markdown.tsx" symbol="renderAskInline" /> <Citation path="src/components/wiki/ask-markdown.tsx" symbol="AskMarkdown" />

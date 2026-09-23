@@ -1,0 +1,70 @@
+---
+title: Agent failure diagnostics and retry
+type: module
+capabilities:
+  - path: src/lib/agents/failure.ts
+    symbol: agentFailureDetail
+    purpose: extract a bounded, human-readable diagnostic from failed agent stdout or stderr
+    status: exported
+    body_hash: c1c1cf74088dd3d5
+    signature_hash: c2cd3d83213a9424
+  - path: src/lib/agents/failure.ts
+    symbol: isTransientAgentFailure
+    purpose: decide whether a failed agent invocation should retry after a provider or transport error
+    status: exported
+    body_hash: bb03637c527f3493
+    signature_hash: 0b890f314afed3a4
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:38:14.383Z
+generated_by:
+  agent_id: codex
+  version: codex-cli 0.156.0
+references:
+  - kind: symbol
+    path: src/lib/agents/failure.ts
+    symbol: agentFailureDetail
+    body_hash: c1c1cf74088dd3d5
+    signature_hash: c2cd3d83213a9424
+  - kind: symbol
+    path: src/lib/agents/failure.ts
+    symbol: isTransientAgentFailure
+    body_hash: bb03637c527f3493
+    signature_hash: 0b890f314afed3a4
+  - kind: symbol
+    path: src/lib/agents/failure.ts
+    symbol: AGENT_FAILURE_DETAIL_CHARS
+    body_hash: 501a4fcb9fe6c676
+    signature_hash: 60ca290408761c4e
+  - kind: symbol
+    path: src/lib/agents/failure.test.ts
+    symbol: isTransientAgentFailure
+  - kind: symbol
+    path: src/lib/wiki/agent-json.ts
+    symbol: generateValidatedJson
+    body_hash: 7eeb5994e5c333c3
+    signature_hash: 368f940c5715a71c
+id: 01M35YN9QEY1VWNC4XNQ2SCX6J
+provenance: outline
+purpose: Defines how failed Agent invocations yield a useful, bounded diagnostic and when a provider or transport failure qualifies for retry.
+parent: 01KY44PY8FWM73B2HB4GT3MG76
+---
+
+`failure.ts` makes two separate decisions from an Agent invocation: **what reason to report** and **whether another attempt is justified**. A nonzero exit alone answers neither question; CLI diagnostics can appear on stderr or stdout. <Citation path="src/lib/agents/failure.ts" symbol="agentFailureDetail" /> <Citation path="src/lib/agents/failure.ts" symbol="isTransientAgentFailure" />
+
+## Reported detail
+
+`agentFailureDetail` first takes distinct `ERROR:` lines from stderr. This skips banners and echoed prompts that Codex may print before its actual error. If there are no such lines, it takes trimmed stderr; if stderr is empty, it takes the tail of trimmed stdout, where a CLI may print a provider error after its generated output. It returns `null` when both streams are empty. The chosen detail is capped at 400 characters, with an ellipsis marking truncation. This function does not inspect the exit code. <Citation path="src/lib/agents/failure.ts" symbol="agentFailureDetail" /> <Citation path="src/lib/agents/failure.ts" symbol="AGENT_FAILURE_DETAIL_CHARS" />
+
+## Retry decision
+
+`isTransientAgentFailure` rejects clean exits (`0`), CodeWiki's cancellation exit (`143`), and a `null` exit code before examining text. For other exits, it searches all of stderr and only the last 600 characters of stdout for defined provider and transport signals: API or HTTP error statuses, provider error tokens, socket and network errors, timeout or unavailability messages, and Codex's `ERROR: Selected model is at capacity` line. The capacity phrase requires that `ERROR:` prefix so an echoed prompt cannot qualify by itself. <Citation path="src/lib/agents/failure.ts" symbol="isTransientAgentFailure" />
+
+<WorkedExample title="Same evidence, separate decisions" takeaway="A useful diagnostic does not automatically justify a retry.">
+With exit code `1`, empty stderr, and stdout ending in `API Error: 529 Overloaded`, the reported detail is that stdout tail and the failure qualifies for retry.
+
+With exit code `1` and stderr saying `Claude AI usage limit reached`, the message is still reported, but the failure does not qualify for retry. A subscription quota clears on a schedule, so immediate attempts would consume run time without resolving it.
+</WorkedExample>
+
+The bounded stdout probe limits exposure to the Agent's generated prose. The patterns also seek error context rather than treating a bare mention of `429`, `529`, or capacity as a failed request. A page discussing rate limits or network faults must not cause its own invocation to retry. <Citation path="src/lib/agents/failure.ts" symbol="isTransientAgentFailure" /> <Citation path="src/lib/agents/failure.test.ts" symbol="isTransientAgentFailure" />
+
+Callers use the retry verdict to control another invocation and the detail to explain a retry or final failure. The retry count and delay belong to those callers; this module only classifies the result. <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <CrossLink id="01M0JDESCY6E0K19J5MXSDME20" page="Agent output collection" />

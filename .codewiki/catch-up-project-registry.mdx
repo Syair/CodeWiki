@@ -1,8 +1,8 @@
 ---
 title: Catch-up & Project Registry
 type: overview
-generated_at_sha: c9fe37e
-generated_at: 2026-08-26T05:46:47.379Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: direct
   version: null
@@ -18,7 +18,7 @@ references:
     body_hash: ab38559787e760b0
   - kind: file
     path: src/lib/drift/check.ts
-    body_hash: ac49ff78dade094a
+    body_hash: bfcf134ed5e81442
   - kind: file
     path: src/lib/drift/classify.ts
     body_hash: d247bfcbb478d37d
@@ -33,17 +33,26 @@ references:
     body_hash: 004d26177f3b38ce
   - kind: file
     path: src/components/wiki/ask-overlay.tsx
-    body_hash: 7dbfc54774692881
+    body_hash: fe3f6761503c9803
   - kind: file
     path: src/components/wiki/ask-turns.tsx
     body_hash: 8e253d9faf3cac00
   - kind: file
     path: src/components/wiki/ask-markdown.tsx
     body_hash: acb354be9f111591
+  - kind: file
+    path: src/lib/drift/baseline.ts
+    body_hash: 977339f8b032f228
+  - kind: file
+    path: src/lib/drift/sweep-cache.ts
+    body_hash: c0acf6dc7587d1ae
+  - kind: file
+    path: src/lib/util/async.ts
+    body_hash: 4f8f465cc6298933
 id: 01KVVYDD0YWJA7JY7GRH11WMQJ
 provenance: outline
 role: area
-parent: 01M0JE2Z89T0D85V0ZY0EM67V2
+parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 ---
 
 This subsystem answers two questions for a returning reader: *which codebase am I looking at?* and *what changed in it since I last looked?* It pairs a **cross-project registry** — one running CodeWiki process can target many codebases — with the **Monday catch-up engine** (ADR-0012), which computes a git delta from a personal baseline and maps it onto the wiki's pages. The registry is the system's only piece of durable per-user state; the catch-up engine reads that state but stays pure with respect to it.

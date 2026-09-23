@@ -1,8 +1,8 @@
 ---
 title: Code-graph area bootstrap
 type: overview
-generated_at_sha: 3e754d6
-generated_at: 2026-08-17T02:14:38.175Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: direct
   version: null
@@ -18,10 +18,13 @@ references:
     body_hash: bf850560047fbcb6
   - kind: file
     path: src/lib/wiki/save-page.ts
-    body_hash: a20b44b33d7bb0ab
+    body_hash: b6dc13e467d9ea35
   - kind: file
     path: src/lib/wiki/validate.ts
     body_hash: 41b76369a9ad3eb8
+  - kind: file
+    path: src/lib/wiki/citation-references.ts
+    body_hash: f30b6956836c965e
 id: 01KVVYDKKCYH7BVQH2V7XA6S04
 provenance: outline
 capabilities:
@@ -29,8 +32,8 @@ capabilities:
     symbol: bootstrapCodeGraph
     purpose: bootstrap a wiki structure by building the import graph, partitioning files into Areas, persisting the cluster artifact, and naming Areas with an Agent
     status: exported
-    body_hash: 8d714e0aca11aa58
-    signature_hash: 02b03d6aa6aafd82
+    body_hash: 506aeba2c2766b10
+    signature_hash: 86c714b76fb5bf73
   - path: src/lib/wiki/code-graph/area-outline.ts
     symbol: nameAreas
     purpose: ask an Agent to title detected Areas and turn them into overview proposals with validation and retry
@@ -41,14 +44,14 @@ capabilities:
     symbol: computeAreas
     purpose: turn source files into Areas by building import edges and partitioning the graph
     status: exported
-    body_hash: 63937a4f452f0c09
-    signature_hash: 68d1dc4cd621ffb3
+    body_hash: 23025f619ca51e37
+    signature_hash: 4f5b93566c9bcad6
   - path: src/lib/wiki/code-graph/build.ts
     symbol: buildCodeGraphAreas
     purpose: compute code-graph Areas for a repository on disk
     status: exported
-    body_hash: 474034463ed98a63
-    signature_hash: e5321745bae579ec
+    body_hash: 7f5e1d606d5d3614
+    signature_hash: 7887a3ad69a02f31
   - path: src/lib/wiki/code-graph/imports.ts
     symbol: buildImportEdges
     purpose: build a weighted directed import graph from repository source files
@@ -83,7 +86,7 @@ capabilities:
     symbol: flagRunbookTitle
     purpose: reject Page titles that read like runbooks instead of topic noun phrases
     status: exported
-    body_hash: 6f04d53206e1d2a0
+    body_hash: 1a8f65f6c51beaac
     signature_hash: ed2f3bf1aee3a24a
   - path: src/lib/wiki/validate.ts
     symbol: validateComponents
@@ -92,7 +95,7 @@ capabilities:
     body_hash: 03072782c8bba41a
     signature_hash: 660a61ed033b6f8b
 role: area
-parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
+parent: 01M35YPN55SYZDWD6RBDGF4TAN
 ---
 
 This subsystem answers a question every wiki has to answer first: **what are the subsystems?** Instead of asking an LLM to guess the shape of a codebase, the code-graph bootstrap (ADR-0022) derives that shape *structurally* — it reads the repo's own import graph, partitions files into communities, and hands those communities to an agent only to be *named*. The partition is authoritative; the agent never repartitions, it only supplies a title and a one-line purpose. The result is a stable `area → files` mapping persisted as `.codewiki/.clusters.json`, plus a set of overview pages (one per Area) that seed the rest of the wiki.

@@ -134,7 +134,7 @@ capabilities:
     signature_hash: 660a61ed033b6f8b
 id: 01KXKQG9NYZMYFR8BXY97PVZBV
 provenance: outline
-parent: 01KXHNWGXCKM89XA43QBFDN85W
+parent: 01M35YPN559R939DRW2S1JNKPK
 ---
 
 A wiki page on disk is a string: YAML frontmatter plus MDX body. Turning that string into something a browser (or a headless validator) can act on runs through four steps — extract, validate, compile, render. The reader first runs **format-health.ts**'s cached `checkPageFormat` preflight, then funnels the renderable source through **compile-cache.ts** and **compile-core.tsx**; writer paths use **renderability.ts** directly, while health-check paths reach that same gate through **format-health.ts**.

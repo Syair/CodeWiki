@@ -1,8 +1,8 @@
 ---
 title: The MCP live endpoint
 type: overview
-generated_at_sha: 84fdafc
-generated_at: 2026-08-24T00:10:52.570Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: direct
   version: null
@@ -12,25 +12,25 @@ references:
     body_hash: 79c85688867bf5ad
   - kind: file
     path: src/lib/mcp/operations.ts
-    body_hash: 390254a0359e045b
+    body_hash: 20a4a8ce30b76ed5
   - kind: file
     path: src/lib/mcp/server.ts
-    body_hash: 1cd1058c19448739
+    body_hash: 754ffadd9f889857
   - kind: file
     path: src/lib/mcp/tool-registration.ts
-    body_hash: 49954b5f14805041
+    body_hash: cdedffe8ae5aa66a
   - kind: file
     path: src/lib/mcp/tools/health-tools.ts
-    body_hash: 01e07889ef45d62d
+    body_hash: 48e9d63d638f24f6
   - kind: file
     path: src/lib/mcp/tools/read-tools.ts
-    body_hash: 2c1376a4ad0bcdcc
+    body_hash: ab7c972c490a269e
   - kind: file
     path: src/lib/mcp/tools/write-tools.ts
     body_hash: 591fca967de36a89
   - kind: file
     path: src/lib/source/window.ts
-    body_hash: 8cfcacbcf3012c46
+    body_hash: c64a57a9d0821eed
   - kind: file
     path: src/lib/wiki/authoring-guide.ts
     body_hash: fc7679ce932eddf5
@@ -67,8 +67,8 @@ references:
   - kind: symbol
     path: src/lib/mcp/tool-registration.ts
     symbol: addTool
-    body_hash: 64bb59aa283c09b7
-    signature_hash: 7d8d3ad9a3ae8533
+    body_hash: 03cb9872045522d7
+    signature_hash: a8281e472febaa00
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: McpUserError
@@ -82,13 +82,13 @@ references:
   - kind: symbol
     path: src/lib/mcp/tools/health-tools.ts
     symbol: registerHealthTools
-    body_hash: 00013c5dac12e054
-    signature_hash: c18e082b5d3108d2
+    body_hash: c2390b8553a07697
+    signature_hash: 7ce9a8d612fd1276
   - kind: symbol
     path: src/lib/mcp/tools/read-tools.ts
     symbol: registerReadTools
-    body_hash: 6dd9dcc7164c00ba
-    signature_hash: 87a02802a9fa46f5
+    body_hash: 3d0cc5748141e334
+    signature_hash: 5e8c00bafe2e4063
   - kind: symbol
     path: src/lib/mcp/tools/write-tools.ts
     symbol: registerWriteTools
@@ -97,7 +97,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
-    body_hash: f265035b07924d35
+    body_hash: 8ea557b616372cef
     signature_hash: e98514fe9c786419
   - kind: symbol
     path: src/lib/wiki/save-page.ts
@@ -107,8 +107,8 @@ references:
   - kind: symbol
     path: src/lib/mcp/tools/read-tools.ts
     symbol: registerReadTools
-    body_hash: 6dd9dcc7164c00ba
-    signature_hash: 87a02802a9fa46f5
+    body_hash: 3d0cc5748141e334
+    signature_hash: 5e8c00bafe2e4063
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: findRelatedOp
@@ -122,7 +122,7 @@ references:
   - kind: symbol
     path: src/lib/mcp/operations.ts
     symbol: getPageOp
-    body_hash: ee59a21e30e952fe
+    body_hash: b243f30eb27fa26e
     signature_hash: dd892fcdb9ae4837
   - kind: symbol
     path: src/lib/mcp/operations.ts
@@ -157,12 +157,15 @@ references:
   - kind: file
     path: src/app/api/search-body/route.ts
     body_hash: 184d4416daac3db6
+  - kind: file
+    path: src/lib/mcp/tool-names.ts
+    body_hash: f1344035fe7e049c
 capabilities:
   - path: src/lib/mcp/server.ts
     symbol: createCodewikiMcpServer
     purpose: build the CodeWiki MCP server object (resources + tools) without any stdio, for tests or an in-memory transport
     status: exported
-    body_hash: f265035b07924d35
+    body_hash: 8ea557b616372cef
     signature_hash: e98514fe9c786419
   - path: src/lib/mcp/operations.ts
     symbol: capabilitySearchOp
@@ -174,7 +177,7 @@ capabilities:
     symbol: getPageOp
     purpose: fetch one wiki page by slug or immutable id, returning null on a miss
     status: exported
-    body_hash: ee59a21e30e952fe
+    body_hash: b243f30eb27fa26e
     signature_hash: dd892fcdb9ae4837
   - path: src/lib/mcp/operations.ts
     symbol: getSourceOp
@@ -204,7 +207,7 @@ capabilities:
     symbol: checkDriftOp
     purpose: find which wiki pages changed source paths made stale or broken, with per-reference verdicts
     status: exported
-    body_hash: 9b960d63205b2406
+    body_hash: 86bcb85fda36aa66
     signature_hash: b5b23faf5d07bed5
   - path: src/lib/mcp/operations.ts
     symbol: McpUserError

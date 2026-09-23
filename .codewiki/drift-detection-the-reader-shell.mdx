@@ -1,18 +1,18 @@
 ---
 title: Drift Detection & the Reader Shell
 type: overview
-generated_at_sha: c9fe37e
-generated_at: 2026-08-26T05:46:47.379Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 generated_by:
   agent_id: direct
   version: null
 references:
   - kind: file
     path: src/app/(app)/wiki/drift/page.tsx
-    body_hash: 61359b2a0039c167
+    body_hash: d57b3c68e2173e86
   - kind: file
     path: src/components/wiki/drift-dashboard.tsx
-    body_hash: b5d0bc7fea17b66a
+    body_hash: e84e0de3e154bb12
   - kind: file
     path: src/components/wiki/graph/graph-canvas.tsx
     body_hash: 1e310c74e452629e
@@ -24,7 +24,7 @@ references:
     body_hash: d163ca5a7f5e64d8
   - kind: file
     path: src/lib/drift/index.ts
-    body_hash: 684391d8f5277dd2
+    body_hash: f24f55b6c91d9faf
   - kind: file
     path: src/lib/wiki/drift-payload.ts
     body_hash: ee4cb94106e2ac8b
@@ -39,10 +39,19 @@ references:
     body_hash: 730a0f708f9ac7d2
   - kind: file
     path: src/lib/wiki/lag.ts
-    body_hash: adbaeb258bb59111
+    body_hash: 5420a2c8cac03547
   - kind: file
     path: src/components/wiki/sidebar-residents.ts
-    body_hash: 7be40d4bb0a2f210
+    body_hash: d1a214ce07e8d85a
+  - kind: file
+    path: src/components/wiki/graph/graph-legend.tsx
+    body_hash: 57ce0f917512b8b5
+  - kind: file
+    path: src/components/wiki/graph/graph-peek-card.tsx
+    body_hash: e9120f53359d3da9
+  - kind: file
+    path: src/lib/drift/fallback-locate.ts
+    body_hash: f51cc2800869f4fc
 id: 01KVVYD46Z0A7WJ5WEDWNKY9S4
 provenance: outline
 capabilities:
@@ -62,8 +71,8 @@ capabilities:
     symbol: checkAllPagesDetailed
     purpose: compute per-citation drift for every wiki page in one sweep, worst-first, for the dashboard
     status: exported
-    body_hash: 356c4d1f6b09c385
-    signature_hash: 682df4b5045864ea
+    body_hash: 33e05a5bb9553fcb
+    signature_hash: 5aadd9eb994ecca6
   - path: src/lib/drift/classify.ts
     symbol: rollUpState
     purpose: fold many per-citation drift statuses into one worst-wins page state, with a coarse mode for overview pages
@@ -80,8 +89,8 @@ capabilities:
     symbol: proposeRepairsForPage
     purpose: find where broken citations moved in the working tree and propose ranked re-point candidates
     status: exported
-    body_hash: 3468a61b356cbde9
-    signature_hash: 69b0890da72cf71d
+    body_hash: f504e1765c048b2f
+    signature_hash: 5252cf0c7378a58e
   - path: src/lib/drift/repair.ts
     symbol: applyRepair
     purpose: re-point a broken citation's anchor to a new symbol or line range in a page's frontmatter

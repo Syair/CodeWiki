@@ -5,8 +5,8 @@ type: overview
 role: area
 provenance: outline
 purpose: Explains how CodeWiki combines fixed model allowlists with live CLI capabilities and falls back safely when runtime discovery is unavailable.
-generated_at_sha: c9fe37e
-generated_at: 2026-08-26T05:46:47.379Z
+generated_at_sha: 16ed6a2
+generated_at: 2026-09-23T01:43:52.075Z
 references:
   - kind: file
     path: src/app/api/agents/deepseek-credential/route.ts
@@ -16,13 +16,13 @@ references:
     body_hash: 94117ff0e0d72612
   - kind: file
     path: src/lib/agents/agent.ts
-    body_hash: 4de38d485b810504
+    body_hash: "8984547050387895"
   - kind: file
     path: src/lib/agents/collect.ts
     body_hash: 1144e3ab94cca7c6
   - kind: file
     path: src/lib/agents/credentials.ts
-    body_hash: 0e67a473dd72ae10
+    body_hash: 72b64fe5984c12aa
   - kind: file
     path: src/lib/agents/deepseek.ts
     body_hash: 77cd66346ca436dd
@@ -34,7 +34,7 @@ references:
     body_hash: fbc47019838e78f9
   - kind: file
     path: src/lib/agents/invoke.ts
-    body_hash: 8f88a83bfd45cf9a
+    body_hash: 7181aab746178d31
   - kind: file
     path: src/lib/agents/metered.ts
     body_hash: d2ebdd40d9d52ec9
@@ -67,7 +67,7 @@ references:
   - kind: symbol
     path: src/lib/agents/invoke.ts
     symbol: invokeAgent
-    body_hash: 4152ae2bfefe3422
+    body_hash: d8e6657a3998bc4a
     signature_hash: 17a9af44141aa39a
   - kind: symbol
     path: src/lib/agents/collect.ts
@@ -123,8 +123,8 @@ references:
   - kind: symbol
     path: src/lib/agents/credentials.ts
     symbol: getDeepSeekCredential
-    body_hash: f3ae586f3fcf2577
-    signature_hash: 4b9b0b1abd7ee221
+    body_hash: fa57cec8047b4fef
+    signature_hash: c7d2dc7b7664913a
   - kind: symbol
     path: src/lib/agents/deepseek.ts
     symbol: createDeepSeekAgent
@@ -138,7 +138,7 @@ references:
   - kind: symbol
     path: src/lib/agents/capacity.ts
     symbol: capacityLimitedAgent
-    body_hash: 98ff4d0f4a69e36b
+    body_hash: 46ca80c456b13b22
     signature_hash: 6f0ae4b30ed69839
   - kind: symbol
     path: src/lib/agents/capacity.ts
@@ -167,10 +167,10 @@ references:
     signature_hash: f7ab1531fc097a11
   - kind: file
     path: src/lib/agents/failure.ts
-    body_hash: ad34b69de3fccc1d
+    body_hash: b0ce4620442ab821
   - kind: file
     path: src/app/api/ask/route.ts
-    body_hash: 3d3098b1fce9dac1
+    body_hash: 1c70e6a25ba45220
   - kind: file
     path: src/app/api/generate/run/route.ts
     body_hash: 4f9c925648158616
@@ -182,7 +182,46 @@ references:
     body_hash: 5dd12416031329b6
   - kind: file
     path: src/lib/wiki/run-store.ts
-    body_hash: cf74807d942efd70
+    body_hash: 5bcaf369f06d261a
+  - kind: file
+    path: scripts/bench-drivers.ts
+    body_hash: 84349613d4af6ab4
+  - kind: file
+    path: scripts/bench-seed.ts
+    body_hash: 675616d9991619df
+  - kind: file
+    path: scripts/bench.ts
+    body_hash: 367f08c02a33deb2
+  - kind: file
+    path: scripts/planning-decision-eval.ts
+    body_hash: 5abe51ec55f97fa8
+  - kind: file
+    path: src/app/api/decisions/typesafe-credential/route.ts
+    body_hash: 4f3e49dc48c004dc
+  - kind: file
+    path: src/lib/bench/trial.ts
+    body_hash: b3ba9d0ed6662d1c
+  - kind: file
+    path: src/lib/bench/types.ts
+    body_hash: d493e6e23bce6553
+  - kind: file
+    path: src/lib/decisions/resolve.ts
+    body_hash: 4d6da17fbd0af424
+  - kind: file
+    path: src/lib/decisions/typesafe.ts
+    body_hash: fe1210b17cbdacfc
+  - kind: file
+    path: src/lib/bench/aggregate.ts
+    body_hash: 3fd3b68597e8f6f3
+  - kind: file
+    path: src/lib/bench/fingerprint.ts
+    body_hash: 218f07e43fe8b1bd
+  - kind: file
+    path: src/lib/bench/scorers.ts
+    body_hash: 8d67a41a618abf9d
+  - kind: file
+    path: src/lib/bench/serialize.ts
+    body_hash: 36faef9af33f1481
 capabilities:
   - path: src/lib/agents/model-compat.ts
     symbol: filterModelConfigForRuntime
