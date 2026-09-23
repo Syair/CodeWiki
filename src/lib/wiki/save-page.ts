@@ -52,13 +52,13 @@ import {
 import {
   CAPABILITY_STATUS,
   PAGE_TYPES,
-  referenceUnitKey,
   type CapabilityStatus,
   type PageType,
   type Reference,
 } from "./schema";
 import { validateTitle } from "./title-rule";
-import { scannableBody, validateComponents } from "./validate";
+import { validateComponents } from "./validate";
+import { deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
 import { canonicalPageUrl, pageIdKey } from "./page-url";
@@ -117,6 +117,9 @@ export type SavePageOutcome =
   | { status: "invalid"; errors: string[] }
   | { status: "busy" };
 
+/** Re-exported: Direct authoring's public derivation, now shared with generation. */
+export { deriveReferences };
+
 export type SavePageOptions = {
   /** Source root: where references are resolved and hashed. */
   cwd: string;
@@ -128,91 +131,6 @@ export type SavePageOptions = {
   git?: GitPort;
   now?: () => Date;
 };
-
-/** Read one string-literal attribute off a JSX tag's attribute region. */
-function readStringAttr(attrs: string, name: string): string | null {
-  const m = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-  ).exec(attrs);
-  if (!m) return null;
-  return m[1] ?? m[2] ?? null;
-}
-
-/** True when the attribute is present as a `{...}` JSX expression. */
-function hasExpressionAttr(attrs: string, name: string): boolean {
-  return new RegExp(`(?:^|\\s)${name}\\s*=\\s*\\{`).test(attrs);
-}
-
-/**
- * Derive the frontmatter `references:` list from the body's `<Citation>` tags
- * (ADR-0027). Citations inside code fences / inline code are ignored — they
- * are examples, not References. Returns the parse-level errors alongside the
- * derived list; resolution against the codebase happens separately.
- */
-export function deriveReferences(body: string): {
-  references: Reference[];
-  errors: string[];
-} {
-  const errors: string[] = [];
-  const seen = new Set<string>();
-  const references: Reference[] = [];
-
-  const scannable = scannableBody(body);
-  for (const tag of scannable.matchAll(/<Citation\b([\s\S]*?)\/?>/g)) {
-    const attrs = tag[1] ?? "";
-    const excerpt = `<Citation${attrs.trim() ? " " + attrs.trim().split(/\s+/)[0] : ""}…>`;
-
-    const path = readStringAttr(attrs, "path");
-    if (!path) {
-      errors.push(
-        hasExpressionAttr(attrs, "path")
-          ? `${excerpt}: "path" must be a string literal (e.g. path="src/auth/login.ts"), not a JSX expression.`
-          : `${excerpt}: missing required "path" attribute.`,
-      );
-      continue;
-    }
-
-    const symbol = readStringAttr(attrs, "symbol");
-    if (!symbol && hasExpressionAttr(attrs, "symbol")) {
-      errors.push(
-        `<Citation path="${path}">: "symbol" must be a string literal, not a JSX expression.`,
-      );
-      continue;
-    }
-
-    const linesMatch =
-      /(?:^|\s)lines\s*=\s*\{\s*\[\s*(\d+)\s*,\s*(\d+)\s*\]\s*\}/.exec(attrs);
-    const lines: [number, number] | null = linesMatch
-      ? [Number(linesMatch[1]), Number(linesMatch[2])]
-      : null;
-    if (!lines && /(?:^|\s)lines\s*=/.test(attrs)) {
-      errors.push(
-        `<Citation path="${path}">: "lines" must be a two-number array expression (e.g. lines={[12, 40]}).`,
-      );
-      continue;
-    }
-
-    if (symbol && lines) {
-      errors.push(
-        `<Citation path="${path}">: cite either a symbol or a line range, not both — a Reference is symbol-anchored or a lines fallback.`,
-      );
-      continue;
-    }
-
-    const ref: Reference = symbol
-      ? { kind: "symbol", path, symbol }
-      : lines
-        ? { kind: "lines", path, lines }
-        : { kind: "file", path };
-
-    const key = referenceUnitKey(ref);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    references.push(ref);
-  }
-
-  return { references, errors };
-}
 
 /**
  * Capability anchors are validated exactly as strictly as symbol References

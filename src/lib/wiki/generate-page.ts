@@ -31,7 +31,7 @@ import {
 import { validatePageStructure } from "@/lib/wiki/page-structure";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { checkPageRenderability } from "@/lib/wiki/renderability";
-import { joinPage, splitPage } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage, splitPageRaw } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
   prepare,
@@ -50,7 +50,7 @@ import {
 import { validateForest } from "@/lib/wiki/categories";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
-import type { PageType, Provenance, Role } from "@/lib/wiki/schema";
+import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
@@ -60,6 +60,7 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "./file-references";
+import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 import type { CandidateReference } from "./outline-schema";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
@@ -85,6 +86,20 @@ function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
     const done = () => { clearTimeout(timer); signal?.removeEventListener("abort", done); resolve(); };
     const timer = setTimeout(done, ms);
     signal?.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
+ * The References a Page already carries, read item by item: a Page sent for
+ * reformat is broken by definition, so one malformed entry must not discard
+ * the rest (ADR-0057 keeps them through a content-preserving repair).
+ */
+function existingReferences(source: string): Reference[] {
+  const refs = splitPageRaw(source)?.data.references;
+  if (!Array.isArray(refs)) return [];
+  return refs.flatMap((ref) => {
+    const parsed = ReferenceSchema.safeParse(ref);
+    return parsed.success ? [parsed.data] : [];
   });
 }
 
@@ -559,6 +574,24 @@ async function runGenerationEngine(
     return canonicalizePageReferences(candidate, repositoryPathResolver);
   };
 
+  // The Agent writes prose, citations and capabilities; CodeWiki computes the
+  // rest (ADR-0057). Stamping precedes canonicalization because both it and
+  // validation read schema-checked frontmatter, and the schema requires the
+  // `generated_at_sha` the Agent no longer writes.
+  const preserveReferences = reformat && target ? existingReferences(target.source) : [];
+  const codeOwnedThenCanonical = async (
+    candidate: string,
+  ): Promise<{ ok: true; source: string } | { ok: false; errors: string[] }> => {
+    const stamped = applyCodeOwnedFrontmatter(candidate, {
+      generatedAtSha,
+      generatedAt,
+      agentId: agent.id,
+      agentVersion: agent.version,
+      preserveReferences,
+    });
+    return stamped.ok ? canonicalizeGeneratedSource(stamped.source) : stamped;
+  };
+
   try {
     if (opts.initialOutput) {
       source = opts.initialOutput.source;
@@ -630,7 +663,7 @@ async function runGenerationEngine(
       ],
     };
   } else {
-    const canonical = await timing.measure("references", () => canonicalizeGeneratedSource(source!), attempt);
+    const canonical = await timing.measure("references", () => codeOwnedThenCanonical(source!), attempt);
     if (!canonical.ok) {
       valid = canonical;
     } else {
@@ -669,7 +702,7 @@ async function runGenerationEngine(
         ],
       };
     } else {
-      const canonical = await timing.measure("references", () => canonicalizeGeneratedSource(source!), attempt);
+      const canonical = await timing.measure("references", () => codeOwnedThenCanonical(source!), attempt);
       if (!canonical.ok) {
         valid = canonical;
       } else {

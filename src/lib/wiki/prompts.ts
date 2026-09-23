@@ -71,28 +71,19 @@ type FrontmatterStampInput = {
   agentVersion?: string | null;
 };
 
-/** The "## Frontmatter shape (required)" block — identical in both prompts. */
-function frontmatterShapeSection(input: FrontmatterStampInput): string {
+/**
+ * The "## Frontmatter shape (required)" block — identical in both prompts.
+ * Only judgement-bearing fields appear: CodeWiki stamps provenance from the
+ * anchor and derives `references` from the body's citations (ADR-0057), so the
+ * Agent spends no output on them and cannot get them wrong.
+ */
+function frontmatterShapeSection(): string {
   return `## Frontmatter shape (required)
 
 \`\`\`yaml
 ---
 title: <topic noun phrase, sentence case, under ~50 chars — see Title rule>
 type: <one of: ${PAGE_TYPES.join(" | ")}>
-generated_at_sha: "${input.generatedAtSha}"
-generated_at: "${input.generatedAt}"
-generated_by:
-  agent_id: "${input.agentId}"
-  version: ${input.agentVersion ? JSON.stringify(input.agentVersion) : "null"}
-references:
-  - kind: symbol
-    path: src/some/file.ts
-    symbol: someFunction
-  - kind: lines
-    path: prisma/schema.prisma
-    lines: [10, 40]
-  - kind: file
-    path: README.md
 capabilities: # any page citing reusable functions; preserve existing (ADR-0025, ADR-0026)
   - path: src/some/file.ts
     symbol: someFunction
@@ -101,10 +92,10 @@ capabilities: # any page citing reusable functions; preserve existing (ADR-0025,
 ---
 \`\`\`
 
-The \`references\` list MUST include every symbol/file the page cites. Each entry is one of:
-- \`{ kind: symbol, path, symbol }\` — a named function/class/type in a file (preferred)
-- \`{ kind: lines, path, lines: [start, end] }\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
-- \`{ kind: file, path }\` — file-level reference, used by Module pages`;
+Write no other frontmatter. Do NOT write \`references\`, \`generated_at_sha\`, \`generated_at\`, \`generated_by\` or \`id\` — CodeWiki stamps provenance itself and derives \`references\` from the body's \`<Citation>\` tags. So every file or symbol the page relies on must be cited inline:
+- \`<Citation path="src/some/file.ts" symbol="someFunction" />\` — a named function/class/type (preferred)
+- \`<Citation path="prisma/schema.prisma" lines={[10, 40]} />\` — fallback when there is no enclosing symbol (config blocks, top-level constants)
+- \`<Citation path="README.md" />\` — a whole file, e.g. what a Module page documents`;
 }
 
 /**
@@ -222,7 +213,7 @@ ${outputDisciplineSection()}
 
 ${TITLE_RULE_PROMPT} Keep it under ~50 characters.
 
-${frontmatterShapeSection(input)}
+${frontmatterShapeSection()}
 
 ## Capabilities — the reuse surface
 
@@ -251,7 +242,7 @@ ${input.sourceEvidence}` : ""}
 
 ## Source of truth
 
-You are in the codebase directory. ${input.sourceEvidence ? "Inspect the supplied source excerpts first; use your file-reading tools for missing context and dependencies." : "Use your file-reading tools to find what's actually in the code."} Do not invent file paths or symbol names. Every entry in \`references\` must correspond to a real file/symbol you actually inspected.
+You are in the codebase directory. ${input.sourceEvidence ? "Inspect the supplied source excerpts first; use your file-reading tools for missing context and dependencies." : "Use your file-reading tools to find what's actually in the code."} Do not invent file paths or symbol names. Every \`<Citation>\` must point at a real file/symbol you actually inspected.
 
 Respond now with the fenced MDX block followed by the exact completion marker.`;
 }
@@ -353,15 +344,15 @@ No automated errors were captured — still normalize the page to the exact fron
 Re-format the page so it passes validation again, **preserving its content**:
 
 - Keep the title, headings, prose, and the substance of every section. Do not re-research the topic or rewrite explanations — this is a format repair, not a regeneration. Keep the existing title unless it is itself corrupted.
-- Restore the YAML frontmatter to the required shape below. Reuse the existing \`title\`/\`type\`/\`references\` values where they are still present and sensible; reconstruct \`references\` from the page's citations where they were lost. Use the \`generated_at_sha\`/\`generated_at\`/\`generated_by\` stamps given in the shape below.
+- Restore the YAML frontmatter to the required shape below. Reuse the existing \`title\`/\`type\`/\`capabilities\` values where they are still present and sensible. Keep every \`<Citation>\` in the body: CodeWiki derives \`references\` from them and keeps the page's existing References.
 - Replace any disallowed or mangled JSX with the allowed components — or plain markdown when no component fits.
 - Fix broken component syntax (unclosed tags, bad attributes) rather than deleting the content inside.
 - Restore links: page→page links must be \`<CrossLink page="Exact Title" />\` (see the existing-pages list for exact titles); code citations must be \`<Citation path="..." symbol="..." />\`.
-- You are in the codebase directory — verify cited paths and symbols actually exist when reconstructing \`references\`.
+- You are in the codebase directory — verify cited paths and symbols actually exist.
 
 ${outputDisciplineSection()}
 
-${frontmatterShapeSection(input)}
+${frontmatterShapeSection()}
 
 ${componentRulesSection()}
 
