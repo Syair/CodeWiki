@@ -109,6 +109,35 @@ describe("buildPlanningSlices", () => {
     expect(m.get("area:areaA")!.areaContext?.map((page) => page.id)).toEqual(["areaA"]);
   });
 
+  describe("Area context walks the forest once, whatever the parent pointers say (COD-199)", () => {
+    const areaContextIds = (parents: Record<string, string | null>) => {
+      const map = routingMap({ areaA: ["a/1.ts"], mid: [], top: [] });
+      for (const page of map.pages) {
+        if (page.id in parents) page.parent = parents[page.id];
+      }
+      const slices = buildPlanningSlices({ gaps: [gap("a/1.ts", 1, "areaA")], edges: [], areas: [], map });
+      return byId(slices).get("area:areaA")!.areaContext?.map((page) => page.id);
+    };
+
+    it("lists the Area, then its ancestors nearest first, on an ordinary chain", () => {
+      expect(areaContextIds({ areaA: "mid", mid: "top" })).toEqual(["areaA", "mid", "top"]);
+    });
+
+    it("terminates on a self-parented Area", () => {
+      expect(areaContextIds({ areaA: "areaA" })).toEqual(["areaA"]);
+    });
+
+    it("terminates on an Area → Category → Area loop, listing each Page once", () => {
+      expect(areaContextIds({ areaA: "mid", mid: "areaA" })).toEqual(["areaA", "mid"]);
+      expect(areaContextIds({ areaA: "mid", mid: "top", top: "mid" })).toEqual(["areaA", "mid", "top"]);
+    });
+
+    it("ends the chain at a dangling parent", () => {
+      expect(areaContextIds({ areaA: "ghost" })).toEqual(["areaA"]);
+      expect(areaContextIds({ areaA: "mid", mid: "ghost" })).toEqual(["areaA", "mid"]);
+    });
+  });
+
   it("keeps the scout brief local to selected Areas and nearby Pages", () => {
     const gaps = [gap("a/1.ts", 5, "areaA")];
     const map = routingMap(

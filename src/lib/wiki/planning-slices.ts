@@ -34,6 +34,7 @@ import type { CoverageGap, AreaCoverage } from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
 import { roleOf, type Role } from "./schema";
+import { forestNavigator } from "./navigation-forest";
 import { nearbyPageOf, type NearbyPage } from "./nearby-page";
 
 export { nearbyPageOf } from "./nearby-page";
@@ -431,18 +432,23 @@ function nearbyPagesFor(
     .map(({ page }) => nearbyPageOf(page));
 }
 
+/**
+ * Each Area, then its ancestors nearest first, deduplicated across Areas. The
+ * walk is the shared bounded one (COD-199), so a self-parented Area or an
+ * Area → Category → Area loop yields its chain once instead of hanging the
+ * scout, and a dangling parent ends the chain.
+ */
 function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage[] {
-  const pageById = new Map(map.pages.map((page) => [page.id, page]));
+  const forest = forestNavigator(map.pages);
   const pages: NearbyPage[] = [];
   const seen = new Set<string>();
   for (const areaId of areaIds) {
-    let page = pageById.get(areaId);
-    while (page) {
-      if (!seen.has(page.id)) {
-        seen.add(page.id);
-        pages.push(nearbyPageOf(page));
-      }
-      page = page.parent ? pageById.get(page.parent) : undefined;
+    const area = forest.node(areaId);
+    if (!area) continue;
+    for (const page of [area, ...forest.ancestors(areaId)]) {
+      if (seen.has(page.id)) continue;
+      seen.add(page.id);
+      pages.push(nearbyPageOf(page));
     }
   }
   return pages;

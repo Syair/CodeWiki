@@ -590,6 +590,29 @@ describe("generatePage (fake agent)", () => {
     expect(invalidAgent.calls).toHaveLength(0);
   });
 
+  it("refuses a parent whose ancestor chain loops or dangles, before invoking the Agent (COD-199)", async () => {
+    const pages: Array<[string, { id: string; title: string; parent?: string }]> = [
+      ["loop-a.mdx", { id: "LOOP_A", title: "Loop A", parent: "LOOP_B" }],
+      ["loop-b.mdx", { id: "LOOP_B", title: "Loop B", parent: "LOOP_A" }],
+      ["self-loop.mdx", { id: "SELF", title: "Self loop", parent: "SELF" }],
+      ["orphaned.mdx", { id: "ORPHANED", title: "Orphaned", parent: "GHOST" }],
+    ];
+    for (const [file, page] of pages) {
+      await writeFile(join(wikiDir, file), storedPage(page), "utf8");
+    }
+    await writeRoutingMap(wikiDir);
+
+    const refusal = async (parent: string) => {
+      const agent = createFakeAgent({ respond: validPage("Child page") });
+      const result = await generatePage({ agent, topic: "Child page", cwd, wikiDir, parent, git: fakeGit });
+      expect(agent.calls).toHaveLength(0);
+      return result.ok ? "" : result.errors.join("\n");
+    };
+    expect(await refusal("LOOP_A")).toContain("its ancestor chain contains a cycle");
+    expect(await refusal("SELF")).toContain("its ancestor chain contains a cycle");
+    expect(await refusal("ORPHANED")).toContain('ancestor "GHOST" is missing from the routing map');
+  });
+
   it("rejects regeneration parent changes, including descendant, missing, and null targets", async () => {
     await writeFile(
       join(wikiDir, "root-page.mdx"),

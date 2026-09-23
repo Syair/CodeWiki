@@ -48,6 +48,7 @@ import {
   type RoutingMap,
 } from "@/lib/wiki/routing-map";
 import { validateForest } from "@/lib/wiki/categories";
+import { ancestorIds, parentIndex } from "@/lib/wiki/navigation-forest";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
 import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
@@ -243,24 +244,18 @@ function validateParentTarget(parentId: string, map: RoutingMap): string[] {
     return [`Parent "${parentId}" does not exist in the routing map.`];
   }
 
-  const byId = new Map(map.pages.map((page) => [page.id, page]));
-  const seen = new Set<string>();
-  let current = parent;
-  while (true) {
-    if (seen.has(current.id)) {
-      return [
-        `Parent "${parentId}" is structurally invalid: its ancestor chain contains a cycle.`,
-      ];
-    }
-    seen.add(current.id);
-    if (current.parent === null) break;
-    const ancestor = byId.get(current.parent);
-    if (!ancestor) {
-      return [
-        `Parent "${parentId}" is structurally invalid: ancestor "${current.parent}" is missing from the routing map.`,
-      ];
-    }
-    current = ancestor;
+  // The shared bounded walk (COD-199) stops at a root, a dangling parent, or
+  // the first repeated id; which of the three ended it is read off the top of
+  // the chain, so the cycle and missing-ancestor refusals stay distinct.
+  const parents = parentIndex(map.pages);
+  const chain = ancestorIds(parents, parent.id);
+  const above = parents.get(chain.at(-1) ?? parent.id) ?? null;
+  if (above !== null) {
+    return [
+      parents.has(above)
+        ? `Parent "${parentId}" is structurally invalid: its ancestor chain contains a cycle.`
+        : `Parent "${parentId}" is structurally invalid: ancestor "${above}" is missing from the routing map.`,
+    ];
   }
 
   const proposedPageId = "__codewiki_parent_validation__";
