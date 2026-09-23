@@ -36,7 +36,9 @@ finish.
      gone).
 2. For each affected page, **`get_page`** (by id) and read it against your
    change. Its `freshness` is the verdict the reader's banner shows, and
-   `freshness.changed` lists the citations that no longer match. If nothing
+   `freshness.changed` lists the citations that no longer match
+   (`freshness.unchecked` ones could not be compared, which is not a
+   mismatch). If nothing
    the page *says* became wrong (e.g. an internal tweak that doesn't change
    the described behavior), the page's prose needs no
    rewrite — call **`revalidate_page`** with its slug or id instead. It

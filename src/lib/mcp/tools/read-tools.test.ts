@@ -13,6 +13,7 @@ const base: PageFreshness = {
   references: 3,
   role: "content",
   changed: [],
+  unchecked: [],
 };
 
 describe("freshnessNotice", () => {
@@ -98,8 +99,22 @@ describe("freshnessNotice", () => {
     expect(notice).not.toContain("#f (stale)");
     expect(notice).toContain("and 2 more");
     // Ask's CLI transport has no get_source, so the notice names no tool.
-    expect(notice).toContain("Check them against the current source");
+    expect(notice).toContain("Check these against the current source");
     expect(notice).not.toContain("get_source");
+  });
+
+  it("lists citations it could not compare apart from changed ones, never as changed", () => {
+    const notice = freshnessNotice({
+      ...base,
+      state: "unknown",
+      tone: "note",
+      headline: "Some citations could not be checked",
+      reason: "Drift could not compare every citation against the current tree.",
+      recommended: "revalidate",
+      unchecked: [{ path: "src/a.ts", symbol: "run", reason: "Symbol matches more than one declaration." }],
+    })!;
+    expect(notice).toContain("Could not check: src/a.ts#run.");
+    expect(notice).not.toContain("Changed citations");
   });
 
   it("labels a line-range citation by its range", () => {

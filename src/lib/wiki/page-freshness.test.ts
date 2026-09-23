@@ -146,6 +146,33 @@ describe("pageFreshness", () => {
     expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
   });
 
+  it("keeps a citation it could not compare out of changed", async () => {
+    // Two declarations named run: the symbol is ambiguous, so drift cannot
+    // compare it. That is not evidence the code changed.
+    await writeFile(
+      join(cwd, "src", "dup.ts"),
+      ["class A {", "  run(): number {", "    return 1;", "  }", "}", "", "class B {", "  run(): number {", "    return 2;", "  }", "}", ""].join(
+        "\n",
+      ),
+      "utf8",
+    );
+    const frontmatter = {
+      ...(await authPage()),
+      generated_at_sha: "aaaa000",
+      references: [{ kind: "symbol" as const, path: "src/dup.ts", symbol: "run" }],
+    };
+    const result = await pageFreshness(
+      { cwd, wikiDir },
+      { key: "dup", frontmatter },
+      { git: createFakeGit({ headSha: "aaaa000", trunkHistory: history, files: ["src/auth.ts", "src/dup.ts"] }) },
+    );
+    expect(result.state).toBe("unknown");
+    expect(result.changed).toEqual([]);
+    expect(result.unchecked).toEqual([
+      expect.objectContaining({ path: "src/dup.ts", symbol: "run" }),
+    ]);
+  });
+
   it("counts zero References so a quiet verdict is never read as checked", async () => {
     const result = await freshness(await authPage([]));
     expect(result.references).toBe(0);

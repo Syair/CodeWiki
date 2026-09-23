@@ -49,7 +49,9 @@ Read Page bodies through `get_page`. It also returns the Page's `freshness`
 arrives with one quoted line before its body. Take it seriously: a `stale` or
 `broken` Page may describe code that has since moved, and `freshness.changed`
 names the citations that no longer match. Check those with `get_source` before
-you rely on what the Page says about them. An Area's roll-up is coarse, so it
+you rely on what the Page says about them. `freshness.unchecked` lists
+citations that could not be compared at all; they are not evidence of change,
+so check them the same way rather than rewriting on their account. An Area's roll-up is coarse, so it
 can read `fresh` while `changed` is non-empty; read `changed` either way.
 `references: 0` means nothing on the Page is drift-tracked, so treat its claims
 as unverified (a Category cites nothing by design; its children carry the

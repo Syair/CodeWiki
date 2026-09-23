@@ -162,7 +162,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
       function: {
         name: "get_page",
         description:
-          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, changed citations). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). references: 0 means nothing on the page is drift-tracked.",
+          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, changed citations, and unchecked ones it could not compare). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). references: 0 means nothing on the page is drift-tracked.",
         parameters: {
           type: "object",
           properties: { ref: { type: "string" } },

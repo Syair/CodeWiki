@@ -118,6 +118,22 @@ describe("the five states ADR-0041 names", () => {
 
     expect(result).toMatchObject({ tone: "note", recommended: "revalidate" });
   });
+
+  it("states zero Lag as a sentence, never as a lowercase fragment", () => {
+    // formatLag's "up to date with trunk" is a phrase; spliced before "since
+    // it was anchored" it read as a broken sentence on the banner and to Agents.
+    for (const input of [
+      { drift: "unknown" as const, lag: noLag, refs: refs(3, 0, "unknown") },
+      { drift: "stale" as const, lag: noLag, refs: refs(4, 3) },
+    ]) {
+      const { reason } = verdict(input);
+      expect(reason).toContain("No trunk commit has touched a cited file since.");
+      expect(reason).not.toContain("up to date with trunk since");
+    }
+    expect(verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown") }).reason).toContain(
+      "Trunk has moved on by 2 commits",
+    );
+  });
 });
 
 describe("invariants that hold in every cell", () => {

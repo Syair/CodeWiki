@@ -19,7 +19,7 @@ import {
   guard,
   text,
 } from "@/lib/mcp/tool-registration";
-import type { PageFreshness } from "@/lib/wiki/page-freshness";
+import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
 
 const relatedHitShape = {
   id: z.string(),
@@ -28,6 +28,13 @@ const relatedHitShape = {
   url: z.string(),
   score: z.number(),
 };
+
+const flaggedReferenceShape = z.object({
+  path: z.string(),
+  symbol: z.string().optional(),
+  lines: z.tuple([z.number(), z.number()]).optional(),
+  reason: z.string(),
+});
 
 const freshnessShape = z.object({
   state: z.enum(["fresh", "stale", "broken", "unknown"]),
@@ -39,18 +46,11 @@ const freshnessShape = z.object({
   lagCommits: z.number().nullable(),
   references: z.number(),
   role: z.enum(["category", "area", "content"]),
-  changed: z.array(
-    z.object({
-      path: z.string(),
-      symbol: z.string().optional(),
-      lines: z.tuple([z.number(), z.number()]).optional(),
-      status: z.enum(["stale", "broken", "unknown"]),
-      reason: z.string(),
-    }),
-  ),
+  changed: z.array(flaggedReferenceShape.extend({ status: z.enum(["stale", "broken"]) })),
+  unchecked: z.array(flaggedReferenceShape),
 });
 
-/** Changed citations named in the notice; the structured list carries all of them. */
+/** Citations named per list in the notice; the structured lists carry all of them. */
 const NOTICE_MAX_CHANGED = 5;
 
 /**
@@ -62,7 +62,9 @@ const NOTICE_MAX_CHANGED = 5;
  *     because "fresh" there means nothing it cites changed, not that anything
  *     was checked (a Category cites nothing by design, ADR-0032);
  *   - an Area whose coarse roll-up stays fresh (ADR-0048) still names the
- *     References under it that moved, whatever the Lag tone.
+ *     References under it that moved, whatever the Lag tone;
+ *   - a Reference the drift check could not compare is listed as unchecked,
+ *     never as changed.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
@@ -73,15 +75,25 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
       ? "Category shelf: it groups other Pages and cites no code itself; read its children for sourced detail."
       : "Not drift-tracked: this Page cites no code, so CodeWiki cannot check its prose against the source.";
   }
-  const label = (ref: PageFreshness["changed"][number]) =>
-    `${ref.path}${ref.symbol ? `#${ref.symbol}` : ref.lines ? `:${ref.lines[0]}-${ref.lines[1]}` : ""} (${ref.status})`;
-  const shown = freshness.changed.slice(0, NOTICE_MAX_CHANGED).map(label);
-  const more = freshness.changed.length - shown.length;
-  const changed = shown.length
-    ? `Changed citations: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}.` +
-      " Check them against the current source, or qualify what rests on them, before relying on this Page."
+  const where = (ref: FlaggedReference) =>
+    `${ref.path}${ref.symbol ? `#${ref.symbol}` : ref.lines ? `:${ref.lines[0]}-${ref.lines[1]}` : ""}`;
+  const list = (labels: string[]) => {
+    const shown = labels.slice(0, NOTICE_MAX_CHANGED);
+    const more = labels.length - shown.length;
+    return `${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
+  };
+  // Unchecked References are listed apart: they could not be compared, which
+  // is not evidence that their code changed.
+  const flagged = [
+    freshness.changed.length
+      ? `Changed citations: ${list(freshness.changed.map((ref) => `${where(ref)} (${ref.status})`))}.`
+      : "",
+    freshness.unchecked.length ? `Could not check: ${list(freshness.unchecked.map(where))}.` : "",
+  ].filter(Boolean);
+  const check = flagged.length
+    ? `${flagged.join(" ")} Check these against the current source, or qualify what rests on them, before relying on this Page.`
     : "";
-  if (freshness.role === "area" && freshness.state === "fresh" && changed) {
+  if (freshness.role === "area" && freshness.state === "fresh" && freshness.changed.length > 0) {
     // The verdict's reason is the coarse roll-up speaking ("every citation
     // matches"), so it is replaced here rather than set beside a list that
     // contradicts it. The headline is kept, quoted, so the banner still agrees.
@@ -89,11 +101,11 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
       freshness.lagCommits === null ? asSentence(freshness.lag) : `Lag: ${freshness.lag}.`;
     return (
       `Overview reads "${freshness.headline}": an Area's roll-up is coarse by design, ` +
-      `so it stays fresh while individual References change. ${lag} ${changed}`
+      `so it stays fresh while individual References change. ${lag} ${check}`
     );
   }
   if (freshness.tone === "none") return null;
-  return `${freshness.headline}. ${freshness.reason}${changed ? ` ${changed}` : ""}`;
+  return `${freshness.headline}. ${freshness.reason}${check ? ` ${check}` : ""}`;
 }
 
 function asSentence(text: string): string {
@@ -380,8 +392,8 @@ export function registerReadTools(
       title: "Get a wiki page",
       description:
         "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
-        "(state, headline, reason, recommended repair, Lag), the cited References that no longer match the source " +
-        "(changed), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
+        "(state, headline, reason, recommended repair, Lag), the cited References whose code changed or is gone " +
+        "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
         "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
         "what rests on them before relying on it. references: 0 means nothing on the Page is " +
         "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +

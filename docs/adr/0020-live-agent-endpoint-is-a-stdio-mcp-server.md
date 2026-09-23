@@ -1,6 +1,6 @@
 # The live agent endpoint is a stdio MCP server wrapping the domain layer, not an HTTP API
 
-> **Amended (2026-09-22), see ADR-0041:** `get_page` widens additively. Its structured result gains `freshness`, the reader banner's verdict plus the non-fresh References, and a Page that is not up to date gets one quoted line before its body. The read stays a read: the freshness composition writes nothing to the wiki, so it holds under `CODEWIKI_MCP_READONLY`.
+> **Amended (2026-09-22), see ADR-0041:** `get_page` widens additively. Its structured result gains `freshness`, the reader banner's verdict plus the changed and the uncheckable References, and a Page that is not up to date gets one quoted line before its body. The read stays a read: the freshness composition writes nothing to the wiki, so it holds under `CODEWIKI_MCP_READONLY`.
 >
 > **Amended by ADR-0027:** `expand` (and with it the `CODEWIKI_AGENT` requirement and the nested generation Agent) is gone from the MCP surface — the write operation is now **Direct authoring** via `save_page`. The transport, target-resolution, locking, packaging, and result-convention decisions below still stand.
 >

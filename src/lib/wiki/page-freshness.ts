@@ -64,14 +64,16 @@ export async function pageLag(
   return lags?.get(key) ?? unknown;
 }
 
-/** A cited Reference whose evidence no longer matches the source. */
-export type ChangedReference = {
+/** A cited Reference, located, with the drift check's reason for flagging it. */
+export type FlaggedReference = {
   path: string;
   symbol?: string;
   lines?: [number, number];
-  status: Exclude<RefStatus, "fresh">;
   reason: string;
 };
+
+/** A cited Reference whose evidence no longer matches the source. */
+export type ChangedReference = FlaggedReference & { status: "stale" | "broken" };
 
 export type PageFreshness = {
   /** The Page's rolled-up Drift state; "unknown" when it could not be checked. */
@@ -93,19 +95,35 @@ export type PageFreshness = {
    * of its References are in `changed`.
    */
   role: Role;
-  /** The References that are not fresh, in citation order. */
+  /** The References whose code changed or is gone, in citation order. */
   changed: ChangedReference[];
+  /**
+   * The References the drift check could not compare (an ambiguous symbol, an
+   * oversized file, no usable baseline), in citation order. Kept apart from
+   * `changed` because they are not evidence of change: an Agent that read them
+   * as mismatches would rewrite prose that may still be accurate.
+   */
+  unchecked: FlaggedReference[];
 };
 
-function changedReference(drift: RefDrift): ChangedReference {
+function flaggedReference(drift: RefDrift): FlaggedReference {
   const { ref } = drift;
   return {
     path: ref.path,
     ...(ref.kind === "symbol" ? { symbol: ref.symbol } : {}),
     ...(ref.kind === "lines" ? { lines: ref.lines } : {}),
-    status: drift.status as ChangedReference["status"],
     reason: drift.reason,
   };
+}
+
+function changedReferences(refs: readonly RefDrift[]): ChangedReference[] {
+  const changed: ChangedReference[] = [];
+  for (const drift of refs) {
+    if (drift.status === "stale" || drift.status === "broken") {
+      changed.push({ ...flaggedReference(drift), status: drift.status });
+    }
+  }
+  return changed;
 }
 
 /**
@@ -139,7 +157,8 @@ export async function pageFreshness(
       lagCommits: lag.kind === "known" ? lag.commits : null,
       references,
       role,
-      changed: drift.refs.filter((ref) => ref.status !== "fresh").map(changedReference),
+      changed: changedReferences(drift.refs),
+      unchecked: drift.refs.filter((ref) => ref.status === "unknown").map(flaggedReference),
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -156,6 +175,7 @@ export async function pageFreshness(
       references,
       role,
       changed: [],
+      unchecked: [],
     };
   }
 }

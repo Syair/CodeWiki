@@ -147,8 +147,8 @@ export function freshnessVerdict(
       headline: "Some citations could not be checked",
       reason:
         `Drift could not compare every citation against the current tree. ` +
-        `${formatLag(input.lag)} since this Page was anchored. Revalidating re-captures ` +
-        `the evidence without rewriting the prose.`,
+        `${churn(input.lag)} Revalidating re-captures the evidence without rewriting ` +
+        `the prose.`,
       recommended: "revalidate",
       alternates: others("revalidate"),
     };
@@ -194,7 +194,7 @@ export function freshnessVerdict(
         ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted ` +
           `(${percent(staleRatio)}, at or above this wiki's ${percent(thresholds.staleRatio)} ` +
           `threshold), so an anchored edit would be patching most of the Page. ` +
-          `${formatLag(input.lag)} since it was anchored.`
+          `${churn(input.lag)}`
         : `Only ${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted, but ` +
           `${formatLag(input.lag)} touched the files this Page cites — past this wiki's ` +
           `threshold of ${thresholds.lag}. Heavy surrounding churn usually means missing ` +
