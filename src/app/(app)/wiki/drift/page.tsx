@@ -57,8 +57,12 @@ export default async function DriftPage() {
           tipAt: tipCommit.committedAt,
           // Read, never fetched (ADR-0040): the tracking ref as the last
           // `git fetch` left it, to explain why another clone's Lag differs,
-          // never to count against.
-          origin: await systemGit.compareWithOrigin(cwd, order.trunk),
+          // never to count against. The local side is pinned to the tip the
+          // Lag walk read, so a commit landing mid-render cannot make this
+          // sentence describe a different commit from the one the strip names.
+          origin: await systemGit.compareWithOrigin(cwd, order.trunk, {
+            localSha: order.tip,
+          }),
         }
       : null;
   // Narrowed to what the dashboard renders: the sweep's hashes and fresh

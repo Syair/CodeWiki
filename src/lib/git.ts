@@ -152,8 +152,18 @@ export interface GitPort {
    * counts against the local ref. What this buys is an explanation when two
    * clones of one wiki report different Lag. Null when there is no tracking
    * ref (no `origin`, never fetched, a local-only trunk) or git cannot answer.
+   *
+   * `localSha` pins the local side to the tip a Lag walk already read. Without
+   * it the local ref is resolved again at call time, and a commit or pull
+   * landing in between would describe a different commit from the one the
+   * Lag figures name (the second-probe hazard `WikiLagMeasurement` avoids).
+   * A `localSha` that is not a sha answers null rather than reaching argv.
    */
-  compareWithOrigin(cwd: string, branch: string): Promise<OriginComparison | null>;
+  compareWithOrigin(
+    cwd: string,
+    branch: string,
+    opts?: { localSha?: string },
+  ): Promise<OriginComparison | null>;
 }
 
 /**
@@ -376,9 +386,11 @@ export const systemGit: GitPort = {
     return commits;
   },
 
-  async compareWithOrigin(cwd, branch) {
+  async compareWithOrigin(cwd, branch, opts) {
     if (!isBranchName(branch)) return null;
-    const local = `refs/heads/${branch}`;
+    const pinned = opts?.localSha;
+    if (pinned !== undefined && !isSha(pinned)) return null;
+    const local = pinned ?? `refs/heads/${branch}`;
     const remote = `refs/remotes/origin/${branch}`;
     // `--first-parent` walks only the included tip's first-parent line (Lag's
     // units: a merged PR is one commit); the excluded side is subtracted by
@@ -535,7 +547,8 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
     async compareWithOrigin(_cwd, branch) {
       // Only the trunk carries a modelled tracking ref; any other branch
-      // answers as a local-only branch does.
+      // answers as a local-only branch does. A pinned `localSha` is accepted
+      // and ignored: the fixture declares the counts, not the history.
       if (!topology?.origin || branch !== trunkName) return null;
       return { remoteRef: `origin/${branch}`, ...topology.origin };
     },

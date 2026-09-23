@@ -185,6 +185,18 @@ describe("DriftDashboard measured-at header", () => {
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
+  it("abbreviates the trunk tip the same way in the header and the strip", async () => {
+    // `git rev-parse --short` grows past 7 characters in a larger repository.
+    render(<DriftDashboard {...base} headSha="784ade4f0" trunk={trunk} />);
+
+    expect(
+      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4f0 · Lag at main@786f4bb00"),
+    ).toBeVisible();
+    const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
+    expect(within(strip).getByText("main@786f4bb00")).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
   it("renders the summary strip above the drift chips", async () => {
     render(<DriftDashboard {...base} headSha="784ade4" trunk={trunk} />);
 

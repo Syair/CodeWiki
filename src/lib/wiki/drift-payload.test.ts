@@ -144,6 +144,32 @@ describe("the freshness verdict each row carries", () => {
     expect(citesNothing.citations).toBe(0);
   });
 
+  it("reports an unknown citation count, not 0, for a Page the sweep could not read", () => {
+    // The shape check.ts degrades a malformed or throwing Page to: no refs,
+    // no stamps, Unknown. Its empty refs are missing evidence, not a Page
+    // that cites nothing.
+    const [unreadable] = driftDashboardPages(
+      [
+        {
+          id: null,
+          slug: "malformed",
+          title: "malformed",
+          type: null,
+          generated_at_sha: null,
+          verified_at_sha: null,
+          state: "unknown",
+          refs: [],
+          unreadable: true,
+        },
+      ],
+      freshness,
+    );
+
+    expect(unreadable.citations).toBeNull();
+    expect(unreadable.verdict.drift).toBe("unknown");
+    expect(unreadable.verdict.lag.kind).toBe("unknown");
+  });
+
   it("reports Unknown Lag rather than zero for a Page the projection missed", () => {
     const [projected] = driftDashboardPages(
       [{ ...page([]), slug: "not-projected" }],

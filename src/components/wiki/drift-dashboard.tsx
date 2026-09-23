@@ -20,7 +20,11 @@ import {
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
-import type { TrunkTip, WikiFreshnessSummary } from "@/lib/wiki/freshness-summary";
+import {
+  abbreviateTip,
+  type TrunkTip,
+  type WikiFreshnessSummary,
+} from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
 import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
@@ -166,7 +170,7 @@ export function DriftDashboard({
           nothing to anchor on.
         </p>
 
-        <FreshnessSummaryStrip summary={summary} trunk={trunk} />
+        <FreshnessSummaryStrip summary={summary} trunk={trunk} headSha={headSha} />
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {malformed.length > 0 && (
@@ -554,8 +558,9 @@ function formatElapsed(elapsedMs: number): string {
  */
 function measuredAt(headSha: string | null, trunk: TrunkTip | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
-  // Abbreviate the tip as long as git abbreviated HEAD, so equal shas look equal.
-  const tip = `${trunk.trunk}@${trunk.tip.slice(0, Math.max(7, headSha?.length ?? 0))}`;
+  // The strip below prints the same tip through the same helper, so the
+  // header and the strip can never abbreviate one commit two ways.
+  const tip = `${trunk.trunk}@${abbreviateTip(trunk.tip, headSha)}`;
   if (!headSha) return ` · Lag at ${tip}`;
   if (trunk.tip.toLowerCase().startsWith(headSha.toLowerCase())) {
     return ` at ${tip} (HEAD)`;

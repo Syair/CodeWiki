@@ -1,11 +1,42 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { DriftReport } from "@/lib/drift";
 import type { Frontmatter } from "@/lib/wiki/schema";
+import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
 import { headingSlug } from "@/lib/wiki/heading-anchor";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+// The freshness dialog's Agent and generation hooks talk to API routes; these
+// cases only read what the dialog says about the Freshness anchor. Partial
+// mocks, because other reader modules import the hooks' siblings.
+vi.mock("./use-agents", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./use-agents")>()),
+  useAgents: () => ({
+    agents: [],
+    agentId: "",
+    setAgentId: () => {},
+    model: "",
+    setModel: () => {},
+    effort: "",
+    setEffort: () => {},
+    loadError: null,
+  }),
+}));
+vi.mock("./use-generation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./use-generation")>()),
+  useGeneration: () => ({
+    progress: { phase: "idle" },
+    running: false,
+    snapshot: null,
+    run: async () => ({ ok: false, cancelled: true, message: "" }),
+    cancel: () => {},
+    reset: () => {},
+  }),
+}));
 
 import { ReaderShell } from "./reader-shell";
 
@@ -153,5 +184,94 @@ describe("ReaderShell heading identity", () => {
     } finally {
       Element.prototype.scrollIntoView = originalScroll;
     }
+  });
+});
+
+/**
+ * Every "has the code moved since?" on the reader is asked of the Freshness
+ * anchor (ADR-0041, 2026-09-22): a Revalidation moves it while
+ * `generated_at_sha` stands still. Asked of the generation stamp, a Page
+ * revalidated at HEAD would read as out of date on all three surfaces.
+ */
+describe("ReaderShell Freshness anchor", () => {
+  const revalidated = {
+    ...frontmatter,
+    generated_at_sha: "aaaa111",
+    verified_at_sha: "bbbb222",
+  } satisfies Frontmatter;
+
+  function renderShell(
+    currentHeadSha: string | null,
+    freshness: { drift: DriftReport } | null = null,
+  ) {
+    const verdict = freshness
+      ? freshnessVerdict(
+          {
+            drift: freshness.drift.state,
+            lag: { kind: "known", commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 },
+            refs: freshness.drift.refs,
+          },
+          DEFAULT_FRESHNESS_THRESHOLDS,
+        )
+      : null;
+    render(
+      <ReaderShell
+        slug="reader-test"
+        frontmatter={revalidated}
+        tocEntries={[]}
+        pages={[]}
+        currentHeadSha={currentHeadSha}
+        drift={freshness?.drift ?? null}
+        freshness={verdict}
+        related={[]}
+        wikiLocationBase=".codewiki"
+      >
+        <p>Body</p>
+      </ReaderShell>,
+    );
+  }
+
+  /** The Version rail's value for one term. */
+  function railValue(term: string): HTMLElement {
+    const dd = screen.getByText(term, { selector: "dt" }).nextElementSibling;
+    if (!(dd instanceof HTMLElement)) throw new Error(`no value for ${term}`);
+    return dd;
+  }
+
+  it("keeps HEAD quiet on the Version rail when it is the Revalidation commit", () => {
+    renderShell("bbbb222");
+
+    expect(railValue("Generated")).toHaveTextContent("aaaa111");
+    expect(railValue("Verified")).toHaveTextContent("bbbb222");
+    expect(railValue("HEAD")).toHaveTextContent("bbbb222");
+    expect(railValue("HEAD")).not.toHaveClass("text-amber-700");
+  });
+
+  it("marks HEAD on the Version rail once it moves past the Revalidation commit", () => {
+    renderShell("cccc333");
+
+    expect(railValue("HEAD")).toHaveClass("text-amber-700");
+  });
+
+  it("hands the banner both stamps, so its Anchor row names the Revalidation", async () => {
+    renderShell("cccc333", {
+      drift: {
+        state: "stale",
+        refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "stale", reason: "changed" }],
+      },
+    });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
+    expect(railValue("Anchor")).toHaveTextContent("verified at bbbb222");
+  });
+
+  it("opens the freshness dialog at the Revalidation commit, not the generation", async () => {
+    renderShell("bbbb222");
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh" }));
+
+    expect(railValue("Page verified at")).toHaveTextContent("bbbb222");
+    expect(screen.getByText(/The Page is at HEAD/)).toBeInTheDocument();
+    expect(screen.queryByText(/Code changed/)).toBeNull();
   });
 });

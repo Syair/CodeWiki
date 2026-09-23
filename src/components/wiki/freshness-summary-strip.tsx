@@ -1,6 +1,7 @@
 import type { RefStatus } from "@/lib/drift/classify";
 import {
   REPAIR_ACTIONS,
+  abbreviateTip,
   describeOriginComparison,
   type TrunkTip,
   type WikiFreshnessSummary,
@@ -23,13 +24,20 @@ const FIGURE = "font-medium tabular-nums text-foreground";
  * sums) live there. A definition list rather than one run-on sentence, so a
  * screen reader hears each figure under its own label and each row wraps on
  * its own at phone width.
+ *
+ * The last row is labelled "Lag counted at", not a generic "Measured at": the
+ * Attention row above it is Drift, read from the working tree at HEAD, and on
+ * a feature branch HEAD is not the trunk tip. The dashboard header names both.
  */
 export function FreshnessSummaryStrip({
   summary,
   trunk,
+  headSha,
 }: {
   summary: WikiFreshnessSummary;
   trunk: TrunkTip | null;
+  /** HEAD as git abbreviated it; the tip is printed at the same length. */
+  headSha: string | null;
 }) {
   return (
     <section
@@ -43,11 +51,11 @@ export function FreshnessSummaryStrip({
         </dd>
         <dt className={TERM}>Lag</dt>
         <dd>
-          <LagLine summary={summary} />
+          <LagLine summary={summary} trunk={trunk} />
         </dd>
-        <dt className={TERM}>Measured at</dt>
+        <dt className={TERM}>Lag counted at</dt>
         <dd>
-          <MeasuredLine trunk={trunk} />
+          <CountedAtLine trunk={trunk} headSha={headSha} />
         </dd>
       </dl>
     </section>
@@ -69,6 +77,11 @@ function AttentionLine({ summary }: { summary: WikiFreshnessSummary }) {
   const actions = REPAIR_ACTIONS.filter((action) => summary.byAction[action] > 0).map(
     (action) => `${summary.byAction[action]} ${action}`,
   );
+  // Unreadable Pages are inside the figures above (their citations are
+  // unknown, not zero), so they are named as a subset, never as left out.
+  const unreadable =
+    summary.unreadable > 0 ? `${summary.unreadable} of these could not be checked.` : null;
+  const notes = [unreadable, leftOut].filter((note): note is string => note !== null);
   return (
     <>
       <span className={FIGURE}>
@@ -78,12 +91,18 @@ function AttentionLine({ summary }: { summary: WikiFreshnessSummary }) {
       {summary.needAttention === 1 ? "needs" : "need"} attention
       {drift.length > 0 && ` — ${drift.join(" · ")}`}
       {actions.length > 0 && `; suggested ${actions.join(" · ")}`}
-      {leftOut && `. ${leftOut}`}
+      {notes.length > 0 && `. ${notes.join(" ")}`}
     </>
   );
 }
 
-function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
+function LagLine({
+  summary,
+  trunk,
+}: {
+  summary: WikiFreshnessSummary;
+  trunk: TrunkTip | null;
+}) {
   const { lag, oldestAnchor } = summary;
   if (summary.citingPages === 0) return <>Nothing to measure.</>;
   const unknown = (
@@ -92,10 +111,14 @@ function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
     </>
   );
   if (lag.max === null) {
-    return (
+    // Without Trunk history every Page is Unknown for that reason alone, and
+    // blaming the anchors would send a reader to fix Pages that are fine.
+    return trunk === null ? (
+      <>{unknown}: no Trunk history to count against, so no figure can be claimed.</>
+    ) : (
       <>
-        {unknown}: no citing Page&apos;s anchor could be placed on the trunk, so no
-        figure can be claimed.
+        {unknown}: no citing Page has a Freshness anchor CodeWiki could place on the
+        Trunk, so no figure can be claimed.
       </>
     );
   }
@@ -134,14 +157,20 @@ function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
   );
 }
 
-function MeasuredLine({ trunk }: { trunk: TrunkTip | null }) {
+function CountedAtLine({
+  trunk,
+  headSha,
+}: {
+  trunk: TrunkTip | null;
+  headSha: string | null;
+}) {
   if (!trunk) {
     return <>No Trunk history CodeWiki can read here, so no Lag can be measured.</>;
   }
   return (
     <>
       <span className="font-mono text-foreground">
-        {trunk.trunk}@{trunk.tip.slice(0, 7)}
+        {trunk.trunk}@{abbreviateTip(trunk.tip, headSha)}
       </span>
       {trunk.origin && ` · ${describeOriginComparison(trunk.trunk, trunk.origin)}`}
     </>

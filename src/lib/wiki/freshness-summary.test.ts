@@ -12,7 +12,10 @@ import { describe, expect, it } from "vitest";
 import type { RefStatus } from "@/lib/drift/classify";
 import type { RepairAction } from "./freshness-verdict";
 import type { PageLag } from "./lag";
+import { driftDashboardPages } from "./drift-payload";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import {
+  abbreviateTip,
   describeOriginComparison,
   summarizeWikiFreshness,
   type FreshnessSummaryRow,
@@ -35,7 +38,7 @@ const unknownLag: PageLag = { kind: "unknown", reason: "Anchor is off trunk." };
 function row(
   lag: PageLag,
   opts: {
-    citations?: number;
+    citations?: number | null;
     drift?: RefStatus;
     recommended?: RepairAction | null;
     generated?: string;
@@ -43,7 +46,8 @@ function row(
   } = {},
 ): FreshnessSummaryRow {
   return {
-    citations: opts.citations ?? 3,
+    // Not `??`: a null count (an unreadable Page) must survive as null.
+    citations: opts.citations === undefined ? 3 : opts.citations,
     generated_at_sha: opts.generated ?? "aaaa111",
     verified_at_sha: opts.verified ?? null,
     verdict: {
@@ -101,6 +105,64 @@ describe("who is counted", () => {
     // By drift state within the attention set: a Fresh Page whose anchor is
     // off trunk still needs a Revalidation, and is counted as fresh.
     expect(summary.byDrift).toEqual({ fresh: 1, stale: 2, broken: 2, unknown: 0 });
+  });
+
+  it("keeps a Page the sweep could not read in every figure, and counts it apart", () => {
+    const summary = summarizeWikiFreshness(
+      [
+        {
+          citations: null,
+          generated_at_sha: null,
+          verdict: {
+            drift: "unknown",
+            lag: { kind: "unknown", reason: "This Page carries no Freshness anchor." },
+            recommended: "regenerate",
+          },
+        },
+        row(known(0), { citations: 0 }),
+      ],
+      { tipAt: TIP_AT },
+    );
+
+    // An unknown citation count is not zero: the Page is not "citing nothing".
+    expect(summary).toMatchObject({
+      citingPages: 1,
+      citingNothing: 1,
+      unreadable: 1,
+      needAttention: 1,
+    });
+    expect(summary.byDrift.unknown).toBe(1);
+    expect(summary.byAction.regenerate).toBe(1);
+    expect(summary.lag).toMatchObject({ known: 0, unknown: 1 });
+  });
+
+  it("lands a degraded sweep row, projected as the dashboard does, in attention", () => {
+    // What check.ts returns for a Page whose frontmatter does not parse or
+    // whose check threw, through the dashboard's own projection and verdict.
+    const rows = driftDashboardPages(
+      [
+        {
+          id: null,
+          slug: "malformed",
+          title: "malformed",
+          type: null,
+          generated_at_sha: null,
+          verified_at_sha: null,
+          state: "unknown",
+          refs: [],
+          unreadable: true,
+        },
+      ],
+      {
+        lag: new Map([["malformed", { kind: "unknown", reason: "No anchor." }]]),
+        thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+      },
+    );
+    const summary = summarizeWikiFreshness(rows, { tipAt: TIP_AT });
+
+    expect(summary).toMatchObject({ citingPages: 1, citingNothing: 0, unreadable: 1 });
+    expect(summary.needAttention).toBe(1);
+    expect(summary.lag.unknown).toBe(1);
   });
 });
 
@@ -210,6 +272,7 @@ describe("degenerate wikis", () => {
     expect(summary).toEqual({
       citingPages: 0,
       citingNothing: 0,
+      unreadable: 0,
       needAttention: 0,
       byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
       byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
@@ -259,4 +322,17 @@ describe("the origin comparison, in words", () => {
       expect(text).not.toMatch(/behind/);
     });
   }
+});
+
+describe("abbreviating the trunk tip", () => {
+  const tip = "786f4bb1c2d3".padEnd(40, "0");
+
+  it("follows HEAD's abbreviation when git grew it past 7 characters", () => {
+    expect(abbreviateTip(tip, "786f4bb1c")).toBe("786f4bb1c");
+  });
+
+  it("never abbreviates below 7, with or without a HEAD", () => {
+    expect(abbreviateTip(tip, "786f")).toBe("786f4bb");
+    expect(abbreviateTip(tip, null)).toBe("786f4bb");
+  });
 });

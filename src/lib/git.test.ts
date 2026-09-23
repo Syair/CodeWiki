@@ -241,46 +241,56 @@ describe("systemGit trunk operations", () => {
  * so the comparison reads `refs/remotes/origin/<trunk>` exactly as the last
  * fetch left it, and counts first-parent commits as Lag does.
  *
- *   seed:  one base commit on main, cloned bare into `origin.git`
- *   here:  a clone of origin, the checkout CodeWiki reads
- *   there: a second clone that lands a two-commit feature on origin/main
- *          through a --no-ff merge: three new commits, one first-parent
+ *   seed:      one base commit on main, cloned bare into `origin.git`
+ *   there:     a clone that lands a two-commit feature on origin/main through
+ *              a --no-ff merge: three new commits, one first-parent
+ *   unfetched: cloned before that push and never fetched since
+ *   fetched:   cloned before that push, fetched after it
+ *   diverged:  cloned before that push, one local commit, fetched after it
+ *   fresh:     cloned after that push
+ *
+ * Every state is its own clone, built once here, so each case only reads: no
+ * case depends on another having run first, and none runs git setup inside
+ * an `it` under the default per-test timeout.
  */
 describe("systemGit origin comparison", () => {
   let root: string;
   let seed: string;
-  let here: string;
-  let there: string;
+  let seedSha: string;
+  let unfetched: string;
+  let fetched: string;
+  let diverged: string;
+  let divergedTip: string;
+  let fresh: string;
 
   beforeAll(async () => {
     root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-origin-")));
     seed = join(root, "seed");
     const origin = join(root, "origin.git");
-    here = join(root, "here");
-    there = join(root, "there");
+    const there = join(root, "there");
+    unfetched = join(root, "unfetched");
+    fetched = join(root, "fetched");
+    diverged = join(root, "diverged");
+    fresh = join(root, "fresh");
+
     await mkdir(seed);
     await git(seed, "init -q -b main");
     await writeFile(join(seed, "a.txt"), "a\n");
     await git(seed, "add -A");
     await git(seed, 'commit -q -m "base"');
+    seedSha = await git(seed, "rev-parse HEAD");
     await git(root, `clone -q --bare "${seed}" "${origin}"`);
-    await git(root, `clone -q "${origin}" "${here}"`);
-    await git(root, `clone -q "${origin}" "${there}"`);
-  }, 60_000);
+    for (const clone of [there, unfetched, fetched, diverged]) {
+      await git(root, `clone -q "${origin}" "${clone}"`);
+    }
+    // A local-only branch: no tracking ref exists for it.
+    await git(unfetched, "branch solo");
 
-  afterAll(async () => {
-    await rm(root, { recursive: true, force: true });
-  });
+    await writeFile(join(diverged, "local.txt"), "local\n");
+    await git(diverged, "add -A");
+    await git(diverged, 'commit -q -m "local work"');
+    divergedTip = await git(diverged, "rev-parse HEAD");
 
-  it("matches a fresh clone's tracking ref", async () => {
-    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
-      remoteRef: "origin/main",
-      originOnly: 0,
-      localOnly: 0,
-    });
-  });
-
-  it("reads the tracking ref as of the last fetch, and counts a merged PR once", async () => {
     await git(there, "checkout -q -b feature");
     for (const name of ["b", "c"]) {
       await writeFile(join(there, `${name}.txt`), `${name}\n`);
@@ -291,16 +301,33 @@ describe("systemGit origin comparison", () => {
     await git(there, 'merge -q --no-ff -m "merge feature" feature');
     await git(there, "push -q origin main");
 
-    // Origin moved, but nothing fetched it: the comparison must not either.
-    expect(await systemGit.compareWithOrigin(here, "main")).toMatchObject({
+    await git(fetched, "fetch -q origin");
+    await git(diverged, "fetch -q origin");
+    await git(root, `clone -q "${origin}" "${fresh}"`);
+  }, 60_000);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("matches a fresh clone's tracking ref", async () => {
+    expect(await systemGit.compareWithOrigin(fresh, "main")).toEqual({
+      remoteRef: "origin/main",
       originOnly: 0,
       localOnly: 0,
     });
+  });
 
-    await git(here, "fetch -q origin");
+  it("reads the tracking ref as of the last fetch, and counts a merged PR once", async () => {
+    // Origin moved, but nothing fetched it: the comparison must not either.
+    expect(await systemGit.compareWithOrigin(unfetched, "main")).toEqual({
+      remoteRef: "origin/main",
+      originOnly: 0,
+      localOnly: 0,
+    });
     // Three new commits, one on the first-parent line: Lag's unit, not git's
     // raw count.
-    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
+    expect(await systemGit.compareWithOrigin(fetched, "main")).toEqual({
       remoteRef: "origin/main",
       originOnly: 1,
       localOnly: 0,
@@ -308,26 +335,42 @@ describe("systemGit origin comparison", () => {
   });
 
   it("counts local-only work too, so a diverged clone reports both sides", async () => {
-    await writeFile(join(here, "local.txt"), "local\n");
-    await git(here, "add -A");
-    await git(here, 'commit -q -m "local work"');
-
-    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
+    expect(await systemGit.compareWithOrigin(diverged, "main")).toEqual({
       remoteRef: "origin/main",
       originOnly: 1,
       localOnly: 1,
     });
   });
 
-  it("reports null — not a match — when there is no tracking ref to compare", async () => {
-    await git(here, "branch solo");
+  it("counts from a pinned local tip, not from the branch as it stands now", async () => {
+    // The diverged clone's main has moved on to its local commit; pinned to
+    // the base commit a Lag walk might have read, the local-only work is not
+    // there yet and origin's merge is the only difference.
+    expect(
+      await systemGit.compareWithOrigin(diverged, "main", { localSha: seedSha }),
+    ).toEqual({ remoteRef: "origin/main", originOnly: 1, localOnly: 0 });
+    // Pinned to the branch's own tip, the answer is the unpinned one.
+    expect(
+      await systemGit.compareWithOrigin(diverged, "main", { localSha: divergedTip }),
+    ).toEqual({ remoteRef: "origin/main", originOnly: 1, localOnly: 1 });
+  });
 
+  it("reports null for a pinned tip that is not a sha, or not in the repo", async () => {
+    expect(
+      await systemGit.compareWithOrigin(diverged, "main", { localSha: "--upload-pack=evil" }),
+    ).toBeNull();
+    expect(
+      await systemGit.compareWithOrigin(diverged, "main", { localSha: "0".repeat(40) }),
+    ).toBeNull();
+  });
+
+  it("reports null — not a match — when there is no tracking ref to compare", async () => {
     // A local-only branch, a repo with no remote, and no repo at all.
-    expect(await systemGit.compareWithOrigin(here, "solo")).toBeNull();
+    expect(await systemGit.compareWithOrigin(unfetched, "solo")).toBeNull();
     expect(await systemGit.compareWithOrigin(seed, "main")).toBeNull();
     expect(await systemGit.compareWithOrigin(plainDir, "main")).toBeNull();
     // A hostile policy value never reaches git's argv.
-    expect(await systemGit.compareWithOrigin(here, "--upload-pack=evil")).toBeNull();
+    expect(await systemGit.compareWithOrigin(unfetched, "--upload-pack=evil")).toBeNull();
   });
 });
 
@@ -350,6 +393,10 @@ describe("createFakeGit origin comparison", () => {
       originOnly: 3,
       localOnly: 0,
     });
+    // The fixture declares counts, not history, so a pinned tip changes nothing.
+    expect(
+      await fake.compareWithOrigin("/repo", "develop", { localSha: "abc1234" }),
+    ).toEqual({ remoteRef: "origin/develop", originOnly: 3, localOnly: 0 });
     expect(await fake.compareWithOrigin("/repo", "feature")).toBeNull();
   });
 });

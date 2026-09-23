@@ -18,6 +18,10 @@
  * - **Pages that cite nothing are left out of every figure**, and how many
  *   were left out is reported. Such a Page projects Lag 0 trivially; counting
  *   it would flatter the wiki with Pages nothing was ever checked for.
+ * - **A Page the sweep could not read is not a Page citing nothing.** Its
+ *   citation count is unknown, not 0, so it stays in every figure (its
+ *   verdict is Unknown drift and Unknown Lag) and is also counted on its own.
+ *   Leaving it out would hide exactly the Pages that most need a look.
  * - **Unknown Lag is counted apart, never as 0** (ADR-0040): an anchor off the
  *   Trunk's first-parent line holds no position, so no number exists for it.
  * - **Percentiles, never sums.** Lag is file-granular, so one broad refactor
@@ -43,18 +47,26 @@ import { freshnessAnchor } from "./lag";
 
 /** As much of a drift dashboard row as the summary reads. */
 export type FreshnessSummaryRow = {
-  /** The Page's whole Reference count, before any display narrowing. */
-  citations: number;
+  /**
+   * The Page's whole Reference count, before any display narrowing; null when
+   * the sweep could not read the Page's citations at all (see `drift-payload`).
+   */
+  citations: number | null;
   generated_at_sha: string | null;
   verified_at_sha?: string | null;
   verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended">;
 };
 
 export type WikiFreshnessSummary = {
-  /** Pages with at least one Reference: the population of every figure below. */
+  /**
+   * Pages not known to cite nothing: those with at least one Reference, plus
+   * those the sweep could not read. The population of every figure below.
+   */
   citingPages: number;
-  /** Pages left out of every figure because they cite nothing. */
+  /** Pages left out of every figure because they are known to cite nothing. */
   citingNothing: number;
+  /** Of `citingPages`, those the sweep could not check at all. */
+  unreadable: number;
   /** Citing Pages whose Freshness verdict recommends a repair action. */
   needAttention: number;
   /** `needAttention`, split by the action each verdict recommends. */
@@ -123,14 +135,18 @@ export function summarizeWikiFreshness(
   const knownLag: number[] = [];
   const knownAnchors: string[] = [];
   let citingPages = 0;
+  let unreadable = 0;
   let needAttention = 0;
   let unknown = 0;
   let max: { commits: number; spanMs: number } | null = null;
   let oldest: { sha: string; anchoredAt: number } | null = null;
 
   for (const row of rows) {
+    // Only a known zero leaves a Page out. An unreadable row (null) stays in,
+    // so its Unknown verdict reaches the attention count and the Unknown Lag.
     if (row.citations === 0) continue;
     citingPages += 1;
+    if (row.citations === null) unreadable += 1;
 
     const { recommended, drift, lag } = row.verdict;
     if (recommended !== null) {
@@ -175,6 +191,7 @@ export function summarizeWikiFreshness(
   return {
     citingPages,
     citingNothing: rows.length - citingPages,
+    unreadable,
     needAttention,
     byAction,
     byDrift,
@@ -209,6 +226,16 @@ export function describeOriginComparison(trunk: string, origin: OriginComparison
           : `${local} and ${remoteRef} have diverged: ${firstParentCommits(localOnly)} ` +
             `only on ${local}, ${originOnly} only on ${remoteRef}`;
   return `${body} (as of last fetch)`;
+}
+
+/**
+ * The trunk tip, abbreviated as long as git abbreviated HEAD. `rev-parse
+ * --short` grows past 7 characters in a larger repository, so a fixed
+ * `.slice(0, 7)` could name one commit two ways on one screen; every surface
+ * that prints the tip beside HEAD abbreviates it here.
+ */
+export function abbreviateTip(tip: string, headSha: string | null): string {
+  return tip.slice(0, Math.max(7, headSha?.length ?? 0));
 }
 
 function firstParentCommits(count: number): string {
