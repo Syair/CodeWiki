@@ -4,6 +4,7 @@ import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { freshnessAnchor } from "@/lib/wiki/lag";
 import { computeWikiLag } from "@/lib/wiki/lag-trunk";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
@@ -41,7 +42,7 @@ export default async function DriftPage() {
     wikiDir,
     pages: rows.map((page) => ({
       key: page.slug,
-      anchor: page.generated_at_sha,
+      anchor: freshnessAnchor(page),
       files: page.refs.map((ref) => ref.ref.path),
     })),
   });

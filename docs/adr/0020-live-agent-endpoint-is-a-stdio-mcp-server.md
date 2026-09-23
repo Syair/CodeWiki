@@ -1,5 +1,7 @@
 # The live agent endpoint is a stdio MCP server wrapping the domain layer, not an HTTP API
 
+> **Amended (2026-09-22), see ADR-0041:** `get_page` widens additively. Its structured result gains `freshness`, the reader banner's verdict plus the non-fresh References, and a Page that is not up to date gets one quoted line before its body. The read stays a read: the freshness composition writes nothing to the wiki, so it holds under `CODEWIKI_MCP_READONLY`.
+>
 > **Amended by ADR-0027:** `expand` (and with it the `CODEWIKI_AGENT` requirement and the nested generation Agent) is gone from the MCP surface — the write operation is now **Direct authoring** via `save_page`. The transport, target-resolution, locking, packaging, and result-convention decisions below still stand.
 >
 > **Amended by COD-104:** the registry remains bypassed, but the headless target is now the explicit absolute pair `CODEWIKI_TARGET` + optional `CODEWIKI_WIKI_DIR`. Omitting the latter preserves the in-repo `<cwd>/.codewiki` default. A configured external wiki is bound to its configured source root; a differing per-call `cwd` is rejected rather than producing a cross-project `WikiTarget`.

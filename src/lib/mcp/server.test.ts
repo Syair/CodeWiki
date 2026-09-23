@@ -5,7 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
+import type { PageFreshness } from "@/lib/wiki/page-freshness";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES } from "./tool-names";
@@ -127,9 +129,76 @@ describe("createCodewikiMcpServer", () => {
     const ok = await client.callTool({ name: "get_page", arguments: { ref: "login-flow" } });
     expect(ok.isError).toBeFalsy();
     expect((ok.structuredContent as { title: string }).title).toBe("Login flow");
+    // Every read carries the reader's freshness verdict (ADR-0041). This
+    // fixture cites nothing, which the Agent is told before the body.
+    expect((ok.structuredContent as { freshness: { references: number } }).freshness.references).toBe(0);
+    const [first] = ok.content as { type: string; text: string }[];
+    expect(first.text).toMatch(/^> Not drift-tracked: this Page cites no code/);
 
     const miss = await client.callTool({ name: "get_page", arguments: { ref: "nope" } });
     expect(miss.isError).toBe(true);
+  });
+
+  it("get_page drift-checks citations against the source root, not an external wiki dir", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "mcp-freshness-wiki-"));
+    try {
+      process.env.CODEWIKI_WIKI_DIR = wikiDir;
+      await mkdir(join(cwd, "src"), { recursive: true });
+      const auth = [
+        "export function login(user: string): boolean {",
+        "  return user.length > 0;",
+        "}",
+        "",
+        "export function logout(): void {}",
+        "",
+      ].join("\n");
+      await writeFile(join(cwd, "src", "auth.ts"), auth, "utf8");
+      const source = [
+        "---",
+        "id: AUTH",
+        "title: Auth",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: symbol",
+        "    path: src/auth.ts",
+        "    symbol: login",
+        "  - kind: lines",
+        "    path: src/auth.ts",
+        "    lines: [5, 5]",
+        "---",
+        "",
+        "# Auth",
+        "",
+        "Login accepts any non-empty user.",
+        "",
+      ].join("\n");
+      await writeFile(join(wikiDir, "auth.mdx"), await captureReferenceHashes(source, cwd), "utf8");
+      await writeFile(
+        join(cwd, "src", "auth.ts"),
+        auth.replace("user.length", "user.trim().length").replace("void {}", "void { return; }"),
+        "utf8",
+      );
+      const { client } = await connect();
+      // Listing first makes the client validate structuredContent against the
+      // declared output schema on every call below.
+      await client.listTools();
+
+      const res = await client.callTool({ name: "get_page", arguments: { ref: "auth" } });
+      expect(res.isError).toBeFalsy();
+      const freshness = (res.structuredContent as { freshness: PageFreshness }).freshness;
+      // Stale, not Broken: resolved under the wiki dir, src/auth.ts would not exist.
+      expect(freshness).toMatchObject({ state: "stale", references: 2, role: "content" });
+      expect(freshness.changed).toEqual([
+        expect.objectContaining({ path: "src/auth.ts", symbol: "login", status: "stale" }),
+        expect.objectContaining({ path: "src/auth.ts", lines: [5, 5], status: "stale" }),
+      ]);
+      const [first] = res.content as { type: string; text: string }[];
+      expect(first.text.startsWith("> ")).toBe(true);
+      expect(first.text).toContain("src/auth.ts#login (stale), src/auth.ts:5-5 (stale)");
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
   });
 
   it("get_page resolves an id with no index.json on disk", async () => {

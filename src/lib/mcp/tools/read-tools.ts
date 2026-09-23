@@ -19,6 +19,7 @@ import {
   guard,
   text,
 } from "@/lib/mcp/tool-registration";
+import type { PageFreshness } from "@/lib/wiki/page-freshness";
 
 const relatedHitShape = {
   id: z.string(),
@@ -27,6 +28,78 @@ const relatedHitShape = {
   url: z.string(),
   score: z.number(),
 };
+
+const freshnessShape = z.object({
+  state: z.enum(["fresh", "stale", "broken", "unknown"]),
+  tone: z.enum(["none", "note", "warning", "alert"]),
+  headline: z.string(),
+  reason: z.string(),
+  recommended: z.enum(["refresh", "regenerate", "revalidate", "investigate"]).nullable(),
+  lag: z.string(),
+  lagCommits: z.number().nullable(),
+  references: z.number(),
+  role: z.enum(["category", "area", "content"]),
+  changed: z.array(
+    z.object({
+      path: z.string(),
+      symbol: z.string().optional(),
+      lines: z.tuple([z.number(), z.number()]).optional(),
+      status: z.enum(["stale", "broken", "unknown"]),
+      reason: z.string(),
+    }),
+  ),
+});
+
+/** Changed citations named in the notice; the structured list carries all of them. */
+const NOTICE_MAX_CHANGED = 5;
+
+/**
+ * The line an Agent reads before the body, or null when there is nothing to
+ * say. The verdict's own words lead, so the Agent and the reader banner never
+ * disagree; what is added is fact, never a second verdict:
+ *
+ *   - a Page that cites nothing is called out even when its verdict is quiet,
+ *     because "fresh" there means nothing it cites changed, not that anything
+ *     was checked (a Category cites nothing by design, ADR-0032);
+ *   - an Area whose coarse roll-up stays fresh (ADR-0048) still names the
+ *     References under it that moved, whatever the Lag tone.
+ *
+ * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
+ * which check to run is left to the tool description and the skills.
+ */
+export function freshnessNotice(freshness: PageFreshness): string | null {
+  if (freshness.references === 0) {
+    return freshness.role === "category"
+      ? "Category shelf: it groups other Pages and cites no code itself; read its children for sourced detail."
+      : "Not drift-tracked: this Page cites no code, so CodeWiki cannot check its prose against the source.";
+  }
+  const label = (ref: PageFreshness["changed"][number]) =>
+    `${ref.path}${ref.symbol ? `#${ref.symbol}` : ref.lines ? `:${ref.lines[0]}-${ref.lines[1]}` : ""} (${ref.status})`;
+  const shown = freshness.changed.slice(0, NOTICE_MAX_CHANGED).map(label);
+  const more = freshness.changed.length - shown.length;
+  const changed = shown.length
+    ? `Changed citations: ${shown.join(", ")}${more > 0 ? `, and ${more} more` : ""}.` +
+      " Check them against the current source, or qualify what rests on them, before relying on this Page."
+    : "";
+  if (freshness.role === "area" && freshness.state === "fresh" && changed) {
+    // The verdict's reason is the coarse roll-up speaking ("every citation
+    // matches"), so it is replaced here rather than set beside a list that
+    // contradicts it. The headline is kept, quoted, so the banner still agrees.
+    const lag =
+      freshness.lagCommits === null ? asSentence(freshness.lag) : `Lag: ${freshness.lag}.`;
+    return (
+      `Overview reads "${freshness.headline}": an Area's roll-up is coarse by design, ` +
+      `so it stays fresh while individual References change. ${lag} ${changed}`
+    );
+  }
+  if (freshness.tone === "none") return null;
+  return `${freshness.headline}. ${freshness.reason}${changed ? ` ${changed}` : ""}`;
+}
+
+function asSentence(text: string): string {
+  const trimmed = text.trim();
+  return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
 
 const citingPageShape = z.object({
   id: z.string(),
@@ -306,7 +379,15 @@ export function registerReadTools(
     {
       title: "Get a wiki page",
       description:
-        "Fetch one page's content by slug or immutable id. Errors if no such page exists.",
+        "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
+        "(state, headline, reason, recommended repair, Lag), the cited References that no longer match the source " +
+        "(changed), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
+        "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
+        "what rests on them before relying on it. references: 0 means nothing on the Page is " +
+        "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
+        "can read fresh while changed is non-empty. recommended uses the reader's repair names: on this endpoint refresh " +
+        "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
+        "investigate means finding what the missing code became before repairing the citations. Errors if no such page exists.",
       inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),
@@ -314,20 +395,23 @@ export function registerReadTools(
         title: z.string(),
         type: z.string(),
         body: z.string(),
+        freshness: freshnessShape,
       },
     },
     async ({ ref, cwd: callCwd }) =>
       guard(async () => {
-        const page = await getPageOp(ref, callCwd);
-        if (!page) return errorResult(`No page with slug or id "${ref}".`);
+        const page = await getPageOp(ref, callCwd, { freshness: true });
+        if (!page?.freshness) return errorResult(`No page with slug or id "${ref}".`);
+        const notice = freshnessNotice(page.freshness);
         return {
-          content: text(`# ${page.title}\n\n${page.body}`),
+          content: text(`${notice ? `> ${notice}\n\n` : ""}# ${page.title}\n\n${page.body}`),
           structuredContent: {
             slug: page.slug,
             id: page.id,
             title: page.title,
             type: page.type,
             body: page.body,
+            freshness: page.freshness,
           },
         };
       }),

@@ -105,13 +105,18 @@ export function freshnessVerdict(
 
   if (input.drift === "broken") {
     // Refresh is withheld, not deprioritized: an anchored edit needs the cited
-    // symbol to still resolve, and here it does not.
+    // symbol to still resolve, and here it does not. Only broken citations
+    // "no longer resolve"; merely stale ones are counted separately so the
+    // sentence stays true when both are present.
+    const gone = input.refs.filter((ref) => ref.status === "broken").length;
+    const changedToo = drifted - gone;
     return {
       ...base,
       tone: "alert",
       headline: "A cited symbol is gone",
       reason:
-        `${drifted} of ${total} citation${total === 1 ? "" : "s"} no longer resolve. ` +
+        `${gone} of ${total} citation${total === 1 ? "" : "s"} no longer ${gone === 1 ? "resolves" : "resolve"}` +
+        `${changedToo > 0 ? `, and ${changedToo} more changed` : ""}. ` +
         `An incremental Refresh has nothing left to anchor on, so start by looking at ` +
         `what the missing code became${lagHigh ? `, and note ${formatLag(input.lag)} landed since` : ""}.`,
       recommended: "investigate",

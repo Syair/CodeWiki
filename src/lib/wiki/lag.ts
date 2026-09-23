@@ -19,12 +19,13 @@
  *
  * ### What is cached, and what must never be
  *
- * The parsed trunk history is memoized in process, keyed on the trunk tip sha
- * and the walk bound. The Page projection is recomputed every time, from
- * current frontmatter and current policy. A tip-keyed cache of final Page Lag
- * is forbidden and this module does not have one: Revalidation moves a Page's
- * anchor while the code sha stands still, and such a cache would return the old
- * number with total confidence. Nothing is persisted, and in particular nothing
+ * The parsed trunk history is memoized in process, keyed on the trunk tip sha;
+ * the deepest walk read at a tip answers every shallower bound, so a one-Page
+ * read after a wiki-wide one re-reads nothing. The Page projection is
+ * recomputed every time, from current frontmatter and current policy. A
+ * tip-keyed cache of final Page Lag is forbidden and this module does not have
+ * one: Revalidation moves a Page's anchor while the code sha stands still, and
+ * such a cache would return the old number with total confidence. Nothing is persisted, and in particular nothing
  * reaches `index.json`, which is committed and would carry a number that moves
  * twenty times a day onto another machine.
  *
@@ -67,6 +68,20 @@ export type PageLag =
       /** Why no numeric claim can be made — shown verbatim to the user. */
       reason: string;
     };
+
+/**
+ * A Page's **Freshness anchor**: its Revalidation stamp when it has one, else
+ * its generation sha (CONTEXT.md, ADR-0040). Every Lag caller goes through this
+ * one encoding, so a Revalidation catches a Page up on every surface at once.
+ * A surface that read `generated_at_sha` alone would keep counting from before
+ * the attestation, and its "revalidate" advice could never clear.
+ */
+export function freshnessAnchor(frontmatter: {
+  generated_at_sha: string | null;
+  verified_at_sha?: string | null;
+}): string | null {
+  return frontmatter.verified_at_sha ?? frontmatter.generated_at_sha ?? null;
+}
 
 /* ------------------------------------------------------------------------- */
 /* Projection                                                                */

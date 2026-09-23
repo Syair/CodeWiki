@@ -251,7 +251,7 @@ The commit a Page's truthfulness is currently pinned to: its **Revalidation** st
 _Avoid_: Last-touched sha (a prose edit is not an attestation), current sha
 
 **Freshness verdict**:
-The single answer to "what should I do about this Page", composed from **Drift** and **Lag** by one pure, total function (`freshness-verdict.ts`): a tone, a headline, a reason, one *recommended* **repair action** (`refresh` / `regenerate` / `revalidate` / `investigate`), and the alternates that stay live beside it. Neither Drift nor Lag answers that question alone, and before this every surface answered it for itself — so the page banner and the drift dashboard now read the same verdict and cannot suggest different repairs for the same Page. Advisory, never gating: a badly-set threshold in **Wiki policy** costs a poor suggestion, never a blocked repair (ADR-0039/0041).
+The single answer to "what should I do about this Page", composed from **Drift** and **Lag** by one pure, total function (`freshness-verdict.ts`): a tone, a headline, a reason, one *recommended* **repair action** (`refresh` / `regenerate` / `revalidate` / `investigate`), and the alternates that stay live beside it. Neither Drift nor Lag answers that question alone, and before this every surface answered it for itself — so the page banner, the drift dashboard, and every Agent-facing `get_page` (Live endpoint and Ask) now read the same verdict and cannot suggest different repairs for the same Page. Advisory, never gating: a badly-set threshold in **Wiki policy** costs a poor suggestion, never a blocked repair (ADR-0039/0041).
 _Avoid_: Drift state (that is one input), recommendation engine, score
 
 **Wiki policy**:

@@ -35,8 +35,10 @@ finish.
      citation to point at the new name/location (or drop it if the concept is
      gone).
 2. For each affected page, **`get_page`** (by id) and read it against your
-   change. If nothing the page *says* became wrong (e.g. an internal tweak
-   that doesn't change the described behavior), the page's prose needs no
+   change. Its `freshness` is the verdict the reader's banner shows, and
+   `freshness.changed` lists the citations that no longer match. If nothing
+   the page *says* became wrong (e.g. an internal tweak that doesn't change
+   the described behavior), the page's prose needs no
    rewrite — call **`revalidate_page`** with its slug or id instead. It
    re-resolves every Reference, recaptures hashes, and stamps verification
    separately from generation, without spawning an agent or touching the

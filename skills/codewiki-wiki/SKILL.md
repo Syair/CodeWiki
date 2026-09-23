@@ -44,7 +44,21 @@ Navigate with it:
 - Follow `parent` to read a page in the context of its parent; follow
   `<CrossLink>` tags in the prose to related pages.
 
-Read Page bodies through `get_page`. When a title scan misses, `search_wiki`
+Read Page bodies through `get_page`. It also returns the Page's `freshness`
+(the same verdict the reader's banner shows), and a Page that is not up to date
+arrives with one quoted line before its body. Take it seriously: a `stale` or
+`broken` Page may describe code that has since moved, and `freshness.changed`
+names the citations that no longer match. Check those with `get_source` before
+you rely on what the Page says about them. An Area's roll-up is coarse, so it
+can read `fresh` while `changed` is non-empty; read `changed` either way.
+`references: 0` means nothing on the Page is drift-tracked, so treat its claims
+as unverified (a Category cites nothing by design; its children carry the
+sources). `freshness.recommended` uses the reader's repair names: `refresh`
+and `regenerate` both mean rewriting the Page with `save_page` and its id,
+`revalidate` means `revalidate_page`, and `investigate` means finding what
+the missing code became before repairing the citations.
+
+When a title scan misses, `search_wiki`
 searches page *prose* and returns each match's best passage — send the
 question as-is; passages containing every word rank first, and when none does
 the best partial matches come back with the words each is `missing`. Then

@@ -47,6 +47,7 @@ import {
   type FileImports,
 } from "@/lib/wiki/code-graph/neighborhood";
 import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
+import { pageFreshness, type PageFreshness } from "@/lib/wiki/page-freshness";
 import { listSlugs, readPage } from "@/lib/wiki/read";
 import {
   savePage,
@@ -166,6 +167,8 @@ export type PageView = {
   type: PageType;
   body: string;
   frontmatter: Frontmatter;
+  /** Present when requested: the one freshness verdict, for the reading Agent (ADR-0041). */
+  freshness?: PageFreshness;
 };
 
 /**
@@ -197,8 +200,9 @@ async function resolvePageRef(
 export async function getPageOp(
   ref: string,
   callCwd?: string,
+  opts: { freshness?: boolean; git?: GitPort } = {},
 ): Promise<PageView | null> {
-  const { wikiDir } = await resolveAgentWikiTarget(callCwd);
+  const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
   const raw = await resolvePageRef(ref, wikiDir);
   if (!raw) return null;
   const { slug } = raw;
@@ -212,6 +216,15 @@ export async function getPageOp(
     type: fm.type,
     body: split.body,
     frontmatter: fm,
+    ...(opts.freshness
+      ? {
+          freshness: await pageFreshness(
+            { cwd, wikiDir },
+            { key: slug, frontmatter: fm },
+            opts.git ? { git: opts.git } : {},
+          ),
+        }
+      : {}),
   };
 }
 

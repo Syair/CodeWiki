@@ -28,6 +28,7 @@ import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
 import { generateValidatedJson } from "./agent-json";
+import type { PageFreshness } from "./page-freshness";
 import {
   loadOrBuildRoutingMapReadOnly,
   slimRoutingMap,
@@ -161,7 +162,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
       function: {
         name: "get_page",
         description:
-          "Read one wiki page in full by slug or page id: title, type, purpose, and complete body.",
+          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, changed citations). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). references: 0 means nothing on the page is drift-tracked.",
         parameters: {
           type: "object",
           properties: { ref: { type: "string" } },
@@ -229,7 +230,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
         case "get_page": {
           const ref = stringArg(args.ref);
           if (!ref) return json({ error: "get_page requires a ref" });
-          const page = await readAskPage(wikiDir, ref);
+          const page = await readAskPage({ cwd, wikiDir }, ref);
           return page
             ? json(page)
             : json({ error: `No page matches "${ref}"` });
@@ -263,11 +264,19 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
   };
 }
 
-/** `get_page` for Ask: body + identity, resolved by slug then by id. */
+/**
+ * `get_page` for Ask's API executor: body + identity, resolved by slug then by
+ * id, plus the same freshness the Live endpoint's `get_page` carries, so both
+ * Ask transports see one verdict (ADR-0052's shared read operations).
+ */
 async function readAskPage(
-  wikiDir: string,
+  target: { cwd: string; wikiDir: string },
   ref: string,
-): Promise<{ slug: string; title: string; purpose: string; body: string } | null> {
+): Promise<
+  | { slug: string; title: string; purpose: string; body: string; freshness: PageFreshness }
+  | null
+> {
+  const { wikiDir } = target;
   const { readPage } = await import("./read");
   const { splitPage } = await import("@/lib/drift/frontmatter");
   const raw = await readPage(ref, wikiDir);
@@ -288,11 +297,13 @@ async function readAskPage(
   if (!source) return null;
   const split = splitPage(source);
   if (!split) return null;
+  const { pageFreshness } = await import("./page-freshness");
   return {
     slug,
     title: split.frontmatter.title,
     purpose: split.frontmatter.purpose ?? "",
     body: split.body,
+    freshness: await pageFreshness(target, { key: slug, frontmatter: split.frontmatter }),
   };
 }
 

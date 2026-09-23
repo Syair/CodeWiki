@@ -88,6 +88,18 @@ describe("the five states ADR-0041 names", () => {
     }
   });
 
+  it("Broken counts only unresolvable citations as gone, and stale ones separately", () => {
+    const mixed = verdict({
+      drift: "broken",
+      lag: lowLag,
+      refs: [{ status: "broken" }, { status: "stale" }, { status: "stale" }, { status: "fresh" }],
+    });
+    expect(mixed.reason).toContain("1 of 4 citations no longer resolves, and 2 more changed.");
+
+    const onlyBroken = verdict({ drift: "broken", lag: lowLag, refs: refs(3, 2, "broken") });
+    expect(onlyBroken.reason).toContain("2 of 3 citations no longer resolve.");
+  });
+
   it("Unknown anchor refuses a numeric claim instead of guessing one", () => {
     const stale = verdict({ drift: "stale", lag: unknownLag, refs: refs(4, 1) });
     const fresh = verdict({ drift: "fresh", lag: unknownLag, refs: refs(4, 0) });

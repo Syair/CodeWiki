@@ -16,6 +16,7 @@ const page = (refs: PageDriftDetail["refs"]): PageDriftDetail => ({
   title: "Auth",
   type: "module",
   generated_at_sha: "abc",
+  verified_at_sha: null,
   state: "stale",
   refs,
 });
