@@ -11,7 +11,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit, type TrunkCommit } from "@/lib/git";
-import { formatLag, projectPageLag } from "./lag";
+import { formatLag, freshnessAnchor, projectPageLag } from "./lag";
 import {
   _resetTrunkOrderCacheForTests,
   buildTrunkOrder,
@@ -102,6 +102,14 @@ describe("what Lag counts", () => {
   });
 });
 
+describe("which commit Lag counts from", () => {
+  it("prefers the Revalidation stamp, so revalidating resets Lag on every surface", () => {
+    expect(freshnessAnchor({ generated_at_sha: "eeee000", verified_at_sha: "cccc000" })).toBe("cccc000");
+    expect(freshnessAnchor({ generated_at_sha: "eeee000" })).toBe("eeee000");
+    expect(freshnessAnchor({ generated_at_sha: null, verified_at_sha: null })).toBeNull();
+  });
+});
+
 describe("when no number may be claimed", () => {
   it("refuses an anchor that is not on the first-parent history", async () => {
     const built = (await order())!;
@@ -145,6 +153,40 @@ describe("what may and may not be cached", () => {
 
     // One cheap tip probe on the second call; the walk itself is not re-read.
     expect(reads.mock.calls.length - before).toBe(1);
+  });
+
+  it("answers a shallower walk from the deepest one read at the same tip", async () => {
+    // 600 commits: an off-trunk anchor forces the walk past the first 500. The
+    // one-Page read after it (a get_page) must not re-walk the shallower 500.
+    const long: TrunkCommit[] = Array.from({ length: 600 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (600 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const port = createFakeGit({ headSha: long[0].sha.slice(0, 7), trunkHistory: long });
+    const reads = vi.spyOn(port, "firstParentHistory");
+
+    await buildTrunkOrder({ cwd, wikiDir, anchors: ["f00dfeed"], git: port });
+    const before = reads.mock.calls.length;
+    const shallow = await buildTrunkOrder({ cwd, wikiDir, anchors: [long[10].sha.slice(0, 7)], git: port });
+
+    expect(reads.mock.calls.length - before).toBe(1);
+    // Sliced to the bound this build asked for, so truncation still reads true.
+    expect(shallow?.commits).toHaveLength(500);
+    expect(shallow?.truncated).toBe(true);
+  });
+
+  it("shares one walk between concurrent reads at the same tip", async () => {
+    const port = git();
+    const reads = vi.spyOn(port, "firstParentHistory");
+
+    await Promise.all([
+      buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port }),
+      buildTrunkOrder({ cwd, wikiDir, anchors: ["cccc000"], git: port }),
+    ]);
+
+    const walks = reads.mock.calls.filter(([, , opts]) => opts?.limit !== 1);
+    expect(walks).toHaveLength(1);
   });
 
   it("does not cache a Page's Lag across a Revalidation that moved its anchor", async () => {

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents/agent";
+import { captureReferenceHashes } from "@/lib/drift";
 import { _clearPageBodyCorpusCache } from "./body-search";
 import {
   ASK_ALLOWED_MCP_TOOLS,
@@ -14,6 +15,7 @@ import {
   validateAskResponse,
   type AskTurn,
 } from "./ask";
+import type { PageFreshness } from "./page-freshness";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
@@ -178,9 +180,44 @@ describe("buildAskToolset", () => {
   it("get_page reads a full page by slug", async () => {
     const toolset = buildAskToolset({ cwd, wikiDir });
     const raw = await toolset.execute("get_page", JSON.stringify({ ref: "lag-accounting" }));
-    const parsed = JSON.parse(raw) as { title: string; body: string };
+    const parsed = JSON.parse(raw) as { title: string; body: string; freshness: PageFreshness };
     expect(parsed.title).toBe("Lag accounting");
     expect(parsed.body).toContain("freshness anchor");
+    // The same freshness the Live endpoint carries (ADR-0052): this fixture
+    // cites nothing, which the answering model must be able to see.
+    expect(parsed.freshness).toMatchObject({ references: 0, role: "content", changed: [] });
+  });
+
+  it("get_page drift-checks the cited code under the source root", async () => {
+    await mkdir(join(cwd, "src"), { recursive: true });
+    const auth = "export function login(user: string): boolean {\n  return user.length > 0;\n}\n";
+    await writeFile(join(cwd, "src", "auth.ts"), auth, "utf8");
+    const source = [
+      "---",
+      "id: pg_cccc3333",
+      "title: Login",
+      "type: flow",
+      "generated_at_sha: 0000000000000000000000000000000000000000",
+      "references:",
+      "  - kind: symbol",
+      "    path: src/auth.ts",
+      "    symbol: login",
+      "---",
+      "",
+      "Login accepts any non-empty user.",
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, "login.mdx"), await captureReferenceHashes(source, cwd), "utf8");
+    await writeFile(join(cwd, "src", "auth.ts"), auth.replace("user.length", "user.trim().length"), "utf8");
+
+    const toolset = buildAskToolset({ cwd, wikiDir });
+    const parsed = JSON.parse(await toolset.execute("get_page", JSON.stringify({ ref: "login" }))) as {
+      freshness: PageFreshness;
+    };
+    expect(parsed.freshness).toMatchObject({ state: "stale", references: 1 });
+    expect(parsed.freshness.changed).toEqual([
+      expect.objectContaining({ path: "src/auth.ts", symbol: "login", status: "stale" }),
+    ]);
   });
 
   it("answers unknown tools and missing args with tool errors, not throws", async () => {

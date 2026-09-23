@@ -88,6 +88,18 @@ describe("the five states ADR-0041 names", () => {
     }
   });
 
+  it("Broken counts only unresolvable citations as gone, and stale ones separately", () => {
+    const mixed = verdict({
+      drift: "broken",
+      lag: lowLag,
+      refs: [{ status: "broken" }, { status: "stale" }, { status: "stale" }, { status: "fresh" }],
+    });
+    expect(mixed.reason).toContain("1 of 4 citations no longer resolves, and 2 more changed.");
+
+    const onlyBroken = verdict({ drift: "broken", lag: lowLag, refs: refs(3, 2, "broken") });
+    expect(onlyBroken.reason).toContain("2 of 3 citations no longer resolve.");
+  });
+
   it("Unknown anchor refuses a numeric claim instead of guessing one", () => {
     const stale = verdict({ drift: "stale", lag: unknownLag, refs: refs(4, 1) });
     const fresh = verdict({ drift: "fresh", lag: unknownLag, refs: refs(4, 0) });
@@ -105,6 +117,22 @@ describe("the five states ADR-0041 names", () => {
     const result = verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown") });
 
     expect(result).toMatchObject({ tone: "note", recommended: "revalidate" });
+  });
+
+  it("states zero Lag as a sentence, never as a lowercase fragment", () => {
+    // formatLag's "up to date with trunk" is a phrase; spliced before "since
+    // it was anchored" it read as a broken sentence on the banner and to Agents.
+    for (const input of [
+      { drift: "unknown" as const, lag: noLag, refs: refs(3, 0, "unknown") },
+      { drift: "stale" as const, lag: noLag, refs: refs(4, 3) },
+    ]) {
+      const { reason } = verdict(input);
+      expect(reason).toContain("No trunk commit has touched a cited file since.");
+      expect(reason).not.toContain("up to date with trunk since");
+    }
+    expect(verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown") }).reason).toContain(
+      "Trunk has moved on by 2 commits",
+    );
   });
 });
 

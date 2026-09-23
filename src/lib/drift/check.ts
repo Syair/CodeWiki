@@ -351,6 +351,9 @@ export type PageDriftDetail = {
   title: string;
   type: string | null;
   generated_at_sha: string | null;
+  /** The Revalidation stamp. With `generated_at_sha` it names the Freshness
+   *  anchor Lag counts from (`freshnessAnchor`). */
+  verified_at_sha: string | null;
   state: RefStatus;
   refs: RefDrift[];
 };
@@ -403,6 +406,7 @@ async function checkOnePageDetailed(
     title: page.slug,
     type: null,
     generated_at_sha: null,
+    verified_at_sha: null,
     state: "unknown",
     refs: [],
   };
@@ -422,6 +426,7 @@ async function checkOnePageDetailed(
       title: fm.title,
       type: fm.type,
       generated_at_sha: fm.generated_at_sha,
+      verified_at_sha: fm.verified_at_sha ?? null,
       state: report.state,
       refs: report.refs,
     };

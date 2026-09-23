@@ -12,8 +12,7 @@ import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
-import { computeWikiLag } from "@/lib/wiki/lag-trunk";
-import type { PageLag } from "@/lib/wiki/lag";
+import { pageLag } from "@/lib/wiki/page-freshness";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
 import { relatedPagesForReader } from "@/lib/wiki/related";
@@ -111,7 +110,7 @@ export default async function WikiPage({
     ? freshnessVerdict(
         {
           drift: drift.state,
-          lag: await pageLag(cwd, wikiDir, raw.slug, frontmatter),
+          lag: await pageLag({ cwd, wikiDir }, raw.slug, frontmatter),
           refs: drift.refs,
         },
         await resolveFreshnessThresholds(wikiDir),
@@ -133,31 +132,6 @@ export default async function WikiPage({
       {content}
     </ReaderShell>
   );
-}
-
-/** This Page's Lag, degrading to Unknown rather than to a false zero. */
-async function pageLag(
-  cwd: string,
-  wikiDir: string,
-  slug: string,
-  frontmatter: CompiledPage["frontmatter"],
-): Promise<PageLag> {
-  const unknown: PageLag = {
-    kind: "unknown",
-    reason: "Lag could not be computed for this Page.",
-  };
-  const lags = await computeWikiLag({
-    cwd,
-    wikiDir,
-    pages: [
-      {
-        key: slug,
-        anchor: frontmatter.generated_at_sha,
-        files: frontmatter.references.map((ref) => ref.path),
-      },
-    ],
-  }).catch(() => null);
-  return lags?.get(slug) ?? unknown;
 }
 
 export async function generateMetadata({ params }: { params: Params }) {

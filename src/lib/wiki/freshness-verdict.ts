@@ -105,13 +105,18 @@ export function freshnessVerdict(
 
   if (input.drift === "broken") {
     // Refresh is withheld, not deprioritized: an anchored edit needs the cited
-    // symbol to still resolve, and here it does not.
+    // symbol to still resolve, and here it does not. Only broken citations
+    // "no longer resolve"; merely stale ones are counted separately so the
+    // sentence stays true when both are present.
+    const gone = input.refs.filter((ref) => ref.status === "broken").length;
+    const changedToo = drifted - gone;
     return {
       ...base,
       tone: "alert",
       headline: "A cited symbol is gone",
       reason:
-        `${drifted} of ${total} citation${total === 1 ? "" : "s"} no longer resolve. ` +
+        `${gone} of ${total} citation${total === 1 ? "" : "s"} no longer ${gone === 1 ? "resolves" : "resolve"}` +
+        `${changedToo > 0 ? `, and ${changedToo} more changed` : ""}. ` +
         `An incremental Refresh has nothing left to anchor on, so start by looking at ` +
         `what the missing code became${lagHigh ? `, and note ${formatLag(input.lag)} landed since` : ""}.`,
       recommended: "investigate",
@@ -142,8 +147,8 @@ export function freshnessVerdict(
       headline: "Some citations could not be checked",
       reason:
         `Drift could not compare every citation against the current tree. ` +
-        `${formatLag(input.lag)} since this Page was anchored. Revalidating re-captures ` +
-        `the evidence without rewriting the prose.`,
+        `${churn(input.lag)} Revalidating re-captures the evidence without rewriting ` +
+        `the prose.`,
       recommended: "revalidate",
       alternates: others("revalidate"),
     };
@@ -189,7 +194,7 @@ export function freshnessVerdict(
         ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted ` +
           `(${percent(staleRatio)}, at or above this wiki's ${percent(thresholds.staleRatio)} ` +
           `threshold), so an anchored edit would be patching most of the Page. ` +
-          `${formatLag(input.lag)} since it was anchored.`
+          `${churn(input.lag)}`
         : `Only ${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted, but ` +
           `${formatLag(input.lag)} touched the files this Page cites — past this wiki's ` +
           `threshold of ${thresholds.lag}. Heavy surrounding churn usually means missing ` +
