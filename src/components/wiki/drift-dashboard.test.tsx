@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { summarizeWikiFreshness, type TrunkTip } from "@/lib/wiki/freshness-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { DriftDashboard } from "./drift-dashboard";
 
@@ -52,6 +53,12 @@ function activeRun(): RefreshRunSnapshot {
   };
 }
 
+const staleRef = {
+  ref: { kind: "file" as const, path: "src/a.ts" },
+  status: "stale" as const,
+  reason: "changed",
+};
+
 const pages = driftDashboardPages(
   [
     {
@@ -62,7 +69,7 @@ const pages = driftDashboardPages(
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
-      refs: [],
+      refs: [staleRef],
     },
     {
       id: "page-beta",
@@ -72,7 +79,7 @@ const pages = driftDashboardPages(
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
-      refs: [],
+      refs: [staleRef],
     },
   ],
   {
@@ -83,6 +90,14 @@ const pages = driftDashboardPages(
     thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
   },
 );
+
+const trunk: TrunkTip = {
+  trunk: "main",
+  tip: "786f4bb".padEnd(40, "0"),
+  tipAt: Date.UTC(2026, 8, 20),
+  origin: null,
+};
+const summary = summarizeWikiFreshness(pages, { tipAt: trunk.tipAt });
 
 beforeEach(() => {
   refreshApi.read.mockResolvedValue({ run: activeRun() });
@@ -101,6 +116,8 @@ describe("DriftDashboard refresh progress", () => {
       graph: { dangling: [], orphans: [] },
       malformed: [],
       headSha: "abc123",
+      summary,
+      trunk,
     };
     const first = render(<DriftDashboard {...props} />);
 
@@ -124,5 +141,59 @@ describe("DriftDashboard refresh progress", () => {
     ).toBeVisible();
     expect(screen.getByText("refreshing…")).toBeVisible();
     expect(screen.getByText("queued")).toBeVisible();
+  });
+});
+
+/**
+ * Drift reads the working tree at HEAD; Lag counts the local trunk up to its
+ * tip (ADR-0040). The header must never claim Lag was measured at HEAD when
+ * those are different commits, as they are on any feature branch.
+ */
+describe("DriftDashboard measured-at header", () => {
+  const base = {
+    pages,
+    graph: { dangling: [], orphans: [] },
+    malformed: [],
+    summary,
+  };
+
+  it("names HEAD and the trunk tip apart when they differ", async () => {
+    render(<DriftDashboard {...base} headSha="784ade4" trunk={trunk} />);
+
+    expect(
+      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4 · Lag at main@786f4bb"),
+    ).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
+  it("names one commit when HEAD is the trunk tip", async () => {
+    render(<DriftDashboard {...base} headSha="786f4bb" trunk={trunk} />);
+
+    expect(screen.getByText("wiki-wide freshness at main@786f4bb (HEAD)")).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
+  it("falls back to HEAD alone when there is no trunk history", async () => {
+    render(<DriftDashboard {...base} headSha="784ade4" trunk={null} />);
+
+    expect(screen.getByText("wiki-wide freshness at HEAD 784ade4")).toBeVisible();
+    expect(
+      within(screen.getByRole("region", { name: "Wiki freshness summary" })).getByText(
+        /No Trunk history/,
+      ),
+    ).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
+  it("renders the summary strip above the drift chips", async () => {
+    render(<DriftDashboard {...base} headSha="784ade4" trunk={trunk} />);
+
+    const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
+    expect(within(strip).getByText("2 of 2")).toBeVisible();
+    const chip = screen.getByText("2 stale", { selector: "span.rounded-full" });
+    expect(
+      strip.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 });

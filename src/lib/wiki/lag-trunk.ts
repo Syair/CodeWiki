@@ -116,13 +116,28 @@ async function readHistory(
   return commits.slice(0, limit);
 }
 
+type LagInput<T> = { cwd: string; wikiDir: string; pages: readonly T[]; git?: GitPort };
+type LagPage = { key: string; anchor: string | null | undefined; files: readonly string[] };
+
+/** A whole-corpus Lag projection together with the order it was counted on. */
+export type WikiLagMeasurement = {
+  /**
+   * The exact Trunk order every Lag in `lag` was projected against; null when
+   * there is none. Returned rather than re-derived, because a second tip probe
+   * could land on a newer commit and name a tip these numbers never saw.
+   */
+  order: TrunkOrder | null;
+  lag: Map<string, PageLag>;
+};
+
 /**
- * Project Lag for a whole corpus in one pass — the unit ADR-0041 mandates.
- * Returns a map keyed by whatever `key` each input carries.
+ * Project Lag for a whole corpus in one pass — the unit ADR-0041 mandates —
+ * and keep the order it was counted on, for a surface that must say which
+ * trunk tip its numbers were measured at (the drift dashboard's summary).
  */
-export async function computeWikiLag<T extends { key: string; anchor: string | null | undefined; files: readonly string[] }>(
-  input: { cwd: string; wikiDir: string; pages: readonly T[]; git?: GitPort },
-): Promise<Map<string, PageLag>> {
+export async function measureWikiLag<T extends LagPage>(
+  input: LagInput<T>,
+): Promise<WikiLagMeasurement> {
   const anchors = input.pages
     .map((page) => page.anchor)
     .filter((anchor): anchor is string => Boolean(anchor));
@@ -132,18 +147,28 @@ export async function computeWikiLag<T extends { key: string; anchor: string | n
     anchors,
     ...(input.git ? { git: input.git } : {}),
   });
-  const result = new Map<string, PageLag>();
+  const lag = new Map<string, PageLag>();
   if (!order) {
     for (const page of input.pages) {
-      result.set(page.key, {
+      lag.set(page.key, {
         kind: "unknown",
         reason:
           "No Trunk history is available here — Lag is defined against committed " +
           "trunk commits, and this target has none CodeWiki can read.",
       });
     }
-    return result;
+    return { order: null, lag };
   }
-  for (const page of input.pages) result.set(page.key, projectPageLag(order, page));
-  return result;
+  for (const page of input.pages) lag.set(page.key, projectPageLag(order, page));
+  return { order, lag };
+}
+
+/**
+ * Project Lag for a whole corpus in one pass — the unit ADR-0041 mandates.
+ * Returns a map keyed by whatever `key` each input carries.
+ */
+export async function computeWikiLag<T extends LagPage>(
+  input: LagInput<T>,
+): Promise<Map<string, PageLag>> {
+  return (await measureWikiLag(input)).lag;
 }

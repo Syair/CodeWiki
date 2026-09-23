@@ -142,7 +142,32 @@ export interface GitPort {
     branch: string,
     opts?: { limit?: number },
   ): Promise<TrunkCommit[] | null>;
+  /**
+   * Local `refs/heads/<branch>` against its remote-tracking ref
+   * `refs/remotes/origin/<branch>`, counted along each side's first-parent
+   * line — the same line Lag counts on, so the numbers speak its units.
+   *
+   * An annotation, never an input: CodeWiki does not fetch (ADR-0040), so the
+   * tracking ref is exactly as the last `git fetch` left it, and Lag still
+   * counts against the local ref. What this buys is an explanation when two
+   * clones of one wiki report different Lag. Null when there is no tracking
+   * ref (no `origin`, never fetched, a local-only trunk) or git cannot answer.
+   */
+  compareWithOrigin(cwd: string, branch: string): Promise<OriginComparison | null>;
 }
+
+/**
+ * Local trunk vs its remote-tracking ref, as of the last fetch. Two one-sided
+ * counts rather than one signed delta, because a diverged clone has both.
+ */
+export type OriginComparison = {
+  /** The tracking ref compared against, without `refs/remotes/`: `origin/main`. */
+  remoteRef: string;
+  /** First-parent commits on the tracking ref that the local branch lacks. */
+  originOnly: number;
+  /** First-parent commits on the local branch that the tracking ref lacks. */
+  localOnly: number;
+};
 
 /** One first-parent Trunk commit: its identity, when it landed, what it touched. */
 export type TrunkCommit = {
@@ -351,6 +376,28 @@ export const systemGit: GitPort = {
     return commits;
   },
 
+  async compareWithOrigin(cwd, branch) {
+    if (!isBranchName(branch)) return null;
+    const local = `refs/heads/${branch}`;
+    const remote = `refs/remotes/origin/${branch}`;
+    // `--first-parent` walks only the included tip's first-parent line (Lag's
+    // units: a merged PR is one commit); the excluded side is subtracted by
+    // full reachability, git's default, so nothing both refs already hold ever
+    // counts. The trailing `--` makes a missing tracking ref an "unknown
+    // revision" failure (null) instead of being retried as a path.
+    const count = async (range: string): Promise<number | null> => {
+      const out = await run(cwd, ["rev-list", "--first-parent", "--count", range, "--"]);
+      const n = Number.parseInt(out?.trim() ?? "", 10);
+      return Number.isInteger(n) && n >= 0 ? n : null;
+    };
+    const [originOnly, localOnly] = await Promise.all([
+      count(`${local}..${remote}`),
+      count(`${remote}..${local}`),
+    ]);
+    if (originOnly === null || localOnly === null) return null;
+    return { remoteRef: `origin/${branch}`, originOnly, localOnly };
+  },
+
   async originDefaultBranch(cwd) {
     const out = await run(cwd, [
       "symbolic-ref",
@@ -418,6 +465,11 @@ export type FakeTrunkFixture = {
   branch?: string;
   /** Is `headSha` on the trunk's first-parent line? Default true. */
   headOnTrunk?: boolean;
+  /**
+   * The trunk against `origin/<trunk>` as of the last fetch. Default null: no
+   * tracking ref, so a test that does not declare one gets no annotation.
+   */
+  origin?: Omit<OriginComparison, "remoteRef"> | null;
 };
 
 /** The test adapter — the second adapter that makes this seam real. */
@@ -479,6 +531,13 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return opts?.limit
         ? fixture.trunkHistory.slice(0, Math.max(1, Math.floor(opts.limit)))
         : [...fixture.trunkHistory];
+    },
+
+    async compareWithOrigin(_cwd, branch) {
+      // Only the trunk carries a modelled tracking ref; any other branch
+      // answers as a local-only branch does.
+      if (!topology?.origin || branch !== trunkName) return null;
+      return { remoteRef: `origin/${branch}`, ...topology.origin };
     },
 
     async originDefaultBranch() {

@@ -16,6 +16,7 @@ import {
   _resetTrunkOrderCacheForTests,
   buildTrunkOrder,
   computeWikiLag,
+  measureWikiLag,
 } from "./lag-trunk";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -139,6 +140,33 @@ describe("when no number may be claimed", () => {
     });
 
     expect(lags.get("a")).toMatchObject({ kind: "unknown" });
+  });
+});
+
+describe("which tip the numbers were measured at", () => {
+  it("returns the exact order the projection used, so a summary names that tip", async () => {
+    const measured = await measureWikiLag({
+      cwd,
+      wikiDir,
+      pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: git(),
+    });
+
+    expect(measured.order?.trunk).toBe("main");
+    expect(measured.order?.tip).toBe(history[0].sha);
+    expect(measured.lag.get("a")).toMatchObject({ kind: "known", commits: 2 });
+  });
+
+  it("returns no order, and Unknown Lag, when there is no Trunk history", async () => {
+    const measured = await measureWikiLag({
+      cwd,
+      wikiDir,
+      pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: createFakeGit({ headSha: "aaaa000" }),
+    });
+
+    expect(measured.order).toBeNull();
+    expect(measured.lag.get("a")).toMatchObject({ kind: "unknown" });
   });
 });
 

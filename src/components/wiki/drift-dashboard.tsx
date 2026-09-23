@@ -20,6 +20,7 @@ import {
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
+import type { TrunkTip, WikiFreshnessSummary } from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
 import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
@@ -34,6 +35,7 @@ import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
+import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
@@ -53,6 +55,10 @@ type Props = {
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
   headSha: string | null;
+  /** The wiki-wide summary, derived from these same rows (ADR-0041). */
+  summary: WikiFreshnessSummary;
+  /** The local trunk tip every Lag was counted at; null without trunk history. */
+  trunk: TrunkTip | null;
   wikiLocationBase?: string;
 };
 
@@ -70,6 +76,8 @@ export function DriftDashboard({
   graph,
   malformed,
   headSha,
+  summary,
+  trunk,
   wikiLocationBase = ".codewiki",
 }: Props) {
   const router = useRouter();
@@ -145,15 +153,9 @@ export function DriftDashboard({
     >
       <div className="mx-auto max-w-4xl px-8 pb-24 pt-10">
         <div className="mb-2 flex items-center gap-2">
-          <Activity className="size-4 text-muted-foreground" />
+          <Activity className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="font-mono text-xs text-muted-foreground">
-            wiki-wide freshness
-            {headSha && (
-              <>
-                {" "}
-                at HEAD <span className="font-mono">{headSha}</span>
-              </>
-            )}
+            wiki-wide freshness{measuredAt(headSha, trunk)}
           </span>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Drift</h1>
@@ -164,7 +166,9 @@ export function DriftDashboard({
           nothing to anchor on.
         </p>
 
-        <div className="mt-6 flex flex-wrap items-center gap-2">
+        <FreshnessSummaryStrip summary={summary} trunk={trunk} />
+
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {malformed.length > 0 && (
             <span
               className={`rounded-full px-2.5 py-1 text-xs font-medium ${MALFORMED_BADGE}`}
@@ -539,6 +543,24 @@ function formatRunAge(durationMs: number): string {
 function formatElapsed(elapsedMs: number): string {
   if (elapsedMs < 1_000) return `${elapsedMs} ms`;
   return `${(elapsedMs / 1_000).toFixed(1)} s`;
+}
+
+/**
+ * Which commits the numbers below were measured at. Drift reads the working
+ * tree at HEAD; Lag counts the local trunk's history up to its tip (ADR-0040).
+ * On a feature branch those are different commits, and naming only HEAD would
+ * claim Lag was measured somewhere it was not, so both are named when they
+ * differ.
+ */
+function measuredAt(headSha: string | null, trunk: TrunkTip | null): string {
+  if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
+  // Abbreviate the tip as long as git abbreviated HEAD, so equal shas look equal.
+  const tip = `${trunk.trunk}@${trunk.tip.slice(0, Math.max(7, headSha?.length ?? 0))}`;
+  if (!headSha) return ` · Lag at ${tip}`;
+  if (trunk.tip.toLowerCase().startsWith(headSha.toLowerCase())) {
+    return ` at ${tip} (HEAD)`;
+  }
+  return ` · drift at HEAD ${headSha} · Lag at ${tip}`;
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */

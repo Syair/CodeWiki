@@ -127,6 +127,23 @@ describe("the freshness verdict each row carries", () => {
     expect(projected.verdict.recommended).toBe("refresh");
   });
 
+  it("keeps the whole citation count, so a fully-fresh Page never reads as citing nothing", () => {
+    const [fullyFresh, citesNothing] = driftDashboardPages(
+      [
+        page([
+          { ref: { kind: "file", path: "a.ts" }, status: "fresh", reason: "unchanged" },
+          { ref: { kind: "file", path: "b.ts" }, status: "fresh", reason: "unchanged" },
+        ]),
+        { ...page([]), slug: "category" },
+      ],
+      freshness,
+    );
+
+    expect(fullyFresh.refs).toHaveLength(0);
+    expect(fullyFresh.citations).toBe(2);
+    expect(citesNothing.citations).toBe(0);
+  });
+
   it("reports Unknown Lag rather than zero for a Page the projection missed", () => {
     const [projected] = driftDashboardPages(
       [{ ...page([]), slug: "not-projected" }],

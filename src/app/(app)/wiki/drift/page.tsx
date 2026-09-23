@@ -4,8 +4,9 @@ import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { summarizeWikiFreshness, type TrunkTip } from "@/lib/wiki/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/lag";
-import { computeWikiLag } from "@/lib/wiki/lag-trunk";
+import { measureWikiLag } from "@/lib/wiki/lag-trunk";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
@@ -36,8 +37,9 @@ export default async function DriftPage() {
   // One git pass for the whole wiki, never one per row (ADR-0041). Lag is
   // computed here rather than inside the sweep because it is a different
   // question from Drift and a different source: committed trunk history, not
-  // current file content.
-  const lag = await computeWikiLag({
+  // current file content. The order comes back with it so the summary names
+  // the exact tip these numbers were counted at.
+  const { order, lag } = await measureWikiLag({
     cwd,
     wikiDir,
     pages: rows.map((page) => ({
@@ -46,14 +48,32 @@ export default async function DriftPage() {
       files: page.refs.map((ref) => ref.ref.path),
     })),
   });
+  const tipCommit = order?.commits[0];
+  const trunk: TrunkTip | null =
+    order && tipCommit
+      ? {
+          trunk: order.trunk,
+          tip: order.tip,
+          tipAt: tipCommit.committedAt,
+          // Read, never fetched (ADR-0040): the tracking ref as the last
+          // `git fetch` left it, to explain why another clone's Lag differs,
+          // never to count against.
+          origin: await systemGit.compareWithOrigin(cwd, order.trunk),
+        }
+      : null;
+  // Narrowed to what the dashboard renders: the sweep's hashes and fresh
+  // references would otherwise cross the RSC boundary unread. The summary is
+  // derived from these same rows, so the strip and the list cannot disagree.
+  const pages = driftDashboardPages(rows, { lag, thresholds });
+  const summary = summarizeWikiFreshness(pages, { tipAt: trunk?.tipAt ?? null });
   return (
     <DriftDashboard
-      // Narrowed to what the dashboard renders: the sweep's hashes and fresh
-      // references would otherwise cross the RSC boundary unread.
-      pages={driftDashboardPages(rows, { lag, thresholds })}
+      pages={pages}
       graph={graph}
       malformed={malformed}
       headSha={headSha}
+      summary={summary}
+      trunk={trunk}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     />
   );

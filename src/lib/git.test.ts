@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { isBranchName, systemGit } from "./git";
+import { createFakeGit, isBranchName, systemGit } from "./git";
 
 const exec = promisify(execCb);
 
@@ -233,6 +233,124 @@ describe("systemGit trunk operations", () => {
     expect(await systemGit.localBranchExists(repo, "--upload-pack=evil")).toBe(false);
     // No remote configured, so detection must fall through to its probes.
     expect(await systemGit.originDefaultBranch(repo)).toBeNull();
+  });
+});
+
+/**
+ * Local trunk vs its remote-tracking ref. CodeWiki never fetches (ADR-0040),
+ * so the comparison reads `refs/remotes/origin/<trunk>` exactly as the last
+ * fetch left it, and counts first-parent commits as Lag does.
+ *
+ *   seed:  one base commit on main, cloned bare into `origin.git`
+ *   here:  a clone of origin, the checkout CodeWiki reads
+ *   there: a second clone that lands a two-commit feature on origin/main
+ *          through a --no-ff merge: three new commits, one first-parent
+ */
+describe("systemGit origin comparison", () => {
+  let root: string;
+  let seed: string;
+  let here: string;
+  let there: string;
+
+  beforeAll(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-origin-")));
+    seed = join(root, "seed");
+    const origin = join(root, "origin.git");
+    here = join(root, "here");
+    there = join(root, "there");
+    await mkdir(seed);
+    await git(seed, "init -q -b main");
+    await writeFile(join(seed, "a.txt"), "a\n");
+    await git(seed, "add -A");
+    await git(seed, 'commit -q -m "base"');
+    await git(root, `clone -q --bare "${seed}" "${origin}"`);
+    await git(root, `clone -q "${origin}" "${here}"`);
+    await git(root, `clone -q "${origin}" "${there}"`);
+  }, 60_000);
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("matches a fresh clone's tracking ref", async () => {
+    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
+      remoteRef: "origin/main",
+      originOnly: 0,
+      localOnly: 0,
+    });
+  });
+
+  it("reads the tracking ref as of the last fetch, and counts a merged PR once", async () => {
+    await git(there, "checkout -q -b feature");
+    for (const name of ["b", "c"]) {
+      await writeFile(join(there, `${name}.txt`), `${name}\n`);
+      await git(there, "add -A");
+      await git(there, `commit -q -m "${name}"`);
+    }
+    await git(there, "checkout -q main");
+    await git(there, 'merge -q --no-ff -m "merge feature" feature');
+    await git(there, "push -q origin main");
+
+    // Origin moved, but nothing fetched it: the comparison must not either.
+    expect(await systemGit.compareWithOrigin(here, "main")).toMatchObject({
+      originOnly: 0,
+      localOnly: 0,
+    });
+
+    await git(here, "fetch -q origin");
+    // Three new commits, one on the first-parent line: Lag's unit, not git's
+    // raw count.
+    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
+      remoteRef: "origin/main",
+      originOnly: 1,
+      localOnly: 0,
+    });
+  });
+
+  it("counts local-only work too, so a diverged clone reports both sides", async () => {
+    await writeFile(join(here, "local.txt"), "local\n");
+    await git(here, "add -A");
+    await git(here, 'commit -q -m "local work"');
+
+    expect(await systemGit.compareWithOrigin(here, "main")).toEqual({
+      remoteRef: "origin/main",
+      originOnly: 1,
+      localOnly: 1,
+    });
+  });
+
+  it("reports null — not a match — when there is no tracking ref to compare", async () => {
+    await git(here, "branch solo");
+
+    // A local-only branch, a repo with no remote, and no repo at all.
+    expect(await systemGit.compareWithOrigin(here, "solo")).toBeNull();
+    expect(await systemGit.compareWithOrigin(seed, "main")).toBeNull();
+    expect(await systemGit.compareWithOrigin(plainDir, "main")).toBeNull();
+    // A hostile policy value never reaches git's argv.
+    expect(await systemGit.compareWithOrigin(here, "--upload-pack=evil")).toBeNull();
+  });
+});
+
+describe("createFakeGit origin comparison", () => {
+  it("models no tracking ref unless the fixture declares one", async () => {
+    expect(await createFakeGit().compareWithOrigin("/repo", "main")).toBeNull();
+    expect(
+      await createFakeGit({ headSha: "abc1234" }).compareWithOrigin("/repo", "main"),
+    ).toBeNull();
+  });
+
+  it("answers for the trunk alone, as a local-only branch would have none", async () => {
+    const fake = createFakeGit({
+      headSha: "abc1234",
+      trunk: { name: "develop", branches: ["develop", "feature"], origin: { originOnly: 3, localOnly: 0 } },
+    });
+
+    expect(await fake.compareWithOrigin("/repo", "develop")).toEqual({
+      remoteRef: "origin/develop",
+      originOnly: 3,
+      localOnly: 0,
+    });
+    expect(await fake.compareWithOrigin("/repo", "feature")).toBeNull();
   });
 });
 
