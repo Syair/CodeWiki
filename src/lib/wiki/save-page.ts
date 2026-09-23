@@ -58,7 +58,7 @@ import {
 } from "./schema";
 import { validateTitle } from "./title-rule";
 import { validateComponents } from "./validate";
-import { deriveReferences } from "./citation-references";
+import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
 import { canonicalPageUrl, pageIdKey } from "./page-url";
@@ -409,6 +409,9 @@ export async function savePage(
   // -- Derive references from the body's citations (ADR-0027) ------------
   const derived = deriveReferences(body);
   errors.push(...derived.errors);
+  if (errors.length === 0) {
+    errors.push(...(await codeWrappedCitationErrors(body, cwd, getRepositoryPathResolver)));
+  }
 
   const capabilities = (input.capabilities ?? []).map((capability) => ({ ...capability }));
   if (errors.length === 0) {

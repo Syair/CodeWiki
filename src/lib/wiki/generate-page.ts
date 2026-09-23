@@ -60,6 +60,7 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "./file-references";
+import { codeWrappedCitationErrors } from "./citation-references";
 import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 import type { CandidateReference } from "./outline-schema";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
@@ -567,11 +568,16 @@ async function runGenerationEngine(
     ) {
       return { ok: true, source: candidate };
     }
-    repositoryPathResolver ??= await createRepositoryPathResolver(
+    const resolver = (repositoryPathResolver ??= await createRepositoryPathResolver(
       cwd,
       opts.git ?? systemGit,
-    );
-    return canonicalizePageReferences(candidate, repositoryPathResolver);
+    ));
+    // A backticked Citation derives no Reference; reject it alongside any
+    // canonicalization error so one retry repairs both.
+    const wrapped = await codeWrappedCitationErrors(parsed.body, cwd, async () => resolver);
+    const canonical = await canonicalizePageReferences(candidate, resolver);
+    if (wrapped.length === 0) return canonical;
+    return { ok: false, errors: [...wrapped, ...(canonical.ok ? [] : canonical.errors)] };
   };
 
   // The Agent writes prose, citations and capabilities; CodeWiki computes the

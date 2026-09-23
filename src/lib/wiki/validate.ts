@@ -26,25 +26,23 @@ function stripCodeFences(source: string): string {
   return source.replace(/```[\s\S]*?```/g, (fence) => fence.replace(/[^\n]/g, ""));
 }
 
+/** One backtick-delimited span: `[start, end)` covers the delimiters too. */
+type BacktickSpan = { start: number; end: number; content: string };
+
 /**
- * Strip backtick-delimited spans for the same reason as fences. This covers
- * ordinary inline code as well as multiline template literals used for
- * CodeEmbed source and Mermaid charts. Backtick runs must close with a run of
- * the same width, matching Markdown code-span behavior; escaped single
- * backticks remain part of a JavaScript template literal.
+ * Find backtick-delimited spans. This covers ordinary inline code as well as
+ * multiline template literals used for CodeEmbed source and Mermaid charts.
+ * Backtick runs must close with a run of the same width, matching Markdown
+ * code-span behavior; escaped single backticks remain part of a JavaScript
+ * template literal. An unclosed run is literal text, not a span.
  */
-function stripBacktickSpans(source: string): string {
-  let result = "";
+function backtickSpans(source: string): BacktickSpan[] {
+  const spans: BacktickSpan[] = [];
   let cursor = 0;
 
   while (cursor < source.length) {
     const opening = source.indexOf("`", cursor);
-    if (opening === -1) {
-      result += source.slice(cursor);
-      break;
-    }
-
-    result += source.slice(cursor, opening);
+    if (opening === -1) break;
 
     let openingEnd = opening + 1;
     while (source[openingEnd] === "`") openingEnd += 1;
@@ -76,17 +74,37 @@ function stripBacktickSpans(source: string): string {
     }
 
     if (closing === -1) {
-      result += source.slice(opening, openingEnd);
       cursor = openingEnd;
       continue;
     }
 
-    // Preserve line boundaries so removing code cannot join surrounding tags.
-    result += source.slice(opening, closingEnd).replace(/[^\n]/g, "");
+    spans.push({ start: opening, end: closingEnd, content: source.slice(openingEnd, closing) });
     cursor = closingEnd;
   }
 
-  return result;
+  return spans;
+}
+
+/** Strip backtick-delimited spans for the same reason as fences. */
+function stripBacktickSpans(source: string): string {
+  let result = "";
+  let cursor = 0;
+  for (const span of backtickSpans(source)) {
+    // Preserve line boundaries so removing code cannot join surrounding tags.
+    result += source.slice(cursor, span.start) +
+      source.slice(span.start, span.end).replace(/[^\n]/g, "");
+    cursor = span.end;
+  }
+  return result + source.slice(cursor);
+}
+
+/**
+ * The contents of the backtick spans in an MDX source's prose — frontmatter and
+ * fenced code blocks excluded, so an example inside a fence is never reported.
+ * The complement of `scannableBody`: what that view hides as code.
+ */
+export function inlineCodeSpans(source: string): string[] {
+  return backtickSpans(stripCodeFences(stripFrontmatter(source))).map((span) => span.content);
 }
 
 /**
