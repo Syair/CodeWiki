@@ -6,7 +6,7 @@ Status: Proposed (2026-09-23)
 >
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** (Unattended runs), **[ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)** (the Integrity check, the CI templates), **[ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (the refresh row) and **[ADR-0062](0062-page-refresh-may-add-evidence-for-new-dependents.md)** (the dispatch lane for New-dependent items).
 >
-> **Amends** [ADR-0040](0040-freshness-anchors-are-trunk-only.md) (:21: the Sweep record and Attempt records are a cost memo over a sweep's inputs, and the kinds persisted and read back are listed), [ADR-0028](0028-drift-repair-at-the-point-of-change.md) (the post-merge sweep gets a concrete runner) and CONTEXT.md (new terms Sweep record and Attempt record). The amendments land with P13. ADR line numbers refer to main at cba7648.
+> **Amends** [ADR-0040](0040-freshness-anchors-are-trunk-only.md) (:21: the Sweep record and Attempt records are a cost memo over a sweep's inputs, added to [ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)'s list of kinds persisted and read back), [ADR-0028](0028-drift-repair-at-the-point-of-change.md) (the post-merge sweep gets a concrete runner) and CONTEXT.md (new terms Sweep record and Attempt record). The amendments land with P13. ADR line numbers refer to main at cba7648.
 
 ADR-0040:21 moved drift repair to a whole-wiki sweep after merge, but nothing runs it. With protected trunks and a wiki repository (ADR-0059), that sweep must arrive as a PR in W like any other wiki update.
 

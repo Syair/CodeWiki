@@ -58,7 +58,7 @@ Nothing else clears an item: not a moved Evidence commit, a withdrawn Reference,
 
 Baselines and acknowledgements are placed like any commit value (ADR-0059) but differ in reach.
 
-- **An acknowledgement affects only its own item.** One HEAD does not contain, newer or absent, lists that item as `pastCheckout` with its placement reason ("measured past your checkout: pull `<trunk>`", or "fetch the code repository first"); every other item is still listed.
+- **An acknowledgement affects only its own item.** One HEAD does not contain, newer or absent, lists that item as `pastCheckout` with its placement reason ("measured past your checkout: pull `<trunk>`", or "fetch the code repository first"); every other item is still listed. One off-line, or absent and proven off-trunk, was never made at a trunk tip, so it stops counting: its item reopens, "acknowledged off `<trunk>`: acknowledge again", which keeps the item open until a human confirms it (the user's decision).
 - **A baseline affects the whole set.** One not contained in HEAD makes P's New dependents Unknown, "measured past your checkout: pull `<trunk>`", and the Wiki freshness summary counts such Pages apart. One off-line, or absent and proven off-trunk, reads "reset required"; one absent from a wiki-repository clone, "fetch, then reset". One on the trunk line is measured however old, because the walk reads down to it (ADR-0060), so it never needs `reset-dependents-baseline`.
 
 **None of these touches the verdict**: baselines and acknowledgements never feed Checkout behind, the Checkout remedy or I6 for an evidence stamp (ADR-0059), so Drift, every recommendation and every evidence write stay available.
@@ -81,7 +81,7 @@ Until P14 New dependents feed no verdict input. The per-Page payload is `newDepe
 ## We accept these costs
 
 - **Items wait for a human.** Declines, new-page answers, withdrawals and regenerations leave items open, so a busy wiki accumulates them until someone cites or acknowledges.
-- **Acknowledging needs C at the tip**, and the whole-set rows a clean tree.
+- **Acknowledging needs C at the tip**, and the whole-set rows a clean tree (accepted by the user, 2026-09-24; revisited once P11 shows how often the whole-set rows are used).
 - **Human-only is enforced at the surfaces, not proven.** A hand edit, or a local direct Agent committing as the human, passes I2 and I6, so the wiki PR's reviewer is the boundary (ADR-0064).
 - **Partial clones read "blobs missing"** wherever historical blobs are needed, until asked to fetch.
 - **The filter is textual.** "Mentions" is a word match over added lines, not a call graph, and the named blind spots stay blind.
@@ -99,10 +99,10 @@ Until P14 New dependents feed no verdict input. The per-Page payload is `newDepe
 - **Letting a baseline feed Checkout behind, the Checkout remedy or I6 for evidence stamps.** A New-dependents fact would hide Drift and `investigate` before calibration, and a teammate's acknowledgement at a newer tip would refuse every older checkout's refresh, Revalidation and regeneration of that Page.
 - **Fetching missing blobs on every read.** Rejected for readers by ADR-0059: a banner render or `get_page` could stall on credentials or fail offline.
 - **A stored cursor or "last sweep".** Items are projected per request; only attestations and carries persist.
+- **A tip-tree import graph, for now.** It would make a listing complete from any checkout and drop the clean-tree requirement, at the cost of a second graph build over the tip's tree; the whole-set rows are rare enough to accept the friction first. The HEAD rule would stay either way: it keeps an acknowledgement contained in the acknowledger's clone.
 
 ## Open questions
 
-- **Acknowledgement friction.** Accept the tip and clean-tree requirements, or build a tip-tree import graph so a listing is complete from any checkout? The HEAD rule stays either way: it keeps an acknowledgement contained in the acknowledger's clone.
 - **Calibration** (deferred to P14 by the user): which real team repository, over what window, and what flag rate is acceptable before New dependents may escalate.
 
 ## What this amends

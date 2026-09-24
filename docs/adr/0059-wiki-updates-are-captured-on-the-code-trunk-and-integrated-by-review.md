@@ -59,7 +59,7 @@ One table drives Drift, Lag, New dependents and write refusals:
 | absent, wiki repository | compared; Broken stays loud, its reason adds "fetch the code repository first" | Unknown: "fetch first; if still missing it was never on `<trunk>`" | Unknown: fetch, then reset | refused: fetch; a human Missing-evidence confirmation permits it |
 | absent (shallow) | compared | Unknown: fetch full history | Unknown | refused: fetch full history |
 
-An absent value is **proven off-trunk** only in the in-repo shape, where a clone holding the Page file holds every trunk stamp on it because the Page arrived with the code (acknowledgements too, since ADR-0061 requires HEAD to equal them), and in the Integrity check's fresh C clone, which holds every trunk commit pushed before the judged W commit ([ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)). Elsewhere the value may simply be newer than the last fetch. A Location commit feeds only the Drift and pre-write columns. For an acknowledgement, that column's Unknown covers only its own item, with the reasons ADR-0061 gives. In a shallow clone only the positional test on a read-basis line can yield "newer".
+An absent value is **proven off-trunk** only in the in-repo shape, where a clone holding the Page file holds every trunk stamp on it because the Page arrived with the code (acknowledgements too, since ADR-0061 requires HEAD to equal them), and in the Integrity check's fresh C clone, which holds every trunk commit pushed before the judged W commit ([ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)). Elsewhere the value may simply be newer than the last fetch. The accepted default, that a missing value is replaced only after a fetch and an interactive human confirmation, therefore applies in a wiki repository only (confirmed by the user, 2026-09-24). A Location commit feeds only the Drift and pre-write columns. For an acknowledgement, that column covers only its own item, with the reasons ADR-0061 gives; an off-line acknowledgement, or an absent one proven off-trunk, stops counting and its item reopens instead of reading "reset required". In a shallow clone only the positional test on a read-basis line can yield "newer".
 
 ### Checkout behind is decided inside the drift classifier
 
@@ -101,7 +101,7 @@ The headless CLI ships as a bundled binary (ADR-0008) reserving `status`, `sweep
 
 ### Integration by review: the Integrity check
 
-A wiki update reaches W's trunk only through a PR, guarded by the **Integrity check**, `codewiki check-writes` ([ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)): it re-judges stamps by I2 and I6 against C, recomputes Commit carries and the Routing map, and fails a net result that newly voids an attestation. It judges write integrity, never freshness.
+A wiki update reaches W's trunk only through a PR, guarded by the **Integrity check**, `codewiki check-writes` ([ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)): it re-judges stamps by I2 and I6 against C, recomputes Commit carries and the Routing map, and fails a net result in which a bot commit newly voids an attestation (a human's edit that voids one only warns). It judges write integrity, never freshness.
 
 ### Moving an in-repo wiki to a wiki repository
 
@@ -136,14 +136,11 @@ Two guards need no configuration in C. Surfaces warn when the effective wiki dir
 - **`trunkRemote` in `policy.json`, or a `git config codewiki.wikiDir` locator.** The first stores a per-clone fact as shared policy; the second adds a location for the wiki-dir key (ADR-0040:30; CONTEXT.md:258).
 - **A missing-evidence override flag.** A call-site flag that lifts I6 is the policy override ADR-0047:52 rejected.
 - **An overlay command for review-time attestation in the in-repo shape.** Attesting on the trunk before branching serves the dogfood wiki; teams use a wiki repository, where W sits on a PR branch while C stays on its trunk.
-
-## Open questions
-
-- **Absence in the in-repo shape.** Treating a value absent from an in-repo clone as proven off-trunk keeps ADR-0040:19's behaviour and matches the Integrity check on a fresh clone, but confines the accepted default (replace a missing value only after a fetch and an interactive human confirmation) to wiki repositories. Applying it in-repo would cost a confirmation per dogfood Page stamped with a squashed branch sha before P9 or any Revalidation touches it, and would change the dogfood verdict golden. Pending the user's confirmation.
+- **A human Missing-evidence confirmation in the in-repo shape too.** An in-repo clone already proves the value never reached the trunk, as the Integrity check's fresh clone does; requiring a confirmation there would cost one per dogfood Page stamped with a squashed branch sha before P9 or any Revalidation touches it, and change the dogfood verdict golden, for no added certainty.
 
 ## What this amends
 
-- **ADR-0040**: :3's note is superseded by the Trunk basis; :13 `code.root`, and unattended runs never persist auto-detection; :15 the Trunk basis for reads, the tracking line for stamps; :19 split by shape; :21 the kinds persisted and read back; :35 PR-branch and merge commits; "never fetches" covers refs, commits and lazy fetches, ADR-0061's explicit blob batch aside.
+- **ADR-0040**: :3's note is superseded by the Trunk basis; :13 `code.root`, and unattended runs never persist auto-detection; :15 the Trunk basis for reads, the tracking line for stamps; :19 split by shape; :21's list of kinds persisted and read back is ADR-0064's; :35 PR-branch and merge commits; "never fetches" covers refs, commits and lazy fetches, ADR-0061's explicit blob batch aside.
 - **ADR-0041**: the seven branches keyed on the Checkout remedy (:26 reasons by remedy; :30 no alternates under pull or fetch full history, by I6); :5 tool mapping for blocked stamps and unattended mode; :3's local-trunk counting and :45's parsed trunk history move to the Trunk basis.
 - **ADR-0047**: :19 repair-anchor in a wiki repository; :31 I2 on the Tracking ref's first-parent line, and no unattended persistence; the Missing-evidence confirmation as per-call data.
 - **ADR-0048**: :23, checkout-older decided per Reference inside the one classifier, not a softening.
