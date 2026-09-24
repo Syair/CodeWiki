@@ -251,7 +251,7 @@ The commit a Page's truthfulness is currently pinned to: its **Revalidation** st
 _Avoid_: Last-touched sha (a prose edit is not an attestation), current sha
 
 **Run anchor**:
-The one **Freshness anchor** a refresh or generation run resolves before its first **Agent** call and stamps on every Page it writes. Refresh resolves it only after every Page's source revision is bound, and returns it on its results (`{sha, trunk}`) so a PR body or commit trailer can name the code commit a wiki change describes. It stays valid while each Page's evidence revision still matches at publication: a cited file that changed during the run is a conflict, and a stale citation into a file dirty against HEAD is refused before its Agent is paid (`needs-clean-source`), because uncommitted bytes are in no commit (ADR-0039/0047).
+The one **Freshness anchor** a refresh run resolves before its first **Agent** call and stamps on every Page it writes, across all of its groups. Refresh resolves it only after every Page's source revision is bound, and returns it on its results (`{sha, trunk}`) so a PR body or commit trailer can name the code commit a wiki change describes. It stays valid while each Page's evidence revision still matches at publication: a cited file that changed during the run is a conflict, and a stale citation into a file that is dirty against HEAD or untracked is refused before its Agent is paid (`needs-clean-source`), because those bytes are in no commit (ADR-0039/0047). Generation does not have one yet: it resolves an anchor per Page, or per group in a grouped batch, so a batch that outlives a HEAD move can stamp several.
 _Avoid_: Batch sha, HEAD sha (HEAD can move during a run; the anchor does not), merge-base
 
 **Freshness verdict**:
@@ -271,7 +271,7 @@ The one branch of the documented codebase that CodeWiki measures against — `ma
 _Avoid_: Main (the specific name, not the role), default branch, HEAD (that is wherever the working tree happens to sit)
 
 **Tracking ref**:
-A clone's remote-tracking ref for the **Trunk**, resolved per clone (`GitPort.trackingRef`): the configured upstream of `refs/heads/<trunk>`, else `$CODEWIKI_TRUNK_REMOTE/<trunk>`, else `origin/<trunk>`, whichever exists first. Never in **Wiki policy**, because which remote holds the canonical trunk is a fact about one checkout (a fork tracks `upstream`). CodeWiki reads it and never fetches it (ADR-0040): the **Wiki freshness summary** compares the local trunk with it, labelled with the ref it read and the clone's last fetch time, to explain why two clones report different **Lag** — never to count against.
+A clone's remote-tracking ref for the **Trunk**, resolved per clone (`GitPort.trackingRef`): the configured upstream of `refs/heads/<trunk>`, else `$CODEWIKI_TRUNK_REMOTE/<trunk>`, else `origin/<trunk>`, whichever exists first. Never in **Wiki policy**, because which remote holds the canonical trunk is a fact about one checkout (a fork tracks `upstream`). CodeWiki reads it and never fetches it (ADR-0040): the **Wiki freshness summary** compares the local trunk with it, labelled with the ref it read and when the clone last fetched that ref (a fetch of anything else does not count), to explain why two clones report different **Lag** — never to count against.
 _Avoid_: Origin (as the role name), remote main, canonical main
 
 ## Coverage

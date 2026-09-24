@@ -43,6 +43,7 @@ import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
+import { refreshFailureMessage } from "./refresh-failure";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =
@@ -381,33 +382,6 @@ function classifyRunResult(
     };
   }
   return { status: "failed", message: refreshFailureMessage(outcome) };
-}
-
-/**
- * Why a refresh wrote nothing. Exhaustive over the statuses, so a new refusal
- * fails the build here instead of falling through to another status's words.
- */
-function refreshFailureMessage(
-  outcome: Exclude<RefreshPageResult, { status: "updated" | "revalidation-required" }>,
-): string {
-  switch (outcome.status) {
-    case "conflict":
-    case "needs-clean-source":
-      return outcome.message;
-    case "needs-full-repair":
-    case "invalid":
-      return outcome.errors.join("; ");
-    case "busy":
-      return "Another wiki write is in progress.";
-    case "cancelled":
-      return "Cancelled";
-    case "not-found":
-      return `Page "${outcome.slug}" was not found.`;
-    default: {
-      const unhandled: never = outcome;
-      return String(unhandled);
-    }
-  }
 }
 
 function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {

@@ -30,7 +30,7 @@ import {
 } from "@/lib/agents";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import { systemGit, type GitPort } from "@/lib/git";
-import { checkPageDrift, type RefDrift } from "@/lib/drift";
+import { checkPageDrift } from "@/lib/drift";
 import { toPosixPath } from "@/lib/util/path";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { readPage } from "./read";
@@ -136,12 +136,16 @@ export type RefreshPageResult =
     }
   | {
       /**
-       * Refused before any Agent call: a stale Reference's file differs from
-       * HEAD, so no evidence read from it could describe the anchor commit.
+       * Refused before any Agent call: a stale Reference's file is not
+       * committed and clean at HEAD (dirty, untracked, or git could not say),
+       * so no evidence read from it could describe the anchor commit.
        */
       status: "needs-clean-source";
       slug: string;
-      /** The stale References' paths that are dirty against HEAD. */
+      /**
+       * The stale References' paths that are dirty or untracked; every stale
+       * path when git could not list either.
+       */
       paths: string[];
       message: string;
     }
@@ -328,57 +332,120 @@ export type RevalidatePageOptions = {
   now?: () => Date;
 };
 
-/** The paths dirty against HEAD, read at most once per run; null = git cannot say. */
-type DirtyPaths = () => Promise<ReadonlySet<string> | null>;
+/**
+ * What git vouches for at HEAD: the paths dirty against it (staged adds and
+ * deletions included) and the paths it tracks. Null when either listing
+ * failed, so cleanliness cannot be established.
+ */
+type SourceCleanliness = {
+  dirty: ReadonlySet<string>;
+  tracked: ReadonlySet<string>;
+} | null;
 
-function dirtyPathsOnce(git: GitPort, cwd: string): DirtyPaths {
-  let read: Promise<ReadonlySet<string> | null> | null = null;
-  return () =>
-    (read ??= git
-      .dirtyFiles(cwd)
-      .then((paths) => (paths ? new Set(paths.map(toPosixPath)) : null)));
+async function readSourceCleanliness(git: GitPort, cwd: string): Promise<SourceCleanliness> {
+  const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd), git.listFiles(cwd)]);
+  if (!dirty || !tracked) return null;
+  return {
+    dirty: new Set(dirty.map(toPosixPath)),
+    tracked: new Set(tracked.map(toPosixPath)),
+  };
+}
+
+/** `a has`, `a, b have`: a path list as a sentence's subject. */
+function subject(paths: readonly string[], singular: string, plural: string): string {
+  return `${paths.join(", ")} ${paths.length === 1 ? singular : plural}`;
 }
 
 /**
- * Refuse a Page whose stale References point into files with uncommitted
- * changes, before its Agent is paid. Refresh stamps the Run anchor, a commit,
- * and captures hashes from the working tree; the Agent would describe bytes
- * that commit does not hold, and the stamp would vouch for them. ADR-0039
- * accepts a sha as a stand-in for source evidence only when that source was
- * committed and clean. Only the stale paths matter: a fresh Reference's cited
- * code matches its captured hash, dirty file or not, and the Agent is shown
- * nothing of it.
+ * Refuse a Page whose stale References point into a file that is not
+ * committed and clean at HEAD, before its Agent is paid. Refresh stamps the
+ * Run anchor, a commit, and captures hashes from the working tree; the Agent
+ * would describe bytes that commit does not hold, and the stamp would vouch
+ * for them. ADR-0039 accepts a sha as a stand-in for source evidence only
+ * when that source was committed and clean.
  *
- * When git cannot list dirty files the check cannot be made; the Run anchor
- * needs the same git, so such a run is refused there instead.
+ * Clean means tracked and not dirty. `git diff HEAD` never lists an untracked
+ * or ignored file, yet the drift check resolves hash-carrying References into
+ * one (ADR-0028's window), so an edited untracked file reads stale and would
+ * otherwise pass as clean while being in no commit at all. A staged add is
+ * tracked but already dirty against HEAD.
+ *
+ * Only the stale paths matter: a fresh Reference's cited code matches its
+ * captured hash, dirty file or not, and the Agent is shown nothing of it.
+ * When git cannot list either view, cleanliness cannot be shown and the Page
+ * is refused as well: failing open would stamp HEAD on evidence nobody
+ * checked, and nothing else in the run reads these listings (the Run anchor
+ * needs only HEAD and the Trunk).
  */
-async function refuseDirtyStaleSource(
+function refuseUncleanStaleSource(
   slug: string,
-  stale: readonly RefDrift[],
-  dirtyPaths: DirtyPaths,
-): Promise<RefreshPageResult | null> {
-  if (stale.length === 0) return null;
-  const dirty = await dirtyPaths();
-  if (!dirty) return null;
-  const paths = [...new Set(stale.map((ref) => toPosixPath(ref.ref.path)))]
-    .filter((path) => dirty.has(path))
-    .sort();
+  prepared: PreparedRefresh,
+  clean: SourceCleanliness,
+): RefreshPageResult | null {
+  const paths = [...new Set(prepared.stale.map((ref) => toPosixPath(ref.ref.path)))].sort();
   if (paths.length === 0) return null;
-  const files = paths.length === 1 ? `${paths[0]} has` : `${paths.join(", ")} have`;
+  const outcome = "No Agent was called and nothing was written.";
+  if (clean === null) {
+    return {
+      status: "needs-clean-source",
+      slug,
+      paths,
+      message:
+        `Git could not list uncommitted or untracked files, so CodeWiki cannot confirm that ` +
+        `${subject(paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
+        `commit could then describe code that commit does not contain (ADR-0039). ${outcome}`,
+    };
+  }
+  const dirty = paths.filter((path) => clean.dirty.has(path));
+  const untracked = paths.filter((path) => !clean.tracked.has(path) && !clean.dirty.has(path));
+  if (dirty.length === 0 && untracked.length === 0) return null;
+  const why = [
+    ...(dirty.length > 0 ? [`${subject(dirty, "has", "have")} uncommitted changes`] : []),
+    ...(untracked.length > 0 ? [`${subject(untracked, "is", "are")} not committed at all`] : []),
+  ].join(", and ");
   return {
     status: "needs-clean-source",
     slug,
-    paths,
+    paths: [...dirty, ...untracked].sort(),
     message:
-      `${files} uncommitted changes under a stale citation, so a refresh would describe ` +
-      `code the anchor commit does not contain (ADR-0039). Land the change on the Trunk ` +
-      `(or stash it), then refresh again. No Agent was called and nothing was written.`,
+      `${why} under a stale citation, so a refresh would describe code the anchor commit ` +
+      `does not contain (ADR-0039). Land the change on the Trunk (or stash it), then ` +
+      `refresh again. ${outcome}`,
   };
+}
+
+/**
+ * Apply {@link refuseUncleanStaleSource} to a run's preparations, reading git
+ * once and only after every preparation has taken its source snapshot.
+ *
+ * The order is the guarantee. Read before a snapshot, the listing could call
+ * a file clean that was edited before that snapshot read it: the snapshot and
+ * the drift check would see the dirty bytes, publication's re-snapshot would
+ * still match them, and the Page would be stamped with HEAD. Read after every
+ * snapshot, an edit that landed before a snapshot shows up here and is
+ * refused, and one that lands after it changes the working tree away from the
+ * prepared revision, which publication reports as a conflict.
+ */
+async function refuseUncleanStaleSources(
+  slugs: readonly string[],
+  preparations: readonly (PreparedRefresh | RefreshPageResult)[],
+  git: GitPort,
+  cwd: string,
+): Promise<Array<PreparedRefresh | RefreshPageResult>> {
+  const needsCheck = preparations.some(
+    (prepared) => "rawSource" in prepared && prepared.stale.length > 0,
+  );
+  if (!needsCheck) return [...preparations];
+  const clean = await readSourceCleanliness(git, cwd);
+  return preparations.map((prepared, index) =>
+    "rawSource" in prepared
+      ? (refuseUncleanStaleSource(slugs[index], prepared, clean) ?? prepared)
+      : prepared,
+  );
 }
 
 async function prepareRefresh(
   opts: Pick<RefreshPageOptions, "slug" | "cwd" | "wikiDir" | "git">,
-  dirtyPaths: DirtyPaths,
   context?: RefreshEvidenceContext,
 ): Promise<PreparedRefresh | RefreshPageResult> {
   const raw = await readPage(opts.slug, opts.wikiDir);
@@ -417,8 +484,21 @@ async function prepareRefresh(
       ),
     };
   }
-  const unclean = await refuseDirtyStaleSource(opts.slug, stale, dirtyPaths);
-  if (unclean) return unclean;
+  if (stale.length === 0) {
+    // A Refresh Agent is shown only the citations whose code changed, and
+    // none did: it would be paid to read no evidence and could only answer
+    // "unchanged" (ADR-0041's Fresh, high-Lag row).
+    return {
+      status: "needs-full-repair",
+      slug: opts.slug,
+      attempts: 0,
+      errors: [
+        "No cited code changed since this Page's anchor, so a Refresh has no changed " +
+          "evidence to edit from. Revalidate the Page if it is still complete, or " +
+          "regenerate it to pick up material a Refresh cannot see.",
+      ],
+    };
+  }
   return {
     rawSource: raw.source,
     page,
@@ -889,9 +969,14 @@ export async function refreshPage(
   let result: RefreshPageResult;
   try {
     const clock = timing.group(0, [opts.slug]);
-    const prepared = await timing.measure("prepare", () =>
-      clock.measure("prepare", () =>
-        prepareRefresh(opts, dirtyPathsOnce(opts.git ?? systemGit, opts.cwd)),
+    const [prepared] = await timing.measure("prepare", () =>
+      clock.measure("prepare", async () =>
+        refuseUncleanStaleSources(
+          [opts.slug],
+          [await prepareRefresh(opts)],
+          opts.git ?? systemGit,
+          opts.cwd,
+        ),
       ),
     );
     const anchored = await resolveRunAnchor(opts, timing);
@@ -976,10 +1061,11 @@ function metricsFor(
  * over every cited file, and publication re-checks that revision: a cited file
  * that changed after preparation — before the anchor was read or after — is a
  * conflict, never a Page stamped with an anchor its evidence does not describe.
- * The same reasoning refuses, at preparation, a Page whose stale References
- * point into files dirty against HEAD (`needs-clean-source`): those bytes
- * are in no commit, so no anchor could describe them. The anchor comes back
- * on the result, so a PR body or commit trailer can name it.
+ * The same reasoning refuses, once every Page is prepared, a Page whose stale
+ * References point into files that are dirty against HEAD or untracked
+ * (`needs-clean-source`): those bytes are in no commit, so no anchor could
+ * describe them. The anchor comes back on the result, so a PR body or commit
+ * trailer can name it.
  *
  * **Groups run concurrently.** Groups of at most three Pages (ADR-0039) are
  * adjudicated by a bounded pool that leaves the other lanes a share of the
@@ -1077,26 +1163,30 @@ async function runRefreshBatch(run: {
   // evidence assembly while the shared context deduplicates each source read
   // and symbol index. The helper keeps the concurrency bounded, preserves
   // input order, and settles every preparation before surfacing the earliest
-  // infrastructure error. Dirty paths are listed once for the whole run.
+  // infrastructure error. Git's clean-source listings are read once, after
+  // every snapshot is taken ({@link refuseUncleanStaleSources} says why).
   const preparationContext = createRefreshEvidenceContext();
-  const dirtyPaths = dirtyPathsOnce(opts.git ?? systemGit, opts.cwd);
   const prepareMs = new Map<string, number>();
-  const preparationResults = await timing.measure("prepare", () =>
-    mapBoundedOrdered(
+  const preparationResults = await timing.measure("prepare", async () =>
+    refuseUncleanStaleSources(
       slugs,
-      prepareConcurrency(opts.prepareConcurrency, slugs.length),
-      async (slug) => {
-        const start = performance.now();
-        try {
-          return await prepareRefresh(
-            { slug, cwd: opts.cwd, wikiDir: opts.wikiDir, git: opts.git },
-            dirtyPaths,
-            preparationContext,
-          );
-        } finally {
-          prepareMs.set(slug, performance.now() - start);
-        }
-      },
+      await mapBoundedOrdered(
+        slugs,
+        prepareConcurrency(opts.prepareConcurrency, slugs.length),
+        async (slug) => {
+          const start = performance.now();
+          try {
+            return await prepareRefresh(
+              { slug, cwd: opts.cwd, wikiDir: opts.wikiDir, git: opts.git },
+              preparationContext,
+            );
+          } finally {
+            prepareMs.set(slug, performance.now() - start);
+          }
+        },
+      ),
+      opts.git ?? systemGit,
+      opts.cwd,
     ),
   );
 

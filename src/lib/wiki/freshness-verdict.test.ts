@@ -69,6 +69,32 @@ describe("the five states ADR-0041 names", () => {
     expect(result.alternates).toEqual(["refresh", "revalidate", "investigate"]);
   });
 
+  it("a Fresh Area with changed citations never claims that every citation matches", () => {
+    // ADR-0048: an Area reads a changed citation as Fresh, so the roll-up is
+    // Fresh while three of these four citations changed.
+    for (const lag of [noLag, lowLag]) {
+      const result = verdict({ drift: "fresh", lag, refs: refs(4, 3) });
+
+      expect(result).toMatchObject({ tone: "none", recommended: null });
+      expect(result.reason).toContain("3 of 4 citations changed under this Area");
+      expect(result.reason).toContain("ADR-0048");
+      expect(result.reason).not.toContain("Every citation matches");
+    }
+  });
+
+  it("a Fresh Area with changed citations at high lag regenerates, and never says Refresh has nothing", () => {
+    const result = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 3) });
+
+    expect(result).toMatchObject({ tone: "note", recommended: "regenerate" });
+    expect(result.staleRatio).toBeCloseTo(0.75);
+    expect(result.reason).toContain("3 of 4 citations changed under this Area");
+    expect(result.reason).toContain(String(T.lag));
+    // Refresh does have evidence here, so the Fresh row's reason would be false.
+    expect(result.reason).not.toContain("A Refresh cannot add it");
+    expect(result.reason).not.toContain("Every citation still matches");
+    expect(result.alternates).toContain("refresh");
+  });
+
   it("Stale at low lag and low ratio patches what moved", () => {
     const result = verdict({ drift: "stale", lag: lowLag, refs: refs(10, 1) });
 
@@ -156,6 +182,12 @@ describe("the recommendation truth table", () => {
     [string, Pick<FreshnessInput, "drift" | "refs">, (RepairAction | null)[]]
   > = [
     ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate"]],
+    [
+      // An Area's coarse roll-up (ADR-0048): Fresh, with changed citations.
+      "Fresh Area, changed citations",
+      { drift: "fresh", refs: refs(4, 3) },
+      [null, null, "regenerate", "revalidate"],
+    ],
     [
       "Stale, low ratio",
       { drift: "stale", refs: refs(10, 1) },

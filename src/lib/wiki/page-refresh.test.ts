@@ -3,8 +3,9 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeGitFixture, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
   DEFAULT_REFRESH_GROUP_CONCURRENCY,
   extractGroupedRefreshProposals,
@@ -18,6 +19,19 @@ import {
 } from "./page-refresh";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
 import type { RefreshRunReport } from "./refresh-timing";
+
+/** Every source file these fixtures cite, all committed at HEAD. */
+const TRACKED_SOURCES = ["src/auth.ts", "src/admin.ts", "src/session.ts"];
+
+/**
+ * A fake git whose cited sources are committed and clean, so the clean-source
+ * refusal (ADR-0039) lets a refresh through unless a test says otherwise.
+ * `createFakeGit` answers null for both listings by default, which that
+ * refusal reads as "cannot tell" and refuses.
+ */
+function cleanGit(fixture: FakeGitFixture = {}): GitPort {
+  return createFakeGit({ dirtyFiles: [], files: TRACKED_SOURCES, ...fixture });
+}
 
 describe("bounded ordered worker pool", () => {
   it("bounds work, preserves input order, and settles every item before the earliest error", async () => {
@@ -214,7 +228,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
@@ -286,7 +300,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -315,7 +329,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -362,7 +376,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -394,7 +408,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -427,7 +441,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -461,7 +475,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -492,7 +506,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -518,7 +532,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -536,7 +550,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -572,7 +586,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -601,7 +615,7 @@ describe("incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -670,7 +684,7 @@ describe("grouped incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
@@ -734,7 +748,7 @@ describe("grouped incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
@@ -772,7 +786,7 @@ describe("grouped incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -826,7 +840,7 @@ describe("grouped incremental Page refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
       }),
@@ -936,7 +950,7 @@ describe("fast batch refresh", () => {
   let cwd: string;
   let wikiDir: string;
   const onTrunk = () =>
-    createFakeGit({
+    cleanGit({
       headSha: "new1234",
       changedFiles: ["src/auth.ts"],
       dirtyFiles: [],
@@ -989,7 +1003,7 @@ describe("fast batch refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
         trunk: { branch: "feature/refresh", headOnTrunk: false },
@@ -1014,7 +1028,7 @@ describe("fast batch refresh", () => {
       agent,
       cwd,
       wikiDir,
-      git: createFakeGit({
+      git: cleanGit({
         headSha: "new1234",
         changedFiles: ["src/auth.ts"],
         trunk: { branch: "HEAD", headOnTrunk: false },
@@ -1092,7 +1106,7 @@ describe("fast batch refresh", () => {
         agent,
         cwd,
         wikiDir,
-        git: createFakeGit({
+        git: cleanGit({
           headSha: "new1234",
           changedFiles: ["src/auth.ts", "src/admin.ts"],
           // A dirty file no stale citation points into refuses nothing.
@@ -1132,7 +1146,7 @@ describe("fast batch refresh", () => {
         agent: single,
         cwd,
         wikiDir,
-        git: createFakeGit({
+        git: cleanGit({
           headSha: "new1234",
           changedFiles: ["src/admin.ts"],
           dirtyFiles: ["src/admin.ts"],
@@ -1144,6 +1158,199 @@ describe("fast batch refresh", () => {
     },
     60_000,
   );
+
+  it(
+    "refuses a stale citation into an untracked file, which no commit holds",
+    async () => {
+      // `git diff HEAD` never lists an untracked file, so a dirty listing
+      // alone would call this one clean.
+      const [slug] = await writePages(1);
+      const before = await pageText(slug);
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        slug,
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit({
+          headSha: "new1234",
+          changedFiles: ["src/auth.ts"],
+          files: ["src/admin.ts"],
+        }),
+      });
+
+      expect(result).toMatchObject({ status: "needs-clean-source", paths: ["src/auth.ts"] });
+      expect(result.status === "needs-clean-source" && result.message).toMatch(
+        /src\/auth\.ts is not committed at all.*ADR-0039/,
+      );
+      expect(agent.calls).toHaveLength(0);
+      expect(await pageText(slug)).toBe(before);
+    },
+    60_000,
+  );
+
+  it(
+    "refuses stale citations when git cannot say whether their files are clean",
+    async () => {
+      const slugs = await writePages(2);
+      const before = await Promise.all(slugs.map(pageText));
+      const agent = createFakeAgent({ respond: [] });
+      // Either listing failing (a timeout on a large tree, a corrupt index)
+      // leaves cleanliness unproven; neither is needed to resolve the anchor.
+      for (const unknown of [{ dirtyFiles: undefined }, { files: undefined }]) {
+        const batch = await refreshPages({
+          slugs,
+          agent,
+          cwd,
+          wikiDir,
+          git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"], ...unknown }),
+        });
+        expect(batch.anchor).toEqual({ sha: "new1234", trunk: "main" });
+        for (const { result } of batch.pages) {
+          expect(result).toMatchObject({ status: "needs-clean-source", paths: ["src/auth.ts"] });
+          expect(result.status === "needs-clean-source" && result.message).toContain(
+            "Git could not list uncommitted or untracked files",
+          );
+        }
+      }
+      expect(agent.calls).toHaveLength(0);
+      expect(await Promise.all(slugs.map(pageText))).toEqual(before);
+    },
+    60_000,
+  );
+
+  it(
+    "refuses only on stale citations: a fresh citation into a dirty file refreshes",
+    async () => {
+      const SESSION = `export function session(id: string): string {\n  return id;\n}\n`;
+      await writeFile(join(cwd, "src", "session.ts"), SESSION, "utf8");
+      const withSession = (hashes?: { body: string; signature: string }) =>
+        pageSource()
+          .replace(
+            "    signature_hash: old-signature\n",
+            [
+              "    signature_hash: old-signature",
+              "  - kind: symbol",
+              "    path: src/session.ts",
+              "    symbol: session",
+              ...(hashes
+                ? [`    body_hash: ${hashes.body}`, `    signature_hash: ${hashes.signature}`]
+                : []),
+              "",
+            ].join("\n"),
+          )
+          .replace(
+            '<Citation path="src/auth.ts" symbol="login" />',
+            '<Citation path="src/auth.ts" symbol="login" />\n\n' +
+              '<Citation path="src/session.ts" symbol="session" />',
+          );
+      // Capture the session citation's hashes from the bytes on disk, so it is
+      // Fresh while src/auth.ts#login keeps its old hashes and stays Stale.
+      const captured = splitPage(await captureReferenceHashes(withSession(), cwd));
+      const session = captured?.frontmatter.references.find(
+        (ref) => ref.path === "src/session.ts",
+      );
+      if (session?.kind !== "symbol" || !session.body_hash || !session.signature_hash) {
+        throw new Error("the session citation was not captured");
+      }
+      await writeFile(
+        join(wikiDir, "mixed.mdx"),
+        withSession({ body: session.body_hash, signature: session.signature_hash }),
+        "utf8",
+      );
+      const agent = createFakeAgent({ respond: patch });
+
+      const result = await refreshPage({
+        slug: "mixed",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit({
+          headSha: "new1234",
+          changedFiles: ["src/auth.ts", "src/session.ts"],
+          // Dirty, but only under the Fresh citation: the Agent is shown
+          // nothing of it, and its captured hash already vouches for its bytes.
+          dirtyFiles: ["src/session.ts"],
+        }),
+      });
+
+      expect(result).toMatchObject({ status: "updated", anchor: { sha: "new1234" } });
+      expect(agent.calls).toHaveLength(1);
+      expect(agent.calls[0].prompt).not.toContain("export function session");
+      expect(await pageText("mixed")).toContain(REFRESHED);
+    },
+    60_000,
+  );
+
+  it(
+    "reads git's clean-source listings once, after every Page's snapshot",
+    async () => {
+      // page-1 cites src/auth.ts and admin-flow cites src/admin.ts; with one
+      // preparation at a time, page-1 is fully prepared before admin-flow's
+      // snapshot. src/admin.ts is edited the moment git has listed it clean.
+      // Listed mid-preparation (after page-1, before admin-flow), that edit
+      // would reach admin-flow's snapshot with the listing still calling the
+      // file clean, and the Page would publish stamped with a commit that
+      // does not hold those bytes. Listed after every snapshot, the edit
+      // lands after admin-flow's snapshot and publication sees it.
+      const [slug] = await writePages(1);
+      await writeFile(join(cwd, "src", "admin.ts"), CHANGED_SOURCE, "utf8");
+      await writeFile(
+        join(wikiDir, "admin-flow.mdx"),
+        pageSource("PAGE_ADMIN", "Admin flow").replaceAll("src/auth.ts", "src/admin.ts"),
+        "utf8",
+      );
+      const git = cleanGit({
+        headSha: "new1234",
+        changedFiles: ["src/auth.ts", "src/admin.ts"],
+      });
+      const dirtyFiles = vi.fn<GitPort["dirtyFiles"]>(async () => {
+        await writeFile(join(cwd, "src", "admin.ts"), FAST_FORWARDED_SOURCE, "utf8");
+        return [];
+      });
+      const slugs = [slug, "admin-flow"];
+
+      const result = await refreshPages({
+        slugs,
+        agent: createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) }),
+        cwd,
+        wikiDir,
+        git: { ...git, dirtyFiles },
+        prepareConcurrency: 1,
+      });
+
+      expect(dirtyFiles).toHaveBeenCalledTimes(1);
+      const bySlug = new Map(result.pages.map(({ slug: page, result: r }) => [page, r]));
+      expect(bySlug.get(slug)).toMatchObject({ status: "updated" });
+      expect(bySlug.get("admin-flow")).toMatchObject({ status: "conflict", target: "source" });
+      expect(await pageText("admin-flow")).not.toContain(REFRESHED);
+    },
+    60_000,
+  );
+
+  it("never pays a Refresh Agent for a Page none of whose citations changed", async () => {
+    await writeFile(
+      join(wikiDir, "fresh.mdx"),
+      await captureReferenceHashes(pageSource("PAGE_FRESH", "Fresh flow"), cwd),
+      "utf8",
+    );
+    const before = await pageText("fresh");
+    const agent = createFakeAgent({ respond: [] });
+
+    const result = await refreshPage({
+      slug: "fresh",
+      agent,
+      cwd,
+      wikiDir,
+      git: onTrunk(),
+    });
+
+    expect(result).toMatchObject({ status: "needs-full-repair", attempts: 0 });
+    expect(JSON.stringify(result)).toContain("No cited code changed");
+    expect(agent.calls).toHaveLength(0);
+    expect(await pageText("fresh")).toBe(before);
+  }, 60_000);
 
   it(
     "resolves the anchor only after preparation has bound every source revision",

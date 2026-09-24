@@ -1,18 +1,28 @@
 import { exec as execCb } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeGit, isBranchName, systemGit, TRUNK_REMOTE_ENV } from "./git";
+import {
+  createFakeGit,
+  fetchHeadUrl,
+  isBranchName,
+  systemGit,
+  TRUNK_REMOTE_ENV,
+} from "./git";
 
 const exec = promisify(execCb);
 
-async function git(cwd: string, args: string): Promise<string> {
+async function git(
+  cwd: string,
+  args: string,
+  env?: Record<string, string>,
+): Promise<string> {
   const { stdout } = await exec(
     `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
-    { cwd },
+    { cwd, ...(env ? { env: { ...process.env, ...env } } : {}) },
   );
   return stdout.trim();
 }
@@ -243,8 +253,9 @@ describe("systemGit trunk operations", () => {
  *
  *   seed:         one base commit on main, cloned bare into `origin.git`
  *   there:        a clone that lands a two-commit feature on origin/main through
- *                 a --no-ff merge (three new commits, one first-parent), then
- *                 is cloned bare into `upstream.git`; it never fetches
+ *                 a --no-ff merge (three new commits, one first-parent), pushes
+ *                 `feature` too, then is cloned bare into `upstream.git`; it
+ *                 never fetches
  *   unfetched:    cloned before that push and never fetched since
  *   fetched:      cloned before that push, fetched after it, with a linked
  *                 worktree that has never fetched
@@ -254,15 +265,21 @@ describe("systemGit trunk operations", () => {
  *   forked:       cloned before that push, `upstream` added and fetched, and
  *                 main's upstream set to `upstream/main`; origin never fetched
  *   unconfigured: `forked` with main's upstream unset
+ *   aside:        `forked`, plus a linked worktree that then fetched origin
+ *   narrow:       cloned before that push, then fetched only `origin feature`
+ *   failed:       cloned before that push, fetched after it (its reflog entry
+ *                 pinned), then a fetch of a missing remote failed
  *
  * Every state is its own clone, built once here, so each case only reads: no
  * case depends on another having run first, and none runs git setup inside
  * an `it` under the default per-test timeout. FETCH_HEAD times are pinned
- * with `utimes`, so each case can name the exact fetch it expects to see.
+ * with `utimes`, and reflog times with GIT_COMMITTER_DATE, so each case can
+ * name the exact fetch it expects to see.
  */
 describe("systemGit tracking-ref comparison", () => {
   const FETCHED_AT = Date.UTC(2026, 8, 20, 12, 0, 0);
   const WORKTREE_FETCHED_AT = Date.UTC(2026, 8, 21, 12, 0, 0);
+  const REFLOGGED_AT = Date.UTC(2026, 8, 19, 12, 0, 0);
   let root: string;
   let seed: string;
   let seedSha: string;
@@ -276,6 +293,10 @@ describe("systemGit tracking-ref comparison", () => {
   let fresh: string;
   let forked: string;
   let unconfigured: string;
+  let aside: string;
+  let asideWorktree: string;
+  let narrow: string;
+  let failed: string;
   let startedAt: number;
 
   beforeAll(async () => {
@@ -293,6 +314,10 @@ describe("systemGit tracking-ref comparison", () => {
     fresh = join(root, "fresh");
     forked = join(root, "forked");
     unconfigured = join(root, "unconfigured");
+    aside = join(root, "aside");
+    asideWorktree = join(root, "aside-wt");
+    narrow = join(root, "narrow");
+    failed = join(root, "failed");
 
     await mkdir(seed);
     await git(seed, "init -q -b main");
@@ -301,7 +326,17 @@ describe("systemGit tracking-ref comparison", () => {
     await git(seed, 'commit -q -m "base"');
     seedSha = await git(seed, "rev-parse HEAD");
     await git(root, `clone -q --bare "${seed}" "${origin}"`);
-    for (const clone of [there, unfetched, fetched, diverged, forked, unconfigured]) {
+    for (const clone of [
+      there,
+      unfetched,
+      fetched,
+      diverged,
+      forked,
+      unconfigured,
+      aside,
+      narrow,
+      failed,
+    ]) {
       await git(root, `clone -q "${origin}" "${clone}"`);
     }
     // A local-only branch: no tracking ref exists for it.
@@ -320,22 +355,43 @@ describe("systemGit tracking-ref comparison", () => {
     }
     await git(there, "checkout -q main");
     await git(there, 'merge -q --no-ff -m "merge feature" feature');
-    await git(there, "push -q origin main");
+    await git(there, "push -q origin main feature");
     await git(root, `clone -q --bare "${there}" "${upstream}"`);
 
     await git(fetched, "fetch -q origin");
     await git(fetched, `worktree add -q --detach "${fetchedWorktree}"`);
+    await mkdir(join(fetched, "sub"));
     await git(diverged, "fetch -q origin");
     await git(diverged, `worktree add -q --detach "${divergedWorktree}"`);
     await git(divergedWorktree, "fetch -q origin");
     await git(root, `clone -q "${origin}" "${fresh}"`);
 
-    for (const clone of [forked, unconfigured]) {
+    for (const clone of [forked, unconfigured, aside]) {
       await git(clone, `remote add upstream "${upstream}"`);
       await git(clone, "fetch -q upstream");
       await git(clone, "branch -q --set-upstream-to=upstream/main main");
     }
     await git(unconfigured, "branch -q --unset-upstream main");
+    // Another remote fetched from a linked worktree: that worktree's
+    // FETCH_HEAD is newer than the main checkout's, but it names origin.
+    await git(aside, `worktree add -q --detach "${asideWorktree}"`);
+    await git(asideWorktree, "fetch -q origin");
+
+    // Only `feature` is fetched: origin/main stays at the base commit.
+    await git(narrow, "fetch -q origin feature");
+
+    // The one fetch that moved origin/main is dated by its reflog entry; the
+    // failed fetch after it rewrites FETCH_HEAD, empty, with a fresh mtime.
+    await git(failed, "fetch -q origin", {
+      GIT_COMMITTER_DATE: `@${REFLOGGED_AT / 1000} +0000`,
+    });
+    await git(failed, `remote add broken "${join(root, "missing.git")}"`);
+    await git(failed, "fetch -q broken").then(
+      () => {
+        throw new Error("fetching a missing remote should fail");
+      },
+      () => undefined,
+    );
 
     // Pin every FETCH_HEAD this suite reads to a known instant.
     const at = (ms: number) => new Date(ms);
@@ -347,7 +403,7 @@ describe("systemGit tracking-ref comparison", () => {
       at(WORKTREE_FETCHED_AT),
       at(WORKTREE_FETCHED_AT),
     );
-    for (const clone of [forked, unconfigured]) {
+    for (const clone of [forked, unconfigured, aside]) {
       await utimes(join(clone, ".git", "FETCH_HEAD"), at(FETCHED_AT), at(FETCHED_AT));
     }
   }, 120_000);
@@ -471,6 +527,55 @@ describe("systemGit tracking-ref comparison", () => {
     expect(await systemGit.lastFetchAt(divergedWorktree, "origin/main")).toBe(
       WORKTREE_FETCHED_AT,
     );
+  });
+
+  it("resolves the common dir from a subdirectory, where rev-parse answers relatively", async () => {
+    expect(await git(join(fetched, "sub"), "rev-parse --git-common-dir")).not.toMatch(
+      /^[A-Za-z]:|^\//,
+    );
+    expect(await systemGit.lastFetchAt(join(fetched, "sub"), "origin/main")).toBe(FETCHED_AT);
+  });
+
+  it("does not date a stale tracking ref by a narrow fetch of another branch", async () => {
+    // FETCH_HEAD was just rewritten, but it names only `feature`; origin/main
+    // is still the base commit, and origin has moved past it. Dated by that
+    // FETCH_HEAD, the strip would read "matches origin/main (as of fetch under
+    // a minute ago)". Nothing ever moved origin/main here, so no time is known.
+    expect(existsSync(join(narrow, ".git", "FETCH_HEAD"))).toBe(true);
+    expect(await systemGit.lastFetchAt(narrow, "origin/main")).toBeNull();
+    expect(await systemGit.compareWithTrackingRef(narrow, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 0,
+      localOnly: 0,
+      fetchedAt: null,
+    });
+  });
+
+  it("does not date a tracking ref by a fetch of another remote", async () => {
+    // The worktree's fetch of origin is the newest FETCH_HEAD in the clone,
+    // yet main tracks upstream/main, which only the main checkout's fetch
+    // dates.
+    expect(await systemGit.lastFetchAt(aside, "upstream/main")).toBe(FETCHED_AT);
+    expect(await systemGit.compareWithTrackingRef(aside, "main")).toMatchObject({
+      trackingRef: "upstream/main",
+      fetchedAt: FETCHED_AT,
+    });
+    // The same file does date origin/main, which that fetch did move.
+    const origin = await systemGit.lastFetchAt(asideWorktree, "origin/main");
+    expect(origin).toBeGreaterThanOrEqual(Math.floor(startedAt / 1000) * 1000);
+  });
+
+  it("ignores the empty FETCH_HEAD a failed fetch leaves behind", async () => {
+    // Git truncates FETCH_HEAD before learning the remote is unreachable. The
+    // ref's reflog still dates the last fetch that moved it.
+    expect(statSync(join(failed, ".git", "FETCH_HEAD")).size).toBe(0);
+    expect(await systemGit.lastFetchAt(failed, "origin/main")).toBe(REFLOGGED_AT);
+    expect(await systemGit.compareWithTrackingRef(failed, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 1,
+      localOnly: 0,
+      fetchedAt: REFLOGGED_AT,
+    });
   });
 
   it("falls back to the tracking ref's reflog when no FETCH_HEAD exists", async () => {
@@ -711,5 +816,35 @@ describe("isBranchName", () => {
     for (const name of ["-x", "--upload-pack=evil", "a..b", "a@{0}", "x/", "", "x.lock"]) {
       expect(isBranchName(name)).toBe(false);
     }
+  });
+});
+
+/**
+ * A FETCH_HEAD line is matched against the remote's URL as git records it, so
+ * the shortening has to be git's own: a mismatch reads every fetch as "of
+ * something else" and falls back to the reflog.
+ */
+describe("fetchHeadUrl", () => {
+  it("strips trailing slashes and one .git suffix, as git fetch does", () => {
+    expect(fetchHeadUrl("https://github.com/acme/app.git")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("https://github.com/acme/app.git/")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("https://github.com/acme/app//")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("C:/work/origin.git")).toBe("C:/work/origin");
+    expect(fetchHeadUrl("../origin.git")).toBe("../origin");
+    // Only one suffix, and never the whole name.
+    expect(fetchHeadUrl("/srv/app.git.git")).toBe("/srv/app.git");
+    expect(fetchHeadUrl(".git")).toBe(".git");
+  });
+
+  it("drops credentials the way git does before recording a URL", () => {
+    expect(fetchHeadUrl("https://x-access-token:secret@github.com/acme/app.git")).toBe(
+      "https://github.com/acme/app",
+    );
+    expect(fetchHeadUrl("ssh://git@github.com/acme/app.git")).toBe("ssh://github.com/acme/app");
+    expect(fetchHeadUrl("git@github.com:acme/app.git")).toBe("github.com:acme/app");
+    // An `@` inside a local path, or past the host, is not user-info.
+    expect(fetchHeadUrl("/home/me@host/app.git")).toBe("/home/me@host/app");
+    expect(fetchHeadUrl("C:\\me@host\\app.git")).toBe("C:\\me@host\\app");
+    expect(fetchHeadUrl("https://host/a@b/app.git")).toBe("https://host/a@b/app");
   });
 });

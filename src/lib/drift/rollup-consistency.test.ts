@@ -19,6 +19,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
 import { readPage } from "@/lib/wiki/read";
+import { driftDashboardPages } from "@/lib/wiki/drift-payload";
+import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { splitPage } from "./frontmatter";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
@@ -140,6 +143,32 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       sweep: "fresh",
       live: "fresh",
     });
+  });
+
+  it("carries the Role the roll-up resolved on each sweep row, inferred or stamped", async () => {
+    // The summary sets Area Pages apart by this Role (ADR-0041/0048). A sweep
+    // that echoed the stamped `role` instead would leave a legacy overview's
+    // null, and its coarse, loosely-cited Lag would land in the content
+    // Pages' headline figures while its state still read as an Area's.
+    await writePage("payments-area", { type: "overview", role: "area" });
+    await writePage("legacy-overview", { type: "overview" });
+    await writePage("payments-detail", { type: "module", role: "content" });
+    await editCitedSymbol();
+
+    const git = createFakeGit({ changedFiles: [CITED], headSha: "head5678" });
+    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, { git });
+    const roleOf = (slug: string) => sweep.find((row) => row.slug === slug)?.role;
+    expect(roleOf("payments-area")).toBe("area");
+    expect(roleOf("legacy-overview")).toBe("area");
+    expect(roleOf("payments-detail")).toBe("content");
+
+    const rows = driftDashboardPages(sweep, {
+      lag: new Map(),
+      thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+    });
+    const summary = summarizeWikiFreshness(rows, { tipAt: null });
+    expect(summary.areas.citingPages).toBe(2);
+    expect(summary.citingPages).toBe(1);
   });
 
   it("agrees that structural breakage is loud even on an Area Page", async () => {

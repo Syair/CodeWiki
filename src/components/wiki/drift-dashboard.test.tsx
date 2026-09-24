@@ -145,6 +145,42 @@ describe("DriftDashboard refresh progress", () => {
     expect(screen.getByText("refreshing…")).toBeVisible();
     expect(screen.getByText("queued")).toBeVisible();
   });
+
+  it("shows a needs-clean-source refusal on its row, in the refusal's own words", async () => {
+    const message =
+      "src/a.ts has uncommitted changes under a stale citation, so a refresh would " +
+      "describe code the anchor commit does not contain (ADR-0039).";
+    refreshApi.read.mockResolvedValue({
+      run: {
+        ...activeRun(),
+        phase: "complete",
+        pages: [
+          {
+            slug: "alpha",
+            status: "done",
+            result: { status: "needs-clean-source", slug: "alpha", paths: ["src/a.ts"], message },
+          },
+          { slug: "beta", status: "done", result: { status: "busy" } },
+        ],
+      } satisfies RefreshRunSnapshot,
+    });
+    render(
+      <DriftDashboard
+        pages={pages}
+        graph={{ dangling: [], orphans: [] }}
+        malformed={[]}
+        headSha="abc123"
+        summary={summary}
+        trunk={trunk}
+      />,
+    );
+
+    const row = (await screen.findByText(message)).closest("li");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByRole("link", { name: "Alpha" })).toBeVisible();
+    expect(screen.queryByText(/was not found/)).toBeNull();
+    expect(screen.getByText("Another wiki write is in progress. Try again shortly.")).toBeVisible();
+  });
 });
 
 /**

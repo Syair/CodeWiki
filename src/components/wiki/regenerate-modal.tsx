@@ -21,6 +21,33 @@ import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 import { pageFileLabel } from "@/lib/wiki/page-location";
+import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+import { refreshFailureMessage } from "./refresh-failure";
+
+/** The action this dialog puts first. */
+type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
+
+const TITLE_VERB: Record<PrimaryAction, string> = {
+  refresh: "Refresh",
+  regenerate: "Regenerate",
+  revalidate: "Revalidate",
+};
+
+const PRIMARY_BUTTON =
+  "flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50";
+const SECONDARY_BUTTON =
+  "flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
+
+/**
+ * Regeneration first when the Freshness verdict recommends it (ADR-0041);
+ * otherwise Refresh when some Reference is Stale, since a Refresh Agent works
+ * only from those; otherwise Revalidation, the one action that needs no
+ * changed evidence.
+ */
+function primaryActionFor(recommended: RepairAction | null, hasStaleRefs: boolean): PrimaryAction {
+  if (recommended === "regenerate") return "regenerate";
+  return hasStaleRefs ? "refresh" : "revalidate";
+}
 
 type Props = {
   open: boolean;
@@ -37,6 +64,19 @@ type Props = {
   revalidated: boolean;
   headSha: string | null;
   wikiLocationBase: string;
+  /**
+   * The Page's Freshness verdict recommendation; null when it recommends
+   * nothing or no verdict could be computed. Regeneration recommended makes
+   * the full rebuild this dialog's primary action.
+   */
+  recommended: RepairAction | null;
+  /**
+   * Whether any Reference is Stale. A Refresh Agent is shown only those
+   * citations, so without one it would be paid to read no evidence and could
+   * only answer "unchanged"; the dialog then does not offer it. Callers that
+   * cannot tell pass true, so an unknown never hides an action.
+   */
+  hasStaleRefs: boolean;
 };
 
 type LocalState =
@@ -47,10 +87,11 @@ type LocalState =
   | { phase: "error"; message: string; needsFullRepair: boolean };
 
 /**
- * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default,
- * explicit Revalidation is the zero-generation path, and complete rebuilding
- * remains a separately requested escape hatch through the legacy generation
- * pipeline.
+ * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default
+ * for a Page with Stale References, explicit Revalidation is the
+ * zero-generation path, and complete rebuilding runs through the legacy
+ * generation pipeline: an escape hatch, unless the Freshness verdict
+ * recommends it (ADR-0041), in which case it is the primary action.
  */
 export function RegenerateModal({
   open,
@@ -61,6 +102,8 @@ export function RegenerateModal({
   revalidated,
   headSha,
   wikiLocationBase,
+  recommended,
+  hasStaleRefs,
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -139,21 +182,11 @@ export function RegenerateModal({
           "The refresh Agent believes the existing Page remains accurate.",
       });
     } else {
-      const needsFullRepair = result.status === "needs-full-repair";
-      const message =
-        result.status === "transport-error" ||
-        result.status === "conflict" ||
-        result.status === "needs-clean-source"
-          ? result.message
-          : result.status === "needs-full-repair" ||
-              result.status === "invalid"
-            ? result.errors.join("; ")
-            : result.status === "busy"
-              ? "Another wiki write is in progress. Try again shortly."
-              : result.status === "cancelled"
-                ? "Cancelled"
-                : `Page "${slug}" was not found.`;
-      setLocal({ phase: "error", message, needsFullRepair });
+      setLocal({
+        phase: "error",
+        message: refreshFailureMessage(result),
+        needsFullRepair: result.status === "needs-full-repair",
+      });
     }
   };
 
@@ -216,10 +249,13 @@ export function RegenerateModal({
   const generationError = progress.phase === "error";
   const showingConfirm = local.phase === "idle" && !generationActive;
   const shaChanged = !!headSha && headSha !== anchorSha;
+  const primary = primaryActionFor(recommended, hasStaleRefs);
+  const canRunAgent = !!agentId && availableAgents.length > 0;
 
   const footerStatus = footerStatusFor({
     showingConfirm,
     canRunAgent: availableAgents.length > 0,
+    hasStaleRefs,
     local,
     progress,
   });
@@ -230,7 +266,7 @@ export function RegenerateModal({
       title={
         <>
           <h2 className="truncate text-sm font-semibold">
-            Refresh &ldquo;{title}&rdquo;
+            {TITLE_VERB[primary]} &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
             {pageFileLabel(slug, wikiLocationBase)}
@@ -252,19 +288,29 @@ export function RegenerateModal({
               </button>
               <button
                 onClick={revalidate}
-                className="flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
+                className={primary === "revalidate" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
               >
                 <FileCheck2 className="size-3" />
                 Content is still accurate
               </button>
-              <button
-                onClick={refresh}
-                disabled={!agentId || availableAgents.length === 0}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <RefreshCw className="size-3" />
-                Refresh affected content
-              </button>
+              {/* Offered only with changed evidence to send: with no Stale
+                  Reference the Agent would be paid to answer "unchanged". */}
+              {hasStaleRefs && (
+                <button
+                  onClick={refresh}
+                  disabled={!canRunAgent}
+                  className={primary === "refresh" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                >
+                  <RefreshCw className="size-3" />
+                  Refresh affected content
+                </button>
+              )}
+              {primary === "regenerate" && (
+                <button onClick={rebuild} disabled={!canRunAgent} className={PRIMARY_BUTTON}>
+                  <RotateCcw className="size-3" />
+                  Rebuild full Page
+                </button>
+              )}
             </>
           )}
 
@@ -381,6 +427,8 @@ export function RegenerateModal({
           revalidated={revalidated}
           headSha={headSha}
           shaChanged={shaChanged}
+          hasStaleRefs={hasStaleRefs}
+          rebuildIsPrimary={primary === "regenerate"}
           agents={agents}
           agentId={agentId}
           setAgentId={setAgentId}
@@ -389,7 +437,7 @@ export function RegenerateModal({
           effort={effort}
           setEffort={setEffort}
           onRebuild={rebuild}
-          canRunAgent={!!agentId && availableAgents.length > 0}
+          canRunAgent={canRunAgent}
           wikiLocationBase={wikiLocationBase}
         />
       )}
@@ -435,9 +483,9 @@ export function RegenerateModal({
           </div>
           {local.needsFullRepair && (
             <p className="text-xs text-muted-foreground">
-              Localized repair was unsafe. The existing Page is untouched; a
-              complete rebuild is available only through the explicit action
-              below.
+              A localized refresh could not safely proceed. The existing Page
+              is untouched; a complete rebuild is available only through the
+              explicit action below.
             </p>
           )}
         </div>
@@ -461,18 +509,21 @@ export function RegenerateModal({
 function footerStatusFor({
   showingConfirm,
   canRunAgent,
+  hasStaleRefs,
   local,
   progress,
 }: {
   showingConfirm: boolean;
   canRunAgent: boolean;
+  hasStaleRefs: boolean;
   local: LocalState;
   progress: GenProgress;
 }): string | null {
   if (showingConfirm) {
-    return canRunAgent
-      ? "Choose the cheapest truthful freshness action."
-      : "Revalidation is available; localized refresh needs a coding Agent.";
+    if (canRunAgent) return "Choose the cheapest truthful freshness action.";
+    return hasStaleRefs
+      ? "Revalidation is available; localized refresh needs a coding Agent."
+      : "Revalidation is available; a rebuild needs a coding Agent.";
   }
 
   const localStatus: Record<LocalState["phase"], (s: LocalState) => string | null> = {
@@ -502,6 +553,8 @@ function ConfirmView({
   revalidated,
   headSha,
   shaChanged,
+  hasStaleRefs,
+  rebuildIsPrimary,
   agents,
   agentId,
   setAgentId,
@@ -518,6 +571,9 @@ function ConfirmView({
   revalidated: boolean;
   headSha: string | null;
   shaChanged: boolean;
+  hasStaleRefs: boolean;
+  /** The footer carries the rebuild as the primary action; no second button here. */
+  rebuildIsPrimary: boolean;
   agents: Agent[] | null;
   agentId: string;
   setAgentId: (id: string) => void;
@@ -560,9 +616,11 @@ function ConfirmView({
               : "text-muted-foreground"
           }`}
         >
-          {shaChanged
-            ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}. Refresh will preserve unaffected prose and edit only what the stale evidence justifies.`
-            : "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."}
+          {!shaChanged
+            ? "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."
+            : hasStaleRefs
+              ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}. Refresh will preserve unaffected prose and edit only what the stale evidence justifies.`
+              : `Code changed after this Page was ${revalidated ? "last verified" : "generated"}, but none of its citations did, so a Refresh would have no changed evidence to edit from. Revalidate if the Page is still complete, or rebuild it to pick up new material.`}
         </p>
       </div>
 
@@ -586,18 +644,23 @@ function ConfirmView({
           <div>
             <p className="text-xs font-medium">Rebuild full Page</p>
             <p className="mt-1 text-xs text-muted-foreground">
-              Explicit escape hatch for broad changes. This can rewrite{" "}
+              {rebuildIsPrimary
+                ? "Recommended for this Page by its freshness verdict. "
+                : "Explicit escape hatch for broad changes. "}
+              This can rewrite{" "}
               <code className="font-mono">{pageFileLabel(slug, wikiLocationBase)}</code> completely.
             </p>
           </div>
-          <button
-            onClick={onRebuild}
-            disabled={!canRunAgent}
-            className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <RotateCcw className="size-3" />
-            Rebuild…
-          </button>
+          {!rebuildIsPrimary && (
+            <button
+              onClick={onRebuild}
+              disabled={!canRunAgent}
+              className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <RotateCcw className="size-3" />
+              Rebuild…
+            </button>
+          )}
         </div>
       </div>
     </div>
