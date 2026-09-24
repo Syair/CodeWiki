@@ -4,9 +4,10 @@
  * `projects/registry.ts`'s lock probe) hard-codes the internal file layout.
  *
  * Committed artifacts (the `.mdx` pages, the routing map, the survey, the
- * clusters partition) sit at the top level of the wiki dir; most runtime state
- * (budget/cache locks) lives under `.locks/`, while the global expand/write
- * lease is machine-local so a migration cannot move it away from a writer.
+ * clusters partition, and the `.gitignore`/`.gitattributes` hygiene files)
+ * sit at the top level of the wiki dir; most runtime state (budget/cache
+ * locks) lives under `.locks/`, while the global expand/write lease is
+ * machine-local so a migration cannot move it away from a writer.
  */
 
 import { createHash } from "node:crypto";
@@ -36,6 +37,22 @@ export function clustersPath(wikiDir: string): string {
   return join(wikiDir, CLUSTERS_FILE);
 }
 
+/**
+ * The wiki dir's own ignore and attribute files. CodeWiki keeps a marked block
+ * in each (`wiki-dir-hygiene.ts`, ADR-0023 amendment) so the dir is portable:
+ * the rules travel with the wiki whether it sits in a code repository or is a
+ * repository of its own.
+ */
+export const WIKI_GITIGNORE_FILE = ".gitignore";
+export function wikiGitignorePath(wikiDir: string): string {
+  return join(wikiDir, WIKI_GITIGNORE_FILE);
+}
+
+export const WIKI_GITATTRIBUTES_FILE = ".gitattributes";
+export function wikiGitattributesPath(wikiDir: string): string {
+  return join(wikiDir, WIKI_GITATTRIBUTES_FILE);
+}
+
 /** Runtime-state directory: lock + budget live here, never committed. */
 export function locksDir(wikiDir: string): string {
   return join(wikiDir, ".locks");
@@ -43,10 +60,20 @@ export function locksDir(wikiDir: string): string {
 
 /**
  * Derived-cache directory: content-addressed artifacts rebuildable from source,
- * never committed (a dot-dir under the wiki dir, gitignored by `/.codewiki/.*`).
+ * never committed (ignored by the wiki dir's hygiene block, `/.cache/`).
  */
 export function cacheDir(wikiDir: string): string {
   return join(wikiDir, ".cache");
+}
+
+/**
+ * The machine-local trust key for the committed routing map (ADR-0013
+ * amendment): which page metadata the current `index.json` bytes were last
+ * verified against. It carries stat times and an absolute path, which is
+ * exactly why it lives here and not in the committed map.
+ */
+export function routingMapKeyPath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "routing-map.key");
 }
 
 /** Persistent scout-result cache — one `<key>.json` per fingerprinted slice. */

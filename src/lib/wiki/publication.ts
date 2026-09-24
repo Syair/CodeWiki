@@ -47,6 +47,7 @@ import {
   type RoutingMap,
 } from "./routing-map";
 import type { Provenance, Role } from "./schema";
+import { ensureWikiDirHygieneBestEffort } from "./wiki-dir-hygiene";
 import { PageExistsError, resolveSlug, writePage } from "./write";
 
 /* -------------------------------------------------------------------------- */
@@ -661,10 +662,12 @@ export type PublishOptions = {
 const SLUG_CLAIM_ATTEMPTS = 5;
 
 /**
- * The content write: claim a slug, write the file, rebuild the map — one
- * critical section, so a rebuild cannot publish an `index.json` that omits the
- * Page written beside it (ADR-0020). Re-entrant, so a caller that already holds
- * the wiki lock (an update that prepared under it) takes no second lock.
+ * The content write: claim a slug, write the file, keep the wiki dir's git
+ * hygiene, rebuild the map — one critical section, so a rebuild cannot publish
+ * an `index.json` that omits the Page written beside it (ADR-0020). Batch
+ * commits publish each member through here, so they get the hygiene too.
+ * Re-entrant, so a caller that already holds the wiki lock (an update that
+ * prepared under it) takes no second lock.
  *
  * Slug claiming is a retry loop rather than a check-then-write because
  * `resolveSlug` and the write are separate acts and the MCP server is a
@@ -687,6 +690,10 @@ export async function publish(
     } else {
       written = await claimSlug(page, wikiDir);
     }
+
+    // Every Publication write keeps the wiki dir's git rules in place (ADR-0023
+    // amendment), before the rebuild below records its key under `.cache/`.
+    await ensureWikiDirHygieneBestEffort(wikiDir, opts.context);
 
     if (opts.rebuildRoutingMap !== false) {
       if (PUBLICATION_POLICY[page.intent].rebuild === "awaited") {

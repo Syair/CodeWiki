@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { newPageId, isValidPageId } from "./id";
@@ -63,12 +63,14 @@ vi.mock("@/lib/wiki/wiki-pages", async (importOriginal) => {
 });
 import {
   _clearRoutingMapIndexStatsForTests,
+  _clearRoutingMapReadOnlyMemo,
   _clearRoutingMapValidationCache,
   _routingMapIndexStatsForTests,
   _routingMapValidationStatsForTests,
   ROUTING_MAP_VALIDATION_CACHE_MAX,
   buildRoutingMap,
   citingPages,
+  compareCodepoints,
   ensurePageIds,
   ensureRoles,
   forestNodes,
@@ -79,9 +81,11 @@ import {
   referencePaths,
   routingMapPageById,
   routingMapPagePositions,
+  serializeRoutingMap,
   slimRoutingMap,
   type PageInput,
 } from "./routing-map";
+import { routingMapKeyPath } from "./layout";
 import { _setAfterLockAcquireForTests } from "./expand-lock";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
@@ -131,6 +135,44 @@ describe("buildRoutingMap (pure)", () => {
     const map = buildRoutingMap(inputs);
     expect(map.pages.map((p) => p.slug)).toEqual(["drift-module", "wiki-layer"]);
     expect(map.pages.find((p) => p.slug === "wiki-layer")!.path).toBe("wiki-layer.mdx");
+  });
+
+  it("orders Pages and reverse-index keys by code point, independent of input order", () => {
+    const page = (slug: string, referencePaths: string[]): PageInput => ({
+      id: `ID_${slug}`,
+      slug,
+      title: slug,
+      type: "module",
+      parent: null,
+      provenance: "outline",
+      referencePaths,
+    });
+    const pages = [
+      page("b", ["src/z.ts", "src/a.ts"]),
+      page("B", ["src/Z.ts"]),
+      page("ab", ["src/a.ts"]),
+      page("a-b", ["src/m.ts"]),
+      page("a", ["src/z.ts"]),
+    ];
+    const map = buildRoutingMap(pages);
+    // localeCompare would interleave cases (a, a-b, ab, b, B); code point
+    // order is the same on every machine and ICU build.
+    expect(map.pages.map((p) => p.slug)).toEqual(["B", "a", "a-b", "ab", "b"]);
+    expect(Object.keys(map.byFile)).toEqual(["src/Z.ts", "src/a.ts", "src/m.ts", "src/z.ts"]);
+    expect(map.byFile["src/z.ts"]).toEqual(["ID_a", "ID_b"]);
+    expect(map.byFile["src/a.ts"]).toEqual(["ID_ab", "ID_b"]);
+
+    const reversed = serializeRoutingMap(buildRoutingMap([...pages].reverse()));
+    expect(reversed).toBe(serializeRoutingMap(map));
+  });
+
+  it("compares by code point, not UTF-16 code unit", () => {
+    // U+1F600 is a surrogate pair (0xD83D…) and sorts below U+FFFD by code unit.
+    expect(compareCodepoints("\u{1F600}", "�")).toBe(1);
+    expect(compareCodepoints("�", "\u{1F600}")).toBe(-1);
+    expect(compareCodepoints("a", "ab")).toBe(-1);
+    expect(compareCodepoints("same", "same")).toBe(0);
+    expect(["b", "a-b", "B", "a"].sort(compareCodepoints)).toEqual(["B", "a", "a-b", "b"]);
   });
 
   it("preserves the forest parent pointer", () => {
@@ -398,12 +440,33 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
 
     const wikiId = loaded!.pages.find((p) => p.slug === "wiki-layer")!.id;
     expect(loaded!.byFile["src/lib/wiki/read.ts"]).toEqual([wikiId]);
-    expect(written.corpusFingerprint).toMatch(/^[a-f0-9]{40}$/);
+  });
+
+  it("commits no machine-local identity: the file is a pure function of the Pages", async () => {
+    // ADR-0013 amendment: the old `corpusFingerprint` hashed the absolute wiki
+    // path and per-Page stat times, so every clone and every PR rewrote it.
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const written = await writeRoutingMap(join(dir, WIKI_DIR));
+    const raw = await readFile(join(dir, WIKI_DIR, "index.json"), "utf8");
+
+    expect(raw).toBe(serializeRoutingMap(written));
+    expect(raw).not.toContain("corpusFingerprint");
+    expect(raw).not.toContain("\r");
+    expect(raw).not.toContain(JSON.stringify(dir).slice(1, -1));
+    expect(Object.keys(JSON.parse(raw))).toEqual(["version", "pages", "byFile", "bySymbol"]);
+
+    // What the file was verified against lives in the machine-local key.
+    const key = JSON.parse(await readFile(routingMapKeyPath(join(dir, WIKI_DIR)), "utf8"));
+    expect(key).toMatchObject({
+      version: 1,
+      metadataFingerprint: await pageCorpusFingerprint(join(dir, WIKI_DIR)),
+    });
+    expect(key.indexSha256).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it("rebuilds when a page is added, modified, or deleted on disk", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
-    const initial = await writeRoutingMap(join(dir, WIKI_DIR));
+    await writeRoutingMap(join(dir, WIKI_DIR));
 
     await writeFile(
       join(dir, WIKI_DIR, "new-page.mdx"),
@@ -412,7 +475,6 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     );
     const added = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
     expect(added.pages.map((entry) => entry.slug)).toContain("new-page");
-    expect(added.corpusFingerprint).not.toBe(initial.corpusFingerprint);
 
     const existingPath = join(dir, WIKI_DIR, "wiki-layer.mdx");
     const existing = await readFile(existingPath, "utf8");
@@ -421,34 +483,127 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(modified.pages.find((entry) => entry.slug === "wiki-layer")?.title).toBe(
       "Wiki Layer revised",
     );
-    expect(modified.corpusFingerprint).not.toBe(added.corpusFingerprint);
 
     await rm(join(dir, WIKI_DIR, "drift-module.mdx"));
     const deleted = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
     expect(deleted.pages.map((entry) => entry.slug)).toEqual(["new-page", "wiki-layer"]);
-    expect(deleted.corpusFingerprint).not.toBe(modified.corpusFingerprint);
+    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toEqual(deleted);
   });
 
-  it("rebuilds a current-version map with an absent or legacy fingerprint", async () => {
+  it("trusts the committed map only through the machine-local key", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
-    const current = await writeRoutingMap(join(dir, WIKI_DIR));
+    const wikiDir = join(dir, WIKI_DIR);
+    const current = await writeRoutingMap(wikiDir);
     scanTracker.reset();
-    const trusted = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
-    expect(trusted).toEqual(current);
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
     expect(scanTracker.calls).toBe(0);
 
-    const legacyFingerprint = { ...current };
-    delete legacyFingerprint.corpusFingerprint;
+    // A fresh clone has no key. The rebuild matches the committed bytes, so
+    // the file is left alone — here a CRLF checkout of the same map, which a
+    // rewrite would have turned into LF — and only the key is recorded.
+    const mapPath = join(wikiDir, "index.json");
+    const crlf = (await readFile(mapPath, "utf8")).replace(/\n/g, "\r\n");
+    await writeFile(mapPath, crlf, "utf8");
+    await rm(join(wikiDir, ".cache"), { recursive: true, force: true });
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
+    expect(scanTracker.calls).toBe(1);
+    expect(await readFile(mapPath, "utf8")).toBe(crlf);
+
+    // The recorded key now vouches for those CRLF bytes, so no rebuild follows.
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
+    expect(scanTracker.calls).toBe(1);
+
+    // A key for other bytes vouches for nothing: an edited map is rebuilt and
+    // rewritten even though no Page changed.
+    const edited = JSON.parse(crlf);
+    edited.pages[0].title = "hand edited";
+    await writeFile(mapPath, JSON.stringify(edited, null, 2) + "\n", "utf8");
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
+    expect(scanTracker.calls).toBe(2);
+    expect(await readFile(mapPath, "utf8")).toBe(serializeRoutingMap(current));
+  });
+
+  it("still parses an old map that carries a corpusFingerprint, and drops it on rewrite", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const wikiDir = join(dir, WIKI_DIR);
+    const current = await writeRoutingMap(wikiDir);
+    // The pre-amendment writer spread the map and appended the fingerprint.
+    const legacy = {
+      ...current,
+      corpusFingerprint: "284146f201017b97e26662cea9c9b7e676b65a33",
+    };
+    await writeFile(join(wikiDir, "index.json"), JSON.stringify(legacy, null, 2) + "\n", "utf8");
+
+    const loaded = await loadRoutingMap(wikiDir);
+    expect(loaded).toEqual(current);
+    expect(loaded && "corpusFingerprint" in loaded).toBe(false);
+
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
+    expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(
+      serializeRoutingMap(current),
+    );
+  });
+
+  it("heals an index.json left with merge-conflict markers from the Pages", async () => {
+    // The conflict rule (CONTEXT.md, Routing map): never hand-merge the map.
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const wikiDir = join(dir, WIKI_DIR);
+    const current = await writeRoutingMap(wikiDir);
+    const serialized = serializeRoutingMap(current);
     await writeFile(
-      join(dir, WIKI_DIR, "index.json"),
-      JSON.stringify(legacyFingerprint),
+      join(wikiDir, "index.json"),
+      serialized.replace('"version": 5', '<<<<<<< ours\n  "version": 5,\n=======\n  "version": 5\n>>>>>>> theirs'),
       "utf8",
     );
-    const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
-    expect(rebuilt.corpusFingerprint).toBe(current.corpusFingerprint);
-    expect(
-      JSON.parse(await readFile(join(dir, WIKI_DIR, "index.json"), "utf8")).corpusFingerprint,
-    ).toBe(current.corpusFingerprint);
+    expect(await loadRoutingMap(wikiDir)).toBeNull();
+    expect(await loadOrBuildRoutingMap(wikiDir)).toEqual(current);
+    expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(serialized);
+  });
+
+  it("reads without persisting: writes nothing and parses an unchanged wiki once", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const wikiDir = join(dir, WIKI_DIR);
+    const current = await writeRoutingMap(wikiDir);
+    const before = await readFile(join(wikiDir, "index.json"), "utf8");
+    // A fresh clone as the read-only Live endpoint sees it: no key.
+    await rm(join(wikiDir, ".cache"), { recursive: true, force: true });
+    _clearRoutingMapReadOnlyMemo();
+    scanTracker.reset();
+
+    const first = await loadOrBuildRoutingMap(wikiDir, { persist: false });
+    const second = await loadOrBuildRoutingMap(wikiDir, { persist: false });
+    expect(first).toEqual(current);
+    expect(second).toEqual(current);
+    expect(scanTracker.calls).toBe(1);
+    // Each caller gets its own copy of the memoized build.
+    first.pages[0]!.title = "poisoned";
+    expect((await loadOrBuildRoutingMap(wikiDir, { persist: false })).pages[0]!.title).not.toBe(
+      "poisoned",
+    );
+    expect(routingMapPageById(second, current.pages[0]!.id)?.slug).toBe(current.pages[0]!.slug);
+
+    // A changed corpus is a different fingerprint, so it is rebuilt once more.
+    await writeFile(
+      join(wikiDir, "new-page.mdx"),
+      page("New page", "module", "id: ID_NEW\nreferences: []\n"),
+      "utf8",
+    );
+    const grown = await loadOrBuildRoutingMap(wikiDir, { persist: false });
+    expect(grown.pages.map((entry) => entry.slug)).toContain("new-page");
+    expect(scanTracker.calls).toBe(2);
+
+    await expect(stat(join(wikiDir, ".cache"))).rejects.toMatchObject({ code: "ENOENT" });
+    expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(before);
+  });
+
+  it("lets a non-persisting reader trust a key a writer recorded", async () => {
+    await ensurePageIds(join(dir, WIKI_DIR));
+    const wikiDir = join(dir, WIKI_DIR);
+    const current = await writeRoutingMap(wikiDir);
+    _clearRoutingMapReadOnlyMemo();
+    scanTracker.reset();
+    expect(await loadOrBuildRoutingMap(wikiDir, { persist: false })).toEqual(current);
+    expect(scanTracker.calls).toBe(0);
   });
 
   it("memoizes exact map bytes while isolating cloned maps and id/citing indexes", async () => {
@@ -521,7 +676,12 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
       expect(rebuilt.pages.find((page) => page.slug === "wiki-layer")?.title).toBe(
         "Wiki Layer revised",
       );
-      expect(rebuilt.corpusFingerprint).toBe(
+      // The key vouches for the snapshot that was actually read, not the one
+      // the first attempt started from.
+      const key = JSON.parse(
+        await readFile(routingMapKeyPath(join(dir, WIKI_DIR)), "utf8"),
+      );
+      expect(key.metadataFingerprint).toBe(
         await pageCorpusFingerprint(join(dir, WIKI_DIR)),
       );
       expect(await loadRoutingMap(join(dir, WIKI_DIR))).toEqual(rebuilt);
@@ -579,7 +739,8 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(loaded?.version).toBe(5);
     expect(loaded?.pages.every((entry) => entry.purpose.length > 0)).toBe(true);
     const rebuilt = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
-    expect(rebuilt.corpusFingerprint).toMatch(/^[a-f0-9]{40}$/);
+    expect(rebuilt).toEqual(current);
+    expect(JSON.parse(await readFile(join(dir, WIKI_DIR, "index.json"), "utf8")).version).toBe(5);
   });
 
   it("treats malformed JSON as a cache miss and heals it on load-or-build", async () => {

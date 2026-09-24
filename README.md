@@ -222,10 +222,14 @@ CodeWiki writes wiki artifacts into the configured wiki directory. This reposito
 ├── policy.json      # Shared wiki policy: Trunk and repair thresholds
 ├── .survey.md       # Survey output, when generated
 ├── .clusters.json   # File-to-Area partition from the import graph
+├── .gitignore       # CodeWiki's block: /.cache/, /.locks/, *.tmp
+├── .gitattributes   # CodeWiki's block: LF for *.mdx and *.json; index.json marked generated
 └── .cache/          # Planning state: handoff frontier, proposal backlog, scout cache
 ```
 
-Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk and the repair-recommendation thresholds (ADR-0040/0041). The dot-prefixed entries are derived: `.survey.md` is the Survey audit artifact, `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022), and `.cache/` holds rebuildable planning state — the handoff frontier, the proposal backlog, run history, and the scout, survey, bootstrap, discovery, and import-graph caches. None of it is wiki truth, and this repository gitignores all of it (`/.codewiki/.*`).
+Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk and the repair-recommendation thresholds (ADR-0040/0041). The other dot-prefixed entries are derived: `.survey.md` is the Survey audit artifact, `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022), and `.cache/` holds rebuildable planning state — the handoff frontier, the proposal backlog, run history, and the scout, survey, bootstrap, discovery, and import-graph caches. None of it is wiki truth, and this repository gitignores all of it (`/.codewiki/.*`).
+
+Every write keeps a marked block in the wiki dir's own `.gitignore` and `.gitattributes`, so these rules travel with the wiki whether it lives in the code repository or in a repository of its own; commit both where your repository does not ignore them (ADR-0023). Your own lines in those files are never removed. `index.json` is a deterministic function of the Pages, so a wiki PR changes only the entries of the Pages it changed, and two PRs conflict in it only when they change the same Page's entry or both cite the same file. Never hand-merge it: resolve the `.mdx` files, and the next CodeWiki write rebuilds the map from them (ADR-0013).
 
 Machine-local state lives under `~/.codewiki/` and is not part of any project wiki: the project registry (`config.json`, holding each project's path and `outputPath` override plus its personal Planning decisions) and the CLI's `server.json` discovery record.
 
