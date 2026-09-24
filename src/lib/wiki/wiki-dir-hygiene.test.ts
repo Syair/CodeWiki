@@ -1,37 +1,40 @@
-import { execFile } from "node:child_process";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { createHermeticGit, type GitResult, type HermeticGit } from "@/test/hermetic-git";
 import {
+  CACHE_DIR_GITIGNORE,
   HYGIENE_BLOCK_BEGIN,
   HYGIENE_BLOCK_END,
   WIKI_GITATTRIBUTES_RULES,
   WIKI_GITIGNORE_RULES,
+  ensureWikiCacheDir,
   ensureWikiDirHygiene,
   withHygieneBlock,
 } from "./wiki-dir-hygiene";
-import { wikiGitattributesPath, wikiGitignorePath } from "./layout";
+import {
+  cacheDir,
+  cacheGitignorePath,
+  routingMapKeyPath,
+  wikiGitattributesPath,
+  wikiGitignorePath,
+} from "./layout";
 
-const run = promisify(execFile);
+let hermetic: HermeticGit;
+beforeAll(async () => {
+  hermetic = await createHermeticGit();
+});
+afterAll(async () => {
+  await hermetic?.dispose();
+});
 
 /**
- * Run git without a shell; resolve on any exit code so callers can read it.
- * The machine's global excludes file is swapped for the repository's own
- * (comment-only) one, so a contributor's personal ignore rules cannot decide
- * what this test sees.
+ * Git without a shell or the machine's git config (`hermetic-git.ts`), so a
+ * contributor's personal ignore rules cannot decide what this test sees.
+ * Resolves on any exit code so callers can read it.
  */
-async function git(cwd: string, ...args: string[]): Promise<{ code: number; stdout: string }> {
-  const excludes = join(cwd, ".git", "info", "exclude");
-  try {
-    const { stdout } = await run("git", ["-c", `core.excludesFile=${excludes}`, ...args], { cwd });
-    return { code: 0, stdout };
-  } catch (err) {
-    const failed = err as { code?: number; stdout?: string };
-    return { code: typeof failed.code === "number" ? failed.code : 1, stdout: failed.stdout ?? "" };
-  }
-}
+const git = (cwd: string, ...args: string[]): Promise<GitResult> => hermetic.git(cwd, ...args);
 
 const RULES = ["/.cache/", "*.tmp"] as const;
 
@@ -139,6 +142,28 @@ describe("ensureWikiDirHygiene (on disk)", () => {
   });
 });
 
+describe("ensureWikiCacheDir (on disk)", () => {
+  let root = "";
+  afterEach(async () => {
+    if (root) await rm(root, { recursive: true, force: true });
+  });
+
+  it("creates .cache/ ignoring itself, writes nothing beside it, and keeps a user's edit", async () => {
+    root = await mkdtemp(join(tmpdir(), "wiki-cache-dir-"));
+    const wikiDir = join(root, "wiki");
+
+    expect(await ensureWikiCacheDir(wikiDir)).toBe(cacheDir(wikiDir));
+    expect(await readFile(cacheGitignorePath(wikiDir), "utf8")).toBe(CACHE_DIR_GITIGNORE);
+    // A read calls this, so it must not add a file git could see.
+    expect(await readdir(wikiDir)).toEqual([".cache"]);
+
+    // Create-only: an existing ignore file, even an edited one, is left alone.
+    await writeFile(cacheGitignorePath(wikiDir), "*\n!keep.json\n", "utf8");
+    await ensureWikiCacheDir(wikiDir);
+    expect(await readFile(cacheGitignorePath(wikiDir), "utf8")).toBe("*\n!keep.json\n");
+  });
+});
+
 /**
  * What git actually does with the rules, in both deployment shapes: the wiki
  * dir inside a code repository, and the wiki dir as a repository of its own.
@@ -205,5 +230,29 @@ describe.each([
       `${prefix}policy.json: eol: lf`,
       `${prefix}policy.json: linguist-generated: unspecified`,
     ]);
+  }, 60_000);
+
+  it("keeps a self-ignoring .cache/ out of git status when the wiki dir has no block", async () => {
+    // A wiki committed before the hygiene block existed: a read still writes
+    // under `.cache/` (the Routing map's trust key, the import-graph snapshot).
+    repo = await realpath(await mkdtemp(join(tmpdir(), "wiki-cache-git-")));
+    expect((await git(repo, "init", "-q")).code).toBe(0);
+    const wikiDir = wikiSubdir ? join(repo, wikiSubdir) : repo;
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "auth.mdx"), "x\n", "utf8");
+    expect((await git(repo, "add", "-A")).code).toBe(0);
+    expect((await git(repo, "commit", "-q", "-m", "wiki")).code).toBe(0);
+
+    await ensureWikiCacheDir(wikiDir);
+    await writeFile(routingMapKeyPath(wikiDir), "{}\n", "utf8");
+    await mkdir(join(cacheDir(wikiDir), "scouts"), { recursive: true });
+    await writeFile(join(cacheDir(wikiDir), "scouts", "slice.json"), "{}\n", "utf8");
+
+    // `--untracked-files=normal` so no config can make "clean" vacuous.
+    const status = await git(repo, "status", "--porcelain", "--untracked-files=normal");
+    expect(status).toMatchObject({ code: 0, stdout: "" });
+    const ignored = await git(repo, "status", "--porcelain", "--untracked-files=normal", "--ignored");
+    const prefix = wikiSubdir ? `${wikiSubdir}/` : "";
+    expect(ignored.stdout.split(/\r?\n/).filter(Boolean)).toEqual([`!! ${prefix}.cache/`]);
   }, 60_000);
 });

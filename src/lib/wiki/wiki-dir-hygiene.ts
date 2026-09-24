@@ -19,6 +19,10 @@
  * It never ignores `.survey.md` or `.clusters.json`: they are committed audit
  * trails (ADR-0011, ADR-0022).
  *
+ * Only Publication writes add the block, so a wiki whose last write predates it
+ * has none, and reads write under `.cache/` too. `ensureWikiCacheDir` therefore
+ * makes `.cache/` ignore itself, and the cache writers create it through that.
+ *
  * The rules are additive. A block is appended when absent; when present, only
  * its missing rules are inserted before its end marker. Nothing is ever removed
  * or reordered, inside or outside the block, so a user's own lines and edits
@@ -26,9 +30,14 @@
  * block.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
+import { access, mkdir, readFile } from "node:fs/promises";
 import { atomicReplace } from "./atomic-file";
-import { wikiGitattributesPath, wikiGitignorePath } from "./layout";
+import {
+  cacheDir,
+  cacheGitignorePath,
+  wikiGitattributesPath,
+  wikiGitignorePath,
+} from "./layout";
 
 /** Opening marker; matched by prefix so its trailing note can be reworded. */
 export const HYGIENE_BLOCK_BEGIN = "# >>> codewiki";
@@ -150,4 +159,37 @@ export async function ensureWikiDirHygieneBestEffort(
         `the next write retries: ${detail}`,
     );
   }
+}
+
+/** `<wiki>/.cache/.gitignore`: everything in the directory, this file included. */
+export const CACHE_DIR_GITIGNORE =
+  "# Created by CodeWiki: machine-local caches, never committed (ADR-0023)\n*\n";
+
+/**
+ * Create `<wiki>/.cache/` so that it ignores itself, and return its path. The
+ * cache writers keyed by the wiki dir go through here instead of a bare `mkdir`.
+ *
+ * The wiki dir's own block ignores `/.cache/` as well, but only a Publication
+ * write adds that block, and reads write here too: a persisting Routing-map
+ * load records its trust key (ADR-0013 amendment), and the import-graph read
+ * caches its snapshot. On a wiki committed before the block existed, a fresh
+ * clone's first read would otherwise leave `.cache/` untracked in `git status`.
+ * A self-ignoring directory needs nothing outside itself, so a read still adds
+ * no file git can see.
+ *
+ * Create-only: an existing ignore file is left as it is, even one a user
+ * edited. Writing it is best-effort, because the cache write this precedes
+ * matters more than hygiene; a failure costs only an untracked `.cache/` until
+ * the next cache write retries.
+ */
+export async function ensureWikiCacheDir(wikiDir: string): Promise<string> {
+  const dir = cacheDir(wikiDir);
+  await mkdir(dir, { recursive: true });
+  const ignore = cacheGitignorePath(wikiDir);
+  try {
+    await access(ignore);
+  } catch {
+    await atomicReplace(ignore, CACHE_DIR_GITIGNORE).catch(() => {});
+  }
+  return dir;
 }

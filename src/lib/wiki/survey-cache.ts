@@ -12,6 +12,7 @@ import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { surveyCachePath, surveyPath } from "./layout";
 import { versionedArtifact } from "./versioned-artifact";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 const SURVEY_CACHE_VERSION = 1;
 
@@ -29,6 +30,7 @@ function cache(wikiDir: string) {
     path: surveyCachePath(wikiDir),
     version: SURVEY_CACHE_VERSION,
     schema: SurveyCacheSchema,
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
   });
 }
 

@@ -16,6 +16,7 @@ import {
   type BootstrapProposedPage,
 } from "./outline-schema";
 import { versionedArtifact } from "./versioned-artifact";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 const BOOTSTRAP_CACHE_VERSION = 2;
 
@@ -35,6 +36,7 @@ function cache(wikiDir: string) {
     path: bootstrapCachePath(wikiDir),
     version: BOOTSTRAP_CACHE_VERSION,
     schema: BootstrapCacheSchema,
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
   });
 }
 

@@ -60,10 +60,21 @@ export function locksDir(wikiDir: string): string {
 
 /**
  * Derived-cache directory: content-addressed artifacts rebuildable from source,
- * never committed (ignored by the wiki dir's hygiene block, `/.cache/`).
+ * never committed. Its own `.gitignore` ignores it; so does the wiki dir's
+ * hygiene block (`/.cache/`). Writers keyed by the wiki dir create it through
+ * `ensureWikiCacheDir`.
  */
 export function cacheDir(wikiDir: string): string {
   return join(wikiDir, ".cache");
+}
+
+/**
+ * The cache directory's own ignore file (`*`). It keeps `.cache/` out of
+ * `git status` even in a wiki dir whose `.gitignore` has no hygiene block yet
+ * (`ensureWikiCacheDir`, ADR-0023 amendment).
+ */
+export function cacheGitignorePath(wikiDir: string): string {
+  return join(cacheDir(wikiDir), ".gitignore");
 }
 
 /**

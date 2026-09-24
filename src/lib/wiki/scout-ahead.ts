@@ -1,10 +1,10 @@
 import { readDecisionSettings } from "@/lib/decisions/store";
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import type { Agent } from "@/lib/agents";
 import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "./atomic-file";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { foldScoutResults } from "./scout-pipeline";
@@ -49,7 +49,7 @@ const defaultDeps: ScoutAheadDeps = {
 
 async function writeProvisionalScouts(wikiDir: string, results: ScoutResult[]): Promise<void> {
   const path = scoutAheadPath(wikiDir);
-  await mkdir(dirname(path), { recursive: true });
+  await ensureWikiCacheDir(wikiDir);
   await atomicReplace(
     path,
     JSON.stringify({

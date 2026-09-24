@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { importGraphCachePath } from "./layout";
+import { cacheGitignorePath, importGraphCachePath } from "./layout";
 import {
   readImportGraphArtifact,
   writeImportGraphArtifact,
 } from "./import-graph-cache";
+import { CACHE_DIR_GITIGNORE } from "./wiki-dir-hygiene";
 
 describe("import graph cache", () => {
   let wikiDir: string;
@@ -101,5 +102,18 @@ describe("import graph cache", () => {
 
   it("misses when no artifact exists", async () => {
     await expect(readImportGraphArtifact(wikiDir)).resolves.toBeNull();
+  });
+
+  it("writes into a .cache/ that ignores itself", async () => {
+    // A graph read persists this snapshot, and the wiki dir may have no
+    // hygiene block yet (ADR-0023 amendment).
+    await writeImportGraphArtifact(wikiDir, {
+      repositoryKey: "repo-a",
+      nodes: [],
+      edges: [],
+      extraction: new Map(),
+    });
+
+    expect(await readFile(cacheGitignorePath(wikiDir), "utf8")).toBe(CACHE_DIR_GITIGNORE);
   });
 });

@@ -37,6 +37,12 @@ export type VersionedArtifactConfig<T> = {
    * enforced without materializing an unbounded structure (`scout-cache`).
    */
   accept?: (raw: string) => boolean;
+  /**
+   * Create the artifact's parent directory, in place of a bare `mkdir`. The
+   * caches directly under `<wiki>/.cache/` pass `ensureWikiCacheDir`, so the
+   * first write leaves that directory ignoring itself (ADR-0023 amendment).
+   */
+  ensureDir?: () => Promise<unknown>;
 };
 
 export type VersionedArtifact<T> = {
@@ -67,7 +73,8 @@ export function versionedArtifact<T extends object>(
     JSON.stringify({ version: config.version, ...value });
 
   const writeSerialized = async (serialized: string): Promise<void> => {
-    await mkdir(dirname(config.path), { recursive: true });
+    if (config.ensureDir) await config.ensureDir();
+    else await mkdir(dirname(config.path), { recursive: true });
     await atomicReplace(config.path, serialized);
   };
 

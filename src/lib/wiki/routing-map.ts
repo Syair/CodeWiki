@@ -15,11 +15,15 @@
  * The committed bytes are a deterministic function of the committed Page bytes
  * (ADR-0013 amendment, 2026-09-23): no absolute path, no stat times, no corpus
  * digest, code point order throughout, LF, and rewritten only when they change.
- * A wiki PR's diff here is confined to the entries its Pages own, so two PRs
- * conflict only when they change the same Page's entry or the reverse-index
- * entry of the same file or symbol. Which page metadata the bytes were last
- * verified against is machine-local state, kept in `.cache/routing-map.key`,
- * never in the committed file.
+ * Sorted order confines a wiki PR's diff to the neighborhood of the entries it
+ * changed. Two PRs still conflict here when they change the same Page's entry
+ * or the reverse-index entry of the same file or symbol, or when their new
+ * entries sort into the same place: two new Pages whose slugs fall between the
+ * same neighbors or both after the last one, or newly cited files and symbols
+ * that land between the same two keys. The conflict is confined to this file,
+ * and a rebuild resolves it. Which page metadata the bytes were last verified
+ * against is machine-local state, kept in `.cache/routing-map.key`, never in
+ * the committed file.
  */
 
 import { createHash } from "node:crypto";
@@ -43,7 +47,7 @@ import {
 } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import type { ForestNode } from "@/lib/wiki/categories";
-import { cacheDir, routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
+import { routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import {
   canonicalPageUrl,
@@ -53,6 +57,7 @@ import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
+import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -794,7 +799,9 @@ async function readRoutingMapKey(wikiDir: string): Promise<RoutingMapKey | null>
 
 async function writeRoutingMapKey(wikiDir: string, key: RoutingMapKey): Promise<void> {
   try {
-    await mkdir(cacheDir(wikiDir), { recursive: true });
+    // Self-ignoring: a fresh clone's first persisted read lands here, and its
+    // wiki dir may have no hygiene block to ignore `.cache/` (ADR-0023).
+    await ensureWikiCacheDir(wikiDir);
     await atomicReplace(routingMapKeyPath(wikiDir), JSON.stringify(key) + "\n");
   } catch {
     // The key is only a shortcut past the next rebuild. Failing to record it

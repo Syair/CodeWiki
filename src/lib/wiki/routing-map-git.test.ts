@@ -4,21 +4,20 @@
  * Teams keep the wiki in a repository and every wiki update arrives by PR, so
  * what matters is how `index.json` behaves across branches, merges and fresh
  * clones — not just what one process writes. Each test drives a scratch
- * repository with the git binary itself; git runs without a shell and with
- * `core.autocrlf` pinned per repository, so the same assertions hold on
- * Windows and Linux.
+ * repository with the git binary itself; git runs without a shell, without the
+ * machine's git config (`hermetic-git.ts`) and with `core.autocrlf` pinned per
+ * repository, so the same assertions hold on Windows and Linux.
  */
 
-import { execFile } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
+import { createHermeticGit, type GitResult, type HermeticGit } from "@/test/hermetic-git";
 import { capabilitySearchHits } from "./capability-search";
-import { routingMapPath } from "./layout";
+import { cacheGitignorePath, routingMapPath } from "./layout";
 import {
   buildRoutingMap,
   citingPagesFor,
@@ -30,46 +29,29 @@ import {
   writeRoutingMap,
 } from "./routing-map";
 import { pageCorpusFingerprint } from "./search-index";
-import { ensureWikiDirHygiene } from "./wiki-dir-hygiene";
+import { CACHE_DIR_GITIGNORE, ensureWikiDirHygiene } from "./wiki-dir-hygiene";
 import { writePage } from "./write";
 
-const run = promisify(execFile);
 const GIT_TIMEOUT = 120_000;
 
-type GitResult = { code: number; stdout: string; stderr: string };
+let hermetic: HermeticGit;
+beforeAll(async () => {
+  hermetic = await createHermeticGit();
+});
+afterAll(async () => {
+  await hermetic?.dispose();
+});
+
+/** Resolves on every exit code: a merge conflict is an expected outcome here. */
+const git = (cwd: string, ...args: string[]): Promise<GitResult> => hermetic.git(cwd, ...args);
+const gitOk = (cwd: string, ...args: string[]): Promise<string> => hermetic.gitOk(cwd, ...args);
 
 /**
- * Git with a fixed identity, no signing, and the repository's own exclude file
- * standing in for the machine's global one. Resolves on every exit code: a
- * merge conflict is an expected outcome here, not an error.
+ * `git status --porcelain`, spelled so that no config can hide an untracked
+ * file from it (`status.showUntrackedFiles=no` would make "clean" vacuous).
  */
-async function git(cwd: string, ...args: string[]): Promise<GitResult> {
-  const config = [
-    "-c", "user.email=test@codewiki",
-    "-c", "user.name=codewiki-test",
-    "-c", "commit.gpgsign=false",
-    "-c", `core.excludesFile=${join(cwd, ".git", "info", "exclude")}`,
-  ];
-  try {
-    const { stdout, stderr } = await run("git", [...config, ...args], { cwd });
-    return { code: 0, stdout, stderr };
-  } catch (err) {
-    const failed = err as { code?: number; stdout?: string; stderr?: string };
-    return {
-      code: typeof failed.code === "number" ? failed.code : 1,
-      stdout: failed.stdout ?? "",
-      stderr: failed.stderr ?? "",
-    };
-  }
-}
-
-async function gitOk(cwd: string, ...args: string[]): Promise<string> {
-  const result = await git(cwd, ...args);
-  if (result.code !== 0) {
-    throw new Error(`git ${args.join(" ")} exited ${result.code}: ${result.stderr}${result.stdout}`);
-  }
-  return result.stdout;
-}
+const status = (cwd: string, ...flags: string[]): Promise<string> =>
+  gitOk(cwd, "status", "--porcelain", "--untracked-files=normal", ...flags);
 
 const lines = (text: string) => text.split(/\r?\n/).filter(Boolean);
 
@@ -240,12 +222,65 @@ describe("two wiki PRs that cite the same file", () => {
     await gitOk(repo, "add", "index.json");
     await gitOk(repo, "commit", "-q", "--no-edit");
 
-    expect(await gitOk(repo, "status", "--porcelain")).toBe("");
+    expect(await status(repo)).toBe("");
     const committed = await readFile(join(repo, "index.json"), "utf8");
     expect(committed).toBe(serializeRoutingMap(rebuilt));
     // Deterministic: rebuilding again, anywhere, yields the same bytes.
     expect(serializeRoutingMap(await writeRoutingMap(repo))).toBe(committed);
     expect(await readFile(join(repo, "index.json"), "utf8")).toBe(committed);
+  }, GIT_TIMEOUT);
+});
+
+describe("two wiki PRs that each add a new Page", () => {
+  it("conflict in index.json when the new entries sort into the same place", async () => {
+    // Both slugs sort after the last Page, and both files after the last key:
+    // each PR appends to `pages` and `byFile` and turns the same closing `}`
+    // into `},`. Adding Pages is the most common wiki PR, so the documented
+    // scope has to cover this, not only same-entry edits.
+    const { repo, merge, conflicted } = await twoBranches(
+      currentTail,
+      BASE,
+      ["gamma", page("GAMMA", "Gamma", "Gamma prose.", ["src/g.ts"])],
+      ["delta", page("DELTA", "Delta", "Delta prose.", ["src/d.ts"])],
+    );
+    expect(merge.code).not.toBe(0);
+    expect(conflicted).toEqual(["index.json"]);
+
+    // Resolved the same way: the Pages merged cleanly, so rebuild from them.
+    expect(await loadRoutingMap(repo)).toBeNull();
+    const rebuilt = await writeRoutingMap(repo);
+    expect(rebuilt.pages.map((entry) => entry.slug)).toEqual(["alpha", "beta", "delta", "gamma"]);
+    const bytes = await readFile(join(repo, "index.json"), "utf8");
+    expect(bytes).toBe(serializeRoutingMap(rebuilt));
+    expect(serializeRoutingMap(await writeRoutingMap(repo))).toBe(bytes);
+    expect(await readFile(join(repo, "index.json"), "utf8")).toBe(bytes);
+  }, GIT_TIMEOUT);
+
+  it("merge cleanly when the new entries sort into different places", async () => {
+    // `beta` lands between alpha and mu, `nu` between mu and zeta, and so do
+    // their files: mu's entry keeps the two insertions apart.
+    const { repo, merge, conflicted } = await twoBranches(
+      currentTail,
+      {
+        alpha: page("ALPHA", "Alpha", "Alpha prose.", ["src/a.ts"]),
+        mu: page("MU", "Mu", "Mu prose.", ["src/m.ts"]),
+        zeta: page("ZETA", "Zeta", "Zeta prose.", ["src/z.ts"]),
+      },
+      ["beta", page("BETA", "Beta", "Beta prose.", ["src/b.ts"])],
+      ["nu", page("NU", "Nu", "Nu prose.", ["src/n.ts"])],
+    );
+    expect(merge.code).toBe(0);
+    expect(conflicted).toEqual([]);
+    // The textual merge of two sorted maps is the map of the merged Pages.
+    const committed = await readFile(join(repo, "index.json"), "utf8");
+    expect(serializeRoutingMap(buildRoutingMap(await pageInputsFromDisk(repo)))).toBe(committed);
+    expect((await loadRoutingMap(repo))?.pages.map((entry) => entry.slug)).toEqual([
+      "alpha",
+      "beta",
+      "mu",
+      "nu",
+      "zeta",
+    ]);
   }, GIT_TIMEOUT);
 });
 
@@ -280,9 +315,50 @@ describe.each([
     expect(await citingPagesFor(clone, "src/a.ts")).toMatchObject([{ id: "ALPHA" }]);
 
     expect(await readFile(join(clone, "index.json"), "utf8")).toBe(checkedOut);
-    expect(await gitOk(clone, "status", "--porcelain")).toBe("");
+    expect(await status(clone)).toBe("");
     // The trust key exists, and git ignores it.
-    expect(lines(await gitOk(clone, "status", "--porcelain", "--ignored"))).toEqual(["!! .cache/"]);
+    expect(lines(await status(clone, "--ignored"))).toEqual(["!! .cache/"]);
+  }, GIT_TIMEOUT);
+});
+
+describe("a fresh clone of a wiki committed before the hygiene block existed", () => {
+  it("reads the wiki and leaves git status clean without writing the block", async () => {
+    // The in-repo shape, committed as an older CodeWiki left it: Pages and
+    // index.json, no .gitignore or .gitattributes in the wiki dir, and no root
+    // rule for `.codewiki/` either.
+    const origin = await scratchDir("legacy-origin-");
+    await initRepo(origin);
+    const wikiDir = join(origin, ".codewiki");
+    for (const [slug, source] of Object.entries(BASE)) {
+      await writePage(slug, source, { wikiDir, overwrite: true });
+    }
+    await writeRoutingMap(wikiDir);
+    await rm(join(wikiDir, ".cache"), { recursive: true, force: true });
+    await commitAll(origin, "wiki");
+    expect(lines(await gitOk(origin, "ls-files"))).toEqual([
+      ".codewiki/alpha.mdx",
+      ".codewiki/beta.mdx",
+      ".codewiki/index.json",
+    ]);
+
+    const parent = await scratchDir("legacy-clone-");
+    const clone = join(parent, "code");
+    await gitOk(parent, "clone", "-q", "-c", "core.autocrlf=false", origin, clone);
+    const cloneWiki = join(clone, ".codewiki");
+
+    // A persisting read records its trust key under `.cache/`, which nothing
+    // in this repository ignores: the directory has to ignore itself.
+    const persisted = await loadOrBuildRoutingMap(cloneWiki);
+    expect(persisted.pages.map((entry) => entry.slug)).toEqual(["alpha", "beta"]);
+
+    expect(await status(clone)).toBe("");
+    expect(lines(await status(clone, "--ignored"))).toEqual(["!! .codewiki/.cache/"]);
+    expect(await readFile(cacheGitignorePath(cloneWiki), "utf8")).toBe(CACHE_DIR_GITIGNORE);
+    // Nothing outside `.cache/`: adding the wiki dir's own block is a
+    // Publication write's job, not a read's.
+    await expect(readFile(join(cloneWiki, ".gitignore"), "utf8")).rejects.toMatchObject({
+      code: "ENOENT",
+    });
   }, GIT_TIMEOUT);
 });
 
@@ -368,7 +444,7 @@ describe("capability search on a fresh clone", () => {
       expect(bySymbol.cartTotal).toMatchObject({ driftState: "stale", stale: true });
       expect(bySymbol.cartLabel).toMatchObject({ driftState: "fresh", stale: false });
 
-      expect(await gitOk(clone, "status", "--porcelain")).toBe("");
+      expect(await status(clone)).toBe("");
     },
     GIT_TIMEOUT,
   );

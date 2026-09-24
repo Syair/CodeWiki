@@ -13,6 +13,7 @@ import { discoveryCachePath } from "./layout";
 import { buildOutlinePrompt } from "./outline-prompts";
 import { ProposedPageSchema, type ProposedPage } from "./outline-schema";
 import { versionedArtifact } from "./versioned-artifact";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 /**
  * v2: `contextHash` → `promptHash` (see {@link promptHash}). Old entries fail
@@ -71,6 +72,7 @@ function cache(wikiDir: string) {
     path: discoveryCachePath(wikiDir),
     version: DISCOVERY_CACHE_VERSION,
     schema: DiscoveryCacheSchema,
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
   });
 }
 
