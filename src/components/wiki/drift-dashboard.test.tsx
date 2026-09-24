@@ -66,6 +66,7 @@ const pages = driftDashboardPages(
       slug: "alpha",
       title: "Alpha",
       type: "area",
+      role: "content" as const,
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
@@ -76,6 +77,7 @@ const pages = driftDashboardPages(
       slug: "beta",
       title: "Beta",
       type: "area",
+      role: "content" as const,
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
@@ -95,7 +97,8 @@ const trunk: TrunkTip = {
   trunk: "main",
   tip: "786f4bb".padEnd(40, "0"),
   tipAt: Date.UTC(2026, 8, 20),
-  origin: null,
+  measuredAt: Date.UTC(2026, 8, 21),
+  tracking: null,
 };
 const summary = summarizeWikiFreshness(pages, { tipAt: trunk.tipAt });
 

@@ -31,19 +31,27 @@
  *   no single span, so the summary carries two: the maximum Lag with its own
  *   Page's span, and the age of the oldest Freshness anchor at the trunk tip,
  *   which bounds the window every counted commit landed in.
+ * - **Area Pages are measured apart** (ADR-0048). An Area overview cites its
+ *   whole subsystem loosely, so almost every commit under it counts toward its
+ *   Lag, and its Drift rolls up coarsely. Pooled with content Pages, a handful
+ *   of Areas would own the top of the distribution and much of the attention
+ *   count, and the percentiles would describe the Areas rather than the Pages
+ *   a reader relies on for detail. The headline figures are content Pages;
+ *   the Areas get the same figures of their own beside them.
  *
  * Which tip the numbers were measured at, and how that local tip relates to
- * `origin` as of the last fetch, travel beside the summary as a
- * {@link TrunkTip}; this module only words the comparison.
+ * the clone's **Tracking ref** as of its last fetch, travel beside the summary
+ * as a {@link TrunkTip}; this module only words the comparison.
  *
  * Pure and client-safe like `lag.ts`: no I/O, derived per request from rows
  * the dashboard already holds, and never persisted (ADR-0041 Computation).
  */
 
 import type { RefStatus } from "@/lib/drift/classify";
-import type { OriginComparison } from "@/lib/git";
+import type { TrackingRefComparison } from "@/lib/git";
 import type { FreshnessVerdict, RepairAction } from "./freshness-verdict";
-import { freshnessAnchor } from "./lag";
+import { formatSpan, freshnessAnchor } from "./lag";
+import type { Role } from "./schema";
 
 /** As much of a drift dashboard row as the summary reads. */
 export type FreshnessSummaryRow = {
@@ -52,19 +60,25 @@ export type FreshnessSummaryRow = {
    * the sweep could not read the Page's citations at all (see `drift-payload`).
    */
   citations: number | null;
+  /**
+   * The Page's Role (ADR-0032). Only `area` is set apart. A Page whose Role
+   * could not be read stays with the content Pages, content being what every
+   * unstamped Page outside the overview lens infers.
+   */
+  role?: Role | null;
   generated_at_sha: string | null;
   verified_at_sha?: string | null;
   verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended">;
 };
 
-export type WikiFreshnessSummary = {
+/** The figures one population of citing Pages reports. */
+export type FreshnessFigures = {
   /**
-   * Pages not known to cite nothing: those with at least one Reference, plus
-   * those the sweep could not read. The population of every figure below.
+   * Pages of this population not known to cite nothing: those with at least
+   * one Reference, plus those the sweep could not read. The population of
+   * every figure below.
    */
   citingPages: number;
-  /** Pages left out of every figure because they are known to cite nothing. */
-  citingNothing: number;
   /** Of `citingPages`, those the sweep could not check at all. */
   unreadable: number;
   /** Citing Pages whose Freshness verdict recommends a repair action. */
@@ -94,15 +108,33 @@ export type WikiFreshnessSummary = {
   } | null;
 };
 
+/**
+ * The wiki-wide summary. Its own figures are the **content Pages**, together
+ * with the rare Category that cites code, which ADR-0048 holds to the same
+ * fine-grained rule; `areas` carries the Area Pages' figures apart.
+ */
+export type WikiFreshnessSummary = FreshnessFigures & {
+  /** Pages of any Role left out of every figure because they cite nothing. */
+  citingNothing: number;
+  /** Area Pages, measured apart so they cannot dominate the headline (ADR-0048). */
+  areas: FreshnessFigures;
+};
+
 /** The trunk tip a summary's Lag was counted against. */
 export type TrunkTip = {
   trunk: string;
-  /** Full sha of the local trunk tip (ADR-0040: the local ref, never origin). */
+  /** Full sha of the local trunk tip (ADR-0040: the local ref, never a remote one). */
   tip: string;
   /** The tip's commit time, epoch ms. */
   tipAt: number;
-  /** Local trunk vs `origin/<trunk>` as of the last fetch; null = no tracking ref. */
-  origin: OriginComparison | null;
+  /**
+   * The wall-clock time the tip was read, epoch ms. The fetch age is worded
+   * relative to it rather than to the reader's clock, so a server render and
+   * its hydration print the same words.
+   */
+  measuredAt: number;
+  /** Local trunk vs the clone's Tracking ref as of its last fetch; null = none. */
+  tracking: TrackingRefComparison | null;
 };
 
 /** Every repair action, in the verdict's own order: the summary's display order. */
@@ -125,6 +157,24 @@ export function summarizeWikiFreshness(
   rows: readonly FreshnessSummaryRow[],
   opts: { tipAt: number | null },
 ): WikiFreshnessSummary {
+  // Only a known zero leaves a Page out. An unreadable row (null) stays in,
+  // so its Unknown verdict reaches the attention count and the Unknown Lag.
+  const citing = rows.filter((row) => row.citations !== 0);
+  return {
+    ...figures(
+      citing.filter((row) => row.role !== "area"),
+      opts.tipAt,
+    ),
+    citingNothing: rows.length - citing.length,
+    areas: figures(
+      citing.filter((row) => row.role === "area"),
+      opts.tipAt,
+    ),
+  };
+}
+
+/** Fold one population of citing Pages into its figures. */
+function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): FreshnessFigures {
   const byAction: Record<RepairAction, number> = {
     refresh: 0,
     regenerate: 0,
@@ -134,7 +184,6 @@ export function summarizeWikiFreshness(
   const byDrift: Record<RefStatus, number> = { fresh: 0, stale: 0, broken: 0, unknown: 0 };
   const knownLag: number[] = [];
   const knownAnchors: string[] = [];
-  let citingPages = 0;
   let unreadable = 0;
   let needAttention = 0;
   let unknown = 0;
@@ -142,10 +191,6 @@ export function summarizeWikiFreshness(
   let oldest: { sha: string; anchoredAt: number } | null = null;
 
   for (const row of rows) {
-    // Only a known zero leaves a Page out. An unreadable row (null) stays in,
-    // so its Unknown verdict reaches the attention count and the Unknown Lag.
-    if (row.citations === 0) continue;
-    citingPages += 1;
     if (row.citations === null) unreadable += 1;
 
     const { recommended, drift, lag } = row.verdict;
@@ -183,14 +228,13 @@ export function summarizeWikiFreshness(
   const oldestAnchor = found
     ? {
         sha: found.sha,
-        ageMs: opts.tipAt === null ? null : Math.max(0, opts.tipAt - found.anchoredAt),
+        ageMs: tipAt === null ? null : Math.max(0, tipAt - found.anchoredAt),
         pages: knownAnchors.filter((anchor) => sameCommit(anchor, found.sha)).length,
       }
     : null;
 
   return {
-    citingPages,
-    citingNothing: rows.length - citingPages,
+    citingPages: rows.length,
     unreadable,
     needAttention,
     byAction,
@@ -207,25 +251,45 @@ export function summarizeWikiFreshness(
 }
 
 /**
- * The origin comparison in words. Deliberately not "N commits behind": that
- * phrase is on Lag's _Avoid_ list, and here it would also read as a claim
- * about the wiki rather than about which code this clone measured. "As of last
- * fetch" is part of the sentence, not decoration: CodeWiki never fetches
- * (ADR-0040), so a "matches" can be as old as the clone's last `git fetch`.
+ * The Tracking-ref comparison in words. Deliberately not "N commits behind":
+ * that phrase is on Lag's _Avoid_ list, and here it would also read as a claim
+ * about the wiki rather than about which code this clone measured. The fetch
+ * time is part of the sentence, not decoration: CodeWiki never fetches
+ * (ADR-0040), so a "matches" is only as recent as the clone's last `git
+ * fetch`, and saying how long ago that was is what stops a month-old match
+ * from reading as current. `now` is the moment the comparison was read.
  */
-export function describeOriginComparison(trunk: string, origin: OriginComparison): string {
+export function describeTrackingComparison(
+  trunk: string,
+  comparison: TrackingRefComparison,
+  now: number,
+): string {
   const local = `local ${trunk}`;
-  const { remoteRef, originOnly, localOnly } = origin;
+  const { trackingRef, trackingOnly, localOnly } = comparison;
   const body =
-    originOnly === 0 && localOnly === 0
-      ? `${local} matches ${remoteRef}`
+    trackingOnly === 0 && localOnly === 0
+      ? `${local} matches ${trackingRef}`
       : localOnly === 0
-        ? `${local} is ${firstParentCommits(originOnly)} older than ${remoteRef}`
-        : originOnly === 0
-          ? `${local} is ${firstParentCommits(localOnly)} newer than ${remoteRef}`
-          : `${local} and ${remoteRef} have diverged: ${firstParentCommits(localOnly)} ` +
-            `only on ${local}, ${originOnly} only on ${remoteRef}`;
-  return `${body} (as of last fetch)`;
+        ? `${local} is ${firstParentCommits(trackingOnly)} older than ${trackingRef}`
+        : trackingOnly === 0
+          ? `${local} is ${firstParentCommits(localOnly)} newer than ${trackingRef}`
+          : `${local} and ${trackingRef} have diverged: ${firstParentCommits(localOnly)} ` +
+            `only on ${local}, ${trackingOnly} only on ${trackingRef}`;
+  const asOf =
+    comparison.fetchedAt === null
+      ? "as of last fetch"
+      : `as of fetch ${fetchAge(Math.max(0, now - comparison.fetchedAt))}`;
+  return `${body} (${asOf})`;
+}
+
+/** "5 minutes ago", "3 hours ago", "2 weeks ago": how long since the last fetch. */
+function fetchAge(ms: number): string {
+  const minutes = Math.floor(ms / 60_000);
+  if (minutes < 1) return "under a minute ago";
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 48) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+  return `${formatSpan(ms)} ago`;
 }
 
 /**

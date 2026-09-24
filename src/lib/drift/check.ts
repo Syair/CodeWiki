@@ -16,7 +16,7 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import { roleOf, type Frontmatter, type Reference } from "@/lib/wiki/schema";
+import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
@@ -350,6 +350,12 @@ export type PageDriftDetail = {
   /** Falls back to the slug when frontmatter can't be parsed. */
   title: string;
   type: string | null;
+  /**
+   * The Page's Role, resolved through `roleOf` as the roll-up resolved it
+   * (ADR-0048); null when the frontmatter could not be read. The wiki
+   * freshness summary measures Area Pages apart by it.
+   */
+  role: Role | null;
   generated_at_sha: string | null;
   /** The Revalidation stamp. With `generated_at_sha` it names the Freshness
    *  anchor Lag counts from (`freshnessAnchor`). */
@@ -412,6 +418,7 @@ async function checkOnePageDetailed(
     slug: page.slug,
     title: page.slug,
     type: null,
+    role: null,
     generated_at_sha: null,
     verified_at_sha: null,
     state: "unknown",
@@ -433,6 +440,7 @@ async function checkOnePageDetailed(
       slug: page.slug,
       title: fm.title,
       type: fm.type,
+      role: roleOf(fm),
       generated_at_sha: fm.generated_at_sha,
       verified_at_sha: fm.verified_at_sha ?? null,
       state: report.state,

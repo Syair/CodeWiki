@@ -226,6 +226,8 @@ describe("incremental Page refresh", () => {
       status: "updated",
       attempts: 1,
       editsApplied: 1,
+      // The Run anchor comes back with the result, equal to the Page's stamp.
+      anchor: { sha: "new1234", trunk: "main" },
     });
     const written = await readFile(pagePath, "utf8");
     expect(written).toContain("This hand-written nuance must survive");
@@ -996,6 +998,8 @@ describe("fast batch refresh", () => {
 
     expect(agent.calls).toHaveLength(0);
     expect(result.metrics.agentCalls).toBe(0);
+    // No anchor was minted, so the result names none.
+    expect(result.anchor).toBeNull();
     for (const { result: page } of result.pages) {
       expect(page.status).toBe("invalid");
       expect(JSON.stringify(page)).toContain('branch \\"feature/refresh\\"');
@@ -1049,12 +1053,94 @@ describe("fast batch refresh", () => {
       expect(result.pages.map(({ result: page }) => page.status)).toEqual(
         slugs.map(() => "updated"),
       );
+      // The result names the anchor the run stamped, not wherever HEAD went:
+      // it is what a PR body or commit trailer will cite for these Pages.
+      expect(result.anchor).toEqual({ sha: "new1234", trunk: "main" });
       for (const slug of slugs) {
         expect(splitPage(await pageText(slug))?.frontmatter.generated_at_sha).toBe(
-          "new1234",
+          result.anchor?.sha,
         );
       }
+      for (const { result: page } of result.pages) {
+        expect(page.status === "updated" && page.anchor).toEqual(result.anchor);
+      }
       expect(headSha).toHaveBeenCalledTimes(1);
+    },
+    60_000,
+  );
+
+  it(
+    "refuses a Page whose stale citation's file is dirty, before paying its Agent",
+    async () => {
+      const slugs = await writePages(2);
+      await writeFile(join(cwd, "src", "admin.ts"), CHANGED_SOURCE, "utf8");
+      const dirtyPage = "admin-flow";
+      const dirtySource = pageSource("PAGE_ADMIN", "Admin flow").replaceAll(
+        "src/auth.ts",
+        "src/admin.ts",
+      );
+      await writeFile(join(wikiDir, `${dirtyPage}.mdx`), dirtySource, "utf8");
+      const all = [...slugs, dirtyPage];
+      const agent = scriptedAgent((prompt) => ({
+        stdout: answerFor(prompt, all),
+        stderr: "",
+        code: 0,
+      }));
+
+      const result = await refreshPages({
+        slugs: all,
+        agent,
+        cwd,
+        wikiDir,
+        git: createFakeGit({
+          headSha: "new1234",
+          changedFiles: ["src/auth.ts", "src/admin.ts"],
+          // A dirty file no stale citation points into refuses nothing.
+          dirtyFiles: ["src/admin.ts", "README.md"],
+        }),
+      });
+
+      const bySlug = new Map(result.pages.map(({ slug, result: page }) => [slug, page]));
+      const refused = bySlug.get(dirtyPage);
+      expect(refused).toMatchObject({
+        status: "needs-clean-source",
+        slug: dirtyPage,
+        paths: ["src/admin.ts"],
+      });
+      expect(refused?.status === "needs-clean-source" && refused.message).toMatch(
+        /src\/admin\.ts has uncommitted changes.*ADR-0039/,
+      );
+      // No Agent call ever mentioned the refused Page, and its bytes are untouched.
+      expect(agent.prompts.length).toBeGreaterThan(0);
+      for (const prompt of agent.prompts) expect(prompt).not.toContain(dirtyPage);
+      expect(await pageText(dirtyPage)).toBe(dirtySource);
+      expect(result.metrics.outcomes).toMatchObject({ updated: 2, "needs-clean-source": 1 });
+
+      // Its clean siblings still publish, each stamped with the run's anchor.
+      expect(result.anchor).toEqual({ sha: "new1234", trunk: "main" });
+      for (const slug of slugs) {
+        expect(bySlug.get(slug)).toMatchObject({ status: "updated", anchor: result.anchor });
+        expect(splitPage(await pageText(slug))?.frontmatter.generated_at_sha).toBe(
+          result.anchor?.sha,
+        );
+      }
+
+      // A single-Page refresh refuses the same way, with no Agent call at all.
+      const single = createFakeAgent({ respond: [] });
+      const alone = await refreshPage({
+        slug: dirtyPage,
+        agent: single,
+        cwd,
+        wikiDir,
+        git: createFakeGit({
+          headSha: "new1234",
+          changedFiles: ["src/admin.ts"],
+          dirtyFiles: ["src/admin.ts"],
+        }),
+      });
+      expect(alone).toMatchObject({ status: "needs-clean-source", paths: ["src/admin.ts"] });
+      expect(single.calls).toHaveLength(0);
+      expect(await pageText(dirtyPage)).toBe(dirtySource);
     },
     60_000,
   );

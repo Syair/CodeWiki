@@ -52,9 +52,21 @@ describe("the five states ADR-0041 names", () => {
     const result = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 0) });
 
     expect(result.tone).toBe("note");
-    expect(result.recommended).toBe("refresh");
     expect(result.reason).toContain("Nothing here is wrong");
     expect(result.reason).toMatch(/\d+ commits over/);
+  });
+
+  it("Fresh at high lag regenerates, because Refresh has no changed citation to work from", () => {
+    const result = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 0) });
+
+    // A Refresh Agent is shown only the citations whose code changed, and none
+    // did, so it could not add what the churn introduced (ADR-0041, amended
+    // 2026-09-23).
+    expect(result.recommended).toBe("regenerate");
+    expect(result.reason).toContain("A Refresh cannot add it");
+    expect(result.reason).toContain("elsewhere in the cited files");
+    // Still advisory: every other action stays live, Refresh included.
+    expect(result.alternates).toEqual(["refresh", "revalidate", "investigate"]);
   });
 
   it("Stale at low lag and low ratio patches what moved", () => {
@@ -134,6 +146,51 @@ describe("the five states ADR-0041 names", () => {
       "Trunk has moved on by 2 commits",
     );
   });
+});
+
+describe("the recommendation truth table", () => {
+  // Each row: a drift state with its References, then the recommendation at
+  // Lag 0, low Lag, high Lag and Unknown Lag. One table, so a change to any
+  // cell is a visible edit here rather than a side effect of another rule.
+  const table: Array<
+    [string, Pick<FreshnessInput, "drift" | "refs">, (RepairAction | null)[]]
+  > = [
+    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate"]],
+    [
+      "Stale, low ratio",
+      { drift: "stale", refs: refs(10, 1) },
+      ["refresh", "refresh", "regenerate", "regenerate"],
+    ],
+    [
+      "Stale, high ratio",
+      { drift: "stale", refs: refs(4, 3) },
+      ["regenerate", "regenerate", "regenerate", "regenerate"],
+    ],
+    [
+      "Broken",
+      { drift: "broken", refs: refs(3, 1, "broken") },
+      ["investigate", "investigate", "investigate", "investigate"],
+    ],
+    [
+      "Unknown drift",
+      { drift: "unknown", refs: refs(3, 0, "unknown") },
+      ["revalidate", "revalidate", "revalidate", "regenerate"],
+    ],
+  ];
+  const lags: Array<[string, PageLag]> = [
+    ["lag 0", noLag],
+    ["low lag", lowLag],
+    ["high lag", highLag],
+    ["unknown lag", unknownLag],
+  ];
+
+  for (const [label, input, expected] of table) {
+    lags.forEach(([lagLabel, lag], index) => {
+      it(`${label} at ${lagLabel} recommends ${expected[index] ?? "nothing"}`, () => {
+        expect(verdict({ ...input, lag }).recommended).toBe(expected[index]);
+      });
+    });
+  }
 });
 
 describe("invariants that hold in every cell", () => {

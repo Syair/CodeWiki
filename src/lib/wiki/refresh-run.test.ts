@@ -32,6 +32,8 @@ const metrics = {
   fallbackReasons: {},
 };
 
+const anchor = { sha: "abc1234", trunk: "main" };
+
 async function waitForPhase(projectPath: string, phase: RefreshRunSnapshot["phase"]): Promise<void> {
   await vi.waitFor(() => expect(getRefreshRun(projectPath)?.phase).toBe(phase));
 }
@@ -95,8 +97,9 @@ describe("server-owned refresh runs", () => {
     expect(getRefreshRun(PROJECT)?.phase).toBe("running");
 
     finish({
-      pages: [{ slug: "alpha", result: { status: "updated", slug: "alpha", url: "/wiki/a", attempts: 1, editsApplied: 1 } }],
+      pages: [{ slug: "alpha", result: { status: "updated", slug: "alpha", url: "/wiki/a", attempts: 1, editsApplied: 1, anchor } }],
       metrics,
+      anchor,
     });
     await vi.waitFor(() => expect(getRefreshRun(PROJECT)?.phase).toBe("complete"));
   });
@@ -105,9 +108,9 @@ describe("server-owned refresh runs", () => {
     const runner = async (opts: RefreshPagesOptions): Promise<RefreshPagesResult> => {
       opts.onProgress?.({ slug: "alpha", status: "running" });
       expect(getRefreshRun(PROJECT)?.pages[0].status).toBe("running");
-      const result = { status: "updated" as const, slug: "alpha", url: "/wiki/a", attempts: 1, editsApplied: 1 };
+      const result = { status: "updated" as const, slug: "alpha", url: "/wiki/a", attempts: 1, editsApplied: 1, anchor };
       opts.onProgress?.({ slug: "alpha", status: "done", result });
-      return { pages: [{ slug: "alpha", result }], metrics };
+      return { pages: [{ slug: "alpha", result }], metrics, anchor };
     };
 
     startRefreshRun(
@@ -119,6 +122,8 @@ describe("server-owned refresh runs", () => {
     expect(getRefreshRun(PROJECT)).toMatchObject({
       pages: [{ slug: "alpha", status: "done", result: { status: "updated" } }],
       metrics,
+      // The run's anchor reaches the snapshot a PR body is written from.
+      anchor,
     });
   });
 
@@ -126,7 +131,7 @@ describe("server-owned refresh runs", () => {
     const runner = (opts: RefreshPagesOptions) =>
       new Promise<RefreshPagesResult>((resolve) => {
         opts.abortSignal?.addEventListener("abort", () => {
-          resolve({ pages: [{ slug: "alpha", result: { status: "cancelled" } }], metrics });
+          resolve({ pages: [{ slug: "alpha", result: { status: "cancelled" } }], metrics, anchor });
         });
       });
     startRefreshRun(
@@ -165,6 +170,7 @@ describe("server-owned refresh runs", () => {
     const runner = async (): Promise<RefreshPagesResult> => ({
       pages: [{ slug: "alpha", result: { status: "cancelled" } }],
       metrics,
+      anchor,
     });
     startRefreshRun(
       { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent },
@@ -188,7 +194,7 @@ describe("server-owned refresh runs", () => {
     });
     startRefreshRun(
       { cwd: PROJECT, wikiDir: "/wiki", slugs: [], agent },
-      { runner: async () => ({ pages: [], metrics }) },
+      { runner: async () => ({ pages: [], metrics, anchor }) },
     );
     await waitForPhase(PROJECT, "complete");
 
@@ -221,7 +227,7 @@ describe("server-owned refresh runs", () => {
     });
     const cancelledRunner = (opts: RefreshPagesOptions) =>
       new Promise<RefreshPagesResult>((resolve) => {
-        opts.abortSignal?.addEventListener("abort", () => resolve({ pages: [], metrics }));
+        opts.abortSignal?.addEventListener("abort", () => resolve({ pages: [], metrics, anchor }));
       });
     startRefreshRun(
       { cwd: "/cancelled", wikiDir: "/wiki", slugs: [], agent },
@@ -255,7 +261,7 @@ describe("server-owned refresh runs", () => {
     const done = async (projectPath: string) => {
       startRefreshRun(
         { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent },
-        { runner: async () => ({ pages: [], metrics }) },
+        { runner: async () => ({ pages: [], metrics, anchor }) },
       );
       await waitForPhase(projectPath, "complete");
     };
@@ -285,7 +291,7 @@ describe("server-owned refresh runs", () => {
     let release!: () => void;
     const runner = (opts: RefreshPagesOptions) =>
       new Promise<RefreshPagesResult>((resolve) => {
-        release = () => resolve({ pages: [], metrics });
+        release = () => resolve({ pages: [], metrics, anchor });
         opts.abortSignal?.addEventListener("abort", () => undefined);
       });
     startRefreshRun(
@@ -315,7 +321,7 @@ describe("server-owned refresh runs", () => {
     const done = async (projectPath: string) => {
       startRefreshRun(
         { cwd: projectPath, wikiDir: "/wiki", slugs, agent },
-        { runner: async () => ({ pages, metrics }) },
+        { runner: async () => ({ pages, metrics, anchor }) },
       );
       await waitForPhase(projectPath, "complete");
     };
@@ -349,7 +355,7 @@ describe("server-owned refresh runs", () => {
     let releaseActive!: () => void;
     const activeRunner = () =>
       new Promise<RefreshPagesResult>((resolve) => {
-        releaseActive = () => resolve({ pages: [], metrics });
+        releaseActive = () => resolve({ pages: [], metrics, anchor });
       });
     startRefreshRun(
       { cwd: "/active", wikiDir: "/wiki", slugs: [], agent },
@@ -358,7 +364,7 @@ describe("server-owned refresh runs", () => {
     const done = async (projectPath: string) => {
       startRefreshRun(
         { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent },
-        { runner: async () => ({ pages: [], metrics }) },
+        { runner: async () => ({ pages: [], metrics, anchor }) },
       );
       await vi.waitFor(() => expect(getRefreshRun(projectPath)?.phase).toBe("complete"));
     };

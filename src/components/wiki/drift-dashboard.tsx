@@ -380,18 +380,34 @@ function classifyRunResult(
         "Agent proposed unchanged. Open the Page to confirm Revalidation.",
     };
   }
-  const message =
-    outcome.status === "conflict"
-      ? outcome.message
-      : outcome.status === "needs-full-repair" ||
-          outcome.status === "invalid"
-        ? outcome.errors.join("; ")
-        : outcome.status === "busy"
-          ? "Another wiki write is in progress."
-          : outcome.status === "cancelled"
-            ? "Cancelled"
-            : `Page "${outcome.slug}" was not found.`;
-  return { status: "failed", message };
+  return { status: "failed", message: refreshFailureMessage(outcome) };
+}
+
+/**
+ * Why a refresh wrote nothing. Exhaustive over the statuses, so a new refusal
+ * fails the build here instead of falling through to another status's words.
+ */
+function refreshFailureMessage(
+  outcome: Exclude<RefreshPageResult, { status: "updated" | "revalidation-required" }>,
+): string {
+  switch (outcome.status) {
+    case "conflict":
+    case "needs-clean-source":
+      return outcome.message;
+    case "needs-full-repair":
+    case "invalid":
+      return outcome.errors.join("; ");
+    case "busy":
+      return "Another wiki write is in progress.";
+    case "cancelled":
+      return "Cancelled";
+    case "not-found":
+      return `Page "${outcome.slug}" was not found.`;
+    default: {
+      const unhandled: never = outcome;
+      return String(unhandled);
+    }
+  }
 }
 
 function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {

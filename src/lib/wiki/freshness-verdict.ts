@@ -19,7 +19,10 @@
  * escalator. The ratio is symbol-precise and causally tied to whether anchored
  * edits can apply at all (ADR-0039's `needs-full-repair`); Lag escalates when
  * few citations drifted but heavy surrounding churn suggests the Page is
- * missing new material rather than describing old material wrongly.
+ * missing new material rather than describing old material wrongly. Missing
+ * material is regeneration's job at every drift state, Fresh included: Refresh
+ * is shown only the changed citations, so it cannot add what churn elsewhere
+ * in a cited file introduced.
  *
  * ### Advisory, always
  *
@@ -170,7 +173,10 @@ export function freshnessVerdict(
       };
     }
     // The row ADR-0041 adds: still true, but probably no longer complete. A
-    // note, not a banner — nothing here is wrong.
+    // note, not a banner — nothing here is wrong. It recommends regeneration,
+    // not Refresh (amended 2026-09-23): a Refresh Agent is shown only the
+    // References whose code changed, and here none did, so it would be sent
+    // with no evidence of the new material and could only answer "unchanged".
     return {
       ...base,
       tone: "note",
@@ -178,9 +184,11 @@ export function freshnessVerdict(
       reason:
         `Every citation still matches, but ${formatLag(input.lag)} touched the files ` +
         `this Page cites. Nothing here is wrong; there may be new material it does not ` +
-        `mention yet.`,
-      recommended: "refresh",
-      alternates: others("refresh"),
+        `mention yet. A Refresh cannot add it: Refresh works only from citations whose ` +
+        `code changed, and the churn landed elsewhere in the cited files, so ` +
+        `regenerating is what would pick it up.`,
+      recommended: "regenerate",
+      alternates: others("regenerate"),
     };
   }
 

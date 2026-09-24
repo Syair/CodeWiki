@@ -4,19 +4,21 @@
  * What is worth pinning is what keeps the headline honest: Pages that cite
  * nothing never flatter a figure, Unknown Lag is never folded in as 0, the
  * distribution is percentiles rather than sums, and every Lag figure keeps a
- * span. The origin comparison is worded, too, because "commits behind" is on
- * Lag's _Avoid_ list and "as of last fetch" is what stops a stale tracking
- * ref from reading as a guarantee.
+ * span, and Area Pages never skew the content figures. The Tracking-ref
+ * comparison is worded, too, because "commits behind" is on Lag's _Avoid_ list
+ * and the fetch time is what stops a stale tracking ref from reading as a
+ * guarantee.
  */
 import { describe, expect, it } from "vitest";
 import type { RefStatus } from "@/lib/drift/classify";
 import type { RepairAction } from "./freshness-verdict";
 import type { PageLag } from "./lag";
+import type { Role } from "./schema";
 import { driftDashboardPages } from "./drift-payload";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import {
   abbreviateTip,
-  describeOriginComparison,
+  describeTrackingComparison,
   summarizeWikiFreshness,
   type FreshnessSummaryRow,
 } from "./freshness-summary";
@@ -43,11 +45,13 @@ function row(
     recommended?: RepairAction | null;
     generated?: string;
     verified?: string | null;
+    role?: Role | null;
   } = {},
 ): FreshnessSummaryRow {
   return {
     // Not `??`: a null count (an unreadable Page) must survive as null.
     citations: opts.citations === undefined ? 3 : opts.citations,
+    role: opts.role === undefined ? "content" : opts.role,
     generated_at_sha: opts.generated ?? "aaaa111",
     verified_at_sha: opts.verified ?? null,
     verdict: {
@@ -146,6 +150,7 @@ describe("who is counted", () => {
           slug: "malformed",
           title: "malformed",
           type: null,
+          role: null,
           generated_at_sha: null,
           verified_at_sha: null,
           state: "unknown",
@@ -265,20 +270,125 @@ describe("the oldest Freshness anchor", () => {
   });
 });
 
+describe("Area Pages, measured apart (ADR-0048)", () => {
+  it("keeps an Area's loose, heavy Lag out of the content percentiles and maximum", () => {
+    // Ten quiet content Pages and two Areas that every commit under their
+    // subsystem touched. Pooled, the Areas would own the max and move p90.
+    const content = [1, 2, 2, 3, 3, 3, 4, 4, 5, 6].map((commits) => row(known(commits)));
+    const areas = [
+      row(known(140, { spanDays: 35, anchoredDaysAgo: 90 }), { role: "area", generated: "0a0a0a0" }),
+      row(known(90), { role: "area" }),
+    ];
+    const summary = summarizeWikiFreshness([...content, ...areas], { tipAt: TIP_AT });
+
+    expect(summary.citingPages).toBe(10);
+    expect(summary.lag).toMatchObject({ known: 10, p50: 3, p90: 5, max: { commits: 6 } });
+    // The oldest anchor describes the same population the percentiles do.
+    expect(summary.oldestAnchor?.sha).toBe("aaaa111");
+
+    expect(summary.areas.citingPages).toBe(2);
+    expect(summary.areas.lag).toMatchObject({
+      known: 2,
+      max: { commits: 140, spanMs: 35 * DAY },
+    });
+    expect(summary.areas.oldestAnchor).toMatchObject({ sha: "0a0a0a0", ageMs: 90 * DAY });
+  });
+
+  it("splits attention by Role, each with its own actions and Drift states", () => {
+    const summary = summarizeWikiFreshness(
+      [
+        row(known(2), { drift: "stale", recommended: "refresh" }),
+        row(known(0)),
+        // An Area rolls up coarsely, so its edited citations read fresh; the
+        // Lag escalation is what asks for a regeneration.
+        row(known(60), { role: "area", drift: "fresh", recommended: "regenerate" }),
+        row(known(1), { role: "area", drift: "broken", recommended: "investigate" }),
+        row(known(0), { role: "area" }),
+      ],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary).toMatchObject({
+      citingPages: 2,
+      needAttention: 1,
+      byAction: { refresh: 1, regenerate: 0, revalidate: 0, investigate: 0 },
+      byDrift: { fresh: 0, stale: 1, broken: 0, unknown: 0 },
+    });
+    expect(summary.areas).toMatchObject({
+      citingPages: 3,
+      needAttention: 2,
+      byAction: { refresh: 0, regenerate: 1, revalidate: 0, investigate: 1 },
+      byDrift: { fresh: 1, stale: 0, broken: 1, unknown: 0 },
+    });
+  });
+
+  it("counts an Area citing nothing as left out, like any other Page", () => {
+    const summary = summarizeWikiFreshness(
+      [row(known(0), { role: "area", citations: 0 }), row(known(0), { role: "category", citations: 0 })],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary.citingNothing).toBe(2);
+    expect(summary.areas.citingPages).toBe(0);
+    expect(summary.citingPages).toBe(0);
+  });
+
+  it("keeps an unreadable Page, whose Role is unknown, with the content Pages", () => {
+    const summary = summarizeWikiFreshness(
+      [row(unknownLag, { citations: null, role: null, drift: "unknown", recommended: "regenerate" })],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary).toMatchObject({ citingPages: 1, unreadable: 1, needAttention: 1 });
+    expect(summary.areas.citingPages).toBe(0);
+  });
+
+  it("reads the Role the sweep resolved, through the dashboard's own projection", () => {
+    const rows = driftDashboardPages(
+      [
+        {
+          id: "AREA",
+          slug: "drift-area",
+          title: "Drift",
+          type: "overview",
+          role: "area",
+          generated_at_sha: "aaaa111",
+          verified_at_sha: null,
+          state: "fresh",
+          refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
+        },
+      ],
+      {
+        lag: new Map([["drift-area", known(80, { spanDays: 20 })]]),
+        thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+      },
+    );
+    const summary = summarizeWikiFreshness(rows, { tipAt: TIP_AT });
+
+    expect(summary.citingPages).toBe(0);
+    expect(summary.areas).toMatchObject({
+      citingPages: 1,
+      needAttention: 1,
+      byAction: { regenerate: 1 },
+      lag: { max: { commits: 80 } },
+    });
+  });
+});
+
 describe("degenerate wikis", () => {
   it("summarizes an empty wiki as nothing to measure, not as all-clear", () => {
     const summary = summarizeWikiFreshness([], { tipAt: TIP_AT });
 
-    expect(summary).toEqual({
+    const nothing = {
       citingPages: 0,
-      citingNothing: 0,
       unreadable: 0,
       needAttention: 0,
       byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
       byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
       lag: { known: 0, unknown: 0, p50: null, p90: null, max: null },
       oldestAnchor: null,
-    });
+    };
+    expect(summary).toEqual({ ...nothing, citingNothing: 0, areas: nothing });
   });
 
   it("claims no Lag figure for a wiki whose Pages all cite nothing", () => {
@@ -302,26 +412,59 @@ describe("degenerate wikis", () => {
   });
 });
 
-describe("the origin comparison, in words", () => {
+describe("the Tracking-ref comparison, in words", () => {
+  const FETCHED = Date.UTC(2026, 8, 20, 9, 0, 0);
+  const HOUR = 60 * 60 * 1000;
   const cases = [
-    [{ originOnly: 3, localOnly: 0 }, "local main is 3 first-parent commits older than origin/main (as of last fetch)"],
-    [{ originOnly: 0, localOnly: 1 }, "local main is 1 first-parent commit newer than origin/main (as of last fetch)"],
-    [{ originOnly: 0, localOnly: 0 }, "local main matches origin/main (as of last fetch)"],
+    [{ trackingOnly: 3, localOnly: 0 }, "local main is 3 first-parent commits older than upstream/main"],
+    [{ trackingOnly: 0, localOnly: 1 }, "local main is 1 first-parent commit newer than upstream/main"],
+    [{ trackingOnly: 0, localOnly: 0 }, "local main matches upstream/main"],
     [
-      { originOnly: 3, localOnly: 2 },
-      "local main and origin/main have diverged: 2 first-parent commits only on local main, " +
-        "3 only on origin/main (as of last fetch)",
+      { trackingOnly: 3, localOnly: 2 },
+      "local main and upstream/main have diverged: 2 first-parent commits only on local main, " +
+        "3 only on upstream/main",
     ],
   ] as const;
 
   for (const [counts, expected] of cases) {
-    it(`reads ${JSON.stringify(counts)} without the avoided "commits behind"`, () => {
-      const text = describeOriginComparison("main", { remoteRef: "origin/main", ...counts });
+    it(`reads ${JSON.stringify(counts)} under the ref it read, without "commits behind"`, () => {
+      const text = describeTrackingComparison(
+        "main",
+        { trackingRef: "upstream/main", fetchedAt: FETCHED, ...counts },
+        FETCHED + 3 * HOUR,
+      );
 
-      expect(text).toBe(expected);
-      expect(text).not.toMatch(/behind/);
+      expect(text).toBe(`${expected} (as of fetch 3 hours ago)`);
+      expect(text).not.toMatch(/behind|origin/);
     });
   }
+
+  it("says how long ago the clone fetched, from minutes to weeks", () => {
+    const at = (elapsedMs: number) =>
+      describeTrackingComparison(
+        "main",
+        { trackingRef: "origin/main", trackingOnly: 0, localOnly: 0, fetchedAt: FETCHED },
+        FETCHED + elapsedMs,
+      );
+
+    expect(at(20_000)).toBe("local main matches origin/main (as of fetch under a minute ago)");
+    expect(at(60_000)).toMatch(/\(as of fetch 1 minute ago\)$/);
+    expect(at(HOUR)).toMatch(/\(as of fetch 1 hour ago\)$/);
+    expect(at(47 * HOUR)).toMatch(/\(as of fetch 47 hours ago\)$/);
+    expect(at(21 * 24 * HOUR)).toMatch(/\(as of fetch 3 weeks ago\)$/);
+    // A fetch stamped after the measurement (clock skew) is not a negative age.
+    expect(at(-5 * HOUR)).toMatch(/\(as of fetch under a minute ago\)$/);
+  });
+
+  it("falls back to 'as of last fetch' when no fetch time is on record", () => {
+    expect(
+      describeTrackingComparison(
+        "main",
+        { trackingRef: "origin/main", trackingOnly: 0, localOnly: 0, fetchedAt: null },
+        FETCHED,
+      ),
+    ).toBe("local main matches origin/main (as of last fetch)");
+  });
 });
 
 describe("abbreviating the trunk tip", () => {

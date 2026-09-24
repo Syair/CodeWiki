@@ -2,7 +2,8 @@ import type { RefStatus } from "@/lib/drift/classify";
 import {
   REPAIR_ACTIONS,
   abbreviateTip,
-  describeOriginComparison,
+  describeTrackingComparison,
+  type FreshnessFigures,
   type TrunkTip,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
@@ -16,14 +17,16 @@ const FIGURE = "font-medium tabular-nums text-foreground";
 
 /**
  * The drift dashboard's wiki-wide freshness summary (ADR-0041, amended
- * 2026-09-23): how many citing Pages need attention, the Lag distribution with
- * its span, and the trunk tip the numbers were measured at.
+ * 2026-09-23): how many citing content Pages need attention, their Lag
+ * distribution with its span, the Area Pages' own figures beside them, and the
+ * trunk tip the numbers were measured at.
  *
  * Renders only what `summarizeWikiFreshness` decided; the rules that keep it
  * honest (Pages citing nothing left out, Unknown never 0, percentiles not
- * sums) live there. A definition list rather than one run-on sentence, so a
- * screen reader hears each figure under its own label and each row wraps on
- * its own at phone width.
+ * sums, Areas measured apart) live there. A definition list rather than one
+ * run-on sentence, so a screen reader hears each figure under its own label
+ * and each row wraps on its own at phone width. The Areas row renders even
+ * when no Area cites code, so the headline rows always read as content Pages.
  *
  * The last row is labelled "Lag counted at", not a generic "Measured at": the
  * Attention row above it is Drift, read from the working tree at HEAD, and on
@@ -53,12 +56,37 @@ export function FreshnessSummaryStrip({
         <dd>
           <LagLine summary={summary} trunk={trunk} />
         </dd>
+        <dt className={TERM}>Areas</dt>
+        <dd>
+          <AreasLine areas={summary.areas} />
+        </dd>
         <dt className={TERM}>Lag counted at</dt>
         <dd>
           <CountedAtLine trunk={trunk} headSha={headSha} />
         </dd>
       </dl>
     </section>
+  );
+}
+
+/** "147 of 201 citing content Pages need attention — 55 broken; suggested …" */
+function attentionFigures(figures: FreshnessFigures, noun: string) {
+  const drift = DRIFT_ORDER.filter((state) => figures.byDrift[state] > 0).map(
+    (state) => `${figures.byDrift[state]} ${state}`,
+  );
+  const actions = REPAIR_ACTIONS.filter((action) => figures.byAction[action] > 0).map(
+    (action) => `${figures.byAction[action]} ${action}`,
+  );
+  return (
+    <>
+      <span className={FIGURE}>
+        {figures.needAttention} of {figures.citingPages}
+      </span>
+      {` citing ${noun}${figures.citingPages === 1 ? "" : "s"} `}
+      {figures.needAttention === 1 ? "needs" : "need"} attention
+      {drift.length > 0 && ` — ${drift.join(" · ")}`}
+      {actions.length > 0 && `; suggested ${actions.join(" · ")}`}
+    </>
   );
 }
 
@@ -69,14 +97,13 @@ function AttentionLine({ summary }: { summary: WikiFreshnessSummary }) {
         `nothing ${summary.citingNothing === 1 ? "is" : "are"} left out.`
       : null;
   if (summary.citingPages === 0) {
-    return <>No Page cites code yet, so there is nothing to measure.{leftOut && ` ${leftOut}`}</>;
+    return (
+      <>
+        No content Page cites code yet, so there is nothing to measure.
+        {leftOut && ` ${leftOut}`}
+      </>
+    );
   }
-  const drift = DRIFT_ORDER.filter((state) => summary.byDrift[state] > 0).map(
-    (state) => `${summary.byDrift[state]} ${state}`,
-  );
-  const actions = REPAIR_ACTIONS.filter((action) => summary.byAction[action] > 0).map(
-    (action) => `${summary.byAction[action]} ${action}`,
-  );
   // Unreadable Pages are inside the figures above (their citations are
   // unknown, not zero), so they are named as a subset, never as left out.
   const unreadable =
@@ -84,13 +111,7 @@ function AttentionLine({ summary }: { summary: WikiFreshnessSummary }) {
   const notes = [unreadable, leftOut].filter((note): note is string => note !== null);
   return (
     <>
-      <span className={FIGURE}>
-        {summary.needAttention} of {summary.citingPages}
-      </span>
-      {` citing Page${summary.citingPages === 1 ? "" : "s"} `}
-      {summary.needAttention === 1 ? "needs" : "need"} attention
-      {drift.length > 0 && ` — ${drift.join(" · ")}`}
-      {actions.length > 0 && `; suggested ${actions.join(" · ")}`}
+      {attentionFigures(summary, "content Page")}
       {notes.length > 0 && `. ${notes.join(" ")}`}
     </>
   );
@@ -122,12 +143,6 @@ function LagLine({
       </>
     );
   }
-  const max = formatLag({
-    kind: "known",
-    commits: lag.max.commits,
-    spanMs: lag.max.spanMs,
-    anchoredAt: null,
-  });
   return (
     <>
       {lag.max.commits === 0 ? (
@@ -140,7 +155,7 @@ function LagLine({
           {" · p90 "}
           <span className={FIGURE}>{lag.p90}</span>
           {" · max "}
-          <span className={FIGURE}>{max}</span>
+          <span className={FIGURE}>{maxLag(lag.max)}</span>
         </>
       )}
       {" · "}
@@ -153,6 +168,35 @@ function LagLine({
           {` (${oldestAnchor.pages} Page${oldestAnchor.pages === 1 ? "" : "s"})`}
         </>
       )}
+    </>
+  );
+}
+
+/**
+ * The Area Pages, apart (ADR-0048). Only the maximum Lag is shown: a handful
+ * of Areas makes a poor distribution, and the point of the row is to say how
+ * much of the churn the headline leaves out, not to rank the Areas.
+ */
+function AreasLine({ areas }: { areas: FreshnessFigures }) {
+  if (areas.citingPages === 0) return <>No Area Page cites code.</>;
+  const { lag } = areas;
+  return (
+    <>
+      {attentionFigures(areas, "Area Page")}
+      {". Lag "}
+      {lag.max !== null &&
+        (lag.max.commits === 0 ? (
+          <>
+            <span className={FIGURE}>0</span> on every measured Area ·{" "}
+          </>
+        ) : (
+          <>
+            max <span className={FIGURE}>{maxLag(lag.max)}</span>
+            {" · "}
+          </>
+        ))}
+      <span className={FIGURE}>{lag.unknown}</span> Unknown. Counted apart from content
+      Pages, because an Area cites its whole subsystem.
     </>
   );
 }
@@ -172,9 +216,14 @@ function CountedAtLine({
       <span className="font-mono text-foreground">
         {trunk.trunk}@{abbreviateTip(trunk.tip, headSha)}
       </span>
-      {trunk.origin && ` · ${describeOriginComparison(trunk.trunk, trunk.origin)}`}
+      {trunk.tracking &&
+        ` · ${describeTrackingComparison(trunk.trunk, trunk.tracking, trunk.measuredAt)}`}
     </>
   );
+}
+
+function maxLag(max: { commits: number; spanMs: number }): string {
+  return formatLag({ kind: "known", commits: max.commits, spanMs: max.spanMs, anchoredAt: null });
 }
 
 function anchorAge(ageMs: number): string {

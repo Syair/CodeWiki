@@ -141,18 +141,18 @@ export function RegenerateModal({
     } else {
       const needsFullRepair = result.status === "needs-full-repair";
       const message =
-        result.status === "transport-error"
+        result.status === "transport-error" ||
+        result.status === "conflict" ||
+        result.status === "needs-clean-source"
           ? result.message
-          : result.status === "conflict"
-            ? result.message
-            : result.status === "needs-full-repair" ||
-                result.status === "invalid"
-              ? result.errors.join("; ")
-              : result.status === "busy"
-                ? "Another wiki write is in progress. Try again shortly."
-                : result.status === "cancelled"
-                  ? "Cancelled"
-                  : `Page "${slug}" was not found.`;
+          : result.status === "needs-full-repair" ||
+              result.status === "invalid"
+            ? result.errors.join("; ")
+            : result.status === "busy"
+              ? "Another wiki write is in progress. Try again shortly."
+              : result.status === "cancelled"
+                ? "Cancelled"
+                : `Page "${slug}" was not found.`;
       setLocal({ phase: "error", message, needsFullRepair });
     }
   };

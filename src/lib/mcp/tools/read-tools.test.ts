@@ -51,7 +51,7 @@ describe("freshnessNotice", () => {
       tone: "note",
       headline: "Still accurate, possibly incomplete",
       reason: "Every citation still matches, but 47 commits over 3 weeks touched the files this Page cites.",
-      recommended: "refresh",
+      recommended: "regenerate",
       lag: "47 commits over 3 weeks",
       lagCommits: 47,
     })!;

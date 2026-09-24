@@ -17,6 +17,7 @@ import {
   type RefreshPageResult,
   type RefreshPagesOptions,
   type RefreshRunMetrics,
+  type RunAnchor,
 } from "./page-refresh";
 import {
   createRunStore,
@@ -40,6 +41,11 @@ export type RefreshRunPage = {
 type RefreshRunDetail = {
   pages: RefreshRunPage[];
   metrics?: RefreshRunMetrics;
+  /**
+   * The Run anchor every published Page carries, once the run has finished;
+   * null when it was refused before any Page was attempted.
+   */
+  anchor?: RunAnchor | null;
 };
 
 export type RefreshRunSnapshot = RunSnapshot<RefreshRunDetail>;
@@ -106,6 +112,7 @@ function executeWith(runner: RefreshRunner) {
         page.result = resultsBySlug.get(page.slug);
       }
       snapshot.metrics = result.metrics;
+      snapshot.anchor = result.anchor;
     });
   };
 }
@@ -133,6 +140,7 @@ const store = createRunStore<RefreshRunDetail, StartRefreshRunInput>({
   dispose: (snapshot) => {
     snapshot.pages.length = 0;
     snapshot.metrics = undefined;
+    snapshot.anchor = undefined;
     snapshot.error = undefined;
   },
 });

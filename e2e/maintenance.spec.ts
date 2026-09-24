@@ -43,7 +43,12 @@ test.describe("Drift", () => {
     // addressed by its landmark and row labels, never by the figures in it.
     const summary = page.getByRole("region", { name: "Wiki freshness summary" });
     await expect(summary).toBeVisible();
-    await expect(summary.getByRole("term")).toHaveText(["Attention", "Lag", "Lag counted at"]);
+    await expect(summary.getByRole("term")).toHaveText([
+      "Attention",
+      "Lag",
+      "Areas",
+      "Lag counted at",
+    ]);
 
     // Interaction: open the first listed page from its row. Independent of
     // drift state — this repo's checked-in wiki always has at least one page,

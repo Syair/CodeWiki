@@ -146,14 +146,16 @@ describe("diffOutputOf", () => {
     ["beta", "PAGE_B"],
     ["gamma", "PAGE_C"],
     ["delta", "PAGE_D"],
+    ["epsilon", "PAGE_E"],
   ]);
 
   const page = (slug: string, result: RefreshPageResult) => ({ slug, result });
+  const anchor = { sha: "abc1234", trunk: "main" };
 
   it("flags every status that means the Page no longer matches its sources", () => {
     const out = diffOutputOf(
       [
-        page("alpha", { status: "updated", slug: "alpha", url: "/a", attempts: 1, editsApplied: 2 }),
+        page("alpha", { status: "updated", slug: "alpha", url: "/a", attempts: 1, editsApplied: 2, anchor }),
         page("beta", { status: "revalidation-required", slug: "beta", attempts: 1 }),
         page("gamma", { status: "needs-full-repair", slug: "gamma", attempts: 1, errors: [] }),
       ],
@@ -167,10 +169,16 @@ describe("diffOutputOf", () => {
   it("does not flag a Page refresh failed to decide about", () => {
     const out = diffOutputOf(
       [
-        page("alpha", { status: "updated", slug: "alpha", url: "/a", attempts: 1, editsApplied: 1 }),
+        page("alpha", { status: "updated", slug: "alpha", url: "/a", attempts: 1, editsApplied: 1, anchor }),
         page("beta", { status: "busy" }),
         page("gamma", { status: "cancelled" }),
         page("delta", { status: "not-found", slug: "delta" }),
+        page("epsilon", {
+          status: "needs-clean-source",
+          slug: "epsilon",
+          paths: ["src/a.ts"],
+          message: "src/a.ts has uncommitted changes.",
+        }),
       ],
       [],
       ids,
@@ -182,7 +190,7 @@ describe("diffOutputOf", () => {
 
   it("drops a slug with no known Page id rather than inventing one", () => {
     const out = diffOutputOf(
-      [page("unknown", { status: "updated", slug: "unknown", url: "/u", attempts: 1, editsApplied: 1 })],
+      [page("unknown", { status: "updated", slug: "unknown", url: "/u", attempts: 1, editsApplied: 1, anchor })],
       [],
       ids,
     );

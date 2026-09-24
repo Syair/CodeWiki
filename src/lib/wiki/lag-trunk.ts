@@ -9,6 +9,7 @@
  */
 
 import { systemGit, type GitPort, type TrunkCommit } from "@/lib/git";
+import type { TrunkTip } from "./freshness-summary";
 import { resolveTrunk } from "./policy";
 import { indexTrunkOrder, positionOf, projectPageLag, type PageLag, type TrunkOrder } from "./lag";
 
@@ -161,6 +162,35 @@ export async function measureWikiLag<T extends LagPage>(
   }
   for (const page of input.pages) lag.set(page.key, projectPageLag(order, page));
   return { order, lag };
+}
+
+/**
+ * The tip a {@link WikiLagMeasurement} was counted at, as the wiki freshness
+ * summary names it; null without a Trunk order.
+ *
+ * The Tracking-ref comparison is read, never fetched (ADR-0040): the clone's
+ * Tracking ref as its last `git fetch` left it, to explain why another
+ * clone's Lag differs, never to count against. Its local side is pinned to
+ * the tip the Lag walk read, so a commit landing mid-render cannot make the
+ * sentence describe a different commit from the one the strip names.
+ * `measuredAt` is taken here, once, so the fetch age reads the same in the
+ * server render and its hydration.
+ */
+export async function readTrunkTip(
+  cwd: string,
+  order: TrunkOrder | null,
+  opts: { git?: GitPort; now?: () => number } = {},
+): Promise<TrunkTip | null> {
+  const tipCommit = order?.commits[0];
+  if (!order || !tipCommit) return null;
+  const git = opts.git ?? systemGit;
+  return {
+    trunk: order.trunk,
+    tip: order.tip,
+    tipAt: tipCommit.committedAt,
+    measuredAt: (opts.now ?? Date.now)(),
+    tracking: await git.compareWithTrackingRef(cwd, order.trunk, { localSha: order.tip }),
+  };
 }
 
 /**

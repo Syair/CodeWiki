@@ -8,9 +8,10 @@
  * validated but not deterministic, so it is contract-tested with a fake agent.
  *
  * Concurrency is bounded independently of repository size: `runScouts` runs at
- * most `SCOUT_CONCURRENCY` (3, the existing generation concurrency) at a time,
- * reusing outline-batch's pump. A failed or cancelled scout records its failure
- * and drops out; it never halts the batch.
+ * most `SCOUT_CONCURRENCY` (3) at a time, reusing outline-batch's pump, and
+ * each scout's call also queues in the shared Agent capacity (five by default,
+ * ADR-0036) that generation and refresh draw on. A failed or cancelled scout
+ * records its failure and drops out; it never halts the batch.
  */
 
 import type { Agent } from "@/lib/agents";
