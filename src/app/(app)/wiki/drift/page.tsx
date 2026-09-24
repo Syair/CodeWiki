@@ -4,9 +4,9 @@ import { checkPageGraph } from "@/lib/wiki/page-graph";
 import { checkAllPagesFormat } from "@/lib/wiki/format-health";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness, type TrunkTip } from "@/lib/wiki/freshness-summary";
+import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/lag";
-import { measureWikiLag } from "@/lib/wiki/lag-trunk";
+import { measureWikiLag, readTrunkTip } from "@/lib/wiki/lag-trunk";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
@@ -48,23 +48,9 @@ export default async function DriftPage() {
       files: page.refs.map((ref) => ref.ref.path),
     })),
   });
-  const tipCommit = order?.commits[0];
-  const trunk: TrunkTip | null =
-    order && tipCommit
-      ? {
-          trunk: order.trunk,
-          tip: order.tip,
-          tipAt: tipCommit.committedAt,
-          // Read, never fetched (ADR-0040): the tracking ref as the last
-          // `git fetch` left it, to explain why another clone's Lag differs,
-          // never to count against. The local side is pinned to the tip the
-          // Lag walk read, so a commit landing mid-render cannot make this
-          // sentence describe a different commit from the one the strip names.
-          origin: await systemGit.compareWithOrigin(cwd, order.trunk, {
-            localSha: order.tip,
-          }),
-        }
-      : null;
+  // The tip those numbers were counted at, with the clone's Tracking ref as
+  // its last fetch left it — read, never fetched (ADR-0040).
+  const trunk = await readTrunkTip(cwd, order);
   // Narrowed to what the dashboard renders: the sweep's hashes and fresh
   // references would otherwise cross the RSC boundary unread. The summary is
   // derived from these same rows, so the strip and the list cannot disagree.

@@ -1,18 +1,28 @@
 import { exec as execCb } from "node:child_process";
-import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { existsSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { promisify } from "node:util";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { createFakeGit, isBranchName, systemGit } from "./git";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createFakeGit,
+  fetchHeadUrl,
+  isBranchName,
+  systemGit,
+  TRUNK_REMOTE_ENV,
+} from "./git";
 
 const exec = promisify(execCb);
 
-async function git(cwd: string, args: string): Promise<string> {
+async function git(
+  cwd: string,
+  args: string,
+  env?: Record<string, string>,
+): Promise<string> {
   const { stdout } = await exec(
     `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
-    { cwd },
+    { cwd, ...(env ? { env: { ...process.env, ...env } } : {}) },
   );
   return stdout.trim();
 }
@@ -237,41 +247,77 @@ describe("systemGit trunk operations", () => {
 });
 
 /**
- * Local trunk vs its remote-tracking ref. CodeWiki never fetches (ADR-0040),
- * so the comparison reads `refs/remotes/origin/<trunk>` exactly as the last
- * fetch left it, and counts first-parent commits as Lag does.
+ * Local trunk vs the clone's Tracking ref. CodeWiki never fetches (ADR-0040),
+ * so the comparison reads the ref exactly as the last fetch left it, counts
+ * first-parent commits as Lag does, and says which ref it read and when.
  *
- *   seed:      one base commit on main, cloned bare into `origin.git`
- *   there:     a clone that lands a two-commit feature on origin/main through
- *              a --no-ff merge: three new commits, one first-parent
- *   unfetched: cloned before that push and never fetched since
- *   fetched:   cloned before that push, fetched after it
- *   diverged:  cloned before that push, one local commit, fetched after it
- *   fresh:     cloned after that push
+ *   seed:         one base commit on main, cloned bare into `origin.git`
+ *   there:        a clone that lands a two-commit feature on origin/main through
+ *                 a --no-ff merge (three new commits, one first-parent), pushes
+ *                 `feature` too, then is cloned bare into `upstream.git`; it
+ *                 never fetches
+ *   unfetched:    cloned before that push and never fetched since
+ *   fetched:      cloned before that push, fetched after it, with a linked
+ *                 worktree that has never fetched
+ *   diverged:     cloned before that push, one local commit, fetched after it,
+ *                 then fetched again from a linked worktree of its own
+ *   fresh:        cloned after that push
+ *   forked:       cloned before that push, `upstream` added and fetched, and
+ *                 main's upstream set to `upstream/main`; origin never fetched
+ *   unconfigured: `forked` with main's upstream unset
+ *   aside:        `forked`, plus a linked worktree that then fetched origin
+ *   narrow:       cloned before that push, then fetched only `origin feature`
+ *   failed:       cloned before that push, fetched after it (its reflog entry
+ *                 pinned), then a fetch of a missing remote failed
  *
  * Every state is its own clone, built once here, so each case only reads: no
  * case depends on another having run first, and none runs git setup inside
- * an `it` under the default per-test timeout.
+ * an `it` under the default per-test timeout. FETCH_HEAD times are pinned
+ * with `utimes`, and reflog times with GIT_COMMITTER_DATE, so each case can
+ * name the exact fetch it expects to see.
  */
-describe("systemGit origin comparison", () => {
+describe("systemGit tracking-ref comparison", () => {
+  const FETCHED_AT = Date.UTC(2026, 8, 20, 12, 0, 0);
+  const WORKTREE_FETCHED_AT = Date.UTC(2026, 8, 21, 12, 0, 0);
+  const REFLOGGED_AT = Date.UTC(2026, 8, 19, 12, 0, 0);
   let root: string;
   let seed: string;
   let seedSha: string;
+  let there: string;
   let unfetched: string;
   let fetched: string;
+  let fetchedWorktree: string;
   let diverged: string;
+  let divergedWorktree: string;
   let divergedTip: string;
   let fresh: string;
+  let forked: string;
+  let unconfigured: string;
+  let aside: string;
+  let asideWorktree: string;
+  let narrow: string;
+  let failed: string;
+  let startedAt: number;
 
   beforeAll(async () => {
+    startedAt = Date.now();
     root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-origin-")));
     seed = join(root, "seed");
     const origin = join(root, "origin.git");
-    const there = join(root, "there");
+    const upstream = join(root, "upstream.git");
+    there = join(root, "there");
     unfetched = join(root, "unfetched");
     fetched = join(root, "fetched");
+    fetchedWorktree = join(root, "fetched-wt");
     diverged = join(root, "diverged");
+    divergedWorktree = join(root, "diverged-wt");
     fresh = join(root, "fresh");
+    forked = join(root, "forked");
+    unconfigured = join(root, "unconfigured");
+    aside = join(root, "aside");
+    asideWorktree = join(root, "aside-wt");
+    narrow = join(root, "narrow");
+    failed = join(root, "failed");
 
     await mkdir(seed);
     await git(seed, "init -q -b main");
@@ -280,7 +326,17 @@ describe("systemGit origin comparison", () => {
     await git(seed, 'commit -q -m "base"');
     seedSha = await git(seed, "rev-parse HEAD");
     await git(root, `clone -q --bare "${seed}" "${origin}"`);
-    for (const clone of [there, unfetched, fetched, diverged]) {
+    for (const clone of [
+      there,
+      unfetched,
+      fetched,
+      diverged,
+      forked,
+      unconfigured,
+      aside,
+      narrow,
+      failed,
+    ]) {
       await git(root, `clone -q "${origin}" "${clone}"`);
     }
     // A local-only branch: no tracking ref exists for it.
@@ -299,46 +355,107 @@ describe("systemGit origin comparison", () => {
     }
     await git(there, "checkout -q main");
     await git(there, 'merge -q --no-ff -m "merge feature" feature');
-    await git(there, "push -q origin main");
+    await git(there, "push -q origin main feature");
+    await git(root, `clone -q --bare "${there}" "${upstream}"`);
 
     await git(fetched, "fetch -q origin");
+    await git(fetched, `worktree add -q --detach "${fetchedWorktree}"`);
+    await mkdir(join(fetched, "sub"));
     await git(diverged, "fetch -q origin");
+    await git(diverged, `worktree add -q --detach "${divergedWorktree}"`);
+    await git(divergedWorktree, "fetch -q origin");
     await git(root, `clone -q "${origin}" "${fresh}"`);
-  }, 60_000);
+
+    for (const clone of [forked, unconfigured, aside]) {
+      await git(clone, `remote add upstream "${upstream}"`);
+      await git(clone, "fetch -q upstream");
+      await git(clone, "branch -q --set-upstream-to=upstream/main main");
+    }
+    await git(unconfigured, "branch -q --unset-upstream main");
+    // Another remote fetched from a linked worktree: that worktree's
+    // FETCH_HEAD is newer than the main checkout's, but it names origin.
+    await git(aside, `worktree add -q --detach "${asideWorktree}"`);
+    await git(asideWorktree, "fetch -q origin");
+
+    // Only `feature` is fetched: origin/main stays at the base commit.
+    await git(narrow, "fetch -q origin feature");
+
+    // The one fetch that moved origin/main is dated by its reflog entry; the
+    // failed fetch after it rewrites FETCH_HEAD, empty, with a fresh mtime.
+    await git(failed, "fetch -q origin", {
+      GIT_COMMITTER_DATE: `@${REFLOGGED_AT / 1000} +0000`,
+    });
+    await git(failed, `remote add broken "${join(root, "missing.git")}"`);
+    await git(failed, "fetch -q broken").then(
+      () => {
+        throw new Error("fetching a missing remote should fail");
+      },
+      () => undefined,
+    );
+
+    // Pin every FETCH_HEAD this suite reads to a known instant.
+    const at = (ms: number) => new Date(ms);
+    await utimes(join(fetched, ".git", "FETCH_HEAD"), at(FETCHED_AT), at(FETCHED_AT));
+    await utimes(join(diverged, ".git", "FETCH_HEAD"), at(FETCHED_AT), at(FETCHED_AT));
+    const worktreeGitDir = await git(divergedWorktree, "rev-parse --absolute-git-dir");
+    await utimes(
+      join(worktreeGitDir, "FETCH_HEAD"),
+      at(WORKTREE_FETCHED_AT),
+      at(WORKTREE_FETCHED_AT),
+    );
+    for (const clone of [forked, unconfigured, aside]) {
+      await utimes(join(clone, ".git", "FETCH_HEAD"), at(FETCHED_AT), at(FETCHED_AT));
+    }
+  }, 120_000);
+
+  beforeEach(() => {
+    // An ambient override would change which ref every case resolves.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
 
   afterAll(async () => {
     await rm(root, { recursive: true, force: true });
   });
 
-  it("matches a fresh clone's tracking ref", async () => {
-    expect(await systemGit.compareWithOrigin(fresh, "main")).toEqual({
-      remoteRef: "origin/main",
-      originOnly: 0,
+  it("matches a fresh clone's tracking ref, with no fetch on record", async () => {
+    // `git clone` writes no FETCH_HEAD and no reflog for the tracking ref, so
+    // there is no fetch time to report, and none is invented.
+    expect(await systemGit.compareWithTrackingRef(fresh, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 0,
       localOnly: 0,
+      fetchedAt: null,
     });
   });
 
   it("reads the tracking ref as of the last fetch, and counts a merged PR once", async () => {
     // Origin moved, but nothing fetched it: the comparison must not either.
-    expect(await systemGit.compareWithOrigin(unfetched, "main")).toEqual({
-      remoteRef: "origin/main",
-      originOnly: 0,
+    expect(await systemGit.compareWithTrackingRef(unfetched, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 0,
       localOnly: 0,
+      fetchedAt: null,
     });
     // Three new commits, one on the first-parent line: Lag's unit, not git's
     // raw count.
-    expect(await systemGit.compareWithOrigin(fetched, "main")).toEqual({
-      remoteRef: "origin/main",
-      originOnly: 1,
+    expect(await systemGit.compareWithTrackingRef(fetched, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 1,
       localOnly: 0,
+      fetchedAt: FETCHED_AT,
     });
   });
 
   it("counts local-only work too, so a diverged clone reports both sides", async () => {
-    expect(await systemGit.compareWithOrigin(diverged, "main")).toEqual({
-      remoteRef: "origin/main",
-      originOnly: 1,
+    expect(await systemGit.compareWithTrackingRef(diverged, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 1,
       localOnly: 1,
+      fetchedAt: WORKTREE_FETCHED_AT,
     });
   });
 
@@ -347,57 +464,253 @@ describe("systemGit origin comparison", () => {
     // the base commit a Lag walk might have read, the local-only work is not
     // there yet and origin's merge is the only difference.
     expect(
-      await systemGit.compareWithOrigin(diverged, "main", { localSha: seedSha }),
-    ).toEqual({ remoteRef: "origin/main", originOnly: 1, localOnly: 0 });
+      await systemGit.compareWithTrackingRef(diverged, "main", { localSha: seedSha }),
+    ).toMatchObject({ trackingRef: "origin/main", trackingOnly: 1, localOnly: 0 });
     // Pinned to the branch's own tip, the answer is the unpinned one.
     expect(
-      await systemGit.compareWithOrigin(diverged, "main", { localSha: divergedTip }),
-    ).toEqual({ remoteRef: "origin/main", originOnly: 1, localOnly: 1 });
+      await systemGit.compareWithTrackingRef(diverged, "main", { localSha: divergedTip }),
+    ).toMatchObject({ trackingRef: "origin/main", trackingOnly: 1, localOnly: 1 });
+  });
+
+  it("measures a fork against its configured upstream, not its own origin", async () => {
+    // origin/main is still the base commit here; upstream/main holds the
+    // merge. The counts show which ref was read, and the label names it.
+    expect(await systemGit.trackingRef(forked, "main")).toBe("upstream/main");
+    expect(await systemGit.compareWithTrackingRef(forked, "main")).toEqual({
+      trackingRef: "upstream/main",
+      trackingOnly: 1,
+      localOnly: 0,
+      fetchedAt: FETCHED_AT,
+    });
+  });
+
+  it("falls back to CODEWIKI_TRUNK_REMOTE, then origin, when no upstream is configured", async () => {
+    expect(await systemGit.trackingRef(unconfigured, "main")).toBe("origin/main");
+    expect(await systemGit.compareWithTrackingRef(unconfigured, "main")).toMatchObject({
+      trackingRef: "origin/main",
+      trackingOnly: 0,
+    });
+
+    vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+    expect(await systemGit.trackingRef(unconfigured, "main")).toBe("upstream/main");
+    expect(await systemGit.compareWithTrackingRef(unconfigured, "main")).toMatchObject({
+      trackingRef: "upstream/main",
+      trackingOnly: 1,
+    });
+    // A configured upstream still outranks the override.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "origin");
+    expect(await systemGit.trackingRef(forked, "main")).toBe("upstream/main");
+    // An override naming a remote this clone lacks is skipped, not trusted.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "nowhere");
+    expect(await systemGit.trackingRef(unconfigured, "main")).toBe("origin/main");
+  });
+
+  it("reads the fetch time from the common dir inside a linked worktree", async () => {
+    // The worktree never fetched: its own git dir has no FETCH_HEAD, so the
+    // per-worktree git-path finds nothing. The fetch the main checkout ran is
+    // what moved the refs this worktree reads.
+    const ownGitPath = await git(fetchedWorktree, "rev-parse --git-path FETCH_HEAD");
+    expect(existsSync(resolve(fetchedWorktree, ownGitPath))).toBe(false);
+    expect(await systemGit.lastFetchAt(fetchedWorktree, "origin/main")).toBe(FETCHED_AT);
+    expect(await systemGit.compareWithTrackingRef(fetchedWorktree, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 1,
+      localOnly: 0,
+      fetchedAt: FETCHED_AT,
+    });
+  });
+
+  it("counts a fetch run inside a linked worktree for every checkout of the clone", async () => {
+    // Git wrote that fetch's FETCH_HEAD under `.git/worktrees/<name>/`, yet
+    // the tracking ref it moved is shared, so the main checkout sees it too.
+    expect(await systemGit.lastFetchAt(diverged, "origin/main")).toBe(WORKTREE_FETCHED_AT);
+    expect(await systemGit.lastFetchAt(divergedWorktree, "origin/main")).toBe(
+      WORKTREE_FETCHED_AT,
+    );
+  });
+
+  it("resolves the common dir from a subdirectory, where rev-parse answers relatively", async () => {
+    expect(await git(join(fetched, "sub"), "rev-parse --git-common-dir")).not.toMatch(
+      /^[A-Za-z]:|^\//,
+    );
+    expect(await systemGit.lastFetchAt(join(fetched, "sub"), "origin/main")).toBe(FETCHED_AT);
+  });
+
+  it("does not date a stale tracking ref by a narrow fetch of another branch", async () => {
+    // FETCH_HEAD was just rewritten, but it names only `feature`; origin/main
+    // is still the base commit, and origin has moved past it. Dated by that
+    // FETCH_HEAD, the strip would read "matches origin/main (as of fetch under
+    // a minute ago)". Nothing ever moved origin/main here, so no time is known.
+    expect(existsSync(join(narrow, ".git", "FETCH_HEAD"))).toBe(true);
+    expect(await systemGit.lastFetchAt(narrow, "origin/main")).toBeNull();
+    expect(await systemGit.compareWithTrackingRef(narrow, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 0,
+      localOnly: 0,
+      fetchedAt: null,
+    });
+  });
+
+  it("does not date a tracking ref by a fetch of another remote", async () => {
+    // The worktree's fetch of origin is the newest FETCH_HEAD in the clone,
+    // yet main tracks upstream/main, which only the main checkout's fetch
+    // dates.
+    expect(await systemGit.lastFetchAt(aside, "upstream/main")).toBe(FETCHED_AT);
+    expect(await systemGit.compareWithTrackingRef(aside, "main")).toMatchObject({
+      trackingRef: "upstream/main",
+      fetchedAt: FETCHED_AT,
+    });
+    // The same file does date origin/main, which that fetch did move.
+    const origin = await systemGit.lastFetchAt(asideWorktree, "origin/main");
+    expect(origin).toBeGreaterThanOrEqual(Math.floor(startedAt / 1000) * 1000);
+  });
+
+  it("ignores the empty FETCH_HEAD a failed fetch leaves behind", async () => {
+    // Git truncates FETCH_HEAD before learning the remote is unreachable. The
+    // ref's reflog still dates the last fetch that moved it.
+    expect(statSync(join(failed, ".git", "FETCH_HEAD")).size).toBe(0);
+    expect(await systemGit.lastFetchAt(failed, "origin/main")).toBe(REFLOGGED_AT);
+    expect(await systemGit.compareWithTrackingRef(failed, "main")).toEqual({
+      trackingRef: "origin/main",
+      trackingOnly: 1,
+      localOnly: 0,
+      fetchedAt: REFLOGGED_AT,
+    });
+  });
+
+  it("falls back to the tracking ref's reflog when no FETCH_HEAD exists", async () => {
+    // `there` never fetched, but its push moved origin/main and logged it.
+    const at = await systemGit.lastFetchAt(there, "origin/main");
+    expect(at).not.toBeNull();
+    expect(at!).toBeGreaterThanOrEqual(Math.floor(startedAt / 1000) * 1000);
+    expect(at!).toBeLessThanOrEqual(Date.now());
+    // Without a ref to consult there is nothing left to date the fetch by.
+    expect(await systemGit.lastFetchAt(there, null)).toBeNull();
+    expect(await systemGit.lastFetchAt(plainDir, "origin/main")).toBeNull();
   });
 
   it("reports null for a pinned tip that is not a sha, or not in the repo", async () => {
     expect(
-      await systemGit.compareWithOrigin(diverged, "main", { localSha: "--upload-pack=evil" }),
+      await systemGit.compareWithTrackingRef(diverged, "main", {
+        localSha: "--upload-pack=evil",
+      }),
     ).toBeNull();
     expect(
-      await systemGit.compareWithOrigin(diverged, "main", { localSha: "0".repeat(40) }),
+      await systemGit.compareWithTrackingRef(diverged, "main", { localSha: "0".repeat(40) }),
     ).toBeNull();
   });
 
   it("reports null — not a match — when there is no tracking ref to compare", async () => {
     // A local-only branch, a repo with no remote, and no repo at all.
-    expect(await systemGit.compareWithOrigin(unfetched, "solo")).toBeNull();
-    expect(await systemGit.compareWithOrigin(seed, "main")).toBeNull();
-    expect(await systemGit.compareWithOrigin(plainDir, "main")).toBeNull();
-    // A hostile policy value never reaches git's argv.
-    expect(await systemGit.compareWithOrigin(unfetched, "--upload-pack=evil")).toBeNull();
+    expect(await systemGit.compareWithTrackingRef(unfetched, "solo")).toBeNull();
+    expect(await systemGit.compareWithTrackingRef(seed, "main")).toBeNull();
+    expect(await systemGit.compareWithTrackingRef(plainDir, "main")).toBeNull();
+    expect(await systemGit.trackingRef(seed, "main")).toBeNull();
+    // A hostile policy value never reaches git's argv, nor does a hostile
+    // override: it is not a remote name, so it is never a candidate.
+    expect(
+      await systemGit.compareWithTrackingRef(unfetched, "--upload-pack=evil"),
+    ).toBeNull();
+    vi.stubEnv(TRUNK_REMOTE_ENV, "--upload-pack=evil");
+    expect(await systemGit.trackingRef(unconfigured, "main")).toBe("origin/main");
   });
 });
 
-describe("createFakeGit origin comparison", () => {
+describe("createFakeGit tracking-ref comparison", () => {
+  beforeEach(() => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("models no tracking ref unless the fixture declares one", async () => {
-    expect(await createFakeGit().compareWithOrigin("/repo", "main")).toBeNull();
+    expect(await createFakeGit().compareWithTrackingRef("/repo", "main")).toBeNull();
     expect(
-      await createFakeGit({ headSha: "abc1234" }).compareWithOrigin("/repo", "main"),
+      await createFakeGit({ headSha: "abc1234" }).compareWithTrackingRef("/repo", "main"),
     ).toBeNull();
+    expect(await createFakeGit({ headSha: "abc1234" }).trackingRef("/repo", "main")).toBeNull();
+  });
+
+  it("chooses the configured upstream over origin", async () => {
+    const fake = createFakeGit({
+      headSha: "abc1234",
+      trunk: {
+        remoteRefs: ["origin/main", "upstream/main"],
+        upstream: "upstream/main",
+        tracking: { trackingOnly: 2, localOnly: 0 },
+        fetchedAt: 1_000,
+      },
+    });
+
+    expect(await fake.trackingRef("/repo", "main")).toBe("upstream/main");
+    expect(await fake.compareWithTrackingRef("/repo", "main")).toEqual({
+      trackingRef: "upstream/main",
+      trackingOnly: 2,
+      localOnly: 0,
+      fetchedAt: 1_000,
+    });
+  });
+
+  it("uses origin when no upstream is configured, and null when neither exists", async () => {
+    const withOrigin = createFakeGit({
+      headSha: "abc1234",
+      trunk: { remoteRefs: ["origin/main"] },
+    });
+    expect(await withOrigin.trackingRef("/repo", "main")).toBe("origin/main");
+
+    // A configured upstream that was never fetched is not a ref to read.
+    const neither = createFakeGit({
+      headSha: "abc1234",
+      trunk: { remoteRefs: [], upstream: "upstream/main" },
+    });
+    expect(await neither.trackingRef("/repo", "main")).toBeNull();
+    expect(await neither.compareWithTrackingRef("/repo", "main")).toBeNull();
+  });
+
+  it("takes CODEWIKI_TRUNK_REMOTE after the upstream and before origin", async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "canon");
+    const refs = ["origin/main", "canon/main", "upstream/main"];
+
+    const noUpstream = createFakeGit({ headSha: "abc1234", trunk: { remoteRefs: refs } });
+    expect(await noUpstream.trackingRef("/repo", "main")).toBe("canon/main");
+
+    const withUpstream = createFakeGit({
+      headSha: "abc1234",
+      trunk: { remoteRefs: refs, upstream: "upstream/main" },
+    });
+    expect(await withUpstream.trackingRef("/repo", "main")).toBe("upstream/main");
+
+    const missingRemote = createFakeGit({
+      headSha: "abc1234",
+      trunk: { remoteRefs: ["origin/main"] },
+    });
+    expect(await missingRemote.trackingRef("/repo", "main")).toBe("origin/main");
   });
 
   it("answers for the trunk alone, as a local-only branch would have none", async () => {
     const fake = createFakeGit({
       headSha: "abc1234",
-      trunk: { name: "develop", branches: ["develop", "feature"], origin: { originOnly: 3, localOnly: 0 } },
+      trunk: {
+        name: "develop",
+        branches: ["develop", "feature"],
+        remoteRefs: ["origin/develop"],
+        tracking: { trackingOnly: 3, localOnly: 0 },
+      },
     });
 
-    expect(await fake.compareWithOrigin("/repo", "develop")).toEqual({
-      remoteRef: "origin/develop",
-      originOnly: 3,
+    expect(await fake.compareWithTrackingRef("/repo", "develop")).toEqual({
+      trackingRef: "origin/develop",
+      trackingOnly: 3,
       localOnly: 0,
+      fetchedAt: null,
     });
     // The fixture declares counts, not history, so a pinned tip changes nothing.
     expect(
-      await fake.compareWithOrigin("/repo", "develop", { localSha: "abc1234" }),
-    ).toEqual({ remoteRef: "origin/develop", originOnly: 3, localOnly: 0 });
-    expect(await fake.compareWithOrigin("/repo", "feature")).toBeNull();
+      await fake.compareWithTrackingRef("/repo", "develop", { localSha: "abc1234" }),
+    ).toMatchObject({ trackingRef: "origin/develop", trackingOnly: 3, localOnly: 0 });
+    expect(await fake.compareWithTrackingRef("/repo", "feature")).toBeNull();
   });
 });
 
@@ -503,5 +816,35 @@ describe("isBranchName", () => {
     for (const name of ["-x", "--upload-pack=evil", "a..b", "a@{0}", "x/", "", "x.lock"]) {
       expect(isBranchName(name)).toBe(false);
     }
+  });
+});
+
+/**
+ * A FETCH_HEAD line is matched against the remote's URL as git records it, so
+ * the shortening has to be git's own: a mismatch reads every fetch as "of
+ * something else" and falls back to the reflog.
+ */
+describe("fetchHeadUrl", () => {
+  it("strips trailing slashes and one .git suffix, as git fetch does", () => {
+    expect(fetchHeadUrl("https://github.com/acme/app.git")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("https://github.com/acme/app.git/")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("https://github.com/acme/app//")).toBe("https://github.com/acme/app");
+    expect(fetchHeadUrl("C:/work/origin.git")).toBe("C:/work/origin");
+    expect(fetchHeadUrl("../origin.git")).toBe("../origin");
+    // Only one suffix, and never the whole name.
+    expect(fetchHeadUrl("/srv/app.git.git")).toBe("/srv/app.git");
+    expect(fetchHeadUrl(".git")).toBe(".git");
+  });
+
+  it("drops credentials the way git does before recording a URL", () => {
+    expect(fetchHeadUrl("https://x-access-token:secret@github.com/acme/app.git")).toBe(
+      "https://github.com/acme/app",
+    );
+    expect(fetchHeadUrl("ssh://git@github.com/acme/app.git")).toBe("ssh://github.com/acme/app");
+    expect(fetchHeadUrl("git@github.com:acme/app.git")).toBe("github.com:acme/app");
+    // An `@` inside a local path, or past the host, is not user-info.
+    expect(fetchHeadUrl("/home/me@host/app.git")).toBe("/home/me@host/app");
+    expect(fetchHeadUrl("C:\\me@host\\app.git")).toBe("C:\\me@host\\app");
+    expect(fetchHeadUrl("https://host/a@b/app.git")).toBe("https://host/a@b/app");
   });
 });

@@ -1,11 +1,19 @@
 "use client";
 
 import { useId, useState } from "react";
-import { AlertTriangle, Unlink, ChevronDown, Info, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  Unlink,
+  ChevronDown,
+  FileCheck2,
+  Info,
+  RefreshCw,
+  RotateCcw,
+} from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
-import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
 import { formatLag, freshnessAnchor } from "@/lib/wiki/lag";
 import { Button } from "@/components/ui/button";
 import { STATE_DOT, refLabel } from "./vocab";
@@ -18,6 +26,20 @@ const TONE_CLASS: Record<FreshnessVerdict["tone"], string> = {
     "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100",
   alert:
     "border-rose-300 bg-rose-50 text-rose-900 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-100",
+};
+
+/**
+ * The button each recommendation gets. Every one opens the Page's freshness
+ * dialog, which holds all the actions; the label names the one recommended.
+ * Investigate has none: the Details toggle is its button.
+ */
+const RECOMMENDED_BUTTON: Record<
+  Exclude<RepairAction, "investigate">,
+  { label: string; icon: typeof RefreshCw }
+> = {
+  refresh: { label: "Refresh", icon: RefreshCw },
+  regenerate: { label: "Regenerate…", icon: RotateCcw },
+  revalidate: { label: "Revalidate…", icon: FileCheck2 },
 };
 
 /**
@@ -68,8 +90,17 @@ export function DriftBanner({
   const fresh = drift.refs.filter((r) => r.status === "fresh");
   const isBroken = drift.state === "broken";
   const muted = verdict.tone === "note" || verdict.tone === "none";
-  const offersRefresh =
-    verdict.recommended === "refresh" || verdict.alternates.includes("refresh");
+  const recommended =
+    verdict.recommended && verdict.recommended !== "investigate"
+      ? RECOMMENDED_BUTTON[verdict.recommended]
+      : null;
+  // Refresh as an alternate only with evidence to send it: a Refresh Agent is
+  // shown only the Stale References, and without one it would be paid to
+  // answer "unchanged" beside a reason that says Refresh cannot help.
+  const refreshAlternate =
+    verdict.recommended !== "refresh" &&
+    verdict.alternates.includes("refresh") &&
+    stale.length > 0;
 
   return (
     <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${TONE_CLASS[verdict.tone]}`}>
@@ -87,12 +118,16 @@ export function DriftBanner({
           <span className="font-medium">{verdict.headline}.</span>{" "}
           {verdict.reason}
         </p>
-        {offersRefresh && (
-          <Button
-            variant={verdict.recommended === "refresh" ? "default" : "outline"}
-            size="sm"
-            onClick={onRegenerate}
-          >
+        {recommended && (
+          // A note stays muted: its recommendation is an outline, not a call
+          // to action (ADR-0041's "still true, maybe incomplete").
+          <Button variant={muted ? "outline" : "default"} size="sm" onClick={onRegenerate}>
+            <recommended.icon className="size-3" />
+            {recommended.label}
+          </Button>
+        )}
+        {refreshAlternate && (
+          <Button variant={muted ? "ghost" : "outline"} size="sm" onClick={onRegenerate}>
             <RefreshCw className="size-3" />
             Refresh
           </Button>

@@ -1,7 +1,18 @@
 import { cleanup, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+
+const refreshClient = vi.hoisted(() => ({
+  runPageRefresh: vi.fn(),
+  runPageRevalidation: vi.fn(),
+}));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/lib/wiki/page-refresh-client", () => ({
+  runPageRefresh: refreshClient.runPageRefresh,
+  runPageRevalidation: refreshClient.runPageRevalidation,
+}));
 // The dialog's Agent and generation hooks talk to API routes; these cases only
 // read what its Code freshness panel says about the Freshness anchor.
 vi.mock("./use-agents", async (importOriginal) => ({
@@ -37,9 +48,16 @@ import { RegenerateModal } from "./regenerate-modal";
 
 afterEach(() => {
   cleanup();
+  vi.clearAllMocks();
 });
 
-function renderModal(props: { anchorSha: string; revalidated: boolean; headSha: string | null }) {
+function renderModal(props: {
+  anchorSha: string;
+  revalidated: boolean;
+  headSha: string | null;
+  recommended?: RepairAction | null;
+  hasStaleRefs?: boolean;
+}) {
   render(
     <RegenerateModal
       open
@@ -47,6 +65,8 @@ function renderModal(props: { anchorSha: string; revalidated: boolean; headSha: 
       slug="auth"
       title="Auth"
       wikiLocationBase=".codewiki"
+      recommended={null}
+      hasStaleRefs
       {...props}
     />,
   );
@@ -89,5 +109,77 @@ describe("RegenerateModal Code freshness", () => {
     expect(panelValue("Page generated at")).toHaveTextContent("aaaa111");
     expect(screen.getByText(/^Code changed after this Page was generated\./)).toBeInTheDocument();
     expect(screen.queryByText("Page verified at")).toBeNull();
+  });
+});
+
+/**
+ * The dialog puts first the action the Freshness verdict recommends, and never
+ * offers a Refresh with no Stale Reference to send it (ADR-0041, amended
+ * 2026-09-23): that Agent would be paid to read no evidence.
+ */
+describe("RegenerateModal actions", () => {
+  const changed = { anchorSha: "aaaa111", revalidated: false, headSha: "cccc333" };
+
+  it("makes the rebuild primary when regeneration is recommended, and hides a Refresh with nothing to read", () => {
+    renderModal({ ...changed, recommended: "regenerate", hasStaleRefs: false });
+
+    expect(screen.getByRole("heading", { name: "Regenerate “Auth”" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Rebuild full Page" })).toHaveClass("bg-primary");
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    // One rebuild button, in the footer, not a second escape hatch beside it.
+    expect(screen.queryByRole("button", { name: "Rebuild…" })).toBeNull();
+    expect(screen.getByText(/but none of its citations did/)).toBeVisible();
+    expect(screen.queryByText(/edit only what the stale evidence justifies/)).toBeNull();
+  });
+
+  it("keeps Refresh as a secondary action when a Reference is Stale", () => {
+    renderModal({ ...changed, recommended: "regenerate", hasStaleRefs: true });
+
+    expect(screen.getByRole("button", { name: "Rebuild full Page" })).toHaveClass("bg-primary");
+    const refresh = screen.getByRole("button", { name: "Refresh affected content" });
+    expect(refresh).not.toHaveClass("bg-primary");
+  });
+
+  it("leads with Revalidation when nothing is Stale and nothing else is recommended", () => {
+    renderModal({ ...changed, recommended: null, hasStaleRefs: false });
+
+    expect(screen.getByRole("heading", { name: "Revalidate “Auth”" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Content is still accurate" })).toHaveClass(
+      "bg-primary",
+    );
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Rebuild…" })).toBeVisible();
+  });
+
+  it("leads with Refresh for a Stale Page, as before", () => {
+    renderModal({ ...changed, recommended: "refresh", hasStaleRefs: true });
+
+    expect(screen.getByRole("heading", { name: "Refresh “Auth”" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh affected content" })).toHaveClass(
+      "bg-primary",
+    );
+    expect(screen.queryByRole("button", { name: "Rebuild full Page" })).toBeNull();
+  });
+
+  it("shows a needs-clean-source refusal in its own words, paths included", async () => {
+    const message =
+      "src/auth.ts has uncommitted changes under a stale citation, so a refresh would " +
+      "describe code the anchor commit does not contain (ADR-0039).";
+    refreshClient.runPageRefresh.mockResolvedValue({
+      status: "needs-clean-source",
+      slug: "auth",
+      paths: ["src/auth.ts"],
+      message,
+    });
+    renderModal({ ...changed, recommended: "refresh", hasStaleRefs: true });
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Refresh affected content" }));
+
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByText(/was not found/)).toBeNull();
+    // Not a localized repair that went wrong, so no rebuild is pushed.
+    expect(screen.queryByRole("button", { name: "Rebuild full Page" })).toBeNull();
   });
 });

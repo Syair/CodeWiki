@@ -66,6 +66,7 @@ const pages = driftDashboardPages(
       slug: "alpha",
       title: "Alpha",
       type: "area",
+      role: "content" as const,
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
@@ -76,6 +77,7 @@ const pages = driftDashboardPages(
       slug: "beta",
       title: "Beta",
       type: "area",
+      role: "content" as const,
       generated_at_sha: "abc123",
       verified_at_sha: null,
       state: "stale" as const,
@@ -95,7 +97,8 @@ const trunk: TrunkTip = {
   trunk: "main",
   tip: "786f4bb".padEnd(40, "0"),
   tipAt: Date.UTC(2026, 8, 20),
-  origin: null,
+  measuredAt: Date.UTC(2026, 8, 21),
+  tracking: null,
 };
 const summary = summarizeWikiFreshness(pages, { tipAt: trunk.tipAt });
 
@@ -141,6 +144,42 @@ describe("DriftDashboard refresh progress", () => {
     ).toBeVisible();
     expect(screen.getByText("refreshing…")).toBeVisible();
     expect(screen.getByText("queued")).toBeVisible();
+  });
+
+  it("shows a needs-clean-source refusal on its row, in the refusal's own words", async () => {
+    const message =
+      "src/a.ts has uncommitted changes under a stale citation, so a refresh would " +
+      "describe code the anchor commit does not contain (ADR-0039).";
+    refreshApi.read.mockResolvedValue({
+      run: {
+        ...activeRun(),
+        phase: "complete",
+        pages: [
+          {
+            slug: "alpha",
+            status: "done",
+            result: { status: "needs-clean-source", slug: "alpha", paths: ["src/a.ts"], message },
+          },
+          { slug: "beta", status: "done", result: { status: "busy" } },
+        ],
+      } satisfies RefreshRunSnapshot,
+    });
+    render(
+      <DriftDashboard
+        pages={pages}
+        graph={{ dangling: [], orphans: [] }}
+        malformed={[]}
+        headSha="abc123"
+        summary={summary}
+        trunk={trunk}
+      />,
+    );
+
+    const row = (await screen.findByText(message)).closest("li");
+    expect(row).not.toBeNull();
+    expect(within(row!).getByRole("link", { name: "Alpha" })).toBeVisible();
+    expect(screen.queryByText(/was not found/)).toBeNull();
+    expect(screen.getByText("Another wiki write is in progress. Try again shortly.")).toBeVisible();
   });
 });
 

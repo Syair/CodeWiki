@@ -19,7 +19,10 @@
  * escalator. The ratio is symbol-precise and causally tied to whether anchored
  * edits can apply at all (ADR-0039's `needs-full-repair`); Lag escalates when
  * few citations drifted but heavy surrounding churn suggests the Page is
- * missing new material rather than describing old material wrongly.
+ * missing new material rather than describing old material wrongly. Missing
+ * material is regeneration's job at every drift state, Fresh included: Refresh
+ * is shown only the changed citations, so it cannot add what churn elsewhere
+ * in a cited file introduced.
  *
  * ### Advisory, always
  *
@@ -155,22 +158,57 @@ export function freshnessVerdict(
   }
 
   if (input.drift === "fresh") {
+    // A Fresh roll-up does not mean every citation matches. An Area reads a
+    // changed citation as Fresh (ADR-0048's coarse roll-up), so `drifted` can
+    // be above zero here, and then no sentence may claim that nothing changed
+    // or that Refresh has nothing to work from: it has those citations.
+    const changed =
+      drifted > 0
+        ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed under this ` +
+          `Area, which an Area Page reads as Fresh (ADR-0048)`
+        : null;
     if (!lagHigh) {
+      const within =
+        input.lag.commits === 0
+          ? "no trunk commit has touched a cited file since"
+          : `${formatLag(input.lag)} touched cited files, which is within this wiki's ` +
+            `threshold of ${thresholds.lag}`;
       return {
         ...base,
         tone: "none",
         headline: "Up to date",
-        reason:
-          input.lag.commits === 0
+        reason: changed
+          ? `${changed}; ${within}.`
+          : input.lag.commits === 0
             ? "Every citation matches, and no trunk commit has touched a cited file since."
-            : `Every citation matches; ${formatLag(input.lag)} touched cited files, ` +
-              `which is within this wiki's threshold of ${thresholds.lag}.`,
+            : `Every citation matches; ${within}.`,
         recommended: null,
         alternates: others(null),
       };
     }
+    if (changed) {
+      // The stale branch's Lag escalation, in the note's tone: an Area's
+      // subsystem moved heavily, so it is probably missing material, which
+      // regeneration picks up. Refresh stays live beside it, and here it
+      // would have evidence to work from.
+      return {
+        ...base,
+        tone: "note",
+        headline: "Possibly incomplete",
+        reason:
+          `${changed}, and ${formatLag(input.lag)} touched the files it cites — past ` +
+          `this wiki's threshold of ${thresholds.lag}. Heavy churn under an overview ` +
+          `usually means missing material, which regenerating would pick up; a Refresh ` +
+          `can patch only the ${drifted === 1 ? "citation" : "citations"} that changed.`,
+        recommended: "regenerate",
+        alternates: others("regenerate"),
+      };
+    }
     // The row ADR-0041 adds: still true, but probably no longer complete. A
-    // note, not a banner — nothing here is wrong.
+    // note, not a banner — nothing here is wrong. It recommends regeneration,
+    // not Refresh (amended 2026-09-23): a Refresh Agent is shown only the
+    // References whose code changed, and here none did, so it would be sent
+    // with no evidence of the new material and could only answer "unchanged".
     return {
       ...base,
       tone: "note",
@@ -178,9 +216,11 @@ export function freshnessVerdict(
       reason:
         `Every citation still matches, but ${formatLag(input.lag)} touched the files ` +
         `this Page cites. Nothing here is wrong; there may be new material it does not ` +
-        `mention yet.`,
-      recommended: "refresh",
-      alternates: others("refresh"),
+        `mention yet. A Refresh cannot add it: Refresh works only from citations whose ` +
+        `code changed, and the churn landed elsewhere in the cited files, so ` +
+        `regenerating is what would pick it up.`,
+      recommended: "regenerate",
+      alternates: others("regenerate"),
     };
   }
 

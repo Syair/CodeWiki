@@ -43,6 +43,7 @@ import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
+import { refreshFailureMessage } from "./refresh-failure";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =
@@ -380,18 +381,7 @@ function classifyRunResult(
         "Agent proposed unchanged. Open the Page to confirm Revalidation.",
     };
   }
-  const message =
-    outcome.status === "conflict"
-      ? outcome.message
-      : outcome.status === "needs-full-repair" ||
-          outcome.status === "invalid"
-        ? outcome.errors.join("; ")
-        : outcome.status === "busy"
-          ? "Another wiki write is in progress."
-          : outcome.status === "cancelled"
-            ? "Cancelled"
-            : `Page "${outcome.slug}" was not found.`;
-  return { status: "failed", message };
+  return { status: "failed", message: refreshFailureMessage(outcome) };
 }
 
 function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {

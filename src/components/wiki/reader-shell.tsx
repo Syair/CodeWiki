@@ -426,6 +426,9 @@ export function ReaderShell({
           revalidated={revalidated}
           headSha={currentHeadSha}
           wikiLocationBase={wikiLocationBase}
+          recommended={freshness?.recommended ?? null}
+          // Drift that could not be computed keeps Refresh on offer, as before.
+          hasStaleRefs={drift ? drift.refs.some((ref) => ref.status === "stale") : true}
         />
 
         {organizeMode !== null && (

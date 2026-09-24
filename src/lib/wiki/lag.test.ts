@@ -17,6 +17,7 @@ import {
   buildTrunkOrder,
   computeWikiLag,
   measureWikiLag,
+  readTrunkTip,
 } from "./lag-trunk";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -167,6 +168,38 @@ describe("which tip the numbers were measured at", () => {
 
     expect(measured.order).toBeNull();
     expect(measured.lag.get("a")).toMatchObject({ kind: "unknown" });
+  });
+
+  it("names that tip with the clone's Tracking ref, pinned to the tip the walk read", async () => {
+    const port = createFakeGit({
+      headSha: "aaaa000",
+      trunkHistory: history,
+      trunk: {
+        remoteRefs: ["origin/main", "upstream/main"],
+        upstream: "upstream/main",
+        tracking: { trackingOnly: 4, localOnly: 0 },
+        fetchedAt: T0 + 19 * DAY,
+      },
+    });
+    const compare = vi.spyOn(port, "compareWithTrackingRef");
+    const measured = await measureWikiLag({ cwd, wikiDir, pages: [], git: port });
+
+    const tip = await readTrunkTip(cwd, measured.order, { git: port, now: () => T0 + 21 * DAY });
+
+    expect(tip).toEqual({
+      trunk: "main",
+      tip: history[0].sha,
+      tipAt: history[0].committedAt,
+      measuredAt: T0 + 21 * DAY,
+      tracking: {
+        trackingRef: "upstream/main",
+        trackingOnly: 4,
+        localOnly: 0,
+        fetchedAt: T0 + 19 * DAY,
+      },
+    });
+    expect(compare).toHaveBeenCalledWith(cwd, "main", { localSha: history[0].sha });
+    expect(await readTrunkTip(cwd, null, { git: port })).toBeNull();
   });
 });
 
