@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "./atomic-file";
-import { cacheDir } from "./layout";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import type { Agent } from "@/lib/agents";
 
 export type GenerationTimingStage = "anchor" | "source-evidence" | "model" | "queue" | "agent-execution" | "references" | "validation" | "evidence-check" | "prepare-publication" | "publish" | "batch-commit" | "categorize";
@@ -28,7 +28,7 @@ export async function persistTimingReport(
   report: unknown,
 ): Promise<void> {
   try {
-    const dir = join(cacheDir(wikiDir), folder);
+    const dir = join(await ensureWikiCacheDir(wikiDir), folder);
     await mkdir(dir, { recursive: true });
     await atomicReplace(join(dir, `${id}.json`), JSON.stringify(report, null, 2));
     const files = (await readdir(dir)).filter((name) => /^\d+-[\da-f-]+\.json$/.test(name)).sort().reverse();

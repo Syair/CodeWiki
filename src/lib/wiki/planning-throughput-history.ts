@@ -1,8 +1,8 @@
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { planningRunHistoryPath } from "./layout";
 import type { PlanningRunSummary } from "./planning-throughput";
 import { atomicReplace } from "./atomic-file";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 export const PLANNING_RUN_HISTORY_LIMIT = 20;
 
@@ -70,7 +70,7 @@ export async function upsertPlanningRunHistory(
   const next = [summary, ...history.filter((item) => item.runId !== summary.runId)]
     .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
     .slice(0, PLANNING_RUN_HISTORY_LIMIT);
-  await mkdir(dirname(path), { recursive: true });
+  await ensureWikiCacheDir(wikiDir);
   await atomicReplace(path, JSON.stringify(next, null, 2));
   return next;
 }

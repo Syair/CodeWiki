@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execSync } from "node:child_process";
-import { access, mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { access, mkdtemp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -9,6 +9,7 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
 import { WIKI_DIR } from "@/lib/wiki/read";
+import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
 import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES } from "./tool-names";
 
@@ -233,6 +234,32 @@ describe("createCodewikiMcpServer", () => {
     expect((res.structuredContent as { slug: string }).slug).toBe("queue-worker");
     // Still a read: resolving an id must not materialize the map.
     await expect(access(join(cwd, WIKI_DIR, "index.json"))).rejects.toThrow();
+  });
+
+  it("read-only map reads of a fresh clone write nothing, not even the trust key", async () => {
+    // A committed map with no machine-local key: what a clone checks out
+    // (ADR-0013 amendment). The key would be a write under `.cache/`, which
+    // CODEWIKI_MCP_READONLY promises not to make.
+    const wikiDir = join(cwd, WIKI_DIR);
+    await writeRoutingMap(wikiDir);
+    await rm(join(wikiDir, ".cache"), { recursive: true, force: true });
+    const entries = (await readdir(wikiDir)).sort();
+    const committed = await readFile(join(wikiDir, "index.json"), "utf8");
+
+    const { client } = await connect({ readOnly: true });
+    for (const [name, args] of [
+      ["get_routing_map", {}],
+      ["get_page", { ref: "RETRY-LOGIC" }],
+      ["find_related", { query: "login" }],
+      ["check_dedup", { concept: "login" }],
+      ["capability_search", { query: "login" }],
+    ] as const) {
+      const res = await client.callTool({ name, arguments: args });
+      expect(res.isError, name).toBeFalsy();
+    }
+
+    expect((await readdir(wikiDir)).sort()).toEqual(entries);
+    expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(committed);
   });
 
   it("get_routing_map returns the slimmed navigation map", async () => {

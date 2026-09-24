@@ -94,6 +94,9 @@ describe("withStructuralChange", () => {
     expect(await readPage("beta", wikiDir)).toBeNull();
     expect((await readFile(join(wikiDir, "alpha.mdx"), "utf8")).trim()).toContain("Rewritten.");
     expect((await loadRoutingMap(wikiDir))?.pages).toHaveLength(1);
+    // A structural commit is a Publication write, so it keeps the git hygiene.
+    expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
+    expect(await readFile(join(wikiDir, ".gitattributes"), "utf8")).toContain("*.mdx text eol=lf\n");
   });
 
   it("publishes nothing when the body decides against every op", async () => {

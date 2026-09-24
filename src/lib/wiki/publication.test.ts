@@ -636,6 +636,31 @@ describe("Publication", () => {
       await expect(readFile(join(wikiDir, "index.json"), "utf8")).rejects.toMatchObject({
         code: "ENOENT",
       });
+      // The hygiene is not the batch's to defer: each member write keeps it.
+      expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
+    });
+
+    it("keeps the wiki dir's git hygiene on every write, without dropping user lines", async () => {
+      const first = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      if (!first.ok) throw new Error("fixture");
+      await publish(first.page, { wikiDir, context: "test" });
+
+      const ignore = await readFile(join(wikiDir, ".gitignore"), "utf8");
+      expect(ignore).toContain("\n/.cache/\n/.locks/\n*.tmp\n");
+      expect(ignore).not.toMatch(/survey|clusters/);
+      expect(await readFile(join(wikiDir, ".gitattributes"), "utf8")).toContain(
+        "\n*.mdx text eol=lf\n*.json text eol=lf\n/index.json linguist-generated\n",
+      );
+
+      await writeFile(join(wikiDir, ".gitignore"), `${ignore}drafts/\n`, "utf8");
+      const again = await prepared(
+        { kind: "regen-in-place", identity: IDENTITY },
+        draft({ body: "Replacement prose for the very same Page." }),
+        { slug: "login-flow" },
+      );
+      if (!again.ok) throw new Error("fixture");
+      await publish(again.page, { wikiDir, context: "test" });
+      expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toBe(`${ignore}drafts/\n`);
     });
   });
 });

@@ -23,8 +23,7 @@
  * what makes restart recovery an ordinary read.
  */
 
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import type { ImportEdge } from "./code-graph/imports";
@@ -38,6 +37,7 @@ import {
 import type { ScoutResult } from "./scout-run";
 import { handoffFrontierPath } from "./layout";
 import { atomicReplace } from "./atomic-file";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 /* ------------------------------------------------------------------------ */
 /* Bounds                                                                    */
@@ -746,7 +746,7 @@ export async function writeHandoffFrontier(
   now = new Date().toISOString(),
 ): Promise<void> {
   const path = handoffFrontierPath(wikiDir);
-  await mkdir(dirname(path), { recursive: true });
+  await ensureWikiCacheDir(wikiDir);
   pruneFrontier(frontier);
   await atomicReplace(path, JSON.stringify({ ...frontier, updatedAt: now }, null, 2));
 }

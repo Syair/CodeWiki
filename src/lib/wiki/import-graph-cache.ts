@@ -14,6 +14,7 @@ import { z } from "zod";
 import type { ImportEdge, SpecifierExtraction } from "./code-graph/imports";
 import { importGraphCachePath } from "./layout";
 import { versionedArtifact } from "./versioned-artifact";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 // v2 added the extraction memo; a v1 artifact fails the literal and is
 // discarded — never partially read as a graph without a memo.
@@ -54,6 +55,7 @@ function cache(wikiDir: string) {
     path: importGraphCachePath(wikiDir),
     version: IMPORT_GRAPH_CACHE_VERSION,
     schema: ImportGraphCacheSchema,
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
   });
 }
 

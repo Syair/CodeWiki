@@ -1,11 +1,11 @@
-import { mkdir, readFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { readFile } from "node:fs/promises";
 import { sha256Hex, shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { normalizeTitleKey } from "@/lib/util/title-key";
 import { findDuplicate } from "./expand";
 import { planningBacklogLockDir, planningBacklogPath } from "./layout";
 import { atomicReplace } from "./atomic-file";
+import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";
 import type { PlanningSlice } from "./planning-slices";
@@ -145,10 +145,10 @@ export async function readProposalBacklog(wikiDir: string): Promise<ProposalBack
 
 const writes = new Map<string, Promise<unknown>>();
 
-async function writeBacklogFile(path: string, entries: ProposalBacklogEntry[]): Promise<void> {
-  await mkdir(dirname(path), { recursive: true });
+async function writeBacklogFile(wikiDir: string, entries: ProposalBacklogEntry[]): Promise<void> {
+  await ensureWikiCacheDir(wikiDir);
   await atomicReplace(
-    path,
+    planningBacklogPath(wikiDir),
     JSON.stringify({ version: PLANNING_BACKLOG_VERSION, entries } satisfies BacklogFile, null, 2),
   );
 }
@@ -249,7 +249,6 @@ export async function persistMergedProposals(input: {
     freshById.set(id, entry);
   }
 
-  const path = planningBacklogPath(input.wikiDir);
   await enqueueBacklogWrite(input.wikiDir, async () => {
     const byId = new Map(
       (await readProposalBacklog(input.wikiDir)).map((entry) => [entry.id, entry]),
@@ -257,7 +256,7 @@ export async function persistMergedProposals(input: {
     for (const [id, entry] of freshById) {
       byId.set(id, { ...entry, createdAt: byId.get(id)?.createdAt ?? entry.createdAt });
     }
-    await writeBacklogFile(path, [...byId.values()]);
+    await writeBacklogFile(input.wikiDir, [...byId.values()]);
   });
   return [...draftsById.values()];
 }
@@ -478,7 +477,6 @@ export async function transitionProposalBacklog(
   now = new Date().toISOString(),
 ): Promise<ProposalTransitionResult> {
   if (moves.length === 0) return { applied: [], refused: [] };
-  const path = planningBacklogPath(wikiDir);
   return enqueueBacklogWrite(wikiDir, async () => {
     const entries = await readProposalBacklog(wikiDir);
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
@@ -515,7 +513,7 @@ export async function transitionProposalBacklog(
       entry.updatedAt = now;
       changed = true;
     }
-    if (changed) await writeBacklogFile(path, entries);
+    if (changed) await writeBacklogFile(wikiDir, entries);
     return result;
   });
 }

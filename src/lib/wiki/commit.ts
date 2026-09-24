@@ -25,6 +25,7 @@ import { writePage, deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
+import { ensureWikiDirHygieneBestEffort } from "@/lib/wiki/wiki-dir-hygiene";
 
 export type StructuralChange = {
   /**
@@ -110,6 +111,10 @@ async function commitChange(
   await Promise.all(
     (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
   );
+  // The structural integrator is a Publication write too, so it keeps the
+  // wiki dir's git rules in place before the rebuild writes under `.cache/`
+  // (ADR-0023 amendment).
+  await ensureWikiDirHygieneBestEffort(wikiDir, "structural commit");
   const map = await writeRoutingMap(wikiDir);
   reportForestViolations(map);
   return map;

@@ -11,8 +11,22 @@
  * on every structural change and is fully rebuildable from page frontmatter at
  * any time (`writeRoutingMap`), so an out-of-band edit only desyncs it until
  * the next rebuild.
+ *
+ * The committed bytes are a deterministic function of the committed Page bytes
+ * (ADR-0013 amendment, 2026-09-23): no absolute path, no stat times, no corpus
+ * digest, code point order throughout, LF, and rewritten only when they change.
+ * Sorted order confines a wiki PR's diff to the neighborhood of the entries it
+ * changed. Two PRs still conflict here when they change the same Page's entry
+ * or the reverse-index entry of the same file or symbol, or when their new
+ * entries sort into the same place: two new Pages whose slugs fall between the
+ * same neighbors or both after the last one, or newly cited files and symbols
+ * that land between the same two keys. The conflict is confined to this file,
+ * and a rebuild resolves it. Which page metadata the bytes were last verified
+ * against is machine-local state, kept in `.cache/routing-map.key`, never in
+ * the committed file.
  */
 
+import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { z } from "zod";
 import { joinPage } from "@/lib/drift/frontmatter";
@@ -33,7 +47,7 @@ import {
 } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import type { ForestNode } from "@/lib/wiki/categories";
-import { routingMapPath } from "@/lib/wiki/layout";
+import { routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
 import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
 import {
   canonicalPageUrl,
@@ -43,6 +57,7 @@ import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
+import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
 // `bySymbol` reverse index. v3 (ADR-0025): added the per-page Capability
@@ -115,17 +130,19 @@ const LegacyRoutingMapEntrySchema = z.object({
   capabilities: z.array(CapabilitySchema).default([]),
 });
 const ReverseIndexSchema = z.record(z.string(), z.array(z.string()));
+// Maps written before the 2026-09-23 amendment carry a top-level
+// `corpusFingerprint` (absolute wiki path + per-Page stat times). The object
+// parse strips unknown keys, so such a file still loads; the fingerprint is
+// dropped rather than trusted, and the next persisted rebuild writes the file
+// without it. Trust now lives in the machine-local key (`routingMapKeyPath`).
 const RoutingMapSchema = z.object({
   version: z.literal(ROUTING_MAP_VERSION),
-  /** Metadata-only identity of the page corpus this cache describes. */
-  corpusFingerprint: z.string().min(1).optional(),
   pages: z.array(RoutingMapEntrySchema),
   byFile: ReverseIndexSchema,
   bySymbol: ReverseIndexSchema,
 });
 const LegacyRoutingMapSchema = z.object({
   version: z.literal(4),
-  corpusFingerprint: z.string().min(1).optional(),
   pages: z.array(LegacyRoutingMapEntrySchema),
   byFile: ReverseIndexSchema,
   bySymbol: ReverseIndexSchema,
@@ -276,10 +293,28 @@ export function citationUnits(refs: Reference[]): CitationUnits {
     else files.push(r.path);
   }
   return {
-    symbols: distinct(symbols).sort(),
-    files: distinct(files).sort(),
-    lines: distinct(lines).sort(),
+    symbols: distinct(symbols).sort(compareCodepoints),
+    files: distinct(files).sort(compareCodepoints),
+    lines: distinct(lines).sort(compareCodepoints),
   };
+}
+
+/**
+ * Code point order, the one ordering the committed map uses (ADR-0013
+ * amendment). `localeCompare` depends on the ICU data and locale of whichever
+ * machine rebuilt the map, so two contributors could serialize the same Pages
+ * differently and conflict on a file neither of them edited. Plain `<` compares
+ * UTF-16 code units, which disagrees with code point order only for astral
+ * characters against U+E000–U+FFFF; resolving the code point at the first
+ * differing unit settles exactly that case.
+ */
+export function compareCodepoints(a: string, b: string): number {
+  const length = Math.min(a.length, b.length);
+  for (let i = 0; i < length; i++) {
+    if (a.charCodeAt(i) === b.charCodeAt(i)) continue;
+    return a.codePointAt(i)! < b.codePointAt(i)! ? -1 : 1;
+  }
+  return a.length === b.length ? 0 : a.length < b.length ? -1 : 1;
 }
 
 /** One page as the pure builder sees it — already parsed off disk. */
@@ -344,8 +379,6 @@ export type RoutingMapEntry = {
 
 export type RoutingMap = {
   version: typeof ROUTING_MAP_VERSION;
-  /** Name/size/mtimeNs/ctimeNs identity of the page corpus on disk. */
-  corpusFingerprint?: string;
   pages: RoutingMapEntry[];
   /** Reverse index: code file path → ids of pages that cite it. */
   byFile: Record<string, string[]>;
@@ -381,17 +414,38 @@ export function routingMapPagePositions(
   return positions ? [...positions] : [];
 }
 
-/** Build the two reverse indexes from the page entries in their current order. */
+/**
+ * Build the two reverse indexes from the page entries in their current order.
+ *
+ * Members follow page order, which the builder makes code point order by slug.
+ * Keys are emitted in code point order too, so where a newly cited file lands
+ * in the committed JSON depends only on its path, never on which Page happened
+ * to cite it first or in what order that Page lists its References. (Object
+ * key order is insertion order except for integer-like keys, which JavaScript
+ * always enumerates first; that exception is still a pure function of the key
+ * set, so the bytes stay deterministic.)
+ */
 function reverseIndexes(
   pages: readonly Pick<RoutingMapEntry, "id" | "references" | "symbols">[],
 ): { byFile: Record<string, string[]>; bySymbol: Record<string, string[]> } {
-  const byFile: Record<string, string[]> = {};
-  const bySymbol: Record<string, string[]> = {};
+  const byFile = new Map<string, string[]>();
+  const bySymbol = new Map<string, string[]>();
+  const add = (index: Map<string, string[]>, key: string, id: string) => {
+    const members = index.get(key);
+    if (members) members.push(id);
+    else index.set(key, [id]);
+  };
   for (const entry of pages) {
-    for (const file of entry.references) (byFile[file] ??= []).push(entry.id);
-    for (const symbol of entry.symbols) (bySymbol[symbol] ??= []).push(entry.id);
+    for (const file of entry.references) add(byFile, file, entry.id);
+    for (const symbol of entry.symbols) add(bySymbol, symbol, entry.id);
   }
-  return { byFile, bySymbol };
+  return { byFile: sortedRecord(byFile), bySymbol: sortedRecord(bySymbol) };
+}
+
+function sortedRecord(index: ReadonlyMap<string, string[]>): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const key of [...index.keys()].sort(compareCodepoints)) out[key] = index.get(key)!;
+  return out;
 }
 
 function sameStringRecord(
@@ -578,8 +632,8 @@ export function referencePaths(fm: Frontmatter): string[] {
 
 /**
  * Pure: assemble a routing map from already-parsed page inputs. Pages are
- * emitted in slug order so the map (and its git diff) is stable; `byFile`
- * lists citing page ids in that same order.
+ * emitted in code point order by slug so the map (and its git diff) is the
+ * same on every machine; `byFile` lists citing page ids in that same order.
  */
 export function buildRoutingMap(pages: PageInput[]): RoutingMap {
   const entries: RoutingMapEntry[] = pages
@@ -598,17 +652,43 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
       // PageInput is also a public pure-builder seam. Normalize units here as
       // well as in the disk adapter so hand-built inputs cannot introduce
       // duplicate reverse-index ids or unstable unit ordering.
-      symbols: distinct(p.units?.symbols ?? []).sort(),
-      files: distinct(p.units?.files ?? []).sort(),
-      lines: distinct(p.units?.lines ?? []).sort(),
+      symbols: distinct(p.units?.symbols ?? []).sort(compareCodepoints),
+      files: distinct(p.units?.files ?? []).sort(compareCodepoints),
+      lines: distinct(p.units?.lines ?? []).sort(compareCodepoints),
+      // Capability drift hashes stay in the committed map: it is the complete
+      // offline contract (see slimRoutingMap), and capability search's Stale
+      // flag (ADR-0025) classifies against them with no git baseline. They sit
+      // inside their own Page's entry, so they change only when it does.
       capabilities: p.capabilities ?? [],
     }))
-    .sort((a, b) => a.slug.localeCompare(b.slug));
+    .sort((a, b) => compareCodepoints(a.slug, b.slug));
 
   // Reverse indexes: citing page ids appear in slug order (entries are sorted),
   // matching how `byFile` orders them, so the map's git diff stays stable.
   const { byFile, bySymbol } = reverseIndexes(entries);
   return { version: ROUTING_MAP_VERSION, pages: entries, byFile, bySymbol };
+}
+
+/**
+ * The committed serialization. LF only (JSON.stringify never emits a raw CR),
+ * two-space indent, one trailing newline: with the builder's ordering this
+ * makes the file a pure function of the Page bytes it was built from.
+ */
+export function serializeRoutingMap(map: RoutingMap): string {
+  return JSON.stringify(map, null, 2) + "\n";
+}
+
+/**
+ * A checkout may hold the map with CRLF (`core.autocrlf=true` with no
+ * `.gitattributes` rule). That is the same map, so it is neither rewritten nor
+ * distrusted over line endings alone.
+ */
+function normalizeEol(text: string): string {
+  return text.replace(/\r\n/g, "\n");
+}
+
+function routingMapDigest(normalized: string): string {
+  return createHash("sha256").update(normalized).digest("hex");
 }
 
 /**
@@ -659,24 +739,23 @@ export async function pageInputsFromDisk(wikiDir: string): Promise<PageInput[]> 
 const rebuilds = new Map<string, Promise<RoutingMap>>();
 const ROUTING_MAP_SNAPSHOT_ATTEMPTS = 3;
 
+/** A built map and the page metadata its snapshot was read under. */
+type StableBuild = { map: RoutingMap; fingerprint: string };
+
 /**
  * Read a self-consistent page snapshot before publishing a derived map. The
  * metadata fingerprint brackets the page-input load: if an out-of-band writer
- * changes the corpus while pages are being parsed, retry instead of stamping
- * the old inputs with the new fingerprint. A bounded retry keeps a constantly
- * mutating wiki from turning every reader into an unbounded wait.
+ * changes the corpus while pages are being parsed, retry instead of vouching
+ * for the old inputs under the new fingerprint. A bounded retry keeps a
+ * constantly mutating wiki from turning every reader into an unbounded wait.
  */
-async function buildStableRoutingMap(wikiDir: string): Promise<RoutingMap> {
+async function buildStableRoutingMap(wikiDir: string): Promise<StableBuild> {
   for (let attempt = 0; attempt < ROUTING_MAP_SNAPSHOT_ATTEMPTS; attempt++) {
     const before = await pageCorpusFingerprint(wikiDir);
     const inputs = await pageInputsFromDisk(wikiDir);
     const after = await pageCorpusFingerprint(wikiDir);
     if (before !== after) continue;
-
-    return {
-      ...buildRoutingMap(inputs),
-      corpusFingerprint: after,
-    } satisfies RoutingMap;
+    return { map: buildRoutingMap(inputs), fingerprint: after };
   }
 
   throw new Error(
@@ -685,10 +764,76 @@ async function buildStableRoutingMap(wikiDir: string): Promise<RoutingMap> {
   );
 }
 
+/**
+ * Bump whenever {@link buildRoutingMap} or {@link serializeRoutingMap} would
+ * emit different bytes for the same Pages, so a key minted by an older builder
+ * cannot vouch for an `index.json` the current one would not write.
+ */
+const ROUTING_MAP_KEY_VERSION = 1;
+
+/**
+ * The machine-local trust key (`.cache/routing-map.key`). It states one fact:
+ * the `index.json` whose EOL-normalized bytes hash to `indexSha256` is the map
+ * of the Pages whose metadata fingerprint was `metadataFingerprint`. That fact
+ * never goes stale — it can only stop applying — so a key left behind by a
+ * failed write, or copied from another checkout, can never make a wrong map
+ * trusted: both halves must match what is on disk now.
+ */
+const RoutingMapKeySchema = z.object({
+  version: z.literal(ROUTING_MAP_KEY_VERSION),
+  metadataFingerprint: z.string().min(1),
+  indexSha256: z.string().regex(/^[0-9a-f]{64}$/),
+});
+type RoutingMapKey = z.infer<typeof RoutingMapKeySchema>;
+
+async function readRoutingMapKey(wikiDir: string): Promise<RoutingMapKey | null> {
+  try {
+    const raw = await readFile(routingMapKeyPath(wikiDir), "utf8");
+    const parsed = RoutingMapKeySchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    // Missing, unreadable or malformed: no trust, so the caller rebuilds.
+    return null;
+  }
+}
+
+async function writeRoutingMapKey(wikiDir: string, key: RoutingMapKey): Promise<void> {
+  try {
+    // Self-ignoring: a fresh clone's first persisted read lands here, and its
+    // wiki dir may have no hygiene block to ignore `.cache/` (ADR-0023).
+    await ensureWikiCacheDir(wikiDir);
+    await atomicReplace(routingMapKeyPath(wikiDir), JSON.stringify(key) + "\n");
+  } catch {
+    // The key is only a shortcut past the next rebuild. Failing to record it
+    // costs that rebuild; it cannot fail a write the Pages already made.
+  }
+}
+
+async function readRoutingMapSource(wikiDir: string): Promise<string | null> {
+  try {
+    return await readFile(routingMapPath(wikiDir), "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
+  }
+}
+
 async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  const map = await buildStableRoutingMap(wikiDir);
-  await mkdir(wikiDir, { recursive: true });
-  await atomicReplace(routingMapPath(wikiDir), JSON.stringify(map, null, 2) + "\n");
+  const { map, fingerprint } = await buildStableRoutingMap(wikiDir);
+  const serialized = serializeRoutingMap(map);
+  const onDisk = await readRoutingMapSource(wikiDir);
+  // Written only when the map changed. A fresh clone, a checkout or a rebuild
+  // on another machine then leaves the committed file (and `git status`)
+  // untouched, and a CRLF checkout of an identical map is not churned to LF.
+  if (onDisk === null || normalizeEol(onDisk) !== serialized) {
+    await mkdir(wikiDir, { recursive: true });
+    await atomicReplace(routingMapPath(wikiDir), serialized);
+  }
+  await writeRoutingMapKey(wikiDir, {
+    version: ROUTING_MAP_KEY_VERSION,
+    metadataFingerprint: fingerprint,
+    indexSha256: routingMapDigest(serialized),
+  });
   return map;
 }
 
@@ -707,13 +852,13 @@ async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
 
 /**
  * Rebuild the routing map from the pages on disk and write it atomically to
- * `.codewiki/index.json`. Returns the map that was written.
+ * `.codewiki/index.json` — only when its bytes change — then record the
+ * machine-local trust key. Returns the map that was built.
  *
  * A rebuild is read-every-page-then-replace, so two overlapping ones are a lost
  * update: the scan that started first can publish last and drop a page written
- * in between — and since a present, current-version map is trusted
- * (`loadOrBuildRoutingMap`), the omission then sticks until the next structural
- * change. Batch generation runs pages concurrently and each one rebuilds, so the
+ * in between, and the committed file then omits it until something rebuilds
+ * again. Batch generation runs pages concurrently and each one rebuilds, so the
  * overlap is the normal case, not a corner.
  *
  * Two layers keep that from happening. Across processes (the MCP server and the
@@ -749,34 +894,100 @@ export function reportRoutingMapRebuildFailure(
 
 /** Load the committed routing map, or null if it hasn't been built yet. */
 export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
-  let raw: string;
-  try {
-    raw = await readFile(routingMapPath(wikiDir), "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    throw err;
-  }
-  // A truncated or hand-edited JSON file is a missing cache, not a reason to
-  // take down every reader. The next load-or-build call will atomically heal
-  // it from page frontmatter. Validation is memoized by these exact source
-  // bytes, never by mtime/fingerprint, and every hit is isolated by cloning.
+  const raw = await readRoutingMapSource(wikiDir);
+  if (raw === null) return null;
+  // A truncated or hand-edited JSON file — including one left with merge
+  // conflict markers — is a missing cache, not a reason to take down every
+  // reader. The next load-or-build call will atomically heal it from page
+  // frontmatter. Validation is memoized by these exact source bytes, never by
+  // mtime/fingerprint, and every hit is isolated by cloning.
   return validatedRoutingMap(raw);
 }
 
 /**
+ * In-process builds for readers that may not persist (`persist: false`), keyed
+ * by wiki dir and valid for one metadata fingerprint. The read-only Live
+ * endpoint cannot record a trust key, and a fresh clone has none, so without
+ * this every call would re-parse every Page to re-derive the same map.
+ */
+type ReadOnlyBuild = StableBuild & { index: RoutingMapIndexMetadata };
+const ROUTING_MAP_READ_ONLY_MEMO_MAX = 16;
+const readOnlyBuilds = new Map<string, ReadOnlyBuild>();
+const readOnlyInFlight = new Map<string, Promise<ReadOnlyBuild>>();
+
+function isolatedCopy(build: ReadOnlyBuild): RoutingMap {
+  const cloned = structuredClone(build.map);
+  routingMapIndexMetadata.set(cloned, build.index);
+  return cloned;
+}
+
+function rememberReadOnlyBuild(wikiDir: string, build: ReadOnlyBuild): void {
+  readOnlyBuilds.delete(wikiDir);
+  readOnlyBuilds.set(wikiDir, build);
+  while (readOnlyBuilds.size > ROUTING_MAP_READ_ONLY_MEMO_MAX) {
+    const oldest = readOnlyBuilds.keys().next().value;
+    if (oldest === undefined) break;
+    readOnlyBuilds.delete(oldest);
+  }
+}
+
+async function readOnlyRoutingMap(
+  wikiDir: string,
+  fingerprint: string,
+): Promise<RoutingMap> {
+  const hit = readOnlyBuilds.get(wikiDir);
+  if (hit?.fingerprint === fingerprint) {
+    rememberReadOnlyBuild(wikiDir, hit);
+    return isolatedCopy(hit);
+  }
+
+  // Share a build only between callers that observed the same metadata, so a
+  // reader that has already seen a newer corpus never attaches to an older
+  // snapshot's build.
+  const flightKey = `${wikiDir}\0${fingerprint}`;
+  let pending = readOnlyInFlight.get(flightKey);
+  if (!pending) {
+    pending = buildStableRoutingMap(wikiDir).then((build) => {
+      const entry = { ...build, index: buildRoutingMapIndexMetadata(build.map) };
+      rememberReadOnlyBuild(wikiDir, entry);
+      return entry;
+    });
+    readOnlyInFlight.set(flightKey, pending);
+    pending
+      .finally(() => {
+        if (readOnlyInFlight.get(flightKey) === pending) {
+          readOnlyInFlight.delete(flightKey);
+        }
+      })
+      .catch(() => {});
+  }
+  return isolatedCopy(await pending);
+}
+
+/** Test hook: forget every in-process read-only build. */
+export function _clearRoutingMapReadOnlyMemo(): void {
+  readOnlyBuilds.clear();
+  readOnlyInFlight.clear();
+}
+
+/**
  * The one load-or-build (COD-47). Readers want "the current map"; the map is a
- * cache rebuildable from frontmatter (ADR-0013), so a present, current-version
- * map is trusted only when its page-corpus fingerprint still matches the
- * metadata on disk; a missing/old/mismatched one is rebuilt and persisted. This is
- * the single home for the `loadRoutingMap ?? writeRoutingMap` idiom that used to
- * be copied across readers. Writers still call `writeRoutingMap` directly — they
- * rebuild *because* structure changed, not because the map might be absent.
+ * cache rebuildable from frontmatter (ADR-0013), so the committed `index.json`
+ * is trusted only when the machine-local key says its exact bytes were built
+ * from Pages with the metadata on disk now (ADR-0013 amendment, 2026-09-23).
+ * A missing/old/mismatched map, or one with no key — every fresh clone — is
+ * rebuilt; the persisted form rewrites `index.json` only if the rebuild differs
+ * from it and then records the key. This is the single home for the
+ * `loadRoutingMap ?? writeRoutingMap` idiom that used to be copied across
+ * readers. Writers still call `writeRoutingMap` directly — they rebuild
+ * *because* structure changed, not because the map might be absent.
  *
  * `persist: false` builds the missing map in memory and returns it without
- * creating the wiki directory or writing `index.json` — for a pure *reader*
- * (a GET, a relatedness lookup) that should answer from whatever exists rather
- * than materialize a `.codewiki/` as a side effect of being read. The map is a
- * derived cache either way; the only thing dropped is the caching.
+ * creating the wiki directory, writing `index.json`, or writing the key — for
+ * a pure *reader* (a GET, a relatedness lookup, every Live endpoint read,
+ * which `CODEWIKI_MCP_READONLY` promises leaves the wiki dir untouched). It
+ * still reads an existing key, and otherwise reuses one in-process build per
+ * metadata fingerprint, so repeated reads of an unchanged wiki parse it once.
  *
  * Plain core: callers inside a React render should use `ensureRoutingMap`
  * (`wiki-index.ts`) so the load is shared across the request.
@@ -785,14 +996,23 @@ export async function loadOrBuildRoutingMap(
   wikiDir: string,
   opts: { persist?: boolean } = {},
 ): Promise<RoutingMap> {
-  const loaded = await loadRoutingMap(wikiDir);
-  if (loaded) {
-    const fingerprint = await pageCorpusFingerprint(wikiDir);
-    if (loaded.corpusFingerprint === fingerprint) return loaded;
+  // Order matters against a concurrent writer, which replaces the Page, then
+  // `index.json`, then the key: reading the map before the metadata and the
+  // key last means any interleaving that mixes old and new state fails one of
+  // the two comparisons and falls through to a rebuild.
+  const source = await readRoutingMapSource(wikiDir);
+  const fingerprint = await pageCorpusFingerprint(wikiDir);
+  if (source !== null) {
+    const key = await readRoutingMapKey(wikiDir);
+    if (
+      key?.metadataFingerprint === fingerprint &&
+      key.indexSha256 === routingMapDigest(normalizeEol(source))
+    ) {
+      const trusted = validatedRoutingMap(source);
+      if (trusted) return trusted;
+    }
   }
-  if (opts.persist === false) {
-    return buildStableRoutingMap(wikiDir);
-  }
+  if (opts.persist === false) return readOnlyRoutingMap(wikiDir, fingerprint);
   return writeRoutingMap(wikiDir);
 }
 
