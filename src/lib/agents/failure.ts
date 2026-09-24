@@ -115,3 +115,25 @@ export function isTransientAgentFailure(res: {
   const haystack = `${res.stderr ?? ""}\n${clampTail(res.stdout ?? "", TRANSIENT_PROBE_CHARS)}`;
   return TRANSIENT_PATTERNS.some((pattern) => pattern.test(haystack));
 }
+
+/**
+ * Pause before the single transient retry (ADR-0007, amended 2026-09-23).
+ * Provider capacity clears in seconds, not milliseconds. Shared by every lane
+ * that retries a busy provider once — Page generation and Page refresh — so
+ * the two cannot drift into different notions of "come back later".
+ */
+export const TRANSIENT_RETRY_DELAY_MS = 10_000;
+
+/** Wait out a retry pause, returning early the moment the run is cancelled. */
+export function sleepUnlessAborted(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
