@@ -32,7 +32,7 @@ describe("writePage", () => {
 
   // Page files only. `writePage` now runs under the wiki write lock, which
   // leaves a `.locks/` directory behind — runtime state, gitignored by the
-  // `/.codewiki/.*` rule. Staging files are `<slug>.mdx.<uuid>.tmp` and carry
+  // wiki dir's hygiene block. Staging files are `<slug>.mdx.<uuid>.tmp` and carry
   // no leading dot, so "no tmp file behind" is still what this asserts.
   const wikiFiles = async () =>
     (await readdir(join(cwd, WIKI_DIR))).filter((n) => !n.startsWith("."));
