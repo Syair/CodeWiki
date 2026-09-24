@@ -147,12 +147,15 @@ export function RegenerateModal({
     onClose();
   };
 
+  // Closing aborts only this dialog's own request-bound work. It never cancels
+  // a generation run: the store owns that run so it survives the dialog closing
+  // and the reader navigating away (COD-195), and "Cancel rebuild" is the one
+  // control that stops it. Cancelling whenever the dialog sat closed ran on
+  // every reader mount, aborting whatever run the project had in flight and
+  // leaving this dialog opening onto that "lost" run instead of its actions.
   useEffect(() => {
-    if (!open) {
-      abortRef.current?.abort();
-      cancelGeneration();
-    }
-  }, [open, cancelGeneration]);
+    if (!open) abortRef.current?.abort();
+  }, [open]);
 
   const refresh = async () => {
     if (running || !agentId) return;

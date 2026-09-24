@@ -7,11 +7,12 @@ import { useGeneration } from "./use-generation";
  * The generation Adapter's contract with its consumers.
  *
  * Referential stability is part of that contract, not an implementation
- * detail: `regenerate-modal` gates an effect on `cancel`, so a fresh closure
- * per render turns "cancel when the modal closes" into a DELETE per render —
- * against a modal that is merely sitting closed, with no run to cancel. The
- * hook is polled and re-rendered constantly while a run works, so an unstable
- * action is a request loop, and a silent one: every DELETE answers 200.
+ * detail: a consumer that gates an effect on `cancel` would, with a fresh
+ * closure per render, send a DELETE per render. The hook is polled and
+ * re-rendered constantly while a run works, so an unstable action is a request
+ * loop, and a silent one: every DELETE answers 200. (`regenerate-modal` once
+ * cancelled from such an effect whenever it sat closed; it no longer cancels
+ * on close at all — see regenerate-modal-run.test.tsx.)
  */
 
 const reads = { count: 0 };
@@ -98,8 +99,8 @@ describe("useGeneration action identity", () => {
 
   it("does not cancel a run a consumer never asked it to", () => {
     // The regression's actual shape: the effect lives in the consumer, so the
-    // hook alone cannot show it. This is `regenerate-modal`'s close handler,
-    // reduced to the two lines that matter.
+    // hook alone cannot show it. A consumer's close handler, reduced to the two
+    // lines that matter.
     let rerender: () => void = () => {};
     function Modal({ open }: { open: boolean }) {
       const { cancel } = useGeneration();
