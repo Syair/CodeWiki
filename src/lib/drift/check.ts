@@ -356,6 +356,13 @@ export type PageDriftDetail = {
   verified_at_sha: string | null;
   state: RefStatus;
   refs: RefDrift[];
+  /**
+   * Set only on a row the sweep could not check at all: its frontmatter did
+   * not parse, or the check threw. `refs` is then empty for want of evidence,
+   * not because the Page cites nothing, so a consumer that counts citations
+   * (the wiki freshness summary) must not read this row as citing nothing.
+   */
+  unreadable?: true;
 };
 
 /**
@@ -409,6 +416,7 @@ async function checkOnePageDetailed(
     verified_at_sha: null,
     state: "unknown",
     refs: [],
+    unreadable: true,
   };
   const fm = page.frontmatter;
   if (!fm) return unknownRow;

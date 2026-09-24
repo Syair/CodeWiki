@@ -58,6 +58,19 @@ describe("selection", () => {
     expect(slugs(result).sort()).toEqual(["alpha", "beta", "gamma"]);
   });
 
+  it("marks a Page whose frontmatter does not parse unreadable, never as citing nothing", async () => {
+    await writeFile(join(wikiDir, "delta.mdx"), "---\ntitle: [unclosed\n---\n\n# delta\n", "utf8");
+
+    const result = await sweepDrift({ target: { cwd, wikiDir }, selection: { kind: "all" }, git: git() });
+    const rows = new Map((result.ok ? result.pages : []).map((row) => [row.slug, row]));
+
+    // Both have empty refs; only the flag tells missing evidence from a
+    // Page that cites nothing, which the wiki freshness summary leaves out.
+    expect(rows.get("delta")).toMatchObject({ state: "unknown", refs: [], unreadable: true });
+    expect(rows.get("gamma")?.refs).toEqual([]);
+    expect(rows.get("gamma")?.unreadable).toBeUndefined();
+  });
+
   it("covers exactly the named Pages, deduped and in slug order", async () => {
     const result = await sweepDrift({
       target: { cwd, wikiDir },

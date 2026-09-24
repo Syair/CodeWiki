@@ -77,7 +77,18 @@ function CoverageSkeleton() {
 function DriftSkeleton() {
   return (
     <>
-      <div className="mt-6 flex gap-2">
+      {/* The freshness summary strip's three rows, so the chips below do not
+          jump when it arrives. */}
+      <div className="mt-6 space-y-2 rounded-lg border border-border px-4 py-3">
+        {["w-3/4", "w-2/3", "w-1/2"].map((width) => (
+          <div key={width} className="flex items-center gap-4">
+            <SkeletonLine className="h-3 w-16 shrink-0" />
+            <SkeletonLine className={`h-3 ${width}`} />
+          </div>
+        ))}
+      </div>
+
+      <div className="mt-4 flex gap-2">
         {Array.from({ length: 4 }, (_, index) => (
           <SkeletonLine key={index} className="h-6 w-20 rounded-full" />
         ))}

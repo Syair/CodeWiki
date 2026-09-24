@@ -37,8 +37,19 @@ function displayRef(ref: Reference): Reference {
  * verdict (COD-177). The verdict is computed *here*, before narrowing, because
  * its stale-Reference ratio is over the whole citation set — a row that had
  * already dropped its fresh References could only compute 100%.
+ *
+ * `citations` is the whole Reference count for the same reason: the wiki-wide
+ * summary leaves Pages that cite nothing out of every statistic, and after
+ * narrowing a fully-fresh Page would be indistinguishable from one of those.
+ * It is null when the sweep could not read this Page's citations at all
+ * (`unreadable`: frontmatter that does not parse, or a check that threw).
+ * That row's empty `refs` is missing evidence, and reading it as 0 would drop
+ * a Page that needs a look from every figure as "citing nothing".
  */
-export type DriftDashboardRow = PageDriftDetail & { verdict: FreshnessVerdict };
+export type DriftDashboardRow = PageDriftDetail & {
+  verdict: FreshnessVerdict;
+  citations: number | null;
+};
 
 export function driftDashboardPages(
   pages: readonly PageDriftDetail[],
@@ -60,6 +71,7 @@ export function driftDashboardPages(
       },
       freshness.thresholds,
     ),
+    citations: page.unreadable ? null : page.refs.length,
     refs: page.refs
       .filter((r) => r.status !== "fresh")
       .map((r) => ({ status: r.status, reason: r.reason, ref: displayRef(r.ref) })),

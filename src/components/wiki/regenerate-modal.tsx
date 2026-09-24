@@ -27,7 +27,14 @@ type Props = {
   onClose: () => void;
   slug: string;
   title: string;
-  currentSha: string;
+  /**
+   * The Page's Freshness anchor (`freshnessAnchor`): its Revalidation stamp
+   * when it has one, else `generated_at_sha`. Comparing HEAD against the
+   * generation stamp alone would call a just-revalidated Page out of date.
+   */
+  anchorSha: string;
+  /** True when `anchorSha` is a Revalidation stamp, so it reads "verified at". */
+  revalidated: boolean;
   headSha: string | null;
   wikiLocationBase: string;
 };
@@ -50,7 +57,8 @@ export function RegenerateModal({
   onClose,
   slug,
   title,
-  currentSha,
+  anchorSha,
+  revalidated,
   headSha,
   wikiLocationBase,
 }: Props) {
@@ -207,7 +215,7 @@ export function RegenerateModal({
   const generationDone = progress.phase === "done";
   const generationError = progress.phase === "error";
   const showingConfirm = local.phase === "idle" && !generationActive;
-  const shaChanged = !!headSha && headSha !== currentSha;
+  const shaChanged = !!headSha && headSha !== anchorSha;
 
   const footerStatus = footerStatusFor({
     showingConfirm,
@@ -369,7 +377,8 @@ export function RegenerateModal({
       {showingConfirm && (
         <ConfirmView
           slug={slug}
-          currentSha={currentSha}
+          anchorSha={anchorSha}
+          revalidated={revalidated}
           headSha={headSha}
           shaChanged={shaChanged}
           agents={agents}
@@ -489,7 +498,8 @@ function footerStatusFor({
 
 function ConfirmView({
   slug,
-  currentSha,
+  anchorSha,
+  revalidated,
   headSha,
   shaChanged,
   agents,
@@ -504,7 +514,8 @@ function ConfirmView({
   wikiLocationBase,
 }: {
   slug: string;
-  currentSha: string;
+  anchorSha: string;
+  revalidated: boolean;
   headSha: string | null;
   shaChanged: boolean;
   agents: Agent[] | null;
@@ -526,8 +537,10 @@ function ConfirmView({
         </p>
         <dl className="space-y-1 text-xs">
           <div className="flex items-center justify-between gap-3">
-            <dt className="text-muted-foreground">Page generated at</dt>
-            <dd className="font-mono">{currentSha}</dd>
+            <dt className="text-muted-foreground">
+              {revalidated ? "Page verified at" : "Page generated at"}
+            </dt>
+            <dd className="font-mono">{anchorSha}</dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-muted-foreground">Current HEAD</dt>
@@ -548,7 +561,7 @@ function ConfirmView({
           }`}
         >
           {shaChanged
-            ? "Code changed after this Page was generated. Refresh will preserve unaffected prose and edit only what the stale evidence justifies."
+            ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}. Refresh will preserve unaffected prose and edit only what the stale evidence justifies.`
             : "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."}
         </p>
       </div>

@@ -31,6 +31,7 @@ import { STATE_BADGE, STATE_DOT } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { freshnessAnchor } from "@/lib/wiki/lag";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";
@@ -76,6 +77,11 @@ export function ReaderShell({
     tocEntries[0] ?? "",
   );
   const contentRef = useRef<HTMLDivElement>(null);
+  // The commit Lag counts from (ADR-0041, 2026-09-22): a Revalidation moves it
+  // while `generated_at_sha` stands still, so "has the code moved since?" is
+  // asked of the anchor, never of the generation stamp alone.
+  const anchorSha = freshnessAnchor(frontmatter) ?? frontmatter.generated_at_sha;
+  const revalidated = anchorSha === frontmatter.verified_at_sha;
 
   // Two lookups over every Page in the project, rebuilt on nothing but a new
   // `pages` array: they are read once per CrossLink in the rendered MDX, so a
@@ -193,7 +199,7 @@ export function ReaderShell({
                   slug={slug}
                   drift={drift}
                   verdict={freshness}
-                  generatedAtSha={frontmatter.generated_at_sha}
+                  stamps={frontmatter}
                   onRegenerate={() => setRegenOpen(true)}
                   onOpenRef={setOpenCitation}
                 />
@@ -330,7 +336,7 @@ export function ReaderShell({
               )}
               <div className="mt-6 border-t border-border pt-4">
                 {/* Type and freshness now live in the masthead; the rail keeps
-                    the git delta (generated → HEAD) that only it shows. */}
+                    the git delta (Freshness anchor → HEAD) that only it shows. */}
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Version
                 </p>
@@ -341,12 +347,18 @@ export function ReaderShell({
                       {frontmatter.generated_at_sha}
                     </dd>
                   </div>
+                  {frontmatter.verified_at_sha && (
+                    <div className="flex justify-between">
+                      <dt className="text-muted-foreground">Verified</dt>
+                      <dd className="font-mono">{frontmatter.verified_at_sha}</dd>
+                    </div>
+                  )}
                   {currentHeadSha && (
                     <div className="flex justify-between">
                       <dt className="text-muted-foreground">HEAD</dt>
                       <dd
                         className={`font-mono ${
-                          currentHeadSha !== frontmatter.generated_at_sha
+                          currentHeadSha !== anchorSha
                             ? "text-amber-700 dark:text-amber-400"
                             : ""
                         }`}
@@ -410,7 +422,8 @@ export function ReaderShell({
           onClose={() => setRegenOpen(false)}
           slug={slug}
           title={frontmatter.title}
-          currentSha={frontmatter.generated_at_sha}
+          anchorSha={anchorSha}
+          revalidated={revalidated}
           headSha={currentHeadSha}
           wikiLocationBase={wikiLocationBase}
         />

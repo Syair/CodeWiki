@@ -165,8 +165,12 @@ export function projectPageLag(
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** A rough, honest span: the bare commit count is uninterpretable alone. */
-function formatSpan(ms: number): string {
+/**
+ * A rough, honest span: the bare commit count is uninterpretable alone.
+ * Exported so the wiki-wide summary renders its spans in the same units as
+ * every per-Page Lag beside it.
+ */
+export function formatSpan(ms: number): string {
   const days = Math.round(ms / DAY_MS);
   if (days <= 0) return "today";
   if (days === 1) return "1 day";

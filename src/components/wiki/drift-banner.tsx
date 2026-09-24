@@ -6,7 +6,7 @@ import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
 import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { formatLag } from "@/lib/wiki/lag";
+import { formatLag, freshnessAnchor } from "@/lib/wiki/lag";
 import { Button } from "@/components/ui/button";
 import { STATE_DOT, refLabel } from "./vocab";
 import { RepairPanel } from "./repair-panel";
@@ -40,18 +40,25 @@ export function DriftBanner({
   slug,
   drift,
   verdict,
-  generatedAtSha,
+  stamps,
   onRegenerate,
   onOpenRef,
 }: {
   slug: string;
   drift: DriftReport;
   verdict: FreshnessVerdict;
-  generatedAtSha: string;
+  /**
+   * The Page's generation and Revalidation stamps. The Anchor row names the
+   * Freshness anchor they resolve to — the commit Lag counts from — so it
+   * cannot disagree with the Lag row beside it (ADR-0041, 2026-09-22).
+   */
+  stamps: { generated_at_sha: string | null; verified_at_sha?: string | null };
   onRegenerate: () => void;
   onOpenRef: (ref: CitationRef) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const anchor = freshnessAnchor(stamps);
+  const revalidated = anchor !== null && anchor === stamps.verified_at_sha;
   // Several banners can share a page (one per Page render is the norm, but the
   // reader mounts them per route), so the controlled id has to be per-instance.
   const detailsId = useId();
@@ -117,7 +124,16 @@ export function DriftBanner({
             <dt className="font-semibold uppercase tracking-wider opacity-70">Lag</dt>
             <dd>{formatLag(verdict.lag)}</dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Anchor</dt>
-            <dd className="font-mono">{generatedAtSha}</dd>
+            <dd>
+              {anchor === null ? (
+                "none"
+              ) : (
+                <>
+                  {revalidated ? "verified at " : "generated at "}
+                  <span className="font-mono">{anchor}</span>
+                </>
+              )}
+            </dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Suggested</dt>
             <dd>
               {verdict.recommended ?? "nothing"}
@@ -141,7 +157,7 @@ export function DriftBanner({
           {stale.length > 0 && (
             <RefGroup
               label="Changed"
-              hint="still resolves, but the code moved or changed since generation"
+              hint={`still resolves, but the code moved or changed since ${revalidated ? "it was verified" : "generation"}`}
               dotClass={STATE_DOT.stale}
               refs={stale}
               onOpenRef={onOpenRef}

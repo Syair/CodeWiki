@@ -267,6 +267,8 @@ describe("checkAllPagesDetailedCached", () => {
     const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
     expect(first[0].state).toBe("unknown");
     expect(first[0].refs).toEqual([]);
+    // Empty for want of evidence, not because the Page cites nothing.
+    expect(first[0].unreadable).toBe(true);
 
     asked.length = 0;
     await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
