@@ -37,6 +37,7 @@ import { join } from "node:path";
 import { pageEvidenceValues } from "@/lib/drift/baseline";
 import { splitPageRaw } from "@/lib/drift/frontmatter";
 import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { toPosixPath } from "@/lib/util/path";
 import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { LABEL_SHA_LENGTH, type CloneFacts, type EvidencePlacement } from "./evidence-placement";
@@ -216,9 +217,15 @@ function causeText(cause: GitCause, stamp: string): string {
 
 const listed = (list: readonly string[]) => list.join(", ");
 
-/** A path as a shell reads it: quoted once it holds whitespace. */
+/**
+ * A path as every shell a human may paste the command into reads it: with
+ * forward slashes, which git accepts on Windows too, since Git Bash (Git for
+ * Windows' own shell) drops every unquoted backslash; quoted once it holds
+ * whitespace, which bash, cmd and PowerShell all unquote alike.
+ */
 function shellPath(path: string): string {
-  return /\s/.test(path) ? `"${path}"` : path;
+  const posix = toPosixPath(path);
+  return /\s/.test(posix) ? `"${posix}"` : posix;
 }
 
 /**

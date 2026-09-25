@@ -303,6 +303,65 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     expect(accepted.ok && accepted.page.evidenceReplaced).toEqual([stamp(pr)]);
   });
 
+  /**
+   * The refusal names the fetch as `git --git-dir=<common dir> fetch origin`
+   * where the clone has no main checkout (the user's decision of 2026-09-25),
+   * with forward slashes, which every shell a human pastes it into keeps, and
+   * quoted where the path holds whitespace. Running exactly that command,
+   * as a shell hands it to git, is what makes the confirmation count.
+   */
+  async function refusedThenConfirmedThrough(cwd: string, commonDir: string): Promise<void> {
+    const wikiDir = await wikiWith(stamp(pr));
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toMatchObject({ ok: false, code: "evidence-missing" });
+    if (refused.ok || !refused.refusal) return;
+    const printed = /\s/.test(commonDir)
+      ? `"${commonDir.replace(/\\/g, "/")}"`
+      : commonDir.replace(/\\/g, "/");
+    const { message } = refused.refusal;
+    expect(message).toContain(`Run \`git --git-dir=${printed} fetch origin\``);
+    expect(message).not.toContain("main checkout (");
+    expect(message).toContain(LINKED_EXCLUSION);
+
+    const confirmation = { shas: refused.refusal.values, readAt: refused.refusal.readAt! };
+    expect(await write(cwd, wikiDir, { confirmation })).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+    });
+    // What the shell passes git once it has unquoted the printed argument.
+    await scratchGit(scratch.dir, `--git-dir=${printed.replace(/^"|"$/g, "")}`, "fetch", "--quiet", "origin");
+    await pin(commonDir);
+    const accepted = await write(cwd, wikiDir, { confirmation });
+    expect(accepted.ok && accepted.page.evidenceReplaced).toEqual([stamp(pr)]);
+  }
+
+  it("names the common dir of a clone with a separate git dir, whose fetch through it counts", async () => {
+    dirs += 1;
+    // Whitespace in the path, so the printed argument must be quoted.
+    const commonDir = join(scratch.dir, `sep ${dirs}`, "code.git");
+    const cwd = join(scratch.dir, `c${dirs}`);
+    await mkdir(join(scratch.dir, `sep ${dirs}`), { recursive: true });
+    await scratchGit(scratch.dir, "clone", "--quiet", `--separate-git-dir=${commonDir}`, "--", server.url, cwd);
+    expect((await scratchGit(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim().replace(/\\/g, "/"))
+      .toBe(commonDir.replace(/\\/g, "/"));
+
+    await refusedThenConfirmedThrough(cwd, commonDir);
+  });
+
+  it("names the common dir of a bare repository written from a linked worktree", async () => {
+    dirs += 1;
+    const commonDir = join(scratch.dir, `bare${dirs}.git`);
+    const cwd = join(scratch.dir, `bare-worktree${dirs}`);
+    await scratchGit(scratch.dir, "clone", "--quiet", "--bare", "--", server.url, commonDir);
+    // A bare clone maps no Tracking refs until it is told to. This setup
+    // fetch records nothing, so only the one the refusal asks for can count.
+    await scratchGit(commonDir, "config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+    await scratchGit(commonDir, "fetch", "--quiet", "--no-write-fetch-head", "origin");
+    await scratchGit(commonDir, "worktree", "add", "--quiet", "--detach", cwd, "origin/main");
+
+    await refusedThenConfirmedThrough(cwd, commonDir);
+  });
+
   it("does not count a FETCH_HEAD naming another remote, another branch, or a sha the Tracking ref no longer holds", async () => {
     const wikiDir = await wikiWith(stamp(pr));
     const confirmation = { shas: [stamp(pr)], readAt: READ_AT };
