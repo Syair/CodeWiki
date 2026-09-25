@@ -58,6 +58,13 @@ async function gitArgs(cwd: string, ...args: string[]): Promise<string> {
   return stdout;
 }
 
+/**
+ * For a hook that builds a fixture repository: a dozen or more git spawns in
+ * sequence, each through a shell, which a loaded Windows runner can stretch
+ * past vitest's default 10s hook timeout.
+ */
+const FIXTURE_HOOK_MS = 60_000;
+
 /** The value of an answer the test expects git to have given. */
 function valueOf<T>(answer: GitAnswer<T>): T {
   if (!answer.ok) throw new Error(`expected an answer, got ${answer.cause}`);
@@ -101,7 +108,7 @@ beforeAll(async () => {
   await writeFile(join(dir, "scratch.txt"), "untracked\n");
 
   plainDir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-plain-")));
-});
+}, FIXTURE_HOOK_MS);
 
 afterAll(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -350,7 +357,7 @@ describe("systemGit trunk operations", () => {
     await git(repo, 'merge -q --no-ff -m "merge feature" feature');
     mergedTip = await git(repo, "rev-parse --short HEAD");
     mergedFull = await git(repo, "rev-parse HEAD");
-  });
+  }, FIXTURE_HOOK_MS);
 
   afterAll(async () => {
     await rm(repo, { recursive: true, force: true });
@@ -504,7 +511,7 @@ describe("systemGit placement primitives", () => {
 
     await gitArgs(repo, "update-index", "--add", "--cacheinfo", `160000,${base},vendor/lib`);
     await mkdir(join(repo, "sub"));
-  });
+  }, FIXTURE_HOOK_MS);
 
   afterAll(async () => {
     await rm(repo, { recursive: true, force: true });
@@ -657,7 +664,8 @@ describe("systemGit placement primitives", () => {
  * that fetches. Real `--filter` clones pin what git writes; hand-set keys pin
  * the shapes a clone can drift into.
  */
-describe("systemGit partialCloneFilters", () => {
+// Two cases clone or configure repositories of their own inside the `it`.
+describe("systemGit partialCloneFilters", { timeout: 30_000 }, () => {
   let root: string;
   let server: string;
 
@@ -1781,7 +1789,7 @@ describe("systemGit path fidelity", () => {
 
     // Unstaged edit, so dirty listings have a non-ASCII path to report too.
     await writeFile(join(repo, cjkRenamed), `${body}\nexport const extra = 2;\n`);
-  });
+  }, FIXTURE_HOOK_MS);
 
   afterAll(async () => {
     await rm(repo, { recursive: true, force: true });

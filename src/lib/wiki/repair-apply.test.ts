@@ -43,6 +43,16 @@ async function git(cwd: string, args: string): Promise<string> {
   return stdout.trim();
 }
 
+/**
+ * For a case on a real fixture repository: an apply publishes the Page under
+ * the wiki lock, reading HEAD and the dirty files and rebuilding the Routing
+ * map, 1-3s here under a full suite, which a loaded Windows runner can stretch
+ * past vitest's default 5s; the fixture's init and commit, past the default
+ * 10s hook timeout.
+ */
+const GIT_REPO = { timeout: 20_000 };
+const GIT_REPO_HOOK_MS = 20_000;
+
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-repair-")));
   await git(dir, "init -q");
@@ -90,13 +100,13 @@ function target(dir: string): WikiTarget {
   return { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
 }
 
-describe("applyRepair", () => {
+describe("applyRepair", GIT_REPO, () => {
   let dir: string;
   let sha: string;
 
   beforeEach(async () => {
     ({ dir, sha } = await makeRepo());
-  });
+  }, GIT_REPO_HOOK_MS);
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

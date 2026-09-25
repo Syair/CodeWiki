@@ -87,13 +87,15 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
   let sha: string;
   let wikiDir: string;
 
+  // The fixture's init and commit, which the same runner can stretch past
+  // vitest's default 10s hook timeout.
   beforeEach(async () => {
     _clearSweepCache();
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
     ({ dir, sha } = await makeRepo());
     wikiDir = join(dir, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
-  });
+  }, 20_000);
 
   afterEach(async () => {
     _clearSweepCache();

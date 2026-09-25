@@ -30,9 +30,10 @@ async function page(dir: string, slug: string, title: string, type = "flow") {
 }
 
 /**
- * For a case that builds a real repository and then reads it: each read opens
- * an Evidence placement (ADR-0059), about a dozen git spawns, which a loaded
- * Windows runner can stretch past vitest's default 5s.
+ * For a case that builds a real repository, or reads through the drift tools:
+ * each read opens an Evidence placement (ADR-0059), up to a dozen git spawns,
+ * and each write reads HEAD, which a loaded Windows runner can stretch past
+ * vitest's default 5s (1-2s here under a full suite, 5s for the heaviest).
  */
 const GIT_HEAVY = { timeout: 20_000 };
 
@@ -163,7 +164,7 @@ describe("createCodewikiMcpServer", () => {
     expect(miss.isError).toBe(true);
   });
 
-  it("get_page drift-checks citations against the source root, not an external wiki dir", async () => {
+  it("get_page drift-checks citations against the source root, not an external wiki dir", GIT_HEAVY, async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "mcp-freshness-wiki-"));
     try {
       process.env.CODEWIKI_WIKI_DIR = wikiDir;
@@ -259,7 +260,7 @@ describe("createCodewikiMcpServer", () => {
     await expect(access(join(cwd, WIKI_DIR, "index.json"))).rejects.toThrow();
   });
 
-  it("read-only map reads of a fresh clone write nothing, not even the trust key", async () => {
+  it("read-only map reads of a fresh clone write nothing, not even the trust key", GIT_HEAVY, async () => {
     // A committed map with no machine-local key: what a clone checks out
     // (ADR-0013 amendment). The key would be a write under `.cache/`, which
     // CODEWIKI_MCP_READONLY promises not to make.
@@ -493,7 +494,7 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });
 
-  it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", async () => {
+  it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", GIT_HEAVY, async () => {
     // A monorepo agent points every call at the package it is working in
     // (ADR-0020). A read tool without `cwd` silently answers about a different
     // wiki than the one the agent is reasoning about.
@@ -632,7 +633,7 @@ describe("createCodewikiMcpServer", () => {
     expect((miss.structuredContent as { duplicate: boolean }).duplicate).toBe(false);
   });
 
-  it("get_coverage classifies the file universe and ranks the gap list", async () => {
+  it("get_coverage classifies the file universe and ranks the gap list", GIT_HEAVY, async () => {
     // Coverage's denominator is the tracked-file walk, so the target must be
     // a git repo with the source files in the index.
     execSync("git init -q", { cwd });
@@ -712,7 +713,7 @@ describe("createCodewikiMcpServer", () => {
     await expect(access(join(cwd, WIKI_DIR, ".cache"))).rejects.toThrow();
   });
 
-  it("persists the import-graph cache when not read-only", async () => {
+  it("persists the import-graph cache when not read-only", GIT_HEAVY, async () => {
     // The negative assertion above only means something if the same call does
     // write the artifact with the gate open.
     execSync("git init -q", { cwd });
@@ -737,7 +738,7 @@ describe("createCodewikiMcpServer", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("check_drift lists the pages citing the given paths", async () => {
+  it("check_drift lists the pages citing the given paths", GIT_HEAVY, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
     const src = [
@@ -915,7 +916,7 @@ describe("createCodewikiMcpServer", () => {
     }
   });
 
-  describe("repair_crosslink (the shared repair operation, COD-173)", () => {
+  describe("repair_crosslink (the shared repair operation, COD-173)", GIT_HEAVY, () => {
     /** A Page whose CrossLink names a title no Page carries. */
     const dangling = (target: string) =>
       [
@@ -987,7 +988,7 @@ describe("createCodewikiMcpServer", () => {
     });
   });
 
-  describe("save_page (Direct authoring, ADR-0027)", () => {
+  describe("save_page (Direct authoring, ADR-0027)", GIT_HEAVY, () => {
     beforeEach(() => {
       // savePageOp stamps generated_at_sha from the source root's real HEAD.
       execSync("git init -q", { cwd });

@@ -47,6 +47,15 @@ async function gitDiffNames(cwd: string, sha: string): Promise<string[]> {
   return (await git(cwd, `diff --name-only ${sha}`)).split("\n").filter(Boolean);
 }
 
+/**
+ * For a case on a real fixture repository: each check opens a real Evidence
+ * placement (ADR-0059), about a dozen git spawns, and asks git for its changed
+ * and untracked files, which a loaded Windows runner can stretch past vitest's
+ * default 5s; the fixture's init and commit, past the default 10s hook timeout.
+ */
+const GIT_REPO = { timeout: 20_000 };
+const GIT_REPO_HOOK_MS = 20_000;
+
 /** A fixture repo with login.ts committed, returning the commit sha. */
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
@@ -77,13 +86,13 @@ async function capturedHashes(
  * has written but not committed. These pin both halves of the fix: the hash
  * outranks git, and the changed set knows about untracked files.
  */
-describe("checkPageDrift — files git cannot see", () => {
+describe("checkPageDrift — files git cannot see", GIT_REPO, () => {
   let dir: string;
   let sha: string;
 
   beforeEach(async () => {
     ({ dir, sha } = await makeRepo());
-  });
+  }, GIT_REPO_HOOK_MS);
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
