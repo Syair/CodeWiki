@@ -33,7 +33,7 @@ import {
 } from "./freshness-verdict";
 import { formatLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
 import { computeWikiLag } from "./lag-trunk";
-import { remedyInstruction, type CheckoutRemedy } from "./placement-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
 
@@ -73,6 +73,11 @@ export type PageFreshnessReading = {
   drift: PageDriftReport;
   lag: PageLag;
   verdict: FreshnessVerdict;
+  /**
+   * The verdict's Checkout remedy with its one wording, naming the trunk the
+   * Page's placement read; null when the verdict names none.
+   */
+  remedy: CheckoutRemedyNotice | null;
   /** The label of the placement's Trunk basis, which Lag counts on (`origin/main@<sha>`); null without one. */
   basis: string | null;
 };
@@ -98,13 +103,15 @@ export async function readPageFreshness(
     placed.then((opened) => pageLag(opened, page.key, page.frontmatter, git)),
     resolveFreshnessThresholds(target.wikiDir),
   ]);
+  const verdict = freshnessVerdict(
+    { drift: drift.state, lag, refs: drift.refs, placement: drift.placement },
+    thresholds,
+  );
   return {
     drift,
     lag,
-    verdict: freshnessVerdict(
-      { drift: drift.state, lag, refs: drift.refs, placement: drift.placement },
-      thresholds,
-    ),
+    verdict,
+    remedy: verdict.remedy ? remedyNotice(verdict.remedy, drift.placement.trunk) : null,
     basis: placement.facts.basis?.label ?? null,
   };
 }
@@ -135,7 +142,7 @@ export type PageFreshness = {
    * the Page (ADR-0059), with its one wording; null when nothing. While it is
    * set the verdict recommends no stamping action.
    */
-  remedy: { kind: CheckoutRemedy; instruction: string } | null;
+  remedy: CheckoutRemedyNotice | null;
   /** Lag in words ("5 commits over 3 days"), or why it cannot be measured. */
   lag: string;
   /** Trunk commits behind; null when Lag is unknown. */
@@ -200,7 +207,7 @@ export async function pageFreshness(
   const references = page.frontmatter.references.length;
   const role = roleOf(page.frontmatter);
   try {
-    const { drift, lag, verdict, basis } = await readPageFreshness(target, page, opts);
+    const { drift, lag, verdict, remedy, basis } = await readPageFreshness(target, page, opts);
     return {
       state: verdict.drift,
       tone: verdict.tone,
@@ -208,9 +215,7 @@ export async function pageFreshness(
       reason: verdict.reason,
       recommended: verdict.recommended,
       alternates: verdict.alternates,
-      remedy: verdict.remedy
-        ? { kind: verdict.remedy, instruction: remedyInstruction(verdict.remedy, drift.placement.trunk) }
-        : null,
+      remedy,
       lag: lag.kind === "known" ? formatLag(lag) : lag.reason,
       lagCommits: lag.kind === "known" ? lag.commits : null,
       basis,

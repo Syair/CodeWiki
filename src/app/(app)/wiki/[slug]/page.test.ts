@@ -36,6 +36,8 @@ vi.mock("@/components/wiki/reader-shell", () => ({
 vi.mock("@/lib/wiki/wiki-index", () => ({
   loadWikiPagesCached: deps.loadWikiPagesCached,
 }));
+// HEAD comes from the request's placement; a second rev-parse through
+// systemGit would let HEAD and the verdict describe two checkouts.
 vi.mock("@/lib/git", () => ({
   systemGit: { headSha: deps.headSha },
 }));
@@ -44,6 +46,7 @@ vi.mock("@/lib/wiki/wiki-pages", () => ({
 }));
 vi.mock("@/lib/wiki/evidence-placement", () => ({
   openEvidencePlacement: deps.openEvidencePlacement,
+  LABEL_SHA_LENGTH: 12,
 }));
 vi.mock("@/lib/wiki/page-freshness", () => ({
   readPageFreshness: deps.readPageFreshness,
@@ -123,7 +126,8 @@ describe("WikiPage freshness", () => {
     });
     deps.compilePageCached.mockResolvedValue({ content: null, frontmatter });
     deps.loadWikiPagesCached.mockResolvedValue([]);
-    deps.headSha.mockResolvedValue("abc1234");
+    deps.headSha.mockClear();
+    deps.openEvidencePlacement.mockClear();
   }
 
   async function shellProps(): Promise<Record<string, unknown>> {
@@ -149,11 +153,71 @@ describe("WikiPage freshness", () => {
     expect(props).toMatchObject({ drift, freshness: verdict });
   });
 
+  it("takes HEAD from the placement the verdict read, never from a second rev-parse", async () => {
+    renderable();
+    const head = "784ade4f0a1b2c3d4e5f60718293a4b5c6d7e8f9";
+    deps.openEvidencePlacement.mockResolvedValue({ facts: { head } });
+    deps.readPageFreshness.mockResolvedValue({
+      drift: { state: "fresh", refs: [] },
+      lag: { kind: "known" },
+      verdict: { remedy: null },
+      remedy: null,
+      basis: null,
+    });
+
+    const props = await shellProps();
+    // At the basis label's length, as the drift dashboard prints HEAD.
+    expect(props.currentHeadSha).toBe("784ade4f0a1b");
+    expect(deps.headSha).not.toHaveBeenCalled();
+    expect(deps.openEvidencePlacement).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands the shell the verdict's remedy and the Trunk basis label", async () => {
+    renderable();
+    deps.openEvidencePlacement.mockResolvedValue({ facts: { head: null } });
+    const remedy = {
+      kind: "pull",
+      instruction: "Pull main in the code repository before any write on this Page.",
+    };
+    deps.readPageFreshness.mockResolvedValue({
+      drift: { state: "stale", refs: [] },
+      lag: { kind: "known" },
+      verdict: { remedy: "pull", recommended: null },
+      remedy,
+      basis: "origin/main@784ade4f0a1b",
+    });
+
+    expect(await shellProps()).toMatchObject({
+      currentHeadSha: null,
+      remedy,
+      basis: "origin/main@784ade4f0a1b",
+    });
+  });
+
   it("renders the Page with no verdict when freshness cannot be read", async () => {
     renderable();
     deps.openEvidencePlacement.mockResolvedValue({ facts: {} });
     deps.readPageFreshness.mockRejectedValue(new Error("git exploded"));
 
-    expect(await shellProps()).toMatchObject({ slug: "auth", drift: null, freshness: null });
+    expect(await shellProps()).toMatchObject({
+      slug: "auth",
+      drift: null,
+      freshness: null,
+      remedy: null,
+      basis: null,
+    });
+  });
+
+  it("renders the Page with no HEAD and no verdict when placement cannot open", async () => {
+    renderable();
+    deps.openEvidencePlacement.mockRejectedValue(new Error("no git"));
+
+    expect(await shellProps()).toMatchObject({
+      slug: "auth",
+      currentHeadSha: null,
+      drift: null,
+      freshness: null,
+    });
+    expect(deps.headSha).not.toHaveBeenCalled();
   });
 });

@@ -45,15 +45,22 @@ const summary: WikiFreshnessSummary = {
   },
 };
 
+const TIP = "786f4bb".padEnd(40, "0");
+
+/**
+ * A clone whose local main is three first-parent commits older than
+ * upstream/main: the Trunk basis is the Tracking ref (ADR-0059), so Lag is
+ * counted on upstream/main's tip, which local main never held.
+ */
 const trunk: TrunkBasisReading = {
   trunk: "main",
-  ref: "main",
-  label: `main@${"786f4bb".padEnd(12, "0")}`,
-  tip: "786f4bb".padEnd(40, "0"),
+  ref: "upstream/main",
+  label: `upstream/main@${TIP.slice(0, 12)}`,
+  tip: TIP,
   tipAt: Date.UTC(2026, 8, 20),
   measuredAt: Date.UTC(2026, 8, 21, 12),
   unpushed: null,
-  local: { tip: "786f4bb".padEnd(40, "0") },
+  local: { tip: "1234567".padEnd(40, "0") },
   facts: [],
   tracking: {
     trackingRef: "upstream/main",
@@ -87,8 +94,8 @@ function rows(): Record<string, string> {
 }
 
 describe("FreshnessSummaryStrip", () => {
-  it("states content attention, its Lag with span, the Areas apart, and where Lag was counted", () => {
-    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} headSha="784ade4" />);
+  it("states content attention, its Lag with span, the Areas apart, and the basis Lag was counted on", () => {
+    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} />);
 
     expect(rows()).toEqual({
       Attention:
@@ -102,13 +109,13 @@ describe("FreshnessSummaryStrip", () => {
         "2 regenerate · 1 investigate. Lag max 140 commits over 5 weeks · 0 Unknown. " +
         "Counted apart from content Pages, because an Area cites its whole subsystem.",
       "Lag counted at":
-        "main@786f4bb · local main is 3 first-parent commits older than upstream/main " +
-        "(as of fetch 2 hours ago)",
+        "upstream/main@786f4bb00000 · local main is 3 first-parent commits older than " +
+        "upstream/main (as of fetch 2 hours ago)",
     });
   });
 
   it("labels the tip row as where Lag was counted, since Attention is Drift at HEAD", () => {
-    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} headSha="784ade4" />);
+    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} />);
 
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
     expect(within(strip).getAllByRole("term").map((term) => term.textContent)).toEqual([
@@ -125,18 +132,20 @@ describe("FreshnessSummaryStrip", () => {
         summary={summary}
         trunk={{
           ...trunk,
+          ref: "origin/main",
+          label: `origin/main@${TIP.slice(0, 12)}`,
+          local: { tip: TIP },
           tracking: { trackingRef: "origin/main", trackingOnly: 0, localOnly: 0, fetchedAt: null },
         }}
-        headSha="784ade4"
       />,
     );
 
     expect(rows()["Lag counted at"]).toBe(
-      "main@786f4bb · local main matches origin/main (as of last fetch)",
+      "origin/main@786f4bb00000 · local main matches origin/main (as of last fetch)",
     );
   });
 
-  it("names the tip by the basis ref that held it, not by a stale local trunk", () => {
+  it("names the tip by the basis label, not by a stale local trunk", () => {
     // A tracking basis: the tip is origin/main's, and local main is behind it.
     const tip = "abc1234".padEnd(40, "0");
     render(
@@ -149,20 +158,108 @@ describe("FreshnessSummaryStrip", () => {
           tip,
           tracking: { trackingRef: "origin/main", trackingOnly: 2, localOnly: 0, fetchedAt: null },
         }}
-        headSha="784ade4"
       />,
     );
 
     expect(rows()["Lag counted at"]).toBe(
-      "origin/main@abc1234 · local main is 2 first-parent commits older than origin/main " +
+      "origin/main@abc123400000 · local main is 2 first-parent commits older than origin/main " +
         "(as of last fetch)",
     );
   });
 
-  it("says no Area cites code rather than dropping the row", () => {
+  it("carries a local basis's unpushed commits beside its label", () => {
+    // Local main is ahead of origin/main: it is the basis, labelled with what
+    // no other clone can count Lag on.
     render(
-      <FreshnessSummaryStrip summary={{ ...summary, areas: noAreas }} trunk={trunk} headSha="784ade4" />,
+      <FreshnessSummaryStrip
+        summary={summary}
+        trunk={{
+          ...trunk,
+          ref: "main",
+          label: `main@${TIP.slice(0, 12)}`,
+          unpushed: 2,
+          local: { tip: TIP },
+          tracking: { trackingRef: "origin/main", trackingOnly: 0, localOnly: 2, fetchedAt: null },
+        }}
+      />,
     );
+
+    expect(rows()["Lag counted at"]).toBe(
+      "main@786f4bb00000 (2 unpushed commits) · local main is 2 first-parent commits newer " +
+        "than origin/main (as of last fetch)",
+    );
+  });
+
+  it("names a tracking-only basis and says the clone has no local trunk", () => {
+    // A CI checkout of a PR: origin/main exists, refs/heads/main does not.
+    render(
+      <FreshnessSummaryStrip
+        summary={summary}
+        trunk={{
+          ...trunk,
+          ref: "origin/main",
+          label: `origin/main@${TIP.slice(0, 12)}`,
+          local: null,
+          tracking: null,
+          facts: ["no local main"],
+        }}
+      />,
+    );
+
+    expect(rows()["Lag counted at"]).toBe("origin/main@786f4bb00000 · no local main");
+  });
+
+  it("counts the Pages a shallow clone cannot judge apart, under their remedy and their Lag cause", () => {
+    render(
+      <FreshnessSummaryStrip
+        summary={{
+          ...summary,
+          areas: noAreas,
+          citingPages: 5,
+          citingNothing: 0,
+          needAttention: 1,
+          byAction: { refresh: 1, regenerate: 0, revalidate: 0, investigate: 0 },
+          byDrift: { fresh: 0, stale: 1, broken: 0, unknown: 0 },
+          byRemedy: { pull: 0, "fetch-full-history": 3 },
+          lag: {
+            known: 2,
+            unknown: 3,
+            unknownByCause: { "fetch-full-history": 3 },
+            p50: 1,
+            p90: 2,
+            max: { commits: 2, spanMs: DAY },
+          },
+          oldestAnchor: { sha: "b217ab3", ageMs: 2 * DAY, pages: 1 },
+        }}
+        trunk={trunk}
+      />,
+    );
+
+    expect(rows().Attention).toBe(
+      "1 of 5 citing content Pages needs attention — 1 stale; suggested 1 refresh. " +
+        "3 wait on a Checkout remedy: 3 fetch full history",
+    );
+    expect(rows().Lag).toBe(
+      "p50 1 · p90 2 · max 2 commits over 1 day · 3 Unknown (3 past shallow history) · " +
+        "oldest anchor b217ab3, 2 days before the tip (1 Page)",
+    );
+  });
+
+  it("names each remedy only when some Page waits on it", () => {
+    render(
+      <FreshnessSummaryStrip
+        summary={{ ...summary, byRemedy: { pull: 1, "fetch-full-history": 0 } }}
+        trunk={trunk}
+      />,
+    );
+
+    const attention = rows().Attention;
+    expect(attention).toContain("1 waits on a Checkout remedy: 1 pull.");
+    expect(attention).not.toMatch(/fetch full history/);
+  });
+
+  it("says no Area cites code rather than dropping the row", () => {
+    render(<FreshnessSummaryStrip summary={{ ...summary, areas: noAreas }} trunk={trunk} />);
 
     expect(rows().Areas).toBe("No Area Page cites code.");
   });
@@ -181,45 +278,27 @@ describe("FreshnessSummaryStrip", () => {
           },
         }}
         trunk={trunk}
-        headSha="784ade4"
       />,
     );
 
     expect(rows().Areas).toBe(
-      "0 of 9 citing Area Pages need attention. Lag 0 on every measured Area · 1 Unknown. " +
+      "0 of 9 citing Area Pages need attention. Lag 0 on every measured Area · 1 Unknown " +
+        "(1 off trunk). " +
         "Counted apart from content Pages, because an Area cites its whole subsystem.",
     );
   });
 
-  it("abbreviates the tip as long as git abbreviated HEAD, as the header does", () => {
-    render(
-      <FreshnessSummaryStrip
-        summary={summary}
-        trunk={{ ...trunk, tip: "786f4bb1c".padEnd(40, "0"), tracking: null }}
-        headSha="784ade4f0"
-      />,
-    );
-
-    expect(rows()["Lag counted at"]).toBe("main@786f4bb1c");
-  });
-
   it("never words the clone's position as commits behind", () => {
-    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} headSha="784ade4" />);
+    render(<FreshnessSummaryStrip summary={summary} trunk={trunk} />);
 
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
     expect(strip.textContent).not.toMatch(/behind/);
   });
 
   it("omits the tracking comparison when there is no tracking ref to compare", () => {
-    render(
-      <FreshnessSummaryStrip
-        summary={summary}
-        trunk={{ ...trunk, tracking: null }}
-        headSha="784ade4"
-      />,
-    );
+    render(<FreshnessSummaryStrip summary={summary} trunk={{ ...trunk, tracking: null }} />);
 
-    expect(rows()["Lag counted at"]).toBe("main@786f4bb");
+    expect(rows()["Lag counted at"]).toBe("upstream/main@786f4bb00000");
   });
 
   it("names Pages the sweep could not check inside the figures, not as citing nothing", () => {
@@ -235,7 +314,6 @@ describe("FreshnessSummaryStrip", () => {
           byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 2 },
         }}
         trunk={trunk}
-        headSha="786f4bb"
       />,
     );
 
@@ -247,22 +325,47 @@ describe("FreshnessSummaryStrip", () => {
     expect(attention).not.toMatch(/citing nothing|cites code yet/);
   });
 
-  it("shows Unknown as a count and claims no figure when no Lag is known", () => {
-    render(<FreshnessSummaryStrip summary={allUnknown} trunk={trunk} headSha="784ade4" />);
+  it("shows Unknown as a count by cause and claims no figure when no Lag is known", () => {
+    render(<FreshnessSummaryStrip summary={allUnknown} trunk={trunk} />);
 
-    const lag = rows().Lag;
-    expect(lag).toMatch(/^2 Unknown/);
-    expect(lag).not.toMatch(/p50|max|\b0\b/);
-    // A trunk exists, so the Unknowns are the Pages' own anchors.
-    expect(lag).toMatch(/Freshness anchor/);
+    expect(rows().Lag).toBe("2 Unknown (2 off trunk), so no figure can be claimed.");
   });
 
-  it("blames the missing Trunk history, not the anchors, when there is no trunk", () => {
-    render(<FreshnessSummaryStrip summary={allUnknown} trunk={null} headSha="784ade4" />);
+  it("blames the missing Trunk, not the anchors, when there is no trunk", () => {
+    render(
+      <FreshnessSummaryStrip
+        summary={{
+          ...allUnknown,
+          lag: { ...allUnknown.lag, unknownByCause: { "no-trunk": 2 } },
+        }}
+        trunk={null}
+      />,
+    );
 
     const lag = rows().Lag;
-    expect(lag).toBe("2 Unknown: no Trunk history to count against, so no figure can be claimed.");
-    expect(lag).not.toMatch(/anchor/);
+    expect(lag).toBe("2 Unknown (2 no trunk), so no figure can be claimed.");
+    expect(lag).not.toMatch(/anchor|off trunk/);
+  });
+
+  it("words each cause of an Unknown Lag, the Page's own anchor first", () => {
+    render(
+      <FreshnessSummaryStrip
+        summary={{
+          ...summary,
+          lag: {
+            ...summary.lag,
+            known: 197,
+            unknown: 4,
+            unknownByCause: { "checkout-behind": 1, "off-line": 2, "no-anchor": 1 },
+          },
+        }}
+        trunk={trunk}
+      />,
+    );
+
+    expect(rows().Lag).toContain(
+      "· 4 Unknown (1 no anchor, 2 off trunk, 1 newer than this checkout) ·",
+    );
   });
 
   it("says Lag is 0 everywhere rather than printing a distribution of zeros", () => {
@@ -274,7 +377,6 @@ describe("FreshnessSummaryStrip", () => {
           oldestAnchor: { sha: "b217ab3", ageMs: 0, pages: 201 },
         }}
         trunk={trunk}
-        headSha="784ade4"
       />,
     );
 
@@ -299,7 +401,6 @@ describe("FreshnessSummaryStrip", () => {
           areas: noAreas,
         }}
         trunk={null}
-        headSha={null}
       />,
     );
 

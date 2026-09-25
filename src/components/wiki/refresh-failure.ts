@@ -1,4 +1,4 @@
-import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
+import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
 
 /** A Page refresh result that wrote nothing and asks nothing of the user. */
@@ -34,6 +34,39 @@ export function refreshFailureMessage(outcome: RefreshFailure): string {
     default: {
       const unhandled: never = outcome;
       return String(unhandled);
+    }
+  }
+}
+
+/** A Revalidation result that wrote nothing. */
+export type RevalidationFailure =
+  | Exclude<RevalidatePageResult, { status: "revalidated" }>
+  | RefreshTransportError;
+
+/**
+ * Why a Revalidation wrote nothing, in the reader dialog's words. Exhaustive
+ * for the same reason as {@link refreshFailureMessage}: the chain it replaced
+ * ended in "was not found", so any status it did not name, a new refusal
+ * included, told the reader their Page was missing.
+ */
+export function revalidationFailureMessage(outcome: RevalidationFailure): string {
+  switch (outcome.status) {
+    case "transport-error":
+    case "conflict":
+      return outcome.message;
+    case "invalid":
+      return outcome.errors.join("; ");
+    case "busy":
+      return "Another wiki write is in progress. Try again shortly.";
+    case "forbidden":
+      return "This caller is not authorized to Revalidate.";
+    case "not-found":
+      return `Page "${outcome.slug}" was not found.`;
+    default: {
+      // Unreachable by type; a status only a newer server sends still reads
+      // as what it is rather than as a missing Page.
+      const unhandled: never = outcome;
+      return `Revalidation did not complete (${String((unhandled as { status?: unknown }).status)}).`;
     }
   }
 }

@@ -1,6 +1,5 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import { systemGit } from "@/lib/git";
 import {
   extractH2Headings,
   parseFrontmatterScalars,
@@ -11,7 +10,7 @@ import { type CompiledPage } from "@/lib/wiki/render";
 import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { openEvidencePlacement } from "@/lib/wiki/evidence-placement";
+import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { readPageFreshness } from "@/lib/wiki/page-freshness";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
@@ -66,10 +65,15 @@ export default async function WikiPage({
   // alongside independent git work so it overlaps the selected page's compile
   // instead of blocking identity resolution.
   const loadedPromise = loadWikiPagesCached(wikiDir);
-  const currentHeadShaPromise = systemGit.headSha(cwd);
   // One Evidence placement for this request (ADR-0059), opened alongside the
-  // compile like the rest of the git work.
+  // compile like the rest of the git work. HEAD is the one it read, never a
+  // second `rev-parse`: Drift, Lag, the verdict and the HEAD the Version rail
+  // prints then describe one checkout even when a commit lands mid-request.
+  // Printed at the basis label's length, as the drift dashboard prints it.
   const placementPromise = openEvidencePlacement({ cwd, wikiDir });
+  const currentHeadShaPromise = placementPromise
+    .then((placement) => placement.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null)
+    .catch(() => null);
 
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
@@ -119,6 +123,8 @@ export default async function WikiPage({
       currentHeadSha={currentHeadSha}
       drift={read?.drift ?? null}
       freshness={read?.verdict ?? null}
+      remedy={read?.remedy ?? null}
+      basis={read?.basis ?? null}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >

@@ -18,7 +18,6 @@ import { driftDashboardPages } from "./drift-payload";
 import { UNPLACED, type CheckoutRemedy } from "./placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import {
-  abbreviateTip,
   describeTrackingComparison,
   sameCommit,
   summarizeWikiFreshness,
@@ -578,18 +577,5 @@ describe("one commit, stored or printed at any length", () => {
     expect(sameCommit("784ade4", "784ade5")).toBe(false);
     expect(sameCommit("", full)).toBe(false);
     expect(sameCommit(full, " ")).toBe(false);
-  });
-});
-
-describe("abbreviating the trunk tip", () => {
-  const tip = "786f4bb1c2d3".padEnd(40, "0");
-
-  it("follows HEAD's abbreviation when git grew it past 7 characters", () => {
-    expect(abbreviateTip(tip, "786f4bb1c")).toBe("786f4bb1c");
-  });
-
-  it("never abbreviates below 7, with or without a HEAD", () => {
-    expect(abbreviateTip(tip, "786f")).toBe("786f4bb");
-    expect(abbreviateTip(tip, null)).toBe("786f4bb");
   });
 });

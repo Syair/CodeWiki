@@ -329,17 +329,6 @@ function fetchAge(ms: number): string {
   return `${formatSpan(ms)} ago`;
 }
 
-/**
- * The trunk tip, abbreviated as long as the HEAD printed beside it (never
- * under 7). An abbreviation grows with a repository, and the drift dashboard
- * prints HEAD at the basis label's length, so a fixed `.slice(0, 7)` could
- * name one commit two ways on one screen; every surface that prints the tip
- * beside HEAD abbreviates it here.
- */
-export function abbreviateTip(tip: string, headSha: string | null): string {
-  return tip.slice(0, Math.max(7, headSha?.length ?? 0));
-}
-
 function firstParentCommits(count: number): string {
   return `${count} first-parent commit${count === 1 ? "" : "s"}`;
 }

@@ -21,12 +21,19 @@ import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
 import {
-  abbreviateTip,
+  sameCommit,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
-import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
+import {
+  CHECKOUT_BEHIND_DOT,
+  MALFORMED_BADGE,
+  REMEDY_NAME,
+  STATE_BADGE,
+  STATE_DOT,
+  refLabel,
+} from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
@@ -61,12 +68,12 @@ type Props = {
   malformed: MalformedPage[];
   /**
    * HEAD as the request's one Evidence placement read it (ADR-0059),
-   * abbreviated as the basis label is; the tip is printed at the same length.
+   * abbreviated to the basis label's length.
    */
   headSha: string | null;
   /** The wiki-wide summary, derived from these same rows (ADR-0041). */
   summary: WikiFreshnessSummary;
-  /** The Trunk basis tip every Lag was counted at; null without trunk history. */
+  /** The Trunk basis every Lag was counted on; null without trunk history. */
   trunk: TrunkBasisReading | null;
   wikiLocationBase?: string;
 };
@@ -80,7 +87,9 @@ type Props = {
  * rows can be "running" together, and rows finish out of order.
  * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
- * [Investigate] surface instead.
+ * [Investigate] surface instead. So are Pages under a Checkout remedy
+ * (ADR-0059): this checkout is older than their evidence, and a refresh from
+ * it would capture evidence from the older tree.
  */
 export function DriftDashboard({
   pages,
@@ -142,7 +151,7 @@ export function DriftDashboard({
     (acc, p) => ((acc[p.state] += 1), acc),
     { fresh: 0, stale: 0, broken: 0, unknown: 0 } as Record<RefStatus, number>,
   );
-  const stalePages = pages.filter((p) => p.state === "stale");
+  const stalePages = pages.filter(refreshable);
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
@@ -177,7 +186,7 @@ export function DriftDashboard({
           nothing to anchor on.
         </p>
 
-        <FreshnessSummaryStrip summary={summary} trunk={trunk} headSha={headSha} />
+        <FreshnessSummaryStrip summary={summary} trunk={trunk} />
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {malformed.length > 0 && (
@@ -344,7 +353,7 @@ export function DriftDashboard({
                 run={runState[p.slug] ?? "idle"}
                 runError={runErrors[p.slug]}
                 canRegen={
-                  p.state === "stale" &&
+                  refreshable(p) &&
                   !running &&
                   availableAgents.length > 0 &&
                   !!agentId
@@ -556,15 +565,22 @@ function formatElapsed(elapsedMs: number): string {
  */
 function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
-  // The strip below prints the same tip through the same helper, so the
-  // header and the strip can never abbreviate one commit two ways. Named by
-  // the basis ref, which is the ref that held the tip.
-  const tip = `${trunk.ref}@${abbreviateTip(trunk.tip, headSha)}`;
-  if (!headSha) return ` · Lag at ${tip}`;
-  if (trunk.tip.toLowerCase().startsWith(headSha.toLowerCase())) {
-    return ` at ${tip} (HEAD)`;
-  }
-  return ` · drift at HEAD ${headSha} · Lag at ${tip}`;
+  // The basis label, `<ref>@<sha>`, exactly as the strip below and every
+  // other figure counted on the basis print it, so one commit is never named
+  // two ways on one screen.
+  if (!headSha) return ` · Lag at ${trunk.label}`;
+  if (sameCommit(trunk.tip, headSha)) return ` at ${trunk.label} (HEAD)`;
+  return ` · drift at HEAD ${headSha} · Lag at ${trunk.label}`;
+}
+
+/**
+ * Whether a row may be refreshed from here: Stale, and under no Checkout
+ * remedy: exactly the Stale set this list always offered, minus remedy Pages.
+ * Not "the verdict permits refresh": a Fresh or drift-unknown verdict permits
+ * it too, which would widen the set rather than narrow it.
+ */
+function refreshable(page: DriftDashboardRow): boolean {
+  return page.state === "stale" && page.verdict.remedy === null;
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
@@ -629,7 +645,18 @@ function PageRow({
           {page.state}
         </span>
 
-        {page.state === "stale" && run !== "running" && run !== "queued" && (
+        {/* Under a Checkout remedy the row names it in place of Refresh; the
+            verdict's reason, which ends with the remedy's instruction, is its
+            tooltip, so this surface invents no sentence. */}
+        {page.verdict.remedy && (
+          <span
+            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+            title={page.verdict.reason}
+          >
+            {REMEDY_NAME[page.verdict.remedy]} first
+          </span>
+        )}
+        {refreshable(page) && run !== "running" && run !== "queued" && (
           <button
             onClick={onRegen}
             disabled={!canRegen}
@@ -678,7 +705,9 @@ function PageRow({
             {drifted.map((r: RefDrift, i: number) => (
               <li key={i} className="flex items-start gap-2">
                 <span
-                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
+                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
+                    r.notCompared ? CHECKOUT_BEHIND_DOT : STATE_DOT[r.status]
+                  }`}
                 />
                 <div className="min-w-0">
                   <p

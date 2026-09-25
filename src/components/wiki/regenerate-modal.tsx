@@ -22,7 +22,9 @@ import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { RepairAction } from "@/lib/wiki/freshness-verdict";
-import { refreshFailureMessage } from "./refresh-failure";
+import { sameCommit } from "@/lib/wiki/freshness-summary";
+import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
@@ -39,14 +41,27 @@ const SECONDARY_BUTTON =
   "flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
- * Regeneration first when the Freshness verdict recommends it (ADR-0041);
- * otherwise Refresh when some Reference is Stale, since a Refresh Agent works
- * only from those; otherwise Revalidation, the one action that needs no
- * changed evidence.
+ * The action the Freshness verdict recommends, when this dialog can run it
+ * (ADR-0041): Refresh only with a Stale Reference to send it, since a Refresh
+ * Agent works only from those. Otherwise none. Never a default: with nothing
+ * recommended, because nothing needs doing or because a Checkout remedy
+ * withholds every write (ADR-0059), putting Revalidation first would press a
+ * stamp the verdict did not ask for, from a checkout that may be older than
+ * the Page's evidence. Investigate is the banner's, not this dialog's.
  */
-function primaryActionFor(recommended: RepairAction | null, hasStaleRefs: boolean): PrimaryAction {
-  if (recommended === "regenerate") return "regenerate";
-  return hasStaleRefs ? "refresh" : "revalidate";
+function primaryActionFor(
+  recommended: RepairAction | null,
+  hasStaleRefs: boolean,
+): PrimaryAction | null {
+  switch (recommended) {
+    case "regenerate":
+    case "revalidate":
+      return recommended;
+    case "refresh":
+      return hasStaleRefs ? "refresh" : null;
+    default:
+      return null;
+  }
 }
 
 type Props = {
@@ -66,10 +81,23 @@ type Props = {
   wikiLocationBase: string;
   /**
    * The Page's Freshness verdict recommendation; null when it recommends
-   * nothing or no verdict could be computed. Regeneration recommended makes
-   * the full rebuild this dialog's primary action.
+   * nothing or no verdict could be computed. The recommended action, when the
+   * dialog can run it, is its primary action; with none, no action leads.
    */
   recommended: RepairAction | null;
+  /**
+   * Every other action the verdict permits. The dialog offers only these and
+   * the recommendation, so a Broken Page is not offered the Refresh its
+   * verdict withholds. A caller with no verdict passes every action, so an
+   * unknown never hides one.
+   */
+  alternates: readonly RepairAction[];
+  /**
+   * The verdict's Checkout remedy with its one wording (ADR-0059); null when
+   * none. While set, this checkout cannot judge the Page: the dialog names the
+   * remedy and offers no action that would stamp the Page.
+   */
+  remedy: CheckoutRemedyNotice | null;
   /**
    * Whether any Reference is Stale. A Refresh Agent is shown only those
    * citations, so without one it would be paid to read no evidence and could
@@ -92,6 +120,11 @@ type LocalState =
  * zero-generation path, and complete rebuilding runs through the legacy
  * generation pipeline: an escape hatch, unless the Freshness verdict
  * recommends it (ADR-0041), in which case it is the primary action.
+ *
+ * Every action it offers is one the verdict permits. Under a Checkout remedy
+ * it permits none (ADR-0059): each would stamp evidence read from a checkout
+ * older than the Page's, so the dialog shows the remedy instead, and the
+ * reader's own pull or fetch brings the actions back.
  */
 export function RegenerateModal({
   open,
@@ -103,6 +136,8 @@ export function RegenerateModal({
   headSha,
   wikiLocationBase,
   recommended,
+  alternates,
+  remedy,
   hasStaleRefs,
 }: Props) {
   const router = useRouter();
@@ -206,19 +241,11 @@ export function RegenerateModal({
         message: `Revalidated at ${result.verifiedAtSha}${result.sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
       });
     } else {
-      const message =
-        result.status === "transport-error"
-          ? result.message
-          : result.status === "conflict"
-            ? result.message
-            : result.status === "invalid"
-              ? result.errors.join("; ")
-              : result.status === "busy"
-                ? "Another wiki write is in progress. Try again shortly."
-                : result.status === "forbidden"
-                  ? "This caller is not authorized to Revalidate."
-                  : `Page "${slug}" was not found.`;
-      setLocal({ phase: "error", message, needsFullRepair: false });
+      setLocal({
+        phase: "error",
+        message: revalidationFailureMessage(result),
+        needsFullRepair: false,
+      });
     }
   };
 
@@ -251,14 +278,24 @@ export function RegenerateModal({
   const generationDone = progress.phase === "done";
   const generationError = progress.phase === "error";
   const showingConfirm = local.phase === "idle" && !generationActive;
-  const shaChanged = !!headSha && headSha !== anchorSha;
-  const primary = primaryActionFor(recommended, hasStaleRefs);
+  // One commit however each side abbreviates it: HEAD arrives at the basis
+  // label's length, an anchor at whatever length it was stamped.
+  const shaChanged = !!headSha && !sameCommit(headSha, anchorSha);
+  const primary = remedy ? null : primaryActionFor(recommended, hasStaleRefs);
+  // What the verdict permits: its recommendation and its alternates, and
+  // nothing at all under a Checkout remedy, whose alternates are empty.
+  const permits = (action: RepairAction) =>
+    !remedy && (recommended === action || alternates.includes(action));
+  // Offered only with changed evidence to send: with no Stale Reference the
+  // Agent would be paid to answer "unchanged".
+  const refreshOffered = hasStaleRefs && permits("refresh");
   const canRunAgent = !!agentId && availableAgents.length > 0;
 
   const footerStatus = footerStatusFor({
     showingConfirm,
+    remedy: remedy !== null,
     canRunAgent: availableAgents.length > 0,
-    hasStaleRefs,
+    refreshOffered,
     local,
     progress,
   });
@@ -269,7 +306,7 @@ export function RegenerateModal({
       title={
         <>
           <h2 className="truncate text-sm font-semibold">
-            {TITLE_VERB[primary]} &ldquo;{title}&rdquo;
+            {primary ? TITLE_VERB[primary] : "Freshness of"} &ldquo;{title}&rdquo;
           </h2>
           <p className="font-mono text-[10px] text-muted-foreground">
             {pageFileLabel(slug, wikiLocationBase)}
@@ -287,18 +324,18 @@ export function RegenerateModal({
                 onClick={closeAndReset}
                 className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
               >
-                Cancel
+                {remedy ? "Close" : "Cancel"}
               </button>
-              <button
-                onClick={revalidate}
-                className={primary === "revalidate" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
-              >
-                <FileCheck2 className="size-3" />
-                Content is still accurate
-              </button>
-              {/* Offered only with changed evidence to send: with no Stale
-                  Reference the Agent would be paid to answer "unchanged". */}
-              {hasStaleRefs && (
+              {permits("revalidate") && (
+                <button
+                  onClick={revalidate}
+                  className={primary === "revalidate" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                >
+                  <FileCheck2 className="size-3" />
+                  Content is still accurate
+                </button>
+              )}
+              {refreshOffered && (
                 <button
                   onClick={refresh}
                   disabled={!canRunAgent}
@@ -361,7 +398,7 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              {local.needsFullRepair ? (
+              {local.needsFullRepair && !remedy ? (
                 <button
                   onClick={rebuild}
                   disabled={!agentId || availableAgents.length === 0}
@@ -411,13 +448,15 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              <button
-                onClick={rebuild}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
-              >
-                <RotateCcw className="size-3" />
-                Try rebuild again
-              </button>
+              {!remedy && (
+                <button
+                  onClick={rebuild}
+                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                >
+                  <RotateCcw className="size-3" />
+                  Try rebuild again
+                </button>
+              )}
             </>
           )}
         </>
@@ -430,7 +469,11 @@ export function RegenerateModal({
           revalidated={revalidated}
           headSha={headSha}
           shaChanged={shaChanged}
-          hasStaleRefs={hasStaleRefs}
+          refreshOffered={refreshOffered}
+          // Only a Broken Page's verdict recommends investigating.
+          brokenCitation={recommended === "investigate"}
+          remedy={remedy}
+          rebuildOffered={permits("regenerate")}
           rebuildIsPrimary={primary === "regenerate"}
           agents={agents}
           agentId={agentId}
@@ -511,20 +554,25 @@ export function RegenerateModal({
  */
 function footerStatusFor({
   showingConfirm,
+  remedy,
   canRunAgent,
-  hasStaleRefs,
+  refreshOffered,
   local,
   progress,
 }: {
   showingConfirm: boolean;
+  /** A Checkout remedy withholds every action; the panel above names it. */
+  remedy: boolean;
   canRunAgent: boolean;
-  hasStaleRefs: boolean;
+  /** Whether the dialog offers a localized refresh at all. */
+  refreshOffered: boolean;
   local: LocalState;
   progress: GenProgress;
 }): string | null {
   if (showingConfirm) {
+    if (remedy) return "No freshness action is offered until this checkout can judge the Page.";
     if (canRunAgent) return "Choose the cheapest truthful freshness action.";
-    return hasStaleRefs
+    return refreshOffered
       ? "Revalidation is available; localized refresh needs a coding Agent."
       : "Revalidation is available; a rebuild needs a coding Agent.";
   }
@@ -550,13 +598,29 @@ function footerStatusFor({
   return GEN_PHASE_LABELS[progress.phase];
 }
 
+/**
+ * Under a remedy, why this checkout cannot judge the Page, before the remedy's
+ * own instruction. Pull means some evidence value is placed newer than HEAD,
+ * whether the Page anchor or a Location commit, so it is worded against the
+ * Page's evidence rather than against the anchor printed above.
+ */
+const REMEDY_CAUSE: Record<CheckoutRemedyNotice["kind"], string> = {
+  pull: "HEAD is older than this Page's evidence, so this checkout cannot judge the Page.",
+  "fetch-full-history":
+    "This shallow clone's history does not reach this Page's evidence, so this checkout " +
+    "cannot judge the Page.",
+};
+
 function ConfirmView({
   slug,
   anchorSha,
   revalidated,
   headSha,
   shaChanged,
-  hasStaleRefs,
+  refreshOffered,
+  brokenCitation,
+  remedy,
+  rebuildOffered,
   rebuildIsPrimary,
   agents,
   agentId,
@@ -574,7 +638,20 @@ function ConfirmView({
   revalidated: boolean;
   headSha: string | null;
   shaChanged: boolean;
-  hasStaleRefs: boolean;
+  /** Whether the footer offers a Refresh, which needs a Stale Reference. */
+  refreshOffered: boolean;
+  /**
+   * A cited symbol no longer resolves (the verdict says investigate), so the
+   * verdict withholds Refresh: an anchored edit has nothing left to anchor on.
+   */
+  brokenCitation: boolean;
+  /**
+   * The Checkout remedy. It replaces the freshness paragraph, and with no
+   * action to run there is no Agent to pick and no rebuild to offer.
+   */
+  remedy: CheckoutRemedyNotice | null;
+  /** Whether the verdict permits a rebuild at all. */
+  rebuildOffered: boolean;
   /** The footer carries the rebuild as the primary action; no second button here. */
   rebuildIsPrimary: boolean;
   agents: Agent[] | null;
@@ -612,60 +689,74 @@ function ConfirmView({
             </dd>
           </div>
         </dl>
-        <p
-          className={`mt-3 text-xs ${
-            shaChanged
-              ? "text-amber-800 dark:text-amber-300"
-              : "text-muted-foreground"
-          }`}
-        >
-          {!shaChanged
-            ? "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."
-            : hasStaleRefs
-              ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}. Refresh will preserve unaffected prose and edit only what the stale evidence justifies.`
-              : `Code changed after this Page was ${revalidated ? "last verified" : "generated"}, but none of its citations did, so a Refresh would have no changed evidence to edit from. Revalidate if the Page is still complete, or rebuild it to pick up new material.`}
-        </p>
+        {remedy ? (
+          // The instruction, once: the banner's reason already ends with it,
+          // and this dialog prints nothing of that reason.
+          <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+            {REMEDY_CAUSE[remedy.kind]} {remedy.instruction}
+          </p>
+        ) : (
+          <p
+            className={`mt-3 text-xs ${
+              shaChanged
+                ? "text-amber-800 dark:text-amber-300"
+                : "text-muted-foreground"
+            }`}
+          >
+            {!shaChanged
+              ? "The Page is at HEAD. Revalidation records that the current prose remains accurate without invoking an Agent."
+              : refreshOffered
+                ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}. Refresh will preserve unaffected prose and edit only what the stale evidence justifies.`
+                : brokenCitation
+                  ? `Code changed after this Page was ${revalidated ? "last verified" : "generated"}, and a cited symbol no longer resolves, so an anchored Refresh has nothing to anchor on. Revalidate if the Page is still accurate, or rebuild it.`
+                  : `Code changed after this Page was ${revalidated ? "last verified" : "generated"}, but none of its citations did, so a Refresh would have no changed evidence to edit from. Revalidate if the Page is still complete, or rebuild it to pick up new material.`}
+          </p>
+        )}
       </div>
 
-      <div>
-        <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-          Maintenance profile
-        </p>
-        <AgentModelField
-          agents={agents}
-          agentId={agentId}
-          setAgentId={setAgentId}
-          model={model}
-          setModel={setModel}
-          effort={effort}
-          setEffort={setEffort}
-        />
-      </div>
-
-      <div className="rounded-md border border-border px-3 py-3">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-xs font-medium">Rebuild full Page</p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {rebuildIsPrimary
-                ? "Recommended for this Page by its freshness verdict. "
-                : "Explicit escape hatch for broad changes. "}
-              This can rewrite{" "}
-              <code className="font-mono">{pageFileLabel(slug, wikiLocationBase)}</code> completely.
-            </p>
-          </div>
-          {!rebuildIsPrimary && (
-            <button
-              onClick={onRebuild}
-              disabled={!canRunAgent}
-              className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              <RotateCcw className="size-3" />
-              Rebuild…
-            </button>
-          )}
+      {!remedy && (
+        <div>
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            Maintenance profile
+          </p>
+          <AgentModelField
+            agents={agents}
+            agentId={agentId}
+            setAgentId={setAgentId}
+            model={model}
+            setModel={setModel}
+            effort={effort}
+            setEffort={setEffort}
+          />
         </div>
-      </div>
+      )}
+
+      {rebuildOffered && (
+        <div className="rounded-md border border-border px-3 py-3">
+          <div className="flex items-start justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium">Rebuild full Page</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {rebuildIsPrimary
+                  ? "Recommended for this Page by its freshness verdict. "
+                  : "Explicit escape hatch for broad changes. "}
+                This can rewrite{" "}
+                <code className="font-mono">{pageFileLabel(slug, wikiLocationBase)}</code> completely.
+              </p>
+            </div>
+            {!rebuildIsPrimary && (
+              <button
+                onClick={onRebuild}
+                disabled={!canRunAgent}
+                className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <RotateCcw className="size-3" />
+                Rebuild…
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

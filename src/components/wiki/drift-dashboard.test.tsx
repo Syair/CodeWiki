@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
+import type { PagePlacementSummary } from "@/lib/wiki/placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+import type { RefDrift, RefStatus } from "@/lib/drift";
 import { DriftDashboard } from "./drift-dashboard";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -54,7 +57,7 @@ function activeRun(): RefreshRunSnapshot {
 }
 
 /** A full clone on its trunk: every evidence value placed, none newer. */
-const PLACED = { trunk: "main", newer: [], shallow: [], incomplete: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], incomplete: false };
 
 const staleRef = {
   ref: { kind: "file" as const, path: "src/a.ts" },
@@ -193,10 +196,12 @@ describe("DriftDashboard refresh progress", () => {
   });
 });
 
+
 /**
- * Drift reads the working tree at HEAD; Lag counts the local trunk up to its
- * tip (ADR-0040). The header must never claim Lag was measured at HEAD when
- * those are different commits, as they are on any feature branch.
+ * Drift reads the working tree at HEAD; Lag counts the Trunk basis up to its
+ * tip (ADR-0059). The header must never claim Lag was measured at HEAD when
+ * those are different commits, as they are on any feature branch, and it
+ * names the basis by its label, as every figure counted on it does.
  */
 describe("DriftDashboard measured-at header", () => {
   const base = {
@@ -206,40 +211,47 @@ describe("DriftDashboard measured-at header", () => {
     summary,
   };
 
-  it("names HEAD and the trunk tip apart when they differ", async () => {
-    render(<DriftDashboard {...base} headSha="784ade4" trunk={trunk} />);
+  it("names HEAD and the basis apart when they differ", async () => {
+    render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={trunk} />);
 
     expect(
-      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4 · Lag at main@786f4bb"),
+      screen.getByText(
+        "wiki-wide freshness · drift at HEAD 784ade4f0a1b · Lag at main@786f4bb00000",
+      ),
     ).toBeVisible();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
-  it("names the tip by the basis ref that held it", async () => {
+  it("names the tip by the basis label, the ref that held it", async () => {
     // A tracking basis: origin/main's tip, which a stale local main never held.
     const tip = "abc1234".padEnd(40, "0");
     const tracking = { ...trunk, ref: "origin/main", label: `origin/main@${tip.slice(0, 12)}`, tip };
-    render(<DriftDashboard {...base} headSha="784ade4" trunk={tracking} />);
+    render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={tracking} />);
 
     expect(
-      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4 · Lag at origin/main@abc1234"),
+      screen.getByText(
+        "wiki-wide freshness · drift at HEAD 784ade4f0a1b · Lag at origin/main@abc123400000",
+      ),
     ).toBeVisible();
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
-    expect(within(strip).getByText("origin/main@abc1234")).toBeVisible();
+    expect(within(strip).getByText("origin/main@abc123400000")).toBeVisible();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
-  it("names one commit when HEAD is the trunk tip", async () => {
-    render(<DriftDashboard {...base} headSha="786f4bb" trunk={trunk} />);
+  it("names one commit when HEAD is the basis tip, however HEAD is abbreviated", async () => {
+    const { unmount } = render(<DriftDashboard {...base} headSha="786f4bb00000" trunk={trunk} />);
+    expect(screen.getByText("wiki-wide freshness at main@786f4bb00000 (HEAD)")).toBeVisible();
+    unmount();
 
-    expect(screen.getByText("wiki-wide freshness at main@786f4bb (HEAD)")).toBeVisible();
+    render(<DriftDashboard {...base} headSha="786f4bb" trunk={trunk} />);
+    expect(screen.getByText("wiki-wide freshness at main@786f4bb00000 (HEAD)")).toBeVisible();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
   it("falls back to HEAD alone when there is no trunk history", async () => {
-    render(<DriftDashboard {...base} headSha="784ade4" trunk={null} />);
+    render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={null} />);
 
-    expect(screen.getByText("wiki-wide freshness at HEAD 784ade4")).toBeVisible();
+    expect(screen.getByText("wiki-wide freshness at HEAD 784ade4f0a1b")).toBeVisible();
     expect(
       within(screen.getByRole("region", { name: "Wiki freshness summary" })).getByText(
         /No Trunk history/,
@@ -248,20 +260,17 @@ describe("DriftDashboard measured-at header", () => {
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
-  it("abbreviates the trunk tip the same way in the header and the strip", async () => {
-    // `git rev-parse --short` grows past 7 characters in a larger repository.
-    render(<DriftDashboard {...base} headSha="784ade4f0" trunk={trunk} />);
+  it("prints the same basis label in the header and the strip", async () => {
+    render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={trunk} />);
 
-    expect(
-      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4f0 · Lag at main@786f4bb00"),
-    ).toBeVisible();
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
-    expect(within(strip).getByText("main@786f4bb00")).toBeVisible();
+    expect(within(strip).getByText(trunk.label)).toBeVisible();
+    expect(screen.getByText(new RegExp(`Lag at ${trunk.label}$`))).toBeVisible();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
   it("renders the summary strip above the drift chips", async () => {
-    render(<DriftDashboard {...base} headSha="784ade4" trunk={trunk} />);
+    render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={trunk} />);
 
     const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
     expect(within(strip).getByText("2 of 2")).toBeVisible();
@@ -270,5 +279,118 @@ describe("DriftDashboard measured-at header", () => {
       strip.compareDocumentPosition(chip) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+});
+
+/**
+ * Refresh from here is offered exactly to Stale Pages under no Checkout
+ * remedy (ADR-0059): today's Stale set minus remedy Pages. Not to every Page
+ * whose verdict permits refresh, which a Fresh or drift-unknown verdict does.
+ */
+describe("DriftDashboard Refresh eligibility", () => {
+  /** HEAD is older than this value: placement put it newer, so pull. */
+  const PULL: PagePlacementSummary = {
+    trunk: "main",
+    newer: ["c0ffee1"],
+    shallow: [],
+    incomplete: false,
+  };
+  const lag = { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 };
+  const row = (
+    slug: string,
+    state: RefStatus,
+    refs: RefDrift[],
+    placement: PagePlacementSummary = PLACED,
+  ) => ({
+    id: `page-${slug}`,
+    slug,
+    title: slug,
+    type: "module",
+    role: "content" as const,
+    generated_at_sha: "abc1234",
+    verified_at_sha: null,
+    state,
+    refs,
+    placement,
+  });
+  const mixed = driftDashboardPages(
+    [
+      row("fresh-page", "fresh", [{ ref: { kind: "file", path: "src/f.ts" }, status: "fresh", reason: "unchanged" }]),
+      row("unknown-page", "unknown", [
+        { ref: { kind: "file", path: "src/u.ts" }, status: "unknown", reason: "file too large" },
+      ]),
+      row("stale-behind", "stale", [staleRef], PULL),
+      row("stale-plain", "stale", [staleRef]),
+    ],
+    {
+      lag: new Map(["fresh-page", "unknown-page", "stale-behind", "stale-plain"].map((slug) => [slug, lag])),
+      thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+    },
+  );
+
+  function renderMixed() {
+    render(
+      <DriftDashboard
+        pages={mixed}
+        graph={{ dangling: [], orphans: [] }}
+        malformed={[]}
+        headSha="784ade4f0a1b"
+        summary={summarizeWikiFreshness(mixed, { tipAt: trunk.tipAt })}
+        trunk={trunk}
+      />,
+    );
+  }
+
+  function rowOf(slug: string): HTMLElement {
+    const item = screen.getByRole("link", { name: slug }).closest("li");
+    if (!item) throw new Error(`no row for ${slug}`);
+    return item;
+  }
+
+  beforeEach(() => {
+    // No run in flight, so every row's own button is on offer.
+    refreshApi.read.mockResolvedValue({ run: null });
+  });
+
+  it("verdicts permit refresh on the Fresh and drift-unknown rows, which is not eligibility", () => {
+    const verdicts = Object.fromEntries(mixed.map((page) => [page.slug, page.verdict]));
+    expect(verdicts["fresh-page"].alternates).toContain("refresh");
+    expect(verdicts["unknown-page"].alternates).toContain("refresh");
+    expect(verdicts["stale-behind"].remedy).toBe("pull");
+    expect(verdicts["stale-plain"].remedy).toBeNull();
+  });
+
+  it("shows no Refresh on a Fresh row, a drift-unknown row or a remedy row", async () => {
+    renderMixed();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+
+    for (const slug of ["fresh-page", "unknown-page", "stale-behind"]) {
+      expect(within(rowOf(slug)).queryByRole("button", { name: "Refresh" })).toBeNull();
+    }
+    // The remedy row names its remedy instead, with the verdict's reason.
+    const remedy = within(rowOf("stale-behind")).getByText("pull first");
+    expect(remedy).toHaveAttribute("title", mixed[2].verdict.reason);
+  });
+
+  it("shows Refresh on a Stale row with no remedy", async () => {
+    renderMixed();
+
+    const button = await within(rowOf("stale-plain")).findByRole("button", { name: "Refresh" });
+    await waitFor(() => expect(button).toBeEnabled());
+    expect(within(rowOf("stale-plain")).queryByText("pull first")).toBeNull();
+  });
+
+  it("bulk-refreshes exactly the Stale set minus remedy Pages", async () => {
+    refreshApi.start.mockResolvedValue({ status: "transport-error", message: "stop here" });
+    renderMixed();
+
+    const bulk = await screen.findByRole("button", { name: /^Refresh 1 stale page/ });
+    await waitFor(() => expect(bulk).toBeEnabled());
+    const user = userEvent.setup();
+    await user.click(bulk);
+    await user.click(screen.getByRole("button", { name: "Yes, refresh 1 page" }));
+
+    await waitFor(() => expect(refreshApi.start).toHaveBeenCalledTimes(1));
+    expect(refreshApi.start.mock.calls[0][0]).toMatchObject({ slugs: ["stale-plain"] });
   });
 });

@@ -135,6 +135,17 @@ export function checkoutRemedy(summary: PagePlacementSummary): CheckoutRemedy | 
 }
 
 /**
+ * A Checkout remedy together with its one wording, as a surface receives it:
+ * get_page's `remedy`, and the reader's banner and dialog.
+ */
+export type CheckoutRemedyNotice = { kind: CheckoutRemedy; instruction: string };
+
+/** The {@link CheckoutRemedyNotice} for a remedy, worded by {@link remedyInstruction}. */
+export function remedyNotice(remedy: CheckoutRemedy, trunk: string | null): CheckoutRemedyNotice {
+  return { kind: remedy, instruction: remedyInstruction(remedy, trunk) };
+}
+
+/**
  * The one wording of each remedy, which every surface prints as is (the
  * verdict's reason, the reader dialog, get_page), so no two can disagree.
  */
