@@ -22,6 +22,7 @@ import {
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
 import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
+import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
 const relatedHitShape = {
   id: z.string(),
@@ -191,9 +192,49 @@ const fileNeighborShape = z.object({
 /** A cycle is its member paths in walk order; `[a, b]` means `a → b → a`. */
 const cycleShape = z.array(z.string());
 
+/**
+ * get_page's description for a server holding `authority`. It maps the
+ * verdict's repair names onto this endpoint's tools (ADR-0041), and ADR-0059
+ * amends that mapping for unattended mode: an Unattended endpoint lists no
+ * `revalidate_page` and refuses every `save_page` update, so there the
+ * rewriting repairs map to no tool and the Agent reports them instead.
+ */
+export function getPageDescription(authority: McpAuthority): string {
+  const repairs =
+    authority === "direct"
+      ? "recommended uses the reader's repair names: on this endpoint refresh " +
+        "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
+        "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
+        "other actions the verdict permits. "
+      : `recommended uses the reader's repair names, and ${UNATTENDED_NO_REWRITE}: refresh, regenerate and ` +
+        "revalidate map to no tool here, and investigate means finding what the missing code became; report the " +
+        "recommendation, and what you found, instead of repairing the Page. alternates lists the other actions the " +
+        "verdict permits. ";
+  return (
+    "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
+    "(state, headline, reason, recommended repair, Lag), the cited References whose code changed or is gone " +
+    "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
+    "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
+    "what rests on them before relying on it. references: 0 means nothing on the Page is " +
+    "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
+    "can read fresh while changed is non-empty. " +
+    repairs +
+    "When freshness.remedy is set, this checkout cannot judge the Page: " +
+    "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
+    "revalidate map to no tool; stop and report remedy.instruction instead. Each citation in checkoutBehind was " +
+    `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
+    "Errors if no such page exists."
+  );
+}
+
+/**
+ * Register the read tools. `authority` only words the texts that would
+ * otherwise send an Agent to a write tool (ADR-0059); it gates no read.
+ */
 export function registerReadTools(
   server: McpServer,
-  policy: OpsPolicy = {},
+  policy: OpsPolicy,
+  { authority }: { authority: McpAuthority },
 ): void {
   addTool(server, "find_related",
     {
@@ -441,21 +482,7 @@ export function registerReadTools(
   addTool(server, "get_page",
     {
       title: "Get a wiki page",
-      description:
-        "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
-        "(state, headline, reason, recommended repair, Lag), the cited References whose code changed or is gone " +
-        "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
-        "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
-        "what rests on them before relying on it. references: 0 means nothing on the Page is " +
-        "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
-        "can read fresh while changed is non-empty. recommended uses the reader's repair names: on this endpoint refresh " +
-        "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
-        "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
-        "other actions the verdict permits. When freshness.remedy is set, this checkout cannot judge the Page: " +
-        "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
-        "revalidate map to no tool; stop and report remedy.instruction instead. Each citation in checkoutBehind was " +
-        `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
-        "Errors if no such page exists.",
+      description: getPageDescription(authority),
       inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),
@@ -577,7 +604,7 @@ export function registerReadTools(
       inputSchema: {},
     },
     async () =>
-      guard(async () => ({ content: text(buildAuthoringGuide()) })),
+      guard(async () => ({ content: text(buildAuthoringGuide(authority)) })),
   );
 
 }

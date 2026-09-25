@@ -531,6 +531,36 @@ describe("savePage (create)", () => {
     expect(second.warnings![0]).toContain("2 of 2");
   });
 
+  it("steers an unattended create at a cross-link, never at the update it may not make (ADR-0059)", async () => {
+    const first = await savePage(
+      input({
+        title: "Auth module",
+        type: "module",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> and ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, authority: "direct", git },
+    );
+    expect(first.status).toBe("created");
+
+    const second = await savePage(
+      input({
+        title: "Session lifecycle",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> then ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, authority: "unattended", git },
+    );
+    expect(second.status).toBe("created");
+    if (second.status !== "created") return;
+    expect(second.warnings).toHaveLength(1);
+    expect(second.warnings![0]).toContain("Auth module");
+    expect(second.warnings![0]).toContain("consider cross-linking");
+    expect(second.warnings![0]).not.toContain("save_page");
+  });
+
   it("narrows overlap checks through reverse indexes on a large map", () => {
     const shared: PageInput = {
       id: "SHARED",
@@ -563,6 +593,7 @@ describe("savePage (create)", () => {
         { kind: "symbol", path: "src/shared.ts", symbol: "two" },
       ],
       map,
+      "direct",
     );
     expect(warnings).toHaveLength(1);
     expect(_overlapWarningStatsForTests().candidateChecks).toBe(1);
@@ -702,6 +733,33 @@ describe("savePage (create)", () => {
       } finally {
         await releaseExpandLock(wikiDir);
       }
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+    });
+
+    it("refuses an unattended update before validation, so an invalid body is forbidden, not invalid", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      // Invalid on the counts validation checks first: frontmatter in the
+      // body, an unknown type and a citation to a file that does not exist.
+      const invalid = input({
+        id: created.page.id,
+        type: "bogus" as never,
+        body:
+          "---\ntitle: Smuggled\n---\n# Login handling\n\nSee " +
+          '<Citation path="src/missing.ts" symbol="nope" />.\n',
+      });
+      const treeBefore = await snapshotTree(wikiDir);
+      // The same submission is invalid to a caller who may update, so the
+      // unattended outcome below can only come from the refusal at the top.
+      const direct = await savePage(invalid, { cwd, wikiDir, authority: "direct", git });
+      expect(direct.status).toBe("invalid");
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+
+      const outcome = await savePage(invalid, { cwd, wikiDir, authority: "unattended", git });
+      // A resubmission that fixed these errors would still be refused, so
+      // an "invalid" here would send the Agent on a pointless fix loop.
+      expect(outcome.status).toBe("forbidden");
       expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
     });
 

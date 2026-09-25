@@ -23,7 +23,8 @@
  * Authority (ADR-0059): the server holds direct authority for the Agent that
  * spawns it, or runs Unattended (`authority.ts`); it never holds human
  * authority. Unattended, it drops `revalidate_page` and refuses `save_page`
- * updates; creates remain.
+ * updates; creates remain, and every tool description, summary and the
+ * authoring guide word their advice for it.
  *
  * Constructing the server has no side effects (no stdio, no scans), so it can be
  * driven from an in-memory transport in tests. `main.ts` wires the stdio
@@ -217,7 +218,7 @@ export function createCodewikiMcpServer(
     },
     async (uri) => ({
       contents: [
-        { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide() },
+        { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide(authority) },
       ],
     }),
   );
@@ -260,8 +261,12 @@ export function createCodewikiMcpServer(
   // `<wikiDir>/.cache/` as a side effect of reading. `persistCache: false`
   // computes the same graph in memory and never writes it (COD read-only gate).
   const policy = { persistCache: !readOnly } as const;
-  registerReadTools(server, policy);
-  registerHealthTools(server, policy);
+  // Every surface that would send an Agent to a write tool words it for this
+  // authority (ADR-0059 amends ADR-0041's tool mapping for unattended mode):
+  // an Unattended Agent is told to report what it would otherwise rewrite or
+  // Revalidate, never pointed at a tool it lacks or that would refuse it.
+  registerReadTools(server, policy, { authority });
+  registerHealthTools(server, policy, { authority });
   if (!readOnly) registerWriteTools(server, { authority });
 
   return server;

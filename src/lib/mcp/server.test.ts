@@ -206,6 +206,64 @@ describe("createCodewikiMcpServer", () => {
     );
   });
 
+  describe("tool texts follow the authority (ADR-0059 amends ADR-0041's tool mapping)", () => {
+    /** Every Agent-facing text a server publishes before any call. */
+    async function surfaceText(opts: { readOnly?: boolean; authority: McpAuthority }) {
+      const { client } = await connect(opts);
+      // Tool descriptions, input-field descriptions and output schemas alike.
+      const { tools } = await client.listTools();
+      const { resources } = await client.listResources();
+      const guide = await client.readResource({ uri: "codewiki://authoring-guide" });
+      const guideTool = await client.callTool({ name: "get_authoring_guide", arguments: {} });
+      return JSON.stringify({ tools, resources, guide, guideTool });
+    }
+    /** Advice an Unattended endpoint would refuse: an update by id. */
+    const UPDATE_ADVICE = /save_page`? (with|and) its `?id/;
+
+    it("sends a direct Agent to the update and Revalidation tools it lists", async () => {
+      // Pins both patterns to real text, so their absence under unattended
+      // authority below is not vacuous.
+      const text = await surfaceText({ authority: "direct" });
+      expect(text).toContain("revalidate_page");
+      expect(text).toMatch(UPDATE_ADVICE);
+    });
+
+    it("never sends an Unattended Agent to revalidate_page or a save_page update", async () => {
+      // ADR-0059: the Unattended endpoint lists no revalidate_page and refuses
+      // every save_page update, so no text may route an Agent to either.
+      for (const readOnly of [false, true]) {
+        const text = await surfaceText({ readOnly, authority: "unattended" });
+        expect(text, `readOnly=${readOnly}`).not.toContain("revalidate_page");
+        expect(text, `readOnly=${readOnly}`).not.toMatch(UPDATE_ADVICE);
+        expect(text, `readOnly=${readOnly}`).toContain("runs Unattended");
+      }
+    });
+
+    it("maps the rewriting repairs to no tool in get_page's description, keeping the remedy rule", async () => {
+      const { client } = await connect({ authority: "unattended" });
+      const getPage = (await client.listTools()).tools.find((tool) => tool.name === "get_page");
+      const description = getPage?.description ?? "";
+      expect(description).toContain("refresh, regenerate and revalidate map to no tool here");
+      expect(description).toContain("report the recommendation");
+      expect(description).toContain("stop and report remedy.instruction instead");
+      expect(description).toContain(CHECKOUT_BEHIND_MEANING);
+    });
+
+    it("answers a duplicate with a hand-off, not an update, in check_dedup's summary", async () => {
+      const { client } = await connect({ authority: "unattended" });
+      const hit = await client.callTool({ name: "check_dedup", arguments: { concept: "login" } });
+      expect((hit.structuredContent as { duplicate: boolean }).duplicate).toBe(true);
+      const [summary] = hit.content as { type: string; text: string }[];
+      expect(summary.text).not.toContain("update that page");
+      expect(summary.text).toContain("runs Unattended");
+
+      const { client: direct } = await connect({ authority: "direct" });
+      const directHit = await direct.callTool({ name: "check_dedup", arguments: { concept: "login" } });
+      const [directSummary] = directHit.content as { type: string; text: string }[];
+      expect(directSummary.text).toContain("update that page instead of creating a new one");
+    });
+  });
+
   it("describes Checkout behind in its one wording, and leaves a remedy's words to remedy.instruction", async () => {
     // Both tools can hand an Agent a Checkout-behind citation (ADR-0059). A
     // description that paraphrased the remedy would be a second wording that
@@ -1285,6 +1343,8 @@ describe("createCodewikiMcpServer", () => {
       });
       const [summary] = refused.content as { type: string; text: string }[];
       expect(summary.text).toContain("an Unattended run may create Pages but never update one");
+      // Names every way the env leaves an endpoint Unattended, not only two.
+      expect(summary.text).toContain('CODEWIKI_MCP_AUTHORITY is not "direct"');
       expect(await readFile(pagePath, "utf8")).toBe(pageBefore);
       expect(await readFile(indexPath, "utf8")).toBe(indexBefore);
 

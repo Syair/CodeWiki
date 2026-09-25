@@ -158,10 +158,17 @@ export function registerWriteTools(
           "cited file must exist, and only the locked component vocabulary " +
           'is allowed. status "invalid" carries per-reference errors — fix ' +
           'and resubmit. status "duplicate" means the concept is already ' +
-          "covered (dedup-at-source): update the returned page (save_page " +
-          "with its id) instead of retitling to force a create. status " +
-          '"forbidden" means this endpoint runs Unattended: an Unattended ' +
-          "run may create Pages but never update one. status " +
+          (authority === "direct"
+            ? "covered (dedup-at-source): update the returned page (save_page " +
+              "with its id) instead of retitling to force a create. status " +
+              '"forbidden" means this endpoint runs Unattended: an Unattended ' +
+              "run may create Pages but never update one. status "
+            : // ADR-0059: the direct wording's update advice would only
+              // earn a "forbidden" here, so this server says so up front.
+              "covered (dedup-at-source): report the returned page instead " +
+              "of retitling to force a create. This endpoint runs Unattended, " +
+              "and an Unattended run may create Pages but never update one " +
+              '(ADR-0059): a call with an id returns status "forbidden". status ') +
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +
@@ -171,7 +178,11 @@ export function registerWriteTools(
             .string()
             .optional()
             .describe(
-              "Existing page's immutable id to UPDATE in place (full content replacement; parent may not change). Omit to create.",
+              authority === "direct"
+                ? "Existing page's immutable id to UPDATE in place (full content replacement; parent may not change). Omit to create."
+                : // Kept in the schema so an id comes back as a branchable
+                  // "forbidden" rather than a schema error (ADR-0020).
+                  'Omit: this endpoint runs Unattended and only creates Pages, so any id is refused with status "forbidden" (ADR-0059).',
             ),
           title: z.string().min(1).describe("Topic-noun page title"),
           type: z.enum(PAGE_TYPES),
@@ -255,10 +266,15 @@ export function registerWriteTools(
                         .map((e) => `- ${e}`)
                         .join("\n")}`
                     : outcome.status === "forbidden"
-                      ? "Not updated: an Unattended run may create Pages but never " +
-                        "update one, and this Live endpoint runs Unattended " +
-                        "(CODEWIKI_MCP_AUTHORITY=unattended, or CI set with no " +
-                        "authority variable). Nothing was written."
+                      ? // Every production endpoint takes its authority from
+                        // the env (main.ts), and anything but "direct" there
+                        // runs Unattended (parseMcpAuthorityEnv), so the cause
+                        // is worded as the variable not saying "direct".
+                        "Not updated: an Unattended run may create Pages but never " +
+                        "update one, and this Live endpoint runs Unattended because " +
+                        'CODEWIKI_MCP_AUTHORITY is not "direct" (unset while CI is ' +
+                        'set, "unattended", or a value it does not recognize, "human" ' +
+                        "included). Nothing was written."
                       : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
           if (outcome.status === "created" || outcome.status === "updated") {

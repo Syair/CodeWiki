@@ -313,10 +313,15 @@ export function _overlapWarningStatsForTests(): {
  * Heuristic: warn when an existing page already cites at least half of the
  * new page's units, with a minimum of two shared units so a single shared
  * hub symbol doesn't cry wolf.
+ *
+ * The advice follows `authority`: only a caller that may update an existing
+ * Page is told to (ADR-0059), so an Unattended create is steered at a
+ * cross-link, never at the update its endpoint would refuse.
  */
 export function overlapWarnings(
   references: Reference[],
   map: RoutingMap,
+  authority: CallerAuthority,
 ): string[] {
   if (references.length < 2) return [];
   // Reverse indexes narrow the candidate pages to those that cite one of the
@@ -353,7 +358,9 @@ export function overlapWarnings(
   return [
     `High source overlap with "${best.entry.title}" (${best.entry.slug}): ` +
       `${best.shared} of ${references.length} cited units are already cited there — ` +
-      `consider cross-linking, or updating that page via save_page with its id instead.`,
+      (mayFoldUpdateExisting(authority)
+        ? `consider cross-linking, or updating that page via save_page with its id instead.`
+        : `consider cross-linking to it instead (an Unattended run cannot update that page).`),
   ];
 }
 
@@ -610,7 +617,7 @@ export async function savePage(
           },
         };
       }
-      const warnings = overlapWarnings(derived.references, lockedMap);
+      const warnings = overlapWarnings(derived.references, lockedMap, opts.authority);
 
       // Strict resolution above guarantees every derived Reference resolves, so
       // capture stamps them all and the Page is born Fresh by construction.

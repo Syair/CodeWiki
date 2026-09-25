@@ -12,6 +12,16 @@ import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 export type McpAuthority = Extract<CallerAuthority, "direct" | "unattended">;
 
 /**
+ * Why an Unattended endpoint routes an Agent to no Page-rewriting tool, in
+ * one wording for every tool text that would otherwise name one (ADR-0059,
+ * amending ADR-0041's tool mapping for unattended mode). It claims no create
+ * either way, so it also holds on a read-only server, which lists no write
+ * tool at all.
+ */
+export const UNATTENDED_NO_REWRITE =
+  "this endpoint runs Unattended, so it cannot rewrite or Revalidate an existing Page (ADR-0059)";
+
+/**
  * Parse `CODEWIKI_MCP_AUTHORITY`, with `CI` deciding the default.
  *
  * Mirrors `parseReadOnlyEnv`: authority fails closed (ADR-0059). With no
@@ -22,6 +32,15 @@ export type McpAuthority = Extract<CallerAuthority, "direct" | "unattended">;
  * read, `human` included (the endpoint never holds it), is a caller who meant
  * to say something about authority, so it runs Unattended with a warning on
  * stderr rather than falling back to direct.
+ *
+ * The CI default only fails closed when the MCP host passes `CI` on to the
+ * server. Hosts need not: the MCP SDK's stdio client spawns with a short
+ * allowlist of inherited variables (HOME, PATH, USER and the like, or their
+ * Windows counterparts) plus the server entry's own `env`, so a CI job's
+ * endpoint spawned that way sees no `CI` and keeps direct authority. An
+ * unattended pipeline therefore sets `CODEWIKI_MCP_AUTHORITY=unattended` in
+ * the server entry's `env`, as Ask does (`writeAskMcpConfig`), rather than
+ * relying on `CI`.
  */
 export function parseMcpAuthorityEnv(
   raw: string | undefined,

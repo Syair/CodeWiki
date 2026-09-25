@@ -7,11 +7,20 @@ import {
   type OpsPolicy,
 } from "@/lib/mcp/operations";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
+import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
+/**
+ * Register the health reads. `authority` only words the advice that would
+ * otherwise send an Agent to a Page update: an Unattended endpoint refuses
+ * every `save_page` update and lists no `revalidate_page` (ADR-0059), so
+ * there the advice is to report, never to rewrite. It gates no read.
+ */
 export function registerHealthTools(
   server: McpServer,
-  policy: OpsPolicy = {},
+  policy: OpsPolicy,
+  { authority }: { authority: McpAuthority },
 ): void {
+  const direct = authority === "direct";
   addTool(server, "check_dedup",
     {
       title: "Dedup check (duplicate-page precheck)",
@@ -21,8 +30,12 @@ export function registerHealthTools(
         "content that will be turned away as a duplicate. Advisory only — " +
         "save_page re-runs the authoritative check under the write lock. " +
         "duplicate=true returns the existing page: read it with get_page and " +
-        "update it (save_page with its id) instead of creating a " +
-        "near-duplicate. (For what the wiki does and doesn't cover " +
+        (direct
+          ? "update it (save_page with its id) instead of creating a " +
+            "near-duplicate. "
+          : "report it instead of creating a near-duplicate; " +
+            `${UNATTENDED_NO_REWRITE}. `) +
+        "(For what the wiki does and doesn't cover " +
         "codebase-wide, use get_coverage instead.) First time authoring? " +
         "Read the guide: get_authoring_guide.",
       inputSchema: {
@@ -58,7 +71,11 @@ export function registerHealthTools(
       guard(async () => {
         const result = await checkDedupOp(concept, callCwd, { limit });
         const summary = result.duplicate
-          ? `Duplicate of "${result.page.title}" (${result.page.url}) — update that page instead of creating a new one.`
+          ? `Duplicate of "${result.page.title}" (${result.page.url}) — ` +
+            (direct
+              ? "update that page instead of creating a new one."
+              : // save_page's duplicate summary words the same hand-off.
+                "do not create a new one; this Live endpoint runs Unattended, so leave its update to a direct or human session.")
           : `No duplicate — authoring a new page is appropriate.`;
         return {
           content: text(summary),
@@ -164,10 +181,17 @@ export function registerHealthTools(
         "(defaulting to the files dirty against HEAD — run it after finishing " +
         "a change, before committing), returns every page whose References " +
         "cite one of them, with the page's fresh/stale/broken roll-up and a " +
-        "per-reference verdict + reason. stale = cited content changed " +
-        "(rewrite the page via save_page); broken = a cited symbol/range no " +
-        "longer resolves (you likely renamed or moved it — you know where it " +
-        "went, so repair the citations too). An empty pages list with " +
+        "per-reference verdict + reason. " +
+        (direct
+          ? "stale = cited content changed " +
+            "(rewrite the page via save_page); broken = a cited symbol/range no " +
+            "longer resolves (you likely renamed or moved it — you know where it " +
+            "went, so repair the citations too). "
+          : "stale = cited content changed; broken = a cited symbol/range no " +
+            "longer resolves (you likely renamed or moved it, and know where it " +
+            "went). Report those pages, and where their code went, rather " +
+            `than repairing them: ${UNATTENDED_NO_REWRITE}. `) +
+        "An empty pages list with " +
         "checkoutBehind 0 means no page cites the changed code. " +
         "checkoutBehind counts the pages citing it " +
         "whose evidence is newer than this checkout: they are not listed, " +
