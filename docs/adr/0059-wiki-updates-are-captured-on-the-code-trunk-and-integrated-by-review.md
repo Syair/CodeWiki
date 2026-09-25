@@ -44,7 +44,7 @@ Every commit value a Page holds is placed per clone: an Evidence commit, a Locat
 
 1. `rev-parse --is-shallow-repository` and partial-clone detection;
 2. exact first-parent membership on the tracking and local lines, by one unbounded `rev-list --first-parent` per tip;
-3. containment in HEAD for values on a line: an index comparison when HEAD is on that line, else `merge-base --is-ancestor`;
+3. containment in HEAD for values on a line: an index comparison when HEAD is on that line, else one `merge-base --all HEAD <tip>` per line, whose single on-line base splits the line (a value at or past it is contained); per-value `merge-base --is-ancestor` only in a shallow clone or when a base lies off the line;
 4. only when some value is on neither line, one `rev-list --all --reflog`.
 
 Placement never reads a tree, but the Lag walk does: `log --first-parent --name-only` lists each trunk commit's files. In a treeless (`tree:*`) or unrecognised partial clone that walk could answer only by fetching trees lazily, so Lag reads Unknown there (cause `history-unreadable`: re-clone blobless or full) on every git version. The gate is the clone's filter, not git's version, so the reading and the sweep's cacheability are the same whether or not git is new enough to refuse the lazy fetch.
