@@ -47,6 +47,8 @@ Every commit value a Page holds is placed per clone: an Evidence commit, a Locat
 3. containment in HEAD for values on a line: an index comparison when HEAD is on that line, else `merge-base --is-ancestor`;
 4. only when some value is on neither line, one `rev-list --all --reflog`.
 
+Placement never reads a tree, but the Lag walk does: `log --first-parent --name-only` lists each trunk commit's files. In a treeless (`tree:*`) or unrecognised partial clone that walk could answer only by fetching trees lazily, so Lag reads Unknown there (cause `history-unreadable`: re-clone blobless or full) on every git version. The gate is the clone's filter, not git's version, so the reading and the sweep's cacheability are the same whether or not git is new enough to refuse the lazy fetch.
+
 One table drives Drift, Lag, New dependents and write refusals:
 
 | class | Drift | Lag | as a Dependents baseline or acknowledgement | as a pre-write value in its I6 set |
