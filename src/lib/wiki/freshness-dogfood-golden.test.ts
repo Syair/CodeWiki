@@ -294,11 +294,13 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
  * {@link FORK_BACK} commits back on origin/main with one commit of its own,
  * placing every commit value this repository's own wiki stores there.
  *
- * HEAD is then on neither trunk line, so every value on a line needs one
- * containment check, the most placement ever asks of git for a read. The cost
+ * HEAD is then on neither trunk line, the most placement ever asks of git for
+ * a read: containment in HEAD can no longer be read off HEAD's position. The
+ * fork point is on origin's first-parent line, so one `merge-base` there
+ * gives the position instead, and no value needs a check of its own. The cost
  * is logged for the PR body and bounded here: at most two line walks, at most
- * one merge-base per distinct value on a line, and no reachability walk when
- * every value sits on a line.
+ * one merge base per line and no per-value check, and no reachability walk
+ * when every value sits on a line.
  *
  * The branch is a linked worktree of the golden's clone. It shares that
  * clone's objects and refs (so its basis, origin/main at {@link PINNED}, is
@@ -337,7 +339,7 @@ describe("placement cost on a feature branch of the dogfood clone", () => {
     cost = { values: [...values], placement, placed };
   }, TIMEOUT_MS);
 
-  it("stays within two line walks, one merge-base per line value, and no reachability walk", (ctx) => {
+  it("stays within two line walks, one merge base per line, and no reachability walk", (ctx) => {
     if (!cost) {
       // Skips, loudly, or fails under CI, when the clone could not be built.
       requireFixture(ctx);
@@ -362,7 +364,10 @@ describe("placement cost on a feature branch of the dogfood clone", () => {
     expect(placement.facts.basis).toMatchObject({ kind: "tracking", ref: "origin/main", tip: PINNED });
     expect(values.length).toBeGreaterThan(0);
     expect(spent.lineWalks).toBeLessThanOrEqual(2);
-    expect(spent.ancestorChecks).toBeLessThanOrEqual(onLine.size);
+    expect(spent.mergeBases).toBeLessThanOrEqual(2);
+    // The merge base lies on origin's line, so it decides every value there.
+    expect(spent.ancestorChecks).toBe(0);
+    expect(spent.mergeBases).toBeLessThanOrEqual(onLine.size);
     const offBothLines = [...placed.values()].some((p) => p.class !== "line" && p.class !== "newer");
     if (!offBothLines) expect(spent.reachabilityWalks).toBe(0);
     else expect(spent.reachabilityWalks).toBeLessThanOrEqual(1);

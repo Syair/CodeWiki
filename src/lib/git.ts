@@ -634,9 +634,14 @@ export interface GitPort {
    * {@link UNRECORDED_PARTIAL_FILTER} for one that records none; empty for a
    * full clone. Read from config alone, so it reads no object. Unanswered when
    * `cwd` is in no repository git will open, never empty: an unknown clone
-   * must not read as a full one.
+   * must not read as a full one. `inRepository` says the caller has just
+   * proved the repository from the same `cwd` (with {@link repoFacts}), so
+   * the proof is not spawned again.
    */
-  partialCloneFilters(cwd: string): Promise<GitAnswer<string[]>>;
+  partialCloneFilters(
+    cwd: string,
+    opts?: { inRepository?: boolean },
+  ): Promise<GitAnswer<string[]>>;
   /**
    * Does `.gitignore` ignore `path` (relative to `cwd`)? `check-ignore -q`:
    * exit 0 is true, 1 false, anything else (128 for a path outside the
@@ -668,6 +673,13 @@ export interface GitPort {
    * (an unknown commit is 128) unanswered. Full shas only.
    */
   isAncestor(cwd: string, ancestor: string, descendant: string): Promise<GitAnswer<boolean>>;
+  /**
+   * `merge-base --all`: every best common ancestor of `a` and `b`, as full
+   * shas; empty when they share no history (git's exit 1). Full shas only.
+   * In a shallow clone git reads each boundary commit as a root, so there
+   * the answer can miss ancestry the clone does not hold.
+   */
+  mergeBases(cwd: string, a: string, b: string): Promise<GitAnswer<string[]>>;
   /**
    * Every commit reachable from a local ref or a reflog (`rev-list --all
    * --reflog`): what "in clone" means (ADR-0059). A commit merely present in
@@ -1032,17 +1044,18 @@ export const systemGit: GitPort = {
       : GIT_FAILED;
   },
 
-  async partialCloneFilters(cwd) {
+  async partialCloneFilters(cwd, opts = {}) {
     // `config` finds no repository without failing: outside one, or in one
     // git refuses for dubious ownership, it reads global and system config
     // alone and exits 1 or 0 as those match. Read that way, "no repository"
     // would answer "full clone" and open historical reads it gates, so the
-    // repository is proved by a `rev-parse` run alongside.
+    // repository is proved by a `rev-parse` run alongside, unless the caller
+    // has just proved it.
     const [repository, result] = await Promise.all([
-      runGit(cwd, ["rev-parse", "--git-dir"]),
+      opts.inRepository ? null : runGit(cwd, ["rev-parse", "--git-dir"]),
       runGit(cwd, ["config", "-z", "--get-regexp", PARTIAL_CLONE_KEYS]),
     ]);
-    if (!repository.ok) return unanswered(repository);
+    if (repository && !repository.ok) return unanswered(repository);
     // Exit 1 is config's "no key matched": a full clone.
     if (!result.ok) {
       return result.kind === "exit" && result.code === 1 ? answered([]) : unanswered(result);
@@ -1115,6 +1128,19 @@ export const systemGit: GitPort = {
     if (result.ok) return answered(true);
     if (result.kind === "exit" && result.code === 1) return answered(false);
     return unanswered(result);
+  },
+
+  async mergeBases(cwd, a, b) {
+    if (!isFullSha(a) || !isFullSha(b)) return GIT_FAILED;
+    const result = await runGit(cwd, ["merge-base", "--all", a, b]);
+    if (!result.ok) {
+      // Exit 1, silently, is "no common ancestor"; a bad object is 128.
+      return result.kind === "exit" && result.code === 1 && result.stderr.trim() === ""
+        ? answered([])
+        : unanswered(result);
+    }
+    const bases = parseShaLines(result.stdout);
+    return bases ? answered(bases) : GIT_FAILED;
   },
 
   async reachableCommits(cwd) {
@@ -1586,6 +1612,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "refTips",
   "firstParentLine",
   "isAncestor",
+  "mergeBases",
   "reachableCommits",
   "refsDigest",
   "firstParentHistory",
@@ -1700,6 +1727,19 @@ function graphModel(graph: FakeCommitGraph) {
       const excluded = ancestors([exclude]);
       return line(include).filter((sha) => !excluded.has(sha)).length;
     },
+    /**
+     * `merge-base --all a b`: the common ancestors no other common ancestor
+     * descends from, sorted. A boundary commit is a root, as git reads it.
+     */
+    mergeBases: (a: string, b: string): string[] => {
+      const fromA = ancestors([a]);
+      const common = [...ancestors([b])].filter((sha) => fromA.has(sha));
+      return common
+        .filter((base) =>
+          common.every((other) => other === base || !ancestors([other]).has(base)),
+        )
+        .sort();
+    },
   };
 }
 
@@ -1748,9 +1788,13 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     async repoFacts(cwd) {
       if (!graph) return GIT_FAILED;
       const cut = graph.boundary();
+      // The top level `showToplevel` answers, where a work tree is modelled,
+      // so a caller reusing this one sees the same directory.
+      const tree = graphFixture?.workTree;
       return answered({
         commonDir: resolve(cwd, ".git"),
-        toplevel: resolve(cwd),
+        toplevel:
+          tree && withinDir(tree.toplevel, cwd) ? toPosixPath(resolve(tree.toplevel)) : resolve(cwd),
         shallow: cut.length > 0,
         shallowKey: cut.length > 0 ? shallowKeyOf(cut.map((sha) => `${sha}\n`).join("")) : "full",
       });
@@ -1799,6 +1843,11 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       if (!graph || !isFullSha(ancestor) || !isFullSha(descendant)) return GIT_FAILED;
       if (!graph.has(ancestor) || !graph.has(descendant)) return GIT_FAILED;
       return answered(graph.ancestors([descendant]).has(ancestor.toLowerCase()));
+    },
+    async mergeBases(_cwd, a, b) {
+      if (!graph || !isFullSha(a) || !isFullSha(b)) return GIT_FAILED;
+      if (!graph.has(a) || !graph.has(b)) return GIT_FAILED;
+      return answered(graph.mergeBases(a, b));
     },
     async reachableCommits() {
       return graph ? answered(graph.reachable()) : GIT_FAILED;

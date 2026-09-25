@@ -583,6 +583,22 @@ describe("systemGit placement primitives", () => {
     expect(await systemGit.gitlinksAmong(plainDir, ["x"])).toEqual(FAILED);
   });
 
+  it("mergeBases lists the best common ancestors, none for unrelated history, and fails on 128", async () => {
+    expect(await systemGit.mergeBases(repo, side, trunk)).toEqual({ ok: true, value: [base] });
+    expect(await systemGit.mergeBases(repo, side, tip)).toEqual({ ok: true, value: [side] });
+    expect(await systemGit.mergeBases(repo, orphan, tip)).toEqual({ ok: true, value: [tip] });
+
+    // A root commit of its own shares no history: git's silent exit 1.
+    const unrelated = (
+      await gitArgs(repo, "commit-tree", `${base}^{tree}`, "-m", "unrelated")
+    ).trim();
+    expect(await systemGit.mergeBases(repo, unrelated, tip)).toEqual({ ok: true, value: [] });
+
+    expect(await systemGit.mergeBases(repo, "0".repeat(40), tip)).toEqual(FAILED);
+    expect(await systemGit.mergeBases(repo, side.slice(0, 7), tip)).toEqual(FAILED);
+    expect(await systemGit.mergeBases(plainDir, side, tip)).toEqual(FAILED);
+  });
+
   it("refTips reads existing refs exactly, and refuses anything not fully qualified", async () => {
     // As a pattern, `refs/heads/feat` also matches refs/heads/feat/x.
     await git(repo, "branch feat/x feature");
@@ -692,6 +708,11 @@ describe("systemGit partialCloneFilters", { timeout: 30_000 }, () => {
 
   it("reads a full clone as having none", async () => {
     expect(await systemGit.partialCloneFilters(dir)).toEqual({ ok: true, value: [] });
+    // A caller that has proved the repository reads the same, one spawn fewer.
+    expect(await systemGit.partialCloneFilters(dir, { inRepository: true })).toEqual({
+      ok: true,
+      value: [],
+    });
   });
 
   it("fails, never reads as a full clone, where git opens no repository", async () => {
@@ -727,6 +748,10 @@ describe("systemGit partialCloneFilters", { timeout: 30_000 }, () => {
     await git(repo, "config remote.fork.promisor true");
     await git(repo, "config remote.off.promisor false");
     expect(await systemGit.partialCloneFilters(repo)).toEqual({
+      ok: true,
+      value: ["blob:limit=1m", UNRECORDED_PARTIAL_FILTER],
+    });
+    expect(await systemGit.partialCloneFilters(repo, { inRepository: true })).toEqual({
       ok: true,
       value: ["blob:limit=1m", UNRECORDED_PARTIAL_FILTER],
     });
@@ -1407,6 +1432,7 @@ describe("createFakeGit commit graph", () => {
       await flat.refTips("/repo", ["refs/heads/main"]),
       await flat.firstParentLine("/repo", m3),
       await flat.isAncestor("/repo", r, m3),
+      await flat.mergeBases("/repo", r, m3),
       await flat.reachableCommits("/repo"),
       await flat.firstParentHistory("/repo", { tip: m3 }),
     ]) {
@@ -1446,6 +1472,10 @@ describe("createFakeGit commit graph", () => {
     expect(await fake.isAncestor("/repo", s1, m3)).toEqual({ ok: true, value: true });
     expect(await fake.isAncestor("/repo", m3, m2)).toEqual({ ok: true, value: false });
     expect(await fake.isAncestor("/repo", sha("9"), m3)).toEqual(FAILED);
+    // The best common ancestors only: r is common to m3 and s1, but under s1.
+    expect(await fake.mergeBases("/repo", m3, s1)).toEqual({ ok: true, value: [s1] });
+    expect(await fake.mergeBases("/repo", u, m1)).toEqual({ ok: true, value: [r] });
+    expect(await fake.mergeBases("/repo", sha("9"), m3)).toEqual(FAILED);
     const reachable = valueOf(await fake.reachableCommits("/repo"));
     expect([...reachable].sort()).toEqual([r, m1, m2, m3, s1, orphan].sort());
     expect(await fake.refTips("/repo", ["refs/heads/main", "refs/heads/none"])).toEqual({
@@ -1718,6 +1748,16 @@ describe("fake-graph parity", () => {
       [graph.reflogOnly![0], head],
     ]) {
       await agree((port) => port.isAncestor(work, ancestor, descendant));
+    }
+    // origin's tip is the merge: its first parent is the trunk commit the
+    // feature branch forked beside, so their merge base is the root.
+    const trunkCommit = graph.commits.find((commit) => commit.sha === originTip)!.parents![0];
+    for (const [a, b] of [
+      [featureTip, trunkCommit],
+      [featureTip, head],
+      [graph.reflogOnly![0], featureTip],
+    ]) {
+      await agree((port) => port.mergeBases(work, a, b));
     }
     const [realReach, fakeReach] = await both((port) => port.reachableCommits(work));
     expect([...valueOf(fakeReach)].sort()).toEqual([...valueOf(realReach)].sort());

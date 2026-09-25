@@ -192,16 +192,97 @@ describe("openEvidencePlacement over a commit graph", () => {
       [m4]: { class: "newer", full: m4, line: "tracking" },
     });
     expect(onLine.cost.ancestorChecks).toBe(0);
+    expect(onLine.cost.mergeBases).toBe(0);
 
-    // On the feature branch: one containment check per distinct line value,
-    // then none at all for the same question from the next open.
+    // On the feature branch, forked at m1: one merge base on origin's line
+    // decides every value there by position, then none at all for the same
+    // question from the next open.
     const feature = await open(graph());
-    await feature.place([r, m1, m1.slice(0, 9), m4]);
-    expect(feature.cost.ancestorChecks).toBe(3);
+    expect(await classes(feature, [r, m1, m1.slice(0, 9), m4])).toEqual({
+      [r]: { class: "line", full: r, line: "tracking" },
+      [m1]: { class: "line", full: m1, line: "tracking" },
+      [m1.slice(0, 9)]: { class: "line", full: m1, line: "tracking" },
+      [m4]: { class: "newer", full: m4, line: "tracking" },
+    });
+    expect(feature.cost.mergeBases).toBe(1);
+    expect(feature.cost.ancestorChecks).toBe(0);
     const again = await open(graph());
     await again.place([r, m1, m4]);
-    expect(again.cost.ancestorChecks).toBe(0);
+    expect(again.cost.mergeBases).toBe(0);
     expect(again.cost.lineWalks).toBe(0);
+  });
+
+  it("asks per value only when the merge base fixes no position on the line", async () => {
+    // g1 branches from s1, which m2 merged: the merge base is s1, on neither
+    // first-parent line, so it says nothing about where containment starts.
+    const g1 = c(0x61);
+    const offBase = await open(
+      graph({
+        commits: [...graph().commits, { sha: g1, parents: [s1] }],
+        refs: { ...graph().refs, "refs/heads/g": g1 },
+        head: g1,
+      }),
+    );
+    expect(await classes(offBase, [r, m1, m4])).toEqual({
+      [r]: { class: "line", full: r, line: "tracking" },
+      [m1]: { class: "newer", full: m1, line: "tracking" },
+      [m4]: { class: "newer", full: m4, line: "tracking" },
+    });
+    // One merge base per line r and m1 sit on, then one check per value.
+    expect(offBase.cost.mergeBases).toBe(2);
+    expect(offBase.cost.ancestorChecks).toBe(3);
+
+    // A HEAD sharing no history with the trunk contains none of its line.
+    const z1 = c(0x71);
+    const z2 = c(0x72);
+    const unrelated = await open(
+      graph({
+        commits: [...graph().commits, { sha: z1 }, { sha: z2, parents: [z1] }],
+        refs: { ...graph().refs, "refs/heads/z": z2 },
+        head: z2,
+      }),
+    );
+    expect(await classes(unrelated, [r, m4])).toEqual({
+      [r]: { class: "newer", full: r, line: "tracking" },
+      [m4]: { class: "newer", full: m4, line: "tracking" },
+    });
+    expect(unrelated.cost.ancestorChecks).toBe(0);
+  });
+
+  it("keys containment on the shallow digest, so a clone deepened yet still shallow asks again", async () => {
+    //   r ─ m1 ─ m2 ─ m3 ─ m4 = origin/main
+    //         └ f1 ─ f2 = HEAD, f1 on the shallow boundary
+    const fixture = graph({
+      commits: [
+        { sha: r },
+        { sha: m1, parents: [r] },
+        { sha: m2, parents: [m1] },
+        { sha: m3, parents: [m2] },
+        { sha: m4, parents: [m3] },
+        { sha: f1, parents: [m1] },
+        { sha: f2, parents: [f1] },
+      ],
+      refs: { "refs/heads/feature": f2, "refs/remotes/origin/main": m4 },
+      head: f2,
+      reflogOnly: [],
+      shallow: { boundary: [f1] },
+    });
+    const fake = createFakeGit({ graph: fixture });
+
+    // From HEAD, git stops at f1: m1 is on the line but past what it can see.
+    const before = await openEvidencePlacement(target, { git: fake });
+    expect(await classes(before, [m1])).toEqual({ [m1]: { class: "shallow" } });
+    expect(before.cost.ancestorChecks).toBe(1);
+
+    // `git fetch --deepen`: the boundary moves to r, the clone stays shallow.
+    fixture.shallow = { boundary: [r] };
+    const after = await openEvidencePlacement(target, { git: fake });
+    expect(after.facts.shallow).toBe(true);
+    expect(after.facts.shallowKey).not.toBe(before.facts.shallowKey);
+    expect(await classes(after, [m1])).toEqual({
+      [m1]: { class: "line", full: m1, line: "tracking" },
+    });
+    expect(after.cost.ancestorChecks).toBe(1);
   });
 
   it("places a write against its stamp rather than HEAD", async () => {
@@ -469,7 +550,19 @@ describe("openEvidencePlacement over a commit graph", () => {
       });
 
       _resetPlacementMemoForTests();
-      const ancestorTimeout = await open(graph({ timeouts: ["isAncestor"] }));
+      // A merge base that timed out is not retried value by value.
+      const mergeBaseTimeout = await open(graph({ timeouts: ["mergeBases"] }));
+      expect(await classes(mergeBaseTimeout, [r, m4])).toEqual({
+        [r]: { class: "unknown", cause: "git-timed-out" },
+        [m4]: { class: "unknown", cause: "git-timed-out" },
+      });
+      expect(mergeBaseTimeout.cost.ancestorChecks).toBe(0);
+
+      _resetPlacementMemoForTests();
+      // A shallow clone asks per value, and a check that timed out says so.
+      const ancestorTimeout = await open(
+        graph({ timeouts: ["isAncestor"], shallow: { boundary: [r] } }),
+      );
       expect(await classes(ancestorTimeout, [r])).toEqual({
         [r]: { class: "unknown", cause: "git-timed-out" },
       });
@@ -511,10 +604,46 @@ describe("openEvidencePlacement over a commit graph", () => {
       });
     });
 
-    it("fails the containment of a stamp the clone does not hold", async () => {
-      const placement = await open(graph());
-      expect(await classes(placement, [r], stranger)).toEqual({
-        [r]: { class: "unknown", cause: "git-failed" },
+    it("places a stamp before git sees it, and asks nothing against one the clone does not hold", async () => {
+      // A stamp is a sha like any value: one the clone lacks, or holds with no
+      // ref or reflog reaching it, would be read against the whole object
+      // store, or fetched by a partial clone.
+      const spy = recording(createFakeGit({ graph: graph() }));
+      const placement = await open(graph(), spy.port);
+      for (const stamp of [stranger, unreachable]) {
+        expect(await classes(placement, [r, m4, f1], stamp)).toEqual({
+          [r]: { class: "unknown", cause: "no-head" },
+          [m4]: { class: "unknown", cause: "no-head" },
+          // Reachability never depended on X.
+          [f1]: { class: "off-line", full: f1 },
+        });
+      }
+      expect(spy.args).not.toContain(stranger);
+      expect(spy.args).not.toContain(unreachable);
+
+      // A stamp only a reflog reaches is in the clone: it is placed against.
+      expect(await classes(placement, [r, m4], orphan)).toEqual({
+        [r]: { class: "line", full: r, line: "tracking" },
+        [m4]: { class: "line", full: m4, line: "tracking" },
+      });
+      expect(spy.args).toContain(orphan);
+    });
+
+    it("walks the reachable set once for a write's stamp and its off-line values together", async () => {
+      const write = await openEvidencePlacement(target, {
+        git: createFakeGit({ graph: graph() }),
+        mode: "write",
+      });
+      expect(await classes(write, [m4, f1], orphan)).toEqual({
+        [m4]: { class: "line", full: m4, line: "tracking" },
+        [f1]: { class: "off-line", full: f1 },
+      });
+      expect(write.cost.reachabilityWalks).toBe(1);
+
+      // A reachable walk that fails leaves X unplaced, by its cause.
+      const timedOut = await open(graph({ timeouts: ["reachableCommits"] }));
+      expect(await classes(timedOut, [m4], orphan)).toEqual({
+        [m4]: { class: "unknown", cause: "git-timed-out" },
       });
     });
   });
@@ -601,6 +730,7 @@ describe("fixedPlacement", () => {
     expect(placement.cost).toEqual({
       gitCalls: 0,
       lineWalks: 0,
+      mergeBases: 0,
       ancestorChecks: 0,
       reachabilityWalks: 0,
       ms: 0,

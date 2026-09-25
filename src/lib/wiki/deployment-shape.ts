@@ -113,15 +113,19 @@ function causeOf(answer: Extract<GitAnswer<unknown>, { ok: false }>): string {
  *
  * Lying inside C's work tree is not enough for the in-repo shape; the wiki dir
  * must travel with C's commits.
+ *
+ * `toplevel` is (a)'s answer when the caller already has it from the source
+ * root (placement's `repoFacts` prints the same `--show-toplevel`), so it is
+ * not asked twice.
  */
 export async function deriveDeploymentShape(
   target: WikiTarget,
-  opts: { git?: GitPort } = {},
+  opts: { git?: GitPort; toplevel?: GitAnswer<string> } = {},
 ): Promise<DeploymentShape> {
   const git = opts.git ?? systemGit;
 
   const [top, nearest] = await Promise.all([
-    git.showToplevel(target.cwd),
+    opts.toplevel ?? git.showToplevel(target.cwd),
     nearestExistingDir(target.wikiDir),
   ]);
   if (!top.ok) {

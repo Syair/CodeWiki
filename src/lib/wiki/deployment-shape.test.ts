@@ -94,6 +94,30 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     expect(absenceProvesOffTrunk(shape)).toBe(true);
   });
 
+  it("takes the source root's top level from a caller that already read it", async () => {
+    const c = plain;
+    const facts = await systemGit.repoFacts(c);
+    expect(facts.ok).toBe(true);
+    const spy = recording(systemGit);
+    const shape = await deriveDeploymentShape(
+      { cwd: c, wikiDir: join(c, ".codewiki") },
+      { git: spy.port, toplevel: facts.ok ? { ok: true, value: facts.value.toplevel } : facts },
+    );
+    expect(shape).toEqual(await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") }));
+    // Only the wiki dir's own top level is asked, never the source root's again.
+    expect(spy.calls.filter((call) => call === "showToplevel")).toHaveLength(1);
+
+    // A caller whose read failed passes the failure, worded as the shape's own.
+    const failed = await deriveDeploymentShape(
+      { cwd: c, wikiDir: join(c, ".codewiki") },
+      { git: spy.port, toplevel: { ok: false, cause: "git-timed-out" } },
+    );
+    expect(failed).toEqual({
+      kind: "unknown",
+      why: `${c} is not in a git work tree CodeWiki can read (git timed out).`,
+    });
+  });
+
   it("reads an untracked wiki dir that nothing ignores as in-repo, created or not", async () => {
     const c = plain;
     expect(await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") })).toMatchObject({

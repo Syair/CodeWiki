@@ -156,11 +156,15 @@ export type CloneFacts = {
 /**
  * What one placement cost, for the feature-branch report ADR-0059 asks for.
  * `gitCalls` counts GitPort calls, including the facts read at open; a line
- * walk or containment check served from the process-wide memo is not counted.
+ * walk, merge base or containment check served from the process-wide memo is
+ * not counted.
  */
 export type PlacementCost = {
   gitCalls: number;
   lineWalks: number;
+  /** `merge-base --all X <tip>`: at most one per line X is not on. */
+  mergeBases: number;
+  /** Per-value `merge-base --is-ancestor`, only where a merge base could not decide. */
   ancestorChecks: number;
   reachabilityWalks: number;
   ms: number;
@@ -217,10 +221,18 @@ const LINE_CLONES = 8;
 const ancestorMemo = new Map<string, Promise<GitAnswer<boolean>>>();
 const ANCESTOR_MEMO_LIMIT = 20_000;
 
-/** Test seam: forget every line and containment answer. */
+/**
+ * `merge-base --all` answers, per `commonDir\0X\0tip\0shallowKey`: one per
+ * HEAD and line tip, so a few hundred cover every checkout a process sees.
+ */
+const mergeBaseMemo = new Map<string, Promise<GitAnswer<string[]>>>();
+const MERGE_BASE_MEMO_LIMIT = 256;
+
+/** Test seam: forget every line, merge base and containment answer. */
 export function _resetPlacementMemoForTests(): void {
   lineMemo.clear();
   ancestorMemo.clear();
+  mergeBaseMemo.clear();
 }
 
 /** Re-insert `key` so a Map's insertion order is its recency order. */
@@ -235,6 +247,65 @@ function evictOldest<K, V>(map: Map<K, V>, limit: number): void {
     if (oldest.done) return;
     map.delete(oldest.value);
   }
+}
+
+/**
+ * `key`'s answer from `memo`, or `ask`'s, held as a promise so concurrent
+ * callers share one spawn. An unanswered result is dropped once it settles:
+ * a timeout says nothing about the history, so the next request asks again.
+ * `onMiss` runs only when git is actually asked, for the cost report.
+ */
+function memoized<T>(
+  memo: Map<string, Promise<GitAnswer<T>>>,
+  limit: number,
+  key: string,
+  ask: () => Promise<GitAnswer<T>>,
+  onMiss?: () => void,
+): Promise<GitAnswer<T>> {
+  const hit = memo.get(key);
+  if (hit) {
+    touch(memo, key, hit);
+    return hit;
+  }
+  onMiss?.();
+  const answer: Promise<GitAnswer<T>> = ask().then(
+    (result) => {
+      if (!result.ok && memo.get(key) === answer) memo.delete(key);
+      return result;
+    },
+    (err: unknown) => {
+      if (memo.get(key) === answer) memo.delete(key);
+      throw err;
+    },
+  );
+  memo.set(key, answer);
+  evictOldest(memo, limit);
+  return answer;
+}
+
+/** The clone a memo entry belongs to, and the shallow boundary it was read under. */
+type MemoScope = { commonDir: string; shallowKey: string };
+
+/**
+ * Is `ancestor` an ancestor of `descendant` (or the same commit)? Through the
+ * process-wide memo, which containment and the basis choice share: both ask
+ * git the same question of full shas already placed.
+ */
+function isAncestorMemoized(
+  git: GitPort,
+  cwd: string,
+  scope: MemoScope,
+  ancestor: string,
+  descendant: string,
+  onMiss?: () => void,
+): Promise<GitAnswer<boolean>> {
+  return memoized(
+    ancestorMemo,
+    ANCESTOR_MEMO_LIMIT,
+    `${scope.commonDir}\u0000${descendant}\u0000${ancestor}\u0000${scope.shallowKey}`,
+    () => git.isAncestor(cwd, ancestor, descendant),
+    onMiss,
+  );
 }
 
 /* ------------------------------------------------------------------------- */
@@ -318,12 +389,24 @@ type ReadFacts = {
 
 async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
   const { cwd } = target;
+  // The filters and the shape each begin with a question `repoFacts` already
+  // answers (is this a repository; where is its top level), so they wait for
+  // it rather than spawn the same `rev-parse` again. Neither lengthens the
+  // open: the shape's own chain of calls is the longest here either way.
+  const repoRead = git.repoFacts(cwd);
   const [repo, head, filters, gitVersion, shape, trunk] = await Promise.all([
-    git.repoFacts(cwd),
+    repoRead,
     git.headFullSha(cwd),
-    git.partialCloneFilters(cwd),
+    repoRead.then((facts) =>
+      facts.ok ? git.partialCloneFilters(cwd, { inRepository: true }) : facts,
+    ),
     git.gitVersion(),
-    deriveDeploymentShape(target, { git }),
+    repoRead.then((facts) =>
+      deriveDeploymentShape(target, {
+        git,
+        toplevel: facts.ok ? { ok: true, value: facts.value.toplevel } : facts,
+      }),
+    ),
     resolveTrunk({ cwd, wikiDir: target.wikiDir, git, mode: "basis" }),
   ]);
 
@@ -361,7 +444,14 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     facts.local = localTip ? { tip: localTip } : null;
     facts.tracking =
       trunk.trackingRef && trackingTip ? { ref: trunk.trackingRef, tip: trackingTip } : null;
-    facts.basis = await chooseBasis(git, cwd, trunk.trunk, facts.tracking, facts.local);
+    // Through the memo containment uses, so a stale local trunk costs its one
+    // ancestry check once per pair of tips rather than on every open.
+    const scope = repo.ok ? repo.value : null;
+    const isAncestor = (ancestor: string, descendant: string) =>
+      scope
+        ? isAncestorMemoized(git, cwd, scope, ancestor, descendant)
+        : git.isAncestor(cwd, ancestor, descendant);
+    facts.basis = await chooseBasis(git, cwd, trunk.trunk, facts.tracking, facts.local, isAncestor);
   }
   return { facts, failure: repo.ok ? null : repo.cause };
 }
@@ -400,13 +490,14 @@ async function chooseBasis(
   trunk: string,
   tracking: CloneFacts["tracking"],
   local: CloneFacts["local"],
+  isAncestor: (ancestor: string, descendant: string) => Promise<GitAnswer<boolean>>,
 ): Promise<TrunkBasis | null> {
   if (tracking && (!local || local.tip === tracking.tip)) {
     return basisOf(trunk, "tracking", tracking.ref, tracking.tip, null);
   }
   if (!local) return null;
   if (!tracking) return basisOf(trunk, "local", trunk, local.tip, null);
-  const behind = await git.isAncestor(cwd, local.tip, tracking.tip);
+  const behind = await isAncestor(local.tip, tracking.tip);
   if (behind.ok && behind.value) {
     return basisOf(trunk, "tracking", tracking.ref, tracking.tip, null);
   }
@@ -451,6 +542,7 @@ export async function openEvidencePlacement(
   const cost: PlacementCost = {
     gitCalls: 0,
     lineWalks: 0,
+    mergeBases: 0,
     ancestorChecks: 0,
     reachabilityWalks: 0,
     ms: 0,
@@ -538,28 +630,22 @@ export async function openEvidencePlacement(
   };
 
   /** Containment of a line value in X, memoized process-wide. */
-  const contains = (commonDir: string, full: string, x: string): Promise<GitAnswer<boolean>> => {
-    const key = `${commonDir}\u0000${x}\u0000${full}\u0000${facts.shallowKey}`;
-    const hit = ancestorMemo.get(key);
-    if (hit) {
-      touch(ancestorMemo, key, hit);
-      return hit;
-    }
-    cost.ancestorChecks += 1;
-    const check: Promise<GitAnswer<boolean>> = git.isAncestor(cwd, full, x).then(
-      (result) => {
-        if (!result.ok && ancestorMemo.get(key) === check) ancestorMemo.delete(key);
-        return result;
-      },
-      (err: unknown) => {
-        if (ancestorMemo.get(key) === check) ancestorMemo.delete(key);
-        throw err;
+  const contains = (commonDir: string, full: string, x: string): Promise<GitAnswer<boolean>> =>
+    isAncestorMemoized(git, cwd, { commonDir, shallowKey: facts.shallowKey }, full, x, () => {
+      cost.ancestorChecks += 1;
+    });
+
+  /** X's best common ancestors with one line's tip, memoized process-wide. */
+  const mergeBasesOf = (commonDir: string, x: string, tip: string): Promise<GitAnswer<string[]>> =>
+    memoized(
+      mergeBaseMemo,
+      MERGE_BASE_MEMO_LIMIT,
+      `${commonDir}\u0000${x}\u0000${tip}\u0000${facts.shallowKey}`,
+      () => git.mergeBases(cwd, x, tip),
+      () => {
+        cost.mergeBases += 1;
       },
     );
-    ancestorMemo.set(key, check);
-    evictOldest(ancestorMemo, ANCESTOR_MEMO_LIMIT);
-    return check;
-  };
 
   /**
    * Every commit reachable from a local ref or a reflog, indexed for exact
@@ -576,6 +662,114 @@ export async function openEvidencePlacement(
     );
     reachableRead = walk;
     return walk;
+  };
+
+  /**
+   * X, the commit values are placed against: HEAD by default, which is in the
+   * clone by definition, or a write's stamp S. S is placed first, exactly as
+   * a value is, because it reaches git in every containment check: HEAD
+   * itself, a commit on a walked line, or one the reachable walk found.
+   * Anything else (a sha the clone lacks, or holds without reaching) would
+   * be read against the whole object store, or fetched lazily by a partial
+   * clone, so it places nothing and asks git nothing (null).
+   */
+  const placeAgainst = async (
+    against: string | undefined,
+    reach: () => Promise<GitAnswer<FirstParentLine>>,
+  ): Promise<GitAnswer<string | null>> => {
+    if (against === undefined) return { ok: true, value: facts.head };
+    if (!isFullSha(against)) return { ok: true, value: null };
+    const full = against.toLowerCase();
+    const holds = (line: FirstParentLine) => {
+      const found = line.lookup(full);
+      return found.kind === "member" && found.full === full;
+    };
+    if (full === facts.head) return { ok: true, value: full };
+    const { views } = await lines();
+    if (views.some((view) => holds(view.line))) return { ok: true, value: full };
+    const walked = await reach();
+    if (!walked.ok) return walked;
+    return { ok: true, value: holds(walked.value) ? full : null };
+  };
+
+  /**
+   * Containment in X for values on a line (ADR-0059: "containment per
+   * HEAD"). On one first-parent line the values X contains are exactly those
+   * at or past one position, so each line needs one answer, not one per
+   * value: X's own position when X is on the line, else the one best common
+   * ancestor of X and the tip that can lie on the line (two on one line
+   * would be each other's ancestors, and `merge-base --all` lists neither
+   * that way). No common ancestor at all contains nothing. Only a shallow
+   * clone, where git reads the boundary as roots and so can miss a base, or
+   * a merge base off the line, which fixes no position, falls back to one
+   * `--is-ancestor` per value.
+   */
+  const containIn = async (
+    commonDir: string,
+    x: string,
+    onLine: readonly LineHit[],
+    out: Map<string, Placement>,
+  ): Promise<void> => {
+    type Split =
+      | { kind: "from"; index: number }
+      | { kind: "none" }
+      | { kind: "per-value" }
+      | { kind: "failed"; cause: Cause };
+    const splits = new Map<LineName, Promise<Split>>();
+    const splitOf = (view: LineView): Promise<Split> => {
+      let split = splits.get(view.name);
+      if (!split) {
+        split = (async (): Promise<Split> => {
+          const at = view.line.lookup(x);
+          if (at.kind === "member") return { kind: "from", index: at.index };
+          if (facts.shallow) return { kind: "per-value" };
+          const bases = await mergeBasesOf(commonDir, x, view.line.tip);
+          if (!bases.ok) return { kind: "failed", cause: bases.cause };
+          if (bases.value.length === 0) return { kind: "none" };
+          for (const base of bases.value) {
+            const found = view.line.lookup(base);
+            if (found.kind === "member" && found.full === base) {
+              return { kind: "from", index: found.index };
+            }
+          }
+          return { kind: "per-value" };
+        })();
+        splits.set(view.name, split);
+      }
+      return split;
+    };
+
+    await mapLimit(onLine, ANCESTOR_CONCURRENCY, async ({ value, full, hits }) => {
+      const line = hits[0].view.name;
+      // A line X is on decides by position alone, before any merge base.
+      const holdsX = (hit: (typeof hits)[number]) => hit.view.line.lookup(x).kind === "member";
+      const ordered = [...hits.filter(holdsX), ...hits.filter((hit) => !holdsX(hit))];
+      let failed: Cause | null = null;
+      for (const hit of ordered) {
+        const split = await splitOf(hit.view);
+        if (split.kind === "from") {
+          // Both on one first-parent line: the older one is contained.
+          out.set(value, { class: hit.index >= split.index ? "line" : "newer", full, line });
+          return;
+        }
+        if (split.kind === "none") {
+          out.set(value, { class: "newer", full, line });
+          return;
+        }
+        if (split.kind === "failed") failed ??= split.cause;
+      }
+      if (failed) {
+        out.set(value, unknownPlacement(failed));
+        return;
+      }
+      const answer = await contains(commonDir, full, x);
+      if (!answer.ok) out.set(value, unknownPlacement(answer.cause));
+      else if (answer.value) out.set(value, { class: "line", full, line });
+      // A shallow clone may simply lack the path from X down to the value, so
+      // "not an ancestor" there decides nothing: only the positional test on a
+      // line can call a shallow clone's value newer (ADR-0059).
+      else out.set(value, facts.shallow ? { class: "shallow" } : { class: "newer", full, line });
+    });
   };
 
   const placeInto = async (
@@ -600,8 +794,10 @@ export async function openEvidencePlacement(
       for (const value of pending) out.set(value, unknownPlacement(facts.tipsFailure));
       return;
     }
-    const x =
-      against === undefined ? facts.head : isFullSha(against) ? against.toLowerCase() : null;
+    // One reachable walk serves this whole call, a write's included: placing
+    // X below and step 4 ask the same question of the same clone.
+    let walkedHere: Promise<GitAnswer<FirstParentLine>> | null = null;
+    const reachableHere = () => (walkedHere ??= reachable());
 
     // Step 2: exact membership on the tracking and local lines.
     const offLine: string[] = [];
@@ -632,32 +828,20 @@ export async function openEvidencePlacement(
     }
 
     // Step 3: containment in X for values on a line.
-    await mapLimit(onLine, ANCESTOR_CONCURRENCY, async ({ value, full, hits }) => {
-      const line = hits[0].view.name;
-      if (!x) {
-        out.set(value, unknownPlacement("no-head"));
-        return;
+    if (onLine.length > 0) {
+      const x = await placeAgainst(against, reachableHere);
+      if (!x.ok) {
+        for (const { value } of onLine) out.set(value, unknownPlacement(x.cause));
+      } else if (x.value === null) {
+        for (const { value } of onLine) out.set(value, unknownPlacement("no-head"));
+      } else {
+        await containIn(commonDir, x.value, onLine, out);
       }
-      for (const hit of hits) {
-        const at = hit.view.line.lookup(x);
-        if (at.kind === "member") {
-          // Both on one first-parent line: the older one is contained.
-          out.set(value, { class: hit.index >= at.index ? "line" : "newer", full, line });
-          return;
-        }
-      }
-      const answer = await contains(commonDir, full, x);
-      if (!answer.ok) out.set(value, unknownPlacement(answer.cause));
-      else if (answer.value) out.set(value, { class: "line", full, line });
-      // A shallow clone may simply lack the path from X down to the value, so
-      // "not an ancestor" there decides nothing: only the positional test on a
-      // line can call a shallow clone's value newer (ADR-0059).
-      else out.set(value, facts.shallow ? { class: "shallow" } : { class: "newer", full, line });
-    });
+    }
 
     // Step 4: reachability, only for values on neither line.
     if (offLine.length === 0) return;
-    const walked = await reachable();
+    const walked = await reachableHere();
     for (const value of offLine) {
       if (!walked.ok) {
         out.set(value, unknownPlacement(walked.cause));
@@ -775,6 +959,7 @@ export function fixedPlacement(
   const zero: PlacementCost = {
     gitCalls: 0,
     lineWalks: 0,
+    mergeBases: 0,
     ancestorChecks: 0,
     reachabilityWalks: 0,
     ms: 0,
