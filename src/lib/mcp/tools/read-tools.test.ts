@@ -313,10 +313,25 @@ describe("freshnessNotice", () => {
         identityError: IDENTITY_ERROR,
         basisFacts: ["no local main"],
       })!;
-      expect(notice.startsWith(`${IDENTITY_ERROR} A little behind.`)).toBe(true);
-      expect(notice).toContain("CODEWIKI_TARGET");
+      expect(notice).toBe(`${IDENTITY_ERROR} A little behind. 1 of 3 citations changed (33%).`);
       expect(notice).not.toContain("Trunk basis");
       expect(occurrences(notice, IDENTITY_ERROR)).toBe(1);
+    });
+
+    it("lists no citation and gives no advice to check against a source that is another repository's", () => {
+      // The reader's dialog shows the configuration error in place of its
+      // freshness advice; get_page must not send an Agent to the clone's
+      // source either, which is not the code the Page documents.
+      const notice = freshnessNotice({
+        ...stale,
+        identityError: IDENTITY_ERROR,
+        unchecked: [{ path: "src/b.ts", symbol: "go", reason: "unresolved" }],
+        checkoutBehind: [{ path: "src/c.ts", symbol: "later", reason: "newer" }],
+      })!;
+      expect(notice.startsWith(IDENTITY_ERROR)).toBe(true);
+      expect(notice).not.toMatch(/Changed citations|Could not check|Not compared/);
+      expect(notice).not.toMatch(/Check these against the current source/);
+      expect(notice).not.toContain("src/a.ts");
     });
   });
 

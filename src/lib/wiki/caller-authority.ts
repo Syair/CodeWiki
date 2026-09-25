@@ -82,3 +82,15 @@ export function mayRepairAnchor(authority: CallerAuthority): boolean {
 export function requiresCleanCitedPaths(authority: CallerAuthority): boolean {
   return !isAttended(authority);
 }
+
+/**
+ * Why a Revalidation was refused for its caller (ADR-0059): an Unattended run
+ * never attests a Page, and only a human confirms missing evidence. The
+ * `forbidden` result carries no message of its own, so this is its one
+ * wording, which the reader's dialog and the Live endpoint's
+ * `revalidate_page` both print. It lives here, beside the rule it words,
+ * because this module is the one both sides may import.
+ */
+export const REVALIDATION_FORBIDDEN =
+  "This caller may not Revalidate this Page: an Unattended run never attests a Page, and " +
+  "only a human may confirm missing evidence (ADR-0059). Nothing was written.";

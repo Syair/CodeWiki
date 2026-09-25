@@ -335,7 +335,7 @@ describe("DriftBanner under a Checkout remedy", () => {
     const verdict = renderBanner({ state: "broken", refs: [goneRef, staleRef] }, wrong);
 
     expect(verdict).toMatchObject({ recommended: null, alternates: [], remedy: null, wrongRepository: true });
-    for (const name of ["Refresh", "Regenerate…", "Revalidate…", "Confirm after a fetch…"]) {
+    for (const name of ["Refresh", "Regenerate…", "Revalidate…", "Confirm missing evidence…"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.getByText(/failed the wiki's code\.root check/)).toBeVisible();
@@ -437,12 +437,12 @@ describe("DriftBanner under fetch then confirm", () => {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Confirm after a fetch…" }));
+    await user.click(screen.getByRole("button", { name: "Confirm missing evidence…" }));
     expect(onRegenerate).toHaveBeenCalledTimes(1);
 
     await user.click(screen.getByRole("button", { name: /Details/ }));
     expect(detailsValue("Suggested")).toBe(
-      "fetch, then confirm — no Agent may write this Page" +
+      "fetch, then confirm — no write without a human's confirmation" +
         "Available to a human after a fetch in the code repository's main checkout: " +
         "refresh, regenerate, revalidate",
     );
@@ -459,7 +459,7 @@ describe("DriftBanner under fetch then confirm", () => {
     expect(screen.getByText("Repair proposals")).toHaveAttribute("data-trunk", "main");
     expect(screen.queryByText(/Repair is offered once/)).toBeNull();
     expect(detailsValue("Suggested")).toBe(
-      "investigate; fetch, then confirm — no Agent may write this Page" +
+      "investigate; fetch, then confirm — no write without a human's confirmation" +
         "Available to a human after a fetch in the code repository's main checkout: " +
         "regenerate, revalidate",
     );
@@ -473,7 +473,7 @@ describe("DriftBanner under fetch then confirm", () => {
     ]) {
       const { verdict } = renderBanner({ state: "stale", refs: [staleRef] }, placement);
       expect(verdict.humanOnly).toEqual([]);
-      expect(screen.queryByRole("button", { name: "Confirm after a fetch…" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Confirm missing evidence…" })).toBeNull();
       await user.click(screen.getByRole("button", { name: /Details/ }));
       expect(detailsValue("Suggested")).toMatch(/ first — no write is offered until then$/);
       expect(screen.queryByText(/Available to a human/)).toBeNull();

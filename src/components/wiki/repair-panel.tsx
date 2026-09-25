@@ -268,7 +268,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                   ) : (
                     <ShieldCheck className="size-3" />
                   )}
-                  {confirmMissingEvidenceLabel(trunk)}
+                  {confirmMissingEvidenceLabel(trunk, current.refusal.values.length)}
                 </button>
               </div>
             ) : repair.candidates.length === 0 ? (

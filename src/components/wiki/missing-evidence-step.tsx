@@ -11,10 +11,12 @@ import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
  * and the repair panel show the bytes get_page and every other surface show.
  *
  * The confirm control is the caller's, labelled by
- * `confirmMissingEvidenceLabel`: the dialog puts it in its footer, and the
- * repair panel beside the proposal it answers. A second refusal replaces the
- * one shown, message and read time alike, so the step always answers the
- * latest read.
+ * `confirmMissingEvidenceLabel` and placed below this step, since its label
+ * points up at the fetch the message names: the dialog puts it in its footer,
+ * the repair panel under the proposal it answers, and the malformed-Page
+ * surfaces under the Page whose reformat was refused. A second refusal
+ * replaces the one shown, message and read time alike, so the step always
+ * answers the latest read.
  */
 export function MissingEvidenceStep({
   refusal,

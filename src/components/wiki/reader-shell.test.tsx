@@ -381,7 +381,7 @@ describe("ReaderShell Freshness anchor", () => {
     expect(verdict?.humanOnly).toEqual(["refresh", "regenerate", "revalidate"]);
 
     const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Confirm after a fetch…" }));
+    await user.click(screen.getByRole("button", { name: "Confirm missing evidence…" }));
 
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(/^This clone of the code repository lacks some of this Page's evidence/)).toBeVisible();

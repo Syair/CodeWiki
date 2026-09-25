@@ -103,13 +103,22 @@ export const HUMAN_ONLY_AFTER_FETCH =
 
 /**
  * The one control that sends a Missing-evidence confirmation (ADR-0059),
- * worded as what the person clicking it attests: that they fetched in the
- * main checkout after the refusal they are answering, and that the listed
- * values are still missing, so were never on the trunk. The reader's dialog
- * and the repair panel both use it.
+ * worded as what the person clicking it attests: that they ran the fetch the
+ * refusal above it names, after that refusal, and that the `count` values it
+ * lists are still missing, so were never on the trunk. It names the fetch by
+ * the refusal rather than by place: `monotone-capture.ts` words that fetch
+ * for this clone, in the main checkout by its path, or as
+ * `git --git-dir=<common dir> fetch` where there is no main checkout (a bare
+ * repository with worktrees, a separate git dir), which a label that said
+ * "in the main checkout" would contradict. Every surface that confirms (the
+ * reader's dialog, the repair panel, the reformat surfaces) shows the refusal
+ * above this control.
  */
-export function confirmMissingEvidenceLabel(trunk: string | null): string {
-  return `I fetched in the main checkout: confirm these were never on ${trunk ?? "the trunk"}`;
+export function confirmMissingEvidenceLabel(trunk: string | null, count: number): string {
+  return (
+    `I ran the fetch above: confirm ${count === 1 ? "this was" : "these were"} never on ` +
+    `${trunk ?? "the trunk"}`
+  );
 }
 
 /**

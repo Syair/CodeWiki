@@ -5,7 +5,8 @@ import type { RepairAction } from "@/lib/wiki/freshness-verdict";
 import { INITIAL_GEN_PROGRESS, type GenProgress } from "@/lib/wiki/gen-events";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
-import { REVALIDATION_FORBIDDEN, type RevalidationFailure } from "./refresh-failure";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
+import type { RevalidationFailure } from "./refresh-failure";
 
 const refreshClient = vi.hoisted(() => ({
   runPageRefresh: vi.fn(),
@@ -420,7 +421,7 @@ describe("RegenerateModal Revalidation failures", () => {
 describe("RegenerateModal under fetch then confirm", () => {
   const missing = remedyNotice("fetch-then-confirm", "main");
   const values = ["F00DFEED0000", "c0ffee1"];
-  const confirmLabel = "I fetched in the main checkout: confirm these were never on main";
+  const confirmLabel = "I ran the fetch above: confirm these were never on main";
 
   function refusal(readAt: number, message: string): CheckoutRemedyRefusal {
     return { code: "evidence-missing", remedy: "fetch-then-confirm", values, readAt, message };
@@ -526,6 +527,86 @@ describe("RegenerateModal under fetch then confirm", () => {
       confirmation: { shas: values, readAt: second.readAt },
     });
     expect(refreshClient.runPageRevalidation).not.toHaveBeenCalled();
+  });
+
+  it("carries a confirmed refresh's confirmation into the Revalidation that confirms its review", async () => {
+    // The Revalidation stamps against the evidence the refresh was confirmed
+    // for; sent without it, it would be refused on the same values with a new
+    // read time, asking the human to fetch a second time for one attestation.
+    refreshClient.runPageRefresh
+      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
+      .mockResolvedValueOnce({
+        status: "revalidation-required",
+        slug: "auth",
+        attempts: 1,
+        summary: "The Page still explains the changed code.",
+      });
+    refreshClient.runPageRevalidation.mockResolvedValue({
+      status: "revalidated",
+      slug: "auth",
+      url: "/wiki/auth",
+      verifiedAtSha: "784ade4f0a1b",
+      sourceClean: true,
+    });
+    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"], hasStaleRefs: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Refresh affected content" }));
+    await screen.findByRole("region", { name: "Missing-evidence confirmation" });
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(await screen.findByText("The Page still explains the changed code.")).toBeVisible();
+
+    await user.click(screen.getByRole("button", { name: "Confirm and Revalidate" }));
+    expect(refreshClient.runPageRevalidation).toHaveBeenCalledTimes(1);
+    const [slug, signal, confirmation] = refreshClient.runPageRevalidation.mock.calls[0];
+    expect(slug).toBe("auth");
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(confirmation).toStrictEqual({ shas: values, readAt: first.readAt });
+    expect(await screen.findAllByText(/^Revalidated at 784ade4f0a1b/)).not.toHaveLength(0);
+  });
+
+  it("sends no confirmation with the Revalidation confirming an unconfirmed refresh's review", async () => {
+    refreshClient.runPageRefresh.mockResolvedValueOnce({
+      status: "revalidation-required",
+      slug: "auth",
+      attempts: 1,
+    });
+    refreshClient.runPageRevalidation.mockResolvedValue({
+      status: "revalidated",
+      slug: "auth",
+      url: "/wiki/auth",
+      verifiedAtSha: "784ade4f0a1b",
+      sourceClean: true,
+    });
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "cccc333", recommended: "refresh" });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Refresh affected content" }));
+    await user.click(await screen.findByRole("button", { name: "Confirm and Revalidate" }));
+
+    expect(refreshClient.runPageRevalidation).toHaveBeenCalledTimes(1);
+    // Two arguments: no confirmation slot at all, not an undefined one.
+    expect(refreshClient.runPageRevalidation.mock.calls[0]).toHaveLength(2);
+  });
+
+  it("words a confirmation for one missing value in the singular", async () => {
+    const one: CheckoutRemedyRefusal = { ...first, values: ["F00DFEED0000"] };
+    refreshClient.runPageRevalidation.mockResolvedValueOnce({
+      status: "needs-checkout-remedy",
+      slug: "auth",
+      ...one,
+    });
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
+
+    expect(
+      await screen.findByRole("button", { name: "I ran the fetch above: confirm this was never on main" }),
+    ).toBeEnabled();
+    expect(
+      within(step()).getByText(/only if this commit is still missing: you attest it was never on main/),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
   });
 
   it("confirms a rebuild by starting a regeneration that carries the refusal's values and readAt", async () => {

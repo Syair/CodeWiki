@@ -209,7 +209,7 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
     expect(within(step).getByText(refusal.message)).toBeVisible();
     await user.click(
       screen.getByRole("button", {
-        name: "I fetched in the main checkout: confirm these were never on main",
+        name: "I ran the fetch above: confirm these were never on main",
       }),
     );
 

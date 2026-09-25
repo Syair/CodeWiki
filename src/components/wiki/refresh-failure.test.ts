@@ -4,10 +4,10 @@ import {
   type CheckoutRefusalCode,
   type CheckoutRemedyRefusal,
 } from "@/lib/wiki/checkout-refusal";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import {
   CONFIRM_FROM_THE_PAGE,
-  REVALIDATION_FORBIDDEN,
   checkoutRefusalMessage,
   refreshFailureMessage,
   revalidationFailureMessage,

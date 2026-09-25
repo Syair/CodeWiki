@@ -95,18 +95,23 @@ const NOTICE_MAX_CHANGED = 5;
  *     words) follows the basis label, once there is a notice to qualify;
  *   - a clone that is not the code repository this wiki records
  *     (`identityError`, ADR-0059:27) leads with that one configuration
- *     error in place of the basis label, even over a quiet verdict: every
- *     comparison below it was made against the wrong code, and no Page has a
- *     remedy of its own to name.
+ *     error in place of the basis label, even over a quiet verdict, followed
+ *     only by the verdict's headline and reason, as the reader's banner shows
+ *     them: every comparison was made against the wrong code, so no citation
+ *     is listed and nothing is to be checked against "the current source",
+ *     which is another repository's (the reader's dialog withholds that
+ *     advice too), and no Page has a remedy of its own to name.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
  */
 export function freshnessNotice(freshness: PageFreshness): string | null {
-  const notice = verdictNotice(freshness);
   if (freshness.identityError) {
-    return notice ? `${freshness.identityError} ${notice}` : freshness.identityError;
+    return freshness.tone === "none"
+      ? freshness.identityError
+      : `${freshness.identityError} ${freshness.headline}. ${freshness.reason}`;
   }
+  const notice = verdictNotice(freshness);
   if (!notice || freshness.basisFacts.length === 0) return notice;
   return `${notice} Trunk basis ${freshness.basis ?? "none"} (${freshness.basisFacts.join(", ")}).`;
 }

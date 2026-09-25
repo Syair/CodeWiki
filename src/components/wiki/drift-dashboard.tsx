@@ -354,6 +354,8 @@ export function DriftDashboard({
           model={model}
           effort={effort}
           disabled={running}
+          // The trunk a reformat's Missing-evidence confirmation names.
+          trunk={trunk?.trunk ?? null}
         />
 
         {pages.length === 0 ? (

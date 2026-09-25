@@ -62,7 +62,7 @@ async function acceptFirst() {
 }
 
 const values = ["F00DFEED0000", "c0ffee1"];
-const confirmLabel = "I fetched in the main checkout: confirm these were never on main";
+const confirmLabel = "I ran the fetch above: confirm these were never on main";
 
 /** A 409 the route answers an `evidence-missing` refusal with. */
 function missing(readAt: number, message: string): Answer {

@@ -1,3 +1,4 @@
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
@@ -9,9 +10,10 @@ export type RefreshFailure =
 
 /**
  * Where a Missing-evidence confirmation is taken, for a surface that cannot
- * take one itself: the drift dashboard's batch results. Only a Page's
- * freshness dialog sends one (ADR-0059), which is what the dashboard's
- * fetch-then-confirm chip says too.
+ * take one itself: the drift dashboard's batch results. A refresh's is sent
+ * from the Page's freshness dialog (ADR-0059), which is what the dashboard's
+ * fetch-then-confirm chip says too; the repair panel and the malformed-Page
+ * reformat surfaces answer their own writes' refusals in place.
  */
 export const CONFIRM_FROM_THE_PAGE =
   "Open the Page to confirm: its freshness dialog takes the confirmation.";
@@ -82,15 +84,6 @@ export type RevalidationFailure =
   | RefreshTransportError;
 
 /**
- * Why a Revalidation was refused for its caller (ADR-0059): an Unattended run
- * never attests a Page, and only a human confirms missing evidence. The
- * refusal carries no message of its own, so this is its one wording.
- */
-export const REVALIDATION_FORBIDDEN =
-  "This caller may not Revalidate this Page: an Unattended run never attests a Page, and " +
-  "only a human may confirm missing evidence (ADR-0059). Nothing was written.";
-
-/**
  * Why a Revalidation wrote nothing, in the reader dialog's words. Exhaustive
  * for the same reason as {@link refreshFailureMessage}: the chain it replaced
  * ended in "was not found", so any status it did not name, a new refusal
@@ -108,6 +101,7 @@ export function revalidationFailureMessage(outcome: RevalidationFailure): string
     case "busy":
       return "Another wiki write is in progress. Try again shortly.";
     case "forbidden":
+      // The Live endpoint's revalidate_page prints the same bytes.
       return REVALIDATION_FORBIDDEN;
     case "not-found":
       return `Page "${outcome.slug}" was not found.`;

@@ -185,10 +185,12 @@ export function DriftBanner({
         )}
         {humanOnly.length > 0 && (
           // One button for all of them: each would open the same dialog, which
-          // offers every human-only action and takes the confirmation.
+          // offers every human-only action and takes the confirmation. It
+          // names what is confirmed, not where to fetch: the reason beside it
+          // and the refusal the dialog shows word the fetch for this clone.
           <Button variant="outline" size="sm" onClick={onRegenerate}>
             <ShieldCheck className="size-3" />
-            Confirm after a fetch…
+            Confirm missing evidence…
           </Button>
         )}
         <Button
@@ -233,12 +235,16 @@ export function DriftBanner({
             <dt className="font-semibold uppercase tracking-wider opacity-70">Suggested</dt>
             <dd>
               {remedy === "fetch-then-confirm" && humanOnly.length > 0 ? (
-                // No Agent may write, yet a human may: listed as theirs, after
-                // the main checkout's fetch, never as "also available".
+                // Nothing is offered to an Unattended run or the Live endpoint,
+                // yet a human may act: listed as theirs, after the main
+                // checkout's fetch, never as "also available". Each of those
+                // actions runs an Agent once the human confirms, so the line
+                // names what is withheld, a write without that confirmation,
+                // rather than every Agent.
                 <>
                   {verdict.recommended && `${verdict.recommended}; `}
                   {REMEDY_NAME[remedy]}
-                  <span className="opacity-70"> — no Agent may write this Page</span>
+                  <span className="opacity-70"> — no write without a human&apos;s confirmation</span>
                   <span className="mt-0.5 block">
                     {HUMAN_ONLY_AFTER_FETCH}: {humanOnly.join(", ")}
                   </span>

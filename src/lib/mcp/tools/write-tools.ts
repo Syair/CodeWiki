@@ -7,6 +7,7 @@ import {
   savePageOp,
 } from "@/lib/mcp/operations";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/checkout-refusal";
 import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
 import type { McpAuthority } from "@/lib/mcp/authority";
@@ -112,7 +113,7 @@ export function registerWriteTools(
             throw new McpUserError(
               outcome.status === "not-found"
                 ? `No Page with slug "${outcome.slug}".`
-                : "This caller is not authorized to Revalidate.",
+                : REVALIDATION_FORBIDDEN,
             );
           }
           const summary =

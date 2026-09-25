@@ -485,7 +485,7 @@ export function RegenerateModal({
                 className={PRIMARY_BUTTON}
               >
                 <ShieldCheck className="size-3" />
-                {confirmMissingEvidenceLabel(trunk)}
+                {confirmMissingEvidenceLabel(trunk, pending.refusal.values.length)}
               </button>
             </>
           )}
