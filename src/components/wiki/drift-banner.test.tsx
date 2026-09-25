@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift";
@@ -15,7 +15,11 @@ import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 // The repair panel fetches proposals from an API route; these cases only ask
 // whether the banner mounts it.
-vi.mock("./repair-panel", () => ({ RepairPanel: () => <p>Repair proposals</p> }));
+vi.mock("./repair-panel", () => ({
+  RepairPanel: ({ trunk }: { trunk?: string | null }) => (
+    <p data-trunk={trunk ?? ""}>Repair proposals</p>
+  ),
+}));
 
 import { DriftBanner } from "./drift-banner";
 
@@ -331,14 +335,150 @@ describe("DriftBanner under a Checkout remedy", () => {
     const verdict = renderBanner({ state: "broken", refs: [goneRef, staleRef] }, wrong);
 
     expect(verdict).toMatchObject({ recommended: null, alternates: [], remedy: null, wrongRepository: true });
-    for (const name of ["Refresh", "Regenerate…", "Revalidate…"]) {
+    for (const name of ["Refresh", "Regenerate…", "Revalidate…", "Confirm after a fetch…"]) {
       expect(screen.queryByRole("button", { name })).toBeNull();
     }
     expect(screen.getByText(/failed the wiki's code\.root check/)).toBeVisible();
     await userEvent.setup().click(screen.getByRole("button", { name: /Investigate/ }));
     expect(screen.queryByText("Repair proposals")).toBeNull();
-    expect(screen.getByText(/Repair is offered once this checkout can judge the Page/)).toBeVisible();
+    expect(
+      screen.getByText(/Repair is offered once CodeWiki reads the code repository this wiki documents/),
+    ).toBeVisible();
     expect(detailsValue("Suggested")).toBe("nothing");
+  });
+
+  it("names the clone's configuration error in Details, which the reason words only in general", async () => {
+    const identityError =
+      "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents. Point " +
+      "CODEWIKI_TARGET at a clone of the repository whose trunk begins at 111111111111.";
+    const wrong: PagePlacementSummary = { ...UNPLACED, trunk: "main", wrongRepository: true };
+    const report: DriftReport = { state: "stale", refs: [staleRef] };
+    const verdict = freshnessVerdict(
+      { drift: report.state, lag: knownLag, refs: report.refs, placement: wrong },
+      DEFAULT_FRESHNESS_THRESHOLDS,
+    );
+    render(
+      <DriftBanner
+        slug="auth"
+        drift={report}
+        verdict={verdict}
+        basis={null}
+        identityError={identityError}
+        stamps={{ generated_at_sha: "aaaa111" }}
+        onRegenerate={() => {}}
+        onOpenRef={() => {}}
+      />,
+    );
+
+    expect(screen.queryByText(identityError)).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
+    expect(screen.getByText(identityError)).toBeVisible();
+  });
+});
+
+/**
+ * Fetch then confirm (ADR-0059): evidence a wiki repository's code clone
+ * lacks may never have been on the trunk, so no checkout move clears it and
+ * no Agent may stamp past it. A human may, after a fetch in the main checkout
+ * and a Missing-evidence confirmation, so the banner lists the verdict's
+ * human-only actions as that person's, never as "also available", opens the
+ * dialog that takes the confirmation, and keeps a Broken Page's repair panel.
+ */
+describe("DriftBanner under fetch then confirm", () => {
+  const MISSING: PagePlacementSummary = {
+    trunk: "main",
+    newer: [],
+    shallow: [],
+    missing: ["f00dfeed0000"],
+    incomplete: false,
+    codeRootUnverifiable: false,
+    wrongRepository: false,
+  };
+  const knownLag = { kind: "known" as const, commits: 2, spanMs: 86_400_000, anchoredAt: 1 };
+  const staleRef = drift.refs[0];
+  const goneRef = {
+    ref: { kind: "file" as const, path: "src/gone.ts" },
+    status: "broken" as const,
+    reason: "gone",
+  };
+
+  function renderBanner(report: DriftReport, placement: PagePlacementSummary) {
+    const onRegenerate = vi.fn();
+    const verdict = freshnessVerdict(
+      { drift: report.state, lag: knownLag, refs: report.refs, placement },
+      DEFAULT_FRESHNESS_THRESHOLDS,
+    );
+    render(
+      <DriftBanner
+        slug="auth"
+        drift={report}
+        verdict={verdict}
+        basis="origin/main@c0ffee100000"
+        trunk={placement.trunk}
+        stamps={{ generated_at_sha: "aaaa111" }}
+        onRegenerate={onRegenerate}
+        onOpenRef={() => {}}
+      />,
+    );
+    return { verdict, onRegenerate };
+  }
+
+  it("lists the human-only actions as a human's after a main-checkout fetch, never as also available", async () => {
+    const { verdict, onRegenerate } = renderBanner({ state: "stale", refs: [staleRef] }, MISSING);
+
+    expect(verdict).toMatchObject({
+      remedy: "fetch-then-confirm",
+      recommended: null,
+      alternates: [],
+      humanOnly: ["refresh", "regenerate", "revalidate"],
+    });
+    // Nothing an Agent's verdict would offer: only the one human entry point.
+    for (const name of ["Refresh", "Regenerate…", "Revalidate…"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Confirm after a fetch…" }));
+    expect(onRegenerate).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: /Details/ }));
+    expect(detailsValue("Suggested")).toBe(
+      "fetch, then confirm — no Agent may write this Page" +
+        "Available to a human after a fetch in the code repository's main checkout: " +
+        "refresh, regenerate, revalidate",
+    );
+    expect(document.body.textContent).not.toMatch(/also available/);
+  });
+
+  it("keeps a Broken Page's repair panel, and lists only regeneration and Revalidation as a human's", async () => {
+    const { verdict } = renderBanner({ state: "broken", refs: [goneRef, staleRef] }, MISSING);
+
+    expect(verdict.recommended).toBe("investigate");
+    await userEvent.setup().click(screen.getByRole("button", { name: /Investigate/ }));
+    // A person accepts a repair here, and its evidence-missing refusal takes
+    // their confirmation, which names the trunk.
+    expect(screen.getByText("Repair proposals")).toHaveAttribute("data-trunk", "main");
+    expect(screen.queryByText(/Repair is offered once/)).toBeNull();
+    expect(detailsValue("Suggested")).toBe(
+      "investigate; fetch, then confirm — no Agent may write this Page" +
+        "Available to a human after a fetch in the code repository's main checkout: " +
+        "regenerate, revalidate",
+    );
+  });
+
+  it("lists no human-only action, and offers no confirmation, under pull or fetch full history", async () => {
+    const user = userEvent.setup();
+    for (const placement of [
+      { ...MISSING, missing: [], newer: ["c0ffee1"] },
+      { ...MISSING, missing: [], shallow: ["c0ffee1"] },
+    ]) {
+      const { verdict } = renderBanner({ state: "stale", refs: [staleRef] }, placement);
+      expect(verdict.humanOnly).toEqual([]);
+      expect(screen.queryByRole("button", { name: "Confirm after a fetch…" })).toBeNull();
+      await user.click(screen.getByRole("button", { name: /Details/ }));
+      expect(detailsValue("Suggested")).toMatch(/ first — no write is offered until then$/);
+      expect(screen.queryByText(/Available to a human/)).toBeNull();
+      cleanup();
+    }
   });
 });
 

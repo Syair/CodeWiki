@@ -31,7 +31,7 @@ import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
   MALFORMED_BADGE,
-  REMEDY_NAME,
+  REMEDY_STEP,
   STATE_BADGE,
   STATE_DOT,
   refLabel,
@@ -685,13 +685,15 @@ function PageRow({
         {/* Under a Checkout remedy the row names it in place of Refresh. The
             verdict's reason, which ends with the remedy's instruction, is its
             tooltip; the instruction itself is read out with the chip and
-            shown when the row is expanded, so no reader depends on a hover. */}
+            shown when the row is expanded, so no reader depends on a hover.
+            Fetch-then-confirm names where it ends: a human confirms from the
+            Page, since this list sends no Missing-evidence confirmation. */}
         {remedy && (
           <span
-            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+            className="max-w-full rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
             title={page.verdict.reason}
           >
-            {REMEDY_NAME[remedy]} first
+            {REMEDY_STEP[remedy]}
             <span className="sr-only">: {instruction}</span>
           </span>
         )}

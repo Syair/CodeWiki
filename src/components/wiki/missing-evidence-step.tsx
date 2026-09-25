@@ -1,0 +1,56 @@
+"use client";
+
+import { AlertTriangle } from "lucide-react";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+
+/**
+ * The step a human answers an `evidence-missing` refusal from (ADR-0059): the
+ * refusal's own message, built once in `monotone-capture.ts`, which says to
+ * fetch in the code repository's main checkout, and the values it lists,
+ * exactly as the Page stores them. Nothing here is reworded, so the dialog
+ * and the repair panel show the bytes get_page and every other surface show.
+ *
+ * The confirm control is the caller's, labelled by
+ * `confirmMissingEvidenceLabel`: the dialog puts it in its footer, and the
+ * repair panel beside the proposal it answers. A second refusal replaces the
+ * one shown, message and read time alike, so the step always answers the
+ * latest read.
+ */
+export function MissingEvidenceStep({
+  refusal,
+  trunk,
+}: {
+  refusal: CheckoutRemedyRefusal;
+  trunk: string | null;
+}) {
+  const one = refusal.values.length === 1;
+  return (
+    <section aria-label="Missing-evidence confirmation" className="space-y-3">
+      <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-3 text-sm text-amber-950 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
+        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+        <div className="min-w-0">
+          <p className="font-medium">Confirm the missing evidence</p>
+          <p className="mt-1 text-xs opacity-90">{refusal.message}</p>
+        </div>
+      </div>
+      <div>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+          Missing from this clone ({refusal.values.length})
+        </p>
+        <ul className="mt-1 space-y-0.5">
+          {refusal.values.map((value) => (
+            <li key={value} className="font-mono text-xs">
+              {value}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        Confirm only after that fetch, and only if {one ? "this commit is" : "these commits are"}{" "}
+        still missing: you attest {one ? "it was" : "they were"} never on {trunk ?? "the trunk"}.
+        CodeWiki checks for the fetch before it writes, and judges the Page&apos;s other evidence
+        as usual.
+      </p>
+    </section>
+  );
+}

@@ -65,15 +65,52 @@ export const CHECKOUT_BEHIND_LABEL = "Newer than this checkout";
 export const CHECKOUT_BEHIND_DOT = "border border-muted-foreground/60 bg-transparent";
 
 /**
- * Each **Checkout remedy** as a count or a chip names it ("3 pull"). The
- * sentence a reader acts on is `remedyInstruction`'s, which the verdict's
- * reason already ends with; these names never replace it, they only label.
+ * Each **Checkout remedy** as a count names it ("3 pull · 1 fetch, then
+ * confirm"). The sentence a reader acts on is `remedyInstruction`'s, which
+ * the verdict's reason already ends with; these names never replace it, they
+ * only label.
  */
 export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
   pull: "pull",
   "fetch-full-history": "fetch full history",
   "fetch-then-confirm": "fetch, then confirm",
 };
+
+/**
+ * What a Page waiting on each Checkout remedy asks of the reader next, as a
+ * drift dashboard row's chip and the banner's Suggested line put it. Pull and
+ * fetch full history come first and leave nothing else to do from here. Fetch
+ * then confirm ends on the Page itself, whose freshness dialog takes a human's
+ * Missing-evidence confirmation (ADR-0059), and the fetch it names is the main
+ * checkout's: only the git common dir's FETCH_HEAD validates a confirmation
+ * (the user's decision of 2026-09-25).
+ */
+export const REMEDY_STEP: Record<CheckoutRemedy, string> = {
+  pull: "pull first",
+  "fetch-full-history": "fetch full history first",
+  "fetch-then-confirm": "fetch in the main checkout, then confirm from the Page",
+};
+
+/**
+ * How the reader lists a Freshness verdict's `humanOnly` actions under
+ * fetch-then-confirm, before the actions themselves: never "also available",
+ * which would put them beside the alternates as though anyone could take
+ * them. Each is a human's alone, and only once a fetch in the code
+ * repository's main checkout still does not bring the missing evidence.
+ */
+export const HUMAN_ONLY_AFTER_FETCH =
+  "Available to a human after a fetch in the code repository's main checkout";
+
+/**
+ * The one control that sends a Missing-evidence confirmation (ADR-0059),
+ * worded as what the person clicking it attests: that they fetched in the
+ * main checkout after the refusal they are answering, and that the listed
+ * values are still missing, so were never on the trunk. The reader's dialog
+ * and the repair panel both use it.
+ */
+export function confirmMissingEvidenceLabel(trunk: string | null): string {
+  return `I fetched in the main checkout: confirm these were never on ${trunk ?? "the trunk"}`;
+}
 
 /**
  * Each cause of an Unknown Lag as a count names it ("3 off trunk"), in the

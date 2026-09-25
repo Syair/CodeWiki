@@ -9,6 +9,7 @@ import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import type { RefDrift, RefStatus } from "@/lib/drift";
 import { notComparedReason } from "@/lib/drift/classify";
 import { DriftDashboard } from "./drift-dashboard";
+import { CONFIRM_FROM_THE_PAGE } from "./refresh-failure";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const refreshApi = vi.hoisted(() => ({
@@ -195,6 +196,88 @@ describe("DriftDashboard refresh progress", () => {
     expect(within(row!).getByRole("link", { name: "Alpha" })).toBeVisible();
     expect(screen.queryByText(/was not found/)).toBeNull();
     expect(screen.getByText("Another wiki write is in progress. Try again shortly.")).toBeVisible();
+  });
+
+  it("shows each Checkout refusal of the batch preflight on its row, per code", async () => {
+    // The batch refuses a Page before its Agent is paid (ADR-0059); a batch
+    // takes no Missing-evidence confirmation, so an evidence-missing row says
+    // where one is taken: from the Page.
+    const refusal = (slug: string, code: string, remedy: string, readAt: number | null) => ({
+      status: "needs-checkout-remedy" as const,
+      slug,
+      code,
+      remedy,
+      values: ["c0ffee1"],
+      readAt,
+      message: `${slug}: the refusal's own words, which end with its instruction. Nothing was written.`,
+    });
+    const three = driftDashboardPages(
+      ["behind", "shallow", "missing"].map((slug) => ({
+        id: `page-${slug}`,
+        slug,
+        title: slug,
+        type: "module",
+        role: "content" as const,
+        generated_at_sha: "abc123",
+        verified_at_sha: null,
+        state: "stale" as const,
+        refs: [staleRef],
+        placement: PLACED,
+      })),
+      {
+        lag: new Map(
+          ["behind", "shallow", "missing"].map((slug) => [
+            slug,
+            { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 },
+          ]),
+        ),
+        thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+      },
+    );
+    refreshApi.read.mockResolvedValue({
+      run: {
+        ...activeRun(),
+        phase: "complete",
+        pages: [
+          { slug: "behind", status: "done", result: refusal("behind", "checkout-behind", "pull", null) },
+          {
+            slug: "shallow",
+            status: "done",
+            result: refusal("shallow", "shallow-history", "fetch-full-history", null),
+          },
+          {
+            slug: "missing",
+            status: "done",
+            result: refusal("missing", "evidence-missing", "fetch-then-confirm", 1_790_000_000_000),
+          },
+        ],
+      } as RefreshRunSnapshot,
+    });
+    render(
+      <DriftDashboard
+        pages={three}
+        graph={{ dangling: [], orphans: [] }}
+        malformed={[]}
+        headSha="abc123"
+        summary={summarizeWikiFreshness(three, { tipAt: trunk.tipAt })}
+        trunk={trunk}
+      />,
+    );
+
+    const row = async (slug: string) => {
+      const item = (await screen.findByRole("link", { name: slug })).closest("li");
+      if (!item) throw new Error(`no row for ${slug}`);
+      return item;
+    };
+    const words = (slug: string) =>
+      `${slug}: the refusal's own words, which end with its instruction. Nothing was written.`;
+    expect(await within(await row("behind")).findByText(words("behind"))).toBeVisible();
+    expect(within(await row("shallow")).getByText(words("shallow"))).toBeVisible();
+    expect(
+      within(await row("missing")).getByText(`${words("missing")} ${CONFIRM_FROM_THE_PAGE}`),
+    ).toBeVisible();
+    expect(screen.queryByText(new RegExp(`${words("behind")} ${CONFIRM_FROM_THE_PAGE}`))).toBeNull();
+    expect(screen.queryByText(/not found/)).toBeNull();
   });
 });
 
@@ -534,6 +617,24 @@ describe("DriftDashboard remedy rows", () => {
     expect(within(changed).queryByText("src/new.ts")).toBeNull();
     expect(within(newer).getByText("src/new.ts")).toBeVisible();
     expect(within(newer).getByText(behindRef.reason)).toBeVisible();
+  });
+
+  it("words fetch then confirm as a fetch in the main checkout and a confirmation from the Page", async () => {
+    // A human confirms missing evidence from the Page's freshness dialog
+    // (ADR-0059); this list sends no confirmation and offers no Refresh.
+    const missing: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: ["f00dfeed0000"], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
+    renderRows([row("missing", "stale", [staleRef], missing)]);
+    const item = rowOf("missing");
+    const instruction = remedyInstruction("fetch-then-confirm", "main");
+
+    const chip = within(item).getByText("fetch in the main checkout, then confirm from the Page");
+    expect(chip).toHaveTextContent(
+      `fetch in the main checkout, then confirm from the Page: ${instruction}`,
+    );
+    expect(within(item).queryByRole("button", { name: "Refresh" })).toBeNull();
+    expect(within(item).queryByText(/first$/)).toBeNull();
+    await userEvent.setup().click(within(item).getByRole("button", { name: /1 reference/ }));
+    expect(within(item).getByText(instruction)).toBeVisible();
   });
 
   it("opens the remedy's instruction on a row with no reference to list", async () => {

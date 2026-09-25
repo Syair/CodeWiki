@@ -9,6 +9,7 @@ import {
   Info,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
@@ -19,7 +20,9 @@ import { Button } from "@/components/ui/button";
 import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
+  HUMAN_ONLY_AFTER_FETCH,
   REMEDY_NAME,
+  REMEDY_STEP,
   STATE_DOT,
   refLabel,
 } from "./vocab";
@@ -67,12 +70,21 @@ const RECOMMENDED_BUTTON: Record<
  * history does not reach it, so it cannot judge the Page. The banner then
  * offers no stamping action and no repair, and the verdict's reason names the
  * remedy; the reader's own pull or fetch clears it, so no Page is stranded.
+ *
+ * Fetch-then-confirm is the remedy no checkout move may clear, since missing
+ * evidence may never have been on the trunk. Its stamping actions are a
+ * human's (`humanOnly`), and the banner lists them as such, never as "also
+ * available": one button opens the dialog that offers them and takes the
+ * human's Missing-evidence confirmation, and a Broken Page keeps its repair
+ * panel, whose Location stamp is confirmed the same way.
  */
 export function DriftBanner({
   slug,
   drift,
   verdict,
   basis,
+  trunk = null,
+  identityError = null,
   stamps,
   onRegenerate,
   onOpenRef,
@@ -85,6 +97,17 @@ export function DriftBanner({
    * without one. Every Lag figure names it.
    */
   basis: string | null;
+  /**
+   * The trunk the Page's evidence is judged against, which a Missing-evidence
+   * confirmation from the repair panel names; null without one.
+   */
+  trunk?: string | null;
+  /**
+   * The clone's one `code.root` configuration error (ADR-0059:27), naming
+   * `CODEWIKI_TARGET` and the recorded root, which the verdict's reason words
+   * only in general; null in the code repository this wiki documents.
+   */
+  identityError?: string | null;
   /**
    * The Page's generation and Revalidation stamps. The Anchor row names the
    * Freshness anchor they resolve to — the commit Lag counts from — so it
@@ -113,7 +136,10 @@ export function DriftBanner({
   // Under a remedy the verdict already recommends and offers nothing to
   // stamp with; the banner gates on the remedy too, so no stamping button can
   // ever sit beside a reason that says this checkout cannot write the Page.
+  // Fetch-then-confirm's human-only actions are the one opening: this banner
+  // is read by a person, who may confirm the missing evidence (ADR-0059).
   const remedy = verdict.remedy;
+  const humanOnly = remedy === "fetch-then-confirm" ? verdict.humanOnly : [];
   const recommended =
     !remedy && verdict.recommended && verdict.recommended !== "investigate"
       ? RECOMMENDED_BUTTON[verdict.recommended]
@@ -157,6 +183,14 @@ export function DriftBanner({
             Refresh
           </Button>
         )}
+        {humanOnly.length > 0 && (
+          // One button for all of them: each would open the same dialog, which
+          // offers every human-only action and takes the confirmation.
+          <Button variant="outline" size="sm" onClick={onRegenerate}>
+            <ShieldCheck className="size-3" />
+            Confirm after a fetch…
+          </Button>
+        )}
         <Button
           type="button"
           variant={verdict.recommended === "investigate" ? "default" : "ghost"}
@@ -198,13 +232,24 @@ export function DriftBanner({
             </dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Suggested</dt>
             <dd>
-              {remedy ? (
+              {remedy === "fetch-then-confirm" && humanOnly.length > 0 ? (
+                // No Agent may write, yet a human may: listed as theirs, after
+                // the main checkout's fetch, never as "also available".
+                <>
+                  {verdict.recommended && `${verdict.recommended}; `}
+                  {REMEDY_NAME[remedy]}
+                  <span className="opacity-70"> — no Agent may write this Page</span>
+                  <span className="mt-0.5 block">
+                    {HUMAN_ONLY_AFTER_FETCH}: {humanOnly.join(", ")}
+                  </span>
+                </>
+              ) : remedy ? (
                 // Never "nothing": under a remedy something is asked of the
                 // reader, just not of this Page. Named, not re-worded: the
                 // reason above already ends with the remedy's instruction.
                 <>
                   {verdict.recommended && `${verdict.recommended}; `}
-                  {REMEDY_NAME[remedy]} first
+                  {REMEDY_STEP[remedy]}
                   <span className="opacity-70"> — no write is offered until then</span>
                 </>
               ) : (
@@ -262,18 +307,27 @@ export function DriftBanner({
               resolve{fresh.length === 1 ? "s" : ""} cleanly.
             </p>
           )}
+          {verdict.wrongRepository && identityError && (
+            <p className="text-[11px]">{identityError}</p>
+          )}
           {/* Accepting a repair re-points an anchor, a write on this Page, and
               repair proposes nothing for a Checkout-behind Reference, so the
-              panel waits for the remedy like every other write. A clone that
+              panel waits for pull or fetch full history like every other
+              write. Under fetch-then-confirm it stays: a person accepts a
+              repair, and its refusal takes their confirmation. A clone that
               failed the code.root check has every write refused, and its
               broken citations may never have been this Page's code. */}
           {isBroken &&
-            (remedy || verdict.wrongRepository ? (
+            (verdict.wrongRepository ? (
+              <p className="text-[11px] opacity-70">
+                Repair is offered once CodeWiki reads the code repository this wiki documents.
+              </p>
+            ) : remedy && remedy !== "fetch-then-confirm" ? (
               <p className="text-[11px] opacity-70">
                 Repair is offered once this checkout can judge the Page.
               </p>
             ) : (
-              <RepairPanel slug={slug} />
+              <RepairPanel slug={slug} trunk={trunk} />
             ))}
         </div>
       )}

@@ -125,6 +125,8 @@ describe("ReaderShell heading identity", () => {
         freshness={null}
         remedy={null}
         basis={null}
+        trunk={null}
+        identityError={null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -179,6 +181,8 @@ describe("ReaderShell heading identity", () => {
         freshness={null}
         remedy={null}
         basis={null}
+        trunk={null}
+        identityError={null}
           related={[]}
           wikiLocationBase=".codewiki"
         >
@@ -224,6 +228,7 @@ describe("ReaderShell Freshness anchor", () => {
       lag?: PageLag;
       placement?: PagePlacementSummary;
       basis?: string | null;
+      identityError?: string | null;
     } | null = null,
   ) {
     const placement = freshness?.placement ?? UNPLACED;
@@ -249,6 +254,8 @@ describe("ReaderShell Freshness anchor", () => {
         freshness={verdict}
         remedy={verdict?.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null}
         basis={freshness?.basis ?? null}
+        trunk={placement.trunk}
+        identityError={freshness?.identityError ?? null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -363,5 +370,44 @@ describe("ReaderShell Freshness anchor", () => {
     expect(within(dialog).queryByRole("button", { name: "Content is still accurate" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: "Refresh affected content" })).toBeNull();
     expect(within(dialog).queryByRole("button", { name: /Rebuild/ })).toBeNull();
+  });
+
+  it("hands the dialog the verdict's human-only actions under fetch then confirm", async () => {
+    // Evidence a wiki repository's code clone lacks (ADR-0059): no Agent may
+    // stamp past it, but the person reading may, after a fetch and a
+    // confirmation, so the dialog they open offers those actions live.
+    const missing: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: ["f00dfeed0000"], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
+    const verdict = renderShell("aaaa1110a1b2", { drift: staleDrift, placement: missing });
+    expect(verdict?.humanOnly).toEqual(["refresh", "regenerate", "revalidate"]);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Confirm after a fetch…" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/^This clone of the code repository lacks some of this Page's evidence/)).toBeVisible();
+    expect(within(dialog).getByRole("button", { name: "Content is still accurate" })).toBeEnabled();
+    // Refresh and rebuild need an Agent, and this shell's Agent list is empty.
+    expect(within(dialog).getByRole("button", { name: "Refresh affected content" })).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Rebuild…" })).toBeDisabled();
+  });
+
+  it("shows the clone's configuration error in the dialog in place of freshness advice", async () => {
+    const identityError =
+      "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents: " +
+      ".codewiki/policy.json records code.root 1111111111111111111111111111111111111111.";
+    const wrong: PagePlacementSummary = { ...UNPLACED, trunk: "main", wrongRepository: true };
+    renderShell("cccc333", { drift: staleDrift, placement: wrong, identityError });
+
+    await userEvent.setup().click(
+      within(screen.getByRole("complementary")).getByRole("button", { name: "Refresh" }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(identityError)).toBeVisible();
+    expect(within(dialog).queryByText(/Code changed after this Page/)).toBeNull();
+    expect(within(dialog).queryByText("Choose the cheapest truthful freshness action.")).toBeNull();
+    for (const name of ["Content is still accurate", "Refresh affected content", /Rebuild/]) {
+      expect(within(dialog).queryByRole("button", { name })).toBeNull();
+    }
   });
 });

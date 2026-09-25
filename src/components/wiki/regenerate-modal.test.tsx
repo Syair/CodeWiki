@@ -1,13 +1,27 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+import { INITIAL_GEN_PROGRESS, type GenProgress } from "@/lib/wiki/gen-events";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
-import type { RevalidationFailure } from "./refresh-failure";
+import { REVALIDATION_FORBIDDEN, type RevalidationFailure } from "./refresh-failure";
 
 const refreshClient = vi.hoisted(() => ({
   runPageRefresh: vi.fn(),
   runPageRevalidation: vi.fn(),
+}));
+/**
+ * The generation hook's state, set per case: a rebuild's refusal reaches the
+ * dialog as the run's progress, and a confirmation leaves as a new run.
+ */
+const generation = vi.hoisted(() => ({
+  progress: { phase: "idle" } as unknown,
+  run: vi.fn<(request: unknown) => Promise<unknown>>(async () => ({
+    ok: false,
+    cancelled: true,
+    message: "",
+  })),
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -33,10 +47,10 @@ vi.mock("./use-agents", async (importOriginal) => ({
 vi.mock("./use-generation", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./use-generation")>()),
   useGeneration: () => ({
-    progress: { phase: "idle" },
+    progress: generation.progress,
     running: false,
     snapshot: null,
-    run: async () => ({ ok: false, cancelled: true, message: "" }),
+    run: generation.run,
     cancel: () => {},
     reset: () => {},
   }),
@@ -51,6 +65,7 @@ import { RegenerateModal } from "./regenerate-modal";
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  generation.progress = { phase: "idle" };
 });
 
 /** Every action: what a caller with no verdict permits. */
@@ -63,9 +78,11 @@ function renderModal(props: {
   recommended?: RepairAction | null;
   alternates?: RepairAction[];
   remedy?: CheckoutRemedyNotice | null;
+  humanOnly?: RepairAction[];
+  configurationError?: string | null;
   hasStaleRefs?: boolean;
 }) {
-  render(
+  const element = () => (
     <RegenerateModal
       open
       onClose={() => {}}
@@ -75,10 +92,24 @@ function renderModal(props: {
       recommended={null}
       alternates={EVERY_ACTION}
       remedy={null}
+      humanOnly={[]}
+      trunk="main"
+      configurationError={null}
       hasStaleRefs
       {...props}
-    />,
+    />
   );
+  const view = render(element());
+  // Re-render with the same props, for a hook whose state a case changed.
+  return { rerender: () => view.rerender(element()) };
+}
+
+/** The names of every button the dialog leaves enabled. */
+function enabledButtons(): string[] {
+  return screen
+    .getAllByRole("button")
+    .filter((button) => !(button as HTMLButtonElement).disabled)
+    .map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
 }
 
 /** The Code freshness panel's value for one term. */
@@ -245,14 +276,6 @@ describe("RegenerateModal under a Checkout remedy", () => {
   const pull = remedyNotice("pull", "main");
   const shallow = remedyNotice("fetch-full-history", "main");
 
-  /** The names of every button the dialog leaves enabled. */
-  function enabledButtons(): string[] {
-    return screen
-      .getAllByRole("button")
-      .filter((button) => !(button as HTMLButtonElement).disabled)
-      .map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
-  }
-
   it("withholds every stamping action under pull, and says HEAD is older than the evidence", () => {
     renderModal({
       anchorSha: "aaaa111",
@@ -320,7 +343,7 @@ describe("RegenerateModal under a Checkout remedy", () => {
     expect(enabledButtons()).toEqual(["Close", "Close"]);
   });
 
-  it("names the missing evidence and the main-checkout fetch once under fetch then confirm, offering nothing that writes", () => {
+  it("names the missing evidence and the main-checkout fetch once under fetch then confirm, offering nothing when no action is a human's", () => {
     const missing = remedyNotice("fetch-then-confirm", "main");
     renderModal({
       anchorSha: "aaaa111",
@@ -355,7 +378,7 @@ describe("RegenerateModal under a Checkout remedy", () => {
  */
 describe("RegenerateModal Revalidation failures", () => {
   const cases: Array<[RevalidationFailure, string]> = [
-    [{ status: "forbidden" }, "This caller is not authorized to Revalidate."],
+    [{ status: "forbidden" }, REVALIDATION_FORBIDDEN],
     [{ status: "busy" }, "Another wiki write is in progress. Try again shortly."],
     [
       { status: "conflict", target: "source", message: "src/auth.ts changed while reading." },
@@ -383,5 +406,253 @@ describe("RegenerateModal Revalidation failures", () => {
 
     expect(await screen.findByText("Revalidation did not complete (rate-limited).")).toBeVisible();
     expect(screen.queryByText(/was not found/)).toBeNull();
+  });
+});
+
+/**
+ * Fetch then confirm (ADR-0059): evidence a wiki repository's code clone lacks
+ * may never have been on the trunk, so no checkout move clears it, and only a
+ * human may confirm it. The dialog is a human's: it offers the verdict's
+ * human-only actions live, turns each one's `evidence-missing` refusal into a
+ * confirm step, and answers it by re-sending the refusal's values and read
+ * time exactly, through the same action.
+ */
+describe("RegenerateModal under fetch then confirm", () => {
+  const missing = remedyNotice("fetch-then-confirm", "main");
+  const values = ["F00DFEED0000", "c0ffee1"];
+  const confirmLabel = "I fetched in the main checkout: confirm these were never on main";
+
+  function refusal(readAt: number, message: string): CheckoutRemedyRefusal {
+    return { code: "evidence-missing", remedy: "fetch-then-confirm", values, readAt, message };
+  }
+  const first = refusal(
+    1_790_000_000_000,
+    "This Page holds evidence the code repository's clone does not have (F00DFEED0000, " +
+      "c0ffee1). Run `git fetch origin` in the code repository's main checkout (/repo). " +
+      "Nothing was written.",
+  );
+  const second = refusal(
+    1_790_000_004_000,
+    "No fetch of origin/main at 0123456789ab is recorded in /repo/.git/FETCH_HEAD since the " +
+      "refusal this Missing-evidence confirmation answers was read. Then confirm again. " +
+      "Nothing was written.",
+  );
+
+  const open = {
+    anchorSha: "aaaa111",
+    revalidated: false,
+    headSha: "aaaa111",
+    recommended: null,
+    alternates: [],
+    remedy: missing,
+  };
+
+  function step(): HTMLElement {
+    return screen.getByRole("region", { name: "Missing-evidence confirmation" });
+  }
+
+  it("offers a human the human-only actions live, and names the main checkout once", () => {
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"], hasStaleRefs: true });
+
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Content is still accurate" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Rebuild…" })).toBeEnabled();
+    // Refresh is not among this verdict's human actions, Stale Reference or not.
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.getByText("Agent picker")).toBeVisible();
+    expect(screen.getByText(/^As a human, you may still take the actions below/)).toBeVisible();
+    expect(document.body.textContent?.split(missing.instruction)).toHaveLength(2);
+    expect(document.body.textContent?.split("main checkout")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
+  });
+
+  it("confirms a Revalidation with the refusal's values and readAt exactly, and answers a second refusal with its new readAt", async () => {
+    refreshClient.runPageRevalidation
+      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
+      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...second })
+      .mockResolvedValueOnce({
+        status: "revalidated",
+        slug: "auth",
+        url: "/wiki/auth",
+        verifiedAtSha: "784ade4f0a1b",
+        sourceClean: true,
+      });
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Content is still accurate" }));
+    expect(within(await screen.findByRole("region", { name: "Missing-evidence confirmation" })).getByText(first.message)).toBeVisible();
+    for (const value of values) expect(within(step()).getByText(value)).toBeVisible();
+    // The first attempt carried no confirmation at all.
+    expect(refreshClient.runPageRevalidation.mock.calls[0]).toHaveLength(2);
+
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    const [slug, signal, confirmation] = refreshClient.runPageRevalidation.mock.calls[1];
+    expect(slug).toBe("auth");
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(confirmation).toStrictEqual({ shas: values, readAt: first.readAt });
+
+    // The second refusal replaces the step, and its read time is the one sent next.
+    expect(await within(step()).findByText(second.message)).toBeVisible();
+    expect(within(step()).queryByText(first.message)).toBeNull();
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(refreshClient.runPageRevalidation.mock.calls[2][2]).toStrictEqual({
+      shas: values,
+      readAt: second.readAt,
+    });
+    expect(await screen.findAllByText(/^Revalidated at 784ade4f0a1b/)).not.toHaveLength(0);
+  });
+
+  it("confirms a refresh through the refresh route with the refusal's values and readAt", async () => {
+    refreshClient.runPageRefresh
+      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
+      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...second });
+    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"], hasStaleRefs: true });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Refresh affected content" }));
+    await screen.findByRole("region", { name: "Missing-evidence confirmation" });
+    expect(refreshClient.runPageRefresh.mock.calls[0][0]).not.toHaveProperty("confirmation");
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+
+    expect(refreshClient.runPageRefresh.mock.calls[1][0]).toStrictEqual({
+      slug: "auth",
+      agentId: "codex",
+      confirmation: { shas: values, readAt: first.readAt },
+    });
+    expect(await within(step()).findByText(second.message)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(refreshClient.runPageRefresh.mock.calls[2][0]).toMatchObject({
+      confirmation: { shas: values, readAt: second.readAt },
+    });
+    expect(refreshClient.runPageRevalidation).not.toHaveBeenCalled();
+  });
+
+  it("confirms a rebuild by starting a regeneration that carries the refusal's values and readAt", async () => {
+    const refused = (answer: CheckoutRemedyRefusal): GenProgress => ({
+      ...INITIAL_GEN_PROGRESS,
+      phase: "error",
+      errorMessage: answer.message,
+      refusal: answer,
+    });
+    generation.progress = refused(first);
+    const view = renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
+    const user = userEvent.setup();
+
+    expect(within(step()).getByText(first.message)).toBeVisible();
+    // The refusal is the step, not a failed run to try again.
+    expect(screen.queryByRole("button", { name: "Try rebuild again" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(generation.run).toHaveBeenCalledTimes(1);
+    expect(generation.run.mock.calls[0]).toStrictEqual([
+      {
+        agentId: "codex",
+        profile: "maintenance",
+        overwriteSlug: "auth",
+        confirmation: { shas: values, readAt: first.readAt },
+      },
+    ]);
+
+    generation.progress = refused(second);
+    view.rerender();
+    expect(within(step()).getByText(second.message)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(generation.run.mock.calls[1][0]).toMatchObject({
+      overwriteSlug: "auth",
+      confirmation: { shas: values, readAt: second.readAt },
+    });
+  });
+
+  it("offers no confirmation for a checkout-behind refusal, only its instruction", async () => {
+    const message =
+      "This Page holds evidence newer than 0123456789ab, the commit this write would stamp " +
+      "(c0ffee1). Pull main in the code repository before any write on this Page. Nothing was written.";
+    refreshClient.runPageRevalidation.mockResolvedValue({
+      status: "needs-checkout-remedy",
+      slug: "auth",
+      code: "checkout-behind",
+      remedy: "pull",
+      values: ["c0ffee1"],
+      readAt: null,
+      message,
+    });
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
+
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole("region", { name: "Missing-evidence confirmation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
+    // Every other action would meet the same refusal until the checkout moves.
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
+  });
+
+  it("offers no confirmation for a shallow-history refusal of a refresh", async () => {
+    const message =
+      "This clone is shallow, so CodeWiki cannot tell whether evidence this Page holds " +
+      "(c0ffee1) is older than 0123456789ab. Fetch full history (git fetch --unshallow) in the " +
+      "code repository before any write on this Page. Nothing was written.";
+    refreshClient.runPageRefresh.mockResolvedValue({
+      status: "needs-checkout-remedy",
+      slug: "auth",
+      code: "shallow-history",
+      remedy: "fetch-full-history",
+      values: ["c0ffee1"],
+      readAt: null,
+      message,
+    });
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "cccc333", recommended: "refresh" });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh affected content" }));
+
+    expect(await screen.findByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
+    expect(screen.queryByText(/was not found/)).toBeNull();
+  });
+
+  it("offers no retry for a rebuild refused for the checkout's sake", () => {
+    const message = "This Page holds evidence newer than 0123456789ab. Pull main. Nothing was written.";
+    generation.progress = {
+      ...INITIAL_GEN_PROGRESS,
+      phase: "error",
+      errorMessage: message,
+      refusal: { code: "checkout-behind", remedy: "pull", values: ["c0ffee1"], readAt: null, message },
+    } satisfies GenProgress;
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
+
+    expect(screen.getByText(message)).toBeVisible();
+    expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try rebuild again" })).toBeNull();
+  });
+});
+
+/**
+ * A clone that failed the wiki's code.root check (ADR-0059:27) is not known to
+ * be the code this Page documents, and every stamp from it is refused. The
+ * dialog says so in the one configuration error and offers nothing, rather
+ * than advising a Revalidation its own paragraph could not stand behind.
+ */
+describe("RegenerateModal in a clone of another repository", () => {
+  it("shows the configuration error in place of the freshness paragraph and offers nothing", () => {
+    const configurationError =
+      "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents. Point " +
+      "CODEWIKI_TARGET at a clone of the repository whose trunk begins at 111111111111.";
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "cccc333",
+      recommended: "regenerate",
+      alternates: EVERY_ACTION,
+      configurationError,
+    });
+
+    expect(screen.getByText(configurationError)).toBeVisible();
+    expect(screen.queryByText(/Code changed after this Page/)).toBeNull();
+    expect(screen.queryByText("Agent picker")).toBeNull();
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    expect(
+      screen.getByText("No freshness action is offered from a clone of another code repository."),
+    ).toBeVisible();
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
   });
 });

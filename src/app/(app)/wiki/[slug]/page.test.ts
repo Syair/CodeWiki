@@ -151,11 +151,12 @@ describe("WikiPage freshness", () => {
     const head = "784ade4f0a1b2c3d4e5f60718293a4b5c6d7e8f9";
     deps.openEvidencePlacement.mockResolvedValue({ facts: { head } });
     deps.readPageFreshness.mockResolvedValue({
-      drift: { state: "fresh", refs: [] },
+      drift: { state: "fresh", refs: [], placement: { trunk: null } },
       lag: { kind: "known" },
       verdict: { remedy: null },
       remedy: null,
       basis: null,
+      identityError: null,
     });
 
     const props = await shellProps();
@@ -173,11 +174,12 @@ describe("WikiPage freshness", () => {
       instruction: "Pull main in the code repository before any write on this Page.",
     };
     deps.readPageFreshness.mockResolvedValue({
-      drift: { state: "stale", refs: [] },
+      drift: { state: "stale", refs: [], placement: { trunk: "main" } },
       lag: { kind: "known" },
       verdict: { remedy: "pull", recommended: null },
       remedy,
       basis: "origin/main@784ade4f0a1b",
+      identityError: null,
     });
 
     expect(await shellProps()).toMatchObject({
@@ -185,6 +187,25 @@ describe("WikiPage freshness", () => {
       remedy,
       basis: "origin/main@784ade4f0a1b",
     });
+  });
+
+  it("hands the shell the trunk a confirmation names and the clone's configuration error", async () => {
+    // The reader's confirm step names the trunk the placement judged against,
+    // and its dialog shows the code.root error in place of freshness advice
+    // (ADR-0059); both come from the one read, never a second one.
+    renderable();
+    deps.openEvidencePlacement.mockResolvedValue({ facts: { head: null } });
+    const identityError = "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents.";
+    deps.readPageFreshness.mockResolvedValue({
+      drift: { state: "stale", refs: [], placement: { trunk: "trunk-b" } },
+      lag: { kind: "known" },
+      verdict: { remedy: null, recommended: null, wrongRepository: true },
+      remedy: null,
+      basis: null,
+      identityError,
+    });
+
+    expect(await shellProps()).toMatchObject({ trunk: "trunk-b", identityError });
   });
 
   it("renders the Page with no verdict when freshness cannot be read", async () => {
@@ -198,6 +219,8 @@ describe("WikiPage freshness", () => {
       freshness: null,
       remedy: null,
       basis: null,
+      trunk: null,
+      identityError: null,
     });
   });
 
