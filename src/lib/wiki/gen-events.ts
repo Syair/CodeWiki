@@ -30,6 +30,7 @@ import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { RunAgentRef } from "@/lib/wiki/run-store";
 
 import { isCheckoutRefusalCode, type CheckoutRemedyRefusal } from "./checkout-refusal";
+import { CHECKOUT_REMEDIES } from "./placement-summary";
 import type { GenerationTiming } from "./generation-timing";
 
 export type GenEvent =
@@ -83,19 +84,35 @@ export function genErrorMessage(ev: Extract<GenEvent, { kind: "error" }>): strin
 
 /**
  * An error event's Checkout refusal, or null. Wire data is untrusted (JSON
- * off a stream), so only a refusal with a known code and its wording is
- * carried: a surface that branches on the code must never see one it
- * cannot name.
+ * off a stream), so only a refusal whose every field has its declared shape
+ * is carried, and only those fields: a surface that branches on the code or
+ * the remedy must never see one it cannot name, and a Missing-evidence
+ * confirmation answers `readAt`, so a missing or non-numeric one drops the
+ * whole refusal rather than reading as no read time.
  */
 export function genEventRefusal(
   ev: Extract<GenEvent, { kind: "error" }>,
 ): CheckoutRemedyRefusal | null {
   const refusal: unknown = ev.refusal;
   if (typeof refusal !== "object" || refusal === null) return null;
-  const { code, message, values } = refusal as Record<string, unknown>;
+  const { code, remedy, values, readAt, message } = refusal as Record<string, unknown>;
   if (typeof code !== "string" || !isCheckoutRefusalCode(code)) return null;
-  if (typeof message !== "string" || !Array.isArray(values)) return null;
-  return refusal as CheckoutRemedyRefusal;
+  if (
+    remedy !== null &&
+    !(typeof remedy === "string" && (CHECKOUT_REMEDIES as readonly string[]).includes(remedy))
+  ) {
+    return null;
+  }
+  if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) return null;
+  if (readAt !== null && !(typeof readAt === "number" && Number.isFinite(readAt))) return null;
+  if (typeof message !== "string") return null;
+  return {
+    code,
+    remedy: remedy as CheckoutRemedyRefusal["remedy"],
+    values: [...(values as string[])],
+    readAt,
+    message,
+  };
 }
 
 /**

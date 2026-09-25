@@ -569,7 +569,11 @@ type LineHit = { value: string; full: string; hits: Array<{ view: LineView; inde
  *
  * `mode: 'write'` re-walks the reachable set on every `place` call, because a
  * write judges the clone as it is at the moment of writing; a read shares one
- * walk for the whole request.
+ * walk for the whole request. In either mode the facts, and the trunk's lines
+ * their tips name, are read once, here, so a write opens its placement at the
+ * moment it writes. One held across an Agent run would judge the lines as
+ * they stood when it opened, blind to a fetch that moved the Tracking ref
+ * meanwhile.
  */
 export async function openEvidencePlacement(
   target: WikiTarget,

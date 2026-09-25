@@ -580,14 +580,14 @@ describe("incremental Page refresh", () => {
       expect(await pagesAndPolicy()).toEqual(listing);
     });
 
-    it("judges the Page again at publication, against the clone as it then is", async () => {
+    it("judges the Page again at publication, after the branch holding its evidence is deleted", async () => {
       // The Page's anchor sits on a feature branch: off the trunk's line but
       // in the clone, so the preflight allows replacing it (ADR-0040:19's
       // recovery). While the Agent works the branch is deleted, and in a
       // wiki repository a value the clone no longer reaches may be newer than
-      // its last fetch. Publication re-judges the prior with the Run anchor's
-      // own placement, which re-walks what the clone reaches, and reports the
-      // refusal as its Checkout remedy, never as a repair or an invalid Page.
+      // its last fetch. Publication re-judges the prior with a placement
+      // opened under its lock, and reports the refusal as its Checkout
+      // remedy, never as a repair or an invalid Page.
       const clone = stampingGit({
         cwd,
         dirtyFiles: [],
@@ -625,6 +625,124 @@ describe("incremental Page refresh", () => {
       });
       expect(agent.calls).toHaveLength(1);
       expect(await readFile(pagePath, "utf8")).toBe(held);
+    });
+
+    /**
+     * A clone whose HEAD, local main and origin/main are one commit, plus a
+     * feature commit on top of it that only `refs/heads/feature` reaches.
+     * `land()` fast-forwards origin/main onto the feature commit, as a merge
+     * and a fetch during an Agent run would.
+     */
+    const withFeatureBranch = (feature: string) => {
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+      });
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      return {
+        git: clone.git,
+        land: () => {
+          clone.graph.refs["refs/remotes/origin/main"] = feature;
+        },
+      };
+    };
+
+    it("judges the Page again at publication, after a fetch lands its evidence on origin/main", async () => {
+      // The Page's anchor F is one commit past HEAD on a feature branch: off
+      // the trunk's line, so the preflight lets the Run anchor replace it
+      // (ADR-0040:19's recovery). While the Agent works, the branch is merged
+      // and fetched: F is now on origin/main's first-parent line, newer than
+      // the stamp. The lines the anchor's placement walked before the Agent
+      // ran still say otherwise, so publication judges I6 with a placement
+      // of its own, opened under its lock: a stamp may not move F backward.
+      const feature = "fea8".repeat(10);
+      const clone = withFeatureBranch(feature);
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${feature}`);
+      await writeFile(pagePath, held, "utf8");
+      const listing = await pagesAndPolicy();
+      const agent = createFakeAgent({
+        respond: () => {
+          clone.land();
+          return patch;
+        },
+      });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [feature],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
+      // A refused write persists nothing: not the Page, not the detected
+      // trunk. The Routing map the candidate was validated against is a
+      // derived cache, built before publication judged anything.
+      expect((await pagesAndPolicy()).filter((name) => name !== "index.json")).toEqual(listing);
+    });
+
+    it("judges each group again as it lands, after a fetch moves origin/main during its Agent call", async () => {
+      // The batch's form of the case above: two Pages in one group, one of
+      // them holding the feature commit. The group's commit opens its own
+      // placement under the lock, so the fetch is seen there; the sibling,
+      // whose evidence the fetch leaves behind the stamp, still lands.
+      const feature = "fea9".repeat(10);
+      const clone = withFeatureBranch(feature);
+      const held = pageSource("PAGE_FEATURE", "Login feature").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${feature}`,
+      );
+      await writeFile(join(wikiDir, "login-feature.mdx"), held, "utf8");
+      const slugs = ["login-flow", "login-feature"];
+      const agent = createFakeAgent({
+        respond: (prompt) => {
+          clone.land();
+          return answerFor(prompt, slugs);
+        },
+      });
+
+      const result = await refreshPages({
+        authority: "human",
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(agent.calls).toHaveLength(1);
+      expect(result.pages).toEqual([
+        { slug: "login-flow", result: expect.objectContaining({ status: "updated" }) },
+        {
+          slug: "login-feature",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-feature",
+            code: "checkout-behind",
+            remedy: "pull",
+            values: [feature],
+            readAt: null,
+            message: expect.stringContaining("Monotone capture"),
+          },
+        },
+      ]);
+      expect(result.metrics.outcomes).toEqual({ updated: 1, "needs-checkout-remedy": 1 });
+      expect(await readFile(join(wikiDir, "login-feature.mdx"), "utf8")).toBe(held);
     });
 
     it("counts only the citation a newer Location commit holds back", async () => {
@@ -1460,12 +1578,14 @@ describe("fast batch refresh", () => {
       for (const { result: page } of result.pages) {
         expect(page.status === "updated" && page.anchor).toEqual(result.anchor);
       }
-      // Preparation and the Run anchor read HEAD once each, and nothing else
-      // does: Monotone capture (ADR-0059), in the preflight and again at each
-      // Page's publication, judges the prior with the Run anchor's own
-      // placement instead of opening one per Page, and publication stamps the
-      // carried anchor, never one of its own.
-      expect(headFullSha).toHaveBeenCalledTimes(2);
+      // Preparation and the Run anchor read HEAD once each, and each group's
+      // commit once more (four Pages make groups of three and one): Monotone
+      // capture (ADR-0059) judges the preflight with the Run anchor's own
+      // placement, and publication with one placement per group, opened under
+      // that group's lock, never one per Page. Publication stamps the carried
+      // anchor, never one of its own, so the later HEAD those opens read
+      // never reaches a Page.
+      expect(headFullSha).toHaveBeenCalledTimes(4);
     },
     60_000,
   );

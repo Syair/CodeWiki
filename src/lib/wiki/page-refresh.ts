@@ -837,9 +837,39 @@ async function adjudicate(
   }
 }
 
+/**
+ * The write placement publication judges Monotone capture with (ADR-0059,
+ * I6): opened on first use, inside the wiki lock the publication holds, and
+ * shared by every Page that one lock hold publishes.
+ *
+ * Never the Run anchor's. A placement reads the clone's facts (HEAD, the
+ * Tracking and local tips, the shallow boundary) and walks the trunk's lines
+ * once, when it opens; a write placement walks only the reachable set again
+ * per call. Held across an Agent run, it would judge the Page against the
+ * lines as they stood when the anchor was minted, so a fetch that moved
+ * origin/main onto the Page's evidence meanwhile would go unseen, and the
+ * stamp would move that evidence backward.
+ */
+type PublicationPlacement = () => Promise<EvidencePlacement>;
+
+function publicationPlacement(
+  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git">,
+): PublicationPlacement {
+  let opened: Promise<EvidencePlacement> | null = null;
+  return () =>
+    (opened ??= openEvidencePlacement(
+      { cwd: opts.cwd, wikiDir: opts.wikiDir },
+      { git: opts.git ?? systemGit, mode: "write" },
+    ));
+}
+
 type DeferredRefreshPublication = {
   kind: "deferred";
-  publish: WikiBatchMutation<RefreshPageResult>;
+  /**
+   * The Page's locked write, for the batch's group commit to run with the
+   * one {@link PublicationPlacement} that commit's lock hold opens.
+   */
+  publish: (placement: PublicationPlacement) => ReturnType<WikiBatchMutation<RefreshPageResult>>;
 };
 
 function isDeferred(
@@ -854,13 +884,6 @@ type RefreshRunContext = {
    * Publication never re-derives a supplied one (ADR-0047).
    */
   anchor: ResolvedAnchor;
-  /**
-   * The write placement that verified {@link anchor}, which Monotone capture
-   * at publication reuses: a write placement re-walks what the clone reaches
-   * on every call, so it judges the clone as it is at publication, and a Page
-   * does not pay for opening one of its own (ADR-0059).
-   */
-  placement: EvidencePlacement;
   clock: RefreshGroupClock;
   /** Leave the locked write to the caller's batch commit. */
   deferPublish: boolean;
@@ -914,6 +937,7 @@ async function runRefreshPage(
 
   const publish = async (
     rebuildRoutingMap: boolean,
+    placement: PublicationPlacement,
   ): Promise<RefreshPageResult> => {
       const current = await readPage(opts.slug, opts.wikiDir);
       if (!current || revision(current.source) !== prepared.pageRevision) {
@@ -969,7 +993,9 @@ async function runRefreshPage(
       // against this prior, so the only refusals left here are ones this
       // Page cannot fix by trying the same localized edits again. The prior
       // is the prepared Page, which the revision check above just found on
-      // disk under this lock.
+      // disk under this lock. Monotone capture judges it again with a
+      // placement opened under this lock ({@link PublicationPlacement}):
+      // the clone may have fetched while the Agent worked.
       const accepted = await prepare({
         intent: {
           kind: "refresh",
@@ -981,7 +1007,7 @@ async function runRefreshPage(
         wikiDir: opts.wikiDir,
         slug: opts.slug,
         anchor: context.anchor,
-        placement: context.placement,
+        placement: await placement(),
         authority: opts.authority,
         git: opts.git,
         now: opts.now,
@@ -1034,15 +1060,17 @@ async function runRefreshPage(
   if (context.deferPublish) {
     return {
       kind: "deferred",
-      publish: async () => {
-        const value = await publish(false);
+      publish: async (placement) => {
+        const value = await publish(false, placement);
         return { changed: value.status === "updated", value };
       },
     };
   }
 
   const locked = await clock.measure("publish", () =>
-    withExpandLock<RefreshPageResult>(opts.wikiDir, () => publish(true)),
+    withExpandLock<RefreshPageResult>(opts.wikiDir, () =>
+      publish(true, publicationPlacement(opts)),
+    ),
   );
   return locked.ok ? locked.value : { status: "busy" };
 }
@@ -1143,7 +1171,6 @@ export async function refreshPage(
         )) ??
         ((await runRefreshPage({ ...opts, agent: clock.timeAgent(opts.agent) }, prepared, {
           anchor: anchored.anchor,
-          placement: anchored.placement,
           clock,
           deferPublish: false,
         })) as RefreshPageResult);
@@ -1365,19 +1392,21 @@ async function runRefreshBatch(run: {
     }
     return null;
   }
-  const { anchor, placement } = anchored;
+  const { anchor } = anchored;
 
   // Monotone capture against the Run anchor, per prepared Page, before any
-  // group is paid ({@link refuseMonotoneCapture}). Judged with the bounded
-  // pool preparation used, since a write placement re-walks what the clone
-  // reaches for each Page whose values sit off the trunk's line.
+  // group is paid ({@link refuseMonotoneCapture}), with the placement the
+  // anchor was just verified on; each group's publication judges again with
+  // one of its own. Judged with the bounded pool preparation used, since a
+  // write placement re-walks what the clone reaches for each Page whose
+  // values sit off the trunk's line.
   const judged = await timing.measure("prepare", () =>
     mapBoundedOrdered(
       preparationResults,
       prepareConcurrency(opts.prepareConcurrency, slugs.length),
       async (prepared, index) =>
         "rawSource" in prepared
-          ? ((await refuseMonotoneCapture(slugs[index], prepared, { anchor, placement }, opts)) ??
+          ? ((await refuseMonotoneCapture(slugs[index], prepared, anchored, opts)) ??
             prepared)
           : prepared,
     ),
@@ -1414,9 +1443,13 @@ async function runRefreshBatch(run: {
   type DeferredMember = { slug: string; publication: DeferredRefreshPublication };
   const commit = opts.commitBatch ?? commitWikiBatch;
   const commitGroup = async (deferred: readonly DeferredMember[]) => {
+    // One publication placement per commit, opened under its lock by the
+    // first member to reach Monotone capture: this group judges the clone as
+    // it is when the group lands, not as it was when the anchor was minted.
+    const placement = publicationPlacement(opts);
     const committed = await commit(
       opts.wikiDir,
-      deferred.map(({ publication }) => publication.publish),
+      deferred.map(({ publication }) => () => publication.publish(placement)),
     );
     if (!committed.ok) {
       for (const { slug } of deferred) recordResult(slug, { status: "busy" });
@@ -1488,7 +1521,7 @@ async function runRefreshBatch(run: {
       for (const { slug } of group) opts.onProgress?.({ slug, status: "running" });
 
       const groupAgent = clock.timeAgent(agent);
-      const context: RefreshRunContext = { anchor, placement, clock, deferPublish: true };
+      const context: RefreshRunContext = { anchor, clock, deferPublish: true };
       const member = (
         slug: string,
         seededProposal?: RefreshPageOptions["seededProposal"],

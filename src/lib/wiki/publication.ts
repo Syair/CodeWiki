@@ -854,6 +854,8 @@ export type PrepareInput = {
   /**
    * A write-mode placement already opened on this target, for the anchor and
    * Monotone capture to reuse. Omit it and {@link resolveAnchor} opens its own.
+   * Open it for this write, never before an Agent run: its facts and trunk
+   * lines are the clone as it stood when it opened.
    */
   placement?: EvidencePlacement;
   git?: GitPort;

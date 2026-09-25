@@ -314,6 +314,38 @@ describe("reduceGenEvent", () => {
     expect(genEventRefusal({ kind: "error", phase: "checkout", refusal: "pull" as never })).toBeNull();
   });
 
+  it("carries a wire refusal only when every field has its declared shape", () => {
+    const refusalOf = (refusal: unknown) =>
+      genEventRefusal({ kind: "error", phase: "checkout", refusal: refusal as never });
+    const missing: CheckoutRemedyRefusal = {
+      code: "evidence-missing",
+      remedy: null,
+      values: ["f00df00df00d"],
+      readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+      message: "This Page holds evidence this code clone lacks. Nothing was written.",
+    };
+    expect(refusalOf(missing)).toEqual(missing);
+    // Only the declared fields travel on.
+    expect(refusalOf({ ...REFUSAL, extra: "x" })).toEqual(REFUSAL);
+
+    // A Missing-evidence confirmation answers readAt: one left out, or sent
+    // as anything but a finite number, never reads as "no read time".
+    const noReadAt: Partial<CheckoutRemedyRefusal> = { ...missing };
+    delete noReadAt.readAt;
+    expect(refusalOf(noReadAt)).toBeNull();
+    expect(refusalOf({ ...missing, readAt: "1784865600000" })).toBeNull();
+    expect(refusalOf({ ...missing, readAt: Number.NaN })).toBeNull();
+    // A remedy no surface can name, or none at all.
+    expect(refusalOf({ ...REFUSAL, remedy: "rebase" })).toBeNull();
+    const noRemedy: Partial<CheckoutRemedyRefusal> = { ...REFUSAL };
+    delete noRemedy.remedy;
+    expect(refusalOf(noRemedy)).toBeNull();
+    // Values are the Page's stored strings, never anything else.
+    expect(refusalOf({ ...REFUSAL, values: [1] })).toBeNull();
+    expect(refusalOf({ ...REFUSAL, values: "c2c2c2c2c2c2" })).toBeNull();
+    expect(refusalOf({ ...REFUSAL, message: undefined })).toBeNull();
+  });
+
   it("resets on cancelled and ignores unknown wire phases", () => {
     expect(
       run([{ kind: "agent-stdout", data: "x" }, { kind: "cancelled" }]),
