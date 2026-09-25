@@ -15,6 +15,14 @@
  * other branches, so the result is the same on every machine that has the
  * commit. A deliberate verdict change regenerates the file with
  * `UPDATE_GOLDEN=1` and a reviewed diff.
+ *
+ * The same clone also measures what placement costs on a feature branch
+ * (the last describe). That case lives here rather than in a file of its own
+ * so the suite clones this repository's history once, not twice: a second
+ * clone is the most expensive fixture in the suite, and its git work adds to
+ * the contention that pushes unrelated tests toward their 5s in a full run.
+ * It branches off in a linked worktree, after every golden read, so the
+ * golden's checkout never moves.
  */
 
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -22,9 +30,11 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
 import { sweepDrift } from "@/lib/drift";
+import { driftBaselineSha } from "@/lib/drift/baseline";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
+  commit,
   dogfoodClone,
   dogfoodCloneBlocker,
   hermeticScratch,
@@ -32,11 +42,16 @@ import {
   type HermeticScratch,
 } from "@/test/scratch-clones";
 import { driftDashboardPages, type DriftDashboardRow } from "./drift-payload";
+import {
+  _resetPlacementMemoForTests,
+  openEvidencePlacement,
+  type EvidencePlacement,
+} from "./evidence-placement";
 import { WIKI_DIR } from "./layout";
 import { formatLag, freshnessAnchor, type PageLag } from "./lag";
 import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
 import { readPageFreshness } from "./page-freshness";
-import { checkoutRemedy } from "./placement-summary";
+import { checkoutRemedy, type Placement } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { readPage } from "./read";
 import type { WikiTarget } from "./target";
@@ -142,6 +157,8 @@ function spotCheckSlugs(entries: readonly GoldenEntry[], count: number): string[
 let scratch: HermeticScratch | null = null;
 let blocker: string | null = null;
 let fixture: Fixture | null = null;
+/** The pinned clone, once built and checked; null when the blocker stopped it. */
+let clone: string | null = null;
 
 beforeAll(async () => {
   scratch = await hermeticScratch();
@@ -164,6 +181,7 @@ beforeAll(async () => {
   }
   _resetTrunkOrderCacheForTests();
 
+  clone = cwd;
   const target: WikiTarget = { cwd, wikiDir: join(cwd, WIKI_DIR) };
   const rows = await composeDashboardRows(target);
   const entries = rows.map(goldenEntry).sort(bySlug);
@@ -267,5 +285,89 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
       return problems.length ? [{ slug: row.slug, problems }] : [];
     });
     expect(held).toEqual([]);
+  }, TIMEOUT_MS);
+});
+
+/**
+ * What Evidence placement costs on a feature branch (ADR-0059, "We accept
+ * these costs"): off the pinned clone, a branch forked
+ * {@link FORK_BACK} commits back on origin/main with one commit of its own,
+ * placing every commit value this repository's own wiki stores there.
+ *
+ * HEAD is then on neither trunk line, so every value on a line needs one
+ * containment check, the most placement ever asks of git for a read. The cost
+ * is logged for the PR body and bounded here: at most two line walks, at most
+ * one merge-base per distinct value on a line, and no reachability walk when
+ * every value sits on a line.
+ *
+ * The branch is a linked worktree of the golden's clone. It shares that
+ * clone's objects and refs (so its basis, origin/main at {@link PINNED}, is
+ * the one a separate clone would read), but has its own HEAD and work tree,
+ * so the checkout every golden verdict above was read from never moves.
+ */
+const FORK_BACK = 30;
+
+describe("placement cost on a feature branch of the dogfood clone", () => {
+  let cost: {
+    values: string[];
+    placement: EvidencePlacement;
+    placed: ReadonlyMap<string, Placement>;
+  } | null = null;
+
+  beforeAll(async () => {
+    if (!clone || !scratch) return;
+    const cwd = join(scratch.dir, "feature");
+    await scratchGit(clone, "worktree", "add", "--quiet", "-b", "feature", cwd, `origin/main~${FORK_BACK}`);
+    await commit(cwd, { "feature.txt": "feature work\n" }, "feature work", 1_790_000_000);
+    // Lines the golden's reads memoized would hide the walks being counted.
+    _resetPlacementMemoForTests();
+
+    const wikiDir = join(cwd, WIKI_DIR);
+    const values = new Set<string>();
+    for (const page of await loadWikiPages(wikiDir)) {
+      const fm = page.frontmatter;
+      if (!fm) continue;
+      const anchor = freshnessAnchor(fm);
+      if (anchor) values.add(anchor);
+      values.add(driftBaselineSha(fm));
+      for (const ref of fm.references) if (ref.located_at) values.add(ref.located_at);
+    }
+    const placement = await openEvidencePlacement({ cwd, wikiDir });
+    const placed = await placement.place([...values]);
+    cost = { values: [...values], placement, placed };
+  }, TIMEOUT_MS);
+
+  it("stays within two line walks, one merge-base per line value, and no reachability walk", (ctx) => {
+    if (!cost) {
+      // Skips, loudly, or fails under CI, when the clone could not be built.
+      requireFixture(ctx);
+      throw new Error("The feature branch was never placed.");
+    }
+    const { values, placement, placed } = cost;
+    const byClass = new Map<string, number>();
+    for (const value of values) {
+      const cls = placed.get(value)?.class ?? "missing";
+      byClass.set(cls, (byClass.get(cls) ?? 0) + 1);
+    }
+    const onLine = new Set(
+      [...placed.values()].flatMap((p) => (p.class === "line" || p.class === "newer" ? [p.full] : [])),
+    );
+    const spent = placement.cost;
+    console.info(
+      `[placement-cost] ${values.length} distinct values on a branch ${FORK_BACK} back from ` +
+        `${placement.facts.basis?.label ?? "no basis"}: ` +
+        `${JSON.stringify(Object.fromEntries(byClass))}; cost ${JSON.stringify({ ...spent, ms: Math.round(spent.ms) })}`,
+    );
+
+    expect(placement.facts.basis).toMatchObject({ kind: "tracking", ref: "origin/main", tip: PINNED });
+    expect(values.length).toBeGreaterThan(0);
+    expect(spent.lineWalks).toBeLessThanOrEqual(2);
+    expect(spent.ancestorChecks).toBeLessThanOrEqual(onLine.size);
+    const offBothLines = [...placed.values()].some((p) => p.class !== "line" && p.class !== "newer");
+    if (!offBothLines) expect(spent.reachabilityWalks).toBe(0);
+    else expect(spent.reachabilityWalks).toBeLessThanOrEqual(1);
+    // Every dogfood value sits on origin's line, so each one was a real
+    // containment question rather than a placement failure.
+    expect((byClass.get("line") ?? 0) + (byClass.get("newer") ?? 0)).toBe(values.length);
   }, TIMEOUT_MS);
 });

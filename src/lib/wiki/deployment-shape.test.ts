@@ -23,6 +23,14 @@ import { absenceProvesOffTrunk, deriveDeploymentShape } from "./deployment-shape
 
 let scratch: HermeticScratch;
 let count = 0;
+/**
+ * One plain C shared by the cases that only read it or add an untracked
+ * directory of their own, each under a path no other case touches, and one W
+ * server that the nested-clone and submodule cases only read. A case that
+ * commits to C (the submodule) or needs other tracked content builds its own.
+ */
+let plain: string;
+let wServer: { path: string; url: string };
 
 /** A fresh repository C with one commit holding `files`. */
 async function repo(files: Record<string, string> = { "src/a.ts": "export const a = 1;\n" }): Promise<string> {
@@ -51,6 +59,10 @@ function recording(port: GitPort): { port: GitPort; calls: string[] } {
 
 beforeAll(async () => {
   scratch = await hermeticScratch();
+  plain = await repo();
+  wServer = await bareServer(join(scratch.dir, "w-server.git"));
+  const seed = await repo({ "page.mdx": "w\n" });
+  await scratchGit(seed, "push", "--quiet", wServer.url, "main");
 }, 60_000);
 
 afterAll(async () => {
@@ -83,7 +95,7 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
   });
 
   it("reads an untracked wiki dir that nothing ignores as in-repo, created or not", async () => {
-    const c = await repo();
+    const c = plain;
     expect(await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") })).toMatchObject({
       kind: "in-repo",
       wikiRel: ".codewiki",
@@ -97,7 +109,7 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
   });
 
   it("reads an outputPath elsewhere inside C as in-repo, relative to the top level", async () => {
-    const c = await repo();
+    const c = plain;
     const target = { cwd: join(c, "src"), wikiDir: join(c, "docs", "wiki") };
     expect(await deriveDeploymentShape(target)).toMatchObject({ kind: "in-repo", wikiRel: "docs/wiki" });
     await mkdir(join(c, "docs", "wiki"), { recursive: true });
@@ -120,7 +132,7 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
   });
 
   it("reads a sibling W as a wiki repository without asking check-ignore, which would exit 128", async () => {
-    const c = await repo();
+    const c = plain;
     const spy = recording(systemGit);
     const shape = await deriveDeploymentShape(
       { cwd: c, wikiDir: join(scratch.dir, "sibling-w") },
@@ -133,11 +145,8 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
   });
 
   it("reads a W cloned inside C as its own repository", async () => {
-    const server = await bareServer(join(scratch.dir, "w-server.git"));
-    const seed = await repo({ "page.mdx": "w\n" });
-    await scratchGit(seed, "push", "--quiet", server.url, "main");
-    const c = await repo();
-    await cloneVia(server.url, join(c, "wiki"));
+    const c = plain;
+    await cloneVia(wServer.url, join(c, "wiki"));
 
     for (const wikiDir of [join(c, "wiki"), join(c, "wiki", "not-yet")]) {
       expect(await deriveDeploymentShape({ cwd: c, wikiDir }), wikiDir).toEqual({
@@ -148,12 +157,8 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
   });
 
   it("reads a wiki dir in a submodule as a wiki repository, initialized or not", async () => {
-    const server = await bareServer(join(scratch.dir, "sub-server.git"));
-    const seed = await repo({ "page.mdx": "sub\n" });
-    await scratchGit(seed, "push", "--quiet", server.url, "main");
-
     const c = await repo();
-    await scratchGit(c, "submodule", "--quiet", "add", server.url, "vendor/wiki");
+    await scratchGit(c, "submodule", "--quiet", "add", wServer.url, "vendor/wiki");
     await commit(c, {}, "add submodule", 1_700_100_000);
     // Initialized: the submodule is a work tree of its own.
     expect(

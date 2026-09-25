@@ -52,6 +52,12 @@ let pr: string;
 const stranger = "5".repeat(40);
 let prefix: string;
 let clones = 0;
+/**
+ * A full clone taken once and only ever read, for the cases that place values
+ * in it as it came from the server. A case that commits, resets, moves a
+ * branch or fetches takes a fresh clone of its own.
+ */
+let pristine: string;
 
 /**
  * A commit on `parent`, with its tree, whose sha starts with `wanted`: the
@@ -128,6 +134,7 @@ beforeAll(async () => {
   await scratchGit(seed, "checkout", "--quiet", "--detach", c5);
   pr = await commit(seed, { "src/pr.ts": "export const pr = 1;\n" }, "pr", T + 8);
   await scratchGit(seed, "push", "--quiet", server.url, "HEAD:refs/pull/1/head");
+  pristine = await freshClone();
 }, 120_000);
 
 afterAll(async () => {
@@ -191,7 +198,7 @@ describe("evidence placement in real clones", { timeout: 60_000 }, () => {
   });
 
   it("reads a prefix two line commits share as ambiguous, and never hands it to git", async () => {
-    const full = await freshClone();
+    const full = pristine;
     const argv: string[] = [];
     const spy = new Proxy(systemGit, {
       get(target, name) {
@@ -271,7 +278,7 @@ describe("evidence placement in real clones", { timeout: 60_000 }, () => {
   });
 
   it("proves nothing about an absent value for a sibling wiki repository", async () => {
-    const full = await freshClone();
+    const full = pristine;
     expect(
       await placeAll({ cwd: full, wikiDir: join(scratch.dir, "sibling-w") }, [pr, stranger]),
     ).toEqual({

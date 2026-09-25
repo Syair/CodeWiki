@@ -30,6 +30,13 @@ let scratch: HermeticScratch;
 let server: { path: string; url: string };
 let first: string;
 let second: string;
+/**
+ * A full and a depth-1 clone of the server, cloned once and only ever read.
+ * The cases that need one to change (a config edit, a new remote key) clone
+ * their own, so no case can see another's writes.
+ */
+let full: string;
+let shallow: string;
 
 beforeAll(async () => {
   scratch = await hermeticScratch();
@@ -39,6 +46,10 @@ beforeAll(async () => {
   second = await commit(seed, { "src/a.ts": null, "src/b.ts": "export const b = 2;\n" }, "second", 1_700_086_400);
   server = await bareServer(join(scratch.dir, "server.git"));
   await scratchGit(seed, "push", "--quiet", server.url, "main");
+  full = join(scratch.dir, "full");
+  await cloneVia(server.url, full);
+  shallow = join(scratch.dir, "shallow");
+  await cloneVia(server.url, shallow, { depth: 1 });
 }, 60_000);
 
 afterAll(async () => {
@@ -63,14 +74,10 @@ describe("scratch clones", { timeout: 60_000 }, () => {
   });
 
   it("clones full, shallow and blobless through file:// only", async () => {
-    const full = join(scratch.dir, "full");
-    await cloneVia(server.url, full);
     expect((await scratchGit(full, "rev-parse", "HEAD")).trim()).toBe(second);
     expect((await scratchGit(full, "rev-parse", "--is-shallow-repository")).trim()).toBe("false");
     expect(await packCount(full)).toBe(1);
 
-    const shallow = join(scratch.dir, "shallow");
-    await cloneVia(server.url, shallow, { depth: 1 });
     expect((await scratchGit(shallow, "rev-parse", "--is-shallow-repository")).trim()).toBe("true");
 
     // Git records the filter even when the server ignored it, so only missing
@@ -111,13 +118,8 @@ describe("scratch clones", { timeout: 60_000 }, () => {
   });
 
   it("says why a repository cannot supply a commit's full history, and never throws", async () => {
-    const full = join(scratch.dir, "blocker-full");
-    await cloneVia(server.url, full);
     expect(await fullHistoryBlocker(full, second)).toBeNull();
     expect(await fullHistoryBlocker(full, "0".repeat(40))).toMatch(/is not in the repository/);
-
-    const shallow = join(scratch.dir, "blocker-shallow");
-    await cloneVia(server.url, shallow, { depth: 1 });
     expect(await fullHistoryBlocker(shallow, second)).toMatch(/is shallow/);
 
     // A --filter clone writes the remote keys, not extensions.partialClone.
