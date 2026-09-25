@@ -820,7 +820,9 @@ describe("checkPageDrift — Evidence placement (ADR-0059)", () => {
     expect(report.refs[0].status).toBe("stale");
   });
 
-  it("still diffs a hashless Reference in a clone with no resolvable trunk", async () => {
+  // A real placement: a dozen git spawns and a reachability walk, which a
+  // loaded Windows runner can stretch past vitest's default 5s.
+  it("still diffs a hashless Reference in a clone with no resolvable trunk", { timeout: 20_000 }, async () => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
     // Neither main nor master, and no origin/HEAD: no Trunk basis at all.
     await git(dir, "branch -m trunk-x");

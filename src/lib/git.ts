@@ -677,8 +677,8 @@ export interface GitPort {
   /**
    * A digest of every ref and the sha it names (`for-each-ref`), so a cache
    * whose rows depended on {@link reachableCommits} can tell, for one cheap
-   * spawn, whether any ref has moved since. Reflog entries are not in it: one
-   * expiring with no ref moving goes unseen.
+   * spawn, whether any ref has moved since. Reflog entries are not in it; the
+   * sweep cache stamps the HEAD reflogs itself, with fs.
    */
   refsDigest(cwd: string): Promise<GitAnswer<string>>;
   /** The git binary's version, read once per process; null when unreadable. */

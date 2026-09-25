@@ -141,9 +141,11 @@ export async function pageFreshness(
   const role = roleOf(page.frontmatter);
   const git = opts.git ? { git: opts.git } : {};
   try {
-    const placement = opts.placement ?? (await openEvidencePlacement(target, git));
+    // Only the drift check waits for the placement; Lag and the thresholds
+    // overlap its dozen git spawns.
+    const placed = opts.placement ? Promise.resolve(opts.placement) : openEvidencePlacement(target, git);
     const [drift, lag, thresholds] = await Promise.all([
-      checkPageDrift(page.frontmatter, { cwd: target.cwd, placement }, git),
+      placed.then((placement) => checkPageDrift(page.frontmatter, { cwd: target.cwd, placement }, git)),
       pageLag(target, page.key, page.frontmatter, git),
       resolveFreshnessThresholds(target.wikiDir),
     ]);

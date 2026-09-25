@@ -19,6 +19,7 @@ import {
   guard,
   text,
 } from "@/lib/mcp/tool-registration";
+import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
 
 const relatedHitShape = {
@@ -111,6 +112,34 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
 function asSentence(text: string): string {
   const trimmed = text.trim();
   return /[.!?]$/.test(trimmed) ? trimmed : `${trimmed}.`;
+}
+
+/**
+ * capability_search's text content: one line per hit, flagged by what the
+ * caller must do before reusing it. A Checkout-behind hit is flagged apart
+ * from an Unknown one, since checking it against this working tree's source,
+ * which is older than the Page, proves nothing; the flag names no remedy,
+ * because the remedy is the verdict's to word, once (ADR-0059).
+ */
+export function capabilitySummary(capabilities: readonly CapabilityHit[]): string {
+  if (capabilities.length === 0) {
+    return "No existing capability matches — writing a new function is appropriate.";
+  }
+  return capabilities
+    .map((c) => {
+      const flags = [
+        c.status === "internal" ? "internal — export it, don't rewrite" : null,
+        c.stale ? "stale — verify with get_source" : null,
+        c.checkoutBehind
+          ? "checkout behind — not compared"
+          : c.driftState === "unknown"
+            ? "unknown — verify with get_source"
+            : null,
+      ].filter(Boolean);
+      const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
+      return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;
+    })
+    .join("\n");
 }
 
 const citingPageShape = z.object({
@@ -345,7 +374,8 @@ export function registerReadTools(
         "with get_source before relying on it. driftState=unknown means the " +
         "anchor could not be verified — verify with get_source before relying on it. " +
         "checkoutBehind=true means the Page describing it holds evidence newer than " +
-        "this checkout, so it was not compared: pull the code repository before relying on it. " +
+        "this checkout, so it was not compared: this working tree's source is older than " +
+        "the description and cannot verify it. " +
         "An empty result means no known " +
         "capability covers this; only then write a new function.",
       inputSchema: {
@@ -373,25 +403,7 @@ export function registerReadTools(
     async ({ query, limit, cwd: callCwd }) =>
       guard(async () => {
         const capabilities = await capabilitySearchOp(query, callCwd, { limit });
-        const summary = capabilities.length
-          ? capabilities
-              .map((c) => {
-                const flags = [
-                  c.status === "internal" ? "internal — export it, don't rewrite" : null,
-                  c.stale ? "stale — verify with get_source" : null,
-                  // Checkout behind is the one Unknown a pull settles (ADR-0059).
-                  c.checkoutBehind
-                    ? "checkout behind — pull before relying on it"
-                    : c.driftState === "unknown"
-                      ? "unknown — verify with get_source"
-                      : null,
-                ].filter(Boolean);
-                const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
-                return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;
-              })
-              .join("\n")
-          : "No existing capability matches — writing a new function is appropriate.";
-        return { content: text(summary), structuredContent: { capabilities } };
+        return { content: text(capabilitySummary(capabilities)), structuredContent: { capabilities } };
       }),
   );
 

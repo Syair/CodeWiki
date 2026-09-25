@@ -77,7 +77,11 @@ function countingPlacement(inner: EvidencePlacement): EvidencePlacement & { plac
   return counted;
 }
 
-describe("checkAllPagesDetailedCached", () => {
+// Every sweep here opens an Evidence placement on a real repository (ADR-0059),
+// about a dozen git spawns, and the placement cases sweep three or four times
+// over: 1.5-3s alone, which a loaded Windows runner can stretch past vitest's
+// default 5s on spawn latency alone.
+describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
   let dir: string;
   let sha: string;
   let wikiDir: string;
@@ -586,6 +590,107 @@ describe("checkAllPagesDetailedCached", () => {
       // Every value was on a line: no ref outside the key can move the rows.
       expect(await sweep({ git: counting })).toBe(rows);
       expect(reads).toBe(1);
+    });
+
+    it("re-sweeps when a checkout leaves an absent anchor named in HEAD's reflog", async () => {
+      // A commit no ref or reflog names: absent, so the hashless Reference
+      // has no baseline and reads Unknown.
+      const loose = await git(dir, `commit-tree "${sha}^{tree}" -p ${sha} -m loose`);
+      await writePage("page-a", "login.ts", loose);
+      const first = await sweep();
+      expect(first[0].refs[0].status).toBe("unknown");
+      expect(await sweep()).toBe(first);
+
+      // HEAD goes there and back: no ref moves, HEAD and the tree are where
+      // they were, and HEAD's reflog now makes the anchor reachable.
+      await git(dir, `checkout -q --detach ${loose}`);
+      await git(dir, "checkout -q main");
+      const second = await sweep();
+
+      expect(second).not.toBe(first);
+      expect(second[0].refs[0].status).toBe("fresh");
+    });
+
+    describe("a caller joining a running sweep that walked the reachable set", () => {
+      /** `cacheable`, reporting a reachability walk as a sweep's placement would. */
+      function walked(): EvidencePlacement {
+        const inner = cacheable();
+        return {
+          facts: inner.facts,
+          get cost() {
+            return { ...inner.cost, reachabilityWalks: 1 };
+          },
+          place: (values, opts) => inner.place(values, opts),
+          membership: (full) => inner.membership(full),
+        };
+      }
+
+      /**
+       * A fake whose first sweep parks until released, and whose refs digest
+       * the test sets. `joining` resolves once a second request has started
+       * reading the repository; the join itself follows a stat pass later.
+       */
+      function parkedGit() {
+        const state = { refs: "r1", sweeps: 0, contentReads: 0 };
+        let release!: () => void;
+        const blocker = new Promise<void>((r) => {
+          release = r;
+        });
+        let signalFirst!: () => void;
+        const firstEntry = new Promise<void>((r) => {
+          signalFirst = r;
+        });
+        let signalSecondRequest!: () => void;
+        const joining = new Promise<void>((r) => {
+          signalSecondRequest = r;
+        });
+        const fake = createFakeGit({ headSha: "abc", dirtyFiles: [], files: [] });
+        const port: GitPort = {
+          ...fake,
+          async headSha(cwd) {
+            state.contentReads += 1;
+            if (state.contentReads === 2) signalSecondRequest();
+            return fake.headSha(cwd);
+          },
+          async refsDigest() {
+            return { ok: true, value: state.refs };
+          },
+          async changedFilesSince() {
+            state.sweeps += 1;
+            if (state.sweeps === 1) signalFirst();
+            await blocker;
+            return new Set<string>();
+          },
+        };
+        return { port, state, release, firstEntry, joining };
+      }
+
+      async function joinWhileParked(moveRefs: boolean) {
+        await writePage("page-a", "login.ts");
+        const parked = parkedGit();
+        const a = sweep({ git: parked.port }, walked());
+        await parked.firstEntry; // A is inside its sweep; its roots are read.
+        if (moveRefs) parked.state.refs = "r2";
+        const b = sweep({ git: parked.port }, walked());
+        await parked.joining;
+        // Past B's stat pass, so B is waiting on A rather than racing it.
+        await new Promise((r) => setTimeout(r, 250));
+        parked.release();
+        const [rowsA, rowsB] = await Promise.all([a, b]);
+        return { rowsA, rowsB, sweeps: parked.state.sweeps };
+      }
+
+      it("runs its own sweep when a ref moved after the running one read its roots", async () => {
+        const { rowsA, rowsB, sweeps } = await joinWhileParked(true);
+        expect(sweeps).toBe(2);
+        expect(rowsB).not.toBe(rowsA);
+      });
+
+      it("shares the running sweep while no ref moves", async () => {
+        const { rowsA, rowsB, sweeps } = await joinWhileParked(false);
+        expect(sweeps).toBe(1);
+        expect(rowsB).toBe(rowsA);
+      });
     });
 
     it("never opens a placement of its own", async () => {

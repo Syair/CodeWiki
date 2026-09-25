@@ -28,6 +28,13 @@ async function page(dir: string, slug: string, title: string, type = "flow") {
   await pageAt(join(dir, WIKI_DIR), slug, title, type);
 }
 
+/**
+ * For a case that builds a real repository and then reads it: each read opens
+ * an Evidence placement (ADR-0059), about a dozen git spawns, which a loaded
+ * Windows runner can stretch past vitest's default 5s.
+ */
+const GIT_HEAVY = { timeout: 20_000 };
+
 async function connect(opts: { readOnly?: boolean } = {}) {
   const server = createCodewikiMcpServer(opts);
   const client = new Client({ name: "test", version: "0.0.0" });
@@ -506,7 +513,7 @@ describe("createCodewikiMcpServer", () => {
     }
   });
 
-  it("reads and writes through an out-of-repo wiki bound to the source root", async () => {
+  it("reads and writes through an out-of-repo wiki bound to the source root", GIT_HEAVY, async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "mcp-external-wiki-"));
     try {
       process.env.CODEWIKI_TARGET = cwd;
@@ -761,7 +768,7 @@ describe("createCodewikiMcpServer", () => {
     ).toEqual([]);
   });
 
-  it("check_drift counts a Page newer than this checkout instead of listing it (ADR-0059)", async () => {
+  it("check_drift counts a Page newer than this checkout instead of listing it (ADR-0059)", GIT_HEAVY, async () => {
     // A real clone: main holds the commit the Page was written at, and HEAD
     // is checked out one commit behind it.
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
@@ -799,17 +806,68 @@ describe("createCodewikiMcpServer", () => {
         ].join("\n"),
         "utf8",
       );
+      // Written at HEAD, with one Reference since relocated at the newer
+      // commit: listed, that Reference alone carrying notCompared.
+      await writeFile(
+        join(cwd, WIKI_DIR, "auth-moved.mdx"),
+        [
+          "---",
+          "id: AUTHMOVED",
+          "title: Auth moved",
+          "type: module",
+          `generated_at_sha: ${first}`,
+          "references:",
+          "  - kind: file",
+          "    path: src/auth.ts",
+          "  - kind: lines",
+          "    path: src/auth.ts",
+          "    lines: [1, 1]",
+          `    located_at: "${second}"`,
+          "---",
+          "",
+          "# Auth moved",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
 
       const { client } = await connect();
+      // Listing caches each tool's outputSchema, so the client validates the
+      // payload below as well as the server.
+      await client.listTools();
       const res = await client.callTool({
         name: "check_drift",
         arguments: { paths: ["src/auth.ts"] },
       });
 
       expect(res.isError).toBeFalsy();
-      expect(res.structuredContent).toMatchObject({ pages: [], checkoutBehind: 1 });
+      expect(res.structuredContent).toEqual({
+        paths: ["src/auth.ts"],
+        pages: [
+          {
+            id: "AUTHMOVED",
+            slug: "auth-moved",
+            title: "Auth moved",
+            state: "unknown",
+            refs: [
+              { kind: "file", path: "src/auth.ts", status: "fresh", reason: expect.any(String) },
+              {
+                kind: "lines",
+                path: "src/auth.ts",
+                lines: [1, 1],
+                status: "unknown",
+                reason: `Not compared: this Reference's Location commit ${second} is newer than this checkout.`,
+                notCompared: { cause: "checkout-behind", value: "location", commit: second },
+              },
+            ],
+          },
+        ],
+        checkoutBehind: 1,
+      });
       const summary = (res.content as { type: string; text: string }[])[0].text;
-      expect(summary).toBe("1 Page holds evidence newer than this checkout.");
+      expect(summary).toBe(
+        "auth-moved: unknown — Auth moved\n1 Page holds evidence newer than this checkout.",
+      );
     } finally {
       vi.unstubAllEnvs();
     }

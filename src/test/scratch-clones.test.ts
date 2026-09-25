@@ -49,7 +49,9 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("scratch clones", () => {
+// Most cases clone or fetch over file://, some several times, which a loaded
+// Windows runner can take seconds over.
+describe("scratch clones", { timeout: 60_000 }, () => {
   it("commits exactly the named paths at the pinned second, for author and committer", async () => {
     const seed = join(scratch.dir, "seed");
     expect((await scratchGit(seed, "log", "-1", "--format=%at %ct", first)).trim()).toBe(
