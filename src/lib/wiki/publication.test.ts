@@ -361,6 +361,103 @@ describe("Publication", () => {
       });
     });
 
+    describe("leaves the wiki's own files out of the clean check (ADR-0059:149)", () => {
+      /**
+       * Revalidate the Page at `login-flow` in a clone whose `dirtyFiles` are
+       * `dirty`, returning whether the attestation vouched the source clean.
+       * The Page's evidence is HEAD itself, which every shape accepts: a Wiki
+       * repository refuses a value its clone lacks.
+       */
+      const sourceCleanWith = async (
+        dirty: string[],
+        fixture: Omit<Parameters<typeof stampingGit>[0], "cwd" | "dirtyFiles"> = {},
+        at: { cwd?: string; wikiDir?: string } = {},
+      ) => {
+        const w = stampingGit({ cwd, dirtyFiles: dirty, ...fixture });
+        const result = await updated(
+          { kind: "revalidate", authority: "human" },
+          draft({ extra: { id: IDENTITY.id, generated_at_sha: w.stamp } }),
+          { git: w.git, ...at },
+        );
+        if (!result.ok) throw new Error(`refused ${result.code}: ${result.errors.join(" ")}`);
+        const recorded = rawOf(result.page.source).verified_source_clean;
+        expect(preparedAttestation(result.page)?.sourceClean).toBe(recorded);
+        return { clean: recorded, page: result.page };
+      };
+
+      it("in-repo, a dirty Page under the wiki dir leaves the source clean", async () => {
+        // The Page being revalidated, and the Routing map a write rebuilds.
+        const { clean, page } = await sourceCleanWith([
+          ".codewiki/login-flow.mdx",
+          ".codewiki/index.json",
+        ]);
+        expect(clean).toBe(true);
+        // The in-repo shape records no code.root: this is that shape.
+        expect(page.policyWrites.codeRoot).toBeUndefined();
+      });
+
+      it("in-repo, a dirty path anywhere else is still unclean", async () => {
+        for (const dirty of [
+          ["src/login.ts"],
+          [".codewiki/login-flow.mdx", "src/login.ts"],
+          // Sharing the wiki dir's name or prefix is not being beneath it.
+          [".codewiki-notes/todo.md"],
+          ["docs/.codewiki/page.mdx"],
+        ]) {
+          expect((await sourceCleanWith(dirty)).clean, dirty.join(", ")).toBe(false);
+        }
+      });
+
+      it("reads the wiki dir from the shape, relative to the top level git prints paths against", async () => {
+        // The source root is a package below the top level. The wiki dir's
+        // path relative to it is `.codewiki`, which the diff never prints.
+        // Long-form, as git prints it, so the fake finds it in the work tree.
+        const app = join(realpathSync.native(cwd), "app");
+        const appWiki = join(app, ".codewiki");
+        await mkdir(appWiki, { recursive: true });
+        const at = { cwd: app, wikiDir: appWiki };
+
+        expect((await sourceCleanWith(["app/.codewiki/login-flow.mdx"], {}, at)).clean).toBe(true);
+        expect((await sourceCleanWith([".codewiki/login-flow.mdx"], {}, at)).clean).toBe(false);
+      });
+
+      it("folds case where the filesystem does: git prints the index's spelling", async () => {
+        // The wiki dir on disk is `.codewiki`; an index that added its Pages
+        // under another case prints `.CodeWiki`, one directory on a volume
+        // that folds case and two where none does.
+        const { clean } = await sourceCleanWith([".CodeWiki/login-flow.mdx"]);
+        expect(clean).toBe(process.platform === "win32" || process.platform === "darwin");
+      });
+
+      it("in a Wiki repository held as a submodule, its gitlink is the wiki's, not source", async () => {
+        // C's diff lists the submodule's path once the wiki's checkout moves
+        // or is dirty; the wiki dir sits beneath it.
+        const wiki = join(cwd, "wiki", ".codewiki");
+        await mkdir(wiki, { recursive: true });
+        const submodule = { gitlinks: ["wiki"] };
+
+        const { clean, page } = await sourceCleanWith(["wiki"], submodule, { wikiDir: wiki });
+        expect(clean).toBe(true);
+        // A Wiki repository's first human stamp records code.root: this is that shape.
+        expect(page.policyWrites.codeRoot).toBeDefined();
+
+        expect((await sourceCleanWith(["wiki", "src/login.ts"], submodule, { wikiDir: wiki })).clean).toBe(
+          false,
+        );
+      });
+
+      it("in a Wiki repository C ignores, nothing is left out: the shape decides, not the path", async () => {
+        // Pages C still tracks under an ignored wiki dir (added before the
+        // rule, or forced) show in its diff. Only the in-repo shape and a
+        // gitlink leave a root out, never the wiki dir's path as such.
+        const { clean, page } = await sourceCleanWith([".codewiki/login-flow.mdx"], {
+          ignored: [".codewiki/"],
+        });
+        expect(page.policyWrites.codeRoot).toBeDefined();
+        expect(clean).toBe(false);
+      });
+    });
+
     it("carries attested evidence untouched when re-anchoring a Reference", async () => {
       // A repair changes where a Reference points, and asserts nothing new
       // about freshness — no anchor, no capture, no attestation change. The

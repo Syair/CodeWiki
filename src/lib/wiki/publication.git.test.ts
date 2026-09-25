@@ -24,7 +24,13 @@ import {
   type HermeticScratch,
 } from "@/test/scratch-clones";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
-import { prepare, publish, resolveAnchor, type PageIdentity } from "./publication";
+import {
+  prepare,
+  preparedAttestation,
+  publish,
+  resolveAnchor,
+  type PageIdentity,
+} from "./publication";
 
 const T = 1_700_000_000;
 
@@ -209,5 +215,105 @@ describe("the stamp check in real clones", { timeout: 60_000 }, () => {
     await scratchGit(cwd, "checkout", "--quiet", "main");
     const stale = await resolveAnchor({ cwd, wikiDir, authority: "human" });
     expect(stale.ok && stale.anchor.full).toBe(m);
+  });
+});
+
+/**
+ * `verified_source_clean` against git's own diff (ADR-0059:149): the paths
+ * `git diff --name-only HEAD` prints for the wiki's files, in-repo and for a
+ * Wiki repository added as a submodule, are what the shape must name.
+ */
+describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () => {
+  /** A Page whose evidence is c1: on every clone's trunk line, older than HEAD. */
+  const page = () =>
+    [
+      "---",
+      `id: ${IDENTITY.id}`,
+      "title: Login flow",
+      "type: module",
+      `generated_at_sha: ${c1.slice(0, 12)}`,
+      "references: []",
+      "---",
+      "",
+      "# Login flow",
+      "",
+      "Prose that is long enough to read as a real page.",
+      "",
+    ].join("\n");
+
+  /** Revalidate the Page at `login-flow` as it stands; did the source read clean? */
+  async function sourceClean(cwd: string, wikiDir: string): Promise<boolean> {
+    const prior = await readFile(join(wikiDir, "login-flow.mdx"), "utf8");
+    const result = await prepare({
+      intent: { kind: "revalidate", authority: "human" },
+      source: prior,
+      prior,
+      slug: "login-flow",
+      cwd,
+      wikiDir,
+      authority: "human",
+    });
+    if (!result.ok) throw new Error(`refused ${result.code}: ${result.errors.join(" ")}`);
+    return preparedAttestation(result.page)!.sourceClean;
+  }
+
+  const edit = async (path: string) =>
+    writeFile(path, `${await readFile(path, "utf8")}\nEdited.\n`, "utf8");
+
+  const changed = async (cwd: string) =>
+    (await scratchGit(cwd, "diff", "--name-only", "HEAD")).split(/\r?\n/).filter(Boolean);
+
+  it("leaves an in-repo wiki dir's edited Page out, from the top level or a package below it", async () => {
+    const server = await ownServer();
+    clones += 1;
+    const cwd = join(scratch.dir, `clone${clones}`);
+    await cloneVia(server.url, cwd);
+    const wikiDir = join(cwd, ".codewiki");
+    await commit(
+      cwd,
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      "wiki",
+      T + 30,
+    );
+    await scratchGit(cwd, "push", "--quiet", "origin", "main");
+
+    await edit(join(wikiDir, "login-flow.mdx"));
+    expect(await changed(cwd)).toEqual([".codewiki/login-flow.mdx"]);
+    expect(await sourceClean(cwd, wikiDir)).toBe(true);
+    // Git prints paths against the top level from any directory below it.
+    expect(await sourceClean(join(cwd, "src"), wikiDir)).toBe(true);
+
+    await edit(join(cwd, "src", "a.ts"));
+    expect(await sourceClean(cwd, wikiDir)).toBe(false);
+  });
+
+  it("leaves a submodule Wiki repository's gitlink out once its checkout is dirty", async () => {
+    const wServer = await bareServer(join(scratch.dir, "wiki-server.git"));
+    const wSeed = join(scratch.dir, "wiki-seed");
+    await scratchGit(scratch.dir, "init", "--quiet", wSeed);
+    await commit(
+      wSeed,
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      "wiki",
+      T + 40,
+    );
+    await scratchGit(wSeed, "push", "--quiet", wServer.url, "main");
+
+    const server = await ownServer();
+    clones += 1;
+    const cwd = join(scratch.dir, `clone${clones}`);
+    await cloneVia(server.url, cwd);
+    await scratchGit(cwd, "submodule", "--quiet", "add", wServer.url, "wiki");
+    await commit(cwd, {}, "add the wiki", T + 41);
+    await scratchGit(cwd, "push", "--quiet", "origin", "main");
+    const wikiDir = join(cwd, "wiki", ".codewiki");
+
+    // C's diff lists the submodule once the wiki's checkout is dirty.
+    await edit(join(wikiDir, "login-flow.mdx"));
+    expect(await changed(cwd)).toEqual(["wiki"]);
+    expect(await sourceClean(cwd, wikiDir)).toBe(true);
+
+    await edit(join(cwd, "src", "a.ts"));
+    expect(await sourceClean(cwd, wikiDir)).toBe(false);
   });
 });

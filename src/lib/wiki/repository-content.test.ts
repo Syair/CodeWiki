@@ -79,6 +79,27 @@ describe("repositoryContentKey", () => {
     );
   });
 
+  it("matches its exclude roots case-exactly on every platform", async () => {
+    // Only a Revalidation's clean check folds case (publication.ts); this key
+    // keeps the exact match it always had, so a differently cased spelling
+    // still moves it.
+    const clean = createFakeGit({
+      headSha: "abc1234",
+      dirtyFiles: [],
+      files: ["src/tracked.ts", ".CodeWiki/.survey.md"],
+    });
+    const changedWiki = createFakeGit({
+      headSha: "abc1234",
+      dirtyFiles: [".CodeWiki/.survey.md"],
+      files: ["src/tracked.ts", ".CodeWiki/.survey.md"],
+    });
+    const options = { excludeRoots: [".codewiki"] };
+
+    expect(await repositoryContentKey(cwd, changedWiki, options)).not.toBe(
+      await repositoryContentKey(cwd, clean, options),
+    );
+  });
+
   it("refuses caching when Git cannot supply the complete visible file set", async () => {
     const incomplete = createFakeGit({
       headSha: "abc1234",

@@ -17,8 +17,9 @@
 
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
+import { belowRoot, normalizedRoots } from "@/lib/util/path";
 import {
   isGraphNodePath,
   IMPORT_GRAPH_POLICY_VERSION,
@@ -28,24 +29,6 @@ type RepositoryContentKeyOptions = {
   /** Repo-relative output roots that are derived from source and must not invalidate it. */
   excludeRoots?: readonly string[];
 };
-
-function normalizedRoots(roots: readonly string[]): string[] {
-  return roots
-    .map((root) => root.replace(/\\/g, "/").replace(/^\.\/|\/$/g, ""))
-    .filter(
-      (root) =>
-        root.length > 0 &&
-        root !== "." &&
-        root !== ".." &&
-        !root.startsWith("../") &&
-        !isAbsolute(root),
-    );
-}
-
-function belowRoot(path: string, roots: readonly string[]): boolean {
-  const normalized = path.replace(/\\/g, "/");
-  return roots.some((root) => normalized === root || normalized.startsWith(`${root}/`));
-}
 
 /** Digest of the working-tree bytes, or null when the file can't be read. */
 async function workingTreeDigest(cwd: string, path: string): Promise<string | null> {
@@ -73,6 +56,8 @@ export async function repositoryContentKey(
   if (head === null) return null;
   if (dirty === null) return null;
   if (tracked === null || visible === null) return null;
+  // Matched case-exactly on every platform: a root that misses a path spelled
+  // in other case only moves the key, a cache miss, and never hides an edit.
   const excluded = normalizedRoots(options.excludeRoots ?? []);
   const trackedSet = new Set(tracked);
   const changed = new Set([

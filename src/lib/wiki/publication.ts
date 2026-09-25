@@ -37,7 +37,7 @@ import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 // nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
-import { toPosixPath } from "@/lib/util/path";
+import { belowRoot, CASE_INSENSITIVE_FS, normalizedRoots, toPosixPath } from "@/lib/util/path";
 import {
   mayFoldUpdateExisting,
   mayPersistPolicy,
@@ -52,6 +52,7 @@ import type {
   MissingEvidenceConfirmation,
 } from "./checkout-refusal";
 import { bindCrossLinkIds } from "./crosslinks";
+import type { DeploymentShape } from "./deployment-shape";
 import {
   LABEL_SHA_LENGTH,
   openEvidencePlacement,
@@ -823,6 +824,34 @@ function clearVerified(data: Record<string, unknown>): void {
 }
 
 /**
+ * Where the wiki's own files show in the code repository's diff, as roots
+ * relative to its top level: what a Revalidation's `verified_source_clean`
+ * leaves out (ADR-0059:149, on ADR-0039's committed-and-clean rule). A Page
+ * edit, the Page being revalidated included, is not a source change.
+ *
+ * - In-repo, the wiki dir (`wikiRel`): its Pages are the code repository's
+ *   own tracked files.
+ * - A Wiki repository the code repository records as a submodule, its
+ *   gitlink (`gitlinkRel`), which the diff lists whenever the wiki's checkout
+ *   moves or is dirty.
+ * - Any other shape, nothing. Outside the work tree, cloned inside it without
+ *   a gitlink, or ignored there, the wiki has no path of the code
+ *   repository's to leave out, so whatever the diff lists is source; an
+ *   undecided shape proves nothing.
+ *
+ * Taken from the shape, never from `relative(cwd, wikiDir)`: `dirtyFiles`
+ * prints paths against the top level, which the source root may sit below,
+ * and only the shape says whether the wiki dir belongs to that diff at all.
+ */
+function wikiOwnedRoots(shape: DeploymentShape | undefined): string[] {
+  if (shape?.kind === "in-repo") return normalizedRoots([shape.wikiRel]);
+  if (shape?.kind === "wiki-repository" && shape.gitlinkRel !== undefined) {
+    return normalizedRoots([shape.gitlinkRel]);
+  }
+  return [];
+}
+
+/**
  * Drop every Reference's Location commit. ADR-0059:94: a write that recaptures
  * a Reference deletes its `located_at`, since the fresh hashes describe the
  * working tree the new anchor stamps, not the commit the old location was
@@ -1020,8 +1049,9 @@ export type PrepareInput = {
   prior: string | null;
   /**
    * A write-mode placement already opened on this target, for the anchor (or
-   * the Location commit, and the shape that decides whether one is stamped)
-   * and Monotone capture to reuse. Omit it and {@link resolveAnchor} opens its own.
+   * the Location commit, and the shape that decides whether one is stamped),
+   * Monotone capture and a Revalidation's clean check to reuse. Omit it and
+   * {@link resolveAnchor} opens its own.
    * Open it for this write, never before an Agent run: its facts and trunk
    * lines are the clone as it stood when it opened.
    */
@@ -1174,6 +1204,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
         { cwd: input.cwd, wikiDir: input.wikiDir },
         { git, mode: "write" },
       ));
+    anchorPlacement = placement;
     // A carried anchor was verified on an earlier placement. Should this one
     // find the clone is not the code repository the wiki records
     // (code.root, ADR-0059:27), it places every value unknown, which I6
@@ -1242,10 +1273,18 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     // (CONTEXT.md), which is why the Trunk rule still applies.
     const intent = input.intent as Extract<PublicationIntent, { kind: "revalidate" }>;
     const dirty = await git.dirtyFiles(input.cwd);
+    // The wiki's own files are not source. Which paths are its own is this
+    // write's shape to say: every Revalidation has a placement by now, from
+    // its anchor or from Monotone capture over its prior, and without one
+    // nothing is left out, so the source reads unclean.
+    const wikiRoots = wikiOwnedRoots(anchorPlacement?.facts.shape);
+    const dirtySource = dirty?.filter(
+      (path) => !belowRoot(path, wikiRoots, { foldCase: CASE_INSENSITIVE_FS }),
+    );
     split.data.verified_at_sha = anchor!.sha;
     split.data.verified_at = anchor!.at;
     split.data.verified_by = intent.authority;
-    split.data.verified_source_clean = dirty !== null && dirty.length === 0;
+    split.data.verified_source_clean = dirtySource !== undefined && dirtySource.length === 0;
   }
 
   if (policy.capture !== "none") dropLocationCommits(split.data);

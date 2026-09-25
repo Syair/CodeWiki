@@ -55,6 +55,12 @@ export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "tru
    * newer than the code clone's last fetch.
    */
   ignored?: string[];
+  /**
+   * Paths under the source root that the index holds as gitlinks. A gitlink
+   * at or above the wiki dir models a Wiki repository added as a submodule;
+   * the fake has one work tree, so the shape reads it as `gitlink`.
+   */
+  gitlinks?: string[];
   /** GitPort methods that time out (see {@link FakeCommitGraph.timeouts}). */
   timeouts?: (keyof GitPort)[];
 };
@@ -99,6 +105,7 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     extraCommits = 0,
     behind = 0,
     ignored,
+    gitlinks,
     timeouts,
     ...flat
   } = opts;
@@ -139,7 +146,11 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     refs,
     head,
     gitVersion: "2.45.0",
-    workTree: { toplevel: longPath(cwd), ...(ignored ? { ignored } : {}) },
+    workTree: {
+      toplevel: longPath(cwd),
+      ...(ignored ? { ignored } : {}),
+      ...(gitlinks ? { gitlinks } : {}),
+    },
     ...(timeouts ? { timeouts } : {}),
   };
   return {
