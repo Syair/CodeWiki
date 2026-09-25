@@ -213,7 +213,11 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
     investigate: 0,
   };
   const byDrift: Record<RefStatus, number> = { fresh: 0, stale: 0, broken: 0, unknown: 0 };
-  const byRemedy: Record<CheckoutRemedy, number> = { pull: 0, "fetch-full-history": 0 };
+  const byRemedy: Record<CheckoutRemedy, number> = {
+    pull: 0,
+    "fetch-full-history": 0,
+    "fetch-then-confirm": 0,
+  };
   const unknownByCause: Partial<Record<LagUnknownCause, number>> = {};
   const knownLag: number[] = [];
   const knownAnchors: string[] = [];

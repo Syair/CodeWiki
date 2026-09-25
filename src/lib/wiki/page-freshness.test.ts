@@ -8,7 +8,7 @@
  * the Live endpoint may be read-only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort, type TrunkCommit } from "@/lib/git";
@@ -168,17 +168,43 @@ describe("pageFreshness", () => {
   });
 
   it("counts Lag from the Revalidation stamp, so the revalidate advice can clear", async () => {
+    // In-repo, so an anchor this clone lacks is proven off-trunk (ADR-0059).
+    // Real-pathed, as git prints a top level.
+    const inRepo = createFakeGit({
+      graph: { ...graph, workTree: { toplevel: await realpath(cwd) } },
+      files: ["src/auth.ts"],
+    });
+    const read = (frontmatter: Frontmatter) =>
+      pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: inRepo });
+
     // Generated off-trunk: no Lag number, and the verdict says to revalidate.
+    const generated = await authPage(undefined, "f00dfeed");
+    expect(await read(generated)).toMatchObject({
+      state: "fresh",
+      lagCommits: null,
+      recommended: "revalidate",
+      remedy: null,
+      missing: [],
+    });
+
+    // Revalidated on trunk at cccc000: only aaaa000 has touched src/auth.ts since.
+    const revalidated = await read({ ...generated, verified_at_sha: "cccc000" });
+    expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
+  });
+
+  it("reads an anchor it cannot place in an unsettled shape as missing, which only a human may clear", async () => {
+    // No work tree modelled: the deployment shape is unknown, and an absent
+    // value proves nothing there, as in a wiki repository (ADR-0059).
     const generated = await authPage(undefined, "f00dfeed");
     expect(await freshness(generated)).toMatchObject({
       state: "fresh",
       lagCommits: null,
-      recommended: "revalidate",
+      recommended: null,
+      alternates: [],
+      humanOnly: ["regenerate", "revalidate"],
+      remedy: { kind: "fetch-then-confirm", instruction: remedyInstruction("fetch-then-confirm", "main") },
+      missing: ["f00dfeed"],
     });
-
-    // Revalidated on trunk at cccc000: only aaaa000 has touched src/auth.ts since.
-    const revalidated = await freshness({ ...generated, verified_at_sha: "cccc000" });
-    expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
   });
 
   it("keeps a citation it could not compare out of changed", async () => {

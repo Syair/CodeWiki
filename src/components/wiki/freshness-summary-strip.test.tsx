@@ -18,7 +18,7 @@ const noAreas: FreshnessFigures = {
   needAttention: 0,
   byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
   byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-  byRemedy: { pull: 0, "fetch-full-history": 0 },
+  byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
   lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
   oldestAnchor: null,
 };
@@ -31,7 +31,7 @@ const summary: WikiFreshnessSummary = {
   needAttention: 147,
   byAction: { refresh: 66, regenerate: 26, revalidate: 0, investigate: 55 },
   byDrift: { fresh: 0, stale: 92, broken: 55, unknown: 0 },
-  byRemedy: { pull: 0, "fetch-full-history": 0 },
+  byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
   lag: { known: 201, unknown: 0, unknownByCause: {}, p50: 4, p90: 9, max: { commits: 23, spanMs: 35 * DAY } },
   oldestAnchor: { sha: "b217ab3", ageMs: 69 * DAY, pages: 3 },
   areas: {
@@ -40,7 +40,7 @@ const summary: WikiFreshnessSummary = {
     needAttention: 3,
     byAction: { refresh: 0, regenerate: 2, revalidate: 0, investigate: 1 },
     byDrift: { fresh: 2, stale: 0, broken: 1, unknown: 0 },
-    byRemedy: { pull: 0, "fetch-full-history": 0 },
+    byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
     lag: { known: 9, unknown: 0, unknownByCause: {}, p50: 60, p90: 140, max: { commits: 140, spanMs: 35 * DAY } },
     oldestAnchor: { sha: "0a0a0a0", ageMs: 90 * DAY, pages: 1 },
   },
@@ -221,7 +221,7 @@ describe("FreshnessSummaryStrip", () => {
           needAttention: 1,
           byAction: { refresh: 1, regenerate: 0, revalidate: 0, investigate: 0 },
           byDrift: { fresh: 0, stale: 1, broken: 0, unknown: 0 },
-          byRemedy: { pull: 0, "fetch-full-history": 3 },
+          byRemedy: { pull: 0, "fetch-full-history": 3, "fetch-then-confirm": 0 },
           lag: {
             known: 2,
             unknown: 3,
@@ -249,7 +249,7 @@ describe("FreshnessSummaryStrip", () => {
   it("names each remedy only when some Page waits on it", () => {
     render(
       <FreshnessSummaryStrip
-        summary={{ ...summary, byRemedy: { pull: 1, "fetch-full-history": 0 } }}
+        summary={{ ...summary, byRemedy: { pull: 1, "fetch-full-history": 0, "fetch-then-confirm": 0 } }}
         trunk={trunk}
       />,
     );
@@ -423,7 +423,7 @@ describe("FreshnessSummaryStrip", () => {
           needAttention: 0,
           byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
           byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-          byRemedy: { pull: 0, "fetch-full-history": 0 },
+          byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
           lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
           oldestAnchor: null,
           areas: noAreas,

@@ -184,6 +184,11 @@ describe("Pages under a Checkout remedy (ADR-0059)", () => {
         row(known(3), { drift: "unknown", remedy: "pull" }),
         row(known(0), { drift: "stale", remedy: "pull" }),
         row(lagUnknown("fetch-full-history", { anchor: "abc1234" }), { remedy: "fetch-full-history" }),
+        // Missing evidence in a wiki repository: a human's to confirm, never
+        // an attention figure an Agent could act on.
+        row(lagUnknown("fetch-first", { anchor: "abc1234", trunk: "main" }), {
+          remedy: "fetch-then-confirm",
+        }),
         // Broken stays loud under a remedy: it still asks for investigation.
         row(known(1), { drift: "broken", recommended: "investigate", remedy: "pull" }),
         row(known(2), { drift: "stale", recommended: "refresh" }),
@@ -193,11 +198,12 @@ describe("Pages under a Checkout remedy (ADR-0059)", () => {
       { tipAt: TIP_AT },
     );
 
-    expect(summary.byRemedy).toEqual({ pull: 3, "fetch-full-history": 1 });
+    expect(summary.byRemedy).toEqual({ pull: 3, "fetch-full-history": 1, "fetch-then-confirm": 1 });
     expect(summary.needAttention).toBe(2);
     expect(summary.byAction).toEqual({ refresh: 1, regenerate: 0, revalidate: 0, investigate: 1 });
     expect(summary.byDrift).toEqual({ fresh: 0, stale: 1, broken: 1, unknown: 0 });
-    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
+    expect(summary.lag.unknownByCause).toEqual({ "fetch-full-history": 1, "fetch-first": 1 });
+    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 });
   });
 
   it("counts an Area's remedy with the Areas", () => {
@@ -206,8 +212,8 @@ describe("Pages under a Checkout remedy (ADR-0059)", () => {
       { tipAt: TIP_AT },
     );
 
-    expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
-    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 1 });
+    expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 });
+    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 1, "fetch-then-confirm": 0 });
   });
 
   it("carries each row's remedy from the dashboard's own projection", () => {
@@ -230,7 +236,7 @@ describe("Pages under a Checkout remedy (ADR-0059)", () => {
               notCompared: { cause: "checkout-behind", value: "evidence", commit: "abc1234" },
             },
           ],
-          placement: { trunk: "main", newer: ["abc1234"], shallow: [], incomplete: false },
+          placement: { trunk: "main", newer: ["abc1234"], shallow: [], missing: [], incomplete: false },
         },
       ],
       { lag: new Map([["ahead", known(0)]]), thresholds: DEFAULT_FRESHNESS_THRESHOLDS },
@@ -443,7 +449,7 @@ describe("Area Pages, measured apart (ADR-0048)", () => {
           verified_at_sha: null,
           state: "fresh",
           refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
-          placement: { trunk: "main", newer: [], shallow: [], incomplete: false },
+          placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false },
         },
       ],
       {
@@ -473,7 +479,7 @@ describe("degenerate wikis", () => {
       needAttention: 0,
       byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
       byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-      byRemedy: { pull: 0, "fetch-full-history": 0 },
+      byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
       lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
       oldestAnchor: null,
     };

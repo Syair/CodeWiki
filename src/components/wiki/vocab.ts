@@ -72,6 +72,7 @@ export const CHECKOUT_BEHIND_DOT = "border border-muted-foreground/60 bg-transpa
 export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
   pull: "pull",
   "fetch-full-history": "fetch full history",
+  "fetch-then-confirm": "fetch, then confirm",
 };
 
 /**
@@ -84,6 +85,7 @@ export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
 export const LAG_UNKNOWN_CAUSE_NAME: Record<LagUnknownCause, string> = {
   "no-anchor": "no anchor",
   "off-line": "off trunk",
+  "fetch-first": "missing from this clone",
   "checkout-behind": "newer than this checkout",
   "fetch-full-history": "past shallow history",
   "no-trunk": "no trunk",

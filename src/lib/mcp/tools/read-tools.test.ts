@@ -11,7 +11,9 @@ const base: PageFreshness = {
   reason: "Every citation matches.",
   recommended: null,
   alternates: ["refresh", "regenerate", "revalidate", "investigate"],
+  humanOnly: [],
   remedy: null,
+  missing: [],
   lag: "up to date with trunk",
   lagCommits: 0,
   basis: "origin/main@784ade4a1b2c",
@@ -182,6 +184,51 @@ describe("freshnessNotice", () => {
 
     expect(notice).toContain("Fetch full history (git fetch --unshallow) in the code repository before any write on this Page.");
     expect(occurrences(notice, UNSHALLOW)).toBe(1);
+  });
+
+  describe("under fetch then confirm (ADR-0059)", () => {
+    const CONFIRM = remedyInstruction("fetch-then-confirm", "main");
+    const HAND_OFF =
+      "A human must fetch in the code repository's main checkout and confirm in CodeWiki; an " +
+      "Agent cannot. Hand these values to a human: abc1234abc12, def5678def56.";
+    const missing: PageFreshness = {
+      ...base,
+      tone: "note",
+      headline: "Evidence missing from this clone",
+      reason: `This Page holds evidence this clone of the code repository does not have. ${CONFIRM}`,
+      recommended: null,
+      alternates: [],
+      humanOnly: ["regenerate", "revalidate"],
+      remedy: { kind: "fetch-then-confirm", instruction: CONFIRM },
+      missing: ["abc1234abc12", "def5678def56"],
+    };
+
+    it("hands the missing values to a human, after naming the remedy once", () => {
+      const notice = freshnessNotice(missing)!;
+      expect(notice).toBe(`Evidence missing from this clone. ${missing.reason} ${HAND_OFF}`);
+      expect(occurrences(notice, CONFIRM)).toBe(1);
+      expect(notice).toContain("main checkout");
+    });
+
+    it("hands them over on a Page that cites nothing, and under an Area's coarse roll-up", () => {
+      const shelf = freshnessNotice({ ...missing, references: 0 })!;
+      expect(shelf).toContain("Not drift-tracked");
+      expect(shelf.endsWith(`${CONFIRM} ${HAND_OFF}`)).toBe(true);
+
+      const area = freshnessNotice({
+        ...missing,
+        role: "area",
+        state: "fresh",
+        changed: [{ path: "src/a.ts", symbol: "run", status: "stale", reason: "body changed" }],
+      })!;
+      expect(area).not.toContain("Overview reads");
+      expect(area).toContain(HAND_OFF);
+    });
+
+    it("hands nothing over under any other remedy, even with values missing", () => {
+      const notice = freshnessNotice({ ...pulled, missing: ["abc1234abc12"] })!;
+      expect(notice).not.toContain("Hand these values");
+    });
   });
 
   it("never lets the Area override hide a remedy", () => {

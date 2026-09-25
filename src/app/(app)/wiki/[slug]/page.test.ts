@@ -132,7 +132,7 @@ describe("WikiPage freshness", () => {
     renderable();
     const placement = { facts: { head: "abc1234" } };
     deps.openEvidencePlacement.mockResolvedValue(placement);
-    const drift = { state: "fresh", refs: [], placement: { trunk: "main", newer: [], shallow: [], incomplete: false } };
+    const drift = { state: "fresh", refs: [], placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false } };
     const verdict = { headline: "Up to date", remedy: null };
     deps.readPageFreshness.mockResolvedValue({ drift, lag: { kind: "known" }, verdict, basis: "main@abc1234abc12" });
 

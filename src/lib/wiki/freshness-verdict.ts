@@ -34,13 +34,19 @@
  * repair tool, not a policy threshold.
  *
  * The other withholding is not a threshold either. When the Page's **Evidence
- * placement** calls for a **Checkout remedy** (ADR-0059: pull the trunk, or
- * fetch full history), this checkout cannot judge the Page: its working tree
- * predates the Page's evidence, or its history does not reach it. The verdict
+ * placement** calls for a **Checkout remedy** (ADR-0059: pull the trunk,
+ * fetch full history, or fetch and then have a human confirm), this checkout
+ * cannot judge the Page: its working tree predates the Page's evidence, its
+ * history does not reach it, or it lacks the evidence altogether. The verdict
  * then recommends nothing, offers no stamping action (Refresh, regeneration
  * or Revalidation would capture evidence from the older checkout) and names
- * the remedy in its reason, in the one wording `remedyInstruction` gives. The
- * reader's own pull or fetch clears it, so no Page is stranded.
+ * the remedy in its reason, in the one wording `remedyInstruction` gives. It
+ * withholds exactly what Monotone capture (I6) would refuse, and nothing
+ * more. The reader's own pull or fetch clears the first two. Missing evidence
+ * in a wiki repository may never arrive, because it was never on the trunk;
+ * there a human Missing-evidence confirmation is what lets a write replace
+ * it, so the stamping actions are listed as `humanOnly` rather than dropped,
+ * and no Page is stranded.
  */
 
 import type { NotCompared, RefStatus } from "@/lib/drift/classify";
@@ -88,6 +94,14 @@ export type FreshnessVerdict = {
    */
   alternates: RepairAction[];
   /**
+   * The stamping actions only a human may take, and only after fetching in
+   * the code repository's main checkout and confirming the missing evidence
+   * (ADR-0059, a Missing-evidence confirmation). Set under `fetch-then-confirm`
+   * alone and empty on every other branch; an Agent maps none of them to a
+   * tool.
+   */
+  humanOnly: RepairAction[];
+  /**
    * What the reader must do in the code repository before this checkout can
    * judge the Page (ADR-0059); null when nothing. Derived from the Page's
    * evidence values alone, never from Drift or Lag.
@@ -128,9 +142,11 @@ function sentences(...parts: string[]): string {
 
 /**
  * The Lag causes ADR-0040:19's recovery answers: the anchor is off the trunk
- * (or absent, until P5.2's fetch-first), there is none, or git timed out
- * walking. Every other cause is a fact about this checkout or this git, which
- * a Revalidation or regeneration cannot change, so it gets no Lag branch.
+ * (or absent from an in-repo clone, which proves it so), there is none, or git
+ * timed out walking. Every other cause is a fact about this checkout or this
+ * git, which a Revalidation or regeneration cannot change, so it gets no Lag
+ * branch. `fetch-first` is not among them: its anchor is missing evidence,
+ * which the fetch-then-confirm branch answers before this one is reached.
  */
 const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
   "no-anchor",
@@ -145,13 +161,18 @@ const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
  *
  *   1. **broken**: structural breakage first, since there is nothing to
  *      anchor on and nothing else matters. Under a Checkout remedy it still
- *      investigates, offers nothing beside it and names the remedy.
- *   2. **a Checkout remedy** (pull, fetch full history): this checkout cannot
- *      judge the Page, so a note that recommends nothing and offers nothing.
- *   3. **Lag unknown** with an off-line, missing or timed-out anchor:
+ *      investigates, offers nothing beside it and names the remedy; under
+ *      fetch then confirm, regeneration and Revalidation stay open to a
+ *      human (`humanOnly`).
+ *   2. **pull** or **fetch full history**: this checkout cannot judge the
+ *      Page, so a note that recommends nothing and offers nothing.
+ *   3. **fetch then confirm**: evidence missing from a wiki repository's code
+ *      clone. A note that recommends nothing and offers nothing to an Agent;
+ *      the stamping actions are a human's, after a fetch and a confirmation.
+ *   4. **Lag unknown** with an off-line, absent in-repo or timed-out anchor:
  *      ADR-0040's revalidate-or-regenerate recovery, since no numeric claim
  *      may be made.
- *   4-6. **drift unknown, fresh, stale**, with Lag escalating within them.
+ *   5-7. **drift unknown, fresh, stale**, with Lag escalating within them.
  *      A Lag no Revalidation can restore (no trunk, git too old, unreadable
  *      history, a failed walk) reads here too, without escalating anything.
  */
@@ -168,7 +189,13 @@ export function freshnessVerdict(
   const ratioHigh = staleRatio >= thresholds.staleRatio;
   const remedy = checkoutRemedy(input.placement);
   const instruction = remedy ? remedyInstruction(remedy, input.placement.trunk) : "";
-  const base = { drift: input.drift, lag: input.lag, staleRatio, remedy };
+  const base = {
+    drift: input.drift,
+    lag: input.lag,
+    staleRatio,
+    remedy,
+    humanOnly: [] as RepairAction[],
+  };
 
   if (input.drift === "broken") {
     // Refresh is withheld, not deprioritized: an anchored edit needs the cited
@@ -192,6 +219,26 @@ export function freshnessVerdict(
       ),
       recommended: "investigate",
       alternates: remedy ? [] : others("investigate", ["refresh"]),
+      // Refresh stays withheld from a human too: what stops it is the missing
+      // symbol, not the missing evidence.
+      humanOnly: remedy === "fetch-then-confirm" ? ["regenerate", "revalidate"] : [],
+    };
+  }
+
+  if (remedy === "fetch-then-confirm") {
+    // ADR-0059's third branch. No Agent may stamp past missing evidence; a
+    // human may, once a fetch in the main checkout still does not bring it and
+    // they confirm it was never on the trunk. Refresh joins the human's
+    // actions only where a citation changed, since it works only from those.
+    const stale = input.refs.some((ref) => ref.status === "stale");
+    return {
+      ...base,
+      tone: "note",
+      headline: "Evidence missing from this clone",
+      reason: sentences(missingReason(input.placement.missing), instruction),
+      recommended: null,
+      alternates: [],
+      humanOnly: stale ? ["refresh", "regenerate", "revalidate"] : ["regenerate", "revalidate"],
     };
   }
 
@@ -366,7 +413,7 @@ export function freshnessVerdict(
  * that the Lag the same verdict carries cannot be judged.
  */
 function remedyReason(
-  remedy: CheckoutRemedy,
+  remedy: Exclude<CheckoutRemedy, "fetch-then-confirm">,
   refs: readonly { notCompared?: NotCompared }[],
   lag: PageLag,
 ): string {
@@ -384,6 +431,25 @@ function remedyReason(
   return (
     `${held} of ${refs.length} citation${refs.length === 1 ? "" : "s"} ` +
     `${held === 1 ? "was" : "were"} not compared, because this Page ${why}.`
+  );
+}
+
+/**
+ * Why a Page holding evidence this clone lacks cannot be judged, before the
+ * remedy's own words. Its citations were compared as usual, since an absent
+ * value is newer than nothing this clone holds; what cannot be judged is
+ * whether a stamp from this checkout would move the Page's evidence backward.
+ * Worded for both shapes whose absence proves nothing (ADR-0059): a wiki
+ * repository, and a shape CodeWiki could not settle, so it never claims the
+ * wiki lives apart when that is unknown.
+ */
+function missingReason(missing: readonly string[]): string {
+  const one = missing.length === 1;
+  return (
+    `This Page holds evidence this clone of the code repository does not have ` +
+    `(${missing.join(", ")}). Nothing shows the wiki is part of this clone, so ` +
+    `${one ? "it" : "they"} may simply be newer than the clone's last fetch, and a write ` +
+    `from this checkout could move the Page's evidence backward.`
   );
 }
 

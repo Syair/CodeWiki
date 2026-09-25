@@ -1467,6 +1467,74 @@ describe("createCodewikiMcpServer", () => {
         vi.unstubAllEnvs();
       }
     });
+
+    it("hands evidence a wiki repository's clone lacks to a human, which no call here can confirm (ADR-0059)", async () => {
+      // The wiki dir is ignored by the code repository, so it is a wiki
+      // repository, and an anchor this clone lacks may be newer than its
+      // last fetch: only a human's Missing-evidence confirmation, which no
+      // MCP schema accepts, lets a write replace it.
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+      try {
+        execSync("git branch -M main", { cwd });
+        await writeFile(join(cwd, ".gitignore"), [`${WIKI_DIR}/`, ""].join("\n"), "utf8");
+
+        const { client } = await connect();
+        await client.listTools();
+        const body = (prose: string) => ["# Config loading", "", prose, ""].join("\n");
+        const created = await client.callTool({
+          name: "save_page",
+          arguments: { title: "Config loading", type: "module", body: body("Initial prose.") },
+        });
+        const page = (created.structuredContent as { page: { id: string; slug: string } }).page;
+        const pagePath = join(cwd, WIKI_DIR, `${page.slug}.mdx`);
+        const absent = "f00dfeed0000";
+        const held = (await readFile(pagePath, "utf8")).replace(
+          /^generated_at_sha: .*$/m,
+          `generated_at_sha: ${absent}`,
+        );
+        expect(held).toContain(`generated_at_sha: ${absent}`);
+        await writeFile(pagePath, held, "utf8");
+
+        const handOff =
+          "A direct Agent cannot confirm missing evidence; ask a human to fetch in the code " +
+          "repository's main checkout and confirm in CodeWiki.";
+        const saved = await client.callTool({
+          name: "save_page",
+          arguments: { id: page.id, title: "Config loading", type: "module", body: body("Rewritten.") },
+        });
+        expect(saved.isError).toBeFalsy();
+        expect(saved.structuredContent).toEqual({
+          status: "needs-checkout-remedy",
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [absent],
+          readAt: expect.any(Number),
+          message: expect.stringContaining("in the code repository's main checkout"),
+        });
+        const [savedSummary] = saved.content as { type: string; text: string }[];
+        expect(savedSummary.text).toBe(
+          `${(saved.structuredContent as { message: string }).message} ${handOff}`,
+        );
+
+        const revalidated = await client.callTool({ name: "revalidate_page", arguments: { ref: page.id } });
+        expect(revalidated.isError).toBeFalsy();
+        expect(revalidated.structuredContent).toMatchObject({
+          status: "needs-checkout-remedy",
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [absent],
+        });
+        const [revalidatedSummary] = revalidated.content as { type: string; text: string }[];
+        expect(revalidatedSummary.text.endsWith(handOff)).toBe(true);
+        expect(await readFile(pagePath, "utf8")).toBe(held);
+
+        // No tool takes a confirmation: an Agent has nothing to send one with.
+        const schemas = JSON.stringify((await client.listTools()).tools.map((tool) => tool.inputSchema));
+        expect(schemas).not.toContain("confirmation");
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 });
 

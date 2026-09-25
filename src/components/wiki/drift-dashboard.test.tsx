@@ -58,7 +58,7 @@ function activeRun(): RefreshRunSnapshot {
 }
 
 /** A full clone on its trunk: every evidence value placed, none newer. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], incomplete: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false };
 
 const staleRef = {
   ref: { kind: "file" as const, path: "src/a.ts" },
@@ -294,6 +294,7 @@ describe("DriftDashboard Refresh eligibility", () => {
     trunk: "main",
     newer: ["c0ffee1"],
     shallow: [],
+    missing: [],
     incomplete: false,
   };
   const lag = { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 };
@@ -452,7 +453,7 @@ describe("DriftDashboard remedy rows", () => {
   });
 
   it("lists a Checkout-behind reference apart from the changed ones, under the remedy's words", async () => {
-    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], incomplete: false };
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], missing: [], incomplete: false };
     renderRows([row("behind", "stale", [staleRef, behindRef], pull)]);
     const item = rowOf("behind");
     const instruction = remedyInstruction("pull", "main");
@@ -476,7 +477,7 @@ describe("DriftDashboard remedy rows", () => {
 
   it("opens the remedy's instruction on a row with no reference to list", async () => {
     // A shallow clone compares every Reference, and here all matched.
-    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], incomplete: false };
+    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], missing: [], incomplete: false };
     renderRows([row("shallow", "fresh", [freshRef], shallow)]);
     const item = rowOf("shallow");
 

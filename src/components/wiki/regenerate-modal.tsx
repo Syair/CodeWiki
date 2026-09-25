@@ -612,6 +612,9 @@ const REMEDY_CAUSE: Record<CheckoutRemedyNotice["kind"], string> = {
   "fetch-full-history":
     "This shallow clone's history does not reach this Page's evidence, so this checkout " +
     "cannot judge the Page.",
+  "fetch-then-confirm":
+    "This clone of the code repository lacks some of this Page's evidence, so this checkout " +
+    "cannot judge the Page.",
 };
 
 function ConfirmView({

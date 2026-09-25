@@ -16,6 +16,7 @@ import {
   indexFirstParentLine,
   isBranchName,
   LAZY_FETCH_GUARD_FLOOR,
+  mainCheckoutOf,
   parseGitVersion,
   runGit,
   systemGit,
@@ -1296,6 +1297,209 @@ describe("systemGit tracking-ref comparison", () => {
   });
 });
 
+/**
+ * The one proof a Missing-evidence confirmation accepts (ADR-0059:88, the
+ * user's decision of 2026-09-25): the main checkout's FETCH_HEAD, naming the
+ * Tracking ref's remote and branch at the sha the ref holds now, written at
+ * or after the refusal's read time. Every FETCH_HEAD mtime is set with utimes
+ * relative to READ_AT, so no case depends on the clock or on the
+ * filesystem's time granularity.
+ *
+ *   seed ── origin.git ── fetched, aside, pushed, main (+ its linked worktree)
+ *        └─ upstream.git (another remote; fetched with followRemoteHEAD=never)
+ *   pusher: a clone that moves origin/main on, so a later fetch has news.
+ */
+describe("systemGit fetchedSince", () => {
+  const READ_AT = Date.UTC(2026, 8, 25, 12, 0, 0);
+  const AFTER = new Date(READ_AT + 60_000);
+  let root: string;
+  let fetched: string;
+  let aside: string;
+  let pushed: string;
+  let main: string;
+  let linked: string;
+  let movedTo: string;
+  /** origin/main once `pushed` pushed: what the linked worktree's fetch brought. */
+  let originTip: string;
+
+  const pin = async (path: string, at: Date = AFTER) => utimes(path, at, at);
+
+  beforeAll(async () => {
+    root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-fetched-since-")));
+    const seed = join(root, "seed");
+    const origin = join(root, "origin.git");
+    const upstream = join(root, "upstream.git");
+    const pusher = join(root, "pusher");
+    fetched = join(root, "fetched");
+    aside = join(root, "aside");
+    pushed = join(root, "pushed");
+    main = join(root, "main");
+    linked = join(root, "main-linked");
+
+    await mkdir(seed);
+    await git(seed, "init -q -b main");
+    await writeFile(join(seed, "a.txt"), "a\n");
+    await git(seed, "add -A");
+    await git(seed, 'commit -q -m "base"');
+    await git(root, `clone -q --bare "${seed}" "${origin}"`);
+    await git(root, `clone -q --bare "${seed}" "${upstream}"`);
+    for (const clone of [pusher, fetched, aside, pushed, main]) {
+      await git(root, `clone -q "${origin}" "${clone}"`);
+    }
+    await git(main, `worktree add -q --detach "${linked}"`);
+
+    // origin/main moves on after every clone was made.
+    await writeFile(join(pusher, "b.txt"), "b\n");
+    await git(pusher, "add -A");
+    await git(pusher, 'commit -q -m "news"');
+    await git(pusher, "push -q origin main");
+    movedTo = await git(pusher, "rev-parse HEAD");
+
+    await git(fetched, "fetch -q origin");
+    await pin(join(fetched, ".git", "FETCH_HEAD"));
+
+    // origin first, then another remote: git rewrites FETCH_HEAD whole, and
+    // the fetch left in it names only upstream. git 2.48+ would create
+    // upstream/HEAD on fetch; pinning "never" gives every version one fixture.
+    await git(aside, "fetch -q origin");
+    await git(aside, `remote add upstream "${upstream}"`);
+    await git(aside, "-c remote.upstream.followRemoteHEAD=never fetch -q upstream");
+    await pin(join(aside, ".git", "FETCH_HEAD"));
+
+    // A fetch, then a push of a local commit: the push moves origin/main
+    // without fetching, so the FETCH_HEAD names the value before it.
+    await git(pushed, "fetch -q origin");
+    await git(pushed, "merge -q --ff-only origin/main");
+    await writeFile(join(pushed, "c.txt"), "c\n");
+    await git(pushed, "add -A");
+    await git(pushed, 'commit -q -m "pushed"');
+    await git(pushed, "push -q origin main");
+    originTip = await git(pushed, "rev-parse HEAD");
+    await pin(join(pushed, ".git", "FETCH_HEAD"));
+
+    // The fetch the main checkout will run later happens in its linked
+    // worktree first: the shared ref moves, and the FETCH_HEAD lands in
+    // `.git/worktrees/<name>/`.
+    await git(linked, "fetch -q origin");
+    const linkedGitDir = await git(linked, "rev-parse --absolute-git-dir");
+    await pin(join(linkedGitDir, "FETCH_HEAD"));
+  }, 120_000);
+
+  beforeEach(() => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  afterAll(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  it("is true after a fetch of the Tracking ref in the main checkout, from any directory in it", async () => {
+    expect(await systemGit.fetchedSince(fetched, "origin/main", READ_AT)).toEqual({
+      ok: true,
+      value: true,
+    });
+    await mkdir(join(fetched, "sub"), { recursive: true });
+    expect(await systemGit.fetchedSince(join(fetched, "sub"), "origin/main", READ_AT)).toEqual({
+      ok: true,
+      value: true,
+    });
+  });
+
+  it("is false when the read time is after the fetch", async () => {
+    expect(await systemGit.fetchedSince(fetched, "origin/main", READ_AT + 120_000)).toEqual({
+      ok: true,
+      value: false,
+    });
+  });
+
+  it("is false for a fetch of another remote, which rewrote the file", async () => {
+    expect(await systemGit.fetchedSince(aside, "origin/main", READ_AT)).toEqual({
+      ok: true,
+      value: false,
+    });
+    // The file does record the fetch it holds.
+    expect(await systemGit.fetchedSince(aside, "upstream/main", READ_AT)).toEqual({
+      ok: true,
+      value: true,
+    });
+  });
+
+  it("is false for a push that moved only the ref", async () => {
+    const content = readFileSync(join(pushed, ".git", "FETCH_HEAD"), "utf8");
+    expect(content).toContain(movedTo);
+    expect(await git(pushed, "rev-parse refs/remotes/origin/main")).not.toBe(movedTo);
+    expect(await systemGit.fetchedSince(pushed, "origin/main", READ_AT)).toEqual({
+      ok: true,
+      value: false,
+    });
+  });
+
+  it("is false for a fetch from a linked worktree although the shared ref moved, then true once the main checkout fetches", async () => {
+    // The shared ref moved, and the label that dates it counts the worktree.
+    expect(await git(main, "rev-parse refs/remotes/origin/main")).toBe(originTip);
+    expect(existsSync(join(main, ".git", "FETCH_HEAD"))).toBe(false);
+    expect(await systemGit.lastFetchAt(main, "origin/main")).toBe(AFTER.getTime());
+    // A confirmation does not.
+    for (const cwd of [main, linked]) {
+      expect(await systemGit.fetchedSince(cwd, "origin/main", READ_AT), cwd).toEqual({
+        ok: true,
+        value: false,
+      });
+    }
+
+    // The same fetch, run in the main checkout, counts from either directory.
+    await git(main, "fetch -q origin");
+    await pin(join(main, ".git", "FETCH_HEAD"));
+    for (const cwd of [main, linked]) {
+      expect(await systemGit.fetchedSince(cwd, "origin/main", READ_AT), cwd).toEqual({
+        ok: true,
+        value: true,
+      });
+    }
+  });
+
+  it("is false for a ref or remote the clone lacks, and unanswered outside a repository", async () => {
+    expect(await systemGit.fetchedSince(fetched, "origin/nowhere", READ_AT)).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(await systemGit.fetchedSince(fetched, "nowhere/main", READ_AT)).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(await systemGit.fetchedSince(fetched, "--upload-pack=evil", READ_AT)).toEqual({
+      ok: true,
+      value: false,
+    });
+    expect(await systemGit.fetchedSince(plainDir, "origin/main", READ_AT)).toEqual(FAILED);
+  });
+});
+
+describe("mainCheckoutOf", () => {
+  it("names the directory holding a .git common dir, in either spelling", () => {
+    expect(mainCheckoutOf("/home/me/repo/.git")).toBe("/home/me/repo");
+    expect(mainCheckoutOf("/home/me/repo/.git/")).toBe("/home/me/repo");
+    expect(mainCheckoutOf("C:\\Users\\me\\repo\\.git")).toBe("C:\\Users\\me\\repo");
+    expect(mainCheckoutOf("C:/Users/me/repo/.git")).toBe("C:/Users/me/repo");
+  });
+
+  it("names none for a bare repository or a separate git dir", () => {
+    expect(mainCheckoutOf("/srv/repo.git")).toBeNull();
+    expect(mainCheckoutOf("C:\\srv\\repo.git")).toBeNull();
+    expect(mainCheckoutOf("/home/me/super/.git/modules/lib")).toBeNull();
+    expect(mainCheckoutOf("")).toBeNull();
+  });
+
+  it("folds case only where the filesystem does", () => {
+    const folds = process.platform === "win32" || process.platform === "darwin";
+    expect(mainCheckoutOf("C:\\Repo\\.GIT")).toBe(folds ? "C:\\Repo" : null);
+  });
+});
+
 describe("createFakeGit tracking-ref comparison", () => {
   beforeEach(() => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
@@ -1608,13 +1812,45 @@ describe("createFakeGit commit graph", () => {
 
   it("times out the methods the graph names", async () => {
     const fake = createFakeGit({
-      graph: { ...graphFixture(), timeouts: ["firstParentLine", "reachableCommits", "headSha"] },
+      graph: {
+        ...graphFixture(),
+        timeouts: ["firstParentLine", "reachableCommits", "headSha", "fetchedSince"],
+      },
     });
 
     expect(await fake.firstParentLine("/repo", m3)).toEqual(TIMED_OUT);
     expect(await fake.reachableCommits("/repo")).toEqual(TIMED_OUT);
     expect(await fake.headSha("/repo")).toBeNull();
+    expect(await fake.fetchedSince("/repo", "origin/main", 0)).toEqual(TIMED_OUT);
     expect(await fake.isAncestor("/repo", r, m3)).toEqual({ ok: true, value: true });
+  });
+
+  it("answers fetchedSince from the main checkout's last fetch alone, as the real adapter does", async () => {
+    const graph = graphFixture();
+    const fake = createFakeGit({ graph });
+    // origin/main is m2 in this graph.
+    expect(await fake.fetchedSince("/repo", "origin/main", 0)).toEqual({ ok: true, value: false });
+
+    graph.fetchHeads = [{ ref: "origin/main", sha: m2, at: 5_000 }];
+    expect(await fake.fetchedSince("/repo", "origin/main", 5_000)).toEqual({ ok: true, value: true });
+    expect(await fake.fetchedSince("/repo", "origin/main", 5_001)).toEqual({ ok: true, value: false });
+    expect(await fake.fetchedSince("/repo", "origin/nope", 0)).toEqual({ ok: true, value: false });
+
+    // A linked worktree's fetch, however recent, never counts.
+    graph.fetchHeads.push({ ref: "origin/main", sha: m2, at: 9_000, worktree: "wt" });
+    expect(await fake.fetchedSince("/repo", "origin/main", 6_000)).toEqual({ ok: true, value: false });
+
+    // A later fetch of another remote rewrites the main checkout's file.
+    graph.fetchHeads.push({ ref: "upstream/main", sha: m2, at: 7_000 });
+    expect(await fake.fetchedSince("/repo", "origin/main", 0)).toEqual({ ok: true, value: false });
+
+    // A fetch recorded at a sha the ref no longer holds dates nothing.
+    graph.fetchHeads = [{ ref: "origin/main", sha: m1, at: 8_000 }];
+    expect(await fake.fetchedSince("/repo", "origin/main", 0)).toEqual({ ok: true, value: false });
+
+    expect(await createFakeGit({ headSha: "abc1234" }).fetchedSince("/repo", "origin/main", 0)).toEqual(
+      FAILED,
+    );
   });
 
   it("answers the deployment-shape questions only for a declared work tree", async () => {

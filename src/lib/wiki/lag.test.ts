@@ -228,7 +228,7 @@ describe("when no number may be claimed", () => {
     expect(describeLag(known, { underRemedy: true })).toBe(formatLag(known));
   });
 
-  it("reads an anchor absent from a wiki repository's clone as off-line, as it always has", async () => {
+  it("reads an anchor absent from a wiki repository's clone as fetch-first, naming the main checkout", async () => {
     const absent = "f00dfee";
     const git = createFakeGit({ graph: graphOf() });
     const seen: string[] = [];
@@ -251,10 +251,18 @@ describe("when no number may be claimed", () => {
       git: spied,
     });
 
-    expect(measured.lag.get("page")).toEqual(
-      lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false }),
-    );
-    // The fetch-then-confirm reading is P5.2's; until then the sha never reaches git.
+    // Possibly newer than the last fetch, so not ADR-0040:19's recovery: no
+    // Revalidation is asked for, and the fetch is sent to the main checkout,
+    // the only one whose FETCH_HEAD a Missing-evidence confirmation accepts.
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "fetch-first",
+      reason:
+        "Anchor f00dfee is not in this clone of the code repository. Fetch first, in the " +
+        "code repository's main checkout; if still missing it was never on main.",
+    });
+    expect(measured.lag.get("page")).toEqual(lagUnknown("fetch-first", { anchor: absent, trunk: "main" }));
+    // Absent, so it never reaches git.
     expect(seen.filter((arg) => arg.includes(absent))).toEqual([]);
   });
 
@@ -715,13 +723,11 @@ describe("what may and may not be cached", () => {
         "Anchor fea7000 is not on main's first-parent history. " +
         "Revalidate or regenerate on main before trusting a Lag number.",
     });
-    expect(measured.lag.get("absent")).toEqual({
-      kind: "unknown",
-      cause: "off-line",
-      reason:
-        "Anchor f00dfeed is not on main's first-parent history. " +
-        "Revalidate or regenerate on main before trusting a Lag number.",
-    });
+    // Absent from a wiki repository's clone: its own words, which hedge on
+    // no walk depth.
+    expect(measured.lag.get("absent")).toEqual(
+      lagUnknown("fetch-first", { anchor: "f00dfeed", trunk: "main" }),
+    );
   });
 
   it("hedges an off-line anchor's words only past the third walk, as it always has", async () => {
@@ -730,11 +736,19 @@ describe("what may and may not be cached", () => {
       committedAt: T0 + (8_100 - i) * DAY,
       files: ["src/auth.ts"],
     }));
-    const port = createFakeGit({ graph: graphOf(long) });
+    // In-repo, so the absent anchor is proven off-trunk and reads off-line.
+    // Real-pathed, as git prints a top level.
+    const toplevel = await realpath(cwd);
+    const port = createFakeGit({ graph: graphOf(long, { workTree: { toplevel } }) });
     const reads = vi.spyOn(port, "firstParentHistory");
+    const placement = await openEvidencePlacement(
+      { cwd: toplevel, wikiDir: join(toplevel, ".codewiki") },
+      { git: port },
+    );
+    expect(placement.facts.shape).toMatchObject({ kind: "in-repo" });
 
     const measured = await measureWikiLag({
-      placement: await open(port),
+      placement,
       pages: [{ key: "page", anchor: "f00dfeed", files: ["src/auth.ts"] }],
       git: port,
     });

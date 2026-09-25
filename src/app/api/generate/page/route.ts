@@ -29,7 +29,8 @@ export async function POST(req: Request) {
   else req.signal.addEventListener("abort", onClose, { once: true });
 
   return handle(async () => {
-    const { agent, cwd, wikiDir, target, authority } = await resolveGenerationTarget(req);
+    const { agent, cwd, wikiDir, target, authority, confirmation } =
+      await resolveGenerationTarget(req);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -81,6 +82,7 @@ export async function POST(req: Request) {
                 ...shared,
                 slug: target.overwriteSlug,
                 reformat: target.reformat,
+                ...(confirmation ? { confirmation } : {}),
               })
             : generatePage({
                 ...shared,

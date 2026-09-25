@@ -29,7 +29,11 @@ import {
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { RunAgentRef } from "@/lib/wiki/run-store";
 
-import { isCheckoutRefusalCode, type CheckoutRemedyRefusal } from "./checkout-refusal";
+import {
+  isCheckoutRefusalCode,
+  type CheckoutRemedyRefusal,
+  type MissingEvidenceConfirmation,
+} from "./checkout-refusal";
 import { CHECKOUT_REMEDIES } from "./placement-summary";
 import type { GenerationTiming } from "./generation-timing";
 
@@ -97,10 +101,7 @@ export function genEventRefusal(
   if (typeof refusal !== "object" || refusal === null) return null;
   const { code, remedy, values, readAt, message } = refusal as Record<string, unknown>;
   if (typeof code !== "string" || !isCheckoutRefusalCode(code)) return null;
-  if (
-    remedy !== null &&
-    !(typeof remedy === "string" && (CHECKOUT_REMEDIES as readonly string[]).includes(remedy))
-  ) {
+  if (!(typeof remedy === "string" && (CHECKOUT_REMEDIES as readonly string[]).includes(remedy))) {
     return null;
   }
   if (!Array.isArray(values) || !values.every((value) => typeof value === "string")) return null;
@@ -182,6 +183,12 @@ export type GenRequest = {
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
   parent?: string | null;
   cwd?: string;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+   * only: re-sent exactly as a refused regeneration's `refusal` gave its
+   * values and `readAt`. The route refuses one on a create.
+   */
+  confirmation?: MissingEvidenceConfirmation;
 };
 
 export type GenOutcome =

@@ -21,7 +21,7 @@ import {
 } from "@/lib/mcp/tool-registration";
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
+import { CHECKOUT_BEHIND_MEANING, CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
 import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
 const relatedHitShape = {
@@ -41,6 +41,9 @@ const flaggedReferenceShape = z.object({
 
 const repairActionShape = z.enum(["refresh", "regenerate", "revalidate", "investigate"]);
 
+// Additive only: the SDK rejects a result the published schema does not
+// describe, so the remedy kinds come from the one runtime list, and a field
+// is added here in the same change that makes it reachable.
 const freshnessShape = z.object({
   state: z.enum(["fresh", "stale", "broken", "unknown"]),
   tone: z.enum(["none", "note", "warning", "alert"]),
@@ -48,9 +51,11 @@ const freshnessShape = z.object({
   reason: z.string(),
   recommended: repairActionShape.nullable(),
   alternates: z.array(repairActionShape),
+  humanOnly: z.array(repairActionShape),
   remedy: z
-    .object({ kind: z.enum(["pull", "fetch-full-history"]), instruction: z.string() })
+    .object({ kind: z.enum(CHECKOUT_REMEDIES), instruction: z.string() })
     .nullable(),
+  missing: z.array(z.string()),
   lag: z.string(),
   lagCommits: z.number().nullable(),
   basis: z.string().nullable(),
@@ -80,13 +85,22 @@ const NOTICE_MAX_CHANGED = 5;
  *     check it against a source older than it;
  *   - a Checkout remedy (ADR-0059) is always named, in `remedyInstruction`'s
  *     words: the verdict's reason carries them, and where the notice sets
- *     that reason aside it adds them itself, so nothing can hide a remedy.
+ *     that reason aside it adds them itself, so nothing can hide a remedy;
+ *   - under `fetch-then-confirm` it says the next step is a human's, and
+ *     which values to hand over: only a human may confirm missing evidence,
+ *     after a fetch in the main checkout, so no Agent can clear it.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
  */
 export function freshnessNotice(freshness: PageFreshness): string | null {
-  const remedy = freshness.remedy?.instruction ?? "";
+  const instruction = freshness.remedy?.instruction ?? "";
+  const handOff =
+    freshness.remedy?.kind === "fetch-then-confirm"
+      ? "A human must fetch in the code repository's main checkout and confirm in CodeWiki; " +
+        `an Agent cannot. Hand these values to a human: ${freshness.missing.join(", ")}.`
+      : "";
+  const remedy = [instruction, handOff].filter(Boolean).join(" ");
   if (freshness.references === 0) {
     const shelf =
       freshness.role === "category"
@@ -137,8 +151,11 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
   }
   if (freshness.tone === "none" && !remedy) return null;
   // The verdict's reason already names its remedy; this keeps it named
-  // exactly once whatever built the reason.
-  const reason = freshness.reason.includes(remedy) ? freshness.reason : `${freshness.reason} ${remedy}`;
+  // exactly once whatever built the reason. The hand-off is never the
+  // verdict's: the reader's banner speaks to a human, who is the one to act.
+  const named =
+    freshness.reason.includes(instruction) ? freshness.reason : `${freshness.reason} ${instruction}`;
+  const reason = handOff ? `${named} ${handOff}` : named;
   return `${freshness.headline}. ${reason}${facts ? ` ${facts}` : ""}`;
 }
 
@@ -221,7 +238,11 @@ export function getPageDescription(authority: McpAuthority): string {
     repairs +
     "When freshness.remedy is set, this checkout cannot judge the Page: " +
     "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
-    "revalidate map to no tool; stop and report remedy.instruction instead. Each citation in checkoutBehind was " +
+    "revalidate map to no tool; stop and report remedy.instruction instead. Under remedy fetch-then-confirm the " +
+    "Page holds evidence this code clone lacks (freshness.missing), and humanOnly lists the actions only a human " +
+    "may take: an Agent cannot confirm missing evidence, so they map to no tool on any endpoint; hand the missing " +
+    "values to a human, who fetches in the code repository's main checkout and confirms in CodeWiki. " +
+    "Each citation in checkoutBehind was " +
     `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
     "Errors if no such page exists."
   );

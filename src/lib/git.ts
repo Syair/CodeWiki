@@ -39,7 +39,7 @@ import { execFile as execFileCb } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, resolve, sep, win32 } from "node:path";
 import { promisify } from "node:util";
 import { toPosixPath } from "@/lib/util/path";
 
@@ -825,8 +825,36 @@ export interface GitPort {
    * refs are shared by all its worktrees, but git writes `FETCH_HEAD` per
    * worktree, so from a linked worktree the git-path names only the fetches
    * run there and misses every fetch run from the main checkout.
+   *
+   * Linked worktrees count here and never in {@link fetchedSince}. This
+   * answer only labels the Trunk basis ("as of fetch …"), where any fetch
+   * that moved the shared ref dates it truthfully. A Missing-evidence
+   * confirmation is authority, not a label: ADR-0059:88 and the user's
+   * decision of 2026-09-25 validate it against the common dir's FETCH_HEAD
+   * alone.
    */
   lastFetchAt(cwd: string, trackingRef?: string | null): Promise<number | null>;
+  /**
+   * Whether the main checkout fetched `trackingRef` (`<remote>/<branch>`) at
+   * or after `sinceMs`, epoch ms: the one proof a **Missing-evidence
+   * confirmation** accepts (ADR-0059:88). It reads exactly one file,
+   * `<git-common-dir>/FETCH_HEAD`, and an entry counts only when it names
+   * `branch '<branch>' of <the remote's fetch URL>` at the sha
+   * `refs/remotes/<trackingRef>` holds now, in a file whose mtime is at or
+   * after `sinceMs`.
+   *
+   * Never a linked worktree's FETCH_HEAD, by the user's decision of
+   * 2026-09-25: a fetch run there moves the shared refs but proves nothing a
+   * confirmation may rest on, so every instruction to fetch before confirming
+   * names the main checkout ({@link mainCheckoutOf}). No reflog fallback
+   * either: a push moves the ref and logs it without fetching anything. The
+   * sha match narrows ADR-0059's text: an entry at another sha means the ref
+   * moved since, so the file does not describe the value placement read.
+   *
+   * False for a ref that does not exist, a remote git does not know, or no
+   * FETCH_HEAD; unanswered only when git or the file could not be read.
+   */
+  fetchedSince(cwd: string, trackingRef: string, sinceMs: number): Promise<GitAnswer<boolean>>;
   /**
    * Local `refs/heads/<branch>` against this clone's {@link trackingRef},
    * counted along each side's first-parent line — the same line Lag counts
@@ -1021,6 +1049,11 @@ function recordsTrackedFetch(content: string, want: TrackedFetch): boolean {
  * fetch: a narrow `git fetch origin feature`, a fetch of another remote, and
  * even a failed fetch (which leaves it empty) all give it a fresh mtime while
  * the Tracking ref stays exactly as stale as it was.
+ *
+ * The linked worktrees are scanned because this only dates the basis label.
+ * {@link GitPort.fetchedSince}, which validates a Missing-evidence
+ * confirmation, reads the common dir's file alone (ADR-0059:88; the user's
+ * decision of 2026-09-25).
  */
 async function newestTrackedFetch(
   commonDir: string,
@@ -1043,6 +1076,71 @@ async function newestTrackedFetch(
   );
   const known = times.filter((time): time is number => time !== null);
   return known.length > 0 ? Math.max(...known) : null;
+}
+
+/**
+ * What a FETCH_HEAD entry must name to record a fetch of `trackingRef` as it
+ * stands now, and the common dir that holds the clone's FETCH_HEADs: the one
+ * preamble {@link GitPort.lastFetchAt} and {@link GitPort.fetchedSince}
+ * share, so what counts as "a fetch of this ref" cannot drift between the
+ * label and the confirmation.
+ *
+ * `<remote>/<branch>` splits at the first slash: a remote name holds none
+ * (REMOTE_PATTERN), a branch may. Null when nothing could name the ref: it
+ * does not split, git knows no such remote, or the ref does not exist.
+ * Unanswered when git could not say.
+ */
+async function trackedFetchOf(
+  cwd: string,
+  trackingRef: string,
+): Promise<GitAnswer<{ commonDir: string; want: TrackedFetch } | null>> {
+  if (!isBranchName(trackingRef)) return answered(null);
+  const slash = trackingRef.indexOf("/");
+  const remote = trackingRef.slice(0, Math.max(0, slash));
+  const branch = trackingRef.slice(slash + 1);
+  if (!REMOTE_PATTERN.test(remote)) return answered(null);
+  const [facts, url, sha] = await Promise.all([
+    readRepoFacts(cwd),
+    // `get-url`, not `config remote.<name>.url`: it applies `insteadOf`
+    // rewriting, and the rewritten URL is the one a fetch records.
+    runGit(cwd, ["remote", "get-url", remote]),
+    runGit(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${trackingRef}`]),
+  ]);
+  if (!facts.ok) return facts;
+  for (const result of [url, sha]) {
+    if (!result.ok && result.kind === "timeout") return GIT_TIMED_OUT;
+  }
+  // An unknown remote exits 2 and a missing ref 1; the repository itself was
+  // just read, so either means nothing can record a fetch of this ref.
+  if (!url.ok || !sha.ok) return answered(null);
+  const remoteUrl = splitLines(url.stdout)[0]?.trim();
+  const refSha = sha.stdout.trim().toLowerCase();
+  if (!remoteUrl || !isFullSha(refSha)) return answered(null);
+  return answered({
+    commonDir: facts.value.commonDir,
+    want: { branch, url: fetchHeadUrl(remoteUrl), sha: refSha },
+  });
+}
+
+/**
+ * The main checkout of a clone whose git common dir is `commonDir`: the
+ * directory holding it when it is named `.git` (case-folded where the
+ * filesystem folds case), else null. Null covers a bare repository with
+ * linked worktrees and a separate git dir (a submodule's `modules/<name>`,
+ * `clone --separate-git-dir`), which have no main checkout to fetch in; a
+ * caller then words the fetch as `git --git-dir=<commonDir> fetch <remote>`.
+ *
+ * Pure. Parsed with the win32 rules, which accept either separator, so a
+ * posix and a Windows spelling read alike wherever this runs.
+ */
+export function mainCheckoutOf(commonDir: string): string | null {
+  const trimmed = commonDir.replace(/[\\/]+$/, "");
+  if (!trimmed) return null;
+  const name = win32.basename(trimmed);
+  const folds = process.platform === "win32" || process.platform === "darwin";
+  if ((folds ? name.toLowerCase() : name) !== ".git") return null;
+  const parent = win32.dirname(trimmed);
+  return parent === trimmed || parent === "." ? null : parent;
 }
 
 /** The real adapter: spawns `git` in the target codebase. */
@@ -1357,27 +1455,11 @@ export const systemGit: GitPort = {
 
   async lastFetchAt(cwd, trackingRef) {
     if (!trackingRef || !isBranchName(trackingRef)) return null;
-    // `<remote>/<branch>`, split at the first slash: a remote name holds none
-    // (REMOTE_PATTERN), a branch may. A ref this cannot split, or a remote git
-    // does not know, skips straight to the reflog.
-    const slash = trackingRef.indexOf("/");
-    const remote = trackingRef.slice(0, Math.max(0, slash));
-    const branch = trackingRef.slice(slash + 1);
-    const [facts, url, sha] = await Promise.all([
-      readRepoFacts(cwd),
-      // `get-url`, not `config remote.<name>.url`: it applies `insteadOf`
-      // rewriting, and the rewritten URL is the one a fetch records.
-      REMOTE_PATTERN.test(remote) ? run(cwd, ["remote", "get-url", remote]) : null,
-      run(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${trackingRef}`]),
-    ]);
-    const remoteUrl = url?.split(/\r?\n/)[0]?.trim();
-    const refSha = sha?.trim().toLowerCase();
-    if (facts.ok && remoteUrl && refSha) {
-      const fetchedAt = await newestTrackedFetch(facts.value.commonDir, {
-        branch,
-        url: fetchHeadUrl(remoteUrl),
-        sha: refSha,
-      });
+    // A ref this cannot split, a remote git does not know, or git failing
+    // skips straight to the reflog.
+    const tracked = await trackedFetchOf(cwd, trackingRef);
+    if (tracked.ok && tracked.value) {
+      const fetchedAt = await newestTrackedFetch(tracked.value.commonDir, tracked.value.want);
       if (fetchedAt !== null) return fetchedAt;
     }
     // No FETCH_HEAD records a fetch of this ref at its current value (fetched
@@ -1397,6 +1479,27 @@ export const systemGit: GitPort = {
     ]);
     const seconds = /@\{(\d+)\}\s*$/.exec(out ?? "")?.[1];
     return seconds ? Number.parseInt(seconds, 10) * 1000 : null;
+  },
+
+  async fetchedSince(cwd, trackingRef, sinceMs) {
+    const tracked = await trackedFetchOf(cwd, trackingRef);
+    if (!tracked.ok) return tracked;
+    if (!tracked.value) return answered(false);
+    // The common dir's file and no other: a linked worktree's FETCH_HEAD
+    // never validates a confirmation (see the interface).
+    const path = join(tracked.value.commonDir, "FETCH_HEAD");
+    try {
+      const [info, content] = await Promise.all([stat(path), readFile(path, "utf8")]);
+      return answered(
+        info.isFile() &&
+          info.mtimeMs >= sinceMs &&
+          recordsTrackedFetch(content, tracked.value.want),
+      );
+    } catch (error) {
+      // No FETCH_HEAD is an answer: the main checkout never fetched. Any
+      // other read failure (a lock on Windows, a permission) is not one.
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? answered(false) : GIT_FAILED;
+    }
   },
 
   async compareWithTrackingRef(cwd, branch, opts) {
@@ -1598,6 +1701,16 @@ export type FakeCommitGraph = {
    * answer, because a commit graph alone describes no filesystem.
    */
   workTree?: FakeWorkTree;
+  /**
+   * The fetches this clone recorded, one entry per FETCH_HEAD line: `ref` as
+   * `<remote>/<branch>`, the `sha` that fetch wrote, and the epoch ms `at` it
+   * ran. An entry with `worktree` set models `<common>/worktrees/<name>/
+   * FETCH_HEAD`, a fetch run from that linked worktree, which `fetchedSince`
+   * ignores exactly as the real one does. Git rewrites the main checkout's
+   * file whole on every fetch, so only the entries sharing the newest `at`
+   * are in it. Default none: nothing was ever fetched.
+   */
+  fetchHeads?: Array<{ ref: string; sha: string; at: number; worktree?: string }>;
 };
 
 /** What a {@link FakeCommitGraph}'s clone says about its own files. */
@@ -1642,6 +1755,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "reachableCommits",
   "refsDigest",
   "firstParentHistory",
+  "fetchedSince",
 ]);
 
 function timedOutAnswer(method: keyof GitPort): unknown {
@@ -1768,6 +1882,14 @@ function graphModel(graph: FakeCommitGraph) {
         .sort();
     },
   };
+}
+
+/**
+ * The URL a fake remote's fetches record, through the real {@link fetchHeadUrl}
+ * so a fake FETCH_HEAD line is shaped exactly as git's.
+ */
+function fakeRemoteUrl(remote: string): string {
+  return fetchHeadUrl(`file:///fake/${remote}.git`);
 }
 
 /** The test adapter — the second adapter that makes this seam real. */
@@ -1968,6 +2090,35 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       // none, has no fetch on record, as the real adapter reports.
       if (!topology || !trackingRef || !remoteRefExists(trackingRef)) return null;
       return topology.fetchedAt ?? null;
+    },
+
+    async fetchedSince(_cwd, trackingRef, sinceMs) {
+      if (!graph) return GIT_FAILED;
+      const slash = trackingRef.indexOf("/");
+      const remote = trackingRef.slice(0, Math.max(0, slash));
+      const now = graph.refs().get(`refs/remotes/${trackingRef}`);
+      if (!isBranchName(trackingRef) || !REMOTE_PATTERN.test(remote) || !now) {
+        return answered(false);
+      }
+      // The main checkout's FETCH_HEAD, as the last fetch run there left it,
+      // judged by the same line test the real adapter applies.
+      const common = (graphFixture?.fetchHeads ?? []).filter((entry) => entry.worktree === undefined);
+      if (common.length === 0) return answered(false);
+      const at = Math.max(...common.map((entry) => entry.at));
+      const content = common
+        .filter((entry) => entry.at === at)
+        .map((entry) => {
+          const cut = entry.ref.indexOf("/");
+          const url = fakeRemoteUrl(entry.ref.slice(0, Math.max(0, cut)));
+          return `${entry.sha}\t\tbranch '${entry.ref.slice(cut + 1)}' of ${url}`;
+        })
+        .join("\n");
+      const want = {
+        branch: trackingRef.slice(slash + 1),
+        url: fakeRemoteUrl(remote),
+        sha: now,
+      };
+      return answered(at >= sinceMs && recordsTrackedFetch(content, want));
     },
 
     async compareWithTrackingRef(cwd, branch, opts) {

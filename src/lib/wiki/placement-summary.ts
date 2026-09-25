@@ -43,14 +43,17 @@ export type Placement =
 /**
  * What a reader must do in the code repository before this checkout can judge
  * the Page (ADR-0059, "The verdict never recommends what the checkout cannot
- * do"). P5.2 adds `fetch-then-confirm` for an absent value in a wiki
- * repository; until then that value reads as today's off-line one.
+ * do"): pull when a value is newer than the checkout, fetch full history when
+ * a shallow clone cannot place one, and `fetch-then-confirm` when one is
+ * absent from a wiki repository's code clone. That last one ends in a human
+ * Missing-evidence confirmation, which ships with it: no remedy is named
+ * before the path that resolves it.
  *
  * A runtime list, so an MCP output schema enumerates exactly these: the SDK
  * rejects a result whose enum value the schema lacks, so a remedy added here
  * reaches every schema built from the list in the same change.
  */
-export const CHECKOUT_REMEDIES = ["pull", "fetch-full-history"] as const;
+export const CHECKOUT_REMEDIES = ["pull", "fetch-full-history", "fetch-then-confirm"] as const;
 
 export type CheckoutRemedy = (typeof CHECKOUT_REMEDIES)[number];
 
@@ -62,6 +65,12 @@ export type PagePlacementSummary = {
   newer: string[];
   /** Evidence values a shallow clone could not place, as the Page stores them. */
   shallow: string[];
+  /**
+   * Evidence values absent from a wiki repository's code clone, as the Page
+   * stores them: they may simply be newer than its last fetch. An absent
+   * value an in-repo clone proves off-trunk is not listed; it reads off-line.
+   */
+  missing: string[];
   /**
    * Some value could not be placed at all (malformed, ambiguous, or git did
    * not answer), or placement did not run. Never a remedy: an unplaced value
@@ -78,6 +87,7 @@ export const UNPLACED: PagePlacementSummary = Object.freeze({
   trunk: null,
   newer: Object.freeze([]) as unknown as string[],
   shallow: Object.freeze([]) as unknown as string[],
+  missing: Object.freeze([]) as unknown as string[],
   incomplete: true,
 });
 
@@ -111,6 +121,7 @@ export function summarizePagePlacement(
 ): PagePlacementSummary {
   const newer: string[] = [];
   const shallow: string[] = [];
+  const missing: string[] = [];
   let incomplete = false;
   const seen = new Set<string>();
   for (const value of values) {
@@ -123,20 +134,28 @@ export function summarizePagePlacement(
     }
     if (placement.class === "newer") newer.push(value);
     else if (placement.class === "shallow") shallow.push(value);
-    else if (placement.class === "unknown") incomplete = true;
+    else if (placement.class === "absent" && placement.proof === "wiki-repository") {
+      missing.push(value);
+    } else if (placement.class === "unknown") incomplete = true;
   }
-  return { trunk, newer, shallow, incomplete };
+  return { trunk, newer, shallow, missing, incomplete };
 }
 
 /**
  * The Checkout remedy a Page's evidence values call for: pull when one is
  * newer than the checkout, else fetch full history when a shallow clone could
- * not place one, else none. Pull wins because it is the cheaper act and may
- * clear both: the pulled commits often bring the missing history with them.
+ * not place one, else fetch then confirm when one is absent from a wiki
+ * repository's code clone, else none. The order is Monotone capture's, so the
+ * verdict withholds exactly what a write would be refused for first. Pull
+ * wins because it is the cheaper act and may clear the others: the pulled
+ * commits often bring the missing history, or the missing value, with them.
+ * A human confirmation comes last because it is the only one no checkout move
+ * can stand in for.
  */
 export function checkoutRemedy(summary: PagePlacementSummary): CheckoutRemedy | null {
   if (summary.newer.length > 0) return "pull";
   if (summary.shallow.length > 0) return "fetch-full-history";
+  if (summary.missing.length > 0) return "fetch-then-confirm";
   return null;
 }
 
@@ -166,6 +185,12 @@ export const CHECKOUT_BEHIND_MEANING =
 /**
  * The one wording of each remedy, which every surface prints as is (the
  * verdict's reason, the reader dialog, get_page), so no two can disagree.
+ *
+ * `fetch-then-confirm` names the main checkout, by the user's decision of
+ * 2026-09-25: a Missing-evidence confirmation is validated only against the
+ * git common dir's FETCH_HEAD, and git writes a fetch run from a linked
+ * worktree into that worktree's own git dir, so such a fetch moves the refs
+ * yet never counts.
  */
 export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null): string {
   switch (remedy) {
@@ -175,6 +200,12 @@ export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null):
       return (
         "Fetch full history (git fetch --unshallow) in the code repository before any " +
         "write on this Page."
+      );
+    case "fetch-then-confirm":
+      return (
+        "Fetch the code repository in its main checkout (git fetch; a fetch run from a " +
+        "linked worktree does not count), then have a human confirm in CodeWiki that the " +
+        `missing evidence was never on ${trunk ?? "the trunk"}, before any write on this Page.`
       );
   }
 }

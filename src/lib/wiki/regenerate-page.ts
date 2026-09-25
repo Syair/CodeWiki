@@ -29,6 +29,10 @@ import {
   type RegenTarget,
 } from "@/lib/wiki/generate-page";
 
+/**
+ * A regeneration's options: generation's, whose `confirmation` (a human's
+ * Missing-evidence confirmation, ADR-0059) applies here and nowhere else.
+ */
 export type RegenerateOptions = Omit<GenerateOptions, "autoFileParent"> & {
   /** The Page being replaced. Its identity survives; its content does not. */
   slug: string;

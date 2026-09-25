@@ -35,7 +35,7 @@ import type { PageDriftReport } from "@/lib/drift/check";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import { checkoutRemedy, remedyInstruction } from "./placement-summary";
-import type { CheckoutRemedyRefusal } from "./checkout-refusal";
+import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
@@ -215,6 +215,14 @@ export type RefreshPageOptions = {
    * cannot inherit a privileged authority by omission.
    */
   authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * `evidence-missing` refusal of this Page. Single refresh only: a batch
+   * takes none ({@link RefreshPagesOptions}), since no batch surface can
+   * send one per Page yet. Judged in the preflight, before the Agent is
+   * paid, and again at publication.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   git?: GitPort;
   now?: () => Date;
   abortSignal?: AbortSignal;
@@ -264,7 +272,7 @@ export type RefreshPageProgress =
 
 export type RefreshPagesOptions = Omit<
   RefreshPageOptions,
-  "slug" | "seededProposal"
+  "slug" | "seededProposal" | "confirmation"
 > & {
   slugs: readonly string[];
   onProgress?: (progress: RefreshPageProgress) => void;
@@ -373,6 +381,12 @@ export type RevalidatePageOptions = {
   slug: string;
   /** Only human or direct authority may Revalidate (ADR-0039, ADR-0059). */
   authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * `evidence-missing` refusal of this Revalidation. Publication checks it;
+   * only human authority may give one.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   cwd: string;
   wikiDir: string;
   git?: GitPort;
@@ -522,14 +536,18 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
  * up only here. Publication judges the same prior under its lock again; this
  * spends no Agent on a Page that judgement would refuse.
  *
- * A git that could not place a value, or a Page on disk with no readable
- * frontmatter, is `invalid`, as the run's anchor refusals are.
+ * A single refresh's Missing-evidence confirmation is judged here too, so a
+ * confirmation that would not hold is refused before the Agent is paid.
+ *
+ * A git that could not place a value, a Page on disk with no readable
+ * frontmatter, or a confirmation this caller may not give or that does not
+ * apply, is `invalid`, as the run's anchor refusals are.
  */
 async function refuseMonotoneCapture(
   slug: string,
   prepared: PreparedRefresh,
   anchored: { anchor: ResolvedAnchor; placement: EvidencePlacement },
-  opts: Pick<RefreshPageOptions, "authority" | "now">,
+  opts: Pick<RefreshPageOptions, "authority" | "now" | "git" | "confirmation">,
 ): Promise<RefreshPageResult | null> {
   const now = opts.now;
   const monotone = await checkMonotoneCapture({
@@ -537,11 +555,17 @@ async function refuseMonotoneCapture(
     stamp: anchored.anchor.full,
     placement: anchored.placement,
     authority: opts.authority,
+    ...(opts.git ? { git: opts.git } : {}),
+    ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
     ...(now ? { now: () => now().getTime() } : {}),
   });
   if (monotone.ok) return null;
   const { refusal } = monotone;
-  if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+  if (
+    refusal.code === "invalid" ||
+    refusal.code === "anchor-unavailable" ||
+    refusal.code === "forbidden"
+  ) {
     return { status: "invalid", errors: [refusal.message] };
   }
   return { status: "needs-checkout-remedy", slug, ...refusal };
@@ -1009,6 +1033,7 @@ async function runRefreshPage(
         anchor: context.anchor,
         placement: await placement(),
         authority: opts.authority,
+        ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
         git: opts.git,
         now: opts.now,
       });
@@ -1400,13 +1425,16 @@ async function runRefreshBatch(run: {
   // one of its own. Judged with the bounded pool preparation used, since a
   // write placement re-walks what the clone reaches for each Page whose
   // values sit off the trunk's line.
+  // Named field by field: a batch takes no Missing-evidence confirmation, and
+  // one an untyped caller slipped into the options must not reach a Page.
+  const judgedBy = { authority: opts.authority, now: opts.now, git: opts.git };
   const judged = await timing.measure("prepare", () =>
     mapBoundedOrdered(
       preparationResults,
       prepareConcurrency(opts.prepareConcurrency, slugs.length),
       async (prepared, index) =>
         "rawSource" in prepared
-          ? ((await refuseMonotoneCapture(slugs[index], prepared, anchored, opts)) ??
+          ? ((await refuseMonotoneCapture(slugs[index], prepared, anchored, judgedBy)) ??
             prepared)
           : prepared,
     ),
@@ -1672,6 +1700,7 @@ export async function revalidatePage(
         wikiDir: opts.wikiDir,
         slug: opts.slug,
         authority,
+        ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
         git: opts.git,
         now: opts.now,
       });

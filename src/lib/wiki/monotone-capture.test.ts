@@ -23,8 +23,9 @@ import type { WikiTarget } from "./target";
 
 /**
  * Monotone capture (I6, ADR-0059) over a commit graph: every placement class,
- * in both deployment shapes, for every caller. No authority lifts a refusal
- * yet, so each row asserts one outcome for all three.
+ * in both deployment shapes, for every caller. Without a confirmation no
+ * authority lifts a refusal, so each row asserts one outcome for all three;
+ * the Missing-evidence confirmation, a human's alone, has its own block.
  */
 
 /** A full sha whose every short prefix is unique among these fixtures. */
@@ -306,7 +307,12 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
       });
       expect(result).toMatchObject({
         ok: false,
-        refusal: { code: "evidence-missing", remedy: null, values: [stranger], readAt },
+        refusal: {
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [stranger],
+          readAt,
+        },
       });
     }
   });
@@ -319,7 +325,13 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;
-    expect(result.refusal.message).toContain("Fetch the code repository in its main checkout");
+    // By path, with the remote's own fetch, and never a linked worktree's.
+    expect(result.refusal.message).toContain(
+      `Run \`git fetch origin\` in the code repository's main checkout (${scratch})`,
+    );
+    expect(result.refusal.message).toContain(
+      "a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count",
+    );
     expect(result.refusal.message).toContain("Missing-evidence confirmation");
   });
 
@@ -501,6 +513,197 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
         if (!result.ok) expect(result.refusal.message).toContain("Nothing was written.");
       }
     }
+  });
+});
+
+describe("a Missing-evidence confirmation", () => {
+  const READ_AT = 1_700_000_000_000;
+  const NOW = 1_700_000_123_456;
+  const REISSUED = 1_700_000_122_000;
+  /** A fetch of origin/main, which the fixture's graph holds at m4. */
+  const fetchedAfter = [{ ref: "origin/main", sha: m4, at: READ_AT + 30_000 }];
+
+  async function confirm(input: {
+    prior: string | null;
+    fixture: FakeCommitGraph;
+    authority?: CallerAuthority;
+    shas: string[];
+    readAt?: number;
+    stamp?: string;
+  }): Promise<{ result: MonotoneResult; asked: number }> {
+    _resetPlacementMemoForTests();
+    const git = createFakeGit({ graph: input.fixture });
+    const asked = vi.spyOn(git, "fetchedSince");
+    const placement = await openEvidencePlacement(target, { git, mode: "write" });
+    const result = await checkMonotoneCapture({
+      prior: input.prior,
+      stamp: input.stamp ?? m2,
+      placement,
+      authority: input.authority ?? "human",
+      confirmation: { shas: input.shas, readAt: input.readAt ?? READ_AT },
+      git,
+      now: () => NOW,
+    });
+    return { result, asked: asked.mock.calls.length };
+  }
+
+  const inW = (overrides: Partial<FakeCommitGraph> = {}) =>
+    graph({ workTree: workTree("wiki-repository"), fetchHeads: fetchedAfter, ...overrides });
+
+  it("lets a human replace missing evidence after a fetch in the main checkout, and names what it replaced", async () => {
+    const { result } = await confirm({
+      prior: page({ generated: m1, located: [stranger, unreachable] }),
+      fixture: inW(),
+      shas: [unreachable, stranger.toUpperCase()],
+    });
+    expect(result).toEqual({ ok: true, replaced: [stranger, unreachable] });
+  });
+
+  it("is forbidden to the direct Agent and to an Unattended run, before git is asked", async () => {
+    for (const authority of ["direct", "unattended"] as const) {
+      const { result, asked } = await confirm({
+        prior: page({ generated: m1, located: [stranger] }),
+        fixture: inW(),
+        authority,
+        shas: [stranger],
+      });
+      expect(result, authority).toMatchObject({ ok: false, refusal: { code: "forbidden" } });
+      if (!result.ok) {
+        expect(result.refusal.message).toContain("Only a human can confirm missing evidence");
+        expect(result.refusal.message).toContain(stranger);
+      }
+      expect(asked).toBe(0);
+    }
+  });
+
+  it("is invalid in-repo, where an absent value needs no confirmation, and on a create", async () => {
+    const inRepo = await confirm({
+      prior: page({ generated: m1, located: [stranger] }),
+      fixture: graph({ workTree: workTree("in-repo"), fetchHeads: fetchedAfter }),
+      shas: [stranger],
+    });
+    expect(inRepo.result).toMatchObject({ ok: false, refusal: { code: "invalid" } });
+    if (!inRepo.result.ok) {
+      expect(inRepo.result.refusal.message).toContain("proven off-trunk and replaced without one");
+    }
+
+    const create = await confirm({ prior: null, fixture: inW(), shas: [stranger] });
+    expect(create.result).toMatchObject({ ok: false, refusal: { code: "invalid" } });
+    if (!create.result.ok) expect(create.result.refusal.message).toContain("A create replaces no evidence");
+  });
+
+  it("refuses a confirmation that leaves a missing value unnamed, listing every one with a new read time", async () => {
+    const { result, asked } = await confirm({
+      prior: page({ generated: m1, located: [stranger, unreachable] }),
+      fixture: inW(),
+      shas: [stranger],
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      refusal: {
+        code: "evidence-missing",
+        remedy: "fetch-then-confirm",
+        values: [stranger, unreachable],
+        readAt: REISSUED,
+      },
+    });
+    if (!result.ok) {
+      expect(result.refusal.message).toContain(`does not name ${unreachable},`);
+      expect(result.refusal.message).not.toContain(`does not name ${stranger}`);
+    }
+    expect(asked).toBe(0);
+  });
+
+  it("judges a named value that has since arrived by its new class", async () => {
+    // Named when it was missing; now held, and newer than the stamp.
+    const newer = await confirm({
+      prior: page({ generated: m1, located: [m3] }),
+      fixture: inW(),
+      shas: [m3],
+    });
+    expect(newer.result).toMatchObject({ ok: false, refusal: { code: "checkout-behind", values: [m3] } });
+
+    // Now on the line behind the stamp: nothing is missing, nothing replaced.
+    const onLine = await confirm({
+      prior: page({ generated: m1, located: [r] }),
+      fixture: inW(),
+      shas: [r],
+    });
+    expect(onLine.result).toEqual({ ok: true, replaced: [] });
+    expect(onLine.asked).toBe(0);
+  });
+
+  it("with no Tracking ref, says to add the remote and fetch in the main checkout", async () => {
+    const refs: Record<string, string> = { ...graph().refs };
+    delete refs["refs/remotes/origin/main"];
+    const { result } = await confirm({
+      prior: page({ generated: m1, located: [stranger] }),
+      fixture: inW({ refs }),
+      shas: [stranger],
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      refusal: { code: "evidence-missing", values: [stranger], readAt: REISSUED },
+    });
+    if (!result.ok) {
+      expect(result.refusal.message).toContain("This clone has no Tracking ref for main");
+      expect(result.refusal.message).toContain(TRUNK_REMOTE_ENV);
+      expect(result.refusal.message).toContain("in the code repository's main checkout");
+    }
+  });
+
+  it("refuses a read time no main-checkout fetch followed, re-issuing it, and a linked worktree's fetch never counts", async () => {
+    for (const fetchHeads of [
+      // Fetched before the refusal was read.
+      [{ ref: "origin/main", sha: m4, at: READ_AT - 2_000 }],
+      // Fetched after it, but from a linked worktree.
+      [
+        { ref: "origin/main", sha: m4, at: READ_AT - 2_000 },
+        { ref: "origin/main", sha: m4, at: READ_AT + 30_000, worktree: "wt" },
+      ],
+      // Fetched after it, but another remote's, which rewrote the file.
+      [
+        { ref: "origin/main", sha: m4, at: READ_AT + 10_000 },
+        { ref: "upstream/main", sha: m4, at: READ_AT + 20_000 },
+      ],
+      // The fetch recorded origin/main at a sha it no longer holds.
+      [{ ref: "origin/main", sha: m3, at: READ_AT + 30_000 }],
+    ]) {
+      const { result, asked } = await confirm({
+        prior: page({ generated: m1, located: [stranger] }),
+        fixture: inW({ fetchHeads }),
+        shas: [stranger],
+      });
+      expect(result, JSON.stringify(fetchHeads)).toMatchObject({
+        ok: false,
+        refusal: {
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [stranger],
+          readAt: REISSUED,
+        },
+      });
+      expect(asked).toBe(1);
+      if (!result.ok) {
+        const message = result.refusal.message;
+        expect(message).toContain(
+          `No fetch of origin/main is recorded in ${join(scratch, ".git", "FETCH_HEAD")}`,
+        );
+        expect(message).toContain(`Run \`git fetch origin\` in the code repository's main checkout (${scratch})`);
+        expect(message).toContain("a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count");
+        expect(message).toContain("Then confirm again.");
+      }
+    }
+  });
+
+  it("refuses as retryable when git cannot say whether the main checkout fetched", async () => {
+    const { result } = await confirm({
+      prior: page({ generated: m1, located: [stranger] }),
+      fixture: inW({ timeouts: ["fetchedSince"] }),
+      shas: [stranger],
+    });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [stranger] } });
+    if (!result.ok) expect(result.refusal.message).toMatch(/Retry\.$/);
   });
 });
 

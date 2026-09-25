@@ -26,6 +26,23 @@ const checkoutRefusalShape = {
 };
 
 /**
+ * What an Agent does with an `evidence-missing` refusal: hand it on. Only a
+ * human may give a Missing-evidence confirmation (ADR-0059), and no MCP
+ * schema accepts one, so an Agent that retried, or read the refusal's fetch
+ * instruction as its own to follow, would only be refused again.
+ */
+const MISSING_EVIDENCE_HAND_OFF =
+  "A direct Agent cannot confirm missing evidence; ask a human to fetch in the code " +
+  "repository's main checkout and confirm in CodeWiki.";
+
+/** A `needs-checkout-remedy` summary: the refusal's own words, handed on when evidence is missing. */
+function remedySummary(outcome: { code: string; message: string }): string {
+  return outcome.code === "evidence-missing"
+    ? `${outcome.message} ${MISSING_EVIDENCE_HAND_OFF}`
+    : outcome.message;
+}
+
+/**
  * Register the write tools for a server holding `authority` (ADR-0059).
  *
  * An Unattended run never Revalidates, so `revalidate_page` is registered for
@@ -51,7 +68,9 @@ export function registerWriteTools(
           'resolved; status "conflict" means source changed during the check; ' +
           'status "needs-checkout-remedy" means the Page holds evidence this ' +
           "checkout cannot stamp past, so the code repository has to move " +
-          "first (its message says how); " +
+          "first (its message says how); with code \"evidence-missing\" only a " +
+          "human can clear it, by fetching and confirming in CodeWiki, so hand " +
+          "the values to one; " +
           'status "busy" means another wiki write holds the lock.',
         inputSchema: {
           ref: z
@@ -89,9 +108,11 @@ export function registerWriteTools(
               ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
               : outcome.status === "invalid"
                 ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
-                : outcome.status === "conflict" || outcome.status === "needs-checkout-remedy"
+                : outcome.status === "conflict"
                   ? outcome.message
-                  : "Another wiki write is in progress; try again shortly.";
+                  : outcome.status === "needs-checkout-remedy"
+                    ? remedySummary(outcome)
+                    : "Another wiki write is in progress; try again shortly.";
           return {
             content: text(summary),
             structuredContent: { ...outcome },
@@ -192,7 +213,9 @@ export function registerWriteTools(
               '(ADR-0059): a call with an id returns status "forbidden". status ') +
           '"needs-checkout-remedy" means the Page on disk holds evidence this ' +
           "checkout cannot stamp past, so the code repository has to move " +
-          "first (its message says how); nothing was written. status " +
+          'first (its message says how); nothing was written. With code "evidence-missing" ' +
+          "only a human can clear it, by fetching and confirming in CodeWiki, so " +
+          "hand the values to one. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +
@@ -309,7 +332,7 @@ export function registerWriteTools(
                         'set, "unattended", or a value it does not recognize, "human" ' +
                         "included). Nothing was written."
                       : outcome.status === "needs-checkout-remedy"
-                        ? outcome.message
+                        ? remedySummary(outcome)
                         : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
           if (outcome.status === "created" || outcome.status === "updated") {

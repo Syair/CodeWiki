@@ -45,7 +45,11 @@ import {
   requiresCleanCitedPaths,
   type CallerAuthority,
 } from "./caller-authority";
-import type { CheckoutRefusalCode, CheckoutRemedyRefusal } from "./checkout-refusal";
+import type {
+  CheckoutRefusalCode,
+  CheckoutRemedyRefusal,
+  MissingEvidenceConfirmation,
+} from "./checkout-refusal";
 import { bindCrossLinkIds } from "./crosslinks";
 import {
   LABEL_SHA_LENGTH,
@@ -269,6 +273,13 @@ export type PreparedPage = {
    * (Monotone capture above all) outlives them.
    */
   readonly prior: string | null;
+  /**
+   * The absent evidence values a human's Missing-evidence confirmation let
+   * this write replace, exactly as the Page stored them (ADR-0059); empty
+   * without one. An audit record for P6's `CodeWiki-Evidence-Replaced`
+   * trailer, never written into the Page.
+   */
+  readonly evidenceReplaced: string[];
 };
 
 /**
@@ -321,7 +332,8 @@ export function assertPrepared(page: PreparedPage, context: string): void {
  * - `configuration`: the trunk or the wiki dir's layout is misconfigured, and
  *   a person has to correct it;
  * - `anchor-unavailable`: git could not answer, and retrying may;
- * - `forbidden`: the caller's authority may not take this write (ADR-0059);
+ * - `forbidden`: the caller's authority may not take this write, or give the
+ *   Missing-evidence confirmation it carries (ADR-0059);
  * - `unclean-source`: an Unattended write cites a path that is not committed
  *   and clean at HEAD, so the stamp would vouch for code no commit holds;
  * - `checkout-behind`, `shallow-history`, `evidence-missing`: Monotone capture
@@ -858,6 +870,15 @@ export type PrepareInput = {
    * lines are the clone as it stood when it opened.
    */
   placement?: EvidencePlacement;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059): the one input that
+   * lets a stamp replace evidence absent from a wiki repository's code clone.
+   * Authority data for this call only, checked by Monotone capture against
+   * this write's own placement, and never persisted. Any other write refuses
+   * one: an Agent or an Unattended run as `forbidden`, a write that stamps
+   * nothing over a Page on disk as `invalid`.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   git?: GitPort;
   now?: () => Date;
 };
@@ -923,9 +944,23 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     }
   }
 
+  if (input.confirmation && !anchor) {
+    // Only a stamp replaces evidence; a carry keeps what the Page holds.
+    return {
+      ok: false,
+      code: "invalid",
+      errors: [
+        `A ${input.intent.kind} write stamps nothing, so it takes no Missing-evidence ` +
+          `confirmation (ADR-0059). Nothing was written.`,
+      ],
+    };
+  }
+
   // I6: a stamp may not move the Page's evidence behind a value it already
-  // holds. A create holds none, so it opens no placement.
-  if (anchor && prior !== null) {
+  // holds. A create holds none, so it opens no placement, unless it carries a
+  // confirmation, which Monotone capture refuses on its own terms.
+  let evidenceReplaced: string[] = [];
+  if (anchor && (prior !== null || input.confirmation)) {
     const placement =
       anchorPlacement ??
       (await openEvidencePlacement(
@@ -937,15 +972,22 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
       stamp: anchor.full,
       placement,
       authority: input.authority,
+      git,
+      ...(input.confirmation ? { confirmation: input.confirmation } : {}),
       ...(input.now ? { now: () => input.now!().getTime() } : {}),
     });
     if (!monotone.ok) {
       const { refusal } = monotone;
-      if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+      if (
+        refusal.code === "invalid" ||
+        refusal.code === "anchor-unavailable" ||
+        refusal.code === "forbidden"
+      ) {
         return { ok: false, code: refusal.code, errors: [refusal.message] };
       }
       return { ok: false, code: refusal.code, errors: [refusal.message], refusal };
     }
+    evidenceReplaced = monotone.replaced;
   }
 
   // Raw, not schema-validated: the fields that would make this page valid are
@@ -1040,6 +1082,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     intent: input.intent.kind,
     policyWrites,
     prior,
+    evidenceReplaced,
   } as PreparedPage;
   accepted.add(page);
   return { ok: true, page };

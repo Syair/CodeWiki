@@ -25,7 +25,7 @@
  * two must name the same Checkout remedy.
  */
 
-import { writeFile, mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkDriftForPaths } from "@/lib/drift/affected";
@@ -36,6 +36,7 @@ import { sweepDrift } from "@/lib/drift/sweep";
 import { _clearSweepCache } from "@/lib/drift/sweep-cache";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { freshnessNotice } from "@/lib/mcp/tools/read-tools";
 import {
   bareServer,
   cloneVia,
@@ -257,6 +258,7 @@ function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
       "about how far behind trunk this Page is can be made until its anchor is back on trunk.",
     recommended: "revalidate",
     alternates: ["refresh", "regenerate", "investigate"],
+    humanOnly: [],
   };
 }
 
@@ -328,7 +330,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.state).toBe("unknown");
     expect(row.refs.map((ref) => ref.status)).toEqual(["unknown", "unknown"]);
     for (const ref of row.refs) expect(ref.notCompared).toEqual(notCompared);
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], incomplete: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false });
 
     // The cached sweep, which the dashboard and the sidebar serve, reads alike.
     const cached = await sweepDrift({ target, selection: { kind: "all" }, cached: true });
@@ -424,7 +426,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.refs[0].notCompared).toEqual(located);
     expect(row.refs[1].notCompared).toBeUndefined();
     expect(row.state).toBe("unknown");
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], incomplete: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false });
 
     // Listed while any selected Reference was compared; counted once none was.
     const both = await checkDriftForPaths(target, ["src/tokens.ts", "src/auth.ts"]);
@@ -507,7 +509,13 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         ["unknown", undefined],
         ["broken", undefined],
       ]);
-      expect(bySlug.unfetched.placement).toEqual({ trunk: "main", newer: [], shallow: [], incomplete: false });
+      expect(bySlug.unfetched.placement).toEqual({
+        trunk: "main",
+        newer: [],
+        shallow: [],
+        missing: [absent],
+        incomplete: false,
+      });
       expect(bySlug.placed.state).toBe("fresh");
 
       const live = await checkDriftForPaths(target, ["src/auth.ts"], { git: spy.git });
@@ -521,27 +529,74 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       const repairs = await proposeRepairsForPage("unfetched", target, { git: spy.git });
       expect(repairs?.repairs.map((repair) => repair.refIndex)).toEqual([2]);
 
-      // Lag reads the absent anchor as it always has: off-line, in the same
-      // words, with the same revalidate-or-regenerate advice. The
-      // fetch-then-confirm reading is P5.2's.
-      const offLine = lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false });
-      expect(offLine.reason).toBe(
-        `Anchor ${absent} is not on main's first-parent history. ` +
-          "Revalidate or regenerate on main before trusting a Lag number.",
+      // An anchor a wiki repository's clone lacks may simply be newer than
+      // its last fetch, so it is not ADR-0040:19's off-trunk recovery: Lag
+      // says to fetch first, in the main checkout, and the verdict is
+      // ADR-0059's fetch-then-confirm branch, whose writes are a human's alone.
+      const fetchFirst = lagUnknown("fetch-first", { anchor: absent, trunk: "main" });
+      expect(fetchFirst.reason).toBe(
+        `Anchor ${absent} is not in this clone of the code repository. Fetch first, in the ` +
+          "code repository's main checkout; if still missing it was never on main.",
       );
       const lag = await sweptLag(swept, spy.git);
-      expect(lag.lag.get("unfetched")).toEqual(offLine);
-      expect(lag.lag.get("intact")).toEqual(offLine);
+      expect(lag.lag.get("unfetched")).toEqual(fetchFirst);
+      expect(lag.lag.get("intact")).toEqual(fetchFirst);
       expect(lag.lag.get("placed")).toMatchObject({ kind: "known", commits: 0 });
+
+      const instruction = remedyInstruction("fetch-then-confirm", "main");
+      expect(instruction).toContain("in its main checkout");
+      expect(instruction).toContain("a fetch run from a linked worktree does not count");
+      const missingVerdict = {
+        drift: "fresh",
+        lag: fetchFirst,
+        staleRatio: 0,
+        remedy: "fetch-then-confirm",
+        tone: "note",
+        headline: "Evidence missing from this clone",
+        reason:
+          `This Page holds evidence this clone of the code repository does not have (${absent}). ` +
+          "Nothing shows the wiki is part of this clone, so it may simply be newer than the clone's " +
+          `last fetch, and a write from this checkout could move the Page's evidence backward. ${instruction}`,
+        recommended: null,
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+      };
+      expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(missingVerdict);
+
+      // get_page reads the same verdict, lists the values to hand over, and
+      // maps no tool: an Agent cannot confirm missing evidence.
       const intact = await readFreshness(target, "intact", intactSource, spy.git);
-      expect(intact).toMatchObject({ state: "fresh", lag: offLine.reason, recommended: "revalidate", remedy: null });
-      expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(offTrunkVerdict(offLine));
-      // The dashboard reads it so, and the Broken Page beside it stays loud.
+      expect(intact).toMatchObject({
+        state: "fresh",
+        lag: fetchFirst.reason,
+        recommended: null,
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+        remedy: { kind: "fetch-then-confirm", instruction },
+        missing: [absent],
+      });
+      const notice = freshnessNotice(intact);
+      expect(notice).toContain(instruction);
+      expect(notice).toContain(`Hand these values to a human: ${absent}.`);
+      expect(notice).not.toMatch(/revalidate_page|save_page|get_source/);
+
+      // The dashboard reads it so, and the Broken Page beside it stays loud:
+      // it investigates, offers nothing beside that, and names the fetch.
       const { rows, summary } = await dashboard(target, swept, lag);
       const verdicts = Object.fromEntries(rows.map((row) => [row.slug, row.verdict]));
-      expect(verdicts.intact).toEqual(offTrunkVerdict(offLine));
-      expect(verdicts.unfetched).toMatchObject({ drift: "broken", recommended: "investigate", remedy: null });
-      expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
+      expect(verdicts.intact).toEqual(missingVerdict);
+      expect(verdicts.unfetched).toMatchObject({
+        drift: "broken",
+        recommended: "investigate",
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+        remedy: "fetch-then-confirm",
+      });
+      expect(verdicts.unfetched.reason.endsWith(instruction)).toBe(true);
+      const unfetchedSource = await readFile(join(wikiDir, "unfetched.mdx"), "utf8");
+      const unfetched = await readFreshness(target, "unfetched", unfetchedSource, spy.git);
+      expect(unfetched).toMatchObject({ state: "broken", recommended: "investigate", missing: [absent] });
+      expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 2 });
 
       // The spy saw the placed anchor's diff, in full, and never the absent one.
       expect(spy.history.changedFilesSince).toContain(c3);
@@ -828,7 +883,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     const lag = await sweptLag(swept);
     const { rows, summary } = await dashboard(target, swept, lag);
     for (const row of rows) {
-      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], incomplete: false });
+      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], missing: [], incomplete: false });
       expect(row.verdict, row.slug).toMatchObject({
         remedy: null,
         tone: "none",

@@ -1249,7 +1249,7 @@ describe("Publication", () => {
         code: "evidence-missing",
         refusal: {
           code: "evidence-missing",
-          remedy: null,
+          remedy: "fetch-then-confirm",
           values: [stranger],
           readAt: 1_790_000_000_000,
         },

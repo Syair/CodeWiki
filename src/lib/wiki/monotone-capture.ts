@@ -21,34 +21,47 @@
  * protect. Taking the bytes rather than a list of values is what keeps a
  * caller from handing in a set derived from such a candidate.
  *
- * This module words every I6 refusal, so every surface prints the same bytes.
- * Server-only: placement spawns git.
+ * In a wiki repository an absent value is replaced only under a human's
+ * **Missing-evidence confirmation**, which this module also checks. It
+ * validates against `<git-common-dir>/FETCH_HEAD` alone: by the user's
+ * decision of 2026-09-25 a fetch run from a linked worktree never counts, so
+ * every text here that asks for a fetch before confirming names the main
+ * checkout.
+ *
+ * This module words every I6 refusal, and every confirmation refusal, so
+ * every surface prints the same bytes. Server-only: placement spawns git.
  */
 
+import { join } from "node:path";
 import { pageEvidenceValues } from "@/lib/drift/baseline";
 import { splitPageRaw } from "@/lib/drift/frontmatter";
-import type { CallerAuthority } from "./caller-authority";
-import type { CheckoutRemedyRefusal } from "./checkout-refusal";
-import { LABEL_SHA_LENGTH, type EvidencePlacement } from "./evidence-placement";
+import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
+import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
+import { LABEL_SHA_LENGTH, type CloneFacts, type EvidencePlacement } from "./evidence-placement";
 import { remedyInstruction, type Placement } from "./placement-summary";
+
+export type { MissingEvidenceConfirmation };
 
 /**
  * Why I6 refused. A Checkout remedy when the checkout has to move; otherwise
- * git could not place a value (`anchor-unavailable`, retried), or the Page on
- * disk holds no frontmatter to read values from (`invalid`).
+ * git could not place a value (`anchor-unavailable`, retried), the Page on
+ * disk holds no frontmatter to read values from or a confirmation was given
+ * where none applies (`invalid`), or the caller may not confirm (`forbidden`).
  */
 export type MonotoneRefusal =
   | CheckoutRemedyRefusal
   | { code: "anchor-unavailable"; values: string[]; message: string }
-  | { code: "invalid"; message: string };
+  | { code: "invalid"; message: string }
+  | { code: "forbidden"; message: string };
 
 export type MonotoneResult =
   | {
       ok: true;
       /**
        * The absent values a Missing-evidence confirmation let this write
-       * replace, for the audit record. None until a confirmation can be
-       * given: every absent wiki-repository value is refused.
+       * replace, exactly as the Page stored them, for the audit record (P6's
+       * `CodeWiki-Evidence-Replaced` trailer). Empty without a confirmation.
        */
       replaced: string[];
     }
@@ -192,6 +205,115 @@ function causeText(cause: GitCause, stamp: string): string {
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/* The words                                                                   */
+/* -------------------------------------------------------------------------- */
+
+const listed = (list: readonly string[]) => list.join(", ");
+
+/** A path as a shell reads it: quoted once it holds whitespace. */
+function shellPath(path: string): string {
+  return /\s/.test(path) ? `"${path}"` : path;
+}
+
+/**
+ * The fetch a human runs before confirming, in the one wording every
+ * confirmation-bound refusal uses: `git fetch <remote>` in the main checkout,
+ * by its path, since only the common dir's FETCH_HEAD validates a
+ * confirmation; `git --git-dir=<commonDir> fetch <remote>` where the clone has
+ * no main checkout (a bare repository with worktrees, a separate git dir).
+ * With no Tracking ref there is nothing to fetch that could be recorded, so
+ * it says how to get one.
+ */
+function fetchStep(facts: CloneFacts): string {
+  const trunk = facts.trunk ?? "the trunk";
+  if (!facts.tracking) {
+    return (
+      `This clone has no Tracking ref for ${trunk}, so no fetch of it can be recorded: add ` +
+      `the remote that holds ${trunk} (or set ${TRUNK_REMOTE_ENV} to it), then fetch it in ` +
+      `the code repository's main checkout.`
+    );
+  }
+  const remote = facts.tracking.ref.slice(0, facts.tracking.ref.indexOf("/"));
+  const main = facts.commonDir === null ? null : mainCheckoutOf(facts.commonDir);
+  const run =
+    main !== null
+      ? `Run \`git fetch ${remote}\` in the code repository's main checkout (${main})`
+      : facts.commonDir !== null
+        ? `Run \`git --git-dir=${shellPath(facts.commonDir)} fetch ${remote}\``
+        : `Run \`git fetch ${remote}\` in the code repository's main checkout`;
+  return `${run}; a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count.`;
+}
+
+/** Who a refused confirmation came from, for its refusal. */
+function confirmer(authority: CallerAuthority): string {
+  switch (authority) {
+    case "direct":
+      return "the Agent that changed the code";
+    case "unattended":
+      return "an Unattended run";
+    default:
+      return "this caller";
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/* The check                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * A confirmation's standing before anything is placed: only a human may
+ * give one, only a write over a Page on disk replaces evidence, and only a
+ * wiki repository can lack evidence that was ever on the trunk. Null when it
+ * may be checked against the values.
+ */
+function confirmationRefusal(
+  confirmation: MissingEvidenceConfirmation,
+  input: { prior: string | null; authority: CallerAuthority; facts: CloneFacts },
+): MonotoneRefusal | null {
+  const trunk = input.facts.trunk ?? "the trunk";
+  if (!mayConfirmMissingEvidence(input.authority)) {
+    const one = confirmation.shas.length === 1;
+    return {
+      code: "forbidden",
+      message:
+        `Only a human can confirm missing evidence (ADR-0059): ${confirmer(input.authority)} ` +
+        `cannot vouch that ${listed(confirmation.shas)} ${one ? "was" : "were"} never on ${trunk}. ` +
+        `Hand ${one ? "it" : "them"} to a human, who fetches in the code repository's main ` +
+        `checkout and confirms in CodeWiki. Nothing was written.`,
+    };
+  }
+  if (input.prior === null) {
+    return {
+      code: "invalid",
+      message:
+        "A create replaces no evidence, so it takes no Missing-evidence confirmation " +
+        "(ADR-0059). Write again without one. Nothing was written.",
+    };
+  }
+  const { shape } = input.facts;
+  if (shape.kind === "in-repo") {
+    return {
+      code: "invalid",
+      message:
+        "A Missing-evidence confirmation answers only a wiki repository's missing evidence " +
+        "(ADR-0059). This wiki belongs to the code repository's own history, where a value the " +
+        "clone lacks is proven off-trunk and replaced without one: write again without the " +
+        "confirmation. Nothing was written.",
+    };
+  }
+  if (shape.kind !== "wiki-repository") {
+    return {
+      code: "invalid",
+      message:
+        `CodeWiki could not tell whether this wiki lives in a repository of its own ` +
+        `(${shape.why}), so it cannot accept a Missing-evidence confirmation (ADR-0059). ` +
+        `Nothing was written.`,
+    };
+  }
+  return null;
+}
+
 /**
  * Judge a stamp against the Page on disk. `stamp` is the full sha S the write
  * would record; `placement` is write-mode, opened on the same target, and
@@ -201,15 +323,34 @@ function causeText(cause: GitCause, stamp: string): string {
  * The refusal names the first remedy that applies, in the order the verdict's
  * Checkout remedy uses: pull (it may bring the missing history with it), then
  * fetch full history, then a retry for what git could not answer, then the
- * missing evidence of a wiki repository. No authority lifts any of them: until
- * a Missing-evidence confirmation can be given, every caller is judged alike.
- * `authority` is the input that confirmation will be checked against.
+ * missing evidence of a wiki repository. No authority lifts the first three.
+ * The last is lifted only by a human's {@link MissingEvidenceConfirmation}
+ * that holds on every count (ADR-0059):
+ *
+ * 1. the caller is a human (`forbidden` otherwise);
+ * 2. the write replaces a Page on disk, in a wiki repository (`invalid`
+ *    otherwise: an in-repo clone proves an absent value off-trunk and needs
+ *    no confirmation);
+ * 3. it names every value this write's placement finds absent; a value that
+ *    has since arrived was judged above by its new class;
+ * 4. the clone has a Tracking ref, and its main checkout's FETCH_HEAD records
+ *    a fetch of it, at the sha it holds now, at or after `readAt`
+ *    ({@link GitPort.fetchedSince}).
+ *
+ * A confirmation failing 3 or 4 is refused as `evidence-missing` with a new
+ * read time, which the human answers with a fresh fetch; git failing to say
+ * is `anchor-unavailable`, retried. Every refusal lists all the missing
+ * values, so a confirmation re-sent from it names each one.
  */
 export async function checkMonotoneCapture(input: {
   prior: string | null;
   stamp: string;
   placement: EvidencePlacement;
   authority: CallerAuthority;
+  /** A human's confirmation that the Page's missing evidence was never on the trunk. */
+  confirmation?: MissingEvidenceConfirmation;
+  /** Asks whether the main checkout fetched since the confirmation's read time. */
+  git?: GitPort;
   /** Epoch ms, for a refusal's read time. */
   now?: () => number;
 }): Promise<MonotoneResult> {
@@ -225,6 +366,16 @@ export async function checkMonotoneCapture(input: {
           "frontmatter, then write again. Nothing was written.",
       },
     };
+  }
+  const { facts } = input.placement;
+  const { confirmation } = input;
+  if (confirmation) {
+    const refused = confirmationRefusal(confirmation, {
+      prior: input.prior,
+      authority: input.authority,
+      facts,
+    });
+    if (refused) return { ok: false, refusal: refused };
   }
   if (values.length === 0) return { ok: true, replaced: [] };
 
@@ -259,8 +410,7 @@ export async function checkMonotoneCapture(input: {
   }
 
   const stamp = input.stamp.slice(0, LABEL_SHA_LENGTH);
-  const trunk = input.placement.facts.trunk;
-  const listed = (list: readonly string[]) => list.join(", ");
+  const trunk = facts.trunk;
   if (newer.length > 0) {
     return {
       ok: false,
@@ -307,25 +457,80 @@ export async function checkMonotoneCapture(input: {
       },
     };
   }
-  if (missing.length > 0) {
-    const now = input.now ?? Date.now;
+  if (missing.length === 0) return { ok: true, replaced: [] };
+
+  const now = input.now ?? Date.now;
+  // Each refusal is a new read, and a confirmation answers that one: the
+  // human fetches after it, so the fetch the next confirmation rests on
+  // postdates the values it names.
+  const missingRefusal = (message: string): MonotoneResult => ({
+    ok: false,
+    refusal: {
+      code: "evidence-missing",
+      remedy: "fetch-then-confirm",
+      values: missing,
+      readAt: Math.floor(now() / READ_AT_GRANULARITY_MS) * READ_AT_GRANULARITY_MS,
+      message,
+    },
+  });
+  const onTrunk = trunk ?? "the trunk";
+  const step = fetchStep(facts);
+  if (!confirmation) {
+    return missingRefusal(
+      `This Page holds evidence the code repository's clone does not have ` +
+        `(${listed(missing)}). The wiki lives in a repository of its own, so that evidence ` +
+        `may simply be newer than the clone's last fetch, and replacing it could move the ` +
+        `Page's evidence backward (ADR-0059, Monotone capture). ${step} If the evidence is ` +
+        `still missing after that fetch, it was never on ${onTrunk}, and a human may confirm ` +
+        `so in CodeWiki (a Missing-evidence confirmation) for a write to replace it. ` +
+        `Nothing was written.`,
+    );
+  }
+
+  const named = new Set(confirmation.shas.map((sha) => sha.trim().toLowerCase()));
+  const unnamed = missing.filter((value) => !named.has(value.trim().toLowerCase()));
+  if (unnamed.length > 0) {
+    return missingRefusal(
+      `This Missing-evidence confirmation does not name ${listed(unnamed)}, which this Page ` +
+        `also holds and the code repository's clone does not have; a confirmation names every ` +
+        `missing value (${listed(missing)}) (ADR-0059). ${step} Then confirm them all again. ` +
+        `Nothing was written.`,
+    );
+  }
+  if (!facts.tracking) {
+    return missingRefusal(
+      `CodeWiki cannot check this Missing-evidence confirmation (ADR-0059). ${step} Then ` +
+        `confirm again. Nothing was written.`,
+    );
+  }
+  const fetched = await (input.git ?? systemGit).fetchedSince(
+    facts.cwd,
+    facts.tracking.ref,
+    confirmation.readAt,
+  );
+  if (!fetched.ok) {
     return {
       ok: false,
       refusal: {
-        code: "evidence-missing",
-        remedy: null,
+        code: "anchor-unavailable",
         values: missing,
-        readAt: Math.floor(now() / READ_AT_GRANULARITY_MS) * READ_AT_GRANULARITY_MS,
         message:
-          `This Page holds evidence the code repository's clone does not have ` +
-          `(${listed(missing)}). The wiki lives in a repository of its own, so that evidence ` +
-          `may simply be newer than the clone's last fetch, and replacing it could move the ` +
-          `Page's evidence backward (ADR-0059, Monotone capture). Fetch the code repository in ` +
-          `its main checkout and write again: if the evidence is still missing after that ` +
-          `fetch, it was never on ${trunk ?? "the trunk"}, and a write may replace it only ` +
-          `after a human confirms so (a Missing-evidence confirmation). Nothing was written.`,
+          `Git could not read whether ${facts.tracking.ref} was fetched since this ` +
+          `Missing-evidence confirmation's refusal was read (${
+            fetched.cause === "git-timed-out" ? "git timed out" : "git failed"
+          }), so CodeWiki cannot accept it (ADR-0059). Nothing was written. Retry.`,
       },
     };
   }
-  return { ok: true, replaced: [] };
+  if (!fetched.value) {
+    const record =
+      facts.commonDir === null ? "the clone's FETCH_HEAD" : join(facts.commonDir, "FETCH_HEAD");
+    return missingRefusal(
+      `No fetch of ${facts.tracking.ref} is recorded in ${record} since the refusal this ` +
+        `Missing-evidence confirmation answers was read, so nothing shows that ` +
+        `${listed(missing)} ${missing.length === 1 ? "is" : "are"} still missing after a fetch ` +
+        `(ADR-0059). ${step} Then confirm again. Nothing was written.`,
+    );
+  }
+  return { ok: true, replaced: missing };
 }

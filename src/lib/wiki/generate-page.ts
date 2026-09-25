@@ -49,7 +49,10 @@ import {
   type PublicationRefusal,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import type {
+  CheckoutRemedyRefusal,
+  MissingEvidenceConfirmation,
+} from "@/lib/wiki/checkout-refusal";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { checkMonotoneCapture } from "@/lib/wiki/monotone-capture";
 import {
@@ -153,6 +156,13 @@ export type GenerateOptions = {
    * cannot inherit a privileged authority by omission.
    */
   authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * `evidence-missing` refusal of this Page's regeneration. Regeneration
+   * only: a create replaces no evidence and is refused one. Judged before
+   * the Agent is paid, and again at publication.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   /** How this page was created (ADR-0014). Defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent id (ADR-0013). Create target; regen may repeat, never move it. */
@@ -431,7 +441,7 @@ function refusalPhase(
 async function monotoneRefusal(
   target: RegenTarget,
   judged: { anchor: ResolvedAnchor; placement: EvidencePlacement | null },
-  opts: Pick<GenerateExecutionOptions, "authority" | "cwd" | "wikiDir" | "git">,
+  opts: Pick<GenerateExecutionOptions, "authority" | "cwd" | "wikiDir" | "git" | "confirmation">,
 ): Promise<Extract<GenerateResult, { ok: false }> | null> {
   const placement =
     judged.placement ??
@@ -445,11 +455,17 @@ async function monotoneRefusal(
     stamp: judged.anchor.full,
     placement,
     authority: opts.authority,
+    ...(opts.git ? { git: opts.git } : {}),
+    ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
   });
   if (monotone.ok) return null;
   const { refusal } = monotone;
   const { message } = refusal;
-  if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+  if (
+    refusal.code === "invalid" ||
+    refusal.code === "anchor-unavailable" ||
+    refusal.code === "forbidden"
+  ) {
     return { ok: false, phase: refusalPhase(refusal.code), errors: [message], attempts: 0, message };
   }
   return { ok: false, phase: "checkout", refusal, errors: [], attempts: 0, message };
@@ -472,6 +488,16 @@ async function runGenerationEngine(
     const message = UNATTENDED_REWRITE_REFUSAL;
     emit({ kind: "error", phase: "forbidden", message });
     return { ok: false, phase: "forbidden", errors: [message], attempts: 0, message };
+  }
+  // A Missing-evidence confirmation answers a refused rewrite of a Page on
+  // disk (ADR-0059). A create replaces no evidence, so one arriving here is
+  // a caller error, refused before git is asked or an Agent paid.
+  if (!target && opts.confirmation) {
+    const message =
+      "A create replaces no evidence, so it takes no Missing-evidence confirmation " +
+      "(ADR-0059). Nothing was written.";
+    emit({ kind: "error", phase: "validation", message });
+    return { ok: false, phase: "validation", errors: [message], attempts: 0, message };
   }
 
   // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
@@ -956,6 +982,7 @@ async function runGenerationEngine(
     map: existingMap,
     anchor,
     authority: opts.authority,
+    ...(target && opts.confirmation ? { confirmation: opts.confirmation } : {}),
     git: opts.git,
   }));
   if (!prepared.ok) {

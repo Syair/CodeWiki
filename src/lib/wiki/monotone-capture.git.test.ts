@@ -1,0 +1,408 @@
+/**
+ * Monotone capture (I6) and the Missing-evidence confirmation against real
+ * clones (ADR-0059): git, not a fake, writes the FETCH_HEAD a confirmation
+ * rests on, and says where a linked worktree's fetch lands.
+ *
+ *   server main:  c1 ─ c2 ─ c3       feature: c3 ─ f1
+ *   server only:  c3 ─ pr            (refs/pull/1/head: no clone fetches it)
+ *
+ * Each case clones C over file:// and, for the wiki repository shape, reads a
+ * wiki dir W that sits beside it, outside its work tree. Every wiki dir
+ * declares trunk main, so no case depends on how git set up `<remote>/HEAD`
+ * (git 2.48+ creates it on fetch unless `followRemoteHEAD` is `never`, which
+ * every fetch of a non-origin remote here pins). A value a clone lacks is
+ * `pr`, which a fetch of the trunk never brings: the stamp of a branch that
+ * was squash-merged, the case a human confirms away.
+ *
+ * FETCH_HEAD mtimes are pinned with utimes relative to the refusal's read
+ * time, so no case depends on the clock or the filesystem's granularity; the
+ * read time itself comes from an injected clock.
+ */
+
+import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import {
+  bareServer,
+  cloneVia,
+  commit,
+  hermeticScratch,
+  scratchGit,
+  type CloneOptions,
+  type HermeticScratch,
+} from "@/test/scratch-clones";
+import type { CallerAuthority } from "./caller-authority";
+import type { MissingEvidenceConfirmation } from "./checkout-refusal";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { prepare, publish, type PrepareResult, type PublicationIntent } from "./publication";
+
+const T = 1_700_000_000;
+/** The refused read's time: a whole hour, so already on the 2 s boundary. */
+const READ_AT = Date.UTC(2026, 8, 25, 12, 0, 0);
+/** A fetch the human ran after reading the refusal. */
+const FETCHED = new Date(READ_AT + 30_000);
+const ID = "01MONOTONEGITTESTPAGE00000";
+const SLUG = "login-flow";
+
+let scratch: HermeticScratch;
+let seed: string;
+let server: { path: string; url: string };
+/** Another remote, holding the same history, for a fetch that names it instead. */
+let upstream: { path: string; url: string };
+let dirs = 0;
+let c2: string;
+let c3: string;
+let pr: string;
+
+/** A stamp as Pages written since P5.2 store one: twelve characters. */
+const stamp = (sha: string) => sha.slice(0, 12);
+
+beforeAll(async () => {
+  scratch = await hermeticScratch();
+  seed = join(scratch.dir, "seed");
+  await scratchGit(scratch.dir, "init", "--quiet", seed);
+  await commit(seed, { "src/a.ts": "export const a = 1;\n" }, "c1", T + 1);
+  c2 = await commit(seed, { "src/a.ts": "export const a = 2;\n" }, "c2", T + 2);
+  c3 = await commit(seed, { "src/a.ts": "export const a = 3;\n" }, "c3", T + 3);
+  server = await bareServer(join(scratch.dir, "server.git"));
+  upstream = await bareServer(join(scratch.dir, "upstream.git"));
+  await scratchGit(seed, "push", "--quiet", server.url, "main");
+  await scratchGit(seed, "push", "--quiet", upstream.url, "main");
+
+  await scratchGit(seed, "checkout", "--quiet", "-b", "feature");
+  await commit(seed, { "src/feature.ts": "export const f = 1;\n" }, "f1", T + 4);
+  await scratchGit(seed, "push", "--quiet", server.url, "feature");
+  await scratchGit(seed, "checkout", "--quiet", "--detach", c3);
+  pr = await commit(seed, { "src/pr.ts": "export const pr = 1;\n" }, "pr", T + 5);
+  await scratchGit(seed, "push", "--quiet", server.url, "HEAD:refs/pull/1/head");
+  await scratchGit(seed, "checkout", "--quiet", "main");
+}, 120_000);
+
+afterAll(async () => {
+  await scratch?.cleanup();
+});
+
+beforeEach(() => {
+  scratch.stubForCodeUnderTest();
+  vi.stubEnv(TRUNK_REMOTE_ENV, undefined);
+  _resetPlacementMemoForTests();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+/** A code clone C of `url` (the shared server by default). */
+async function codeClone(opts: CloneOptions = {}, url = server.url): Promise<string> {
+  dirs += 1;
+  const dest = join(scratch.dir, `c${dirs}`);
+  await cloneVia(url, dest, opts);
+  return dest;
+}
+
+/** A server of its own, holding the seed's main, for a case that pushes. */
+async function ownServer(): Promise<{ path: string; url: string }> {
+  dirs += 1;
+  const own = await bareServer(join(scratch.dir, `server${dirs}.git`));
+  await scratchGit(seed, "push", "--quiet", own.url, "main");
+  return own;
+}
+
+/** The Page on disk, holding `anchor` as its Freshness anchor. */
+function onDisk(anchor: string): string {
+  return [
+    "---",
+    `id: ${ID}`,
+    "title: Login flow",
+    "type: module",
+    `generated_at_sha: ${anchor}`,
+    "references: []",
+    "---",
+    "",
+    "# Login flow",
+    "",
+    "Prose that is long enough to read as a real page.",
+    "",
+  ].join("\n");
+}
+
+/** A Direct-authoring update's candidate: the prose again, with no stamps of its own. */
+const CANDIDATE = [
+  "---",
+  `id: ${ID}`,
+  "title: Login flow",
+  "type: module",
+  "references: []",
+  "---",
+  "",
+  "# Login flow",
+  "",
+  "Prose that is long enough to read as a real page, rewritten.",
+  "",
+].join("\n");
+
+const POLICY = JSON.stringify({ trunk: "main" });
+
+/** A wiki dir holding the Page, `inside` C (in-repo) or beside it (a wiki repository). */
+async function wikiWith(anchor: string, inside?: string): Promise<string> {
+  dirs += 1;
+  const wikiDir = inside ? join(inside, ".codewiki") : join(scratch.dir, `w${dirs}`);
+  await mkdir(wikiDir, { recursive: true });
+  await writeFile(join(wikiDir, "policy.json"), POLICY, "utf8");
+  await writeFile(join(wikiDir, `${SLUG}.mdx`), onDisk(anchor), "utf8");
+  return wikiDir;
+}
+
+/** One stamping write over the Page, as Publication judges it. */
+async function write(
+  cwd: string,
+  wikiDir: string,
+  opts: {
+    authority?: CallerAuthority;
+    confirmation?: MissingEvidenceConfirmation;
+    intent?: PublicationIntent;
+    at?: number;
+  } = {},
+): Promise<PrepareResult> {
+  _resetPlacementMemoForTests();
+  const prior = await readFile(join(wikiDir, `${SLUG}.mdx`), "utf8");
+  return prepare({
+    intent: opts.intent ?? { kind: "direct-update", id: ID },
+    source: CANDIDATE,
+    prior,
+    cwd,
+    wikiDir,
+    slug: SLUG,
+    authority: opts.authority ?? "human",
+    ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
+    now: () => new Date(opts.at ?? READ_AT + 500),
+  });
+}
+
+/** Pin the FETCH_HEAD in `gitDir` to `at`. */
+async function pin(gitDir: string, at: Date = FETCHED): Promise<void> {
+  await utimes(join(gitDir, "FETCH_HEAD"), at, at);
+}
+
+/** The refusal's words, for a clone whose main checkout is `main`. */
+function mainCheckoutStep(main: string): string {
+  return `Run \`git fetch origin\` in the code repository's main checkout (${main})`;
+}
+
+const LINKED_EXCLUSION =
+  "a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count";
+
+// Every case clones over file:// first, which a loaded Windows runner can
+// take seconds over.
+describe("a value absent from a wiki repository's code clone", { timeout: 60_000 }, () => {
+  it("is refused without a confirmation, then replaced once a human confirms after a fetch in the main checkout", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(pr));
+
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+      refusal: {
+        code: "evidence-missing",
+        remedy: "fetch-then-confirm",
+        values: [stamp(pr)],
+        readAt: READ_AT,
+      },
+    });
+    if (refused.ok || !refused.refusal) return;
+    expect(refused.refusal.message).toContain(mainCheckoutStep(cwd));
+    expect(refused.refusal.message).toContain(LINKED_EXCLUSION);
+
+    // A clone writes no FETCH_HEAD: nothing shows a fetch yet.
+    const confirmation = { shas: refused.refusal.values, readAt: refused.refusal.readAt! };
+    expect(await write(cwd, wikiDir, { confirmation })).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+    });
+
+    await scratchGit(cwd, "fetch", "--quiet", "origin");
+    await pin(join(cwd, ".git"));
+    const accepted = await write(cwd, wikiDir, { confirmation });
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    expect(accepted.page.evidenceReplaced).toEqual([stamp(pr)]);
+
+    const written = await publish(accepted.page, { wikiDir, context: "test" });
+    const page = splitPage(await readFile(written.path, "utf8"));
+    expect(page?.frontmatter.generated_at_sha).toBe(stamp(c3));
+    // The confirmation is never persisted: the Page holds no trace of it,
+    // and the declared policy is as it was.
+    expect(await readFile(written.path, "utf8")).not.toContain(stamp(pr));
+    expect(await readFile(join(wikiDir, "policy.json"), "utf8")).toBe(POLICY);
+  });
+
+  it("does not count a fetch run only in a linked worktree, naming the main checkout, and counts the same fetch run there", async () => {
+    const main = await codeClone();
+    dirs += 1;
+    const linked = join(scratch.dir, `linked${dirs}`);
+    await scratchGit(main, "worktree", "add", "--quiet", "--detach", linked);
+    const wikiDir = await wikiWith(stamp(pr));
+    const confirmation = { shas: [stamp(pr)], readAt: READ_AT };
+
+    // The write runs in the linked worktree (ADR-0059: W is bound to C's
+    // clone, not one checkout), and so does the fetch.
+    await scratchGit(linked, "fetch", "--quiet", "origin");
+    await pin((await scratchGit(linked, "rev-parse", "--absolute-git-dir")).trim());
+    const refused = await write(linked, wikiDir, { confirmation, at: READ_AT + 90_500 });
+    expect(refused).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+      refusal: { values: [stamp(pr)], readAt: READ_AT + 90_000 },
+    });
+    if (refused.ok || !refused.refusal) return;
+    const { message } = refused.refusal;
+    expect(message).toContain(`No fetch of origin/main is recorded in ${join(main, ".git", "FETCH_HEAD")}`);
+    expect(message).toContain(mainCheckoutStep(main));
+    expect(message).not.toContain(mainCheckoutStep(linked));
+    expect(message).toContain(LINKED_EXCLUSION);
+
+    await scratchGit(main, "fetch", "--quiet", "origin");
+    await pin(join(main, ".git"));
+    const accepted = await write(linked, wikiDir, { confirmation });
+    expect(accepted.ok && accepted.page.evidenceReplaced).toEqual([stamp(pr)]);
+  });
+
+  it("does not count a FETCH_HEAD naming another remote, another branch, or a sha the Tracking ref no longer holds", async () => {
+    const wikiDir = await wikiWith(stamp(pr));
+    const confirmation = { shas: [stamp(pr)], readAt: READ_AT };
+
+    // Another remote's fetch rewrote the file after origin's.
+    const aside = await codeClone();
+    await scratchGit(aside, "fetch", "--quiet", "origin");
+    await scratchGit(aside, "remote", "add", "upstream", upstream.url);
+    await scratchGit(aside, "-c", "remote.upstream.followRemoteHEAD=never", "fetch", "--quiet", "upstream");
+    await pin(join(aside, ".git"));
+
+    // A narrow fetch of another branch of the right remote.
+    const narrow = await codeClone();
+    await scratchGit(narrow, "fetch", "--quiet", "origin", "feature");
+    await pin(join(narrow, ".git"));
+
+    // A fetch, then a push that moved origin/main on without fetching.
+    const pushed = await codeClone({}, (await ownServer()).url);
+    await scratchGit(pushed, "fetch", "--quiet", "origin");
+    await commit(pushed, { "src/b.ts": "export const b = 1;\n" }, "pushed", T + 10);
+    await scratchGit(pushed, "push", "--quiet", "origin", "main");
+    await pin(join(pushed, ".git"));
+    expect(await readFile(join(pushed, ".git", "FETCH_HEAD"), "utf8")).toContain(c3);
+
+    for (const cwd of [aside, narrow, pushed]) {
+      expect(await write(cwd, wikiDir, { confirmation }), cwd).toMatchObject({
+        ok: false,
+        code: "evidence-missing",
+        refusal: { values: [stamp(pr)] },
+      });
+    }
+  });
+
+  it("refuses a confirmation read after the last fetch, re-issuing the read time", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(pr));
+    await scratchGit(cwd, "fetch", "--quiet", "origin");
+    await pin(join(cwd, ".git"));
+
+    const stale = await write(cwd, wikiDir, {
+      confirmation: { shas: [stamp(pr)], readAt: READ_AT + 60_000 },
+      at: READ_AT + 123_456,
+    });
+    expect(stale).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+      refusal: { remedy: "fetch-then-confirm", values: [stamp(pr)], readAt: READ_AT + 122_000 },
+    });
+    // The fetch itself counts for a confirmation that answers an earlier read.
+    const answered = await write(cwd, wikiDir, { confirmation: { shas: [stamp(pr)], readAt: READ_AT } });
+    expect(answered.ok).toBe(true);
+  });
+
+  it("takes a confirmation from a human only; an Unattended write is refused with or without one", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(pr));
+    await scratchGit(cwd, "fetch", "--quiet", "origin");
+    await pin(join(cwd, ".git"));
+    const confirmation = { shas: [stamp(pr)], readAt: READ_AT };
+    const refresh: PublicationIntent = {
+      kind: "refresh",
+      generatedBy: { agent_id: "fake", version: "1.0" },
+    };
+
+    expect(await write(cwd, wikiDir, { authority: "unattended", intent: refresh })).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+    });
+    for (const [authority, intent] of [
+      ["unattended", refresh],
+      ["direct", undefined],
+    ] as const) {
+      const result = await write(cwd, wikiDir, { authority, intent, confirmation });
+      expect(result, authority).toMatchObject({ ok: false, code: "forbidden" });
+      if (!result.ok) expect(result.errors[0]).toContain("Only a human can confirm missing evidence");
+    }
+    expect((await write(cwd, wikiDir, { confirmation })).ok).toBe(true);
+  });
+
+  it("replaces a reflog orphan with no confirmation: it is in the clone, off the trunk", async () => {
+    const cwd = await codeClone();
+    await scratchGit(cwd, "checkout", "--quiet", "-b", "topic");
+    const orphan = await commit(cwd, { "src/topic.ts": "export const t = 1;\n" }, "topic", T + 20);
+    await scratchGit(cwd, "checkout", "--quiet", "main");
+    await scratchGit(cwd, "branch", "--quiet", "-D", "topic");
+    const wikiDir = await wikiWith(stamp(orphan));
+
+    const result = await write(cwd, wikiDir);
+    expect(result.ok && result.page.evidenceReplaced).toEqual([]);
+  });
+
+  it("refuses a value past a depth-1 clone's boundary as shallow history", async () => {
+    const cwd = await codeClone({ depth: 1 });
+    const wikiDir = await wikiWith(stamp(c2));
+
+    expect(await write(cwd, wikiDir)).toMatchObject({
+      ok: false,
+      code: "shallow-history",
+      refusal: { remedy: "fetch-full-history", values: [stamp(c2)] },
+    });
+  });
+});
+
+describe("the in-repo shape never needs a confirmation", { timeout: 60_000 }, () => {
+  it("replaces a squashed-away anchor, which an in-repo clone proves off-trunk, and refuses a confirmation as invalid", async () => {
+    const cwd = await codeClone({}, (await ownServer()).url);
+    await scratchGit(cwd, "checkout", "--quiet", "-b", "topic");
+    const topic = await commit(cwd, { "src/topic.ts": "export const t = 1;\n" }, "topic", T + 30);
+    await scratchGit(cwd, "checkout", "--quiet", "main");
+    await scratchGit(cwd, "merge", "--quiet", "--squash", "topic");
+    await commit(cwd, {}, "squash topic", T + 31);
+    await scratchGit(cwd, "push", "--quiet", "origin", "main");
+    await scratchGit(cwd, "fetch", "--quiet", "origin");
+    await scratchGit(cwd, "branch", "--quiet", "-D", "topic");
+    // Reached by nothing, not even a reflog: absent, as a squash leaves it.
+    await scratchGit(cwd, "reflog", "expire", "--expire=now", "--all");
+    const wikiDir = await wikiWith(stamp(topic), cwd);
+
+    const replaced = await write(cwd, wikiDir);
+    expect(replaced.ok && replaced.page.evidenceReplaced).toEqual([]);
+
+    const confirmed = await write(cwd, wikiDir, {
+      confirmation: { shas: [stamp(topic)], readAt: READ_AT },
+    });
+    expect(confirmed).toMatchObject({ ok: false, code: "invalid" });
+    if (!confirmed.ok) expect(confirmed.errors[0]).toContain("proven off-trunk and replaced without one");
+  });
+
+  it("stamps from a depth-2 clone whose every value it holds", async () => {
+    const cwd = await codeClone({ depth: 2 });
+    const wikiDir = await wikiWith(stamp(c2), cwd);
+
+    const result = await write(cwd, wikiDir);
+    expect(result.ok && result.page.evidenceReplaced).toEqual([]);
+  });
+});

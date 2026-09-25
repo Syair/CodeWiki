@@ -319,7 +319,7 @@ describe("reduceGenEvent", () => {
       genEventRefusal({ kind: "error", phase: "checkout", refusal: refusal as never });
     const missing: CheckoutRemedyRefusal = {
       code: "evidence-missing",
-      remedy: null,
+      remedy: "fetch-then-confirm",
       values: ["f00df00df00d"],
       readAt: Date.parse("2026-07-24T04:00:00.000Z"),
       message: "This Page holds evidence this code clone lacks. Nothing was written.",
@@ -335,8 +335,10 @@ describe("reduceGenEvent", () => {
     expect(refusalOf(noReadAt)).toBeNull();
     expect(refusalOf({ ...missing, readAt: "1784865600000" })).toBeNull();
     expect(refusalOf({ ...missing, readAt: Number.NaN })).toBeNull();
-    // A remedy no surface can name, or none at all.
+    // A remedy no surface can name, or none at all: every refusal names one
+    // since the Missing-evidence confirmation shipped with fetch-then-confirm.
     expect(refusalOf({ ...REFUSAL, remedy: "rebase" })).toBeNull();
+    expect(refusalOf({ ...missing, remedy: null })).toBeNull();
     const noRemedy: Partial<CheckoutRemedyRefusal> = { ...REFUSAL };
     delete noRemedy.remedy;
     expect(refusalOf(noRemedy)).toBeNull();

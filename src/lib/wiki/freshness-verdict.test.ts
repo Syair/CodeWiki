@@ -3,11 +3,12 @@
  * remedy axis.
  *
  * The five states the ADR names, each at low and high Lag, plus the Unknown
- * anchor; the six-branch order; the remedies pull and fetch full history; and
- * the invariants that hold across every cell: without a remedy the
- * recommendation is advisory and the only action withheld is Refresh on a
- * Broken Page, and under a remedy nothing that stamps is offered and the
- * remedy is named once.
+ * anchor; the seven-branch order; the remedies pull, fetch full history and
+ * fetch then confirm; and the invariants that hold across every cell: without
+ * a remedy the recommendation is advisory and the only action withheld is
+ * Refresh on a Broken Page, under a remedy nothing that stamps is offered and
+ * the remedy is named once, and only fetch then confirm lists what a human
+ * may still do.
  */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
@@ -17,7 +18,12 @@ import {
   type FreshnessInput,
   type RepairAction,
 } from "./freshness-verdict";
-import { remedyInstruction, UNPLACED, type PagePlacementSummary } from "./placement-summary";
+import {
+  remedyInstruction,
+  UNPLACED,
+  type CheckoutRemedy,
+  type PagePlacementSummary,
+} from "./placement-summary";
 import type { NotCompared, RefStatus } from "@/lib/drift/classify";
 
 const T = DEFAULT_FRESHNESS_THRESHOLDS;
@@ -37,11 +43,13 @@ const unknownLag: PageLag = {
 };
 
 /** Every evidence value placed on the trunk and contained in HEAD. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], incomplete: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false };
 /** The anchor is newer than HEAD: pull. */
 const PULL: PagePlacementSummary = { ...PLACED, newer: ["abc1234"] };
 /** The anchor lies past a shallow boundary: fetch full history. */
 const SHALLOW: PagePlacementSummary = { ...PLACED, shallow: ["abc1234"] };
+/** The anchor is absent from a wiki repository's code clone: fetch, then confirm. */
+const MISSING: PagePlacementSummary = { ...PLACED, missing: ["abc1234"] };
 
 const behind: NotCompared = { cause: "checkout-behind", value: "evidence", commit: "abc1234" };
 
@@ -68,6 +76,7 @@ const verdict = (input: Cell) => freshnessVerdict({ placement: PLACED, ...input 
 const LAG_BY_CAUSE: Record<LagUnknownCause, PageLag> = {
   "no-anchor": lagUnknown("no-anchor", {}),
   "off-line": lagUnknown("off-line", { anchor: "abc1234", trunk: "main", truncated: false }),
+  "fetch-first": lagUnknown("fetch-first", { anchor: "abc1234", trunk: "main" }),
   "checkout-behind": lagUnknown("checkout-behind", { anchor: "abc1234", trunk: "main", basis: "main@abc1234abc12" }),
   "fetch-full-history": lagUnknown("fetch-full-history", { anchor: "abc1234" }),
   "no-trunk": lagUnknown("no-trunk", { configError: null }),
@@ -86,6 +95,7 @@ const FALL_THROUGH: LagUnknownCause[] = [
   // could not restore the number either.
   "checkout-behind",
   "fetch-full-history",
+  "fetch-first",
 ];
 
 describe("the five states ADR-0041 names", () => {
@@ -245,11 +255,14 @@ describe("the five states ADR-0041 names", () => {
   });
 });
 
-describe("the six-branch order (ADR-0059)", () => {
+describe("the seven-branch order (ADR-0059)", () => {
   it("1. Broken outranks a remedy, investigates, offers nothing beside it and names the remedy", () => {
-    for (const [placement, remedy] of [
-      [PULL, "pull"],
-      [SHALLOW, "fetch-full-history"],
+    for (const [placement, remedy, humanOnly] of [
+      [PULL, "pull", []],
+      [SHALLOW, "fetch-full-history", []],
+      // Missing evidence leaves the rewriting actions to a human; Refresh
+      // stays withheld, since it has no symbol left to anchor on.
+      [MISSING, "fetch-then-confirm", ["regenerate", "revalidate"]],
     ] as const) {
       const result = verdict({ drift: "broken", lag: lowLag, refs: refs(3, 1, "broken"), placement });
 
@@ -258,6 +271,7 @@ describe("the six-branch order (ADR-0059)", () => {
         headline: "A cited symbol is gone",
         recommended: "investigate",
         alternates: [],
+        humanOnly,
         remedy,
       });
       expect(result.reason).toBe(
@@ -289,6 +303,7 @@ describe("the six-branch order (ADR-0059)", () => {
         "Pull main in the code repository before any write on this Page.",
       recommended: null,
       alternates: [],
+      humanOnly: [],
     });
     expect(
       verdict({ drift: "unknown", lag: lowLag, refs: heldRefs(1), placement: PULL }).reason,
@@ -350,6 +365,59 @@ describe("the six-branch order (ADR-0059)", () => {
     }
   });
 
+  it("3. fetch then confirm: a note with no recommendation, leaving the stamping actions to a human", () => {
+    const fetchFirst = LAG_BY_CAUSE["fetch-first"];
+    const result = verdict({ drift: "fresh", lag: fetchFirst, refs: refs(2, 0), placement: MISSING });
+
+    expect(result).toEqual({
+      drift: "fresh",
+      lag: fetchFirst,
+      staleRatio: 0,
+      remedy: "fetch-then-confirm",
+      tone: "note",
+      headline: "Evidence missing from this clone",
+      reason:
+        "This Page holds evidence this clone of the code repository does not have (abc1234). " +
+        "Nothing shows the wiki is part of this clone, so it may simply be newer than the clone's " +
+        "last fetch, and a write from this checkout could move the Page's evidence backward. " +
+        remedyInstruction("fetch-then-confirm", "main"),
+      recommended: null,
+      alternates: [],
+      humanOnly: ["regenerate", "revalidate"],
+    });
+    expect(result.reason).toContain("in its main checkout");
+    expect(result.reason).toContain("a fetch run from a linked worktree does not count");
+  });
+
+  it("3. fetch then confirm adds Refresh for a human only when a citation is stale", () => {
+    const stale = verdict({ drift: "stale", lag: lowLag, refs: refs(4, 1), placement: MISSING });
+    expect(stale).toMatchObject({
+      recommended: null,
+      alternates: [],
+      humanOnly: ["refresh", "regenerate", "revalidate"],
+    });
+    const two = verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown"), placement: {
+      ...MISSING,
+      missing: ["abc1234", "def5678"],
+    } });
+    expect(two.humanOnly).toEqual(["regenerate", "revalidate"]);
+    expect(two.reason).toContain("(abc1234, def5678). Nothing shows the wiki is part of this clone, so they may");
+  });
+
+  it("2 before 3: pull and fetch full history outrank missing evidence, as Monotone capture does", () => {
+    const cases: Array<[PagePlacementSummary, string]> = [
+      [{ ...MISSING, newer: ["fff0000"] }, "Newer than this checkout"],
+      [{ ...MISSING, shallow: ["fff0000"] }, "History too shallow to judge"],
+    ];
+    for (const [placement, headline] of cases) {
+      expect(verdict({ drift: "fresh", lag: noLag, refs: refs(2, 0), placement })).toMatchObject({
+        headline,
+        humanOnly: [],
+        alternates: [],
+      });
+    }
+  });
+
   it("2. a remedy outranks a Lag Unknown and every drift state below Broken", () => {
     for (const drift of ["fresh", "stale", "unknown"] as const) {
       for (const lag of [noLag, highLag, unknownLag, LAG_BY_CAUSE["no-trunk"]]) {
@@ -369,7 +437,7 @@ describe("the six-branch order (ADR-0059)", () => {
     expect(none.reason).toContain("Pull the trunk in the code repository");
   });
 
-  it("3. an off-line, missing or timed-out anchor keeps today's recovery words and advice", () => {
+  it("4. an off-line, missing or timed-out anchor keeps today's recovery words and advice", () => {
     for (const cause of RECOVERY) {
       const lag = LAG_BY_CAUSE[cause];
       for (const drift of ["fresh", "stale", "unknown"] as const) {
@@ -389,7 +457,7 @@ describe("the six-branch order (ADR-0059)", () => {
     }
   });
 
-  it("4-6. a Lag no Revalidation restores falls through to the drift state, escalating nothing", () => {
+  it("5-7. a Lag no Revalidation restores falls through to the drift state, escalating nothing", () => {
     for (const cause of FALL_THROUGH) {
       const lag = LAG_BY_CAUSE[cause];
       const lagReason = lag.kind === "unknown" ? lag.reason : "";
@@ -439,38 +507,46 @@ describe("the six-branch order (ADR-0059)", () => {
 
 describe("the recommendation truth table", () => {
   // Each row: a drift state with its References, then the recommendation at
-  // Lag 0, low Lag, high Lag and Unknown Lag, then under pull and under fetch
-  // full history. One table, so a change to any cell is a visible edit here
-  // rather than a side effect of another rule.
+  // Lag 0, low Lag, high Lag and Unknown Lag, then under pull, under fetch
+  // full history and under fetch then confirm. One table, so a change to any
+  // cell is a visible edit here rather than a side effect of another rule.
   const table: Array<
     [string, Pick<FreshnessInput, "drift" | "refs">, (RepairAction | null)[]]
   > = [
-    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null]],
+    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null, null]],
     [
       // An Area's coarse roll-up (ADR-0048): Fresh, with changed citations.
       "Fresh Area, changed citations",
       { drift: "fresh", refs: refs(4, 3) },
-      [null, null, "regenerate", "revalidate", null, null],
+      [null, null, "regenerate", "revalidate", null, null, null],
     ],
     [
       "Stale, low ratio",
       { drift: "stale", refs: refs(10, 1) },
-      ["refresh", "refresh", "regenerate", "regenerate", null, null],
+      ["refresh", "refresh", "regenerate", "regenerate", null, null, null],
     ],
     [
       "Stale, high ratio",
       { drift: "stale", refs: refs(4, 3) },
-      ["regenerate", "regenerate", "regenerate", "regenerate", null, null],
+      ["regenerate", "regenerate", "regenerate", "regenerate", null, null, null],
     ],
     [
       "Broken",
       { drift: "broken", refs: refs(3, 1, "broken") },
-      ["investigate", "investigate", "investigate", "investigate", "investigate", "investigate"],
+      [
+        "investigate",
+        "investigate",
+        "investigate",
+        "investigate",
+        "investigate",
+        "investigate",
+        "investigate",
+      ],
     ],
     [
       "Unknown drift",
       { drift: "unknown", refs: refs(3, 0, "unknown") },
-      ["revalidate", "revalidate", "revalidate", "regenerate", null, null],
+      ["revalidate", "revalidate", "revalidate", "regenerate", null, null, null],
     ],
   ];
   const columns: Array<[string, PageLag, PagePlacementSummary]> = [
@@ -480,6 +556,7 @@ describe("the recommendation truth table", () => {
     ["unknown lag", unknownLag, PLACED],
     ["low lag under pull", lowLag, PULL],
     ["unknown lag under fetch full history", LAG_BY_CAUSE["fetch-full-history"], SHALLOW],
+    ["unknown lag under fetch then confirm", LAG_BY_CAUSE["fetch-first"], MISSING],
   ];
 
   for (const [label, input, expected] of table) {
@@ -496,7 +573,7 @@ describe("invariants that hold in every cell", () => {
   for (const drift of ["fresh", "stale", "broken", "unknown"] as RefStatus[]) {
     for (const lag of [noLag, lowLag, highLag, ...Object.values(LAG_BY_CAUSE)]) {
       for (const drifted of [0, 1, 4]) {
-        for (const placement of [PLACED, UNPLACED, PULL, SHALLOW]) {
+        for (const placement of [PLACED, UNPLACED, PULL, SHALLOW, MISSING]) {
           cells.push({
             drift,
             lag,
@@ -508,7 +585,12 @@ describe("invariants that hold in every cell", () => {
     }
   }
   const noRemedy = cells.filter((cell) => cell.placement === PLACED || cell.placement === UNPLACED);
-  const underRemedy = cells.filter((cell) => cell.placement === PULL || cell.placement === SHALLOW);
+  const underRemedy = cells.filter((cell) => cell.placement !== PLACED && cell.placement !== UNPLACED);
+  const REMEDY_OF = new Map<PagePlacementSummary, CheckoutRemedy>([
+    [PULL, "pull"],
+    [SHALLOW, "fetch-full-history"],
+    [MISSING, "fetch-then-confirm"],
+  ]);
 
   it("without a remedy, never leaves the user without an alternative to the recommendation", () => {
     for (const cell of noRemedy) {
@@ -536,7 +618,7 @@ describe("invariants that hold in every cell", () => {
   it("under a remedy, offers no stamping action, and names the remedy exactly once", () => {
     for (const cell of underRemedy) {
       const result = verdict(cell);
-      const remedy = cell.placement === PULL ? "pull" : "fetch-full-history";
+      const remedy = REMEDY_OF.get(cell.placement)!;
       expect(result.remedy).toBe(remedy);
       expect(result.alternates).toEqual([]);
       expect(result.recommended).toBe(cell.drift === "broken" ? "investigate" : null);
@@ -544,6 +626,28 @@ describe("invariants that hold in every cell", () => {
       const instruction = remedyInstruction(remedy, "main");
       expect(result.reason.endsWith(instruction)).toBe(true);
       expect(result.reason.split(instruction)).toHaveLength(2);
+    }
+  });
+
+  it("lists human-only actions under fetch then confirm alone, and never one an Agent is offered", () => {
+    for (const cell of cells) {
+      const result = verdict(cell);
+      if (cell.placement !== MISSING) {
+        expect(result.humanOnly, cell.drift).toEqual([]);
+        continue;
+      }
+      const stale = cell.refs.some((ref) => ref.status === "stale");
+      expect(result.humanOnly).toEqual(
+        cell.drift === "broken"
+          ? ["regenerate", "revalidate"]
+          : stale
+            ? ["refresh", "regenerate", "revalidate"]
+            : ["regenerate", "revalidate"],
+      );
+      for (const action of result.humanOnly) {
+        expect(result.alternates).not.toContain(action);
+        expect(result.recommended).not.toBe(action);
+      }
     }
   });
 

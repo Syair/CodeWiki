@@ -568,8 +568,8 @@ describe("incremental Page refresh", () => {
         status: "needs-checkout-remedy",
         slug: "login-flow",
         code: "evidence-missing",
-        // No remedy is named before the confirmation that ends it can be given.
-        remedy: null,
+        // A human fetches in the main checkout, then confirms (ADR-0059).
+        remedy: "fetch-then-confirm",
         values: [missing],
         // Rounded down to the coarsest FETCH_HEAD mtime granularity.
         readAt: Date.parse("2026-07-24T04:00:00.000Z"),
@@ -894,7 +894,7 @@ describe("incremental Page refresh", () => {
             status: "needs-checkout-remedy",
             slug: "login-missing",
             code: "evidence-missing",
-            remedy: null,
+            remedy: "fetch-then-confirm",
             values: [missing],
             readAt: Date.parse("2026-07-24T04:00:00.000Z"),
             message: expect.stringContaining("Missing-evidence confirmation"),

@@ -138,11 +138,24 @@ export type PageFreshness = {
   /** Every other action the verdict permits; empty under a Checkout remedy. */
   alternates: RepairAction[];
   /**
+   * The stamping actions only a human may take, after a fetch in the code
+   * repository's main checkout and a Missing-evidence confirmation (ADR-0059).
+   * Set under the `fetch-then-confirm` remedy alone; an Agent maps none of
+   * them to a tool and hands {@link missing} to a human instead.
+   */
+  humanOnly: RepairAction[];
+  /**
    * What must happen in the code repository before this checkout can judge
    * the Page (ADR-0059), with its one wording; null when nothing. While it is
    * set the verdict recommends no stamping action.
    */
   remedy: CheckoutRemedyNotice | null;
+  /**
+   * The Page's evidence values this wiki repository's code clone does not
+   * hold, exactly as the Page stores them: what a human's Missing-evidence
+   * confirmation would name. Empty where nothing is missing.
+   */
+  missing: string[];
   /** Lag in words ("5 commits over 3 days"), or why it cannot be measured. */
   lag: string;
   /** Trunk commits behind; null when Lag is unknown. */
@@ -215,7 +228,9 @@ export async function pageFreshness(
       reason: verdict.reason,
       recommended: verdict.recommended,
       alternates: verdict.alternates,
+      humanOnly: verdict.humanOnly,
       remedy,
+      missing: [...drift.placement.missing],
       // Under a remedy no stamping action is offered, so the Lag words never
       // ask for one either: the Agent is told to stop and report the remedy.
       lag: describeLag(lag, { underRemedy: verdict.remedy !== null }),
@@ -241,7 +256,9 @@ export async function pageFreshness(
       recommended: null,
       // Nothing was judged, so no action is offered on the verdict's behalf.
       alternates: [],
+      humanOnly: [],
       remedy: null,
+      missing: [],
       lag: lagUnknown("failed", { basis: null }).reason,
       lagCommits: null,
       basis: null,

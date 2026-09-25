@@ -9,9 +9,11 @@
  * rejects must not become startable through the run store.
  */
 
+import { parseConfirmation } from "@/app/api/confirmation";
 import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import type { Agent } from "@/lib/agents";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import type { GenRunTarget } from "@/lib/wiki/gen-run";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
@@ -46,6 +48,12 @@ export type GenerateBody = {
    * scalar parse instead of the strict compile the regen path uses.
    */
   reformat?: boolean;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+   * (requires overwriteSlug): re-sent exactly as the refused regeneration's
+   * `refusal` gave its values and `readAt`.
+   */
+  confirmation?: unknown;
 };
 
 export type ResolvedGeneration = {
@@ -58,6 +66,8 @@ export type ResolvedGeneration = {
    * app, which acts for the person using it, so they cannot disagree on it.
    */
   authority: CallerAuthority;
+  /** A regeneration's Missing-evidence confirmation, parsed; absent when none was sent. */
+  confirmation?: MissingEvidenceConfirmation;
 };
 
 export async function resolveGenerationTarget(
@@ -85,6 +95,11 @@ export async function resolveGenerationTarget(
   }
   if (body.reformat && !body.overwriteSlug) {
     throw new HttpError(400, "reformat requires overwriteSlug");
+  }
+  const confirmation = parseConfirmation(body.confirmation);
+  if (confirmation && !body.overwriteSlug) {
+    // A create replaces no evidence, so nothing on it could be confirmed.
+    throw new HttpError(400, "A Missing-evidence confirmation requires overwriteSlug");
   }
 
   const agent = await requireAgent(body.agentId, body.model, body.effort);
@@ -121,6 +136,7 @@ export async function resolveGenerationTarget(
     cwd,
     wikiDir,
     authority: "human",
+    ...(confirmation ? { confirmation } : {}),
     target: {
       topic,
       type: type ?? null,

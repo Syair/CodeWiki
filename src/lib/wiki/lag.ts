@@ -67,15 +67,21 @@ export type TrunkOrder = {
 
 /**
  * Why a Page has no Lag number. Each cause has exactly one wording, built by
- * {@link lagUnknown}, so every surface prints the same bytes. P5.2 adds
- * `fetch-first` for an absent value in a wiki repository; until then that
- * value reads `off-line`, as it always has.
+ * {@link lagUnknown}, so every surface prints the same bytes.
  */
 export type LagUnknownCause =
   /** The Page stores no Freshness anchor. */
   | "no-anchor"
-  /** The anchor is not on the basis line: off-trunk, or absent (ADR-0040:19). */
+  /**
+   * The anchor is not on the basis line: off-trunk, or absent from an in-repo
+   * clone, which proves it off-trunk (ADR-0040:19).
+   */
   | "off-line"
+  /**
+   * The anchor is absent from a wiki repository's code clone, where it may
+   * simply be newer than the last fetch (ADR-0059).
+   */
+  | "fetch-first"
   /** The anchor is newer than HEAD on a line the basis does not hold. */
   | "checkout-behind"
   /** The anchor lies past this shallow clone's boundary. */
@@ -114,6 +120,7 @@ export type LagUnknownContext = {
   "no-anchor": Record<string, never>;
   /** `trunk` is the order's trunk name, never the basis ref: today's wording. */
   "off-line": { anchor: string; trunk: string; truncated: boolean };
+  "fetch-first": { anchor: string; trunk: string };
   "checkout-behind": { anchor: string; trunk: string; basis: string };
   "fetch-full-history": { anchor: string };
   /** A configuration error is quoted; with none, the trunk was simply not found. */
@@ -150,6 +157,13 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
     `Anchor ${anchor} is not on ${trunk}'s first-parent history` +
     `${truncated ? " within the commits read" : ""}. ` +
     `${OFF_LINE_RECOVERY}${trunk} before trusting a Lag number.`,
+  // Names the main checkout, as every text asking for a fetch before a
+  // Missing-evidence confirmation does (the user's decision of 2026-09-25):
+  // only the common dir's FETCH_HEAD validates one. It asks for no stamping
+  // action, so the verdict's withholding of them needs no cut here.
+  "fetch-first": ({ anchor, trunk }) =>
+    `Anchor ${anchor} is not in this clone of the code repository. Fetch first, in the code ` +
+    `repository's main checkout; if still missing it was never on ${trunk}.`,
   "checkout-behind": ({ anchor, trunk, basis }) =>
     `Anchor ${anchor} is newer than this checkout and not on ${basis}'s first-parent ` +
     `history. Pull ${trunk} in the code repository before trusting a Lag number.`,
@@ -277,9 +291,14 @@ export function projectPageLag(
     // basis. The number exists only after a pull brings the two together.
     return lagUnknown("checkout-behind", { anchor, trunk: order.trunk, basis: order.basis.label });
   }
+  if (at === null && placement?.class === "absent" && placement.proof === "wiki-repository") {
+    // Absent from a wiki repository's code clone: possibly newer than its
+    // last fetch, so not yet ADR-0040:19's recovery (ADR-0059).
+    return lagUnknown("fetch-first", { anchor, trunk: order.trunk });
+  }
   if (at === null) {
-    // Off-line, and absent with either proof: ADR-0040:19's recovery. An
-    // absent value in a wiki repository reads so until P5.2's fetch-first.
+    // Off-line, and absent from an in-repo clone, which proves it off-trunk:
+    // ADR-0040:19's recovery.
     return lagUnknown("off-line", { anchor, trunk: order.trunk, truncated: order.truncated });
   }
 

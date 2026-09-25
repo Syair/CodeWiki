@@ -20,7 +20,8 @@ import type { CheckoutRemedy } from "./placement-summary";
  * - `shallow-history`: a shallow clone could not place a value (fetch full
  *   history);
  * - `evidence-missing`: a value is absent from a wiki repository's code clone,
- *   where it may simply be newer than the last fetch.
+ *   where it may simply be newer than the last fetch (fetch, then a human
+ *   Missing-evidence confirmation).
  */
 export const CHECKOUT_REFUSAL_CODES = [
   "checkout-behind",
@@ -32,12 +33,11 @@ export type CheckoutRefusalCode = (typeof CHECKOUT_REFUSAL_CODES)[number];
 
 export type CheckoutRemedyRefusal = {
   /**
-   * What the reader does in the code repository. Null only for
-   * `evidence-missing`, whose remedy (a fetch, then a human Missing-evidence
-   * confirmation) is named only once the confirmation it ends in can be
-   * recorded: no remedy ships before the path that resolves it.
+   * What the reader does in the code repository: `pull`, `fetch-full-history`,
+   * or `fetch-then-confirm` for `evidence-missing`, whose confirmation
+   * answers {@link readAt}.
    */
-  remedy: CheckoutRemedy | null;
+  remedy: CheckoutRemedy;
   code: CheckoutRefusalCode;
   /** The Page's evidence values behind the refusal, exactly as it stores them. */
   values: string[];
@@ -50,6 +50,18 @@ export type CheckoutRemedyRefusal = {
   /** The one wording of this refusal, which every surface prints as is. */
   message: string;
 };
+
+/**
+ * A human's **Missing-evidence confirmation** (ADR-0059): each value in
+ * `shas`, absent from a wiki repository's code clone even after a fetch in its
+ * main checkout, was never on the trunk, so a write may replace it. `readAt`
+ * is the read time an `evidence-missing` refusal reported ({@link
+ * CheckoutRemedyRefusal.readAt}), which the confirmation answers: a fetch
+ * recorded after it shows the values were looked for. Per-call authority data,
+ * never a policy flag (ADR-0047:10, :52), and never persisted.
+ * `monotone-capture.ts` checks it; it lives here so a client can send one.
+ */
+export type MissingEvidenceConfirmation = { shas: string[]; readAt: number };
 
 export function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
   return (CHECKOUT_REFUSAL_CODES as readonly string[]).includes(code);

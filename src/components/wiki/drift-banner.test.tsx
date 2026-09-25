@@ -163,12 +163,14 @@ describe("DriftBanner under a Checkout remedy", () => {
     trunk: "main",
     newer: ["c0ffee1"],
     shallow: [],
+    missing: [],
     incomplete: false,
   };
   const SHALLOW: PagePlacementSummary = {
     trunk: "main",
     newer: [],
     shallow: ["c0ffee1"],
+    missing: [],
     incomplete: false,
   };
   const knownLag = { kind: "known" as const, commits: 2, spanMs: 86_400_000, anchoredAt: 1 };

@@ -261,12 +261,15 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
     expect(actual).toEqual(expected);
   }, TIMEOUT_MS);
 
-  it("owe no Page a Checkout remedy in its verdict", async (ctx) => {
-    // A field the golden file leaves out, asserted over the same composed
-    // rows: on a full clone at the trunk tip, this checkout judges every Page.
+  it("owe no Page a Checkout remedy in its verdict, nor an action only a human may take", async (ctx) => {
+    // Fields the golden file leaves out, asserted over the same composed
+    // rows: on a full clone at the trunk tip, this checkout judges every Page,
+    // and with no evidence missing no action waits on a human (ADR-0059).
     const { rows } = requireFixture(ctx);
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.filter((row) => row.verdict.remedy !== null).map((row) => row.slug)).toEqual([]);
+    expect(rows.filter((row) => row.verdict.humanOnly.length > 0).map((row) => row.slug)).toEqual([]);
+    expect(rows.filter((row) => row.placement.missing.length > 0).map((row) => row.slug)).toEqual([]);
   }, TIMEOUT_MS);
 
   it("place every Page's evidence on the trunk, so nothing is held back uncompared", async (ctx) => {
