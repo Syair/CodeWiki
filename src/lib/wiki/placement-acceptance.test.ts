@@ -511,6 +511,62 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(await readFreshness(target, "audits", source)).toMatchObject({ lagCommits: 0 });
   });
 
+  it("in-repo squash: an anchor squashed away reads today's off-trunk Lag, reflog-only or unreachable", async () => {
+    // Written on a topic branch, then squash-merged into main and the branch
+    // deleted: the anchor is on no first-parent line, held only by HEAD's reflog.
+    const cwd = await freshClone();
+    await scratchGit(cwd, "checkout", "--quiet", "-b", "topic");
+    const topic = await commit(cwd, { "src/audit.ts": `${AUDIT}// topic\n` }, "topic", T + 7);
+    await scratchGit(cwd, "checkout", "--quiet", "main");
+    await scratchGit(cwd, "merge", "--quiet", "--squash", "topic");
+    const squash = await commit(cwd, {}, "squash topic", T + 8);
+    await scratchGit(cwd, "branch", "--quiet", "-D", "topic");
+    const anchor = stamp(topic);
+    const source = await pageSource("squashed", anchor, [
+      { kind: "symbol", path: "src/audit.ts", symbol: "audit", hashed: AUDIT },
+    ]);
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "squashed.mdx"), source, "utf8");
+    const target: WikiTarget = { cwd, wikiDir };
+
+    // ADR-0040's recovery, byte for byte: the words and the advice Lag has
+    // always given an anchor off the trunk.
+    const offLine = lagUnknown("off-line", { anchor, trunk: "main", truncated: false });
+    expect(offLine.reason).toBe(
+      `Anchor ${anchor} is not on main's first-parent history. ` +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    );
+
+    const read = async (placed: object) => {
+      _resetPlacementMemoForTests();
+      _resetTrunkOrderCacheForTests();
+      const swept = await sweepDrift({ target, selection: { kind: "all" } });
+      if (!swept.ok) throw new Error(swept.message);
+      expect(swept.placement.facts).toMatchObject({
+        shape: { kind: "in-repo" },
+        local: { tip: squash },
+        basis: { kind: "local", ref: "main", tip: squash },
+      });
+      expect((await swept.placement.place([anchor])).get(anchor)).toEqual(placed);
+      expect(swept.pages.map((page) => page.state)).toEqual(["fresh"]);
+      const lag = await sweptLag(swept);
+      expect(lag.lag.get("squashed")).toEqual(offLine);
+      expect(await readFreshness(target, "squashed", source)).toMatchObject({
+        state: "fresh",
+        lag: offLine.reason,
+        recommended: "revalidate",
+      });
+    };
+
+    await read({ class: "off-line", full: topic });
+
+    // Once the reflog expires the commit is unreachable, which the in-repo
+    // shape proves off-trunk: the same reading, in the same words.
+    await scratchGit(cwd, "reflog", "expire", "--expire=now", "--all");
+    await read({ class: "absent", proof: "in-repo" });
+  });
+
   it("no trunk in the W shape: a hashless Reference is still compared", async () => {
     // Neither main nor master, no remote and no policy: no Trunk basis at all.
     const cwd = join(scratch.dir, "trunkless");

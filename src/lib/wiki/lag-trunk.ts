@@ -26,9 +26,9 @@ import {
 import type { CloneFacts, EvidencePlacement, TrunkBasis } from "./evidence-placement";
 import type { TrunkBasisReading } from "./freshness-summary";
 import {
+  anchorPosition,
   indexTrunkOrder,
   lagUnknown,
-  positionOf,
   projectPageLag,
   type PageLag,
   type TrunkOrder,
@@ -93,7 +93,13 @@ function unwalkable(facts: CloneFacts): UnknownLag | null {
   // `log --name-only` reads every walked commit's tree; in a treeless or
   // unrecognised partial clone that is a lazy fetch below git 2.45 and a
   // failure above it, so the filter decides, the same on every version.
-  if (!facts.history.trees) return lagUnknown("history-unreadable", { filters: facts.partialFilters });
+  // Filters git could not list gate the walk just as closed, but the reason
+  // is that read's failure, never a partial clone to re-clone.
+  if (!facts.history.trees) {
+    if (facts.filtersFailure === "git-timed-out") return lagUnknown("git-timed-out", { basis: null });
+    if (facts.filtersFailure) return lagUnknown("failed", { basis: null });
+    return lagUnknown("history-unreadable", { filters: facts.partialFilters });
+  }
   return null;
 }
 
@@ -107,12 +113,15 @@ function walkFailure(cause: "git-timed-out" | "git-failed", basis: TrunkBasis): 
  * Build (or reuse) the Trunk order on the placement's basis, deep enough to
  * give every anchor placement put on the basis line its position.
  *
- * The bound comes from placement, which has already walked the basis line
- * unbounded: the deepest anchor on it, plus slack. Only an anchor placement
- * could not decide (`unknown`) is matched by prefix, so only it can make the
- * walk grow, in up to two retries rather than reading all history up front.
- * An anchor placed anywhere else is off the basis line whatever the depth,
- * and a deeper walk would only read more history to say so.
+ * The first bound comes from placement, which has already walked the basis
+ * line unbounded: the deepest anchor on it, plus slack. The walk then grows as
+ * it always has, in up to two retries rather than reading all history up
+ * front, while it was cut short and some anchor holds no position in it. That
+ * includes an anchor placement already put off the basis line, which no depth
+ * will place: its Lag reads off-line either way, but "within the commits
+ * read" hedges that text on how deep the walk went, and the hedge must fall
+ * where it always has, past the third walk, not past the first. P8 drops the
+ * retry and settles that wording.
  */
 export async function buildTrunkOrder(input: {
   placement: EvidencePlacement;
@@ -137,14 +146,15 @@ export async function buildTrunkOrder(input: {
   for (const index of (await input.placement.basisPositions(fulls)).values()) {
     deepest = Math.max(deepest, index);
   }
-  const undecided = distinct.filter((anchor) => anchors.get(anchor)?.class === "unknown");
 
   let limit = Math.max(UNRESOLVED_WALK_LIMIT, deepest + WALK_SLACK);
   for (let attempt = 0; ; attempt += 1) {
     const read = await readHistory(git, facts, basis, limit);
     if (!read.ok) return { ok: false, failure: walkFailure(read.cause, basis) };
     const order = indexTrunkOrder(basis, read.value, read.value.length >= limit);
-    const found = undecided.every((anchor) => positionOf(order, anchor) !== null);
+    const found = distinct.every(
+      (anchor) => anchorPosition(order, anchor, anchors.get(anchor)) !== null,
+    );
     if (attempt === 2 || found || !order.truncated) return { ok: true, order, anchors };
     limit *= 4;
   }

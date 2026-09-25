@@ -1681,7 +1681,11 @@ function graphModel(graph: FakeCommitGraph) {
 
   return {
     has: (sha: string) => commits().has(lower(sha)),
-    commit: (sha: string) => commits().get(lower(sha)),
+    /**
+     * Every held commit, by lower-case sha. Each call re-reads the whole
+     * graph, so a caller looking up many commits reads it once.
+     */
+    held: commits,
     refs,
     head: () => (graph.head ? lower(graph.head) : null),
     boundary: () => [...boundary()].sort(),
@@ -1874,10 +1878,11 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
         opts.limit ? commits.slice(0, Math.max(1, Math.floor(opts.limit))) : commits;
       if (graph) {
         if (!graph.has(opts.tip)) return GIT_FAILED;
+        const held = graph.held();
         return answered(
           bound(
             graph.line(opts.tip).map((sha) => {
-              const commit = graph.commit(sha);
+              const commit = held.get(sha);
               return {
                 sha,
                 committedAt: commit?.committedAt ?? 0,

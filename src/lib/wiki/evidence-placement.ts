@@ -99,6 +99,14 @@ export type CloneFacts = {
    * unrecognised filter, allows no historical read.
    */
   partialFilters: string[];
+  /**
+   * Why the filters could not be listed; null when they were. The one
+   * {@link UNREADABLE_FILTERS} entry then gates reads like any unrecognised
+   * filter, but a Lag that cannot walk for it names this failure: a read that
+   * timed out says nothing about how the clone was made, and re-cloning is
+   * not its remedy.
+   */
+  filtersFailure: "git-timed-out" | "git-failed" | null;
   gitVersion: GitVersion | null;
   /**
    * Which historical reads can answer without a lazy fetch. Gated by the
@@ -327,6 +335,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     shallow: repo.ok ? repo.value.shallow : false,
     shallowKey: repo.ok ? repo.value.shallowKey : "unread",
     partialFilters,
+    filtersFailure: filters.ok ? null : filters.cause,
     gitVersion,
     history: historyReads(partialFilters, gitVersion),
     shape,
@@ -733,6 +742,7 @@ const FIXED_FACTS: CloneFacts = {
   shallow: false,
   shallowKey: "full",
   partialFilters: [],
+  filtersFailure: null,
   gitVersion: null,
   history: { trees: true, blobs: true },
   shape: { kind: "unknown", why: "fixed placement" },

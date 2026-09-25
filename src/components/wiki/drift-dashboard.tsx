@@ -557,8 +557,9 @@ function formatElapsed(elapsedMs: number): string {
 function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
   // The strip below prints the same tip through the same helper, so the
-  // header and the strip can never abbreviate one commit two ways.
-  const tip = `${trunk.trunk}@${abbreviateTip(trunk.tip, headSha)}`;
+  // header and the strip can never abbreviate one commit two ways. Named by
+  // the basis ref, which is the ref that held the tip.
+  const tip = `${trunk.ref}@${abbreviateTip(trunk.tip, headSha)}`;
   if (!headSha) return ` · Lag at ${tip}`;
   if (trunk.tip.toLowerCase().startsWith(headSha.toLowerCase())) {
     return ` at ${tip} (HEAD)`;

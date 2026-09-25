@@ -215,6 +215,20 @@ describe("DriftDashboard measured-at header", () => {
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
+  it("names the tip by the basis ref that held it", async () => {
+    // A tracking basis: origin/main's tip, which a stale local main never held.
+    const tip = "abc1234".padEnd(40, "0");
+    const tracking = { ...trunk, ref: "origin/main", label: `origin/main@${tip.slice(0, 12)}`, tip };
+    render(<DriftDashboard {...base} headSha="784ade4" trunk={tracking} />);
+
+    expect(
+      screen.getByText("wiki-wide freshness · drift at HEAD 784ade4 · Lag at origin/main@abc1234"),
+    ).toBeVisible();
+    const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
+    expect(within(strip).getByText("origin/main@abc1234")).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
   it("names one commit when HEAD is the trunk tip", async () => {
     render(<DriftDashboard {...base} headSha="786f4bb" trunk={trunk} />);
 

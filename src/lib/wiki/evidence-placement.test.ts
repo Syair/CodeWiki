@@ -349,10 +349,13 @@ describe("openEvidencePlacement over a commit graph", () => {
     });
     expect(await history(["blob:none"], "git version 2.45.0")).toEqual({ trees: true, blobs: true });
 
-    // Filters git could not list allow nothing, rather than read as a full clone.
+    // Filters git could not list allow nothing, rather than read as a full
+    // clone, and say why, so Lag can name the failure rather than a filter.
     const unreadable = await open(graph({ timeouts: ["partialCloneFilters"] }));
     expect(unreadable.facts.partialFilters).toEqual([UNREADABLE_FILTERS]);
+    expect(unreadable.facts.filtersFailure).toBe("git-timed-out");
     expect(unreadable.facts.history).toEqual({ trees: false, blobs: false });
+    expect((await open(graph({ partialFilters: ["tree:0"] }))).facts.filtersFailure).toBeNull();
   });
 
   describe("the Trunk basis", () => {

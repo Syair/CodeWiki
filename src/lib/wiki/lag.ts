@@ -16,7 +16,8 @@
  * order and each commit's touched files; every Page's Lag is then a hash-map
  * slice of that one result. Per-page git is the mistake, not the cost — a few
  * hundred Pages would mean a few hundred subprocesses per render. The walk is
- * bounded by the oldest anchor placement put on the basis line rather than all
+ * bounded by the oldest anchor placement put on the basis line, and grows past
+ * that only while an anchor holds no position in it, rather than reading all
  * history.
  *
  * ### What is cached, and what must never be
@@ -122,8 +123,8 @@ export type LagUnknownContext = {
   /** The clone's partial-clone filters, as placement read them. */
   "history-unreadable": { filters: readonly string[] };
   /**
-   * The basis label when its walk failed; null when there was no basis to
-   * walk because the trunk's tips could not be read, or no git ran at all.
+   * The basis label when its walk failed; null when git failed before any
+   * walk: reading the trunk's tips or the clone's partial-clone filters.
    */
   "git-timed-out": { basis: string | null };
   failed: { basis: string | null };
@@ -218,6 +219,26 @@ export function positionOf(order: TrunkOrder, anchor: string): number | null {
 }
 
 /**
+ * Where `order` puts a Page's anchor, read exactly as {@link projectPageLag}
+ * reads it; null when the anchor holds no position there. A value placed on a
+ * line (or newer) is looked up by the full sha git printed, exactly; one with
+ * no placement, or one placement could not decide, by prefix, as it always
+ * was; every other class holds no position on any walk. `lag-trunk` grows its
+ * walk on this, so the depth it reads and the projection agree.
+ */
+export function anchorPosition(
+  order: TrunkOrder,
+  anchor: string,
+  placement?: Placement,
+): number | null {
+  if (placement === undefined || placement.class === "unknown") return positionOf(order, anchor);
+  if (placement.class === "line" || placement.class === "newer") {
+    return order.position.get(placement.full) ?? null;
+  }
+  return null;
+}
+
+/**
  * One Page's Lag against an already-built order. Pure: same order, same
  * (anchor, files) and same placement in ⇒ same result out, with no I/O.
  *
@@ -240,25 +261,17 @@ export function projectPageLag(
 ): PageLag {
   if (!page.anchor) return lagUnknown("no-anchor", {});
   const anchor = page.anchor;
+  if (placement?.class === "shallow") return lagUnknown("fetch-full-history", { anchor });
 
-  let at: number | null;
-  if (placement === undefined || placement.class === "unknown") {
-    at = positionOf(order, anchor);
-  } else if (placement.class === "line" || placement.class === "newer") {
-    at = order.position.get(placement.full) ?? null;
-    if (at === null && placement.class === "newer") {
-      // Newer than HEAD on the line the basis does not hold: a diverged local
-      // basis. The number exists only after a pull brings the two together.
-      return lagUnknown("checkout-behind", { anchor, trunk: order.trunk, basis: order.basis.label });
-    }
-  } else if (placement.class === "shallow") {
-    return lagUnknown("fetch-full-history", { anchor });
-  } else {
-    // off-line, and absent with either proof: ADR-0040:19's recovery. An
-    // absent value in a wiki repository reads so until P5.2's fetch-first.
-    at = null;
+  const at = anchorPosition(order, anchor, placement);
+  if (at === null && placement?.class === "newer") {
+    // Newer than HEAD on the line the basis does not hold: a diverged local
+    // basis. The number exists only after a pull brings the two together.
+    return lagUnknown("checkout-behind", { anchor, trunk: order.trunk, basis: order.basis.label });
   }
   if (at === null) {
+    // Off-line, and absent with either proof: ADR-0040:19's recovery. An
+    // absent value in a wiki repository reads so until P5.2's fetch-first.
     return lagUnknown("off-line", { anchor, trunk: order.trunk, truncated: order.truncated });
   }
 

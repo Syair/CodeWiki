@@ -9,7 +9,7 @@
  * Revalidation that moved the anchor while the code stood still.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -234,6 +234,35 @@ describe("when no number may be claimed", () => {
     expect(seen.filter((arg) => arg.includes(absent))).toEqual([]);
   });
 
+  it("reads an anchor absent from an in-repo clone as off-line, in the words it always used", async () => {
+    // The in-repo shape: the wiki dir sits, unignored, in the clone's work
+    // tree. Real-pathed, as git prints a top level: Windows' temp dir may be
+    // an 8.3 short name.
+    const absent = "f00dfee";
+    const toplevel = await realpath(cwd);
+    const git = createFakeGit({ graph: graphOf(history, { workTree: { toplevel } }) });
+    const placement = await openEvidencePlacement(
+      { cwd: toplevel, wikiDir: join(toplevel, ".codewiki") },
+      { git },
+    );
+    expect(placement.facts.shape).toMatchObject({ kind: "in-repo" });
+    expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "in-repo" });
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor: absent, files: ["src/auth.ts"] }],
+      git,
+    });
+
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfee is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
   it("refuses a Page with no anchor at all", async () => {
     const built = await order();
 
@@ -341,6 +370,57 @@ describe("why no number may be claimed, one cause at a time", () => {
       kind: "unknown",
       cause: "git-timed-out",
       reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+    });
+  });
+
+  it("names a failed read of the clone's filters as that failure, never a partial clone to re-clone", async () => {
+    const timedOut = createFakeGit({ graph: graphOf(history, { timeouts: ["partialCloneFilters"] }) });
+    const walks = vi.spyOn(timedOut, "firstParentHistory");
+    const timed = await measureWikiLag({
+      placement: await open(timedOut),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: timedOut,
+    });
+
+    expect(timed.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "git-timed-out",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+    });
+    // The walk stays closed: an unlisted filter may be a treeless one.
+    expect(walks).not.toHaveBeenCalled();
+
+    const fake = createFakeGit({ graph: graphOf() });
+    const failing: GitPort = {
+      ...fake,
+      partialCloneFilters: async () => ({ ok: false, cause: "git-failed" }),
+    };
+    const failed = await measureWikiLag({
+      placement: await open(failing),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: failing,
+    });
+    expect(failed.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "failed",
+      reason: "Lag could not be computed for this Page.",
+    });
+  });
+
+  it("failed: a tips read git could not answer is a failure, never a clone without a trunk", async () => {
+    const fake = createFakeGit({ graph: graphOf() });
+    const git: GitPort = { ...fake, refTips: async () => ({ ok: false, cause: "git-failed" }) };
+    const measured = await measureWikiLag({
+      placement: await open(git),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git,
+    });
+
+    expect(measured).toMatchObject({ order: null, basis: null });
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "failed",
+      reason: "Lag could not be computed for this Page.",
     });
   });
 
@@ -549,26 +629,80 @@ describe("what may and may not be cached", () => {
     expect(built.commits).toHaveLength(600);
   });
 
-  it("does not walk deeper for an anchor placement already put off the line", async () => {
+  it("walks deeper for an anchor placed off the line, so its words hedge only where they always did", async () => {
+    // 600 first-parent commits: past the first walk, within the second. A
+    // commit off the line (a feature branch forked at 300) and one the clone
+    // lacks are both off-line on any walk, and neither may read "within the
+    // commits read" once a walk has reached the root.
     const long: TrunkCommit[] = Array.from({ length: 600 }, (_, i) => ({
       sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
       committedAt: T0 + (600 - i) * DAY,
       files: ["src/auth.ts"],
     }));
-    const port = createFakeGit({ graph: graphOf(long) });
+    const branch = { sha: sha("fea7"), committedAt: T0 + 301 * DAY, files: ["src/auth.ts"] };
+    const port = createFakeGit({
+      graph: graphOf(long, {
+        commits: [...chain(long), ...chain([branch], long[300].sha)],
+        refs: { "refs/heads/main": long[0].sha, "refs/heads/feature": branch.sha },
+      }),
+    });
     const reads = vi.spyOn(port, "firstParentHistory");
     const placement = await open(port);
+    expect(Object.fromEntries(await placement.place(["fea7000", "f00dfeed"]))).toEqual({
+      fea7000: { class: "off-line", full: branch.sha },
+      f00dfeed: { class: "absent", proof: "wiki-repository" },
+    });
 
     const measured = await measureWikiLag({
       placement,
+      pages: [
+        { key: "branch", anchor: "fea7000", files: ["src/auth.ts"] },
+        { key: "absent", anchor: "f00dfeed", files: ["src/auth.ts"] },
+      ],
+      git: port,
+    });
+
+    expect(reads.mock.calls.map(([, opts]) => opts.limit)).toEqual([500, 2000]);
+    expect(measured.order?.truncated).toBe(false);
+    expect(measured.lag.get("branch")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor fea7000 is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+    expect(measured.lag.get("absent")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfeed is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
+  it("hedges an off-line anchor's words only past the third walk, as it always has", async () => {
+    const long: TrunkCommit[] = Array.from({ length: 8_100 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (8_100 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const port = createFakeGit({ graph: graphOf(long) });
+    const reads = vi.spyOn(port, "firstParentHistory");
+
+    const measured = await measureWikiLag({
+      placement: await open(port),
       pages: [{ key: "page", anchor: "f00dfeed", files: ["src/auth.ts"] }],
       git: port,
     });
 
-    expect(reads).toHaveBeenCalledTimes(1);
-    expect(measured.lag.get("page")).toEqual(
-      lagUnknown("off-line", { anchor: "f00dfeed", trunk: "main", truncated: true }),
-    );
+    expect(reads.mock.calls.map(([, opts]) => opts.limit)).toEqual([500, 2000, 8000]);
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfeed is not on main's first-parent history within the commits read. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
   });
 
   it("answers a shallower walk from the deepest one read at the same tip", async () => {

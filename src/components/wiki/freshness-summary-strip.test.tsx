@@ -133,6 +133,29 @@ describe("FreshnessSummaryStrip", () => {
     );
   });
 
+  it("names the tip by the basis ref that held it, not by a stale local trunk", () => {
+    // A tracking basis: the tip is origin/main's, and local main is behind it.
+    const tip = "abc1234".padEnd(40, "0");
+    render(
+      <FreshnessSummaryStrip
+        summary={summary}
+        trunk={{
+          ...trunk,
+          ref: "origin/main",
+          label: `origin/main@${tip.slice(0, 12)}`,
+          tip,
+          tracking: { trackingRef: "origin/main", trackingOnly: 2, localOnly: 0, fetchedAt: null },
+        }}
+        headSha="784ade4"
+      />,
+    );
+
+    expect(rows()["Lag counted at"]).toBe(
+      "origin/main@abc1234 · local main is 2 first-parent commits older than origin/main " +
+        "(as of last fetch)",
+    );
+  });
+
   it("says no Area cites code rather than dropping the row", () => {
     render(
       <FreshnessSummaryStrip summary={{ ...summary, areas: noAreas }} trunk={trunk} headSha="784ade4" />,

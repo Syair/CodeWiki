@@ -101,6 +101,20 @@ describe("DriftPage", () => {
     });
   });
 
+  it("counts no Lag and names no HEAD or basis when the sweep itself failed", async () => {
+    // No sweep, no placement: nothing may resolve a trunk or probe HEAD of its own.
+    const headSha = vi.spyOn(systemGit, "headSha");
+    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
+    deps.sweepDrift.mockResolvedValue({ ok: false, code: "no-git", message: "git is unavailable." });
+
+    const result = (await DriftPage()) as { props: Record<string, unknown> };
+
+    expect(deps.measureWikiLag).not.toHaveBeenCalled();
+    expect(deps.readTrunkBasis).not.toHaveBeenCalled();
+    expect(headSha).not.toHaveBeenCalled();
+    expect(result.props).toMatchObject({ headSha: null, trunk: null, pages: [] });
+  });
+
   it("names no HEAD and no basis when placement could read neither", async () => {
     const placement = fixedPlacement();
     deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });

@@ -211,10 +211,12 @@ function CountedAtLine({
   if (!trunk) {
     return <>No Trunk history CodeWiki can read here, so no Lag can be measured.</>;
   }
+  // The basis ref, not the trunk's name: the tip is the Tracking ref's
+  // whenever the basis is, and a stale local main never held it.
   return (
     <>
       <span className="font-mono text-foreground">
-        {trunk.trunk}@{abbreviateTip(trunk.tip, headSha)}
+        {trunk.ref}@{abbreviateTip(trunk.tip, headSha)}
       </span>
       {trunk.tracking &&
         ` · ${describeTrackingComparison(trunk.trunk, trunk.tracking, trunk.measuredAt)}`}
