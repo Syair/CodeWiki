@@ -3,27 +3,42 @@
  *
  * Every feature that consults the target repo's history (drift detection's
  * changed-file baseline, repair's rename/`git show`
- * archaeology, the `generated_at_sha` stamp, code-graph file listing) speaks
- * to git through this interface instead of hand-rolling a child process.
- * Consumers accept an optional `git: GitPort` defaulting to {@link systemGit}
- * — the same injection discipline as drift's `SymbolResolver` — so tests can
- * substitute {@link createFakeGit} instead of building temp repos.
+ * archaeology, the `generated_at_sha` stamp, code-graph file listing, Evidence
+ * placement) speaks to git through this interface instead of hand-rolling a
+ * child process. Consumers accept an optional `git: GitPort` defaulting to
+ * {@link systemGit} — the same injection discipline as drift's
+ * `SymbolResolver` — so tests can substitute {@link createFakeGit} instead of
+ * building temp repos.
  *
  * One policy, owned here and nowhere else:
- *   - every call degrades to `null` on any git failure (not a repo, unknown
- *     sha, timeout) — callers map `null` to their own domain default;
+ *   - one runner ({@link runGit}) spawns every git process, and none of them
+ *     fetches: CodeWiki reads git state and never moves it (ADR-0059). Each
+ *     spawn merges `GIT_NO_LAZY_FETCH=1` into this process's environment, so
+ *     on git 2.44 and later a partial clone's missing object is an error
+ *     rather than a network read. Older git ignores the variable, which is why
+ *     callers gate historical reads on the clone's filter and version as well;
+ *   - a failure reads one of two ways. The long-standing calls degrade to
+ *     `null` on any git failure (not a repo, unknown sha, timeout), and
+ *     callers map `null` to their own domain default. The placement primitives
+ *     answer a {@link GitAnswer} instead, because a walk that ran out of time
+ *     and one git refused lead to different verdicts: a repository too large
+ *     to answer in bounds must never read as "absent";
  *   - a hung git (network FS, lock contention) must never pin a request:
  *     every call carries a timeout;
  *   - args pass as discrete argv elements (`execFile`, no shell), so shas and
  *     paths never meet quoting/escape pathology — but `execFile` only defeats
  *     the *shell*, not git's own option parsing, so every caller-supplied sha
- *     is shape-checked here before it can become argv (see {@link isSha});
+ *     is shape-checked here before it can become argv (see {@link isSha}), and
+ *     the placement primitives take only full shas git itself printed
+ *     ({@link isFullSha});
  *   - returned paths are repo-relative posix, matching how frontmatter
  *     References and the routing map store them.
  */
 
 import { execFile as execFileCb } from "node:child_process";
+import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { toPosixPath } from "@/lib/util/path";
@@ -49,6 +64,20 @@ function isSha(sha: string): boolean {
 }
 
 /**
+ * A full object name: 40 hex digits (SHA-1) or 64 (SHA-256). The placement
+ * primitives take nothing shorter. A stored abbreviation is a value placement
+ * has not resolved yet, and git would resolve it against every object in the
+ * store, reachable or not; placement resolves it against a first-parent line
+ * or the reachable set first and hands git only the full name git printed
+ * (ADR-0059: no stored sha reaches argv unplaced).
+ */
+const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+
+export function isFullSha(sha: string): boolean {
+  return FULL_SHA_PATTERN.test(sha);
+}
+
+/**
  * A local branch name allowed onto a git argv. The **Trunk** (ADR-0040) is
  * declared in a wiki's committed `policy.json`, so it reaches this seam from a
  * shared, hand-editable file — the same untrusted-input position frontmatter
@@ -69,6 +98,11 @@ export function isBranchName(name: string): boolean {
   );
 }
 
+/** A fully qualified ref (`refs/heads/main`, `refs/remotes/origin/main`) allowed onto argv. */
+function isFullRefname(ref: string): boolean {
+  return ref.startsWith("refs/") && isBranchName(ref);
+}
+
 /**
  * A remote name allowed into a tracking-ref candidate. It arrives from
  * `CODEWIKI_TRUNK_REMOTE`, so it gets the same shape check a policy value does;
@@ -79,22 +113,242 @@ const REMOTE_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 /** The env override naming which remote holds the trunk's tracking ref. */
 export const TRUNK_REMOTE_ENV = "CODEWIKI_TRUNK_REMOTE";
 
+/* ------------------------------------------------------------------------- */
+/* The runner                                                                */
+/* ------------------------------------------------------------------------- */
+
 /**
- * The **Tracking ref** resolution order, shared by both adapters so the fake
- * cannot model a different policy from the real one. Each candidate is taken
- * only when its ref exists in this clone:
+ * The variable git 2.44 and later honour by refusing to fetch a missing object
+ * from a promisor remote. Set on every spawn (ADR-0059).
+ */
+const LAZY_FETCH_ENV = "GIT_NO_LAZY_FETCH";
+
+/** One git spawn's outcome, with the three failures told apart. */
+export type GitRun =
+  | { ok: true; stdout: string }
+  | {
+      ok: false;
+      /**
+       * - `timeout`: killed at the deadline, or its output outgrew the buffer.
+       *   Both mean the repository is too large to answer within bounds, which
+       *   a caller must never read as "not there".
+       * - `exit`: git ran and exited nonzero; `code` is its status (null when
+       *   a signal this runner did not send ended it).
+       * - `spawn`: git never ran; `code` is the errno name, such as `ENOENT`
+       *   for a missing binary or working directory.
+       */
+      kind: "timeout" | "exit" | "spawn";
+      code: number | string | null;
+      stderr: string;
+    };
+
+/**
+ * This process's environment with `GIT_NO_LAZY_FETCH=1` merged in. Merged,
+ * never replaced: `Path`/`PATH`, `HOME` and any `GIT_*` the user set (a
+ * `GIT_SSH_COMMAND`, a test harness's `GIT_CONFIG_GLOBAL`) must reach git
+ * unchanged. Built per spawn, so a variable changed since startup is honoured.
+ * On Windows, where names are case-insensitive, Node passes the first of
+ * several equal names in sorted order, which is always this all-caps one.
+ */
+function spawnEnv(): NodeJS.ProcessEnv {
+  return { ...process.env, [LAZY_FETCH_ENV]: "1" };
+}
+
+/**
+ * Spawn `git args` in `cwd`: the one place a git process starts. Resolves on
+ * every outcome. Callers shape-check what they put in `args`; this only runs
+ * it.
  *
- *   1. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
- *      it is a remote-tracking ref — a fork's clone tracking `upstream/main`
- *      is measured against that, not against its own `origin`;
- *   2. `refs/remotes/$CODEWIKI_TRUNK_REMOTE/<trunk>`, for a clone with no
- *      upstream configured;
- *   3. `refs/remotes/origin/<trunk>`.
+ * The three failures are recognised the way `execFile` reports them: a
+ * timeout by its `killed` flag, an exit by a numeric `code`, a spawn failure by
+ * a string one. Output past the buffer arrives as the string code
+ * `ERR_CHILD_PROCESS_STDIO_MAXBUFFER` and is filed with timeouts, not spawns:
+ * git ran, and the answer was too large to hold.
+ */
+export async function runGit(
+  cwd: string,
+  args: readonly string[],
+  opts: { timeoutMs?: number } = {},
+): Promise<GitRun> {
+  try {
+    const { stdout } = await execFile("git", [...args], {
+      cwd,
+      timeout: opts.timeoutMs ?? TIMEOUT_MS,
+      maxBuffer: MAX_BUFFER,
+      env: spawnEnv(),
+    });
+    return { ok: true, stdout };
+  } catch (err) {
+    const failed = err as { code?: unknown; killed?: boolean; stderr?: unknown };
+    const stderr = typeof failed.stderr === "string" ? failed.stderr : "";
+    const code =
+      typeof failed.code === "number" || typeof failed.code === "string" ? failed.code : null;
+    if (failed.killed === true || code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") {
+      return { ok: false, kind: "timeout", code, stderr };
+    }
+    if (typeof code === "string") return { ok: false, kind: "spawn", code, stderr };
+    return { ok: false, kind: "exit", code, stderr };
+  }
+}
+
+/** {@link runGit} degraded to stdout-or-null: the contract every pre-placement call keeps. */
+async function run(cwd: string, args: string[]): Promise<string | null> {
+  const result = await runGit(cwd, args);
+  return result.ok ? result.stdout : null;
+}
+
+/**
+ * A placement primitive's answer. `git-timed-out` covers a walk too large to
+ * finish or to buffer; `git-failed` covers everything else git refused,
+ * including input rejected before it reached argv.
+ */
+export type GitAnswer<T> =
+  | { ok: true; value: T }
+  | { ok: false; cause: "git-timed-out" | "git-failed" };
+
+type GitUnanswered = Extract<GitAnswer<never>, { ok: false }>;
+
+const GIT_FAILED: GitUnanswered = { ok: false, cause: "git-failed" };
+const GIT_TIMED_OUT: GitUnanswered = { ok: false, cause: "git-timed-out" };
+
+function answered<T>(value: T): GitAnswer<T> {
+  return { ok: true, value };
+}
+
+function unanswered(result: Extract<GitRun, { ok: false }>): GitUnanswered {
+  return result.kind === "timeout" ? GIT_TIMED_OUT : GIT_FAILED;
+}
+
+/**
+ * Git's output split into lines, tolerating CRLF and dropping the trailing
+ * empty line. Only for output that cannot hold a newline of its own (shas,
+ * refnames, one path per call); anywhere git offers `-z`, use {@link splitNul}.
+ */
+function splitLines(stdout: string): string[] {
+  const lines = stdout.split(/\r?\n/);
+  if (lines.at(-1) === "") lines.pop();
+  return lines;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Git version                                                               */
+/* ------------------------------------------------------------------------- */
+
+export type GitVersion = { major: number; minor: number; patch: number; text: string };
+
+export type GitVersionFloor = readonly [major: number, minor: number, patch: number];
+
+/**
+ * The oldest git whose `log` takes `--diff-merges=first-parent`, which every
+ * Lag walk passes ({@link GitPort.firstParentHistory}). The option first
+ * shipped in git 2.31.0 (its release notes: `git log` learned the
+ * `--diff-merges=<style>` option); an older git dies on it as an unrecognized
+ * argument. A caller checks this floor before walking and reads Lag Unknown
+ * ('git-too-old') below it, rather than letting the walk fail opaquely.
+ */
+export const DIFF_MERGES_FLOOR: GitVersionFloor = [2, 31, 0];
+
+/**
+ * The oldest git that honours `GIT_NO_LAZY_FETCH` (2.44.0). Below it the
+ * variable is ignored and a blob missing from a partial clone is fetched on
+ * demand, so historical *blob* reads are allowed only at or above this floor.
+ * It gates nothing else: tree reads are gated by the clone's filter on every
+ * version (ADR-0059), because the guard only stops a fetch and a walk that
+ * needed one still cannot answer.
+ */
+export const LAZY_FETCH_GUARD_FLOOR: GitVersionFloor = [2, 44, 0];
+
+/**
+ * `git version` output as numbers. Vendor suffixes are dropped:
+ * `git version 2.39.2.windows.1`, `git version 2.39.3 (Apple Git-146)` and a
+ * bare `2.43.0` all parse; a missing patch level reads as 0. Null when no
+ * `major.minor` leads the text.
+ */
+export function parseGitVersion(text: string): GitVersion | null {
+  const trimmed = text.trim();
+  const match = /^(?:git version\s+)?(\d+)\.(\d+)(?:\.(\d+))?/.exec(trimmed);
+  if (!match) return null;
+  return {
+    major: Number(match[1]),
+    minor: Number(match[2]),
+    patch: match[3] === undefined ? 0 : Number(match[3]),
+    text: trimmed,
+  };
+}
+
+/**
+ * Is `version` at or above `floor`? An unknown version is not: every floor
+ * guards a behaviour CodeWiki may rely on only when it is proven present.
+ */
+export function gitAtLeast(version: GitVersion | null, floor: GitVersionFloor): boolean {
+  if (!version) return false;
+  const have = [version.major, version.minor, version.patch];
+  for (let i = 0; i < 3; i += 1) {
+    if (have[i] !== floor[i]) return have[i] > floor[i];
+  }
+  return true;
+}
+
+let versionMemo: Promise<GitVersion | null> | null = null;
+
+/**
+ * The git binary's version, read once per process: every clone this process
+ * reads is read by the same binary. A failed probe is not remembered, so a
+ * transient failure costs one retry rather than a process lifetime of Unknown.
+ * Runs in the temp dir because the version does not depend on any repository.
+ */
+function readGitVersion(): Promise<GitVersion | null> {
+  if (versionMemo) return versionMemo;
+  const probe = runGit(tmpdir(), ["version"]).then((result) =>
+    result.ok ? parseGitVersion(result.stdout) : null,
+  );
+  versionMemo = probe;
+  void probe.then((version) => {
+    if (version === null && versionMemo === probe) versionMemo = null;
+  });
+  return probe;
+}
+
+/** Test seam: forget the memoized git version. */
+export function _resetGitVersionMemoForTests(): void {
+  versionMemo = null;
+}
+
+/* ------------------------------------------------------------------------- */
+/* Tracking ref                                                              */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * A clone's **Tracking ref** for its trunk, or why it cannot be named. `ref`
+ * is `<remote>/<branch>` without `refs/remotes/`, null when the clone has none
+ * (local-only, never fetched). `error` is a configuration error the reader
+ * must fix, worded for them.
+ */
+export type TrackingRefResolution =
+  | { ok: true; ref: string | null }
+  | { ok: false; error: string };
+
+/**
+ * The **Tracking ref** resolution order (ADR-0059), shared by both adapters so
+ * the fake cannot model a different policy from the real one:
+ *
+ *   1. `refs/remotes/$CODEWIKI_TRUNK_REMOTE/<trunk>` when the variable is set.
+ *      It is then the only candidate: a value that is not a remote name, or a
+ *      ref this clone lacks, is a configuration error naming the variable,
+ *      never a fallthrough. The variable is an explicit override, not one side
+ *      of a precedence chain (ADR-0040:30); an override that silently lost to
+ *      another remote would measure against a ref its owner ruled out;
+ *   2. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
+ *      it is a remote-tracking ref this clone holds — a fork's clone tracking
+ *      `upstream/main` is measured against that, not against its own `origin`;
+ *   3. `refs/remotes/origin/<trunk>`;
+ *   4. none.
  *
  * Per clone, never in `policy.json`: which remote holds the canonical trunk is
  * a fact about one checkout's remotes, and two developers sharing a wiki can
  * legitimately name it differently (CONTEXT.md, **Wiki policy**). Whichever
- * wins is named in every label, so falling through never misattributes.
+ * wins is named in every label, so falling through never misattributes. Only
+ * reads consult it until P5.2 moves stamping onto it.
  */
 async function resolveTrackingRef(
   trunk: string,
@@ -103,28 +357,308 @@ async function resolveTrackingRef(
     upstream(): Promise<string | null>;
     exists(ref: string): Promise<boolean>;
   },
-): Promise<string | null> {
-  if (!isBranchName(trunk)) return null;
+): Promise<TrackingRefResolution> {
+  if (!isBranchName(trunk)) return { ok: true, ref: null };
   const remote = process.env[TRUNK_REMOTE_ENV]?.trim();
-  const candidates = [
-    await probe.upstream(),
-    remote && REMOTE_PATTERN.test(remote) ? `${remote}/${trunk}` : null,
-    `origin/${trunk}`,
-  ];
-  for (const candidate of candidates) {
+  if (remote) {
+    const ref = `${remote}/${trunk}`;
+    if (!REMOTE_PATTERN.test(remote) || !isBranchName(ref)) {
+      return {
+        ok: false,
+        error:
+          `${TRUNK_REMOTE_ENV} is ${JSON.stringify(remote)}, which is not a remote name. ` +
+          `Set it to the remote that holds the canonical ${trunk}, or unset it.`,
+      };
+    }
+    if (await probe.exists(ref)) return { ok: true, ref };
+    return {
+      ok: false,
+      error:
+        `${TRUNK_REMOTE_ENV} names the remote "${remote}", but this clone has no ` +
+        `refs/remotes/${ref}. Fetch that remote, or unset ${TRUNK_REMOTE_ENV}.`,
+    };
+  }
+  for (const candidate of [await probe.upstream(), `origin/${trunk}`]) {
     if (candidate && isBranchName(candidate) && (await probe.exists(candidate))) {
-      return candidate;
+      return { ok: true, ref: candidate };
     }
   }
-  return null;
+  return { ok: true, ref: null };
 }
+
+/* ------------------------------------------------------------------------- */
+/* Clone facts and first-parent lines                                        */
+/* ------------------------------------------------------------------------- */
+
+/** What one `rev-parse` says about a clone, plus the digest its memos key on. */
+export type RepoFacts = {
+  /** The absolute git common dir: the one `.git` every worktree shares. */
+  commonDir: string;
+  /** The work tree's top level, exactly as git prints it (forward slashes on Windows). */
+  toplevel: string;
+  shallow: boolean;
+  /**
+   * `full`, or `shallow:` plus a digest of `<commonDir>/shallow`. Every memo
+   * that holds a first-parent line keys on it: `git fetch --unshallow` or
+   * `--deepen` rewrites that file and lengthens every line without moving any
+   * tip, so a tip-keyed memo alone would keep answering from the old boundary.
+   */
+  shallowKey: string;
+};
+
+/** {@link RepoFacts.shallowKey} for the given shallow-file bytes. */
+function shallowKeyOf(bytes: string | Buffer): string {
+  return `shallow:${createHash("sha1").update(bytes).digest("hex")}`;
+}
+
+/**
+ * The shallow file read with fs, not git. A clone git calls shallow but whose
+ * file cannot be read gets a key no memo holds, so nothing is served from a
+ * boundary that was never seen.
+ */
+async function readShallowKey(commonDir: string): Promise<string> {
+  try {
+    return shallowKeyOf(await readFile(join(commonDir, "shallow")));
+  } catch {
+    return `shallow:unread:${randomUUID()}`;
+  }
+}
+
+/**
+ * The common dir, top level and shallowness in one `rev-parse`. The common
+ * dir comes back relative to `cwd` (or absolute, which `resolve` keeps) and is
+ * resolved here.
+ *
+ * Never `--path-format=absolute`: that flag arrived in git 2.31, and an older
+ * rev-parse echoes an unknown dash-argument to stdout and still exits 0, so its
+ * answer would be the flag's own text followed by the dir. The same echo is
+ * why output that is not exactly three lines, or whose last is not
+ * `true`/`false` (`--is-shallow-repository` arrived in 2.15), is refused.
+ */
+async function readRepoFacts(cwd: string): Promise<GitAnswer<RepoFacts>> {
+  const result = await runGit(cwd, [
+    "rev-parse",
+    "--git-common-dir",
+    "--show-toplevel",
+    "--is-shallow-repository",
+  ]);
+  if (!result.ok) return unanswered(result);
+  const lines = splitLines(result.stdout);
+  if (lines.length !== 3) return GIT_FAILED;
+  const [common, toplevel, shallowText] = lines;
+  if (!common || !toplevel || common.startsWith("-") || toplevel.startsWith("-")) {
+    return GIT_FAILED;
+  }
+  if (shallowText !== "true" && shallowText !== "false") return GIT_FAILED;
+  const commonDir = resolve(cwd, common);
+  const shallow = shallowText === "true";
+  return answered({
+    commonDir,
+    toplevel,
+    shallow,
+    shallowKey: shallow ? await readShallowKey(commonDir) : "full",
+  });
+}
+
+/** Where a value sits on one first-parent line. */
+export type LineLookup =
+  | { kind: "member"; full: string; index: number }
+  | { kind: "non-member" }
+  | { kind: "ambiguous" };
+
+/**
+ * One tip's first-parent line, newest first (`commits[0]` is the tip), indexed
+ * for exact and prefix membership. `index` is the distance from the tip, so on
+ * one line a value at `i` is contained in a commit at `j` exactly when
+ * `i >= j`.
+ */
+export type FirstParentLine = {
+  tip: string;
+  commits: readonly string[];
+  /**
+   * A full value matches exactly; a shorter one (4 or more hex digits) by a
+   * prefix unique on this line. A prefix two line commits share is
+   * `ambiguous`, never a guess at either. Anything that is not hex is a
+   * `non-member`.
+   */
+  lookup(value: string): LineLookup;
+};
+
+/** Index lowercase full shas, newest first, as a {@link FirstParentLine}. */
+export function indexFirstParentLine(commits: readonly string[]): FirstParentLine {
+  const position = new Map<string, number>();
+  commits.forEach((sha, index) => {
+    if (!position.has(sha)) position.set(sha, index);
+  });
+  // Built on the first prefix lookup: most values are stored full.
+  let sorted: string[] | null = null;
+  return {
+    tip: commits[0] ?? "",
+    commits,
+    lookup(value) {
+      const needle = value.trim().toLowerCase();
+      if (!SHA_PATTERN.test(needle)) return { kind: "non-member" };
+      const exact = position.get(needle);
+      if (exact !== undefined) return { kind: "member", full: needle, index: exact };
+      sorted ??= [...position.keys()].sort();
+      let low = 0;
+      let high = sorted.length;
+      while (low < high) {
+        const mid = (low + high) >>> 1;
+        if (sorted[mid] < needle) low = mid + 1;
+        else high = mid;
+      }
+      const first = sorted[low];
+      if (!first?.startsWith(needle)) return { kind: "non-member" };
+      if (sorted[low + 1]?.startsWith(needle)) return { kind: "ambiguous" };
+      return { kind: "member", full: first, index: position.get(first)! };
+    },
+  };
+}
+
+/**
+ * Git config keys that make a clone partial: git registers a promisor remote
+ * for a true `remote.<name>.promisor`, for any `remote.<name>.partialclonefilter`
+ * and for `extensions.partialclone`; git before 2.24 kept that remote's filter
+ * in `core.partialclonefilter`. `--get-regexp` matches the lowercased key.
+ */
+const PARTIAL_CLONE_KEYS =
+  String.raw`^(remote\..+\.(promisor|partialclonefilter)|extensions\.partialclone|core\.partialclonefilter)$`;
+
+/**
+ * The filter a promisor remote with none recorded contributes. It names no
+ * filter anyone recognises, so a consumer reads it as it reads any
+ * unrecognised one: neither trees nor blobs may be read historically.
+ */
+export const UNRECORDED_PARTIAL_FILTER = "unrecorded";
+
+/** Git's boolean config reading: a key with no value is true. */
+function configBool(value: string | null): boolean {
+  if (value === null) return true;
+  const text = value.trim().toLowerCase();
+  if (text === "true" || text === "yes" || text === "on") return true;
+  if (text === "false" || text === "no" || text === "off" || text === "") return false;
+  const n = Number(text);
+  return Number.isFinite(n) && n !== 0;
+}
+
+/** `config -z` entries: `key\nvalue\0`, or `key\0` for a key with no value. */
+function configEntries(stdout: string): Array<[key: string, value: string | null]> {
+  return splitNul(stdout).map((entry) => {
+    const newline = entry.indexOf("\n");
+    return newline < 0 ? [entry, null] : [entry.slice(0, newline), entry.slice(newline + 1)];
+  });
+}
+
+/**
+ * The filter of each promisor remote, sorted and without repeats; empty for a
+ * full clone. The keys are listed in {@link PARTIAL_CLONE_KEYS}.
+ */
+function promisorFilters(entries: Array<[string, string | null]>): string[] {
+  const promisors = new Set<string>();
+  const filters = new Map<string, string>();
+  let extensionRemote: string | null = null;
+  let legacyFilter: string | null = null;
+  for (const [key, value] of entries) {
+    if (key === "extensions.partialclone") {
+      if (value?.trim()) {
+        extensionRemote = value.trim();
+        promisors.add(extensionRemote);
+      }
+    } else if (key === "core.partialclonefilter") {
+      legacyFilter = value?.trim() || null;
+    } else if (key.endsWith(".promisor")) {
+      const remote = key.slice("remote.".length, -".promisor".length);
+      if (configBool(value)) promisors.add(remote);
+    } else if (key.endsWith(".partialclonefilter")) {
+      const remote = key.slice("remote.".length, -".partialclonefilter".length);
+      promisors.add(remote);
+      if (value?.trim()) filters.set(remote, value.trim());
+    }
+  }
+  const found = [...promisors].map(
+    (remote) =>
+      filters.get(remote) ??
+      (remote === extensionRemote ? legacyFilter : null) ??
+      UNRECORDED_PARTIAL_FILTER,
+  );
+  return [...new Set(found)].sort();
+}
+
+/* ------------------------------------------------------------------------- */
+/* The port                                                                  */
+/* ------------------------------------------------------------------------- */
 
 export interface GitPort {
   /** Short HEAD sha; null when `cwd` has no usable git repo. */
   headSha(cwd: string): Promise<string | null>;
   /**
+   * HEAD's full sha (`rev-parse --verify HEAD`): the commit a read places
+   * evidence against. An unborn HEAD fails like any other git failure.
+   */
+  headFullSha(cwd: string): Promise<GitAnswer<string>>;
+  /** The clone-wide facts placement keys its memos on ({@link RepoFacts}). */
+  repoFacts(cwd: string): Promise<GitAnswer<RepoFacts>>;
+  /**
+   * The top level of the work tree holding `dir`, exactly as git prints it.
+   * On Windows that is a forward-slash long path, while Node may hold the same
+   * directory under an 8.3 short name, so compare it with another path git
+   * printed or through `realpath.native`, never as a string.
+   */
+  showToplevel(dir: string): Promise<GitAnswer<string>>;
+  /**
+   * The filter of each promisor remote (`blob:none`, `tree:0`, …), or
+   * {@link UNRECORDED_PARTIAL_FILTER} for one that records none; empty for a
+   * full clone. Read from config alone, so it reads no object.
+   */
+  partialCloneFilters(cwd: string): Promise<GitAnswer<string[]>>;
+  /**
+   * Does `.gitignore` ignore `path` (relative to `cwd`)? `check-ignore -q`:
+   * exit 0 is true, 1 false, anything else (128 for a path outside the
+   * repository) unanswered. A directory that does not exist yet must be passed
+   * with its trailing slash, or a `dir/` pattern cannot match it. Never
+   * `--no-index`: a tracked path is in the repository whatever the ignore
+   * rules say.
+   */
+  isIgnored(cwd: string, path: string): Promise<GitAnswer<boolean>>;
+  /**
+   * Which of `paths` (relative to `cwd`) the index holds as gitlinks
+   * (mode 160000, a submodule's commit). Pathspecs are literal.
+   */
+  gitlinksAmong(cwd: string, paths: readonly string[]): Promise<GitAnswer<string[]>>;
+  /**
+   * Full refname → full sha for those of `refs` that exist, from one
+   * `for-each-ref`; a ref missing here is simply absent from the map. Every
+   * ref must be fully qualified (`refs/heads/main`).
+   */
+  refTips(cwd: string, refs: readonly string[]): Promise<GitAnswer<ReadonlyMap<string, string>>>;
+  /**
+   * Every commit on `tip`'s first-parent line, unbounded, indexed for
+   * membership. `tip` must be a full sha: placement passes the tip it read,
+   * so a ref moving mid-request cannot change which line is walked.
+   */
+  firstParentLine(cwd: string, tip: string): Promise<GitAnswer<FirstParentLine>>;
+  /**
+   * `merge-base --is-ancestor`: exit 0 true, exit 1 false, anything else
+   * (an unknown commit is 128) unanswered. Full shas only.
+   */
+  isAncestor(cwd: string, ancestor: string, descendant: string): Promise<GitAnswer<boolean>>;
+  /**
+   * Every commit reachable from a local ref or a reflog (`rev-list --all
+   * --reflog`): what "in clone" means (ADR-0059). A commit merely present in
+   * the object store, or fetchable, is not in it.
+   */
+  reachableCommits(cwd: string): Promise<GitAnswer<ReadonlySet<string>>>;
+  /** The git binary's version, read once per process; null when unreadable. */
+  gitVersion(): Promise<GitVersion | null>;
+  /**
    * Repo-relative posix paths changed between `sha` and the working tree
    * (committed + staged + unstaged all count); null = no usable baseline.
+   *
+   * `--no-renames`: rename detection compares blob contents, which a blobless
+   * clone would have to fetch, and a rename then lists its old path as well
+   * as its new one, which is the Reference a Page most likely still cites.
+   * `sha` must come from placement (`placedSha`), never a stored value.
    */
   changedFilesSince(cwd: string, sha: string): Promise<Set<string> | null>;
   /**
@@ -132,9 +666,18 @@ export interface GitPort {
    * "what did I just touch" set for drift repair); null on any git failure.
    */
   dirtyFiles(cwd: string): Promise<string[] | null>;
-  /** old-path → new-path renames between `sha` and the working tree; null on failure. */
+  /**
+   * old-path → new-path renames between `sha` and the working tree; null on
+   * failure. Rename detection reads historical blobs, so callers pass only a
+   * placed sha (`placedSha`), and only where the clone may read blobs without
+   * a lazy fetch (`facts.history.blobs`).
+   */
   renamedFilesSince(cwd: string, sha: string): Promise<Map<string, string> | null>;
-  /** File contents as of `sha`; null when git can't produce them. */
+  /**
+   * File contents as of `sha`; null when git can't produce them. A historical
+   * blob read: callers pass only a placed sha (`placedSha`), and only where
+   * `facts.history.blobs` allows it.
+   */
   showFileAtSha(cwd: string, sha: string, path: string): Promise<string | null>;
   /**
    * Repo file listing (posix, repo-relative): tracked files, plus
@@ -167,7 +710,8 @@ export interface GitPort {
    *
    * First-parent, not ancestry: a commit merged in from a side branch *is* an
    * ancestor of the trunk yet holds no position in the total order Lag counts
-   * against, and squash-merge deletes it outright.
+   * against, and squash-merge deletes it outright. Kept for `resolveAnchor`'s
+   * local-trunk check until P5.2 moves stamping onto placement.
    */
   firstParentContains(
     cwd: string,
@@ -175,33 +719,40 @@ export interface GitPort {
     sha: string,
   ): Promise<boolean | null>;
   /**
-   * The branch `refs/remotes/origin/HEAD` names, without the remote prefix —
-   * the first probe when auto-detecting an undeclared Trunk. Null when the ref
-   * is unset (a common state in fresh clones) or unusable.
+   * The branch `refs/remotes/<remote>/HEAD` names, without the remote prefix —
+   * with `origin`, the first probe when auto-detecting an undeclared Trunk.
+   * Null when the ref is unset (a common state in fresh clones) or unusable.
    */
-  originDefaultBranch(cwd: string): Promise<string | null>;
+  remoteDefaultBranch(cwd: string, remote: string): Promise<string | null>;
   /**
-   * The **Trunk**'s first-parent commits, newest first, each with the files it
+   * The first-parent commits from `tip`, newest first, each with the files it
    * touched — the one git pass **Lag** counts against (ADR-0041).
    *
    * First-parent for the same reason {@link firstParentContains} is: only that
-   * line is a total order a Page anchor can hold a position in. `limit` bounds
-   * the walk, which callers set from the oldest anchor they need to reach
-   * rather than reading all history. Null on any git failure.
+   * line is a total order a Page anchor can hold a position in. `tip` is the
+   * full sha the caller already read, so a commit landing between that read
+   * and this walk cannot hand back a different line. `limit` bounds the walk,
+   * which callers set from the oldest anchor they need to reach rather than
+   * reading all history.
+   *
+   * `--diff-merges=first-parent` lists what each merge brought in against its
+   * first parent, stated rather than left to the version's defaults; a git
+   * below {@link DIFF_MERGES_FLOOR} rejects it, so the caller checks the floor
+   * first. The walk reads each commit's tree, so in a treeless partial clone
+   * it could answer only by fetching trees; callers skip it there on every
+   * git version (ADR-0059).
    */
   firstParentHistory(
     cwd: string,
-    branch: string,
-    opts?: { limit?: number },
-  ): Promise<TrunkCommit[] | null>;
+    opts: { tip: string; limit?: number },
+  ): Promise<GitAnswer<TrunkCommit[]>>;
   /**
    * This clone's **Tracking ref** for `trunk`, as `<remote>/<branch>` (without
-   * `refs/remotes/`): the trunk's configured upstream, else
-   * `$CODEWIKI_TRUNK_REMOTE/<trunk>`, else `origin/<trunk>` — the first that
-   * exists here (see {@link resolveTrackingRef}). Null when none does (a
+   * `refs/remotes/`), or the configuration error that prevents naming one (see
+   * {@link resolveTrackingRef}). `ref` is null when the clone has none (a
    * local-only clone, never fetched) or git cannot answer.
    */
-  trackingRef(cwd: string, trunk: string): Promise<string | null>;
+  trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
   /**
    * When this clone last fetched `trackingRef` (`<remote>/<branch>`), epoch
    * ms: the newest `FETCH_HEAD`, in the git common dir or any linked
@@ -227,21 +778,22 @@ export interface GitPort {
    * and when this clone last fetched.
    *
    * An annotation, never an input: CodeWiki does not fetch (ADR-0040), so the
-   * tracking ref is exactly as the last `git fetch` left it, and Lag still
-   * counts against the local ref. What this buys is an explanation when two
-   * clones of one wiki report different Lag. Null when there is no tracking
-   * ref or git cannot answer.
+   * tracking ref is exactly as the last `git fetch` left it. Null when there is
+   * no tracking ref, its resolution is a configuration error, or git cannot
+   * answer.
    *
-   * `localSha` pins the local side to the tip a Lag walk already read. Without
-   * it the local ref is resolved again at call time, and a commit or pull
-   * landing in between would describe a different commit from the one the
-   * Lag figures name (the second-probe hazard `WikiLagMeasurement` avoids).
-   * A `localSha` that is not a sha answers null rather than reaching argv.
+   * `localSha` and `trackingSha` pin each side to a tip the caller already
+   * read. Unpinned, a side is resolved again at call time, and a commit, pull
+   * or fetch landing in between would describe a different commit from the
+   * one the Lag figures name (the second-probe hazard `WikiLagMeasurement`
+   * avoids). A pin that is not a sha answers null rather than reaching argv.
+   * The Tracking ref and the fetch time are read through the port the call
+   * was made on, so a substituted `lastFetchAt` answers here too.
    */
   compareWithTrackingRef(
     cwd: string,
     branch: string,
-    opts?: { localSha?: string },
+    opts?: { localSha?: string; trackingSha?: string },
   ): Promise<TrackingRefComparison | null>;
 }
 
@@ -269,19 +821,6 @@ export type TrunkCommit = {
   /** Repo-relative posix paths this commit touched. */
   files: string[];
 };
-
-async function run(cwd: string, args: string[]): Promise<string | null> {
-  try {
-    const { stdout } = await execFile("git", args, {
-      cwd,
-      timeout: TIMEOUT_MS,
-      maxBuffer: MAX_BUFFER,
-    });
-    return stdout;
-  } catch {
-    return null;
-  }
-}
 
 /**
  * Newline-separated paths. Only for output produced under
@@ -315,21 +854,15 @@ function splitNul(stdout: string): string[] {
  */
 const RAW_PATHS = ["-c", "core.quotePath=false"];
 
-/**
- * The absolute git common dir: the one `.git` every worktree of a clone
- * shares, and so the home of the refs a fetch updates. `rev-parse` prints it
- * relative to `cwd` (or absolute, which `resolve` keeps), so it is resolved
- * here.
- *
- * Never `--path-format=absolute`: that flag arrived in git 2.31, and an older
- * rev-parse echoes an unknown dash-argument to stdout and still exits 0, so
- * its answer would be the flag's own text followed by the dir. Output that is
- * not one line naming a path is refused for the same reason.
- */
-async function gitCommonDir(cwd: string): Promise<string | null> {
-  const out = (await run(cwd, ["rev-parse", "--git-common-dir"]))?.trim();
-  if (!out || out.includes("\n") || out.startsWith("-")) return null;
-  return resolve(cwd, out);
+/** Lowercase full shas, one per line; null when a line is anything else. */
+function parseShaLines(stdout: string): string[] | null {
+  const shas: string[] = [];
+  for (const line of splitLines(stdout)) {
+    const sha = line.trim().toLowerCase();
+    if (!isFullSha(sha)) return null;
+    shas.push(sha);
+  }
+  return shas;
 }
 
 /**
@@ -439,9 +972,116 @@ export const systemGit: GitPort = {
     return out?.trim() || null;
   },
 
+  async headFullSha(cwd) {
+    const result = await runGit(cwd, ["rev-parse", "--verify", "HEAD"]);
+    if (!result.ok) return unanswered(result);
+    const sha = result.stdout.trim().toLowerCase();
+    return isFullSha(sha) ? answered(sha) : GIT_FAILED;
+  },
+
+  async repoFacts(cwd) {
+    return readRepoFacts(cwd);
+  },
+
+  async showToplevel(dir) {
+    const result = await runGit(dir, ["rev-parse", "--show-toplevel"]);
+    if (!result.ok) return unanswered(result);
+    const lines = splitLines(result.stdout);
+    return lines.length === 1 && lines[0] && !lines[0].startsWith("-")
+      ? answered(lines[0])
+      : GIT_FAILED;
+  },
+
+  async partialCloneFilters(cwd) {
+    const result = await runGit(cwd, ["config", "-z", "--get-regexp", PARTIAL_CLONE_KEYS]);
+    // Exit 1 is config's "no key matched": a full clone.
+    if (!result.ok) {
+      return result.kind === "exit" && result.code === 1 ? answered([]) : unanswered(result);
+    }
+    return answered(promisorFilters(configEntries(result.stdout)));
+  },
+
+  async isIgnored(cwd, path) {
+    if (!path || path.includes("\u0000")) return GIT_FAILED;
+    const result = await runGit(cwd, ["check-ignore", "-q", "--", path]);
+    if (result.ok) return answered(true);
+    if (result.kind === "exit" && result.code === 1) return answered(false);
+    return unanswered(result);
+  },
+
+  async gitlinksAmong(cwd, paths) {
+    const wanted = new Set(paths.filter((path) => path && !path.includes("\u0000")));
+    if (wanted.size === 0) return answered([]);
+    // Literal pathspecs: a directory named `[abc]` must not match `a`.
+    const result = await runGit(cwd, [
+      "--literal-pathspecs",
+      "ls-files",
+      "-s",
+      "-z",
+      "--",
+      ...wanted,
+    ]);
+    if (!result.ok) return unanswered(result);
+    const gitlinks = new Set<string>();
+    for (const record of splitNul(result.stdout)) {
+      const m = /^(\d+) [0-9a-f]+ \d+\t([\s\S]+)$/.exec(record);
+      if (m && m[1] === "160000" && wanted.has(m[2])) gitlinks.add(m[2]);
+    }
+    return answered([...gitlinks].sort());
+  },
+
+  async refTips(cwd, refs) {
+    if (!refs.every(isFullRefname)) return GIT_FAILED;
+    const wanted = new Set(refs);
+    if (wanted.size === 0) return answered(new Map());
+    const result = await runGit(cwd, [
+      "for-each-ref",
+      "--format=%(objectname) %(refname)",
+      ...wanted,
+    ]);
+    if (!result.ok) return unanswered(result);
+    // A pattern also matches refs beneath it (`refs/heads/main` matches
+    // `refs/heads/main/x`), so only exact names are kept.
+    const tips = new Map<string, string>();
+    for (const line of splitLines(result.stdout)) {
+      const space = line.indexOf(" ");
+      const sha = line.slice(0, space).toLowerCase();
+      const ref = line.slice(space + 1);
+      if (space > 0 && wanted.has(ref) && isFullSha(sha)) tips.set(ref, sha);
+    }
+    return answered(tips);
+  },
+
+  async firstParentLine(cwd, tip) {
+    if (!isFullSha(tip)) return GIT_FAILED;
+    const result = await runGit(cwd, ["rev-list", "--first-parent", tip, "--"]);
+    if (!result.ok) return unanswered(result);
+    const commits = parseShaLines(result.stdout);
+    return commits ? answered(indexFirstParentLine(commits)) : GIT_FAILED;
+  },
+
+  async isAncestor(cwd, ancestor, descendant) {
+    if (!isFullSha(ancestor) || !isFullSha(descendant)) return GIT_FAILED;
+    const result = await runGit(cwd, ["merge-base", "--is-ancestor", ancestor, descendant]);
+    if (result.ok) return answered(true);
+    if (result.kind === "exit" && result.code === 1) return answered(false);
+    return unanswered(result);
+  },
+
+  async reachableCommits(cwd) {
+    const result = await runGit(cwd, ["rev-list", "--all", "--reflog"]);
+    if (!result.ok) return unanswered(result);
+    const commits = parseShaLines(result.stdout);
+    return commits ? answered(new Set(commits)) : GIT_FAILED;
+  },
+
+  async gitVersion() {
+    return readGitVersion();
+  },
+
   async changedFilesSince(cwd, sha) {
     if (!isSha(sha)) return null;
-    const out = await run(cwd, ["diff", "--name-only", "-z", sha]);
+    const out = await run(cwd, ["diff", "--name-only", "-z", "--no-renames", sha]);
     return out === null ? null : new Set(splitNul(out).map(toPosixPath));
   },
 
@@ -548,8 +1188,8 @@ export const systemGit: GitPort = {
     return false;
   },
 
-  async firstParentHistory(cwd, branch, opts) {
-    if (!isBranchName(branch)) return null;
+  async firstParentHistory(cwd, opts) {
+    if (!isFullSha(opts.tip)) return GIT_FAILED;
     // NUL between records and US between the two header fields, so neither can
     // collide with a path. `-z` is deliberately *not* used here: it would make
     // git terminate its own format output and every filename with NUL too,
@@ -559,19 +1199,20 @@ export const systemGit: GitPort = {
       ...RAW_PATHS,
       "log",
       "--first-parent",
+      "--diff-merges=first-parent",
       "--name-only",
       "--no-renames",
       "--format=%x00%H%x1f%ct",
-      ...(opts?.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
-      `refs/heads/${branch}`,
+      ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
+      opts.tip,
       "--",
     ];
-    const out = await run(cwd, args);
-    if (out === null) return null;
+    const result = await runGit(cwd, args);
+    if (!result.ok) return unanswered(result);
     const commits: TrunkCommit[] = [];
-    for (const record of out.split("\u0000")) {
+    for (const record of result.stdout.split("\u0000")) {
       if (!record.trim()) continue;
-      const [header, ...rest] = record.split("\n");
+      const [header, ...rest] = record.split(/\r?\n/);
       const [sha, seconds] = header.split("\u001f");
       if (!sha) continue;
       const at = Number.parseInt(seconds ?? "", 10);
@@ -581,7 +1222,7 @@ export const systemGit: GitPort = {
         files: splitPaths(rest.join("\n")),
       });
     }
-    return commits;
+    return answered(commits);
   },
 
   async trackingRef(cwd, trunk) {
@@ -619,8 +1260,8 @@ export const systemGit: GitPort = {
     const slash = trackingRef.indexOf("/");
     const remote = trackingRef.slice(0, Math.max(0, slash));
     const branch = trackingRef.slice(slash + 1);
-    const [common, url, sha] = await Promise.all([
-      gitCommonDir(cwd),
+    const [facts, url, sha] = await Promise.all([
+      readRepoFacts(cwd),
       // `get-url`, not `config remote.<name>.url`: it applies `insteadOf`
       // rewriting, and the rewritten URL is the one a fetch records.
       REMOTE_PATTERN.test(remote) ? run(cwd, ["remote", "get-url", remote]) : null,
@@ -628,8 +1269,8 @@ export const systemGit: GitPort = {
     ]);
     const remoteUrl = url?.split(/\r?\n/)[0]?.trim();
     const refSha = sha?.trim().toLowerCase();
-    if (common && remoteUrl && refSha) {
-      const fetchedAt = await newestTrackedFetch(common, {
+    if (facts.ok && remoteUrl && refSha) {
+      const fetchedAt = await newestTrackedFetch(facts.value.commonDir, {
         branch,
         url: fetchHeadUrl(remoteUrl),
         sha: refSha,
@@ -657,12 +1298,15 @@ export const systemGit: GitPort = {
 
   async compareWithTrackingRef(cwd, branch, opts) {
     if (!isBranchName(branch)) return null;
-    const pinned = opts?.localSha;
-    if (pinned !== undefined && !isSha(pinned)) return null;
-    const tracking = await systemGit.trackingRef(cwd, branch);
+    const { localSha, trackingSha } = opts ?? {};
+    if (localSha !== undefined && !isSha(localSha)) return null;
+    if (trackingSha !== undefined && !isSha(trackingSha)) return null;
+    const port: GitPort = this ?? systemGit;
+    const resolution = await port.trackingRef(cwd, branch);
+    const tracking = resolution.ok ? resolution.ref : null;
     if (!tracking) return null;
-    const local = pinned ?? `refs/heads/${branch}`;
-    const remote = `refs/remotes/${tracking}`;
+    const local = localSha ?? `refs/heads/${branch}`;
+    const remote = trackingSha ?? `refs/remotes/${tracking}`;
     // `--first-parent` walks only the included tip's first-parent line (Lag's
     // units: a merged PR is one commit); the excluded side is subtracted by
     // full reachability, git's default, so nothing both refs already hold ever
@@ -676,26 +1320,31 @@ export const systemGit: GitPort = {
     const [trackingOnly, localOnly, fetchedAt] = await Promise.all([
       count(`${local}..${remote}`),
       count(`${remote}..${local}`),
-      systemGit.lastFetchAt(cwd, tracking),
+      port.lastFetchAt(cwd, tracking),
     ]);
     if (trackingOnly === null || localOnly === null) return null;
     return { trackingRef: tracking, trackingOnly, localOnly, fetchedAt };
   },
 
-  async originDefaultBranch(cwd) {
+  async remoteDefaultBranch(cwd, remote) {
+    if (!REMOTE_PATTERN.test(remote)) return null;
     const out = await run(cwd, [
       "symbolic-ref",
       "--short",
-      "refs/remotes/origin/HEAD",
+      `refs/remotes/${remote}/HEAD`,
     ]);
     const value = out?.trim();
     if (!value) return null;
-    const branch = value.startsWith("origin/")
-      ? value.slice("origin/".length)
+    const branch = value.startsWith(`${remote}/`)
+      ? value.slice(remote.length + 1)
       : value;
     return isBranchName(branch) ? branch : null;
   },
 };
+
+/* ------------------------------------------------------------------------- */
+/* The fake                                                                  */
+/* ------------------------------------------------------------------------- */
 
 /**
  * Fixture for {@link createFakeGit}. Every field defaults to the "no usable
@@ -722,7 +1371,10 @@ export type FakeGitFixture = {
   fileShas?: Record<string, string | null>;
   /**
    * First-parent Trunk history, newest first — the Lag fixture (ADR-0041).
-   * Omit ⇒ no usable history (null), like every other unset git answer.
+   * Omit ⇒ no usable history (null), like every other unset git answer. It
+   * also names the trunk's tip: without a {@link graph}, `refTips` answers
+   * `refs/heads/<trunk>` with its first commit and nothing else, and
+   * `firstParentHistory` answers from that tip alone.
    */
   trunkHistory?: TrunkCommit[];
   /**
@@ -736,6 +1388,20 @@ export type FakeGitFixture = {
    * a detached HEAD, a differently-named trunk, or a missing ref.
    */
   trunk?: FakeTrunkFixture;
+  /**
+   * A commit graph every history answer is derived from, so the placement
+   * primitives, the Lag walk and the Tracking-ref comparison agree by
+   * construction (ADR-0059). With one, the fixture declares a repository
+   * whether or not it sets `headSha`, and the graph outranks `headSha`,
+   * `trunkHistory` and the trunk fixture's `branches`, `remoteRefs`,
+   * `upstream` and `tracking`; the trunk fixture still names the trunk, the
+   * checked-out branch, `origin/HEAD` and the fetch time, and the flat fields
+   * still answer what a graph does not describe (diffs, listings, contents).
+   *
+   * Without one, every placement primitive cannot answer, so the existing
+   * fixtures model exactly what they did before placement existed.
+   */
+  graph?: FakeCommitGraph;
 };
 
 export type FakeTrunkFixture = {
@@ -765,26 +1431,255 @@ export type FakeTrunkFixture = {
   fetchedAt?: number | null;
 };
 
-/** The test adapter — the second adapter that makes this seam real. */
-export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
-  // Branch answers exist only for a fixture that declared a repo at all.
-  const topology = fixture.headSha ? (fixture.trunk ?? {}) : null;
-  const trunkName = topology?.name ?? "main";
-  const branches = topology?.branches ?? [trunkName];
-  // The real resolution order over the fixture's refs. Only the trunk carries
-  // a modelled upstream; any other branch has none configured.
-  const trackingRefOf = async (trunk: string): Promise<string | null> => {
-    if (!topology) return null;
-    const remoteRefs = topology.remoteRefs ?? [];
-    return resolveTrackingRef(trunk, {
-      upstream: async () => (trunk === trunkName ? (topology.upstream ?? null) : null),
-      exists: async (ref) => remoteRefs.includes(ref),
-    });
+/** One commit in a {@link FakeCommitGraph}. */
+export type FakeGraphCommit = {
+  /** Full sha. */
+  sha: string;
+  /** Full shas, first parent first. Default none: a root commit. */
+  parents?: string[];
+  /** Commit time, epoch ms. Default 0. */
+  committedAt?: number;
+  /** Paths this commit touched against its first parent. Default none. */
+  files?: string[];
+};
+
+/**
+ * A clone's history as a graph. Every field is read at call time, so a test
+ * can move a ref or deepen the shallow boundary in place and the next call
+ * sees it, as the next git spawn would.
+ */
+export type FakeCommitGraph = {
+  /**
+   * Every commit object the clone holds. One that no ref, HEAD or reflog
+   * reaches models a present-but-unreachable object, which is not in the
+   * clone as placement means it.
+   */
+  commits: FakeGraphCommit[];
+  /** Full refname → full sha: `refs/heads/main`, `refs/remotes/origin/main`. */
+  refs: Record<string, string>;
+  /** The full sha HEAD resolves to; null models an unborn HEAD. */
+  head: string | null;
+  /** Commits only a reflog still names; reachable, with their ancestors. */
+  reflogOnly?: string[];
+  /** A shallow clone: git reads each boundary commit as parentless. */
+  shallow?: { boundary: string[] };
+  /** What `partialCloneFilters` answers. Default none: a full clone. */
+  partialFilters?: string[];
+  /** `git version` output, e.g. `"2.44.0"`. Default: unreadable (null). */
+  gitVersion?: string;
+  /** The trunk's configured upstream, as `<remote>/<branch>`. Default none. */
+  upstream?: string | null;
+  /**
+   * Methods that time out: a {@link GitAnswer} method answers
+   * `git-timed-out`, any other its "no usable git" answer.
+   */
+  timeouts?: (keyof GitPort)[];
+};
+
+/** The methods that answer a {@link GitAnswer}, and so can report a timeout. */
+const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
+  "headFullSha",
+  "repoFacts",
+  "showToplevel",
+  "partialCloneFilters",
+  "isIgnored",
+  "gitlinksAmong",
+  "refTips",
+  "firstParentLine",
+  "isAncestor",
+  "reachableCommits",
+  "firstParentHistory",
+]);
+
+function timedOutAnswer(method: keyof GitPort): unknown {
+  if (ANSWERING_METHODS.has(method)) return GIT_TIMED_OUT;
+  if (method === "trackingRef") return { ok: true, ref: null } satisfies TrackingRefResolution;
+  if (method === "localBranchExists") return false;
+  return null;
+}
+
+/** Wrap every method so the ones `timeouts()` names answer as timed out. */
+function withTimeouts(port: GitPort, timeouts: () => readonly (keyof GitPort)[]): GitPort {
+  type Method = (this: unknown, ...args: unknown[]) => Promise<unknown>;
+  const wrapped: Partial<Record<keyof GitPort, Method>> = {};
+  for (const name of Object.keys(port) as (keyof GitPort)[]) {
+    const method = port[name] as Method;
+    wrapped[name] = function (this: unknown, ...args: unknown[]) {
+      if (timeouts().includes(name)) return Promise.resolve(timedOutAnswer(name));
+      return method.apply(this ?? wrapped, args);
+    };
+  }
+  return wrapped as unknown as GitPort;
+}
+
+/** Queries over a {@link FakeCommitGraph}, re-reading it on every call. */
+function graphModel(graph: FakeCommitGraph) {
+  const lower = (sha: string) => sha.trim().toLowerCase();
+  const commits = () => new Map(graph.commits.map((commit) => [lower(commit.sha), commit]));
+  const boundary = () => new Set((graph.shallow?.boundary ?? []).map(lower));
+  const refs = () =>
+    new Map(Object.entries(graph.refs).map(([ref, sha]) => [ref, lower(sha)] as const));
+
+  const parentsOf = (
+    sha: string,
+    all: Map<string, FakeGraphCommit>,
+    cut: Set<string>,
+  ): string[] =>
+    cut.has(sha) ? [] : (all.get(sha)?.parents ?? []).map(lower).filter((p) => all.has(p));
+
+  /** The first-parent line from `tip`, newest first; empty when `tip` is not held. */
+  const line = (tip: string): string[] => {
+    const all = commits();
+    const cut = boundary();
+    const out: string[] = [];
+    const seen = new Set<string>();
+    for (let at: string | undefined = lower(tip); at && all.has(at) && !seen.has(at); ) {
+      seen.add(at);
+      out.push(at);
+      at = parentsOf(at, all, cut)[0];
+    }
+    return out;
+  };
+
+  /** Every held commit reachable from `roots`, the roots included. */
+  const ancestors = (roots: readonly string[]): Set<string> => {
+    const all = commits();
+    const cut = boundary();
+    const found = new Set<string>();
+    const queue = roots.map(lower).filter((sha) => all.has(sha));
+    while (queue.length > 0) {
+      const sha = queue.pop()!;
+      if (found.has(sha)) continue;
+      found.add(sha);
+      queue.push(...parentsOf(sha, all, cut));
+    }
+    return found;
+  };
+
+  /** A full or unique-prefix sha resolved against every held commit, as git would. */
+  const resolveSha = (value: string): string | null => {
+    const needle = lower(value);
+    if (!isSha(needle)) return null;
+    const matches = [...commits().keys()].filter((sha) => sha.startsWith(needle));
+    return matches.length === 1 ? matches[0] : null;
   };
 
   return {
+    has: (sha: string) => commits().has(lower(sha)),
+    commit: (sha: string) => commits().get(lower(sha)),
+    refs,
+    head: () => (graph.head ? lower(graph.head) : null),
+    boundary: () => [...boundary()].sort(),
+    line,
+    ancestors,
+    resolveSha,
+    reachable: () => {
+      const head = graph.head ? [graph.head] : [];
+      return ancestors([...refs().values(), ...head, ...(graph.reflogOnly ?? [])]);
+    },
+    /** `rev-list --first-parent --count exclude..include`, as git counts it. */
+    count: (exclude: string, include: string): number => {
+      const excluded = ancestors([exclude]);
+      return line(include).filter((sha) => !excluded.has(sha)).length;
+    },
+  };
+}
+
+/** The test adapter — the second adapter that makes this seam real. */
+export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
+  const graphFixture = fixture.graph;
+  const graph = graphFixture ? graphModel(graphFixture) : null;
+  // Branch answers exist only for a fixture that declared a repo at all.
+  const topology = graph || fixture.headSha ? (fixture.trunk ?? {}) : null;
+  const trunkName = topology?.name ?? "main";
+  const branches = topology?.branches ?? [trunkName];
+
+  const remoteRefExists = (ref: string): boolean =>
+    graph
+      ? graph.refs().has(`refs/remotes/${ref}`)
+      : (topology?.remoteRefs ?? []).includes(ref);
+
+  // The real resolution order over the fixture's refs. Only the trunk carries
+  // a modelled upstream; any other branch has none configured.
+  const trackingRefOf = async (trunk: string): Promise<TrackingRefResolution> => {
+    if (!topology) return { ok: true, ref: null };
+    const upstream = graph ? graphFixture?.upstream : topology.upstream;
+    return resolveTrackingRef(trunk, {
+      upstream: async () => (trunk === trunkName ? (upstream ?? null) : null),
+      exists: async (ref) => remoteRefExists(ref),
+    });
+  };
+
+  // Without a graph, the Lag fixture's newest commit is the one tip the fake
+  // can name: the local trunk's, exactly what the old branch-named walk read.
+  const flatTrunkRef = `refs/heads/${trunkName}`;
+  const flatTip = (): string | null =>
+    fixture.trunkHistory && branches.includes(trunkName)
+      ? (fixture.trunkHistory[0]?.sha.toLowerCase() ?? null)
+      : null;
+
+  const port: GitPort = {
     async headSha() {
+      if (graph) return graph.head()?.slice(0, 7) ?? null;
       return fixture.headSha ?? null;
+    },
+    async headFullSha() {
+      const head = graph?.head();
+      return head ? answered(head) : GIT_FAILED;
+    },
+    async repoFacts(cwd) {
+      if (!graph) return GIT_FAILED;
+      const cut = graph.boundary();
+      return answered({
+        commonDir: resolve(cwd, ".git"),
+        toplevel: resolve(cwd),
+        shallow: cut.length > 0,
+        shallowKey: cut.length > 0 ? shallowKeyOf(cut.map((sha) => `${sha}\n`).join("")) : "full",
+      });
+    },
+    async showToplevel() {
+      return GIT_FAILED;
+    },
+    async partialCloneFilters() {
+      if (!graph) return GIT_FAILED;
+      return answered([...new Set(graphFixture?.partialFilters ?? [])].sort());
+    },
+    async isIgnored() {
+      return GIT_FAILED;
+    },
+    async gitlinksAmong() {
+      return GIT_FAILED;
+    },
+    async refTips(_cwd, refs) {
+      if (!refs.every(isFullRefname)) return GIT_FAILED;
+      const tips = new Map<string, string>();
+      if (graph) {
+        const all = graph.refs();
+        for (const ref of refs) {
+          const sha = all.get(ref);
+          if (sha) tips.set(ref, sha);
+        }
+        return answered(tips);
+      }
+      if (!fixture.trunkHistory || refs.some((ref) => ref !== flatTrunkRef)) return GIT_FAILED;
+      const tip = flatTip();
+      if (tip && refs.length > 0) tips.set(flatTrunkRef, tip);
+      return answered(tips);
+    },
+    async firstParentLine(_cwd, tip) {
+      if (!graph || !isFullSha(tip) || !graph.has(tip)) return GIT_FAILED;
+      return answered(indexFirstParentLine(graph.line(tip)));
+    },
+    async isAncestor(_cwd, ancestor, descendant) {
+      if (!graph || !isFullSha(ancestor) || !isFullSha(descendant)) return GIT_FAILED;
+      if (!graph.has(ancestor) || !graph.has(descendant)) return GIT_FAILED;
+      return answered(graph.ancestors([descendant]).has(ancestor.toLowerCase()));
+    },
+    async reachableCommits() {
+      return graph ? answered(graph.reachable()) : GIT_FAILED;
+    },
+    async gitVersion() {
+      return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
     },
     async changedFilesSince() {
       return fixture.changedFiles ? new Set(fixture.changedFiles.map(toPosixPath)) : null;
@@ -813,57 +1708,121 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
     async currentBranch() {
       if (!topology) return null;
-      return topology.branch ?? trunkName;
+      if (topology.branch !== undefined || !graph) return topology.branch ?? trunkName;
+      // The branch whose tip HEAD sits at, the trunk first; else detached.
+      const head = graph.head();
+      const all = graph.refs();
+      if (head && all.get(flatTrunkRef) === head) return trunkName;
+      const local = [...all]
+        .filter(([ref, sha]) => ref.startsWith("refs/heads/") && sha === head)
+        .map(([ref]) => ref.slice("refs/heads/".length))
+        .sort();
+      return local[0] ?? "HEAD";
     },
 
     async localBranchExists(_cwd, branch) {
       if (!topology) return false;
+      if (graph) return isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`);
       return branches.includes(branch);
     },
 
     async firstParentContains(_cwd, branch, sha) {
       if (!topology) return null;
+      if (graph) {
+        if (!isBranchName(branch) || !isSha(sha)) return null;
+        const tip = graph.refs().get(`refs/heads/${branch}`);
+        if (!tip) return null;
+        const needle = sha.toLowerCase();
+        return graph.line(tip).some((commit) => commit.startsWith(needle));
+      }
       if (!branches.includes(branch)) return null;
       if ((topology.headOnTrunk ?? true) === false) return false;
       return sha.toLowerCase() === (fixture.headSha ?? "").toLowerCase();
     },
 
-    async firstParentHistory(_cwd, branch, opts) {
-      if (!fixture.trunkHistory) return null;
-      if (!branches.includes(branch)) return null;
-      return opts?.limit
-        ? fixture.trunkHistory.slice(0, Math.max(1, Math.floor(opts.limit)))
-        : [...fixture.trunkHistory];
+    async firstParentHistory(_cwd, opts) {
+      if (!isFullSha(opts.tip)) return GIT_FAILED;
+      const bound = (commits: TrunkCommit[]) =>
+        opts.limit ? commits.slice(0, Math.max(1, Math.floor(opts.limit))) : commits;
+      if (graph) {
+        if (!graph.has(opts.tip)) return GIT_FAILED;
+        return answered(
+          bound(
+            graph.line(opts.tip).map((sha) => {
+              const commit = graph.commit(sha);
+              return {
+                sha,
+                committedAt: commit?.committedAt ?? 0,
+                files: (commit?.files ?? []).map(toPosixPath),
+              };
+            }),
+          ),
+        );
+      }
+      const tip = flatTip();
+      if (!fixture.trunkHistory || !tip || opts.tip.toLowerCase() !== tip) return GIT_FAILED;
+      return answered(bound([...fixture.trunkHistory]));
     },
 
     async trackingRef(_cwd, trunk) {
       return trackingRefOf(trunk);
     },
 
-    async lastFetchAt() {
-      return topology?.fetchedAt ?? null;
+    async lastFetchAt(_cwd, trackingRef) {
+      // The fixture dates the Tracking ref's last fetch; any other ref, or
+      // none, has no fetch on record, as the real adapter reports.
+      if (!topology || !trackingRef || !remoteRefExists(trackingRef)) return null;
+      return topology.fetchedAt ?? null;
     },
 
-    async compareWithTrackingRef(_cwd, branch) {
+    async compareWithTrackingRef(cwd, branch, opts) {
+      const self: GitPort = this ?? port;
+      const { localSha, trackingSha } = opts ?? {};
+      if (graph) {
+        if (!isBranchName(branch)) return null;
+        if (localSha !== undefined && !isSha(localSha)) return null;
+        if (trackingSha !== undefined && !isSha(trackingSha)) return null;
+        const resolution = await self.trackingRef(cwd, branch);
+        const tracking = resolution.ok ? resolution.ref : null;
+        if (!tracking) return null;
+        const all = graph.refs();
+        const local =
+          localSha !== undefined ? graph.resolveSha(localSha) : all.get(`refs/heads/${branch}`);
+        const remote =
+          trackingSha !== undefined
+            ? graph.resolveSha(trackingSha)
+            : all.get(`refs/remotes/${tracking}`);
+        if (!local || !remote) return null;
+        return {
+          trackingRef: tracking,
+          trackingOnly: graph.count(local, remote),
+          localOnly: graph.count(remote, local),
+          fetchedAt: await self.lastFetchAt(cwd, tracking),
+        };
+      }
       // Only the trunk carries modelled counts; any other branch answers as a
-      // local-only branch does. A pinned `localSha` is accepted and ignored:
-      // the fixture declares the counts, not the history.
+      // local-only branch does. Pins are accepted and ignored: the fixture
+      // declares the counts, not the history.
       if (!topology || branch !== trunkName) return null;
-      const tracking = await trackingRefOf(branch);
+      const resolution = await self.trackingRef(cwd, branch);
+      const tracking = resolution.ok ? resolution.ref : null;
       if (!tracking) return null;
       return {
         trackingRef: tracking,
         trackingOnly: topology.tracking?.trackingOnly ?? 0,
         localOnly: topology.tracking?.localOnly ?? 0,
-        fetchedAt: topology.fetchedAt ?? null,
+        fetchedAt: await self.lastFetchAt(cwd, tracking),
       };
     },
 
-    async originDefaultBranch() {
-      if (!topology) return null;
+    async remoteDefaultBranch(_cwd, remote) {
+      // Only origin's HEAD is modelled.
+      if (!topology || remote !== "origin") return null;
       return topology.originDefault === undefined
         ? trunkName
         : topology.originDefault;
     },
   };
+
+  return graphFixture ? withTimeouts(port, () => graphFixture.timeouts ?? []) : port;
 }

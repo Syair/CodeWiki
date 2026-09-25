@@ -207,13 +207,16 @@ describe("what may and may not be cached", () => {
   it("reuses the parsed history while the trunk tip stands still", async () => {
     const port = git();
     const reads = vi.spyOn(port, "firstParentHistory");
+    const probes = vi.spyOn(port, "refTips");
 
     await buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port });
     const before = reads.mock.calls.length;
+    const probesBefore = probes.mock.calls.length;
     await buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port });
 
     // One cheap tip probe on the second call; the walk itself is not re-read.
-    expect(reads.mock.calls.length - before).toBe(1);
+    expect(probes.mock.calls.length - probesBefore).toBe(1);
+    expect(reads.mock.calls.length - before).toBe(0);
   });
 
   it("answers a shallower walk from the deepest one read at the same tip", async () => {
@@ -231,7 +234,8 @@ describe("what may and may not be cached", () => {
     const before = reads.mock.calls.length;
     const shallow = await buildTrunkOrder({ cwd, wikiDir, anchors: [long[10].sha.slice(0, 7)], git: port });
 
-    expect(reads.mock.calls.length - before).toBe(1);
+    // The tip probe is a ref read, not a walk, so nothing walks again.
+    expect(reads.mock.calls.length - before).toBe(0);
     // Sliced to the bound this build asked for, so truncation still reads true.
     expect(shallow?.commits).toHaveLength(500);
     expect(shallow?.truncated).toBe(true);
@@ -246,8 +250,8 @@ describe("what may and may not be cached", () => {
       buildTrunkOrder({ cwd, wikiDir, anchors: ["cccc000"], git: port }),
     ]);
 
-    const walks = reads.mock.calls.filter(([, , opts]) => opts?.limit !== 1);
-    expect(walks).toHaveLength(1);
+    // Every call is a walk: the tip probe reads the ref, not the history.
+    expect(reads).toHaveBeenCalledTimes(1);
   });
 
   it("does not cache a Page's Lag across a Revalidation that moved its anchor", async () => {

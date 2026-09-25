@@ -177,7 +177,7 @@ export async function resolveTrunk(opts: {
     return { ok: true, trunk: declared, detected: false };
   }
 
-  const origin = await git.originDefaultBranch(opts.cwd);
+  const origin = await git.remoteDefaultBranch(opts.cwd, "origin");
   const candidates = [...(origin ? [origin] : []), ...TRUNK_PROBES];
   for (const candidate of candidates) {
     if (!isBranchName(candidate)) continue;

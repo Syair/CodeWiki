@@ -51,10 +51,13 @@ export async function buildTrunkOrder(input: {
   if (!trunk.ok) return null;
 
   // One cheap probe per build: the tip is what makes reusing a walk safe, since
-  // a new commit moves it. Every depth this build asks for is keyed on it.
-  const head = await git.firstParentHistory(input.cwd, trunk.trunk, { limit: 1 });
-  if (head === null) return null;
-  const tip = head[0]?.sha ?? "";
+  // a new commit moves it. Every depth this build asks for is keyed on it, and
+  // every walk is pinned to it, so a commit landing between the probe and a
+  // walk cannot hand back a line from a tip the key never named.
+  const ref = `refs/heads/${trunk.trunk}`;
+  const tips = await git.refTips(input.cwd, [ref]);
+  const tip = tips.ok ? tips.value.get(ref) : undefined;
+  if (!tip) return null;
 
   const wanted = new Set(
     input.anchors.map((anchor) => anchor.trim().toLowerCase()).filter(Boolean),
@@ -97,7 +100,9 @@ async function readHistory(
     }
   }
 
-  const walk = git.firstParentHistory(cwd, trunk, { limit });
+  const walk = git
+    .firstParentHistory(cwd, { tip, limit })
+    .then((answer) => (answer.ok ? answer.value : null));
   const current = historyCache.get(cacheKey);
   if (!current || current.tip !== tip || current.limit < limit) {
     historyCache.set(cacheKey, { tip, limit, walk });
