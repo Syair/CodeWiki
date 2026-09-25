@@ -21,6 +21,7 @@
 import type { GitPort } from "@/lib/git";
 import { checkPageDrift, type RefDrift, type RefStatus } from "@/lib/drift";
 import type { PageDriftInput } from "@/lib/drift/check";
+import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import {
   freshnessVerdict,
   type FreshnessTone,
@@ -128,19 +129,22 @@ function changedReferences(refs: readonly RefDrift[]): ChangedReference[] {
 
 /**
  * The freshness of one Page, for an Agent-facing read. `key` names the Page in
- * the Lag pass (its slug).
+ * the Lag pass (its slug). The drift check runs against one Evidence
+ * placement opened for this read (ADR-0059), or the caller's.
  */
 export async function pageFreshness(
   target: FreshnessTarget,
   page: { key: string; frontmatter: PageDriftInput },
-  opts: { git?: GitPort } = {},
+  opts: { git?: GitPort; placement?: EvidencePlacement } = {},
 ): Promise<PageFreshness> {
   const references = page.frontmatter.references.length;
   const role = roleOf(page.frontmatter);
+  const git = opts.git ? { git: opts.git } : {};
   try {
+    const placement = opts.placement ?? (await openEvidencePlacement(target, git));
     const [drift, lag, thresholds] = await Promise.all([
-      checkPageDrift(page.frontmatter, target.cwd, undefined, opts.git ? { git: opts.git } : undefined),
-      pageLag(target, page.key, page.frontmatter, opts),
+      checkPageDrift(page.frontmatter, { cwd: target.cwd, placement }, git),
+      pageLag(target, page.key, page.frontmatter, git),
       resolveFreshnessThresholds(target.wikiDir),
     ]);
     const verdict = freshnessVerdict(

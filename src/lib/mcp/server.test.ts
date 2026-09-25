@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execSync } from "node:child_process";
 import { access, mkdtemp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,6 +7,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
@@ -451,12 +452,15 @@ describe("createCodewikiMcpServer", () => {
           stale: boolean;
           driftState: string;
           verifiable: boolean;
+          checkoutBehind: boolean;
           page: { slug: string };
         }[];
       }
     ).capabilities;
     expect(caps).toHaveLength(1);
     expect(caps[0].symbol).toBe("computeCartValue");
+    // No git here: placement cannot prove the Page newer, so it was compared.
+    expect(caps[0].checkoutBehind).toBe(false);
     // `internal` is distinguishable from `exported`: the corrective action is
     // "export this one", and the text summary says so.
     expect(caps[0].status).toBe("internal");
@@ -739,8 +743,10 @@ describe("createCodewikiMcpServer", () => {
     const out = res.structuredContent as {
       paths: string[];
       pages: { slug: string; state: string; refs: { path: string }[] }[];
+      checkoutBehind: number;
     };
     expect(out.paths).toEqual(["src/auth.ts"]);
+    expect(out.checkoutBehind).toBe(0);
     expect(out.pages).toHaveLength(1);
     expect(out.pages[0].slug).toBe("auth-constants");
     expect(out.pages[0].refs[0].path).toBe("src/auth.ts");
@@ -753,6 +759,60 @@ describe("createCodewikiMcpServer", () => {
     expect(
       (uncited.structuredContent as { pages: unknown[] }).pages,
     ).toEqual([]);
+  });
+
+  it("check_drift counts a Page newer than this checkout instead of listing it (ADR-0059)", async () => {
+    // A real clone: main holds the commit the Page was written at, and HEAD
+    // is checked out one commit behind it.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    const git = (args: string) =>
+      execSync(
+        `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
+        { cwd, encoding: "utf8" },
+      ).trim();
+    try {
+      git("init -q -b main");
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+      git("add src");
+      git('commit -q -m "first"');
+      const first = git("rev-parse HEAD");
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
+      git('commit -q -am "second"');
+      const second = git("rev-parse HEAD");
+      git(`checkout -q ${first}`);
+      await writeFile(
+        join(cwd, WIKI_DIR, "auth-constants.mdx"),
+        [
+          "---",
+          "id: AUTHPAGE",
+          "title: Auth constants",
+          "type: module",
+          `generated_at_sha: ${second}`,
+          "references:",
+          "  - kind: file",
+          "    path: src/auth.ts",
+          "---",
+          "",
+          "# Auth constants",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const { client } = await connect();
+      const res = await client.callTool({
+        name: "check_drift",
+        arguments: { paths: ["src/auth.ts"] },
+      });
+
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toMatchObject({ pages: [], checkoutBehind: 1 });
+      const summary = (res.content as { type: string; text: string }[])[0].text;
+      expect(summary).toBe("1 Page holds evidence newer than this checkout.");
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   describe("repair_crosslink (the shared repair operation, COD-173)", () => {

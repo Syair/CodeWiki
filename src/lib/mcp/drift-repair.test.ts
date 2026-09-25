@@ -30,6 +30,13 @@ async function connect() {
   return client;
 }
 
+/**
+ * Each check_drift opens an Evidence placement (ADR-0059), about a dozen git
+ * spawns; with two sweeps and two saves per loop, a loaded full suite on
+ * Windows can pass vitest's default 5s on spawn latency alone.
+ */
+const LOOP_TIMEOUT_MS = 20_000;
+
 type DriftOut = {
   pages: { id: string; slug: string; state: string }[];
 };
@@ -103,7 +110,7 @@ describe("drift repair sweep over MCP (ADR-0028)", () => {
     // 5. Confirm the sweep converged: the page reports fresh.
     const after = await client.callTool({ name: "check_drift", arguments: {} });
     expect((after.structuredContent as DriftOut).pages[0].state).toBe("fresh");
-  });
+  }, LOOP_TIMEOUT_MS);
 
   it("repairs a Broken page — the author knows where the symbol went", async () => {
     const client = await connect();
@@ -147,7 +154,7 @@ describe("drift repair sweep over MCP (ADR-0028)", () => {
 
     const after = await client.callTool({ name: "check_drift", arguments: {} });
     expect((after.structuredContent as DriftOut).pages[0].state).toBe("fresh");
-  });
+  }, LOOP_TIMEOUT_MS);
 });
 
 describe("codewiki-drift-nudge (nudge-only hook)", () => {

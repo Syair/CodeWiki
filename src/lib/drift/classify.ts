@@ -29,6 +29,27 @@ export type RefDrift = {
   ref: Reference;
   status: RefStatus;
   reason: string;
+  /**
+   * Set only when the Reference was not compared at all, because this
+   * checkout cannot judge it (ADR-0059). Always paired with status `unknown`,
+   * so the roll-up treats it like any other Reference Drift could not decide
+   * and Broken still outranks it. Named apart from {@link Detail}, which is
+   * the probe's structural fact, not an outcome.
+   */
+  notCompared?: NotCompared;
+};
+
+/**
+ * Why a Reference was not compared. **Checkout behind** (ADR-0059): its
+ * Evidence commit (the Page anchor) or its Location commit
+ * (`located_at`) is placed newer than HEAD, so the working tree predates the
+ * code the Page describes and any comparison would report the checkout's age
+ * as drift. `commit` is the value as the Page stores it.
+ */
+export type NotCompared = {
+  cause: "checkout-behind";
+  value: "evidence" | "location";
+  commit: string;
 };
 
 /**
@@ -57,6 +78,8 @@ export type Detail =
 
 /** Everything the rule needs about a reference's current state — no I/O left. */
 export type Probe =
+  /** Placement decided this Reference cannot be compared here; nothing was read. */
+  | { file: "not-compared"; notCompared: NotCompared }
   | { file: "unsafe-path" }
   | { file: "missing" }
   | { file: "oversized"; bytes: number; limit: number }
@@ -64,6 +87,20 @@ export type Probe =
 
 function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
   return { ref, status, reason };
+}
+
+/**
+ * The one wording of a not-compared Reference, which every surface prints as
+ * is. It names no remedy: the Freshness verdict names that, once, from the
+ * whole Page's placement (ADR-0059, "The verdict never recommends what the
+ * checkout cannot do").
+ */
+export function notComparedReason(notCompared: NotCompared): string {
+  const which = notCompared.value === "evidence" ? "Evidence" : "Location";
+  return (
+    `Not compared: this Reference's ${which} commit ${notCompared.commit} is newer than ` +
+    `this checkout.`
+  );
 }
 
 /**
@@ -79,6 +116,16 @@ function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
  * have (ADR-0002: git is an optimization, never the source of truth).
  */
 export function classifyReference(ref: Reference, probe: Probe): RefDrift {
+  // First, because nothing else was probed: a Checkout-behind Reference is
+  // Unknown by placement alone, and its file is never read (ADR-0059).
+  if (probe.file === "not-compared") {
+    return {
+      ref,
+      status: "unknown",
+      reason: notComparedReason(probe.notCompared),
+      notCompared: probe.notCompared,
+    };
+  }
   if (probe.file === "unsafe-path") {
     return drift(ref, "broken", "Path escapes the project root.");
   }

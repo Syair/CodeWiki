@@ -3,6 +3,7 @@ import { driftDashboardPages } from "./drift-payload";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import type { PageLag } from "./lag";
 import type { PageDriftDetail } from "@/lib/drift";
+import { UNPLACED } from "./placement-summary";
 
 const lag: PageLag = { kind: "known", commits: 3, spanMs: 86_400_000, anchoredAt: 1 };
 const freshness = {
@@ -20,6 +21,7 @@ const page = (refs: PageDriftDetail["refs"]): PageDriftDetail => ({
   verified_at_sha: null,
   state: "stale",
   refs,
+  placement: { trunk: "main", newer: [], shallow: [], incomplete: false },
 });
 
 describe("driftDashboardPages", () => {
@@ -161,6 +163,7 @@ describe("the freshness verdict each row carries", () => {
           verified_at_sha: null,
           state: "unknown",
           refs: [],
+          placement: UNPLACED,
           unreadable: true,
         },
       ],

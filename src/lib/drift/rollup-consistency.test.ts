@@ -18,6 +18,7 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
+import { fixedPlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { readPage } from "@/lib/wiki/read";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
@@ -89,22 +90,29 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
    * The same page, read through each surface that reports a Page-level state.
    * `checkPageDrift` is what the reader (`wiki/[slug]`) and the drift route
    * call; `checkAllPagesDetailed` backs the sidebar and the drift dashboard;
-   * `checkDriftForPaths` backs the Live endpoint's `check_drift`.
+   * `checkDriftForPaths` backs the Live endpoint's `check_drift`, which
+   * counts a Page it could not compare at all instead of listing it.
+   *
+   * Every surface places against the one `placement`, as one request would.
    */
-  async function statesForEverySurface(slug: string): Promise<Record<string, RefStatus>> {
+  async function statesForEverySurface(
+    slug: string,
+    placement: EvidencePlacement = fixedPlacement(),
+  ): Promise<Record<string, RefStatus | "checkout-behind">> {
     const git = createFakeGit({ changedFiles: [CITED], headSha: "head5678" });
     const raw = await readPage(slug, wikiDir);
     const frontmatter = splitPage(raw!.source)!.frontmatter;
 
-    const reader = await checkPageDrift(frontmatter, cwd, undefined, { git });
-    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, { git });
-    const live = await checkDriftForPaths({ cwd, wikiDir }, [CITED], { git });
+    const reader = await checkPageDrift(frontmatter, { cwd, placement }, { git });
+    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, placement, { git });
+    const live = await checkDriftForPaths({ cwd, wikiDir }, [CITED], { git, placement });
     if (!live.ok) throw new Error(`live endpoint failed: ${live.message}`);
+    const listed = live.pages.find((page) => page.slug === slug);
 
     return {
       reader: reader.state,
       sweep: sweep.find((row) => row.slug === slug)!.state,
-      live: live.pages.find((page) => page.slug === slug)!.state,
+      live: listed ? listed.state : live.checkoutBehind > 0 ? "checkout-behind" : "unknown",
     };
   }
 
@@ -156,7 +164,7 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
     await editCitedSymbol();
 
     const git = createFakeGit({ changedFiles: [CITED], headSha: "head5678" });
-    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, { git });
+    const sweep = await checkAllPagesDetailed({ cwd, wikiDir }, fixedPlacement(), { git });
     const roleOf = (slug: string) => sweep.find((row) => row.slug === slug)?.role;
     expect(roleOf("payments-area")).toBe("area");
     expect(roleOf("legacy-overview")).toBe("area");
@@ -180,6 +188,23 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
       reader: "broken",
       sweep: "broken",
       live: "broken",
+    });
+  });
+
+  it("agrees that a Checkout-behind Page is not compared, even with its citation gone", async () => {
+    await writePage("ahead-of-checkout", { type: "module", role: "content" });
+    // Compared, this would read Broken; the Page's anchor is newer than HEAD.
+    await writeFile(join(cwd, CITED), "export function other(): void {}\n", "utf8");
+    const behind = fixedPlacement((value) =>
+      value === "abc1234"
+        ? { class: "newer", full: `abc1234${"0".repeat(33)}`, line: "tracking" }
+        : { class: "line", full: value, line: "local" },
+    );
+
+    expect(await statesForEverySurface("ahead-of-checkout", behind)).toEqual({
+      reader: "unknown",
+      sweep: "unknown",
+      live: "checkout-behind",
     });
   });
 });

@@ -15,6 +15,7 @@ import type { RepairAction } from "./freshness-verdict";
 import type { PageLag } from "./lag";
 import type { Role } from "./schema";
 import { driftDashboardPages } from "./drift-payload";
+import { UNPLACED } from "./placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import {
   abbreviateTip,
@@ -155,6 +156,7 @@ describe("who is counted", () => {
           verified_at_sha: null,
           state: "unknown",
           refs: [],
+          placement: UNPLACED,
           unreadable: true,
         },
       ],
@@ -356,6 +358,7 @@ describe("Area Pages, measured apart (ADR-0048)", () => {
           verified_at_sha: null,
           state: "fresh",
           refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
+          placement: { trunk: "main", newer: [], shallow: [], incomplete: false },
         },
       ],
       {

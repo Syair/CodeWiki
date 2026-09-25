@@ -13,11 +13,17 @@
  * lifetime of a cache wrong: a FileCache that outlives its working-tree
  * snapshot answers from bytes that no longer exist on disk, and a resolver
  * keyed on cited path does the same for parses.
+ *
+ * The same goes for **Evidence placement** (ADR-0059): a sweep opens exactly
+ * one, and hands it back on its result, so a caller that also reads Lag, the
+ * basis label or HEAD reads them from the same facts the rows and the cache
+ * key were computed on, however the refs move mid-request.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { readPage } from "@/lib/wiki/read";
 import {
   loadOrBuildRoutingMapReadOnly,
@@ -54,6 +60,11 @@ export type DriftSweepResult =
       /** The source paths the selection resolved to; empty for Page-shaped modes. */
       paths: string[];
       pages: PageDriftDetail[];
+      /**
+       * The one placement this sweep opened and placed against. A live object,
+       * never data: every caller picks the fields it serializes.
+       */
+      placement: EvidencePlacement;
     }
   | { ok: false; code: "no-git"; message: string };
 
@@ -80,21 +91,35 @@ export type DriftSweepInput = {
    * resolver exists, let alone how long one may live.
    */
   _resolver?: SymbolResolver;
+  /**
+   * A placement already opened on `target`, used instead of opening one: the
+   * test seam for a fixed or pre-moved clone. Production omits it.
+   */
+  placement?: EvidencePlacement;
 };
 
 export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResult> {
   const git = input.git ?? systemGit;
+  // Opened once, up front, so it overlaps the corpus and path reads below. A
+  // no-git refusal never awaits it; only a GitPort that throws, which no
+  // adapter does, could reject it, and that rejection must not go unhandled.
+  const opened = input.placement
+    ? Promise.resolve(input.placement)
+    : openEvidencePlacement(input.target, { git });
+  opened.catch(() => undefined);
 
   if (input.selection.kind === "all") {
     const sweep = input.cached ? checkAllPagesDetailedCached : checkAllPagesDetailed;
+    const placement = await opened;
     return {
       ok: true,
       paths: [],
-      pages: await sweep(input.target, {
+      pages: await sweep(input.target, placement, {
         git,
         ...(input.pages ? { pages: input.pages } : {}),
         ...(input._resolver ? { resolver: input._resolver } : {}),
       }),
+      placement,
     };
   }
 
@@ -103,12 +128,15 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
     // swept twice and reported twice.
     const wanted = [...new Set(input.selection.slugs)];
     const pages = await readSelected(input, wanted);
-    return { ok: true, paths: [], pages: await runSweep(input, git, pages) };
+    const placement = await opened;
+    return { ok: true, paths: [], pages: await runSweep(input, git, placement, pages), placement };
   }
 
   const targets = await resolveTargets(input, git);
   if (!targets.ok) return targets;
-  if (targets.paths.length === 0) return { ok: true, paths: [], pages: [] };
+  if (targets.paths.length === 0) {
+    return { ok: true, paths: [], pages: [], placement: await opened };
+  }
 
   const targetSet = new Set(targets.paths);
   const candidates = await citingSlugs(input, targetSet);
@@ -121,10 +149,20 @@ export async function sweepDrift(input: DriftSweepInput): Promise<DriftSweepResu
     .map((page) => narrowToPaths(page, targetSet))
     .filter((page): page is LoadedPage => page !== null);
 
-  return { ok: true, paths: targets.paths, pages: await runSweep(input, git, narrowed) };
+  const placement = await opened;
+  return {
+    ok: true,
+    paths: targets.paths,
+    pages: await runSweep(input, git, placement, narrowed),
+    placement,
+  };
 }
 
-/** Restrict a Page to the References that name one of `paths`, or drop it. */
+/**
+ * Restrict a Page to the References that name one of `paths`, or drop it.
+ * Only the list narrows: the anchors and each kept Reference's `located_at`
+ * stay, so the narrowed Page is placed exactly as the whole one would be.
+ */
 function narrowToPaths(page: LoadedPage, paths: Set<string>): LoadedPage | null {
   const frontmatter = page.frontmatter;
   if (!frontmatter) return null;
@@ -237,10 +275,11 @@ async function readSelected(
 function runSweep(
   input: DriftSweepInput,
   git: GitPort,
+  placement: EvidencePlacement,
   pages: LoadedPage[],
 ): Promise<PageDriftDetail[]> {
   if (pages.length === 0) return Promise.resolve([]);
-  return checkAllPagesDetailed(input.target, {
+  return checkAllPagesDetailed(input.target, placement, {
     git,
     pages,
     ...(input._resolver ? { resolver: input._resolver } : {}),

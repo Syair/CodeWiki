@@ -3,7 +3,13 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
-import { createFakeGit, type FakeGitFixture, type GitPort } from "@/lib/git";
+import {
+  createFakeGit,
+  TRUNK_REMOTE_ENV,
+  type FakeCommitGraph,
+  type FakeGitFixture,
+  type GitPort,
+} from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
@@ -18,6 +24,7 @@ import {
   type RefreshPagesOptions,
 } from "./page-refresh";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
+import { fixedPlacement } from "./evidence-placement";
 import type { RefreshRunReport } from "./refresh-timing";
 
 /** Every source file these fixtures cite, all committed at HEAD. */
@@ -419,6 +426,108 @@ describe("incremental Page refresh", () => {
       attempts: 2,
     });
     expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+
+  describe("Checkout behind (ADR-0059)", () => {
+    const c1 = "c1".repeat(20);
+    const c2 = "c2".repeat(20);
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("refuses a Page whose anchor is newer than HEAD before any Agent call", async () => {
+      // The newer commit added the cited file: this checkout simply lacks it,
+      // which must read as a pull, not as a Page that needs regenerating.
+      await rm(join(cwd, "src", "auth.ts"));
+      const before = await readFile(pagePath, "utf8");
+      // An empty script throws on any call, so a paid call cannot hide.
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+        placement: fixedPlacement(
+          (value) => ({ class: "newer", full: value.padEnd(40, "0"), line: "tracking" }),
+          {
+            basis: {
+              trunk: "main",
+              kind: "tracking",
+              ref: "origin/main",
+              fullRef: "refs/remotes/origin/main",
+              tip: c2,
+              unpushed: null,
+              label: `origin/main@${c2.slice(0, 12)}`,
+            },
+          },
+        ),
+      });
+
+      expect(result).toMatchObject({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        remedy: "pull",
+        code: "checkout-behind",
+        values: ["old0000"],
+      });
+      const message = result.status === "needs-checkout-remedy" ? result.message : "";
+      expect(message).toContain("old0000");
+      expect(message).toContain("Pull main in the code repository before any write on this Page.");
+      expect(message).toContain("No Agent was called and nothing was written.");
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(before);
+    });
+
+    it("opens one placement for a whole batch, and pays for no Behind Page", async () => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+      const anchored = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${c2}`);
+      await writeFile(pagePath, anchored, "utf8");
+      await writeFile(
+        join(wikiDir, "login-two.mdx"),
+        anchored.replace("id: PAGE_LOGIN", "id: PAGE_LOGIN_TWO"),
+        "utf8",
+      );
+      // c1 ─ c2: main holds the Pages' anchor, HEAD is checked out behind it.
+      const graph: FakeCommitGraph = {
+        commits: [{ sha: c1 }, { sha: c2, parents: [c1] }],
+        refs: { "refs/heads/main": c2 },
+        head: c1,
+        gitVersion: "git version 2.45.0",
+      };
+      const fake = cleanGit({ graph, headSha: c1, changedFiles: ["src/auth.ts"] });
+      let opens = 0;
+      const git: GitPort = {
+        ...fake,
+        async repoFacts(dir) {
+          opens += 1;
+          return fake.repoFacts(dir);
+        },
+      };
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPages({
+        slugs: ["login-flow", "login-two"],
+        agent,
+        cwd,
+        wikiDir,
+        git,
+      });
+
+      expect(opens).toBe(1);
+      expect(agent.calls).toHaveLength(0);
+      expect(result.metrics.agentCalls).toBe(0);
+      expect(result.pages.map(({ result: page }) => page.status)).toEqual([
+        "needs-checkout-remedy",
+        "needs-checkout-remedy",
+      ]);
+      expect(result.pages[0].result).toMatchObject({ remedy: "pull", values: [c2] });
+      // Counted under its own status, never as a Page needing repair.
+      expect(result.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2 });
+      expect(await readFile(pagePath, "utf8")).toBe(anchored);
+    });
   });
 
   it("rejects an attempted capability/frontmatter edit", async () => {

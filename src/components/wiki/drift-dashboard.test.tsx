@@ -53,6 +53,9 @@ function activeRun(): RefreshRunSnapshot {
   };
 }
 
+/** A full clone on its trunk: every evidence value placed, none newer. */
+const PLACED = { trunk: "main", newer: [], shallow: [], incomplete: false };
+
 const staleRef = {
   ref: { kind: "file" as const, path: "src/a.ts" },
   status: "stale" as const,
@@ -71,6 +74,7 @@ const pages = driftDashboardPages(
       verified_at_sha: null,
       state: "stale" as const,
       refs: [staleRef],
+      placement: PLACED,
     },
     {
       id: "page-beta",
@@ -82,6 +86,7 @@ const pages = driftDashboardPages(
       verified_at_sha: null,
       state: "stale" as const,
       refs: [staleRef],
+      placement: PLACED,
     },
   ],
   {

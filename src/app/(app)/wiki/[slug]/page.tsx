@@ -12,6 +12,7 @@ import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { checkPageDrift } from "@/lib/drift";
+import { openEvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { pageLag } from "@/lib/wiki/page-freshness";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
@@ -69,6 +70,9 @@ export default async function WikiPage({
   // instead of blocking identity resolution.
   const loadedPromise = loadWikiPagesCached(wikiDir);
   const currentHeadShaPromise = systemGit.headSha(cwd);
+  // One Evidence placement for this request (ADR-0059), opened alongside the
+  // compile like the rest of the git work.
+  const placementPromise = openEvidencePlacement({ cwd, wikiDir });
 
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
@@ -89,7 +93,9 @@ export default async function WikiPage({
     currentHeadShaPromise,
     // Drift never blocks the read experience — a failed check renders as
     // "unknown", not an error page.
-    checkPageDrift(frontmatter, cwd).catch(() => null),
+    placementPromise
+      .then((placement) => checkPageDrift(frontmatter, { cwd, placement }))
+      .catch(() => null),
   ]);
   // One corpus read shared with the page sidebar and related rail (COD-47).
   const [pages, related] = await Promise.all([

@@ -36,6 +36,7 @@ import { WIKI_DIR } from "./layout";
 import { formatLag, freshnessAnchor, type PageLag } from "./lag";
 import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
 import { pageFreshness } from "./page-freshness";
+import { checkoutRemedy } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { readPage } from "./read";
 import type { WikiTarget } from "./target";
@@ -243,5 +244,23 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
       });
     }
     expect(actual).toEqual(expected);
+  }, TIMEOUT_MS);
+
+  it("place every Page's evidence on the trunk, so nothing is held back uncompared", async (ctx) => {
+    // The fields the golden file leaves out (ADR-0059): on this clone no
+    // evidence value is newer than HEAD or past a shallow boundary, and git
+    // answered every placement question, so no Reference went uncompared and
+    // no Page is owed a Checkout remedy.
+    const { rows } = requireFixture(ctx);
+    const held = rows.flatMap((row) => {
+      const problems = [
+        checkoutRemedy(row.placement) ? `remedy ${checkoutRemedy(row.placement)}` : null,
+        !row.unreadable && row.placement.incomplete ? "incomplete placement" : null,
+        !row.unreadable && row.placement.trunk !== "main" ? `trunk ${row.placement.trunk}` : null,
+        ...row.refs.map((ref) => (ref.notCompared ? `not compared: ${ref.ref.path}` : null)),
+      ].filter((problem) => problem !== null);
+      return problems.length ? [{ slug: row.slug, problems }] : [];
+    });
+    expect(held).toEqual([]);
   }, TIMEOUT_MS);
 });

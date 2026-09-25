@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { createFakeGit, type GitPort, type TrunkCommit } from "@/lib/git";
 import { captureReferenceHashes, checkPageDrift } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { openEvidencePlacement } from "./evidence-placement";
 import { freshnessVerdict } from "./freshness-verdict";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { pageFreshness, pageLag } from "./page-freshness";
@@ -108,7 +109,8 @@ describe("pageFreshness", () => {
 
     // Parity: the reader composes checkPageDrift + pageLag + thresholds into
     // freshnessVerdict; the Agent-facing read must say exactly the same thing.
-    const drift = await checkPageDrift(frontmatter, cwd, undefined, { git });
+    const placement = await openEvidencePlacement({ cwd, wikiDir }, { git });
+    const drift = await checkPageDrift(frontmatter, { cwd, placement }, { git });
     const reader = freshnessVerdict(
       { drift: drift.state, lag: await pageLag({ cwd, wikiDir }, "auth", frontmatter, { git }), refs: drift.refs },
       await resolveFreshnessThresholds(wikiDir),

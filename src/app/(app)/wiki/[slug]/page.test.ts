@@ -10,6 +10,7 @@ const deps = vi.hoisted(() => ({
   readerShell: vi.fn(() => null),
   loadWikiPagesCached: vi.fn(),
   headSha: vi.fn(),
+  openEvidencePlacement: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -42,6 +43,9 @@ vi.mock("@/lib/wiki/wiki-pages", () => ({
 }));
 vi.mock("@/lib/drift", () => ({
   checkPageDrift: vi.fn(),
+}));
+vi.mock("@/lib/wiki/evidence-placement", () => ({
+  openEvidencePlacement: deps.openEvidencePlacement,
 }));
 vi.mock("@/lib/wiki/related", () => ({
   relatedPagesForReader: vi.fn(),
@@ -95,5 +99,7 @@ describe("WikiPage malformed reader boundary", () => {
     });
     expect(deps.compilePageCached).not.toHaveBeenCalled();
     expect(deps.loadWikiPagesCached).not.toHaveBeenCalled();
+    // No git work for a Page that will not render: not even placement.
+    expect(deps.openEvidencePlacement).not.toHaveBeenCalled();
   });
 });

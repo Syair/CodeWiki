@@ -28,9 +28,11 @@ import type { DiffOutput, FlowOutput, GoldSymbolRef, QaOutput } from "./types";
  * All three are refresh reporting that the Page no longer matches its sources:
  * it rewrote the Page, it wants the References re-verified, or it gave up and
  * asked for a full regeneration. The remaining statuses (`not-found`,
- * `invalid`, `busy`, `cancelled`, `conflict`, and `needs-clean-source`, a
- * refusal before any Agent call) are failures to *decide*, and counting them
- * as flags would score a broken run as a cautious one.
+ * `invalid`, `busy`, `cancelled`, `conflict`, and the refusals before any
+ * Agent call, `needs-clean-source` and `needs-checkout-remedy`) are failures
+ * to *decide*, and counting them as flags would score a broken run as a
+ * cautious one: a checkout behind the Page says nothing about whether the
+ * code under test affected it.
  */
 const FLAGGED_REFRESH_STATUSES = new Set<RefreshPageResult["status"]>([
   "updated",

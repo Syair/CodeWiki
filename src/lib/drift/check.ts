@@ -11,19 +11,38 @@
  * Two neighbours carry the parts that are not per-Reference probing: the git
  * baseline a hashless Reference is judged against lives in `baseline.ts`, and
  * the process-level cache in front of the whole-wiki sweep in `sweep-cache.ts`.
+ *
+ * Every check runs against an **Evidence placement** its caller opened once
+ * for the request (ADR-0059); nothing here opens one. A Reference whose
+ * Evidence or Location commit is placed newer than HEAD is **Checkout
+ * behind** and is not compared: its file is not read, its symbol not
+ * resolved, git not asked. Every other class, a placement failure included,
+ * is compared exactly as before, so only a positively newer value can take a
+ * Reference out of the comparison, and Broken is still computed over every
+ * Reference the checkout can compare.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
+import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import {
+  summarizePagePlacement,
+  UNPLACED,
+  type PagePlacementSummary,
+  type Placement,
+} from "@/lib/wiki/placement-summary";
 import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   baselineChangedSet,
   driftBaselineSha,
+  gitBaselineFor,
   gitFileListings,
   KNOWN_KEY,
+  pageEvidenceValues,
+  referenceEvidenceValues,
   UNTRACKED_KEY,
   type ChangedCache,
 } from "./baseline";
@@ -40,6 +59,7 @@ import {
   classifyReference,
   rollUpPageState,
   type Detail,
+  type NotCompared,
   type RefDrift,
   type RefStatus,
   type SymbolResolution,
@@ -56,12 +76,72 @@ import {
 // has exactly one entry point, `checkPageDrift`, which derives the coarse policy
 // from the Page's Role. A surface that rolled its own refs up separately could
 // disagree with it again.
-export type { RefDrift, RefStatus };
+export type { NotCompared, RefDrift, RefStatus };
 
 export type DriftReport = {
   state: RefStatus;
   refs: RefDrift[];
 };
+
+/** One Page's Drift, with the placement of the evidence values it was judged on. */
+export type PageDriftReport = DriftReport & { placement: PagePlacementSummary };
+
+/**
+ * What placement decided for one Reference: `newer` when it is Checkout
+ * behind and must not be compared, else null (compare it).
+ */
+export type RefPlacement = { newer: NotCompared | null };
+
+/** Compare this Reference: placement found none of its values newer than HEAD. */
+export const COMPARED: RefPlacement = Object.freeze({ newer: null });
+
+/**
+ * One Reference's {@link RefPlacement}, from the placement of its evidence
+ * values. The Evidence commit is named before the Location commit when both
+ * are newer. A value the map lacks, or could not place, is compared.
+ */
+export function referencePlacement(
+  frontmatter: Pick<Frontmatter, "generated_at_sha" | "verified_at_sha">,
+  ref: Pick<Reference, "located_at">,
+  placed: ReadonlyMap<string, Placement>,
+): RefPlacement {
+  for (const { kind, value } of referenceEvidenceValues(frontmatter, ref)) {
+    if (placed.get(value)?.class === "newer") {
+      return { newer: { cause: "checkout-behind", value: kind, commit: value } };
+    }
+  }
+  return COMPARED;
+}
+
+/**
+ * Git could not place a value. It is still compared, but the outcome is not a
+ * function of the content, so a sweep holding it must not be cached.
+ */
+function placementFailed(placement: Placement | undefined): boolean {
+  return (
+    placement?.class === "unknown" &&
+    (placement.cause === "git-timed-out" || placement.cause === "git-failed")
+  );
+}
+
+/** A Page's placed values and the clone facts they were placed against. */
+type PlacedValues = {
+  placed: ReadonlyMap<string, Placement>;
+  facts: Pick<CloneFacts, "history" | "basis">;
+};
+
+/**
+ * The values checking a Page places: every evidence value, plus the git
+ * baseline when a hashless Reference might ask for it. A fully hashed Page
+ * never diffs, so it never pays to place a baseline.
+ */
+function valuesToPlace(frontmatter: PageDriftInput): string[] {
+  const values = pageEvidenceValues(frontmatter);
+  if (frontmatter.references.some((ref) => !ref.body_hash)) {
+    values.push(driftBaselineSha(frontmatter));
+  }
+  return values;
+}
 
 /**
  * Return the file-level evidence available to the classifier. A clean diff is
@@ -154,12 +234,22 @@ function isResolverInfrastructureFailure(detail: Detail): boolean {
 
 async function checkReferenceWithMetadata(
   ref: Reference,
+  refPlacement: RefPlacement,
   changed: Set<string> | null,
   cwd: string,
   resolver: SymbolResolver,
   files?: FileCache,
   known?: Set<string> | null,
 ): Promise<CheckedReference> {
+  // Before any read: the working tree predates what the Page describes, so no
+  // file, symbol or git answer about it could be evidence (ADR-0059). Not an
+  // infrastructure failure: placement answered, and answers the same next time.
+  if (refPlacement.newer) {
+    return {
+      drift: classifyReference(ref, { file: "not-compared", notCompared: refPlacement.newer }),
+      infrastructureFailure: false,
+    };
+  }
   const file = await readCached(cwd, ref.path, files);
   if (file.kind === "unsafe-path") {
     return {
@@ -204,6 +294,11 @@ async function checkReferenceWithMetadata(
 
 async function checkReferencesBounded(
   references: Reference[],
+  /**
+   * Each Reference's placement, derived from its own content (the anchor and
+   * its `located_at`), never from its index: a narrowed sweep holds a subset.
+   */
+  placementOf: (ref: Reference) => RefPlacement,
   changed: Set<string> | null,
   known: Set<string> | null,
   cwd: string,
@@ -211,7 +306,7 @@ async function checkReferencesBounded(
   files: FileCache,
 ): Promise<CheckedReferences> {
   const checked = await mapBounded(references, REFERENCE_CONCURRENCY, (ref) =>
-    checkReferenceWithMetadata(ref, changed, cwd, resolver, files, known),
+    checkReferenceWithMetadata(ref, placementOf(ref), changed, cwd, resolver, files, known),
   );
   return {
     refs: checked.map((entry) => entry.drift),
@@ -235,32 +330,39 @@ function readCached(
  *
  * Exported for capability search (ADR-0025), which drift-checks one symbol
  * Reference per hit with no git baseline (`changed: null`) — the captured
- * hashes are the source of truth there, exactly as they are here.
+ * hashes are the source of truth there, exactly as they are here. Its
+ * `refPlacement` comes from the owning Page's evidence values
+ * ({@link referencePlacement}), so a Checkout-behind hit is Unknown by the
+ * same rule the reader applies.
  */
 export async function checkReference(
   ref: Reference,
   changed: Set<string> | null,
   cwd: string,
   resolver: SymbolResolver,
+  refPlacement: RefPlacement,
   files?: FileCache,
   /** Tracked + visible-untracked paths; null/omitted means membership unknown. */
   known?: Set<string> | null,
 ): Promise<RefDrift> {
   return (
-    await checkReferenceWithMetadata(ref, changed, cwd, resolver, files, known)
+    await checkReferenceWithMetadata(ref, refPlacement, changed, cwd, resolver, files, known)
   ).drift;
 }
 
 type CheckedPageDrift = {
-  report: DriftReport;
+  report: PageDriftReport;
   infrastructureFailure: boolean;
 };
 
 async function checkPageDriftWithMetadata(
   frontmatter: PageDriftInput,
   cwd: string,
-  /** Optional pre-computed changed-file set, keyed per {@link driftBaselineSha}
-   *  — lets a sweep run one git diff per distinct sha, not per page. */
+  /** This Page's values, already placed: by the sweep for every Page at once,
+   *  or by {@link checkPageDrift} for this one. */
+  where: PlacedValues,
+  /** Optional pre-computed changed-file set, keyed per {@link gitBaselineFor}
+   *  sha — lets a sweep run one git diff per distinct baseline, not per page. */
   changedCache?: ChangedCache,
   /** Inject a fake SymbolResolver in tests (COD-45), and a fake GitPort for the
    *  baseline. `files` shares one {@link FileCache} across a whole sweep. */
@@ -279,12 +381,17 @@ async function checkPageDriftWithMetadata(
   const resolver = opts?.resolver ?? createSweepResolver();
   const files = opts?.files ?? new Map();
   const git = opts?.git ?? systemGit;
-  const needsGit = frontmatter.references.some((ref) => !ref.body_hash);
+  const placementOf = (ref: Reference) => referencePlacement(frontmatter, ref, where.placed);
+  // Only a hashless Reference that will be probed asks git anything: a
+  // Checkout-behind one is never compared, so it never needs a diff.
+  const needsGit = frontmatter.references.some(
+    (ref) => !ref.body_hash && placementOf(ref).newer === null,
+  );
   const baseline = needsGit
     ? await baselineChangedSet(
         git,
         cwd,
-        driftBaselineSha(frontmatter),
+        gitBaselineFor(frontmatter, where.placed, where.facts.history),
         true,
         changedCache,
       )
@@ -295,6 +402,7 @@ async function checkPageDriftWithMetadata(
   // and parse it once, and indexed assignment preserves frontmatter order.
   const checked = await checkReferencesBounded(
     frontmatter.references,
+    placementOf,
     baseline.changed,
     baseline.known,
     cwd,
@@ -303,10 +411,18 @@ async function checkPageDriftWithMetadata(
   );
 
   const state = rollUpPageState(checked.refs, roleOf(frontmatter));
+  const evidence = pageEvidenceValues(frontmatter);
+  const placementFailure =
+    evidence.some((value) => placementFailed(where.placed.get(value))) ||
+    (needsGit && placementFailed(where.placed.get(driftBaselineSha(frontmatter))));
 
   return {
-    report: { state, refs: checked.refs },
-    infrastructureFailure: checked.infrastructureFailure,
+    report: {
+      state,
+      refs: checked.refs,
+      placement: summarizePagePlacement(evidence, where.placed, where.facts.basis?.trunk ?? null),
+    },
+    infrastructureFailure: checked.infrastructureFailure || placementFailure,
   };
 }
 
@@ -326,17 +442,32 @@ export type PageDriftInput = Pick<
 > &
   Pick<Partial<Frontmatter>, "role">;
 
+/**
+ * Drift one Page against `scope.placement`, which the caller opened once for
+ * its request and shares with whatever else that request reads (Lag, the basis
+ * label, HEAD), so no two of them can describe different commits. The Page's
+ * values are placed in one call.
+ */
 export async function checkPageDrift(
   frontmatter: PageDriftInput,
-  cwd: string,
-  changedCache?: ChangedCache,
+  scope: { cwd: string; placement: EvidencePlacement },
   opts?: {
+    changedCache?: ChangedCache;
     resolver?: SymbolResolver;
     git?: GitPort;
     files?: FileCache;
   },
-): Promise<DriftReport> {
-  return (await checkPageDriftWithMetadata(frontmatter, cwd, changedCache, opts)).report;
+): Promise<PageDriftReport> {
+  const placed = await scope.placement.place(valuesToPlace(frontmatter));
+  return (
+    await checkPageDriftWithMetadata(
+      frontmatter,
+      scope.cwd,
+      { placed, facts: scope.placement.facts },
+      opts?.changedCache,
+      opts,
+    )
+  ).report;
 }
 
 export type PageDriftSummary = {
@@ -362,6 +493,11 @@ export type PageDriftDetail = {
   verified_at_sha: string | null;
   state: RefStatus;
   refs: RefDrift[];
+  /**
+   * Where the Page's evidence values sit in this clone, summarized for the
+   * verdict; {@link UNPLACED} on an unreadable row.
+   */
+  placement: PagePlacementSummary;
   /**
    * Set only on a row the sweep could not check at all: its frontmatter did
    * not parse, or the check threw. `refs` is then empty for want of evidence,
@@ -405,12 +541,14 @@ export function createSweepResolver(
 async function checkOnePageDetailed(
   page: { id: string | null; slug: string; frontmatter: Frontmatter | null },
   cwd: string,
+  where: PlacedValues,
   changedCache: ChangedCache,
   resolver: SymbolResolver,
   files: FileCache,
   git?: GitPort,
-  /** Reports transient trouble (a locked file, an EMFILE, or resolver
-   * infrastructure failure), not deterministic domain Unknown results. */
+  /** Reports transient trouble (a locked file, an EMFILE, resolver
+   * infrastructure failure, or a value git could not place), not
+   * deterministic domain Unknown results. */
   onNondeterministic?: () => void,
 ): Promise<PageDriftDetail> {
   const unknownRow: PageDriftDetail = {
@@ -423,12 +561,13 @@ async function checkOnePageDetailed(
     verified_at_sha: null,
     state: "unknown",
     refs: [],
+    placement: UNPLACED,
     unreadable: true,
   };
   const fm = page.frontmatter;
   if (!fm) return unknownRow;
   try {
-    const checked = await checkPageDriftWithMetadata(fm, cwd, changedCache, {
+    const checked = await checkPageDriftWithMetadata(fm, cwd, where, changedCache, {
       resolver,
       files,
       git,
@@ -445,6 +584,7 @@ async function checkOnePageDetailed(
       verified_at_sha: fm.verified_at_sha ?? null,
       state: report.state,
       refs: report.refs,
+      placement: report.placement,
     };
   } catch {
     onNondeterministic?.();
@@ -471,14 +611,21 @@ export type SweepOptions = {
  * source. Same degradation rules as the rollup: a page that can't be parsed
  * reports "unknown" with no refs instead of failing the sweep.
  *
- * Four sweep-wide optimizations over a naive per-page/per-ref loop (COD-perf):
- *   1. Every needed baseline sha's `git diff` runs once, up front, in
- *      parallel — the page loop then only reads a fully-populated cache. The
- *      fully hashed pages are excluded because their captured hashes are
- *      authoritative and classification never consults git.
- *      key is {@link driftBaselineSha}, the same one the check looks up: keyed
- *      on `generated_at_sha` alone, every Revalidated page missed the cache and
- *      spawned its own `git diff` from inside the worker pool.
+ * `placement` is the caller's, opened once for its request: the sweep places
+ * against it and never opens its own, so the rows, the cache key and the
+ * caller's Lag and basis label all describe one reading of the clone.
+ *
+ * Five sweep-wide optimizations over a naive per-page/per-ref loop (COD-perf):
+ *   0. Every distinct evidence value and baseline sha is placed in one call,
+ *      before the page loop.
+ *   1. Every needed baseline's `git diff` runs once, up front, in parallel —
+ *      the page loop then only reads a fully-populated cache. The fully hashed
+ *      pages are excluded because their captured hashes are authoritative and
+ *      classification never consults git, and so are Pages whose every
+ *      hashless Reference is Checkout behind. The key is
+ *      {@link gitBaselineFor}'s full sha, the same one the check looks up:
+ *      keyed on `generated_at_sha` alone, every Revalidated page missed the
+ *      cache and spawned its own `git diff` from inside the worker pool.
  *   2. One read per distinct cited file, shared across every Reference to it.
  *   3. One tree-sitter parse per distinct source file, shared across every
  *      Reference via {@link createSweepResolver} (~3.4x fewer parses here).
@@ -487,11 +634,12 @@ export type SweepOptions = {
  */
 export async function checkAllPagesDetailed(
   target: WikiTarget,
+  placement: EvidencePlacement,
   opts?: SweepOptions,
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;
   const pages = opts?.pages ?? (await loadCorpus(target.wikiDir));
-  return (await sweepAllPages(target.cwd, git, pages, opts?.resolver)).rows;
+  return (await sweepAllPages(target.cwd, git, pages, placement, opts?.resolver)).rows;
 }
 
 /** Read the wiki corpus lazily, so `drift/` keeps no eager edge into the page
@@ -505,39 +653,56 @@ async function loadCorpus(wikiDir: string): Promise<LoadedPage[]> {
  * The sweep proper, reporting whether every input answered honestly.
  * `deterministic` is false when any page's check *threw* (a locked file, a
  * transient fs error — the row degraded to "unknown" for reasons that are not
- * a function of the content), any baseline `git diff` returned null (a git
- * timeout degrades every hashless Reference on that baseline), or the
- * untracked listing failed (which silently answers "unchanged" for a hashless
- * Reference into an uncommitted file). A dangling baseline sha also reads as
- * null and forfeits caching — over-conservative, but indistinguishable from a
- * transient failure from here, and the cost is a recompute, never a wrong
- * answer.
+ * a function of the content), git could not place one of a page's values, any
+ * baseline `git diff` returned null (a git timeout degrades every hashless
+ * Reference on that baseline), or the untracked listing failed (which silently
+ * answers "unchanged" for a hashless Reference into an uncommitted file). A
+ * dangling baseline sha also reads as null and forfeits caching —
+ * over-conservative, but indistinguishable from a transient failure from here,
+ * and the cost is a recompute, never a wrong answer.
  */
 async function sweepAllPages(
   cwd: string,
   git: GitPort,
   pages: LoadedPage[],
+  placement: EvidencePlacement,
   resolver?: SymbolResolver,
 ): Promise<{ rows: PageDriftDetail[]; deterministic: boolean }> {
   let deterministic = true;
 
-  // (1) One git diff per distinct baseline sha, all at once, before the page
-  // loop — dedupes the subprocess and avoids a cache stampede under concurrency.
+  // (0) Place every distinct value once, so the pre-warm below and each
+  // page's check read one answer per value.
+  const toPlace = new Set<string>();
+  for (const page of pages) {
+    if (page.frontmatter) for (const value of valuesToPlace(page.frontmatter)) toPlace.add(value);
+  }
+  const where: PlacedValues = {
+    placed: toPlace.size > 0 ? await placement.place([...toPlace]) : new Map(),
+    facts: placement.facts,
+  };
+
+  // (1) One git diff per distinct baseline, all at once, before the page
+  // loop — dedupes the subprocess and avoids a cache stampede under
+  // concurrency. Asked only for the shas a check will look up: those of Pages
+  // with a hashless Reference that is probed, and only once placed.
   const changedCache: ChangedCache = new Map();
-  const pagesNeedingGit = pages.filter((page) =>
-    page.frontmatter?.references.some((ref) => !ref.body_hash),
-  );
-  const shas = new Set(
-    pagesNeedingGit
-      .map((p) => (p.frontmatter ? driftBaselineSha(p.frontmatter) : null))
-      .filter((s): s is string => !!s),
-  );
+  const shas = new Set<string>();
+  for (const page of pages) {
+    const fm = page.frontmatter;
+    if (!fm) continue;
+    const probesGit = fm.references.some(
+      (ref) => !ref.body_hash && referencePlacement(fm, ref, where.placed).newer === null,
+    );
+    const sha = probesGit ? gitBaselineFor(fm, where.placed, where.facts.history) : null;
+    if (sha) shas.add(sha);
+  }
   // The untracked listing is unioned into every baseline set, so failing to
   // list it silently answers "unchanged" for a hashless Reference into a file
   // written after generation — the ADR-0028 window it exists to close. Warm it
   // here too: once per sweep rather than once per racing worker, and where its
-  // failure can still be seen by the deterministic flag.
-  const needsUntracked = pagesNeedingGit.length > 0;
+  // failure can still be seen by the deterministic flag. A check consults it
+  // only through a diff, so a sweep that diffs nothing never lists.
+  const needsUntracked = shas.size > 0;
   await Promise.all([
     ...[...shas].map(async (sha) => {
       const changed = await git.changedFilesSince(cwd, sha);
@@ -562,7 +727,7 @@ async function sweepAllPages(
 
   // (4) Drift pages with bounded concurrency; keep results in input order.
   const out = await mapBounded(pages, SWEEP_CONCURRENCY, (page) =>
-    checkOnePageDetailed(page, cwd, changedCache, sweepResolver, files, git, () => {
+    checkOnePageDetailed(page, cwd, where, changedCache, sweepResolver, files, git, () => {
       deterministic = false;
     }),
   );
@@ -571,17 +736,20 @@ async function sweepAllPages(
 
 /**
  * {@link checkAllPagesDetailed} behind the process-level content-keyed cache
- * and in-flight dedup of `sweep-cache.ts` (COD-perf).
+ * and in-flight dedup of `sweep-cache.ts` (COD-perf). The cache keys on
+ * `placement`'s facts and hands the same object to the sweep it runs.
  */
 export async function checkAllPagesDetailedCached(
   target: WikiTarget,
+  placement: EvidencePlacement,
   opts?: SweepOptions,
 ): Promise<PageDriftDetail[]> {
   const git = opts?.git ?? systemGit;
   return servedFromSweepCache(
     target,
     git,
+    placement,
     opts?.pages ?? loadCorpus(target.wikiDir),
-    (pages) => sweepAllPages(target.cwd, git, pages, opts?.resolver),
+    (pages, placed) => sweepAllPages(target.cwd, git, pages, placed, opts?.resolver),
   );
 }

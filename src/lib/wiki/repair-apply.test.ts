@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkPageDrift } from "@/lib/drift";
+import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
@@ -160,7 +161,7 @@ describe("applyRepair", () => {
     });
     expect(page.data.custom_key).toBe("keep-me");
 
-    const report = await checkPageDrift(page.frontmatter, dir);
+    const report = await checkPageDrift(page.frontmatter, { cwd: dir, placement: fixedPlacement() });
     expect(report.refs[0].status).toBe("fresh");
   });
 
@@ -212,7 +213,7 @@ describe("applyRepair", () => {
       body_hash: "attacker-current-body-hash",
       signature_hash: "attacker-current-signature-hash",
     });
-    expect((await checkPageDrift(page.frontmatter, dir)).refs[0].status).toBe("stale");
+    expect((await checkPageDrift(page.frontmatter, { cwd: dir, placement: fixedPlacement() })).refs[0].status).toBe("stale");
   });
 
   it("drops caller hashes when the replacement cannot be attested", async () => {

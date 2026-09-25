@@ -11,12 +11,20 @@
  * Cache discipline, same as `loadImportGraph`: the key is content, never a
  * clock — `repositoryContentKey` (HEAD + dirty/untracked digests, so any source
  * change moves it) joined with a digest of every wiki page's bytes (so any page
- * change moves it even when the wiki dir is gitignored). Cited-file stat stamps,
- * captured before the sweep, close the one path the key cannot see (ignored
- * files). Three refusals keep the cache honest:
+ * change moves it even when the wiki dir is gitignored) and with the caller's
+ * **Evidence placement** facts (`sweepCacheBasisKey`: the trunk, both tips,
+ * full HEAD, the shallow digest, the shape, the filters and the git version,
+ * ADR-0059), so a fetch that moves the Tracking ref re-sweeps although no
+ * source byte changed. Cited-file stat stamps, captured before the sweep, close
+ * the one path the key cannot see (ignored files). A sweep that had to walk
+ * every reachable commit also depends on refs the key does not name (a fetched
+ * PR ref, a new branch), so its entry keeps a digest of every ref and a hit
+ * re-reads it; a reflog that expired with no ref moving is accepted as
+ * staleness. Three refusals keep the cache honest:
  *
- *   - No repository identity → no caching *and no sharing*: an in-flight sweep
- *     can't be proven to describe the content this caller would read.
+ *   - No repository identity, or placement facts that could not be read → no
+ *     caching *and no sharing*: an in-flight sweep can't be proven to describe
+ *     the content this caller would read.
  *   - Dedup is keyed by content *and* by the cited-file stamps, not by target
  *     (`loadImportGraph`'s pending-map discipline): a caller whose writes just
  *     moved either signal never attaches to a sweep of content it can prove is
@@ -24,7 +32,8 @@
  *     exist to close, since a running sweep's ignored-file reads are older than
  *     a joiner's request.
  *   - A non-deterministic sweep (a check threw, resolver infrastructure failed,
- *     or a baseline diff nulled) is served but never stored — the per-request
+ *     git could not place a value, or a baseline diff nulled) is served but
+ *     never stored — the per-request
  *     sweep always self-healed on the next request, and caching must not undo
  *     that. Deterministic domain outcomes such as gone or ambiguous symbols
  *     remain cacheable Unknown/Broken rows.
@@ -37,6 +46,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
+import { sweepCacheBasisKey, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/target";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 
@@ -110,6 +120,12 @@ type SweepCacheEntry = {
   key: string;
   stamps: Map<string, string>;
   result: unknown[];
+  /**
+   * Every ref's tip, digested, read before a sweep that walked the reachable
+   * set; null when placement never needed that walk, so no ref beyond the
+   * key's can have moved its rows.
+   */
+  refsDigest: string | null;
 };
 
 /** One cached sweep per WikiTarget; the app serves one wiki at a time, so a
@@ -136,10 +152,17 @@ export type SweepOutcome<Row> = { rows: Row[]; deterministic: boolean };
 export async function servedFromSweepCache<Row>(
   target: WikiTarget,
   git: GitPort,
+  /**
+   * The caller's placement, opened once for its request. The key is read from
+   * its facts and the sweep is handed the same object, so the key, the rows
+   * and whatever else the caller reads from it (Lag, the basis label, HEAD)
+   * describe one reading of the clone. This module never opens one.
+   */
+  placement: EvidencePlacement,
   /** The corpus, or the read of it — awaited alongside the repository key so a
    *  caller that has to read the wiki still overlaps it with the git pass. */
   corpusRead: LoadedPage[] | Promise<LoadedPage[]>,
-  sweep: (pages: LoadedPage[]) => Promise<SweepOutcome<Row>>,
+  sweep: (pages: LoadedPage[], placement: EvidencePlacement) => Promise<SweepOutcome<Row>>,
 ): Promise<Row[]> {
   const { cwd, wikiDir } = target;
   const { repositoryContentKey } = await import("@/lib/wiki/repository-content");
@@ -147,19 +170,27 @@ export async function servedFromSweepCache<Row>(
     repositoryContentKey(cwd, git),
     corpusRead,
   ]);
-  if (repoKey === null) return (await sweep(pages)).rows;
+  const basisKey = sweepCacheBasisKey(placement.facts);
+  if (repoKey === null || basisKey === null) return (await sweep(pages, placement)).rows;
 
   const corpus = createHash("sha1");
   for (const page of pages) {
     corpus.update(page.slug).update("\0").update(page.source).update("\0");
   }
-  const key = `${repoKey}\0${corpus.digest("hex")}`;
+  const key = `${repoKey}\0${corpus.digest("hex")}\0${basisKey}`;
   const targetKey = `${cwd}\0${wikiDir}`;
   // One stat pass, taken before any read, decides all three questions below.
   const stamps = await stampPaths(cwd, citedPaths(pages));
 
+  /** Whether an entry that depended on the reachable set still describes it. */
+  const refsUnmoved = async (entry: SweepCacheEntry): Promise<boolean> => {
+    if (entry.refsDigest === null) return true;
+    const now = await git.refsDigest(cwd);
+    return now.ok && now.value === entry.refsDigest;
+  };
+
   const hit = sweepCache.get(targetKey);
-  if (hit && hit.key === key && stampsEqual(hit.stamps, stamps)) {
+  if (hit && hit.key === key && stampsEqual(hit.stamps, stamps) && (await refsUnmoved(hit))) {
     return hit.result as Row[];
   }
 
@@ -171,8 +202,20 @@ export async function servedFromSweepCache<Row>(
   if (inflight) return inflight;
 
   const run = (async () => {
-    const { rows, deterministic } = await sweep(pages);
-    if (deterministic) sweepCache.set(targetKey, { key, stamps, result: rows });
+    // Read before the sweep, so a ref that moves while it runs leaves the
+    // entry naming the older refs: the next hit then re-sweeps rather than
+    // serving rows walked before the move.
+    const refsBefore = await git.refsDigest(cwd);
+    const { rows, deterministic } = await sweep(pages, placement);
+    const walked = placement.cost.reachabilityWalks > 0;
+    if (deterministic && (!walked || refsBefore.ok)) {
+      sweepCache.set(targetKey, {
+        key,
+        stamps,
+        result: rows,
+        refsDigest: walked && refsBefore.ok ? refsBefore.value : null,
+      });
+    }
     return rows;
   })();
 

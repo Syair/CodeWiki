@@ -115,6 +115,14 @@ export type CloneFacts = {
    * placement class: without a basis every reachable value is still compared.
    */
   configError: string | null;
+  /**
+   * Why the trunk's two tips could not be read, when the trunk resolved; null
+   * when they were read, whether or not either ref exists. Without it a failed
+   * `for-each-ref` would read as a clone with no lines, placing every
+   * reachable value off-line: compared, but as a definite answer a cache
+   * could keep, and as a definite "not on the trunk" for a stamp check.
+   */
+  tipsFailure: "git-timed-out" | "git-failed" | null;
   /** The Tracking ref and its full tip, when the clone has one. */
   tracking: { ref: string; tip: string } | null;
   /** The local trunk's full tip, when it exists. */
@@ -300,6 +308,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     shape,
     trunk: trunk.ok ? trunk.trunk : null,
     configError: trunk.ok ? null : trunk.error,
+    tipsFailure: null,
     tracking: null,
     local: null,
     basis: null,
@@ -311,7 +320,8 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
   const localRef = `refs/heads/${trunk.trunk}`;
   const trackingRef = trunk.trackingRef ? `refs/remotes/${trunk.trackingRef}` : null;
   const tips = await git.refTips(cwd, trackingRef ? [localRef, trackingRef] : [localRef]);
-  if (tips.ok) {
+  if (!tips.ok) facts.tipsFailure = tips.cause;
+  else {
     const localTip = tips.value.get(localRef);
     const trackingTip = trackingRef ? tips.value.get(trackingRef) : undefined;
     facts.local = localTip ? { tip: localTip } : null;
@@ -550,6 +560,12 @@ export async function openEvidencePlacement(
       for (const value of pending) out.set(value, unknownPlacement(failure ?? "git-failed"));
       return;
     }
+    // A value on a line git could not name might be newer than HEAD: still
+    // compared, as every unplaced value is, but never as a definite answer.
+    if (facts.tipsFailure) {
+      for (const value of pending) out.set(value, unknownPlacement(facts.tipsFailure));
+      return;
+    }
     const x =
       against === undefined ? facts.head : isFullSha(against) ? against.toLowerCase() : null;
 
@@ -650,6 +666,7 @@ export async function openEvidencePlacement(
     async membership(full) {
       if (!isFullSha(full)) return { ok: false, cause: "git-failed" };
       if (failure || !facts.commonDir) return { ok: false, cause: failure ?? "git-failed" };
+      if (facts.tipsFailure) return { ok: false, cause: facts.tipsFailure };
       const needle = full.toLowerCase();
       const { views, failure: lineFailure } = await lines();
       const on = (name: LineName) =>
@@ -682,6 +699,7 @@ const FIXED_FACTS: CloneFacts = {
   shape: { kind: "unknown", why: "fixed placement" },
   trunk: null,
   configError: null,
+  tipsFailure: null,
   tracking: null,
   local: null,
   basis: null,
@@ -734,10 +752,10 @@ export function fixedPlacement(
  * tip, HEAD, the shallow digest, the shape, the filters and the git version
  * each change which values are compared or which git reads are allowed, so a
  * change to any of them must re-sweep. Null (do not cache) when the clone's
- * identity or HEAD could not be read.
+ * identity, HEAD or trunk tips could not be read.
  */
 export function sweepCacheBasisKey(facts: CloneFacts): string | null {
-  if (!facts.commonDir || !facts.head) return null;
+  if (!facts.commonDir || !facts.head || facts.tipsFailure) return null;
   const configError = facts.configError
     ? createHash("sha1").update(facts.configError).digest("hex")
     : "";

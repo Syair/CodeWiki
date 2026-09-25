@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promise
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checkAllPagesDetailed,
   checkPageDrift,
@@ -12,10 +12,20 @@ import {
 import { contentHash } from "./hash";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 import { resolveSymbol } from "./symbol-index";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { createFakeGit, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { fixedPlacement, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement-summary";
 import type { Reference } from "@/lib/wiki/schema";
 
 const exec = promisify(execCb);
+
+/**
+ * The scope most cases check in: every stored value placed on the trunk line
+ * and contained in HEAD, with the full sha equal to the value, which is how a
+ * full clone on its trunk reads. Placement itself is pinned in the
+ * "Evidence placement" cases below.
+ */
+const scope = (cwd: string) => ({ cwd, placement: fixedPlacement() });
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -102,7 +112,7 @@ describe("checkPageDrift", () => {
         { kind: "file", path: "login.ts" },
         { kind: "lines", path: "login.ts", lines: [1, 3] },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("fresh");
     expect(report.refs.every((r) => r.status === "fresh")).toBe(true);
@@ -115,7 +125,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "file", path: "login.ts", body_hash: contentHash(exact) },
       ]),
-      dir,
+      scope(dir),
     );
     expect(exactReport.refs[0].status).toBe("fresh");
 
@@ -125,7 +135,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "file", path: "login.ts", body_hash: contentHash(oversized) },
       ]),
-      dir,
+      scope(dir),
     );
     expect(oversizedReport.refs[0].status).toBe("unknown");
     expect(oversizedReport.refs[0].reason).toContain(
@@ -144,7 +154,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("stale");
     expect(report.refs[0].reason).toContain("signature intact");
@@ -161,7 +171,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("stale");
     expect(report.refs[0].reason).toContain("signature and body changed");
@@ -178,7 +188,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("fresh");
   });
@@ -195,12 +205,12 @@ describe("checkPageDrift", () => {
     };
 
     await writeFile(join(dir, "grouped.ts"), TS_GROUPED.replace("second = 2", "second = 200"), "utf8");
-    const sibling = await checkPageDrift(frontmatter([reference]), dir);
+    const sibling = await checkPageDrift(frontmatter([reference]), scope(dir));
     expect(sibling.state).toBe("fresh");
     expect(sibling.refs[0].status).toBe("fresh");
 
     await writeFile(join(dir, "grouped.ts"), TS_GROUPED.replace("first = 1", "first = 100"), "utf8");
-    const cited = await checkPageDrift(frontmatter([reference]), dir);
+    const cited = await checkPageDrift(frontmatter([reference]), scope(dir));
     expect(cited.state).toBe("stale");
     expect(cited.refs[0].status).toBe("stale");
   });
@@ -217,12 +227,12 @@ describe("checkPageDrift", () => {
     };
 
     await writeFile(join(dir, "grouped.go"), GO_GROUPED.replace("Second = 2", "Second = 200"), "utf8");
-    const sibling = await checkPageDrift(frontmatter([reference]), dir);
+    const sibling = await checkPageDrift(frontmatter([reference]), scope(dir));
     expect(sibling.state).toBe("fresh");
     expect(sibling.refs[0].status).toBe("fresh");
 
     await writeFile(join(dir, "grouped.go"), GO_GROUPED.replace("First = 1", "First = 100"), "utf8");
-    const cited = await checkPageDrift(frontmatter([reference]), dir);
+    const cited = await checkPageDrift(frontmatter([reference]), scope(dir));
     expect(cited.state).toBe("stale");
     expect(cited.refs[0].status).toBe("stale");
   });
@@ -238,7 +248,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "logout", ...hashes },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("broken");
     expect(report.refs[0].reason).toContain('"logout" no longer resolves');
@@ -250,7 +260,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "ambiguous.ts", symbol: "handle" },
       ]),
-      dir,
+      scope(dir),
     );
     expect(ambiguous.state).toBe("unknown");
     expect(ambiguous.refs[0].reason).toContain("api.handle");
@@ -272,7 +282,7 @@ describe("checkPageDrift", () => {
           signature_hash: contentHash(resolved.signature),
         },
       ]),
-      dir,
+      scope(dir),
     );
     expect(control.state).toBe("fresh");
     expect(control.refs[0].status).toBe("fresh");
@@ -282,7 +292,7 @@ describe("checkPageDrift", () => {
     await unlink(join(dir, "login.ts"));
     const report = await checkPageDrift(
       frontmatter([{ kind: "file", path: "login.ts" }]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("broken");
     expect(report.refs[0].reason).toBe("File no longer exists.");
@@ -291,7 +301,7 @@ describe("checkPageDrift", () => {
   it("reports broken for paths escaping the project root", async () => {
     const report = await checkPageDrift(
       frontmatter([{ kind: "file", path: "../outside.ts" }]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("broken");
     expect(report.refs[0].reason).toBe("Path escapes the project root.");
@@ -308,7 +318,7 @@ describe("checkPageDrift", () => {
           body_hash: "0000000000000000",
         },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("broken");
     expect(report.refs[0].reason).toContain("beyond the end of the file");
@@ -324,7 +334,7 @@ describe("checkPageDrift", () => {
           { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
         ],
       },
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("fresh");
     expect(report.refs[0].reason).toContain("matches the captured hash");
@@ -351,8 +361,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
       ]),
-      dir,
-      undefined,
+      scope(dir),
       { git },
     );
 
@@ -371,7 +380,7 @@ describe("checkPageDrift", () => {
           { kind: "file", path: "login.ts" },
         ],
       },
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("unknown");
     expect(report.refs.every((r) => r.status === "unknown")).toBe(true);
@@ -384,7 +393,7 @@ describe("checkPageDrift", () => {
         { kind: "symbol", path: "login.ts", symbol: "login" },
         { kind: "file", path: "login.ts" },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("stale");
     expect(report.refs.every((r) => r.status === "stale")).toBe(true);
@@ -402,7 +411,7 @@ describe("checkPageDrift", () => {
       frontmatter([
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.state).toBe("stale");
   });
@@ -419,7 +428,7 @@ describe("checkPageDrift", () => {
         { kind: "symbol", path: "login.ts", symbol: "login", ...hashes }, // fresh
         { kind: "symbol", path: "login.ts", symbol: "logout" }, // broken
       ]),
-      dir,
+      scope(dir),
     );
     expect(report.refs[0].status).toBe("fresh");
     expect(report.refs[1].status).toBe("broken");
@@ -427,7 +436,7 @@ describe("checkPageDrift", () => {
   });
 
   it("reports fresh for a page with no references", async () => {
-    const report = await checkPageDrift(frontmatter([]), dir);
+    const report = await checkPageDrift(frontmatter([]), scope(dir));
     expect(report.state).toBe("fresh");
     expect(report.refs).toHaveLength(0);
   });
@@ -436,16 +445,16 @@ describe("checkPageDrift", () => {
     const cache = new Map<string, Set<string> | null>();
     await checkPageDrift(
       frontmatter([{ kind: "file", path: "login.ts" }]),
-      dir,
-      cache,
+      scope(dir),
+      { changedCache: cache },
     );
     expect(cache.has(sha)).toBe(true);
     // Poison the cache to prove the second check reads it instead of git.
     cache.set(sha, new Set(["login.ts"]));
     const report = await checkPageDrift(
       frontmatter([{ kind: "file", path: "login.ts" }]),
-      dir,
-      cache,
+      scope(dir),
+      { changedCache: cache },
     );
     expect(report.state).toBe("stale");
   });
@@ -472,20 +481,20 @@ describe("checkPageDrift", () => {
     const cache = new Map<string, Set<string> | null>();
     const fm = frontmatter([{ kind: "file", path: "login.ts" }]);
 
-    const fresh = await checkPageDrift(fm, dir, cache, { git });
+    const fresh = await checkPageDrift(fm, scope(dir), { changedCache: cache, git });
     expect(fresh.state).toBe("fresh");
     const afterFirst = { ...calls };
     expect(afterFirst).toEqual({ changed: 1, listed: 2 });
 
     // Same raw set: the per-sha union is reused without another worktree walk.
-    const freshAgain = await checkPageDrift(fm, dir, cache, { git });
+    const freshAgain = await checkPageDrift(fm, scope(dir), { changedCache: cache, git });
     expect(freshAgain.state).toBe("fresh");
     expect(calls).toEqual(afterFirst);
 
     // Replacing the raw changed set invalidates the union provenance. A stale
     // union from the previous raw set would incorrectly report this as fresh.
     cache.set(sha, new Set(["login.ts"]));
-    const stale = await checkPageDrift(fm, dir, cache, { git });
+    const stale = await checkPageDrift(fm, scope(dir), { changedCache: cache, git });
     expect(stale.state).toBe("stale");
     expect(calls).toEqual(afterFirst);
   });
@@ -499,7 +508,7 @@ describe("checkPageDrift", () => {
     const ref: Reference[] = [{ kind: "symbol", path: "login.ts", symbol: "login" }];
 
     // Unchanged file → git optimization skips the resolver entirely.
-    const unchanged = await checkPageDrift(frontmatter(ref), dir, undefined, {
+    const unchanged = await checkPageDrift(frontmatter(ref), scope(dir), {
       resolver: fakeResolver,
     });
     expect(unchanged.state).toBe("fresh");
@@ -511,7 +520,7 @@ describe("checkPageDrift", () => {
       TS_FILE + "\nexport const extra = 1;\n",
       "utf8",
     );
-    const changed = await checkPageDrift(frontmatter(ref), dir, undefined, {
+    const changed = await checkPageDrift(frontmatter(ref), scope(dir), {
       resolver: fakeResolver,
     });
     expect(calls).toBe(1);
@@ -528,8 +537,7 @@ describe("checkPageDrift", () => {
           body_hash: "captured",
         },
       ]),
-      dir,
-      undefined,
+      scope(dir),
       {
         resolver: async () => {
           throw new Error("resolver infrastructure unavailable");
@@ -582,45 +590,292 @@ describe("checkAllPagesDetailed — sweep-wide caches", () => {
   // its own `git diff` from inside the bounded worker pool.
   it("pre-warms exactly the baseline shas the check looks up", async () => {
     const fm = (slug: string) =>
-      `title: ${slug}\ntype: module\ngenerated_at_sha: oldsha\n` +
-      `verified_at_sha: newsha\nverified_source_clean: true\n` +
+      `title: ${slug}\ntype: module\ngenerated_at_sha: aaaa111\n` +
+      `verified_at_sha: bbbb222\nverified_source_clean: true\n` +
       `references:\n  - kind: file\n    path: login.ts\n`;
     await writePage("page-a", fm("page-a"));
     await writePage("page-b", fm("page-b"));
 
     const asked: string[] = [];
-    await checkAllPagesDetailed({ cwd: dir, wikiDir }, { git: countingGit(asked) });
+    await checkAllPagesDetailed({ cwd: dir, wikiDir }, fixedPlacement(), { git: countingGit(asked) });
 
-    expect(asked).toEqual(["newsha"]);
+    expect(asked).toEqual(["bbbb222"]);
   });
 
   it("still pre-warms the generation sha when the page was never revalidated", async () => {
     await writePage(
       "page-a",
-      `title: page-a\ntype: module\ngenerated_at_sha: oldsha\n` +
+      `title: page-a\ntype: module\ngenerated_at_sha: aaaa111\n` +
         `references:\n  - kind: file\n    path: login.ts\n`,
     );
 
     const asked: string[] = [];
-    await checkAllPagesDetailed({ cwd: dir, wikiDir }, { git: countingGit(asked) });
+    await checkAllPagesDetailed({ cwd: dir, wikiDir }, fixedPlacement(), { git: countingGit(asked) });
 
-    expect(asked).toEqual(["oldsha"]);
+    expect(asked).toEqual(["aaaa111"]);
   });
 
   it("does not pre-warm git diffs for fully hashed pages", async () => {
     await writePage(
       "page-a",
-      `title: page-a\ntype: module\ngenerated_at_sha: oldsha\n` +
+      `title: page-a\ntype: module\ngenerated_at_sha: aaaa111\n` +
         `references:\n  - kind: file\n    path: login.ts\n` +
         `    body_hash: "${contentHash(TS_FILE)}"\n`,
     );
 
     const asked: string[] = [];
-    const rows = await checkAllPagesDetailed({ cwd: dir, wikiDir }, { git: countingGit(asked) });
+    const rows = await checkAllPagesDetailed({ cwd: dir, wikiDir }, fixedPlacement(), { git: countingGit(asked) });
 
     expect(rows[0].state).toBe("fresh");
     expect(asked).toEqual([]);
   });
+
+  // ADR-0059: the pre-warm and the check share one key, the full sha
+  // placement found, so the pre-warm must skip exactly what the check skips.
+  it("pre-warms only the baselines placement lets reach git, by their full sha", async () => {
+    const hashless = `references:\n  - kind: file\n    path: login.ts\n`;
+    await writePage("on-line", `title: on-line\ntype: module\ngenerated_at_sha: aaaa111\n${hashless}`);
+    await writePage("absent", `title: absent\ntype: module\ngenerated_at_sha: dddd444\n${hashless}`);
+    await writePage("behind", `title: behind\ntype: module\ngenerated_at_sha: eeee555\n${hashless}`);
+    const placement = fixedPlacement((value): Placement => {
+      if (value === "aaaa111") return { class: "line", full: `aaaa111${"0".repeat(33)}`, line: "local" };
+      if (value === "dddd444") return { class: "absent", proof: "wiki-repository" };
+      return { class: "newer", full: `eeee555${"0".repeat(33)}`, line: "tracking" };
+    });
+
+    const asked: string[] = [];
+    const rows = await checkAllPagesDetailed({ cwd: dir, wikiDir }, placement, {
+      git: countingGit(asked),
+    });
+
+    expect(asked).toEqual([`aaaa111${"0".repeat(33)}`]);
+    const bySlug = new Map(rows.map((row) => [row.slug, row]));
+    expect(bySlug.get("behind")?.refs[0].notCompared?.cause).toBe("checkout-behind");
+    expect(bySlug.get("behind")?.placement.newer).toEqual(["eeee555"]);
+    // An absent baseline is compared, with no git answer to compare by.
+    expect(bySlug.get("absent")?.refs[0]).toMatchObject({ status: "unknown" });
+    expect(bySlug.get("absent")?.refs[0].notCompared).toBeUndefined();
+  });
+
+  it("asks git for no baseline where the clone cannot read historical trees", async () => {
+    await writePage(
+      "page-a",
+      `title: page-a\ntype: module\ngenerated_at_sha: aaaa111\n` +
+        `references:\n  - kind: file\n    path: login.ts\n`,
+    );
+    const treeless = fixedPlacement(undefined, { history: { trees: false, blobs: false } });
+
+    const asked: string[] = [];
+    const rows = await checkAllPagesDetailed({ cwd: dir, wikiDir }, treeless, {
+      git: countingGit(asked),
+    });
+
+    expect(asked).toEqual([]);
+    expect(rows[0].refs[0].status).toBe("unknown");
+  });
+});
+
+describe("checkPageDrift — Evidence placement (ADR-0059)", () => {
+  let dir: string;
+  let sha: string;
+
+  beforeEach(async () => {
+    ({ dir, sha } = await makeRepo());
+  });
+
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const NEWER = "c0ffee1";
+  const NEWER_FULL = `${NEWER}${"f".repeat(33)}`;
+
+  /** Every value on the local line unless named; `NEWER` newer than HEAD. */
+  function placing(classes: Record<string, Placement> = {}) {
+    return fixedPlacement(
+      (value): Placement =>
+        value === NEWER
+          ? { class: "newer", full: NEWER_FULL, line: "tracking" }
+          : (classes[value] ?? { class: "line", full: value, line: "local" }),
+    );
+  }
+
+  /** Spies on every read a comparison would make. */
+  function instrumented() {
+    const calls = { diff: 0, list: 0, resolve: 0 };
+    const asked: string[] = [];
+    const fake = createFakeGit({ changedFiles: ["login.ts"], files: ["login.ts"] });
+    const git: GitPort = {
+      ...fake,
+      async changedFilesSince(cwd, since) {
+        calls.diff += 1;
+        asked.push(since);
+        return fake.changedFilesSince(cwd, since);
+      },
+      async listFiles(cwd, opts) {
+        calls.list += 1;
+        return fake.listFiles(cwd, opts);
+      },
+    };
+    const resolver = async () => {
+      calls.resolve += 1;
+      return { startLine: 1, endLine: 3, text: "x", signature: "x" };
+    };
+    const files: FileCache = new Map();
+    return { calls, asked, git, resolver, files };
+  }
+
+  it("compares nothing when the Page anchor is newer than HEAD: no read, no parse, no git", async () => {
+    const spy = instrumented();
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: NEWER,
+        type: "module" as const,
+        references: [
+          { kind: "symbol", path: "login.ts", symbol: "login" },
+          { kind: "file", path: "login.ts", body_hash: "captured" },
+          // Would read Broken if compared: the file does not exist here.
+          { kind: "lines", path: "added-later.ts", lines: [1, 2] },
+        ],
+      },
+      { cwd: dir, placement: placing() },
+      { git: spy.git, resolver: spy.resolver, files: spy.files },
+    );
+
+    expect(report.state).toBe("unknown");
+    for (const ref of report.refs) {
+      expect(ref.status).toBe("unknown");
+      expect(ref.notCompared).toEqual({ cause: "checkout-behind", value: "evidence", commit: NEWER });
+      expect(ref.reason).toBe(
+        `Not compared: this Reference's Evidence commit ${NEWER} is newer than this checkout.`,
+      );
+    }
+    expect(spy.files.size).toBe(0);
+    expect(spy.calls).toEqual({ diff: 0, list: 0, resolve: 0 });
+    expect(report.placement).toEqual({ trunk: null, newer: [NEWER], shallow: [], incomplete: false });
+  });
+
+  it("leaves only the Reference whose Location commit is newer uncompared", async () => {
+    const login = await capturedHashes(TS_FILE, "login");
+    const logout = await capturedHashes(TS_FILE, "logout");
+    await writeFile(join(dir, "login.ts"), TS_FILE.replace("export function logout(): void {}\n", ""), "utf8");
+
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: sha,
+        type: "module" as const,
+        references: [
+          { kind: "symbol", path: "login.ts", symbol: "login", ...login, located_at: NEWER },
+          { kind: "symbol", path: "login.ts", symbol: "login", ...login },
+          { kind: "symbol", path: "login.ts", symbol: "logout", ...logout },
+        ],
+      },
+      { cwd: dir, placement: placing() },
+    );
+
+    expect(report.refs.map((ref) => ref.status)).toEqual(["unknown", "fresh", "broken"]);
+    expect(report.refs[0].notCompared).toEqual({
+      cause: "checkout-behind",
+      value: "location",
+      commit: NEWER,
+    });
+    expect(report.refs[0].reason).toContain("Location commit");
+    expect(report.refs[1].notCompared).toBeUndefined();
+    // Broken is computed over every Reference the checkout can compare.
+    expect(report.state).toBe("broken");
+  });
+
+  it("never hands git a baseline placement did not find in the clone", async () => {
+    const spy = instrumented();
+    const absent = "abcdef1";
+    const report = await checkPageDrift(
+      {
+        generated_at_sha: absent,
+        type: "module" as const,
+        references: [{ kind: "file", path: "login.ts" }],
+      },
+      { cwd: dir, placement: placing({ [absent]: { class: "absent", proof: "wiki-repository" } }) },
+      { git: spy.git },
+    );
+
+    expect(spy.calls.diff).toBe(0);
+    expect(spy.asked).toEqual([]);
+    // Absent is not newer: the Reference is compared, and git had no answer.
+    expect(report.refs[0].status).toBe("unknown");
+    expect(report.refs[0].notCompared).toBeUndefined();
+    expect(report.placement).toEqual({ trunk: null, newer: [], shallow: [], incomplete: false });
+  });
+
+  it("diffs against the full sha placement found, never the stored abbreviation", async () => {
+    const spy = instrumented();
+    const short = sha.slice(0, 7);
+    const report = await checkPageDrift(
+      { generated_at_sha: short, type: "module" as const, references: [{ kind: "file", path: "login.ts" }] },
+      { cwd: dir, placement: placing({ [short]: { class: "off-line", full: sha } }) },
+      { git: spy.git },
+    );
+
+    expect(spy.asked).toEqual([sha]);
+    expect(report.refs[0].status).toBe("stale");
+  });
+
+  it("still diffs a hashless Reference in a clone with no resolvable trunk", async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    // Neither main nor master, and no origin/HEAD: no Trunk basis at all.
+    await git(dir, "branch -m trunk-x");
+    const asked: string[] = [];
+    const counting: GitPort = {
+      ...systemGit,
+      async changedFilesSince(cwd, since) {
+        asked.push(since);
+        return systemGit.changedFilesSince(cwd, since);
+      },
+    };
+    const placement = await openEvidencePlacement(
+      { cwd: dir, wikiDir: join(dir, ".codewiki") },
+      { git: counting },
+    );
+    expect(placement.facts.basis).toBeNull();
+    expect(placement.facts.configError).not.toBeNull();
+
+    await writeFile(join(dir, "login.ts"), `${TS_FILE}// touched\n`, "utf8");
+    const report = await checkPageDrift(
+      frontmatter([{ kind: "file", path: "login.ts" }]),
+      { cwd: dir, placement },
+      { git: counting },
+    );
+
+    expect(asked).toEqual([sha]);
+    expect(report.refs[0].status).toBe("stale");
+    expect(report.placement.incomplete).toBe(false);
+  });
+
+  it("compares every Reference when git cannot place a value, and marks the Page unplaced", async () => {
+    const spy = instrumented();
+    const hashes = await capturedHashes(TS_FILE, "login");
+    const failed = fixedPlacement(() => ({ class: "unknown", cause: "git-failed" }));
+    const report = await checkPageDrift(
+      frontmatter([
+        { kind: "symbol", path: "login.ts", symbol: "login", ...hashes },
+        { kind: "file", path: "login.ts" },
+      ]),
+      { cwd: dir, placement: failed },
+      { git: spy.git },
+    );
+
+    // Compared: the hash decides. Only a hashless Reference loses git, which
+    // must not be handed a sha nobody placed.
+    expect(report.refs.map((ref) => ref.status)).toEqual(["fresh", "unknown"]);
+    expect(report.refs.every((ref) => ref.notCompared === undefined)).toBe(true);
+    expect(spy.calls.diff).toBe(0);
+    expect(report.placement.incomplete).toBe(true);
+    expect(report.placement.newer).toEqual([]);
+  });
+
+  function frontmatter(references: Reference[]) {
+    return { generated_at_sha: sha, references, type: "module" as const };
+  }
 });
 
 describe("checkPageDrift — the sweep's per-file caches", () => {
@@ -647,8 +902,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
           { kind: "symbol", path: "login.ts", symbol: "login" },
         ],
       },
-      dir,
-      undefined,
+      scope(dir),
       { files },
     );
     expect(report.refs).toHaveLength(3);
@@ -667,8 +921,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
           { kind: "symbol", path: "login.ts", symbol: "login", body_hash: "x" },
         ],
       },
-      dir,
-      undefined,
+      scope(dir),
       {
         resolver: async (_source, _lang, _symbol, path) => {
           seen.push(path);
@@ -691,8 +944,7 @@ describe("checkPageDrift — the sweep's per-file caches", () => {
 
     const report = await checkPageDrift(
       { generated_at_sha: sha, references, type: "module" as const },
-      dir,
-      undefined,
+      scope(dir),
       {
         resolver: async () => {
           active += 1;

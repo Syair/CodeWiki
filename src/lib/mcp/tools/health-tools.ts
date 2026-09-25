@@ -168,7 +168,11 @@ export function registerHealthTools(
         "(rewrite the page via save_page); broken = a cited symbol/range no " +
         "longer resolves (you likely renamed or moved it — you know where it " +
         "went, so repair the citations too). An empty result means no page " +
-        "cites the changed code.",
+        "cites the changed code. checkoutBehind counts the pages citing it " +
+        "whose evidence is newer than this checkout: they are not listed, " +
+        "because this working tree is older than the code they describe; a " +
+        "listed reference with notCompared was left uncompared for the same " +
+        "reason.",
       inputSchema: {
         paths: z
           .array(z.string().min(1))
@@ -194,10 +198,18 @@ export function registerHealthTools(
                 lines: z.tuple([z.number(), z.number()]).optional(),
                 status: z.enum(["fresh", "stale", "broken", "unknown"]),
                 reason: z.string(),
+                notCompared: z
+                  .object({
+                    cause: z.literal("checkout-behind"),
+                    value: z.enum(["evidence", "location"]),
+                    commit: z.string(),
+                  })
+                  .optional(),
               }),
             ),
           }),
         ),
+        checkoutBehind: z.number().int().nonnegative(),
       },
     },
     async ({ paths, cwd: callCwd }) =>
@@ -215,19 +227,28 @@ export function registerHealthTools(
             ...(r.ref.kind === "lines" ? { lines: r.ref.lines } : {}),
             status: r.status,
             reason: r.reason,
+            ...(r.notCompared ? { notCompared: r.notCompared } : {}),
           })),
         }));
-        const summary =
+        const behind = result.checkoutBehind;
+        const behindLine =
+          behind > 0
+            ? `${behind} Page${behind === 1 ? " holds" : "s hold"} evidence newer than this checkout.`
+            : null;
+        const listed =
           pages.length === 0
-            ? result.paths.length === 0
-              ? "Working tree is clean — nothing to check."
-              : `No page cites the ${result.paths.length} checked file(s).`
+            ? behindLine
+              ? null
+              : result.paths.length === 0
+                ? "Working tree is clean — nothing to check."
+                : `No page cites the ${result.paths.length} checked file(s).`
             : pages
                 .map((p) => `${p.slug}: ${p.state} — ${p.title}`)
                 .join("\n");
+        const summary = [listed, behindLine].filter((line) => line !== null).join("\n");
         return {
           content: text(summary),
-          structuredContent: { paths: result.paths, pages },
+          structuredContent: { paths: result.paths, pages, checkoutBehind: behind },
         };
       }),
   );

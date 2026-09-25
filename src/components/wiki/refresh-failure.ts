@@ -20,6 +20,7 @@ export function refreshFailureMessage(outcome: RefreshFailure): string {
     case "transport-error":
     case "conflict":
     case "needs-clean-source":
+    case "needs-checkout-remedy":
       return outcome.message;
     case "needs-full-repair":
     case "invalid":

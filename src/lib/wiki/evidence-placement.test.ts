@@ -456,6 +456,27 @@ describe("openEvidencePlacement over a commit graph", () => {
       });
     });
 
+    it("tells a failed read of the trunk tips apart from a trunk with none", async () => {
+      // Without its tips placement cannot tell the lines apart, and "no line"
+      // would read every stamp as off-line: a failure must say it failed.
+      const tipsTimeout = await open(graph({ timeouts: ["refTips"] }));
+      expect(tipsTimeout.facts.tipsFailure).toBe("git-timed-out");
+      expect(tipsTimeout.facts.basis).toBeNull();
+      expect(await classes(tipsTimeout, [r, f1, "nope"])).toEqual({
+        [r]: { class: "unknown", cause: "git-timed-out" },
+        [f1]: { class: "unknown", cause: "git-timed-out" },
+        nope: { class: "unknown", cause: "malformed" },
+      });
+      expect(await tipsTimeout.membership(r)).toEqual({ ok: false, cause: "git-timed-out" });
+      // A sweep over it is not deterministic, so it is never cached.
+      expect(sweepCacheBasisKey(tipsTimeout.facts)).toBeNull();
+
+      _resetPlacementMemoForTests();
+      const answered = await open(graph());
+      expect(answered.facts.tipsFailure).toBeNull();
+      expect(sweepCacheBasisKey(answered.facts)).not.toBeNull();
+    });
+
     it("reads a missing HEAD as no commit to place against", async () => {
       const placement = await open(graph({ head: null }));
       expect(placement.facts.head).toBeNull();

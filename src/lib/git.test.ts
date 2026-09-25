@@ -515,6 +515,22 @@ describe("systemGit placement primitives", () => {
     expect(await systemGit.headFullSha(plainDir)).toEqual(FAILED);
   });
 
+  it("refsDigest moves with any ref, is stable while none moves, and fails outside a repo", async () => {
+    const before = valueOf(await systemGit.refsDigest(repo));
+    expect(valueOf(await systemGit.refsDigest(repo))).toBe(before);
+
+    // A new branch is the case the sweep cache's reachability walk needs:
+    // it can make a commit reachable without moving HEAD or any trunk ref.
+    await git(repo, `update-ref refs/heads/scratch ${base}`);
+    try {
+      expect(valueOf(await systemGit.refsDigest(repo))).not.toBe(before);
+    } finally {
+      await git(repo, "update-ref -d refs/heads/scratch");
+    }
+    expect(valueOf(await systemGit.refsDigest(repo))).toBe(before);
+    expect(await systemGit.refsDigest(plainDir)).toEqual(FAILED);
+  });
+
   it("repoFacts resolves the common dir from a subdirectory and reads a full clone as full", async () => {
     const facts = valueOf(await systemGit.repoFacts(join(repo, "sub")));
 
@@ -1720,6 +1736,7 @@ describe("fake-graph parity", () => {
     }
     await agree((port) => port.firstParentContains(work, "main", featureTip.slice(0, 7)));
     await agree((port) => port.firstParentContains(work, "main", originTip.slice(0, 7)));
+    await agree((port) => port.refsDigest(work));
   });
 });
 

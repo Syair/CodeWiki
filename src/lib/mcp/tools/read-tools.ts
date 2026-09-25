@@ -344,6 +344,8 @@ export function registerReadTools(
         "logic. stale=true means the code changed since it was described — verify " +
         "with get_source before relying on it. driftState=unknown means the " +
         "anchor could not be verified — verify with get_source before relying on it. " +
+        "checkoutBehind=true means the Page describing it holds evidence newer than " +
+        "this checkout, so it was not compared: pull the code repository before relying on it. " +
         "An empty result means no known " +
         "capability covers this; only then write a new function.",
       inputSchema: {
@@ -363,6 +365,7 @@ export function registerReadTools(
             stale: z.boolean(),
             driftState: z.enum(["fresh", "stale", "broken", "unknown"]),
             verifiable: z.boolean(),
+            checkoutBehind: z.boolean(),
           }),
         ),
       },
@@ -376,7 +379,12 @@ export function registerReadTools(
                 const flags = [
                   c.status === "internal" ? "internal — export it, don't rewrite" : null,
                   c.stale ? "stale — verify with get_source" : null,
-                  c.driftState === "unknown" ? "unknown — verify with get_source" : null,
+                  // Checkout behind is the one Unknown a pull settles (ADR-0059).
+                  c.checkoutBehind
+                    ? "checkout behind — pull before relying on it"
+                    : c.driftState === "unknown"
+                      ? "unknown — verify with get_source"
+                      : null,
                 ].filter(Boolean);
                 const suffix = flags.length ? ` [${flags.join("; ")}]` : "";
                 return `${c.path} # ${c.symbol}: ${c.purpose}${suffix}`;

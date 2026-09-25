@@ -427,6 +427,14 @@ function shallowKeyOf(bytes: string | Buffer): string {
 }
 
 /**
+ * The digest {@link GitPort.refsDigest} answers: one `<sha> <refname>` line
+ * each, in git's refname order, so the real and fake adapters agree on it.
+ */
+function refsDigestOf(lines: readonly string[]): string {
+  return createHash("sha1").update(lines.map((line) => `${line}\n`).join("")).digest("hex");
+}
+
+/**
  * The shallow file read with fs, not git. A clone git calls shallow but whose
  * file cannot be read gets a key no memo holds, so nothing is served from a
  * boundary that was never seen.
@@ -666,6 +674,13 @@ export interface GitPort {
    * the object store, or fetchable, is not in it.
    */
   reachableCommits(cwd: string): Promise<GitAnswer<ReadonlySet<string>>>;
+  /**
+   * A digest of every ref and the sha it names (`for-each-ref`), so a cache
+   * whose rows depended on {@link reachableCommits} can tell, for one cheap
+   * spawn, whether any ref has moved since. Reflog entries are not in it: one
+   * expiring with no ref moving goes unseen.
+   */
+  refsDigest(cwd: string): Promise<GitAnswer<string>>;
   /** The git binary's version, read once per process; null when unreadable. */
   gitVersion(): Promise<GitVersion | null>;
   /**
@@ -1107,6 +1122,12 @@ export const systemGit: GitPort = {
     if (!result.ok) return unanswered(result);
     const commits = parseShaLines(result.stdout);
     return commits ? answered(new Set(commits)) : GIT_FAILED;
+  },
+
+  async refsDigest(cwd) {
+    const result = await runGit(cwd, ["for-each-ref", "--format=%(objectname) %(refname)"]);
+    if (!result.ok) return unanswered(result);
+    return answered(refsDigestOf(splitLines(result.stdout)));
   },
 
   async gitVersion() {
@@ -1566,6 +1587,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "firstParentLine",
   "isAncestor",
   "reachableCommits",
+  "refsDigest",
   "firstParentHistory",
 ]);
 
@@ -1776,6 +1798,13 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
     async reachableCommits() {
       return graph ? answered(graph.reachable()) : GIT_FAILED;
+    },
+    async refsDigest() {
+      if (!graph) return GIT_FAILED;
+      const lines = [...graph.refs()]
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([ref, sha]) => `${sha} ${ref}`);
+      return answered(refsDigestOf(lines));
     },
     async gitVersion() {
       return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
