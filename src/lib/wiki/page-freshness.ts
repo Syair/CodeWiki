@@ -32,7 +32,7 @@ import {
   type RepairAction,
 } from "./freshness-verdict";
 import { describeLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
-import { computeWikiLag } from "./lag-trunk";
+import { basisFacts, computeWikiLag } from "./lag-trunk";
 import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
@@ -80,6 +80,10 @@ export type PageFreshnessReading = {
   remedy: CheckoutRemedyNotice | null;
   /** The label of the placement's Trunk basis, which Lag counts on (`origin/main@<sha>`); null without one. */
   basis: string | null;
+  /** What qualifies that basis, in the strip's words ({@link basisFacts}). */
+  basisFacts: string[];
+  /** The clone's `code.root` configuration error (ADR-0059:27); null in the right repository. */
+  identityError: string | null;
 };
 
 /**
@@ -113,6 +117,8 @@ export async function readPageFreshness(
     verdict,
     remedy: verdict.remedy ? remedyNotice(verdict.remedy, drift.placement.trunk) : null,
     basis: placement.facts.basis?.label ?? null,
+    basisFacts: basisFacts(placement.facts),
+    identityError: placement.facts.identityError,
   };
 }
 
@@ -162,6 +168,19 @@ export type PageFreshness = {
   lagCommits: number | null;
   /** The Trunk basis Lag counts on, `<ref>@<sha>`; null when the clone has none. */
   basis: string | null;
+  /**
+   * What qualifies {@link basis}, one phrase each, exactly as the drift
+   * dashboard's strip prints them: `no local main`, and in a Wiki repository
+   * `code identity unverifiable (shallow)` or `code identity not recorded`
+   * (ADR-0059:27).
+   */
+  basisFacts: string[];
+  /**
+   * The one configuration error of a clone that is not the code repository
+   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * null otherwise. While set, every comparison is against the wrong code.
+   */
+  identityError: string | null;
   /** How many References the Page cites. 0 means nothing on it is drift-tracked. */
   references: number;
   /**
@@ -220,7 +239,8 @@ export async function pageFreshness(
   const references = page.frontmatter.references.length;
   const role = roleOf(page.frontmatter);
   try {
-    const { drift, lag, verdict, remedy, basis } = await readPageFreshness(target, page, opts);
+    const { drift, lag, verdict, remedy, basis, basisFacts, identityError } =
+      await readPageFreshness(target, page, opts);
     return {
       state: verdict.drift,
       tone: verdict.tone,
@@ -236,6 +256,8 @@ export async function pageFreshness(
       lag: describeLag(lag, { underRemedy: verdict.remedy !== null }),
       lagCommits: lag.kind === "known" ? lag.commits : null,
       basis,
+      basisFacts,
+      identityError,
       references,
       role,
       changed: changedReferences(drift.refs),
@@ -262,6 +284,8 @@ export async function pageFreshness(
       lag: lagUnknown("failed", { basis: null }).reason,
       lagCommits: null,
       basis: null,
+      basisFacts: [],
+      identityError: null,
       references,
       role,
       changed: [],

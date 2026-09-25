@@ -428,4 +428,91 @@ describe("pageFreshness", () => {
     await freshness(await authPage());
     expect(await readdir(wikiDir)).toEqual(before);
   });
+
+  /**
+   * Whether this clone is the code repository a wiki repository records
+   * (`code.root`, ADR-0059:27), as basis facts and as the one configuration
+   * error. The wiki dir is ignored by the code clone: a wiki repository.
+   */
+  describe("the code identity a wiki repository records", () => {
+    const tree = async (ignored: boolean) => ({
+      toplevel: await realpath(cwd),
+      ...(ignored ? { ignored: [".codewiki/"] } : {}),
+    });
+    const clone = async (overrides: Partial<FakeCommitGraph>, ignored = true) =>
+      createFakeGit({
+        graph: { ...graph, ...overrides, workTree: await tree(ignored) },
+        files: ["src/auth.ts"],
+      });
+    const read = async (port: GitPort, frontmatter: Frontmatter) =>
+      pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: port });
+    const policy = (value: unknown) =>
+      writeFile(join(wikiDir, "policy.json"), JSON.stringify(value), "utf8");
+
+    it("names a code identity not recorded, and nothing in-repo", async () => {
+      await policy({ trunk: "main" });
+      const page = await authPage();
+
+      const unrecorded = await read(await clone({}), page);
+      expect(unrecorded).toMatchObject({
+        state: "fresh",
+        remedy: null,
+        basis: `main@${history[0].sha.slice(0, 12)}`,
+        basisFacts: ["code identity not recorded"],
+        identityError: null,
+      });
+
+      _resetPlacementMemoForTests();
+      const inRepo = await read(await clone({}, false), page);
+      expect(inRepo).toMatchObject({ basisFacts: [], identityError: null });
+    });
+
+    it("reads a shallow clone as fetch full history for every Page, its code identity unverifiable", async () => {
+      await policy({ trunk: "main", code: { root: history.at(-1)!.sha } });
+      // Shallow at cccc000, which the Page is anchored on: its own evidence
+      // is placed on the line, so only the unverified code.root asks for a fetch.
+      const shallow: Partial<FakeCommitGraph> = { shallow: { boundary: [history[2].sha] } };
+      const page = await authPage(undefined, "cccc000");
+
+      const result = await read(await clone(shallow), page);
+      expect(result).toMatchObject({
+        recommended: null,
+        alternates: [],
+        remedy: {
+          kind: "fetch-full-history",
+          instruction: remedyInstruction("fetch-full-history", "main"),
+        },
+        lagCommits: 1,
+        basisFacts: ["code identity unverifiable (shallow)"],
+        identityError: null,
+      });
+      expect(result.reason).toContain("cannot verify that it is the code repository this wiki records");
+
+      // The same shallow clone in-repo cannot be mis-pointed: nothing to ask.
+      _resetPlacementMemoForTests();
+      _resetTrunkOrderCacheForTests();
+      expect(await read(await clone(shallow, false), page)).toMatchObject({
+        remedy: null,
+        basisFacts: [],
+      });
+    });
+
+    it("reads a clone of another repository as its one configuration error, placing nothing", async () => {
+      const recorded = "9".repeat(40);
+      await policy({ trunk: "main", code: { root: recorded } });
+      // An anchor this clone lacks: in the right repository, missing evidence.
+      const result = await read(await clone({}), await authPage(undefined, "f00dfeed"));
+
+      expect(result.identityError).toContain(`CODEWIKI_TARGET (${cwd})`);
+      expect(result.identityError).toContain(`records code.root ${recorded}`);
+      expect(result).toMatchObject({
+        remedy: null,
+        humanOnly: [],
+        missing: [],
+        lagCommits: null,
+        lag: lagUnknown("wrong-repository", { identityError: result.identityError }).reason,
+        basisFacts: [],
+      });
+    });
+  });
 });

@@ -58,7 +58,7 @@ function activeRun(): RefreshRunSnapshot {
 }
 
 /** A full clone on its trunk: every evidence value placed, none newer. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
 
 const staleRef = {
   ref: { kind: "file" as const, path: "src/a.ts" },
@@ -113,6 +113,7 @@ const trunk: TrunkBasisReading = {
   local: { tip: "786f4bb".padEnd(40, "0") },
   tracking: null,
   facts: [],
+  identityError: null,
 };
 const summary = summarizeWikiFreshness(pages, { tipAt: trunk.tipAt });
 
@@ -261,6 +262,24 @@ describe("DriftDashboard measured-at header", () => {
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
+  it("names a clone of another repository's one configuration error in place of the basis label", async () => {
+    // code.root, ADR-0059:27: every figure counted here is another repository's.
+    const identityError =
+      "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents.";
+    render(
+      <DriftDashboard {...base} headSha="784ade4f0a1b" trunk={{ ...trunk, identityError }} />,
+    );
+
+    expect(
+      screen.getByText(`wiki-wide freshness at HEAD 784ade4f0a1b · ${identityError}`),
+    ).toBeVisible();
+    expect(screen.queryByText(new RegExp(`Lag at ${trunk.label}`))).toBeNull();
+    const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
+    expect(within(strip).getByText(identityError)).toBeVisible();
+    expect(within(strip).queryByText(trunk.label)).toBeNull();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
   it("prints the same basis label in the header and the strip", async () => {
     render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={trunk} />);
 
@@ -296,6 +315,7 @@ describe("DriftDashboard Refresh eligibility", () => {
     shallow: [],
     missing: [],
     incomplete: false,
+    codeRootUnverifiable: false,
   };
   const lag = { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 };
   const row = (
@@ -453,7 +473,7 @@ describe("DriftDashboard remedy rows", () => {
   });
 
   it("lists a Checkout-behind reference apart from the changed ones, under the remedy's words", async () => {
-    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], missing: [], incomplete: false };
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
     renderRows([row("behind", "stale", [staleRef, behindRef], pull)]);
     const item = rowOf("behind");
     const instruction = remedyInstruction("pull", "main");
@@ -477,7 +497,7 @@ describe("DriftDashboard remedy rows", () => {
 
   it("opens the remedy's instruction on a row with no reference to list", async () => {
     // A shallow clone compares every Reference, and here all matched.
-    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], missing: [], incomplete: false };
+    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], missing: [], incomplete: false, codeRootUnverifiable: false };
     renderRows([row("shallow", "fresh", [freshRef], shallow)]);
     const item = rowOf("shallow");
 

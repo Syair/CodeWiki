@@ -2,15 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createFakeGit, TRUNK_REMOTE_ENV } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
+import type { CallerAuthority } from "./caller-authority";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
 import {
   applyPolicyWrites,
   DEFAULT_FRESHNESS_THRESHOLDS,
+  readCodeRoot,
   readWikiPolicy,
   resolveFreshnessThresholds,
   resolveTrunk,
   WIKI_POLICY_FILE,
 } from "./policy";
+import { PageRevisionConflict, prepare, publish, type PageIdentity } from "./publication";
 
 describe("wiki policy", () => {
   let cwd: string;
@@ -341,6 +347,179 @@ describe("wiki policy", () => {
       await applyPolicyWrites(wikiDir, { trunk: "develop" });
 
       expect(await readFile(policyFile(), "utf8")).toBe(once);
+    });
+  });
+
+  /**
+   * A Wiki repository's code identity (ADR-0059:27): read and validated here,
+   * merge-written only after an accepted interactive stamp lands, never by an
+   * Unattended run or a refused write, and never in the in-repo shape.
+   */
+  describe("code.root", () => {
+    const root = "0123456789abcdef0123456789abcdef01234567";
+
+    it("reads a full lowercase sha as valid, and anything else as absent or invalid", () => {
+      expect(readCodeRoot(null)).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ trunk: "main" })).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ code: {} as { root: string } })).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ code: { root } })).toEqual({ kind: "valid", value: root });
+      const sha256 = "ab".repeat(32);
+      expect(readCodeRoot({ code: { root: sha256 } })).toEqual({ kind: "valid", value: sha256 });
+      for (const raw of [root.slice(0, 12), root.toUpperCase(), ` ${root}`, 42, null]) {
+        expect(readCodeRoot({ code: { root: raw as string } }), String(raw)).toEqual({
+          kind: "invalid",
+          raw,
+        });
+      }
+      for (const code of ["main", [], null]) {
+        expect(readCodeRoot({ code: code as unknown as { root: string } })).toEqual({
+          kind: "invalid",
+          raw: code,
+        });
+      }
+    });
+
+    it("merge-writes code.root beside every key it does not own, the trunk with it", async () => {
+      await writeFile(
+        policyFile(),
+        JSON.stringify({ somethingElse: 42, code: { note: "kept" }, freshness: { lag: 5 } }),
+      );
+
+      await applyPolicyWrites(wikiDir, { trunk: "develop", codeRoot: root });
+
+      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+        somethingElse: 42,
+        code: { note: "kept", root },
+        freshness: { lag: 5 },
+        trunk: "develop",
+      });
+    });
+
+    it("never overwrites a recorded code.root, even an unusable one, nor an unusable code", async () => {
+      for (const recorded of [
+        `{"trunk":"main","code":{"root":"${"f".repeat(40)}"}}`,
+        '{"trunk":"main","code":{"root":"abc1234"}}',
+        '{"trunk":"main","code":"elsewhere"}',
+      ]) {
+        await writeFile(policyFile(), recorded);
+
+        await applyPolicyWrites(wikiDir, { codeRoot: root });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(recorded);
+      }
+    });
+
+    it("is absent from this repository's own in-repo policy.json", async () => {
+      const dogfood = fileURLToPath(new URL("../../../.codewiki/policy.json", import.meta.url));
+      expect(JSON.parse(await readFile(dogfood, "utf8"))).not.toHaveProperty("code");
+    });
+
+    describe("recorded through Publication", () => {
+      const IDENTITY: PageIdentity = {
+        id: "01POLICYCODEROOTTESTPAGE00",
+        provenance: "outline",
+        parent: null,
+        role: null,
+        generatedBy: { agent_id: "fake", version: "1.0" },
+      };
+      const page = (body: string) =>
+        ["---", "title: Login flow", "type: module", "references: []", "---", "", "# Login flow", "",
+          body, ""].join("\n");
+      const POLICY = JSON.stringify({ trunk: "main" });
+
+      beforeEach(async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "");
+        _resetPlacementMemoForTests();
+        await writeFile(policyFile(), POLICY);
+      });
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      /**
+       * A create in the wiki dir. `ignored` makes it a Wiki repository beside
+       * the code clone; without it the wiki dir is in-repo. The trunk's root
+       * lies two first-parent commits under HEAD.
+       */
+      const create = async (authority: CallerAuthority, opts: { ignored?: boolean } = {}) => {
+        const clone = stampingGit({
+          cwd,
+          extraCommits: 2,
+          ...(opts.ignored ? { ignored: [".codewiki/"] } : {}),
+        });
+        const result = await prepare({
+          intent: { kind: "generate", identity: IDENTITY },
+          source: page("Prose that is long enough to read as a real page."),
+          prior: null,
+          cwd,
+          wikiDir,
+          authority,
+          git: clone.git,
+        });
+        return { result, clone };
+      };
+
+      it("is recorded once a human's accepted stamp lands in a wiki repository, and not before", async () => {
+        const { result, clone } = await create("human", { ignored: true });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({ codeRoot: clone.line.at(-1) });
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+          trunk: "main",
+          code: { root: clone.line.at(-1) },
+        });
+      });
+
+      it("is never recorded by an Unattended run, whose create is accepted", async () => {
+        const { result } = await create("unattended", { ignored: true });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({});
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
+
+      it("is never recorded by a write refused at publication", async () => {
+        const first = await create("unattended", { ignored: true });
+        if (!first.result.ok) throw new Error("fixture");
+        const written = await publish(first.result.page, { wikiDir, context: "test" });
+        const again = await prepare({
+          intent: { kind: "regen-in-place", identity: IDENTITY },
+          source: page("Replacement prose for the very same Page, long enough to read."),
+          prior: await readFile(written.path, "utf8"),
+          slug: written.slug,
+          cwd,
+          wikiDir,
+          authority: "human",
+          git: first.clone.git,
+        });
+        expect(again.ok && again.page.policyWrites.codeRoot).toBe(first.clone.line.at(-1));
+        if (!again.ok) return;
+        await writeFile(written.path, page("Someone else's newer prose, written meanwhile."), "utf8");
+
+        await expect(publish(again.page, { wikiDir, context: "test" })).rejects.toBeInstanceOf(
+          PageRevisionConflict,
+        );
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
+
+      it("is never written by a stamp into an in-repo wiki", async () => {
+        const { result } = await create("human");
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({});
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
     });
   });
 

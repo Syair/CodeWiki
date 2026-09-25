@@ -63,6 +63,7 @@ const trunk: TrunkBasisReading = {
   unpushed: null,
   local: { tip: "1234567".padEnd(40, "0") },
   facts: [],
+  identityError: null,
   tracking: {
     trackingRef: "upstream/main",
     trackingOnly: 3,
@@ -208,6 +209,60 @@ describe("FreshnessSummaryStrip", () => {
     );
 
     expect(rows()["Lag counted at"]).toBe("origin/main@786f4bb00000 · no local main");
+  });
+
+  describe("a wiki repository's code identity (ADR-0059:27)", () => {
+    const tracked = { ...trunk, facts: [] as string[] };
+    const IDENTITY_ERROR =
+      "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents: " +
+      `/work/wiki/policy.json records code.root ${"9".repeat(40)}, and that clone does not have ` +
+      "999999999999. Every Page would be compared with the wrong code. Point CODEWIKI_TARGET " +
+      "at a clone of the repository whose trunk begins at 999999999999.";
+
+    it("qualifies the basis of a shallow clone as unable to verify it", () => {
+      render(
+        <FreshnessSummaryStrip
+          summary={summary}
+          trunk={{ ...tracked, tracking: null, facts: ["code identity unverifiable (shallow)"] }}
+        />,
+      );
+
+      expect(rows()["Lag counted at"]).toBe(
+        "upstream/main@786f4bb00000 · code identity unverifiable (shallow)",
+      );
+    });
+
+    it("qualifies the basis of a wiki repository that recorded none", () => {
+      render(
+        <FreshnessSummaryStrip
+          summary={summary}
+          trunk={{ ...tracked, facts: ["code identity not recorded"] }}
+        />,
+      );
+
+      expect(rows()["Lag counted at"]).toBe(
+        "upstream/main@786f4bb00000 · code identity not recorded · local main is 3 first-parent " +
+          "commits older than upstream/main (as of fetch 2 hours ago)",
+      );
+    });
+
+    it("names neither for an in-repo wiki", () => {
+      render(<FreshnessSummaryStrip summary={summary} trunk={tracked} />);
+
+      expect(rows()["Lag counted at"]).not.toContain("code identity");
+    });
+
+    it("shows a mismatch as the one configuration error, in place of the basis label", () => {
+      render(
+        <FreshnessSummaryStrip
+          summary={summary}
+          trunk={{ ...tracked, facts: ["no local main"], identityError: IDENTITY_ERROR }}
+        />,
+      );
+
+      expect(rows()["Lag counted at"]).toBe(IDENTITY_ERROR);
+      expect(rows()["Lag counted at"]).toContain("CODEWIKI_TARGET");
+    });
   });
 
   it("counts the Pages a shallow clone cannot judge apart, under their remedy and their Lag cause", () => {

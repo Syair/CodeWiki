@@ -88,6 +88,7 @@ export const LAG_UNKNOWN_CAUSE_NAME: Record<LagUnknownCause, string> = {
   "fetch-first": "missing from this clone",
   "checkout-behind": "newer than this checkout",
   "fetch-full-history": "past shallow history",
+  "wrong-repository": "wrong code repository",
   "no-trunk": "no trunk",
   "git-too-old": "git too old",
   "history-unreadable": "history unreadable",

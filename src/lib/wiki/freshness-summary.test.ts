@@ -236,7 +236,7 @@ describe("Pages under a Checkout remedy (ADR-0059)", () => {
               notCompared: { cause: "checkout-behind", value: "evidence", commit: "abc1234" },
             },
           ],
-          placement: { trunk: "main", newer: ["abc1234"], shallow: [], missing: [], incomplete: false },
+          placement: { trunk: "main", newer: ["abc1234"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false },
         },
       ],
       { lag: new Map([["ahead", known(0)]]), thresholds: DEFAULT_FRESHNESS_THRESHOLDS },
@@ -449,7 +449,7 @@ describe("Area Pages, measured apart (ADR-0048)", () => {
           verified_at_sha: null,
           state: "fresh",
           refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
-          placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false },
+          placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false },
         },
       ],
       {

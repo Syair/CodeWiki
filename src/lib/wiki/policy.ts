@@ -31,7 +31,49 @@ export type WikiPolicy = {
   trunk: string;
   /** When a Page is too far gone to patch (ADR-0041). */
   freshness: FreshnessThresholds;
+  /**
+   * The code repository a **Wiki repository** documents (ADR-0059:27):
+   * `root` is the full sha of the first-parent root of its trunk, so a
+   * `CODEWIKI_TARGET` pointed at another repository is one configuration
+   * error rather than every Page reading as missing evidence. Written by the
+   * first accepted interactive stamping write, never an Unattended one. An
+   * in-repo wiki cannot be mis-pointed, and never reads or gains the key.
+   */
+  code?: { root: string };
 };
+
+/**
+ * What `policy.json` says about `code.root` ({@link readCodeRoot}): nothing
+ * (`absent`), a full lowercase sha (`valid`), or something no check can use
+ * (`invalid`, with what was found), which is a configuration error to
+ * correct rather than a key to overwrite.
+ */
+export type CodeRootReading =
+  | { kind: "absent" }
+  | { kind: "valid"; value: string }
+  | { kind: "invalid"; raw: unknown };
+
+/** A recorded code.root: a full SHA-1 or SHA-256 name, lowercase as git prints it. */
+const CODE_ROOT_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/**
+ * Read `code.root` from a policy already read from disk. A `code` that is not
+ * an object, or a `root` that is not a full lowercase sha, is `invalid`: an
+ * abbreviation would be resolved by git against every object in the store,
+ * and a value nobody can check must be corrected, not silently replaced.
+ */
+export function readCodeRoot(policy: Partial<WikiPolicy> | null): CodeRootReading {
+  const code: unknown = policy?.code;
+  if (code === undefined) return { kind: "absent" };
+  if (code === null || typeof code !== "object" || Array.isArray(code)) {
+    return { kind: "invalid", raw: code };
+  }
+  const root: unknown = (code as { root?: unknown }).root;
+  if (root === undefined) return { kind: "absent" };
+  return typeof root === "string" && CODE_ROOT_PATTERN.test(root)
+    ? { kind: "valid", value: root }
+    : { kind: "invalid", raw: root };
+}
 
 /**
  * The two numbers the repair recommendation keys on (ADR-0041).
@@ -120,6 +162,11 @@ export type TrunkResolution =
 export type PolicyWrites = {
   /** A detected Trunk, recorded so it becomes explicit and reviewable. */
   trunk?: string;
+  /**
+   * A Wiki repository's `code.root` (ADR-0059:27), the first-parent root of
+   * the code trunk the stamp was verified on. Never set in the in-repo shape.
+   */
+  codeRoot?: string;
 };
 
 /** Branches probed, in order, when `policy.json` declares no Trunk. */
@@ -161,20 +208,14 @@ export async function readWikiPolicy(
 }
 
 /**
- * Merge `trunk` into the policy already read from disk, preserving every key
- * CodeWiki does not own. The caller read `existing` under the wiki lock, so
- * nothing lands between that read and this replace.
+ * Replace `policy.json` with `next`, the policy already read from disk with
+ * CodeWiki's additions merged in, so every key CodeWiki does not own is
+ * preserved. The caller read it under the wiki lock, so nothing lands between
+ * that read and this replace.
  */
-async function writeTrunk(
-  wikiDir: string,
-  existing: Partial<WikiPolicy>,
-  trunk: string,
-): Promise<void> {
+async function writePolicy(wikiDir: string, next: Partial<WikiPolicy>): Promise<void> {
   await mkdir(wikiDir, { recursive: true });
-  await atomicReplace(
-    policyPath(wikiDir),
-    JSON.stringify({ ...existing, trunk }, null, 2) + "\n",
-  );
+  await atomicReplace(policyPath(wikiDir), JSON.stringify(next, null, 2) + "\n");
 }
 
 /**
@@ -199,22 +240,35 @@ export async function wikiDirExists(wikiDir: string): Promise<boolean> {
  * Each key is added only while it is absent: a value someone declared in the
  * meantime wins, even an unusable one, which the next write then refuses by
  * name rather than having it silently replaced. A `policy.json` nobody can
- * parse is left alone for the same reason. Idempotent, and a no-op for empty
- * writes, so a batch may apply the same writes once per Page.
+ * parse is left alone for the same reason, and so is a `code` that is not an
+ * object: `code.root` is merged into it, beside any key it already holds.
+ * Idempotent, and a no-op for empty writes, so a batch may apply the same
+ * writes once per Page.
  */
 export async function applyPolicyWrites(
   wikiDir: string,
   writes: PolicyWrites,
 ): Promise<void> {
-  if (writes.trunk === undefined) return;
+  if (writes.trunk === undefined && writes.codeRoot === undefined) return;
   let existing: Partial<WikiPolicy> | null;
   try {
     existing = await readWikiPolicy(wikiDir);
   } catch {
     return;
   }
-  if (existing && existing.trunk !== undefined) return;
-  await writeTrunk(wikiDir, existing ?? {}, writes.trunk);
+  const next: Partial<WikiPolicy> = { ...(existing ?? {}) };
+  let changed = false;
+  if (writes.trunk !== undefined && next.trunk === undefined) {
+    next.trunk = writes.trunk;
+    changed = true;
+  }
+  if (writes.codeRoot !== undefined && readCodeRoot(next).kind === "absent") {
+    // Absent means `code` is missing or an object without `root`; an
+    // unusable `code` reads invalid and is left for a person to correct.
+    next.code = { ...(next.code ?? {}), root: writes.codeRoot };
+    changed = true;
+  }
+  if (changed) await writePolicy(wikiDir, next);
 }
 
 type ResolveTrunkInput = {

@@ -26,6 +26,7 @@ import {
   type EvidencePlacement,
 } from "./evidence-placement";
 import {
+  anchorPosition,
   describeLag,
   formatLag,
   freshnessAnchor,
@@ -333,6 +334,69 @@ describe("when no number may be claimed", () => {
       reason:
         "Anchor f00dfee is not on main's first-parent history. " +
         "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
+  it("reads every anchor of a clone of another repository as wrong-repository, quoting its one error", async () => {
+    // The wiki records a code.root this clone does not have: CODEWIKI_TARGET
+    // points at another repository (ADR-0059:27).
+    const recorded = "9".repeat(40);
+    await writeFile(
+      join(wikiDir, "policy.json"),
+      JSON.stringify({ trunk: "main", code: { root: recorded } }),
+      "utf8",
+    );
+    const long: TrunkCommit[] = Array.from({ length: 600 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (600 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(long, { workTree }) });
+    const reads = vi.spyOn(git, "firstParentHistory");
+    const placement = await openAt(git, workTree.toplevel);
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: recorded, absent: true });
+    const identityError = placement.facts.identityError!;
+    expect(identityError).toContain("CODEWIKI_TARGET");
+    expect(identityError).toContain(recorded);
+
+    // 0001000 prefixes a commit on this clone's trunk, 0258000 one past the
+    // first walk: matched by prefix, each would be a number about another
+    // repository's code, and the second would grow the walk to find it.
+    const measured = await measureWikiLag({
+      placement,
+      pages: [
+        { key: "near", anchor: "0001000", files: ["src/auth.ts"] },
+        { key: "deep", anchor: "0258000", files: ["src/auth.ts"] },
+      ],
+      git,
+    });
+
+    const wrong = {
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: `No Lag can be counted here. ${identityError}`,
+    };
+    expect(measured.lag.get("near")).toEqual(wrong);
+    expect(measured.lag.get("deep")).toEqual(wrong);
+    expect(measured.order?.identityError).toBe(identityError);
+    expect(reads.mock.calls.map(([, opts]) => opts.limit)).toEqual([500]);
+  });
+
+  it("never matches a wrong-repository anchor by prefix, where any other unknown one still is", async () => {
+    const built = await order();
+    const page = { anchor: "cccc000", files: ["src/auth.ts"] };
+    const wrong = { class: "unknown", cause: "wrong-repository" } as const;
+
+    expect(projectPageLag(built, page, { class: "unknown", cause: "git-failed" })).toMatchObject({
+      kind: "known",
+      commits: 1,
+    });
+    expect(anchorPosition(built, "cccc000", wrong)).toBeNull();
+    expect(projectPageLag(built, page, wrong)).toEqual({
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: "This clone is not the code repository this wiki documents, so no Lag can be counted.",
     });
   });
 
@@ -658,6 +722,7 @@ describe("which tip the numbers were measured at", () => {
         fetchedAt: T0 + 19 * DAY,
       },
       facts: [],
+      identityError: null,
     });
     expect(compare).toHaveBeenLastCalledWith(cwd, "main", {
       localSha: sha("cccc"),

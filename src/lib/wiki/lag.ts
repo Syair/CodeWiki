@@ -63,6 +63,11 @@ export type TrunkOrder = {
   position: ReadonlyMap<string, number>;
   /** True when the walk was cut off, so an unfound anchor may still exist. */
   truncated: boolean;
+  /**
+   * The clone's `code.root` configuration error (ADR-0059:27), which a Lag
+   * of `wrong-repository` quotes; null in a clone of the right repository.
+   */
+  identityError: string | null;
 };
 
 /**
@@ -87,6 +92,12 @@ export type LagUnknownCause =
   | "checkout-behind"
   /** The anchor lies past this shallow clone's boundary. */
   | "fetch-full-history"
+  /**
+   * The clone is not the code repository this Wiki repository records
+   * (`code.root`, ADR-0059:27), so no trunk commit it holds counts. Not a
+   * recovery cause: a Revalidation or regeneration there would be refused.
+   */
+  | "wrong-repository"
   /** No Trunk basis: no trunk found, or its configuration is wrong. */
   | "no-trunk"
   /** git is below the floor the walk's `--diff-merges=first-parent` needs. */
@@ -124,6 +135,8 @@ export type LagUnknownContext = {
   "fetch-first": { anchor: string; trunk: string };
   "checkout-behind": { anchor: string; trunk: string; basis: string };
   "fetch-full-history": { anchor: string };
+  /** The configuration error, quoted; null when the caller had none to give. */
+  "wrong-repository": { identityError: string | null };
   /** A configuration error is quoted; with none, the trunk was simply not found. */
   "no-trunk": { configError: string | null };
   /** `floor` as `2.31.0`; `version` as `2.30.1`, null when unreadable. */
@@ -171,6 +184,10 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
   "fetch-full-history": ({ anchor }) =>
     `Anchor ${anchor} cannot be placed in this shallow clone. Fetch full history ` +
     `(git fetch --unshallow) in the code repository before trusting a Lag number.`,
+  "wrong-repository": ({ identityError }) =>
+    identityError === null
+      ? "This clone is not the code repository this wiki documents, so no Lag can be counted."
+      : `No Lag can be counted here. ${identityError}`,
   "no-trunk": ({ configError }) =>
     configError === null
       ? "No Trunk history is available here — Lag is defined against committed " +
@@ -223,10 +240,11 @@ export function indexTrunkOrder(
   basis: TrunkBasis,
   commits: TrunkCommit[],
   truncated: boolean,
+  identityError: string | null = null,
 ): TrunkOrder {
   const position = new Map<string, number>();
   commits.forEach((commit, index) => position.set(commit.sha, index));
-  return { trunk: basis.trunk, basis, tip: basis.tip, commits, position, truncated };
+  return { trunk: basis.trunk, basis, tip: basis.tip, commits, position, truncated, identityError };
 }
 
 /** Position of a (possibly short) anchor sha in the order, or null. */
@@ -246,19 +264,28 @@ export function positionOf(order: TrunkOrder, anchor: string): number | null {
  * reads it; null when the anchor holds no position there. A value placed on a
  * line (or newer) is looked up by the full sha git printed, exactly; one with
  * no placement, or one placement could not decide, by prefix, as it always
- * was; every other class holds no position on any walk. `lag-trunk` grows its
- * walk on this, so the depth it reads and the projection agree.
+ * was; every other class holds no position on any walk. So does a value of a
+ * clone that is another repository (`wrong-repository`): a prefix of it
+ * matched on that repository's trunk would be a number about unrelated code.
+ * `lag-trunk` grows its walk on this, so the depth it reads and the
+ * projection agree.
  */
 export function anchorPosition(
   order: TrunkOrder,
   anchor: string,
   placement?: Placement,
 ): number | null {
+  if (isWrongRepository(placement)) return null;
   if (placement === undefined || placement.class === "unknown") return positionOf(order, anchor);
   if (placement.class === "line" || placement.class === "newer") {
     return order.position.get(placement.full) ?? null;
   }
   return null;
+}
+
+/** A value placed in a clone that is not the code repository the wiki records. */
+export function isWrongRepository(placement: Placement | undefined): boolean {
+  return placement?.class === "unknown" && placement.cause === "wrong-repository";
 }
 
 /**
@@ -275,7 +302,8 @@ export function anchorPosition(
  * and every other class names its own cause. A newer value on the basis line
  * still has a position and so a number: Lag counts trunk commits, which do not
  * depend on where HEAD is. Without a placement, or with one that could not
- * decide (`unknown`), the anchor is matched by prefix as it always was.
+ * decide (`unknown`), the anchor is matched by prefix as it always was, except
+ * in a clone of another repository (`wrong-repository`), which has no Lag.
  */
 export function projectPageLag(
   order: TrunkOrder,
@@ -284,6 +312,11 @@ export function projectPageLag(
 ): PageLag {
   if (!page.anchor) return lagUnknown("no-anchor", {});
   const anchor = page.anchor;
+  // Before the prefix fallback every other `unknown` gets: a mis-pointed
+  // CODEWIKI_TARGET must never be matched by prefix (ADR-0059:27).
+  if (isWrongRepository(placement)) {
+    return lagUnknown("wrong-repository", { identityError: order.identityError });
+  }
   if (placement?.class === "shallow") return lagUnknown("fetch-full-history", { anchor });
 
   const at = anchorPosition(order, anchor, placement);

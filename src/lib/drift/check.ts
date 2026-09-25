@@ -127,7 +127,7 @@ function placementFailed(placement: Placement | undefined): boolean {
 /** A Page's placed values and the clone facts they were placed against. */
 type PlacedValues = {
   placed: ReadonlyMap<string, Placement>;
-  facts: Pick<CloneFacts, "history" | "basis">;
+  facts: Pick<CloneFacts, "history" | "basis" | "codeRoot">;
 };
 
 /**
@@ -420,7 +420,12 @@ async function checkPageDriftWithMetadata(
     report: {
       state,
       refs: checked.refs,
-      placement: summarizePagePlacement(evidence, where.placed, where.facts.basis?.trunk ?? null),
+      placement: summarizePagePlacement(
+        evidence,
+        where.placed,
+        where.facts.basis?.trunk ?? null,
+        where.facts.codeRoot.state === "unverifiable-shallow",
+      ),
     },
     infrastructureFailure: checked.infrastructureFailure || placementFailure,
   };
@@ -561,7 +566,12 @@ async function checkOnePageDetailed(
     verified_at_sha: null,
     state: "unknown",
     refs: [],
-    placement: UNPLACED,
+    // Nothing of the Page was placed, but a shallow Wiki repository clone's
+    // unverified code.root is the clone's, and holds for this row too.
+    placement:
+      where.facts.codeRoot.state === "unverifiable-shallow"
+        ? { ...UNPLACED, codeRootUnverifiable: true }
+        : UNPLACED,
     unreadable: true,
   };
   const fm = page.frontmatter;

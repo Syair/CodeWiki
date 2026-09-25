@@ -164,8 +164,19 @@ export type TrunkBasisReading = {
    * each side pinned to the tip placement read; null when either is missing.
    */
   tracking: TrackingRefComparison | null;
-  /** What else qualifies the basis, one phrase each: `no local main`. */
+  /**
+   * What else qualifies the basis, one phrase each: `no local main`, and in a
+   * Wiki repository `code identity unverifiable (shallow)` or `code identity
+   * not recorded` (ADR-0059:27).
+   */
   facts: string[];
+  /**
+   * The one configuration error of a clone that is not the code repository
+   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * null otherwise. A surface prints it in place of the basis label: every
+   * figure counted here is about another repository's trunk.
+   */
+  identityError: string | null;
 };
 
 /** Every repair action, in the verdict's own order: the summary's display order. */

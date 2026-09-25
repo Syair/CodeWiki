@@ -73,8 +73,11 @@ export default async function DriftPage() {
       trunk={trunk}
       // Without a basis, why not, in Lag's own words: the strip then names
       // the cause (a stale CODEWIKI_TRUNK_REMOTE, an old git, a treeless
-      // clone) rather than only that no Trunk history could be read.
-      basisFailure={trunk ? null : (failure?.reason ?? null)}
+      // clone) rather than only that no Trunk history could be read. A clone
+      // of another repository says that first, whatever else failed.
+      basisFailure={
+        trunk ? null : (placement?.facts.identityError ?? failure?.reason ?? null)
+      }
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     />
   );

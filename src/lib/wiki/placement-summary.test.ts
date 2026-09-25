@@ -42,6 +42,7 @@ describe("summarizePagePlacement", () => {
         ["anchor", "ahead", "ahead", "cut", "side", "gone", "gone"],
         placed,
         "main",
+        false,
       ),
     ).toEqual({
       trunk: "main",
@@ -49,6 +50,25 @@ describe("summarizePagePlacement", () => {
       shallow: ["cut"],
       missing: ["gone"],
       incomplete: false,
+      codeRootUnverifiable: false,
+    });
+  });
+
+  it("carries the clone's unverified code.root, and counts a mis-pointed clone's values unplaced", () => {
+    const wrong = new Map<string, Placement>([
+      ["anchor", { class: "unknown", cause: "wrong-repository" }],
+    ]);
+    expect(summarizePagePlacement(["anchor"], placed, "main", true)).toMatchObject({
+      codeRootUnverifiable: true,
+    });
+    // No remedy of its own: the clone's one configuration error names the fix.
+    expect(summarizePagePlacement(["anchor"], wrong, "main", false)).toEqual({
+      trunk: "main",
+      newer: [],
+      shallow: [],
+      missing: [],
+      incomplete: true,
+      codeRootUnverifiable: false,
     });
   });
 
@@ -57,32 +77,41 @@ describe("summarizePagePlacement", () => {
       ["proven", { class: "absent", proof: "in-repo" }],
       ["unfetched", { class: "absent", proof: "wiki-repository" }],
     ]);
-    expect(summarizePagePlacement(["proven", "unfetched"], absent, "main").missing).toEqual([
+    expect(summarizePagePlacement(["proven", "unfetched"], absent, "main", false).missing).toEqual([
       "unfetched",
     ]);
-    expect(summarizePagePlacement(["proven"], absent, "main").missing).toEqual([]);
+    expect(summarizePagePlacement(["proven"], absent, "main", false).missing).toEqual([]);
   });
 
   it("is incomplete when a value was not placed, or could not be", () => {
-    expect(summarizePagePlacement(["anchor", "timed"], placed, "main").incomplete).toBe(true);
-    expect(summarizePagePlacement(["anchor", "never-placed"], placed, "main").incomplete).toBe(true);
-    expect(summarizePagePlacement([], placed, null)).toEqual({
+    expect(summarizePagePlacement(["anchor", "timed"], placed, "main", false).incomplete).toBe(true);
+    expect(
+      summarizePagePlacement(["anchor", "never-placed"], placed, "main", false).incomplete,
+    ).toBe(true);
+    expect(summarizePagePlacement([], placed, null, false)).toEqual({
       trunk: null,
       newer: [],
       shallow: [],
       missing: [],
       incomplete: false,
+      codeRootUnverifiable: false,
     });
   });
 });
 
 describe("checkoutRemedy", () => {
-  const summary = (newer: string[], shallow: string[], missing: string[] = []) => ({
+  const summary = (
+    newer: string[],
+    shallow: string[],
+    missing: string[] = [],
+    codeRootUnverifiable = false,
+  ) => ({
     trunk: "main",
     newer,
     shallow,
     missing,
     incomplete: false,
+    codeRootUnverifiable,
   });
 
   it("asks for a pull before full history, and for nothing otherwise", () => {
@@ -97,6 +126,12 @@ describe("checkoutRemedy", () => {
     expect(checkoutRemedy(summary([], ["b"], ["c"]))).toBe("fetch-full-history");
     expect(checkoutRemedy(summary(["a"], [], ["c"]))).toBe("pull");
     expect(checkoutRemedy(summary(["a"], ["b"], ["c"]))).toBe("pull");
+  });
+
+  it("asks a shallow clone that cannot verify code.root for full history, after a pull (ADR-0059:74)", () => {
+    expect(checkoutRemedy(summary([], [], [], true))).toBe("fetch-full-history");
+    expect(checkoutRemedy(summary([], [], ["c"], true))).toBe("fetch-full-history");
+    expect(checkoutRemedy(summary(["a"], [], [], true))).toBe("pull");
   });
 });
 
@@ -123,7 +158,14 @@ describe("remedyInstruction", () => {
 
 describe("UNPLACED", () => {
   it("is incomplete, carries no remedy, and cannot be mutated by a consumer", () => {
-    expect(UNPLACED).toEqual({ trunk: null, newer: [], shallow: [], missing: [], incomplete: true });
+    expect(UNPLACED).toEqual({
+      trunk: null,
+      newer: [],
+      shallow: [],
+      missing: [],
+      incomplete: true,
+      codeRootUnverifiable: false,
+    });
     expect(Object.isFrozen(UNPLACED) && Object.isFrozen(UNPLACED.newer)).toBe(true);
     expect(Object.isFrozen(UNPLACED.missing)).toBe(true);
   });

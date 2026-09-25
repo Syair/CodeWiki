@@ -17,6 +17,10 @@
  * FETCH_HEAD mtimes are pinned with utimes relative to the refusal's read
  * time, so no case depends on the clock or the filesystem's granularity; the
  * read time itself comes from an injected clock.
+ *
+ * A wiki repository also records C's identity, `code.root` (ADR-0059:27): c1,
+ * the first-parent root of the trunk. The last describe writes from a clone
+ * of an unrelated repository, whose own root is x1.
  */
 
 import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
@@ -35,7 +39,7 @@ import {
 } from "@/test/scratch-clones";
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
-import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
 import { prepare, publish, type PrepareResult, type PublicationIntent } from "./publication";
 
 const T = 1_700_000_000;
@@ -52,6 +56,7 @@ let server: { path: string; url: string };
 /** Another remote, holding the same history, for a fetch that names it instead. */
 let upstream: { path: string; url: string };
 let dirs = 0;
+let c1: string;
 let c2: string;
 let c3: string;
 let pr: string;
@@ -63,7 +68,7 @@ beforeAll(async () => {
   scratch = await hermeticScratch();
   seed = join(scratch.dir, "seed");
   await scratchGit(scratch.dir, "init", "--quiet", seed);
-  await commit(seed, { "src/a.ts": "export const a = 1;\n" }, "c1", T + 1);
+  c1 = await commit(seed, { "src/a.ts": "export const a = 1;\n" }, "c1", T + 1);
   c2 = await commit(seed, { "src/a.ts": "export const a = 2;\n" }, "c2", T + 2);
   c3 = await commit(seed, { "src/a.ts": "export const a = 3;\n" }, "c3", T + 3);
   server = await bareServer(join(scratch.dir, "server.git"));
@@ -236,9 +241,12 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     const page = splitPage(await readFile(written.path, "utf8"));
     expect(page?.frontmatter.generated_at_sha).toBe(stamp(c3));
     // The confirmation is never persisted: the Page holds no trace of it,
-    // and the declared policy is as it was.
+    // and the policy gains only C's identity, which the first accepted human
+    // stamp in a wiki repository records (ADR-0059:27).
     expect(await readFile(written.path, "utf8")).not.toContain(stamp(pr));
-    expect(await readFile(join(wikiDir, "policy.json"), "utf8")).toBe(POLICY);
+    const policy = await readFile(join(wikiDir, "policy.json"), "utf8");
+    expect(JSON.parse(policy)).toEqual({ trunk: "main", code: { root: c1 } });
+    expect(policy).not.toContain(stamp(pr));
   });
 
   it("does not count a fetch run only in a linked worktree, naming the main checkout, and counts the same fetch run there", async () => {
@@ -407,16 +415,6 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     expect(result.ok && result.page.evidenceReplaced).toEqual([]);
   });
 
-  it("refuses a value past a depth-1 clone's boundary as shallow history", async () => {
-    const cwd = await codeClone({ depth: 1 });
-    const wikiDir = await wikiWith(stamp(c2));
-
-    expect(await write(cwd, wikiDir)).toMatchObject({
-      ok: false,
-      code: "shallow-history",
-      refusal: { remedy: "fetch-full-history", values: [stamp(c2)] },
-    });
-  });
 });
 
 describe("the in-repo shape never needs a confirmation", { timeout: 60_000 }, () => {
@@ -444,11 +442,125 @@ describe("the in-repo shape never needs a confirmation", { timeout: 60_000 }, ()
     if (!confirmed.ok) expect(confirmed.errors[0]).toContain("proven off-trunk and replaced without one");
   });
 
+  it("refuses a value past a depth-1 clone's boundary as shallow history", async () => {
+    // In-repo, so no code identity is checked first: I6 judges the value.
+    const cwd = await codeClone({ depth: 1 });
+    const wikiDir = await wikiWith(stamp(c2), cwd);
+
+    expect(await write(cwd, wikiDir)).toMatchObject({
+      ok: false,
+      code: "shallow-history",
+      refusal: { remedy: "fetch-full-history", values: [stamp(c2)] },
+    });
+  });
+
   it("stamps from a depth-2 clone whose every value it holds", async () => {
     const cwd = await codeClone({ depth: 2 });
     const wikiDir = await wikiWith(stamp(c2), cwd);
 
     const result = await write(cwd, wikiDir);
     expect(result.ok && result.page.evidenceReplaced).toEqual([]);
+  });
+});
+
+/**
+ * A wiki repository records C's identity, `code.root`, on its first accepted
+ * interactive stamp, and checks it on every read and write after the shallow
+ * test (ADR-0059:27), so a mis-pointed CODEWIKI_TARGET is one configuration
+ * error. An in-repo wiki never reads or gains the key.
+ */
+describe("code.root", { timeout: 60_000 }, () => {
+  const policyOf = async (wikiDir: string) => readFile(join(wikiDir, "policy.json"), "utf8");
+
+  it("is recorded by the first accepted human stamp in a sibling wiki repository, then verified", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(c2));
+    _resetPlacementMemoForTests();
+    const before = await openEvidencePlacement({ cwd, wikiDir }, { mode: "write" });
+    expect(before.facts.codeRoot).toEqual({ state: "not-recorded", candidate: c1 });
+
+    const accepted = await write(cwd, wikiDir);
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    // Prepared, not yet written: nothing is recorded before the Page lands.
+    expect(await policyOf(wikiDir)).toBe(POLICY);
+    await publish(accepted.page, { wikiDir, context: "test" });
+    expect(JSON.parse(await policyOf(wikiDir))).toEqual({ trunk: "main", code: { root: c1 } });
+
+    _resetPlacementMemoForTests();
+    const after = await openEvidencePlacement({ cwd, wikiDir }, { mode: "write" });
+    expect(after.facts.codeRoot).toEqual({ state: "verified", value: c1 });
+    expect(after.facts.identityError).toBeNull();
+    expect((await write(cwd, wikiDir)).ok).toBe(true);
+  });
+
+  it("is never recorded by a refused write", async () => {
+    const cwd = await codeClone();
+    // pr is absent from C: Monotone capture refuses the stamp as missing evidence.
+    const wikiDir = await wikiWith(stamp(pr));
+
+    expect(await write(cwd, wikiDir)).toMatchObject({ ok: false, code: "evidence-missing" });
+    expect(await policyOf(wikiDir)).toBe(POLICY);
+  });
+
+  it("refuses an update from a clone of another repository as configuration, recording neither code nor trunk", async () => {
+    // An unrelated repository, whose trunk begins at its own x1.
+    const otherSeed = join(scratch.dir, "other-seed");
+    await scratchGit(scratch.dir, "init", "--quiet", otherSeed);
+    await commit(otherSeed, { "lib/x.ts": "export const x = 1;\n" }, "x1", T + 50);
+    const other = await bareServer(join(scratch.dir, "other.git"));
+    await scratchGit(otherSeed, "push", "--quiet", other.url, "main");
+    const cwd = await codeClone({}, other.url);
+
+    // The wiki records C's root and declares no trunk, so an accepted write
+    // would persist a detected one: this proves the refusal persists neither.
+    dirs += 1;
+    const wikiDir = join(scratch.dir, `w${dirs}`);
+    await mkdir(wikiDir, { recursive: true });
+    const recorded = JSON.stringify({ code: { root: c1 } });
+    await writeFile(join(wikiDir, "policy.json"), recorded, "utf8");
+    await writeFile(join(wikiDir, `${SLUG}.mdx`), onDisk(stamp(c2)), "utf8");
+
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toMatchObject({ ok: false, code: "configuration" });
+    if (refused.ok) return;
+    expect(refused.errors[0]).toContain(`CODEWIKI_TARGET (${cwd})`);
+    expect(refused.errors[0]).toContain(`records code.root ${c1}`);
+    expect(await policyOf(wikiDir)).toBe(recorded);
+
+    // Every read carries the one error, and places no value of the Page.
+    _resetPlacementMemoForTests();
+    const placement = await openEvidencePlacement({ cwd, wikiDir });
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: c1, absent: true });
+    expect(placement.facts.identityError).toBe(refused.errors[0].replace("Refusing to anchor this Page: ", ""));
+    expect(Object.fromEntries(await placement.place([stamp(c2)]))).toEqual({
+      [stamp(c2)]: { class: "unknown", cause: "wrong-repository" },
+    });
+  });
+
+  it("refuses every stamp from a depth-1 wiki repository clone with shallow history", async () => {
+    const cwd = await codeClone({ depth: 1 });
+    // c3 is the one commit a depth-1 clone holds: I6 alone would accept it.
+    const wikiDir = await wikiWith(stamp(c3));
+
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toMatchObject({
+      ok: false,
+      code: "shallow-history",
+      refusal: { code: "shallow-history", remedy: "fetch-full-history", values: [], readAt: null },
+    });
+    if (!refused.ok) expect(refused.refusal?.message).toContain("code.root");
+    expect(await policyOf(wikiDir)).toBe(POLICY);
+  });
+
+  it("is never written by a stamp in an in-repo scratch clone", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(c2), cwd);
+
+    const accepted = await write(cwd, wikiDir);
+    expect(accepted.ok).toBe(true);
+    if (!accepted.ok) return;
+    await publish(accepted.page, { wikiDir, context: "test" });
+    expect(await policyOf(wikiDir)).toBe(POLICY);
   });
 });

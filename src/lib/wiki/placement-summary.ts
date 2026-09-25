@@ -40,9 +40,21 @@ export type Placement =
   | { class: "absent"; proof: "in-repo" | "wiki-repository" | "undecided" }
   /** Absent, or its containment undecidable, because the clone is shallow. */
   | { class: "shallow" }
+  /**
+   * Not placed. `wrong-repository` is every value of a clone that is not the
+   * code repository a Wiki repository records (`code.root`, ADR-0059:27):
+   * nothing it holds describes the Pages' code, so no class would be true,
+   * and the one configuration error names the fix instead.
+   */
   | {
       class: "unknown";
-      cause: "malformed" | "ambiguous" | "no-head" | "git-timed-out" | "git-failed";
+      cause:
+        | "malformed"
+        | "ambiguous"
+        | "no-head"
+        | "git-timed-out"
+        | "git-failed"
+        | "wrong-repository";
     };
 
 /**
@@ -80,11 +92,18 @@ export type PagePlacementSummary = {
    */
   missing: string[];
   /**
-   * Some value could not be placed at all (malformed, ambiguous, or git did
-   * not answer), or placement did not run. Never a remedy: an unplaced value
-   * is compared, as it always was.
+   * Some value could not be placed at all (malformed, ambiguous, git did not
+   * answer, or the clone is another repository), or placement did not run.
+   * Never a remedy: an unplaced value is compared, as it always was.
    */
   incomplete: boolean;
+  /**
+   * The clone is shallow, so it cannot verify that it is the code repository
+   * this Wiki repository records (`code.root`, ADR-0059:27). Clone-wide, so
+   * every Page of a shallow Wiki repository clone carries it, and every stamp
+   * there is refused until full history is fetched.
+   */
+  codeRootUnverifiable: boolean;
 };
 
 /**
@@ -97,6 +116,7 @@ export const UNPLACED: PagePlacementSummary = Object.freeze({
   shallow: Object.freeze([]) as unknown as string[],
   missing: Object.freeze([]) as unknown as string[],
   incomplete: true,
+  codeRootUnverifiable: false,
 });
 
 /**
@@ -121,11 +141,14 @@ export function placedSha(placement: Placement): string | null {
  * Summarize one Page's evidence values (its Page anchor and every Location
  * commit) from a placement of them. A value the map lacks counts as unplaced.
  * Repeated values are summarized once, in first-seen order.
+ * `codeRootUnverifiable` is the clone's, not the Page's: whether a shallow
+ * Wiki repository clone left `code.root` unverified.
  */
 export function summarizePagePlacement(
   values: readonly string[],
   placed: ReadonlyMap<string, Placement>,
   trunk: string | null,
+  codeRootUnverifiable: boolean,
 ): PagePlacementSummary {
   const newer: string[] = [];
   const shallow: string[] = [];
@@ -146,23 +169,23 @@ export function summarizePagePlacement(
       missing.push(value);
     } else if (placement.class === "unknown") incomplete = true;
   }
-  return { trunk, newer, shallow, missing, incomplete };
+  return { trunk, newer, shallow, missing, incomplete, codeRootUnverifiable };
 }
 
 /**
  * The Checkout remedy a Page's evidence values call for: pull when one is
  * newer than the checkout, else fetch full history when a shallow clone could
- * not place one, else fetch then confirm when one is absent from a wiki
- * repository's code clone, else none. The order is Monotone capture's, so the
- * verdict withholds exactly what a write would be refused for first. Pull
- * wins because it is the cheaper act and may clear the others: the pulled
- * commits often bring the missing history, or the missing value, with them.
- * A human confirmation comes last because it is the only one no checkout move
- * can stand in for.
+ * not place one or could not verify `code.root` (ADR-0059:74), else fetch
+ * then confirm when one is absent from a wiki repository's code clone, else
+ * none. The order is Monotone capture's, so the verdict withholds exactly
+ * what a write would be refused for first. Pull wins because it is the
+ * cheaper act and may clear the others: the pulled commits often bring the
+ * missing history, or the missing value, with them. A human confirmation
+ * comes last because it is the only one no checkout move can stand in for.
  */
 export function checkoutRemedy(summary: PagePlacementSummary): CheckoutRemedy | null {
   if (summary.newer.length > 0) return "pull";
-  if (summary.shallow.length > 0) return "fetch-full-history";
+  if (summary.shallow.length > 0 || summary.codeRootUnverifiable) return "fetch-full-history";
   if (summary.missing.length > 0) return "fetch-then-confirm";
   return null;
 }

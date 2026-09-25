@@ -43,7 +43,7 @@ const unknownLag: PageLag = {
 };
 
 /** Every evidence value placed on the trunk and contained in HEAD. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
 /** The anchor is newer than HEAD: pull. */
 const PULL: PagePlacementSummary = { ...PLACED, newer: ["abc1234"] };
 /** The anchor lies past a shallow boundary: fetch full history. */
@@ -79,6 +79,7 @@ const LAG_BY_CAUSE: Record<LagUnknownCause, PageLag> = {
   "fetch-first": lagUnknown("fetch-first", { anchor: "abc1234", trunk: "main" }),
   "checkout-behind": lagUnknown("checkout-behind", { anchor: "abc1234", trunk: "main", basis: "main@abc1234abc12" }),
   "fetch-full-history": lagUnknown("fetch-full-history", { anchor: "abc1234" }),
+  "wrong-repository": lagUnknown("wrong-repository", { identityError: "CODEWIKI_TARGET points elsewhere." }),
   "no-trunk": lagUnknown("no-trunk", { configError: null }),
   "git-too-old": lagUnknown("git-too-old", { floor: "2.31.0", version: "2.30.1" }),
   "history-unreadable": lagUnknown("history-unreadable", { filters: ["tree:0"] }),
@@ -96,6 +97,9 @@ const FALL_THROUGH: LagUnknownCause[] = [
   "checkout-behind",
   "fetch-full-history",
   "fetch-first",
+  // A clone of another repository: its stamps would be refused, so no
+  // Revalidation or regeneration is offered as the recovery (ADR-0059:27).
+  "wrong-repository",
 ];
 
 describe("the five states ADR-0041 names", () => {

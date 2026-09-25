@@ -536,6 +536,55 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
       expect([first.places, second.places]).toEqual([1, 1]);
     });
 
+    describe("a wiki repository's code.root (ADR-0059:27)", () => {
+      const shape = { kind: "wiki-repository", why: "outside-work-tree" } as const;
+      const root = "a".repeat(40);
+      const codeRootOf = (codeRoot: CloneFacts["codeRoot"]) =>
+        countingPlacement(cacheable({ shape, codeRoot }));
+
+      it("re-sweeps once code.root is recorded, and again when it changes", async () => {
+        await writePage("page-a", "login.ts");
+        const unrecorded = codeRootOf({ state: "not-recorded", candidate: root });
+        const again = codeRootOf({ state: "not-recorded", candidate: root });
+        const recorded = codeRootOf({ state: "verified", value: root });
+        const recordedAgain = codeRootOf({ state: "verified", value: root });
+        const changed = codeRootOf({ state: "verified", value: "b".repeat(40) });
+
+        const rows = await sweep({}, unrecorded);
+        expect(await sweep({}, again)).toBe(rows);
+        const verified = await sweep({}, recorded);
+        expect(verified).not.toBe(rows);
+        expect(await sweep({}, recordedAgain)).toBe(verified);
+        await sweep({}, changed);
+
+        expect(
+          [unrecorded, again, recorded, recordedAgain, changed].map((placement) => placement.places),
+        ).toEqual([1, 0, 1, 0, 1]);
+      });
+
+      it("re-sweeps into a clone-wide fetch-full-history when a shallow clone cannot verify it", async () => {
+        await writePage("page-a", "login.ts");
+        const full = codeRootOf({ state: "verified", value: root });
+        const shallow = codeRootOf({ state: "unverifiable-shallow", value: root });
+
+        const before = await sweep({}, full);
+        expect(before[0].placement.codeRootUnverifiable).toBe(false);
+        const after = await sweep({}, shallow);
+        expect(after[0].placement.codeRootUnverifiable).toBe(true);
+        expect([full.places, shallow.places]).toEqual([1, 1]);
+      });
+
+      it("serves an unchecked code.root without caching it", async () => {
+        await writePage("page-a", "login.ts");
+        const first = codeRootOf({ state: "unchecked", cause: "git-timed-out" });
+        const second = codeRootOf({ state: "unchecked", cause: "git-timed-out" });
+
+        const rows = await sweep({}, first);
+        expect(await sweep({}, second)).not.toBe(rows);
+        expect([first.places, second.places]).toEqual([1, 1]);
+      });
+    });
+
     it("re-reads every ref's tip on a hit that depended on the reachable set", async () => {
       // An anchor reachable only through a branch: off both lines, so
       // placement walks everything reachable to find it.

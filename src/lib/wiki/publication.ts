@@ -59,6 +59,7 @@ import {
 import { withWikiWrite } from "./expand-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
+import { remedyInstruction } from "./placement-summary";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
 import { readPage } from "./read";
 import {
@@ -356,11 +357,15 @@ export type PublicationRefusal = {
   paths?: string[];
 };
 
-/** Why an anchor was refused: never about the content, the caller or the Page on disk. */
-export type AnchorRefusal = {
-  code: "anchor-unavailable" | "off-trunk" | "configuration";
-  errors: string[];
-};
+/**
+ * Why an anchor was refused: never about the content, the caller or the Page
+ * on disk. `shallow-history` is the clone's own: a shallow Wiki repository
+ * clone cannot verify `code.root` (ADR-0059:27), so it carries the Checkout
+ * remedy (fetch full history) in `refusal`, with no values of any Page.
+ */
+export type AnchorRefusal =
+  | { code: "anchor-unavailable" | "off-trunk" | "configuration"; errors: string[] }
+  | { code: "shallow-history"; errors: string[]; refusal: CheckoutRemedyRefusal };
 
 /**
  * A resolved anchor, with the write-mode placement that verified it, so a
@@ -406,6 +411,15 @@ export type PrepareResult =
  * back in `policyWrites` for the integrator to persist after the Page lands,
  * and only when the wiki dir exists and `authority` may persist policy
  * (ADR-0047:31; ADR-0059: never an Unattended run).
+ *
+ * In a Wiki repository the clone must first be the code repository the wiki
+ * records (`code.root`, ADR-0059:27): a mismatch or an unusable value is
+ * `configuration`, a shallow clone that cannot check it is `shallow-history`
+ * (fetch full history), and a check git could not finish is
+ * `anchor-unavailable`. Where none is recorded, the trunk's first-parent root
+ * comes back in `policyWrites.codeRoot` on the same terms as the trunk, and
+ * only from a full-history clone of that shape, so the first accepted
+ * interactive stamp records it.
  */
 export async function resolveAnchor(opts: {
   cwd: string;
@@ -423,7 +437,10 @@ export async function resolveAnchor(opts: {
       { git, mode: "write" },
     ));
   const { facts } = placement;
-  const refuse = (code: AnchorRefusal["code"], error: string): AnchorResult => ({
+  const refuse = (
+    code: "anchor-unavailable" | "off-trunk" | "configuration",
+    error: string,
+  ): AnchorResult => ({
     ok: false,
     code,
     errors: [error],
@@ -496,6 +513,9 @@ export async function resolveAnchor(opts: {
     );
   }
 
+  const identity = codeRootRefusal(facts, trunk);
+  if (identity) return identity;
+
   const member = await placement.membership(head);
   if (!member.ok) {
     return refuse(
@@ -521,8 +541,20 @@ export async function resolveAnchor(opts: {
     return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, where }));
   }
 
-  const persistTrunk =
-    facts.trunkDetected && (await wikiDirExists(opts.wikiDir)) && mayPersistPolicy(opts.authority);
+  // Only a full-history clone of a Wiki repository names a root worth
+  // recording: a shallow line ends at its boundary, and an in-repo or
+  // undecided shape never reads or writes the key (ADR-0059:27).
+  const candidate =
+    shape.kind === "wiki-repository" && !facts.shallow && facts.codeRoot.state === "not-recorded"
+      ? facts.codeRoot.candidate
+      : null;
+  const mayPersist =
+    (facts.trunkDetected || candidate !== null) &&
+    (await wikiDirExists(opts.wikiDir)) &&
+    mayPersistPolicy(opts.authority);
+  const policyWrites: PolicyWrites = {};
+  if (mayPersist && facts.trunkDetected) policyWrites.trunk = trunk;
+  if (mayPersist && candidate !== null) policyWrites.codeRoot = candidate;
   const at = (opts.now?.() ?? new Date()).toISOString();
   return {
     ok: true,
@@ -532,10 +564,67 @@ export async function resolveAnchor(opts: {
       at,
       trunk,
       ref,
-      policyWrites: persistTrunk ? { trunk } : {},
+      policyWrites,
     } as ResolvedAnchor,
     placement,
   };
+}
+
+/**
+ * Refuse a stamp from a clone that is not, or cannot be shown to be, the code
+ * repository a Wiki repository records (`code.root`, ADR-0059:27); null when
+ * it is, when none is recorded, and in every other shape.
+ */
+function codeRootRefusal(facts: EvidencePlacement["facts"], trunk: string): AnchorResult | null {
+  const { codeRoot } = facts;
+  switch (codeRoot.state) {
+    case "mismatch":
+    case "invalid":
+      return {
+        ok: false,
+        code: "configuration",
+        errors: [`Refusing to anchor this Page: ${facts.identityError ?? "code.root does not match."}`],
+      };
+    case "unverifiable-shallow": {
+      const message =
+        `Refusing to anchor this Page: this clone of the code repository is shallow, so it ` +
+        `cannot verify that it is the repository this wiki records (code.root), and a stamp ` +
+        `from it could name code the wiki's own repository does not hold (ADR-0059:27). ` +
+        `${remedyInstruction("fetch-full-history", trunk)} Nothing was written.`;
+      return {
+        ok: false,
+        code: "shallow-history",
+        errors: [message],
+        refusal: {
+          remedy: "fetch-full-history",
+          code: "shallow-history",
+          values: [],
+          readAt: null,
+          message,
+        },
+      };
+    }
+    case "unchecked": {
+      const why =
+        codeRoot.cause === "no-basis"
+          ? `trunk "${trunk}" has no line to check it on`
+          : codeRoot.cause === "policy-unreadable"
+            ? "policy.json could not be read"
+            : causeText(codeRoot.cause);
+      return {
+        ok: false,
+        code: "anchor-unavailable",
+        errors: [
+          `Cannot verify that ${facts.cwd} is the code repository this wiki records ` +
+            `(code.root, ADR-0059:27): ${why}, so this Page's anchor cannot be verified. Retry.`,
+        ],
+      };
+    }
+    case "n/a":
+    case "not-recorded":
+    case "verified":
+      return null;
+  }
 }
 
 function causeText(cause: Extract<GitAnswer<never>, { ok: false }>["cause"]): string {
@@ -964,6 +1053,17 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
         { cwd: input.cwd, wikiDir: input.wikiDir },
         { git, mode: "write" },
       ));
+    // A carried anchor was verified on an earlier placement. Should this one
+    // find the clone is not the code repository the wiki records
+    // (code.root, ADR-0059:27), it places every value unknown, which I6
+    // would let through: refuse as resolveAnchor would have.
+    if (placement.facts.identityError) {
+      return {
+        ok: false,
+        code: "configuration",
+        errors: [`Refusing to anchor this Page: ${placement.facts.identityError}`],
+      };
+    }
     const monotone = await checkMonotoneCapture({
       prior,
       stamp: anchor.full,
@@ -1251,7 +1351,10 @@ export async function publish(
  * Apply what accepted Pages detected, after their writes landed and under the
  * wiki lock the integrator holds. Best-effort: the Page is already on disk, so
  * a failed policy write is reported rather than failing a write that
- * succeeded, and the next accepted write detects and persists it again.
+ * succeeded, and the next accepted write detects and persists it again. That
+ * holds for `code.root` too (ADR-0059:27): until a later write records it,
+ * every read carries the basis fact "code identity not recorded", so the loss
+ * is visible rather than silent, and nothing is checked against a wrong value.
  */
 export async function persistPolicyWrites(
   wikiDir: string,

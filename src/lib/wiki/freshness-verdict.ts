@@ -247,7 +247,7 @@ export function freshnessVerdict(
       ...base,
       tone: "note",
       headline: remedy === "pull" ? "Newer than this checkout" : "History too shallow to judge",
-      reason: sentences(remedyReason(remedy, input.refs, input.lag), instruction),
+      reason: sentences(remedyReason(remedy, input.refs, input.lag, input.placement), instruction),
       recommended: null,
       alternates: [],
     };
@@ -410,13 +410,23 @@ export function freshnessVerdict(
  * basis line, so the value past the boundary is a Location commit, or the
  * anchor's containment in a HEAD off that line. The reason then names what
  * cannot be judged, this checkout against that evidence, and never claims
- * that the Lag the same verdict carries cannot be judged.
+ * that the Lag the same verdict carries cannot be judged. When no evidence
+ * value is past the boundary, the remedy is the clone's own: a shallow Wiki
+ * repository clone cannot verify `code.root` (ADR-0059:27), and the reason
+ * says that instead of blaming the Page's evidence.
  */
 function remedyReason(
   remedy: Exclude<CheckoutRemedy, "fetch-then-confirm">,
   refs: readonly { notCompared?: NotCompared }[],
   lag: PageLag,
+  placement: PagePlacementSummary,
 ): string {
+  if (remedy === "fetch-full-history" && placement.shallow.length === 0) {
+    return (
+      "This clone is shallow, so it cannot verify that it is the code repository this wiki " +
+      "records (code.root), and nothing written from it could be checked against that code."
+    );
+  }
   if (remedy === "fetch-full-history") {
     return lag.kind === "known"
       ? "This clone is shallow, and some of this Page's evidence lies past the history it holds, " +

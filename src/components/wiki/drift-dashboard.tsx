@@ -570,10 +570,14 @@ function formatElapsed(elapsedMs: number): string {
  * tree at HEAD; Lag counts the Trunk basis's history up to its tip (ADR-0059).
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
- * differ.
+ * differ. In a clone of another repository (`code.root`, ADR-0059:27) the
+ * one configuration error takes the basis label's place.
  */
 function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
+  if (trunk.identityError) {
+    return `${headSha ? ` at HEAD ${headSha}` : ""} · ${trunk.identityError}`;
+  }
   // The basis label, `<ref>@<sha>`, exactly as the strip below and every
   // other figure counted on the basis print it, so one commit is never named
   // two ways on one screen.

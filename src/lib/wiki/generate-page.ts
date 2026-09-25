@@ -513,8 +513,13 @@ async function runGenerationEngine(
     if (!resolved.ok) {
       const phase = refusalPhase(resolved.code);
       const message = resolved.errors.join(" ");
-      emit({ kind: "error", phase, message });
-      return { ok: false, phase, errors: resolved.errors, attempts: 0, message };
+      // A shallow Wiki repository clone cannot verify code.root
+      // (ADR-0059:27): a Checkout remedy, carried as I6's refusals are.
+      const refusal = resolved.code === "shallow-history" ? resolved.refusal : undefined;
+      emit({ kind: "error", phase, message, ...(refusal ? { refusal } : {}) });
+      return refusal
+        ? { ok: false, phase, refusal, errors: [], attempts: 0, message }
+        : { ok: false, phase, errors: resolved.errors, attempts: 0, message };
     }
     anchor = resolved.anchor;
     anchorPlacement = resolved.placement;

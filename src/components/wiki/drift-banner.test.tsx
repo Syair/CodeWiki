@@ -165,6 +165,7 @@ describe("DriftBanner under a Checkout remedy", () => {
     shallow: [],
     missing: [],
     incomplete: false,
+    codeRootUnverifiable: false,
   };
   const SHALLOW: PagePlacementSummary = {
     trunk: "main",
@@ -172,6 +173,7 @@ describe("DriftBanner under a Checkout remedy", () => {
     shallow: ["c0ffee1"],
     missing: [],
     incomplete: false,
+    codeRootUnverifiable: false,
   };
   const knownLag = { kind: "known" as const, commits: 2, spanMs: 86_400_000, anchoredAt: 1 };
   const behind = { cause: "checkout-behind" as const, value: "location" as const, commit: "c0ffee1" };

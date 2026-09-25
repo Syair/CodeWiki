@@ -34,7 +34,8 @@ const FIGURE = "font-medium tabular-nums text-foreground";
  * a feature branch HEAD is not the trunk tip. The dashboard header names both.
  * It names the **Trunk basis** by its label, `<ref>@<sha>` (ADR-0059), with
  * what qualifies it: a local basis's unpushed commits, and facts such as a
- * clone with no local trunk.
+ * clone with no local trunk, or a Wiki repository clone that cannot verify,
+ * or has not recorded, its code identity (ADR-0059:27).
  */
 export function FreshnessSummaryStrip({
   summary,
@@ -243,6 +244,10 @@ function CountedAtLine({
   if (!trunk) {
     return <>{failure ?? "No Trunk history CodeWiki can read here, so no Lag can be measured."}</>;
   }
+  // A clone of another repository (code.root, ADR-0059:27): one
+  // configuration error, in place of a label naming that repository's trunk
+  // and everything that would qualify it.
+  if (trunk.identityError) return <>{trunk.identityError}</>;
   // The basis label names the ref that held the tip, not the trunk: the tip
   // is the Tracking ref's whenever the basis is, and a stale local main never
   // held it. A local basis carries its unpushed count (ADR-0059): commits

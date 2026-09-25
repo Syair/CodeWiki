@@ -59,6 +59,8 @@ const freshnessShape = z.object({
   lag: z.string(),
   lagCommits: z.number().nullable(),
   basis: z.string().nullable(),
+  basisFacts: z.array(z.string()),
+  identityError: z.string().nullable(),
   references: z.number(),
   role: z.enum(["category", "area", "content"]),
   changed: z.array(flaggedReferenceShape.extend({ status: z.enum(["stale", "broken"]) })),
@@ -88,12 +90,29 @@ const NOTICE_MAX_CHANGED = 5;
  *     that reason aside it adds them itself, so nothing can hide a remedy;
  *   - under `fetch-then-confirm` it says the next step is a human's, and
  *     which values to hand over: only a human may confirm missing evidence,
- *     after a fetch in the main checkout, so no Agent can clear it.
+ *     after a fetch in the main checkout, so no Agent can clear it;
+ *   - whatever qualifies the Trunk basis (`basisFacts`, in the strip's
+ *     words) follows the basis label, once there is a notice to qualify;
+ *   - a clone that is not the code repository this wiki records
+ *     (`identityError`, ADR-0059:27) leads with that one configuration
+ *     error in place of the basis label, even over a quiet verdict: every
+ *     comparison below it was made against the wrong code, and no Page has a
+ *     remedy of its own to name.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
  */
 export function freshnessNotice(freshness: PageFreshness): string | null {
+  const notice = verdictNotice(freshness);
+  if (freshness.identityError) {
+    return notice ? `${freshness.identityError} ${notice}` : freshness.identityError;
+  }
+  if (!notice || freshness.basisFacts.length === 0) return notice;
+  return `${notice} Trunk basis ${freshness.basis ?? "none"} (${freshness.basisFacts.join(", ")}).`;
+}
+
+/** The notice the verdict alone makes, before anything about the clone is added. */
+function verdictNotice(freshness: PageFreshness): string | null {
   const instruction = freshness.remedy?.instruction ?? "";
   const handOff =
     freshness.remedy?.kind === "fetch-then-confirm"
@@ -243,7 +262,9 @@ export function getPageDescription(authority: McpAuthority): string {
     "may take: an Agent cannot confirm missing evidence, so they map to no tool on any endpoint; hand the missing " +
     "values to a human, who fetches in the code repository's main checkout and confirms in CodeWiki. " +
     "Each citation in checkoutBehind was " +
-    `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
+    `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>), and ` +
+    "basisFacts what qualifies it. When identityError is set, the code repository this endpoint reads is " +
+    "not the one the wiki documents: every comparison is against the wrong code, so stop and report it. " +
     "Errors if no such page exists."
   );
 }

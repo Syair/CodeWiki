@@ -1137,6 +1137,23 @@ function resolveRunAnchor(
   );
 }
 
+/**
+ * A refused Run anchor as a Page's result: `invalid` with Publication's own
+ * words, except a shallow Wiki repository clone that cannot verify
+ * `code.root` (ADR-0059:27), which is the clone's Checkout remedy (fetch full
+ * history) and reads `needs-checkout-remedy` as I6's refusals do. Either way
+ * no Agent was called.
+ */
+function anchorRefusalResult(
+  slug: string,
+  refused: Extract<AnchorResult, { ok: false }>,
+): RefreshPageResult {
+  if (refused.code === "shallow-history") {
+    return { status: "needs-checkout-remedy", slug, ...refused.refusal };
+  }
+  return { status: "invalid", errors: refused.errors };
+}
+
 /** The Run anchor as results carry it: the stamp, without Publication's brand. */
 function runAnchorOf(anchor: ResolvedAnchor): RunAnchor {
   return { sha: anchor.sha, trunk: anchor.trunk, ref: anchor.ref };
@@ -1184,7 +1201,7 @@ export async function refreshPage(
     const anchored = await resolveRunAnchor(opts, timing);
     if (!anchored.ok) {
       refused = true;
-      result = { status: "invalid", errors: anchored.errors };
+      result = anchorRefusalResult(opts.slug, anchored);
     } else if (!("rawSource" in prepared)) {
       result = prepared;
     } else {
@@ -1412,9 +1429,7 @@ async function runRefreshBatch(run: {
   // A refusal replaces every preparation result, so each Page reports done once.
   const anchored = await resolveRunAnchor(opts, timing);
   if (!anchored.ok) {
-    for (const slug of slugs) {
-      recordResult(slug, { status: "invalid", errors: anchored.errors });
-    }
+    for (const slug of slugs) recordResult(slug, anchorRefusalResult(slug, anchored));
     return null;
   }
   const { anchor } = anchored;

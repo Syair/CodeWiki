@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -720,6 +720,183 @@ describe("openEvidencePlacement over a commit graph", () => {
     } finally {
       await rm(target.wikiDir, { recursive: true, force: true });
     }
+  });
+});
+
+/**
+ * A wiki repository's recorded code identity (ADR-0059:27), checked on open
+ * after the shallow test. The wiki dir sits beside the code clone, outside its
+ * work tree; `r` is the root of the trunk's first-parent line.
+ */
+describe("code.root", () => {
+  let code: string;
+  let wiki: string;
+
+  beforeEach(async () => {
+    code = await mkdtemp(join(scratch, "code-"));
+    wiki = await mkdtemp(join(scratch, "wiki-"));
+  });
+
+  afterEach(async () => {
+    await rm(code, { recursive: true, force: true });
+    await rm(wiki, { recursive: true, force: true });
+  });
+
+  /** Open on the wiki repository, with `policy` in its policy.json (none when undefined). */
+  async function openW(
+    policy: unknown,
+    fixture: FakeCommitGraph = graph(),
+  ): Promise<{ placement: EvidencePlacement; args: string[]; calls: string[] }> {
+    if (policy !== undefined) {
+      await writeFile(join(wiki, "policy.json"), JSON.stringify(policy), "utf8");
+    }
+    const spy = recording(createFakeGit({ graph: { ...fixture, workTree: { toplevel: code } } }));
+    const placement = await openEvidencePlacement({ cwd: code, wikiDir: wiki }, { git: spy.port });
+    expect(placement.facts.shape).toEqual({ kind: "wiki-repository", why: "outside-work-tree" });
+    return { placement, args: spy.args, calls: spy.calls };
+  }
+
+  it("is never read in the in-repo shape, whatever policy.json holds", async () => {
+    const wikiDir = join(code, ".codewiki");
+    await mkdir(wikiDir);
+    await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ code: { root: stranger } }), "utf8");
+    const placement = await openEvidencePlacement(
+      { cwd: code, wikiDir },
+      { git: createFakeGit({ graph: graph({ workTree: { toplevel: code } }) }) },
+    );
+
+    expect(placement.facts.shape).toMatchObject({ kind: "in-repo" });
+    expect(placement.facts.codeRoot).toEqual({ state: "n/a" });
+    expect(placement.facts.identityError).toBeNull();
+    expect(await classes(placement, [m4])).toEqual({ [m4]: { class: "newer", full: m4, line: "tracking" } });
+  });
+
+  it("offers the basis line's root for recording when none is recorded", async () => {
+    const { placement } = await openW({ trunk: "main" });
+    expect(placement.facts.codeRoot).toEqual({ state: "not-recorded", candidate: r });
+    expect(placement.facts.identityError).toBeNull();
+
+    _resetPlacementMemoForTests();
+    // With no line to read, there is nothing to offer.
+    const { placement: blind } = await openW({ trunk: "main" }, graph({ timeouts: ["refTips"] }));
+    expect(blind.facts.codeRoot).toEqual({ state: "not-recorded", candidate: null });
+  });
+
+  it("cannot verify it in a shallow clone, recorded or not", async () => {
+    const shallow = graph({ shallow: { boundary: [m2] } });
+    const recorded = await openW({ trunk: "main", code: { root: r } }, shallow);
+    expect(recorded.placement.facts.codeRoot).toEqual({ state: "unverifiable-shallow", value: r });
+    expect(recorded.placement.facts.identityError).toBeNull();
+
+    _resetPlacementMemoForTests();
+    const unrecorded = await openW({ trunk: "main" }, shallow);
+    expect(unrecorded.placement.facts.codeRoot).toEqual({ state: "unverifiable-shallow", value: null });
+  });
+
+  it("verifies the line's own root with no call beyond the line walk", async () => {
+    const { placement, args, calls } = await openW({ trunk: "main", code: { root: r } });
+    expect(placement.facts.codeRoot).toEqual({ state: "verified", value: r });
+    expect(placement.facts.identityError).toBeNull();
+    expect(args).not.toContain(r);
+    expect(calls).not.toContain("reachableCommits");
+  });
+
+  it("verifies a value off the line through the reachable set and one ancestry check", async () => {
+    // s1 is merged into the trunk through a second parent: in its history,
+    // off its first-parent line.
+    const { placement, args, calls } = await openW({ trunk: "main", code: { root: s1 } });
+    expect(placement.facts.codeRoot).toEqual({ state: "verified", value: s1 });
+    expect(calls).toContain("reachableCommits");
+    expect(args).toContain(s1);
+  });
+
+  it("is a mismatch when the clone lacks the value, which never reaches git", async () => {
+    for (const value of [stranger, unreachable]) {
+      _resetPlacementMemoForTests();
+      const { placement, args } = await openW({ trunk: "main", code: { root: value } });
+      expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value, absent: true });
+      expect(args).not.toContain(value);
+      expect(placement.facts.identityError).toBe(
+        `CODEWIKI_TARGET (${code}) is not the code repository this wiki documents: ` +
+          `${join(wiki, "policy.json")} records code.root ${value}, and that clone does not have ` +
+          `${value.slice(0, 12)}. Every Page would be compared with the wrong code. Point ` +
+          `CODEWIKI_TARGET at a clone of the repository whose trunk begins at ${value.slice(0, 12)}.`,
+      );
+    }
+  });
+
+  it("is a mismatch when the value is in the clone but not in the basis's history", async () => {
+    const { placement } = await openW({ trunk: "main", code: { root: f1 } });
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: f1, absent: false });
+    expect(placement.facts.identityError).toContain(
+      `${f1.slice(0, 12)} is not in the history of origin/main@${m4.slice(0, 12)} there`,
+    );
+  });
+
+  it("is invalid when the recorded value is not a full lowercase sha, which never reaches git", async () => {
+    const upper = "AB".repeat(20);
+    const cases: Array<[unknown, string]> = [
+      [{ root: r.slice(0, 7) }, JSON.stringify(r.slice(0, 7))],
+      [{ root: upper }, JSON.stringify(upper)],
+      [{ root: 42 }, "42"],
+      ["main", '"main"'],
+    ];
+    for (const [recorded, raw] of cases) {
+      _resetPlacementMemoForTests();
+      const { placement, args } = await openW({ trunk: "main", code: recorded });
+      expect(placement.facts.codeRoot).toEqual({ state: "invalid", raw });
+      expect(placement.facts.identityError).toContain(`records an unusable code.root (${raw})`);
+      expect(placement.facts.identityError).toContain(`CODEWIKI_TARGET (${code})`);
+      expect(args).not.toContain(r.slice(0, 7));
+      expect(args.map((arg) => arg.toLowerCase())).not.toContain(upper.toLowerCase());
+    }
+  });
+
+  it("is unchecked, and never cached, when git could not check it", async () => {
+    const tips = await openW({ trunk: "main", code: { root: r } }, graph({ timeouts: ["refTips"] }));
+    expect(tips.placement.facts.codeRoot).toEqual({ state: "unchecked", cause: "git-timed-out" });
+    expect(tips.placement.facts.identityError).toBeNull();
+
+    _resetPlacementMemoForTests();
+    const walk = await openW(
+      { trunk: "main", code: { root: s1 } },
+      graph({ timeouts: ["reachableCommits"] }),
+    );
+    expect(walk.placement.facts.codeRoot).toEqual({ state: "unchecked", cause: "git-timed-out" });
+    // Every other fact reads as usual, so only the code identity keeps it uncached.
+    expect(walk.placement.facts.tipsFailure).toBeNull();
+    expect(walk.placement.facts.trunkProbeFailure).toBeNull();
+    expect(sweepCacheBasisKey(walk.placement.facts)).toBeNull();
+  });
+
+  it("places every value unknown('wrong-repository') under a mismatch, so none names a remedy", async () => {
+    const { placement } = await openW({ trunk: "main", code: { root: stranger } });
+    expect(await classes(placement, [r, m4, f1, stranger, "nope"])).toEqual({
+      [r]: { class: "unknown", cause: "wrong-repository" },
+      [m4]: { class: "unknown", cause: "wrong-repository" },
+      [f1]: { class: "unknown", cause: "wrong-repository" },
+      [stranger]: { class: "unknown", cause: "wrong-repository" },
+      nope: { class: "unknown", cause: "wrong-repository" },
+    });
+    // The trunk still resolved: not configError, whose contract is that none did.
+    expect(placement.facts.configError).toBeNull();
+    expect(placement.facts.basis).toMatchObject({ ref: "origin/main" });
+  });
+
+  it("keys the sweep cache on its state and value", async () => {
+    const keyOf = async (policy: unknown) => {
+      _resetPlacementMemoForTests();
+      return sweepCacheBasisKey((await openW(policy)).placement.facts);
+    };
+    const keys = [
+      await keyOf({ trunk: "main" }),
+      await keyOf({ trunk: "main", code: { root: r } }),
+      await keyOf({ trunk: "main", code: { root: s1 } }),
+      await keyOf({ trunk: "main", code: { root: stranger } }),
+    ];
+    expect(keys.every((key) => key?.startsWith("placement-v2\u0000"))).toBe(true);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(await keyOf({ trunk: "main", code: { root: r } })).toBe(keys[1]);
   });
 });
 

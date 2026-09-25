@@ -762,7 +762,7 @@ describe("checkPageDrift — Evidence placement (ADR-0059)", GIT_REPO, () => {
     }
     expect(spy.files.size).toBe(0);
     expect(spy.calls).toEqual({ diff: 0, list: 0, resolve: 0 });
-    expect(report.placement).toEqual({ trunk: null, newer: [NEWER], shallow: [], missing: [], incomplete: false });
+    expect(report.placement).toEqual({ trunk: null, newer: [NEWER], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false });
   });
 
   it("leaves only the Reference whose Location commit is newer uncompared", async () => {
@@ -814,7 +814,7 @@ describe("checkPageDrift — Evidence placement (ADR-0059)", GIT_REPO, () => {
     expect(report.refs[0].status).toBe("unknown");
     expect(report.refs[0].notCompared).toBeUndefined();
     // Summarised as missing all the same: the fetch-then-confirm remedy's input.
-    expect(report.placement).toEqual({ trunk: null, newer: [], shallow: [], missing: [absent], incomplete: false });
+    expect(report.placement).toEqual({ trunk: null, newer: [], shallow: [], missing: [absent], incomplete: false, codeRootUnverifiable: false });
   });
 
   it("diffs against the full sha placement found, never the stored abbreviation", async () => {

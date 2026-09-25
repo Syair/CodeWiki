@@ -17,6 +17,8 @@ const base: PageFreshness = {
   lag: "up to date with trunk",
   lagCommits: 0,
   basis: "origin/main@784ade4a1b2c",
+  basisFacts: [],
+  identityError: null,
   references: 3,
   role: "content",
   changed: [],
@@ -253,6 +255,69 @@ describe("freshnessNotice", () => {
     const bare = freshnessNotice({ ...pulled, reason: "Held back." })!;
     expect(bare.startsWith(`Newer than this checkout. Held back. ${PULL}`)).toBe(true);
     expect(occurrences(bare, PULL)).toBe(1);
+  });
+
+  describe("the code identity a wiki repository records (ADR-0059:27)", () => {
+    const stale: PageFreshness = {
+      ...base,
+      state: "stale",
+      tone: "warning",
+      headline: "A little behind",
+      reason: "1 of 3 citations changed (33%).",
+      recommended: "refresh",
+      alternates: ["regenerate", "revalidate", "investigate"],
+      changed: [{ path: "src/a.ts", symbol: "run", status: "stale", reason: "body changed" }],
+    };
+    const shallow: PageFreshness = {
+      ...base,
+      state: "fresh",
+      tone: "note",
+      headline: "History too shallow to judge",
+      reason: `This clone is shallow, so it cannot verify its code identity. ${UNSHALLOW}`,
+      alternates: [],
+      remedy: { kind: "fetch-full-history", instruction: UNSHALLOW },
+      basisFacts: ["code identity unverifiable (shallow)"],
+    };
+    const IDENTITY_ERROR =
+      "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents: " +
+      `/work/wiki/policy.json records code.root ${"9".repeat(40)}, and that clone does not have ` +
+      "999999999999.";
+
+    it("says a shallow wiki repository clone's code identity is unverifiable, after the basis label", () => {
+      expect(freshnessNotice(shallow)).toBe(
+        `History too shallow to judge. ${shallow.reason} ` +
+          "Trunk basis origin/main@784ade4a1b2c (code identity unverifiable (shallow)).",
+      );
+    });
+
+    it("says a wiki repository's code identity is not recorded, once there is a notice", () => {
+      const unrecorded = { ...stale, basisFacts: ["code identity not recorded"] };
+      expect(freshnessNotice(unrecorded)).toContain(
+        "Trunk basis origin/main@784ade4a1b2c (code identity not recorded).",
+      );
+      // A quiet verdict stays quiet: there is nothing to qualify.
+      expect(freshnessNotice({ ...base, basisFacts: ["code identity not recorded"] })).toBeNull();
+    });
+
+    it("names neither in an in-repo wiki", () => {
+      const notice = freshnessNotice(stale)!;
+      expect(notice).not.toContain("code identity");
+      expect(notice).not.toContain("Trunk basis");
+    });
+
+    it("leads with the one configuration error in place of the basis label, even over a quiet verdict", () => {
+      expect(freshnessNotice({ ...base, identityError: IDENTITY_ERROR })).toBe(IDENTITY_ERROR);
+
+      const notice = freshnessNotice({
+        ...stale,
+        identityError: IDENTITY_ERROR,
+        basisFacts: ["no local main"],
+      })!;
+      expect(notice.startsWith(`${IDENTITY_ERROR} A little behind.`)).toBe(true);
+      expect(notice).toContain("CODEWIKI_TARGET");
+      expect(notice).not.toContain("Trunk basis");
+      expect(occurrences(notice, IDENTITY_ERROR)).toBe(1);
+    });
   });
 
   it("labels a line-range citation by its range", () => {
