@@ -200,7 +200,7 @@ export function freshnessVerdict(
       ...base,
       tone: "note",
       headline: remedy === "pull" ? "Newer than this checkout" : "History too shallow to judge",
-      reason: sentences(remedyReason(remedy, input.refs), instruction),
+      reason: sentences(remedyReason(remedy, input.refs, input.lag), instruction),
       recommended: null,
       alternates: [],
     };
@@ -357,16 +357,25 @@ export function freshnessVerdict(
  * Under pull, the citations placement held out of the comparison are counted,
  * so the reader knows how much of the Page went unread; a Page citing nothing
  * has none to count.
+ *
+ * Under fetch full history, what the shallow clone could not place is not
+ * always the Page anchor. When Lag still counted, the anchor was found on the
+ * basis line, so the value past the boundary is a Location commit, or the
+ * anchor's containment in a HEAD off that line. The reason then names what
+ * cannot be judged, this checkout against that evidence, and never claims
+ * that the Lag the same verdict carries cannot be judged.
  */
 function remedyReason(
   remedy: CheckoutRemedy,
   refs: readonly { notCompared?: NotCompared }[],
+  lag: PageLag,
 ): string {
   if (remedy === "fetch-full-history") {
-    return (
-      "This clone is shallow, and this Page's evidence lies past the history it holds, " +
-      "so how far behind trunk the Page is cannot be judged here."
-    );
+    return lag.kind === "known"
+      ? "This clone is shallow, and some of this Page's evidence lies past the history it holds, " +
+          "so whether this checkout predates that evidence cannot be judged here."
+      : "This clone is shallow, and this Page's evidence lies past the history it holds, " +
+          "so how far behind trunk the Page is cannot be judged here.";
   }
   const why =
     "holds evidence newer than this checkout, whose working tree predates the code it describes";

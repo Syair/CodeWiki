@@ -326,6 +326,30 @@ describe("the six-branch order (ADR-0059)", () => {
     );
   });
 
+  it("2. fetch full history with Lag still counted never says Lag cannot be judged", () => {
+    // The anchor sits on the basis line, so Lag counted; what lies past the
+    // shallow boundary is other evidence (a Location commit, say). The reason
+    // must not contradict the Lag the same verdict carries.
+    for (const lag of [noLag, lowLag, highLag]) {
+      const result = verdict({ drift: "fresh", lag, refs: refs(3, 0), placement: SHALLOW });
+
+      expect(result).toMatchObject({
+        tone: "note",
+        headline: "History too shallow to judge",
+        recommended: null,
+        alternates: [],
+        remedy: "fetch-full-history",
+        lag,
+      });
+      expect(result.reason).toBe(
+        "This clone is shallow, and some of this Page's evidence lies past the history it holds, so " +
+          "whether this checkout predates that evidence cannot be judged here. " +
+          "Fetch full history (git fetch --unshallow) in the code repository before any write on this Page.",
+      );
+      expect(result.reason).not.toContain("how far behind trunk");
+    }
+  });
+
   it("2. a remedy outranks a Lag Unknown and every drift state below Broken", () => {
     for (const drift of ["fresh", "stale", "unknown"] as const) {
       for (const lag of [noLag, highLag, unknownLag, LAG_BY_CAUSE["no-trunk"]]) {

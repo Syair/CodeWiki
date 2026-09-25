@@ -9,6 +9,7 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
+import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
@@ -112,6 +113,20 @@ describe("createCodewikiMcpServer", () => {
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
     expect(names).not.toContain("expand");
+  });
+
+  it("describes Checkout behind in its one wording, and leaves a remedy's words to remedy.instruction", async () => {
+    // Both tools can hand an Agent a Checkout-behind citation (ADR-0059). A
+    // description that paraphrased the remedy would be a second wording that
+    // can drift from remedyInstruction's; get_page's payload carries the real one.
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    for (const name of ["get_page", "capability_search"]) {
+      const description = tools.find((tool) => tool.name === name)?.description ?? "";
+      expect(description, name).toContain(CHECKOUT_BEHIND_MEANING);
+      expect(description, name).toContain("remedy");
+      expect(description, name).not.toMatch(/\bpull\b|unshallow|full history/i);
+    }
   });
 
   it("omits the mutating tools in read-only mode, keeping the read tools", async () => {

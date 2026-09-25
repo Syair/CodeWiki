@@ -21,6 +21,7 @@ import {
 } from "@/lib/mcp/tool-registration";
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
+import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
 
 const relatedHitShape = {
   id: z.string(),
@@ -404,9 +405,8 @@ export function registerReadTools(
         "logic. stale=true means the code changed since it was described — verify " +
         "with get_source before relying on it. driftState=unknown means the " +
         "anchor could not be verified — verify with get_source before relying on it. " +
-        "checkoutBehind=true means the Page describing it holds evidence newer than " +
-        "this checkout, so it was not compared: this working tree's source is older than " +
-        "the description and cannot verify it. " +
+        `checkoutBehind=true means the hit was ${CHECKOUT_BEHIND_MEANING}; get_page on its ` +
+        "page names what to do first (freshness.remedy). " +
         "An empty result means no known " +
         "capability covers this; only then write a new function.",
       inputSchema: {
@@ -453,10 +453,9 @@ export function registerReadTools(
         "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
         "other actions the verdict permits. When freshness.remedy is set, this checkout cannot judge the Page: " +
         "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
-        "revalidate map to no tool; stop and report remedy.instruction (pull the trunk, or fetch full history, in the " +
-        "code repository) instead. checkoutBehind lists citations not compared because their evidence is newer than " +
-        "this checkout: they are not evidence of change, and this checkout's source cannot verify them. basis names " +
-        "the Trunk basis Lag was counted on (<ref>@<sha>). Errors if no such page exists.",
+        "revalidate map to no tool; stop and report remedy.instruction instead. Each citation in checkoutBehind was " +
+        `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
+        "Errors if no such page exists.",
       inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),

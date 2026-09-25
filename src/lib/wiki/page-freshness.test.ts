@@ -19,7 +19,15 @@ import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { formatLag, lagUnknown } from "./lag";
 import { pageFreshness, readPageFreshness } from "./page-freshness";
 import { remedyInstruction } from "./placement-summary";
+import { resolveFreshnessThresholds } from "./policy";
 import type { Frontmatter } from "./schema";
+
+// A pass-through spy: the thresholds still come from policy.json, and a test
+// can see when they were asked for.
+vi.mock("./policy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./policy")>();
+  return { ...actual, resolveFreshnessThresholds: vi.fn(actual.resolveFreshnessThresholds) };
+});
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 0, 1);
@@ -296,6 +304,35 @@ describe("pageFreshness", () => {
       { git: moved, placement },
     );
     expect(result.lagCommits).toBe(2);
+  });
+
+  it("resolves the thresholds while the placement is still opening", async () => {
+    // Only Drift and Lag need the placement. Every get_page and Ask read pays
+    // its dozen git spawns, so the policy read must not queue behind them.
+    const frontmatter = await authPage();
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      open = resolve;
+    });
+    const gated = new Proxy(git, {
+      get(target, name) {
+        const member: unknown = Reflect.get(target, name);
+        if (typeof member !== "function") return member;
+        return async (...args: unknown[]) => {
+          await gate;
+          return (member as (...a: unknown[]) => unknown).apply(target, args);
+        };
+      },
+    });
+    const thresholds = vi.mocked(resolveFreshnessThresholds);
+    thresholds.mockClear();
+
+    const reading = pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: gated });
+    // With the placement unable to open, only an overlapping read gets here.
+    await vi.waitFor(() => expect(thresholds).toHaveBeenCalledWith(wikiDir));
+    open();
+
+    await expect(reading).resolves.toMatchObject({ state: "fresh", lagCommits: 2 });
   });
 
   it("never fails the read: a git that throws degrades to unknown", async () => {

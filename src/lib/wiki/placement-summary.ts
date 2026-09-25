@@ -146,6 +146,18 @@ export function remedyNotice(remedy: CheckoutRemedy, trunk: string | null): Chec
 }
 
 /**
+ * What a **Checkout behind** citation means to an Agent, in the one wording
+ * every tool description that mentions one uses (get_page's `checkoutBehind`,
+ * Ask's get_page, capability_search's `checkoutBehind`), so no two can
+ * disagree about whether it is evidence. It completes "…was". It names no
+ * remedy: only {@link remedyInstruction} words those, and a description
+ * points at `remedy.instruction` instead of paraphrasing it.
+ */
+export const CHECKOUT_BEHIND_MEANING =
+  "not compared, because its evidence is newer than this checkout: that is not evidence of " +
+  "change, and this checkout's older source cannot verify it";
+
+/**
  * The one wording of each remedy, which every surface prints as is (the
  * verdict's reason, the reader dialog, get_page), so no two can disagree.
  */
