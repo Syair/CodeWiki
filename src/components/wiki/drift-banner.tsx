@@ -264,9 +264,11 @@ export function DriftBanner({
           )}
           {/* Accepting a repair re-points an anchor, a write on this Page, and
               repair proposes nothing for a Checkout-behind Reference, so the
-              panel waits for the remedy like every other write. */}
+              panel waits for the remedy like every other write. A clone that
+              failed the code.root check has every write refused, and its
+              broken citations may never have been this Page's code. */}
           {isBroken &&
-            (remedy ? (
+            (remedy || verdict.wrongRepository ? (
               <p className="text-[11px] opacity-70">
                 Repair is offered once this checkout can judge the Page.
               </p>

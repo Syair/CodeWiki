@@ -383,6 +383,43 @@ describe("when no number may be claimed", () => {
     expect(reads.mock.calls.map(([, opts]) => opts.limit)).toEqual([500]);
   });
 
+  it("reads a clone of another repository with no basis as wrong-repository, never as no trunk", async () => {
+    // Its own trunk has another name, so the wiki's declared "trunk" resolves
+    // nowhere; the absent code.root is still the error to name (ADR-0059:27).
+    const recorded = "9".repeat(40);
+    await writeFile(
+      join(wikiDir, "policy.json"),
+      JSON.stringify({ trunk: "trunk", code: { root: recorded } }),
+      "utf8",
+    );
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(undefined, { workTree }) });
+    const reads = vi.spyOn(git, "firstParentHistory");
+    const placement = await openAt(git, workTree.toplevel);
+    expect(placement.facts.basis).toBeNull();
+    const identityError = placement.facts.identityError!;
+    expect(identityError).toContain(recorded);
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [
+        { key: "anchored", anchor: "0001000", files: ["src/auth.ts"] },
+        { key: "unanchored", anchor: null, files: ["src/auth.ts"] },
+      ],
+      git,
+    });
+
+    const wrong = {
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: `No Lag can be counted here. ${identityError}`,
+    };
+    expect(measured.lag.get("anchored")).toEqual(wrong);
+    expect(measured.lag.get("unanchored")).toEqual(wrong);
+    expect(measured.failure).toEqual(wrong);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
   it("never matches a wrong-repository anchor by prefix, where any other unknown one still is", async () => {
     const built = await order();
     const page = { anchor: "cccc000", files: ["src/auth.ts"] };

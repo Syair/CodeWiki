@@ -213,13 +213,14 @@ export type CloneFacts = {
  *   reads fetch full history, and every stamp is refused.
  * - `verified`: the recorded value is on the basis line, or in the clone and
  *   an ancestor of the basis tip.
- * - `mismatch`: the recorded value is absent, or not an ancestor of the basis
- *   tip: `CODEWIKI_TARGET` points at another repository. The one error
+ * - `mismatch`: the recorded value is absent from the clone, which needs no
+ *   basis to decide, or it is held but not an ancestor of the basis tip:
+ *   `CODEWIKI_TARGET` points at another repository. The one error
  *   {@link CloneFacts.identityError} words it.
  * - `invalid`: the recorded value is not a full sha (`raw`, as JSON).
- * - `unchecked`: a recorded value could not be checked this time (no basis,
- *   the tips or a walk failed, or `policy.json` could not be read). Never
- *   cached, and a stamp is refused as retryable.
+ * - `unchecked`: a recorded value could not be checked this time (it is held
+ *   but there is no basis or the tips failed, a walk failed, or `policy.json`
+ *   could not be read). Never cached, and a stamp is refused as retryable.
  */
 export type CodeRootState =
   | { state: "n/a" }
@@ -831,16 +832,23 @@ export async function openEvidencePlacement(
       return { state: "not-recorded", candidate: line?.commits.at(-1) ?? null };
     }
     const value = reading.value;
-    if (facts.tipsFailure) return { state: "unchecked", cause: facts.tipsFailure };
-    if (!basis) return { state: "unchecked", cause: "no-basis" };
     const onLine = (await basisLine())?.lookup(value);
     if (onLine?.kind === "member" && onLine.full === value) return { state: "verified", value };
+    // The presence check needs no basis: a full clone that does not hold the
+    // recorded root is another repository whether or not its trunk resolved.
+    // A mis-pointed CODEWIKI_TARGET whose own trunk has another name has no
+    // basis at all, and must still read as the one configuration error
+    // rather than as every Page's evidence missing (ADR-0059:27).
     const walked = await reachable();
     if (!walked.ok) return { state: "unchecked", cause: walked.cause };
     const found = walked.value.lookup(value);
     if (found.kind !== "member" || found.full !== value) {
       return { state: "mismatch", value, absent: true };
     }
+    // Held, so only its ancestry to the basis tip can decide, and that needs
+    // the tip.
+    if (facts.tipsFailure) return { state: "unchecked", cause: facts.tipsFailure };
+    if (!basis) return { state: "unchecked", cause: "no-basis" };
     const ancestor = await isAncestorMemoized(
       git,
       cwd,

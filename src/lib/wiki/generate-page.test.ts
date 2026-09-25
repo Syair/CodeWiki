@@ -1429,6 +1429,49 @@ describe("generatePage (fake agent)", () => {
       });
     });
 
+    it("carries a shallow wiki repository clone's refused anchor as its Checkout remedy, before spawning the Agent", async () => {
+      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // even a create, which I6 never judges, is refused as shallow history,
+      // and the refusal reaches the caller as the clone's remedy.
+      const clone = stampingGit({ cwd, ignored: [`${WIKI_DIR}/`] });
+      clone.graph.shallow = { boundary: [clone.head] };
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await generatePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: clone.git,
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = {
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        values: [],
+        readAt: null,
+        message: expect.stringContaining("code.root"),
+      };
+      expect(result).toEqual({
+        ok: false,
+        phase: "checkout",
+        refusal,
+        errors: [],
+        attempts: 0,
+        message: expect.stringContaining("Fetch full history (git fetch --unshallow)"),
+      });
+      expect(told(events)).toEqual([
+        { kind: "error", phase: "checkout", message: expect.any(String), refusal },
+      ]);
+      expect(agent.calls).toHaveLength(0);
+      await expect(readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
     it("reports a Monotone refusal at publication under the checkout phase, with its refusal", async () => {
       // The Page's anchor sits on a feature branch the clone still reaches,
       // so the fail-fast allows replacing it (ADR-0040:19's recovery). The

@@ -29,6 +29,7 @@ import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/evidence-placemen
 import {
   summarizePagePlacement,
   UNPLACED,
+  type CloneIdentity,
   type PagePlacementSummary,
   type Placement,
 } from "@/lib/wiki/placement-summary";
@@ -127,8 +128,22 @@ function placementFailed(placement: Placement | undefined): boolean {
 /** A Page's placed values and the clone facts they were placed against. */
 type PlacedValues = {
   placed: ReadonlyMap<string, Placement>;
-  facts: Pick<CloneFacts, "history" | "basis" | "codeRoot">;
+  facts: Pick<CloneFacts, "history" | "basis" | "codeRoot" | "identityError">;
 };
+
+/**
+ * What every Page's summary carries about the clone's code identity
+ * (`code.root`, ADR-0059:27): a shallow Wiki repository clone cannot verify
+ * it, and a clone that failed the check is another repository, or reads an
+ * unusable value. Both are the clone's, so they hold for a Page nothing of
+ * which was placed, too.
+ */
+function cloneIdentity(facts: PlacedValues["facts"]): CloneIdentity {
+  return {
+    codeRootUnverifiable: facts.codeRoot.state === "unverifiable-shallow",
+    wrongRepository: facts.identityError !== null,
+  };
+}
 
 /**
  * The values checking a Page places: every evidence value, plus the git
@@ -424,7 +439,7 @@ async function checkPageDriftWithMetadata(
         evidence,
         where.placed,
         where.facts.basis?.trunk ?? null,
-        where.facts.codeRoot.state === "unverifiable-shallow",
+        cloneIdentity(where.facts),
       ),
     },
     infrastructureFailure: checked.infrastructureFailure || placementFailure,
@@ -566,12 +581,9 @@ async function checkOnePageDetailed(
     verified_at_sha: null,
     state: "unknown",
     refs: [],
-    // Nothing of the Page was placed, but a shallow Wiki repository clone's
-    // unverified code.root is the clone's, and holds for this row too.
-    placement:
-      where.facts.codeRoot.state === "unverifiable-shallow"
-        ? { ...UNPLACED, codeRootUnverifiable: true }
-        : UNPLACED,
+    // Nothing of the Page was placed, but the clone's code identity is the
+    // clone's, and holds for this row too.
+    placement: { ...UNPLACED, ...cloneIdentity(where.facts) },
     unreadable: true,
   };
   const fm = page.frontmatter;

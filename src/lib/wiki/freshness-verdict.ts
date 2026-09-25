@@ -47,6 +47,15 @@
  * there a human Missing-evidence confirmation is what lets a write replace
  * it, so the stamping actions are listed as `humanOnly` rather than dropped,
  * and no Page is stranded.
+ *
+ * A clone that fails a Wiki repository's `code.root` check (ADR-0059:27)
+ * withholds everything too, for a reason no checkout move clears: it is not
+ * known to be the code repository the wiki documents, so every citation was
+ * compared with code that may not be the Page's, and Publication refuses
+ * every stamp from it as a configuration error. The verdict then recommends
+ * and offers nothing, investigation included, since a citation that no longer
+ * resolves there says nothing about the Page's own code, and its reason names
+ * the configuration error to fix.
  */
 
 import type { NotCompared, RefStatus } from "@/lib/drift/classify";
@@ -90,7 +99,8 @@ export type FreshnessVerdict = {
   recommended: RepairAction | null;
   /**
    * Every other action that remains permitted, offered beside it. Empty under
-   * a Checkout remedy, which permits no stamping action.
+   * a Checkout remedy, which permits no stamping action, and in a clone that
+   * failed the `code.root` check ({@link wrongRepository}).
    */
   alternates: RepairAction[];
   /**
@@ -107,6 +117,14 @@ export type FreshnessVerdict = {
    * evidence values alone, never from Drift or Lag.
    */
   remedy: CheckoutRemedy | null;
+  /**
+   * The Page was read in a clone that failed the Wiki repository's
+   * `code.root` check (ADR-0059:27): `recommended` is null, nothing is
+   * offered, and `remedy` is null, since fixing `CODEWIKI_TARGET` or
+   * `code.root` is configuration, not a Checkout remedy. The wiki freshness
+   * summary counts these Pages apart.
+   */
+  wrongRepository: boolean;
 };
 
 export type FreshnessInput = {
@@ -159,6 +177,12 @@ const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
  *
  * The order of the branches is the rule:
  *
+ *   0. **another repository**: the clone failed the Wiki repository's
+ *      `code.root` check (ADR-0059:27), so no reading of this Page is about
+ *      its own code, and no write from here is accepted. A warning, or an
+ *      alert when Broken, that recommends nothing, offers nothing, and names
+ *      the configuration error. It precedes Broken because what no longer
+ *      resolves here may never have been the Page's code.
  *   1. **broken**: structural breakage first, since there is nothing to
  *      anchor on and nothing else matters. Under a Checkout remedy it still
  *      investigates, offers nothing beside it and names the remedy; under
@@ -195,7 +219,33 @@ export function freshnessVerdict(
     staleRatio,
     remedy,
     humanOnly: [] as RepairAction[],
+    wrongRepository: false,
   };
+
+  if (input.placement.wrongRepository) {
+    // Ahead of Broken: every action on this Page would be judged against code
+    // that is not known to be its own, and Publication refuses every stamp
+    // from this clone (ADR-0059:27). The drift state and its tone stay as
+    // computed, so Broken still reads loud; only the advice is withheld.
+    const gone = input.refs.filter((ref) => ref.status === "broken").length;
+    const counted =
+      gone > 0
+        ? `${gone} of ${total} citation${total === 1 ? "" : "s"} no longer ` +
+          `${gone === 1 ? "resolves" : "resolve"} in this clone.`
+        : drifted > 0
+          ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed in this clone.`
+          : "";
+    return {
+      ...base,
+      remedy: null,
+      wrongRepository: true,
+      tone: input.drift === "broken" ? "alert" : "warning",
+      headline: "Not read against this wiki's code",
+      reason: sentences(counted, WRONG_REPOSITORY_REASON),
+      recommended: null,
+      alternates: [],
+    };
+  }
 
   if (input.drift === "broken") {
     // Refresh is withheld, not deprioritized: an anchored edit needs the cited
@@ -398,6 +448,21 @@ export function freshnessVerdict(
     alternates: others("refresh"),
   };
 }
+
+/**
+ * Why a Page read in a clone that failed the `code.root` check can be neither
+ * judged nor written from it, and what fixes it. Worded for both ways to fail
+ * it, another repository and an unusable recorded value, and with no path in
+ * it: the one configuration error, which the strip, the dashboard header and
+ * get_page's notice print, says which and where, while this reason also
+ * reaches the reader's banner and every dashboard row, which do not.
+ */
+const WRONG_REPOSITORY_REASON =
+  "This clone failed the wiki's code.root check, so it is not known to be the code " +
+  "repository this Page documents: its citations were compared with code that may not " +
+  "be the Page's own, and every write from this clone is refused. Point CODEWIKI_TARGET " +
+  "at a clone of that repository, or correct code.root in the wiki's policy.json, before " +
+  "acting on this Page.";
 
 /**
  * Why this checkout cannot judge the Page, before the remedy's own words.

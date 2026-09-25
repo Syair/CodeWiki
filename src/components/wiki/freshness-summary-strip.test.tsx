@@ -19,6 +19,7 @@ const noAreas: FreshnessFigures = {
   byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
   byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
   byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
+  wrongRepository: 0,
   lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
   oldestAnchor: null,
 };
@@ -32,6 +33,7 @@ const summary: WikiFreshnessSummary = {
   byAction: { refresh: 66, regenerate: 26, revalidate: 0, investigate: 55 },
   byDrift: { fresh: 0, stale: 92, broken: 55, unknown: 0 },
   byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
+  wrongRepository: 0,
   lag: { known: 201, unknown: 0, unknownByCause: {}, p50: 4, p90: 9, max: { commits: 23, spanMs: 35 * DAY } },
   oldestAnchor: { sha: "b217ab3", ageMs: 69 * DAY, pages: 3 },
   areas: {
@@ -41,6 +43,7 @@ const summary: WikiFreshnessSummary = {
     byAction: { refresh: 0, regenerate: 2, revalidate: 0, investigate: 1 },
     byDrift: { fresh: 2, stale: 0, broken: 1, unknown: 0 },
     byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
+    wrongRepository: 0,
     lag: { known: 9, unknown: 0, unknownByCause: {}, p50: 60, p90: 140, max: { commits: 140, spanMs: 35 * DAY } },
     oldestAnchor: { sha: "0a0a0a0", ageMs: 90 * DAY, pages: 1 },
   },
@@ -263,6 +266,37 @@ describe("FreshnessSummaryStrip", () => {
       expect(rows()["Lag counted at"]).toBe(IDENTITY_ERROR);
       expect(rows()["Lag counted at"]).toContain("CODEWIKI_TARGET");
     });
+
+    it("counts the Pages a clone of another repository cannot judge apart from any attention", () => {
+      render(
+        <FreshnessSummaryStrip
+          summary={{
+            ...allUnknown,
+            citingPages: 3,
+            needAttention: 0,
+            byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
+            byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
+            wrongRepository: 3,
+            lag: {
+              known: 0,
+              unknown: 3,
+              unknownByCause: { "wrong-repository": 3 },
+              p50: null,
+              p90: null,
+              max: null,
+            },
+          }}
+          trunk={null}
+          basisFailure={IDENTITY_ERROR}
+        />,
+      );
+
+      expect(rows().Attention).toBe(
+        "0 of 3 citing content Pages need attention. 3 cannot be judged in this clone, which " +
+          "failed the wiki's code.root check",
+      );
+      expect(rows()["Lag counted at"]).toBe(IDENTITY_ERROR);
+    });
   });
 
   it("counts the Pages a shallow clone cannot judge apart, under their remedy and their Lag cause", () => {
@@ -277,6 +311,7 @@ describe("FreshnessSummaryStrip", () => {
           byAction: { refresh: 1, regenerate: 0, revalidate: 0, investigate: 0 },
           byDrift: { fresh: 0, stale: 1, broken: 0, unknown: 0 },
           byRemedy: { pull: 0, "fetch-full-history": 3, "fetch-then-confirm": 0 },
+          wrongRepository: 0,
           lag: {
             known: 2,
             unknown: 3,
@@ -479,6 +514,7 @@ describe("FreshnessSummaryStrip", () => {
           byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
           byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
           byRemedy: { pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 0 },
+          wrongRepository: 0,
           lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
           oldestAnchor: null,
           areas: noAreas,

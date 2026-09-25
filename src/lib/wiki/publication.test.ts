@@ -8,7 +8,7 @@ import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { stampingGit } from "@/test/stamping-git";
 import { withStructuralChange } from "./commit";
-import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { _resetPlacementMemoForTests, fixedPlacement } from "./evidence-placement";
 import { applyPolicyWrites } from "./policy";
 import {
   PageRevisionConflict,
@@ -748,6 +748,103 @@ describe("Publication", () => {
       const fm = frontmatterOf(result.page.source);
       expect(fm.generated_at_sha).toBe(stamp);
       expect(fm.generated_at).toBe("2026-08-15T09:00:00.000Z");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * A Wiki repository's `code.root` (ADR-0059:27) is checked before any stamp:
+   * a clone it rules out, or cannot be checked against, is refused and
+   * nothing is recorded. The wiki dir is ignored by the fake code repository,
+   * which is what makes it a Wiki repository.
+   */
+  describe("the code repository's identity (code.root)", () => {
+    const wikiRepository = (opts: { timeouts?: (keyof GitPort)[] } = {}) =>
+      stampingGit({ cwd, ignored: [".codewiki/"], ...opts }).git;
+    const policyPath = () => join(wikiDir, "policy.json");
+    const withPolicy = async (policy: unknown) => {
+      const bytes = JSON.stringify(policy);
+      await writeFile(policyPath(), bytes, "utf8");
+      return bytes;
+    };
+    /** A full sha no fake here holds. */
+    const elsewhere = createHash("sha1").update("publication code.root elsewhere").digest("hex");
+
+    it("refuses an unusable code.root as configuration, leaving policy.json as it was", async () => {
+      const bytes = await withPolicy({ trunk: "main", code: { root: "abc1234" } });
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        git: wikiRepository(),
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain('records an unusable code.root ("abc1234")');
+      expect(result.errors[0]).toContain(`CODEWIKI_TARGET (${cwd})`);
+      expect(result.refusal).toBeUndefined();
+      expect(await readFile(policyPath(), "utf8")).toBe(bytes);
+    });
+
+    it("refuses, retryably, when git cannot finish the check, and records nothing", async () => {
+      // On neither line, so only the reachable walk could find it, and that
+      // walk times out: the stamp fails closed as a retry, never as accepted.
+      const bytes = await withPolicy({ trunk: "main", code: { root: elsewhere } });
+
+      const result = await resolveAnchor({
+        cwd,
+        wikiDir,
+        git: wikiRepository({ timeouts: ["reachableCommits"] }),
+        authority: "human",
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(
+        `Cannot verify that ${cwd} is the code repository this wiki records (code.root, ADR-0059:27): git timed out`,
+      );
+      expect(await readFile(policyPath(), "utf8")).toBe(bytes);
+    });
+
+    it("refuses another repository on its identity before its trunk's own configuration error", async () => {
+      // A clone of another repository whose trunk has another name: the
+      // trunk "trunk" resolves nowhere, and the one error to fix is where
+      // CODEWIKI_TARGET points.
+      const bytes = await withPolicy({ trunk: "trunk", code: { root: elsewhere } });
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        git: wikiRepository(),
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors).toEqual([
+        expect.stringContaining(`Refusing to anchor this Page: CODEWIKI_TARGET (${cwd}) is not the code repository`),
+      ]);
+      expect(result.errors[0]).not.toContain('declares trunk "trunk"');
+      expect(await readFile(policyPath(), "utf8")).toBe(bytes);
+    });
+
+    it("refuses a carried anchor once the placement it is judged on finds another repository", async () => {
+      const minted = await resolveAnchor({ cwd, wikiDir, git, authority: "human" });
+      expect(minted.ok).toBe(true);
+      if (!minted.ok) return;
+      const identityError = "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents.";
+      const source = draft({ extra: { id: IDENTITY.id } });
+
+      const result = await updated({ kind: "direct-update", id: IDENTITY.id }, source, {
+        anchor: minted.anchor,
+        // Every value unknown, which I6 alone would let through.
+        placement: fixedPlacement(() => ({ class: "unknown", cause: "wrong-repository" }), {
+          identityError,
+        }),
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        code: "configuration",
+        errors: [`Refusing to anchor this Page: ${identityError}`],
+      });
     });
   });
 

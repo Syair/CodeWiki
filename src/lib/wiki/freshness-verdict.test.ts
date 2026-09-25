@@ -43,13 +43,25 @@ const unknownLag: PageLag = {
 };
 
 /** Every evidence value placed on the trunk and contained in HEAD. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
 /** The anchor is newer than HEAD: pull. */
 const PULL: PagePlacementSummary = { ...PLACED, newer: ["abc1234"] };
 /** The anchor lies past a shallow boundary: fetch full history. */
 const SHALLOW: PagePlacementSummary = { ...PLACED, shallow: ["abc1234"] };
 /** The anchor is absent from a wiki repository's code clone: fetch, then confirm. */
 const MISSING: PagePlacementSummary = { ...PLACED, missing: ["abc1234"] };
+/**
+ * The clone failed the Wiki repository's code.root check (ADR-0059:27): every
+ * value placed unknown('wrong-repository'), so none is listed.
+ */
+const WRONG: PagePlacementSummary = { ...PLACED, incomplete: true, wrongRepository: true };
+/** What every verdict in such a clone says after its drift clause. */
+const WRONG_REASON =
+  "This clone failed the wiki's code.root check, so it is not known to be the code " +
+  "repository this Page documents: its citations were compared with code that may not " +
+  "be the Page's own, and every write from this clone is refused. Point CODEWIKI_TARGET " +
+  "at a clone of that repository, or correct code.root in the wiki's policy.json, before " +
+  "acting on this Page.";
 
 const behind: NotCompared = { cause: "checkout-behind", value: "evidence", commit: "abc1234" };
 
@@ -260,6 +272,52 @@ describe("the five states ADR-0041 names", () => {
 });
 
 describe("the seven-branch order (ADR-0059)", () => {
+  it("0. a clone that failed the code.root check recommends and offers nothing, Broken included, and names the fix", () => {
+    const lag = LAG_BY_CAUSE["wrong-repository"];
+    const cases: Array<[RefStatus, ReturnType<typeof refs>, "alert" | "warning", string]> = [
+      ["broken", refs(3, 1, "broken"), "alert", "1 of 3 citations no longer resolves in this clone. "],
+      ["broken", [...refs(1, 1, "broken"), ...refs(1, 1)], "alert", "1 of 2 citations no longer resolves in this clone. "],
+      ["stale", refs(4, 1), "warning", "1 of 4 citations changed in this clone. "],
+      ["fresh", refs(2, 0), "warning", ""],
+      ["unknown", refs(2, 0, "unknown"), "warning", ""],
+    ];
+    for (const [drift, cited, tone, counted] of cases) {
+      const result = verdict({ drift, lag, refs: cited, placement: WRONG });
+      expect(result, drift).toEqual({
+        drift,
+        lag,
+        staleRatio: expect.any(Number),
+        remedy: null,
+        tone,
+        headline: "Not read against this wiki's code",
+        reason: counted + WRONG_REASON,
+        recommended: null,
+        alternates: [],
+        humanOnly: [],
+        wrongRepository: true,
+      });
+    }
+  });
+
+  it("0. outranks every remedy and every Lag: no checkout move fixes a configuration error", () => {
+    for (const placement of [
+      { ...WRONG, newer: ["abc1234"] },
+      { ...WRONG, shallow: ["abc1234"] },
+      { ...WRONG, missing: ["abc1234"] },
+      { ...WRONG, codeRootUnverifiable: true },
+    ]) {
+      for (const lag of [noLag, highLag, unknownLag]) {
+        expect(verdict({ drift: "stale", lag, refs: refs(4, 3), placement })).toMatchObject({
+          remedy: null,
+          recommended: null,
+          alternates: [],
+          humanOnly: [],
+          wrongRepository: true,
+        });
+      }
+    }
+  });
+
   it("1. Broken outranks a remedy, investigates, offers nothing beside it and names the remedy", () => {
     for (const [placement, remedy, humanOnly] of [
       [PULL, "pull", []],
@@ -308,6 +366,7 @@ describe("the seven-branch order (ADR-0059)", () => {
       recommended: null,
       alternates: [],
       humanOnly: [],
+      wrongRepository: false,
     });
     expect(
       verdict({ drift: "unknown", lag: lowLag, refs: heldRefs(1), placement: PULL }).reason,
@@ -388,6 +447,7 @@ describe("the seven-branch order (ADR-0059)", () => {
       recommended: null,
       alternates: [],
       humanOnly: ["regenerate", "revalidate"],
+      wrongRepository: false,
     });
     expect(result.reason).toContain("in its main checkout");
     expect(result.reason).toContain("a fetch run from a linked worktree does not count");
@@ -512,27 +572,28 @@ describe("the seven-branch order (ADR-0059)", () => {
 describe("the recommendation truth table", () => {
   // Each row: a drift state with its References, then the recommendation at
   // Lag 0, low Lag, high Lag and Unknown Lag, then under pull, under fetch
-  // full history and under fetch then confirm. One table, so a change to any
-  // cell is a visible edit here rather than a side effect of another rule.
+  // full history and under fetch then confirm, then in a clone that failed
+  // the code.root check. One table, so a change to any cell is a visible edit
+  // here rather than a side effect of another rule.
   const table: Array<
     [string, Pick<FreshnessInput, "drift" | "refs">, (RepairAction | null)[]]
   > = [
-    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null, null]],
+    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null, null, null]],
     [
       // An Area's coarse roll-up (ADR-0048): Fresh, with changed citations.
       "Fresh Area, changed citations",
       { drift: "fresh", refs: refs(4, 3) },
-      [null, null, "regenerate", "revalidate", null, null, null],
+      [null, null, "regenerate", "revalidate", null, null, null, null],
     ],
     [
       "Stale, low ratio",
       { drift: "stale", refs: refs(10, 1) },
-      ["refresh", "refresh", "regenerate", "regenerate", null, null, null],
+      ["refresh", "refresh", "regenerate", "regenerate", null, null, null, null],
     ],
     [
       "Stale, high ratio",
       { drift: "stale", refs: refs(4, 3) },
-      ["regenerate", "regenerate", "regenerate", "regenerate", null, null, null],
+      ["regenerate", "regenerate", "regenerate", "regenerate", null, null, null, null],
     ],
     [
       "Broken",
@@ -545,12 +606,13 @@ describe("the recommendation truth table", () => {
         "investigate",
         "investigate",
         "investigate",
+        null,
       ],
     ],
     [
       "Unknown drift",
       { drift: "unknown", refs: refs(3, 0, "unknown") },
-      ["revalidate", "revalidate", "revalidate", "regenerate", null, null, null],
+      ["revalidate", "revalidate", "revalidate", "regenerate", null, null, null, null],
     ],
   ];
   const columns: Array<[string, PageLag, PagePlacementSummary]> = [
@@ -561,6 +623,7 @@ describe("the recommendation truth table", () => {
     ["low lag under pull", lowLag, PULL],
     ["unknown lag under fetch full history", LAG_BY_CAUSE["fetch-full-history"], SHALLOW],
     ["unknown lag under fetch then confirm", LAG_BY_CAUSE["fetch-first"], MISSING],
+    ["a clone of another repository", LAG_BY_CAUSE["wrong-repository"], WRONG],
   ];
 
   for (const [label, input, expected] of table) {
@@ -577,7 +640,7 @@ describe("invariants that hold in every cell", () => {
   for (const drift of ["fresh", "stale", "broken", "unknown"] as RefStatus[]) {
     for (const lag of [noLag, lowLag, highLag, ...Object.values(LAG_BY_CAUSE)]) {
       for (const drifted of [0, 1, 4]) {
-        for (const placement of [PLACED, UNPLACED, PULL, SHALLOW, MISSING]) {
+        for (const placement of [PLACED, UNPLACED, PULL, SHALLOW, MISSING, WRONG]) {
           cells.push({
             drift,
             lag,
@@ -589,7 +652,10 @@ describe("invariants that hold in every cell", () => {
     }
   }
   const noRemedy = cells.filter((cell) => cell.placement === PLACED || cell.placement === UNPLACED);
-  const underRemedy = cells.filter((cell) => cell.placement !== PLACED && cell.placement !== UNPLACED);
+  const wrong = cells.filter((cell) => cell.placement === WRONG);
+  const underRemedy = cells.filter(
+    (cell) => cell.placement !== PLACED && cell.placement !== UNPLACED && cell.placement !== WRONG,
+  );
   const REMEDY_OF = new Map<PagePlacementSummary, CheckoutRemedy>([
     [PULL, "pull"],
     [SHALLOW, "fetch-full-history"],
@@ -630,6 +696,23 @@ describe("invariants that hold in every cell", () => {
       const instruction = remedyInstruction(remedy, "main");
       expect(result.reason.endsWith(instruction)).toBe(true);
       expect(result.reason.split(instruction)).toHaveLength(2);
+    }
+  });
+
+  it("in a clone that failed the code.root check, recommends, offers and names nothing but the fix", () => {
+    for (const cell of wrong) {
+      const result = verdict(cell);
+      expect(result).toMatchObject({
+        remedy: null,
+        recommended: null,
+        alternates: [],
+        humanOnly: [],
+        wrongRepository: true,
+      });
+      expect(result.reason.endsWith(WRONG_REASON)).toBe(true);
+    }
+    for (const cell of cells.filter((other) => other.placement !== WRONG)) {
+      expect(verdict(cell).wrongRepository).toBe(false);
     }
   });
 

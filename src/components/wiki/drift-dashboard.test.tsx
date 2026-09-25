@@ -58,7 +58,7 @@ function activeRun(): RefreshRunSnapshot {
 }
 
 /** A full clone on its trunk: every evidence value placed, none newer. */
-const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
 
 const staleRef = {
   ref: { kind: "file" as const, path: "src/a.ts" },
@@ -280,6 +280,29 @@ describe("DriftDashboard measured-at header", () => {
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
   });
 
+  it("names it in the header too when there is no basis to carry it", async () => {
+    // A clone of another repository whose own trunk has another name has no
+    // Trunk basis; the strip gets the error as the basis failure.
+    const identityError =
+      "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents.";
+    render(
+      <DriftDashboard
+        {...base}
+        headSha="784ade4f0a1b"
+        trunk={null}
+        basisFailure={identityError}
+        identityError={identityError}
+      />,
+    );
+
+    expect(
+      screen.getByText(`wiki-wide freshness at HEAD 784ade4f0a1b · ${identityError}`),
+    ).toBeVisible();
+    const strip = screen.getByRole("region", { name: "Wiki freshness summary" });
+    expect(within(strip).getByText(identityError)).toBeVisible();
+    await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
+  });
+
   it("prints the same basis label in the header and the strip", async () => {
     render(<DriftDashboard {...base} headSha="784ade4f0a1b" trunk={trunk} />);
 
@@ -304,8 +327,10 @@ describe("DriftDashboard measured-at header", () => {
 
 /**
  * Refresh from here is offered exactly to Stale Pages under no Checkout
- * remedy (ADR-0059): today's Stale set minus remedy Pages. Not to every Page
- * whose verdict permits refresh, which a Fresh or drift-unknown verdict does.
+ * remedy (ADR-0059): today's Stale set minus remedy Pages, and minus Pages
+ * read in a clone that failed the wiki's code.root check (ADR-0059:27), whose
+ * every stamp Publication refuses. Not to every Page whose verdict permits
+ * refresh, which a Fresh or drift-unknown verdict does.
  */
 describe("DriftDashboard Refresh eligibility", () => {
   /** HEAD is older than this value: placement put it newer, so pull. */
@@ -316,7 +341,10 @@ describe("DriftDashboard Refresh eligibility", () => {
     missing: [],
     incomplete: false,
     codeRootUnverifiable: false,
+    wrongRepository: false,
   };
+  /** Read in a clone of another repository: every value unknown, no remedy. */
+  const WRONG: PagePlacementSummary = { ...PLACED, incomplete: true, wrongRepository: true };
   const lag = { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 };
   const row = (
     slug: string,
@@ -343,9 +371,15 @@ describe("DriftDashboard Refresh eligibility", () => {
       ]),
       row("stale-behind", "stale", [staleRef], PULL),
       row("stale-plain", "stale", [staleRef]),
+      row("stale-elsewhere", "stale", [staleRef], WRONG),
     ],
     {
-      lag: new Map(["fresh-page", "unknown-page", "stale-behind", "stale-plain"].map((slug) => [slug, lag])),
+      lag: new Map(
+        ["fresh-page", "unknown-page", "stale-behind", "stale-plain", "stale-elsewhere"].map((slug) => [
+          slug,
+          lag,
+        ]),
+      ),
       thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
     },
   );
@@ -380,13 +414,20 @@ describe("DriftDashboard Refresh eligibility", () => {
     expect(verdicts["unknown-page"].alternates).toContain("refresh");
     expect(verdicts["stale-behind"].remedy).toBe("pull");
     expect(verdicts["stale-plain"].remedy).toBeNull();
+    // No remedy either, yet nothing offered: the fix is the clone's configuration.
+    expect(verdicts["stale-elsewhere"]).toMatchObject({
+      remedy: null,
+      recommended: null,
+      alternates: [],
+      wrongRepository: true,
+    });
   });
 
-  it("shows no Refresh on a Fresh row, a drift-unknown row or a remedy row", async () => {
+  it("shows no Refresh on a Fresh row, a drift-unknown row, a remedy row or another repository's row", async () => {
     renderMixed();
     await waitFor(() => expect(refreshApi.read).toHaveBeenCalled());
 
-    for (const slug of ["fresh-page", "unknown-page", "stale-behind"]) {
+    for (const slug of ["fresh-page", "unknown-page", "stale-behind", "stale-elsewhere"]) {
       expect(within(rowOf(slug)).queryByRole("button", { name: "Refresh" })).toBeNull();
     }
     // The remedy row names its remedy instead, with the verdict's reason.
@@ -402,7 +443,7 @@ describe("DriftDashboard Refresh eligibility", () => {
     expect(within(rowOf("stale-plain")).queryByText("pull first")).toBeNull();
   });
 
-  it("bulk-refreshes exactly the Stale set minus remedy Pages", async () => {
+  it("bulk-refreshes exactly the Stale set minus remedy Pages and another repository's Pages", async () => {
     refreshApi.start.mockResolvedValue({ status: "transport-error", message: "stop here" });
     renderMixed();
 
@@ -473,7 +514,7 @@ describe("DriftDashboard remedy rows", () => {
   });
 
   it("lists a Checkout-behind reference apart from the changed ones, under the remedy's words", async () => {
-    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
     renderRows([row("behind", "stale", [staleRef, behindRef], pull)]);
     const item = rowOf("behind");
     const instruction = remedyInstruction("pull", "main");
@@ -497,7 +538,7 @@ describe("DriftDashboard remedy rows", () => {
 
   it("opens the remedy's instruction on a row with no reference to list", async () => {
     // A shallow clone compares every Reference, and here all matched.
-    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], missing: [], incomplete: false, codeRootUnverifiable: false };
+    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
     renderRows([row("shallow", "fresh", [freshRef], shallow)]);
     const item = rowOf("shallow");
 

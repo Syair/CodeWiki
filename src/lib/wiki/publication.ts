@@ -474,6 +474,15 @@ export async function resolveAnchor(opts: {
     );
   }
 
+  // A clone the wiki's code.root rules out is refused on that alone, before
+  // anything about its trunk: whatever else is wrong there (a trunk of
+  // another name, a Tracking ref git could not settle) is another
+  // repository's, and fixing it would still stamp the wrong code
+  // (ADR-0059:27).
+  if (facts.identityError) {
+    return refuse("configuration", `Refusing to anchor this Page: ${facts.identityError}`);
+  }
+
   // Before the line is chosen: with a Tracking ref git could not settle,
   // `facts.tracking` is null without meaning "none", and choosing the local
   // line on it would stamp an unpushed commit (I2). A declared trunk git
@@ -573,7 +582,10 @@ export async function resolveAnchor(opts: {
 /**
  * Refuse a stamp from a clone that is not, or cannot be shown to be, the code
  * repository a Wiki repository records (`code.root`, ADR-0059:27); null when
- * it is, when none is recorded, and in every other shape.
+ * it is, when none is recorded, and in every other shape. A mismatch or an
+ * unusable value always carries `identityError`, which resolveAnchor refuses
+ * on before it reads the trunk; the case stays here so this switch alone
+ * still refuses every state that rules the clone out.
  */
 function codeRootRefusal(facts: EvidencePlacement["facts"], trunk: string): AnchorResult | null {
   const { codeRoot } = facts;

@@ -104,7 +104,19 @@ export type PagePlacementSummary = {
    * there is refused until full history is fetched.
    */
   codeRootUnverifiable: boolean;
+  /**
+   * The clone failed the Wiki repository's `code.root` check: it is another
+   * repository, or the recorded value is unusable (ADR-0059:27). Clone-wide
+   * like {@link codeRootUnverifiable}. Every value then reads unknown, so no
+   * remedy is named, and the verdict recommends and offers nothing: each
+   * citation was compared with code that is not known to be the Page's, and
+   * every stamp from this clone is refused as a configuration error.
+   */
+  wrongRepository: boolean;
 };
+
+/** What a Page's summary carries about the clone rather than the Page: its `code.root` state. */
+export type CloneIdentity = Pick<PagePlacementSummary, "codeRootUnverifiable" | "wrongRepository">;
 
 /**
  * The summary for a Page placement did not run for: incomplete, with no
@@ -117,6 +129,7 @@ export const UNPLACED: PagePlacementSummary = Object.freeze({
   missing: Object.freeze([]) as unknown as string[],
   incomplete: true,
   codeRootUnverifiable: false,
+  wrongRepository: false,
 });
 
 /**
@@ -140,16 +153,17 @@ export function placedSha(placement: Placement): string | null {
 /**
  * Summarize one Page's evidence values (its Page anchor and every Location
  * commit) from a placement of them. A value the map lacks counts as unplaced.
- * Repeated values are summarized once, in first-seen order.
- * `codeRootUnverifiable` is the clone's, not the Page's: whether a shallow
- * Wiki repository clone left `code.root` unverified.
+ * Repeated values are summarized once, in first-seen order. `clone` is the
+ * clone's, not the Page's: whether a shallow Wiki repository clone left
+ * `code.root` unverified, and whether the clone failed that check.
  */
 export function summarizePagePlacement(
   values: readonly string[],
   placed: ReadonlyMap<string, Placement>,
   trunk: string | null,
-  codeRootUnverifiable: boolean,
+  clone: CloneIdentity,
 ): PagePlacementSummary {
+  const { codeRootUnverifiable, wrongRepository } = clone;
   const newer: string[] = [];
   const shallow: string[] = [];
   const missing: string[] = [];
@@ -169,7 +183,7 @@ export function summarizePagePlacement(
       missing.push(value);
     } else if (placement.class === "unknown") incomplete = true;
   }
-  return { trunk, newer, shallow, missing, incomplete, codeRootUnverifiable };
+  return { trunk, newer, shallow, missing, incomplete, codeRootUnverifiable, wrongRepository };
 }
 
 /**
@@ -177,13 +191,22 @@ export function summarizePagePlacement(
  * newer than the checkout, else fetch full history when a shallow clone could
  * not place one or could not verify `code.root` (ADR-0059:74), else fetch
  * then confirm when one is absent from a wiki repository's code clone, else
- * none. The order is Monotone capture's, so the verdict withholds exactly
- * what a write would be refused for first. Pull wins because it is the
- * cheaper act and may clear the others: the pulled commits often bring the
- * missing history, or the missing value, with them. A human confirmation
+ * none. Among the Page's own values the order is Monotone capture's, so the
+ * verdict withholds exactly what I6 would refuse first. Pull wins because it
+ * is the cheaper act and may clear the others: the pulled commits often bring
+ * the missing history, or the missing value, with them. A human confirmation
  * comes last because it is the only one no checkout move can stand in for.
+ *
+ * An unverifiable `code.root` is the clone's, not the Page's, and a write
+ * meets it before I6: resolveAnchor refuses every stamp from a shallow Wiki
+ * repository clone as shallow history. A Page there that also holds a newer
+ * value therefore reads pull, as ADR-0059:74 orders the two, while its
+ * write is refused for the shallow history first; once pulled, it reads
+ * fetch full history. A clone that failed the `code.root` check names no
+ * remedy at all: no checkout move fixes a configuration error.
  */
 export function checkoutRemedy(summary: PagePlacementSummary): CheckoutRemedy | null {
+  if (summary.wrongRepository) return null;
   if (summary.newer.length > 0) return "pull";
   if (summary.shallow.length > 0 || summary.codeRootUnverifiable) return "fetch-full-history";
   if (summary.missing.length > 0) return "fetch-then-confirm";

@@ -833,6 +833,39 @@ describe("code.root", () => {
     );
   });
 
+  it("is a mismatch when the clone lacks the value, with no basis to check it on", async () => {
+    // A clone of another repository whose own trunk has another name: the
+    // declared trunk does not resolve, so there is no basis, yet a full clone
+    // that lacks the recorded root is proof enough (ADR-0059:27).
+    const { placement, args } = await openW({ trunk: "trunk", code: { root: stranger } });
+    expect(placement.facts.basis).toBeNull();
+    expect(placement.facts.configError).not.toBeNull();
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: stranger, absent: true });
+    expect(args).not.toContain(stranger);
+    expect(placement.facts.identityError).toContain(`that clone does not have ${stranger.slice(0, 12)}`);
+    expect(await classes(placement, [m4, stranger])).toEqual({
+      [m4]: { class: "unknown", cause: "wrong-repository" },
+      [stranger]: { class: "unknown", cause: "wrong-repository" },
+    });
+    // A definite answer, so a sweep over it may be cached.
+    expect(sweepCacheBasisKey(placement.facts)).not.toBeNull();
+
+    _resetPlacementMemoForTests();
+    // Nor does a tip read that failed keep an absent root from ruling the clone out.
+    const tips = await openW(
+      { trunk: "main", code: { root: stranger } },
+      graph({ timeouts: ["refTips"] }),
+    );
+    expect(tips.placement.facts.codeRoot).toEqual({ state: "mismatch", value: stranger, absent: true });
+  });
+
+  it("is unchecked when the clone holds the value but has no basis to check its ancestry on", async () => {
+    const { placement } = await openW({ trunk: "trunk", code: { root: r } });
+    expect(placement.facts.basis).toBeNull();
+    expect(placement.facts.codeRoot).toEqual({ state: "unchecked", cause: "no-basis" });
+    expect(placement.facts.identityError).toBeNull();
+  });
+
   it("is invalid when the recorded value is not a full lowercase sha, which never reaches git", async () => {
     const upper = "AB".repeat(20);
     const cases: Array<[unknown, string]> = [

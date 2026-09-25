@@ -259,6 +259,7 @@ function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
     recommended: "revalidate",
     alternates: ["refresh", "regenerate", "investigate"],
     humanOnly: [],
+    wrongRepository: false,
   };
 }
 
@@ -330,7 +331,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.state).toBe("unknown");
     expect(row.refs.map((ref) => ref.status)).toEqual(["unknown", "unknown"]);
     for (const ref of row.refs) expect(ref.notCompared).toEqual(notCompared);
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
 
     // The cached sweep, which the dashboard and the sidebar serve, reads alike.
     const cached = await sweepDrift({ target, selection: { kind: "all" }, cached: true });
@@ -426,7 +427,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.refs[0].notCompared).toEqual(located);
     expect(row.refs[1].notCompared).toBeUndefined();
     expect(row.state).toBe("unknown");
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
 
     // Listed while any selected Reference was compared; counted once none was.
     const both = await checkDriftForPaths(target, ["src/tokens.ts", "src/auth.ts"]);
@@ -516,6 +517,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         missing: [absent],
         incomplete: false,
         codeRootUnverifiable: false,
+        wrongRepository: false,
       });
       expect(bySlug.placed.state).toBe("fresh");
 
@@ -561,6 +563,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         recommended: null,
         alternates: [],
         humanOnly: ["regenerate", "revalidate"],
+        wrongRepository: false,
       };
       expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(missingVerdict);
 
@@ -884,7 +887,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     const lag = await sweptLag(swept);
     const { rows, summary } = await dashboard(target, swept, lag);
     for (const row of rows) {
-      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false });
+      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
       expect(row.verdict, row.slug).toMatchObject({
         remedy: null,
         tone: "none",

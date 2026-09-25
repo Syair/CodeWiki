@@ -40,6 +40,7 @@ import {
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
+import { pageFreshness } from "./page-freshness";
 import { prepare, publish, type PrepareResult, type PublicationIntent } from "./publication";
 
 const T = 1_700_000_000;
@@ -536,6 +537,61 @@ describe("code.root", { timeout: 60_000 }, () => {
     expect(Object.fromEntries(await placement.place([stamp(c2)]))).toEqual({
       [stamp(c2)]: { class: "unknown", cause: "wrong-repository" },
     });
+  });
+
+  it("catches a clone of another repository whose trunk has another name, with no basis to read", async () => {
+    // Another repository, whose only branch is master: the wiki's declared
+    // trunk main resolves nowhere in it, so there is no Trunk basis. Its
+    // absence of c1 alone rules it out, so no Page reads as missing evidence
+    // that a fetch and a human's confirmation would then be asked to clear.
+    const otherSeed = join(scratch.dir, "master-seed");
+    await scratchGit(scratch.dir, "init", "--quiet", otherSeed);
+    await commit(otherSeed, { "src/a.ts": "export const a = 99;\n" }, "m1", T + 60);
+    const other = await bareServer(join(scratch.dir, "master.git"));
+    await scratchGit(otherSeed, "push", "--quiet", other.url, "HEAD:refs/heads/master");
+    const cwd = await codeClone({ branch: "master" }, other.url);
+
+    dirs += 1;
+    const wikiDir = join(scratch.dir, `w${dirs}`);
+    await mkdir(wikiDir, { recursive: true });
+    const recorded = JSON.stringify({ trunk: "main", code: { root: c1 } });
+    await writeFile(join(wikiDir, "policy.json"), recorded, "utf8");
+    await writeFile(join(wikiDir, `${SLUG}.mdx`), onDisk(stamp(c2)), "utf8");
+
+    _resetPlacementMemoForTests();
+    const placement = await openEvidencePlacement({ cwd, wikiDir });
+    expect(placement.facts.basis).toBeNull();
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: c1, absent: true });
+    const identityError = placement.facts.identityError;
+    expect(identityError).toContain(`CODEWIKI_TARGET (${cwd}) is not the code repository`);
+    expect(identityError).toContain(`records code.root ${c1}`);
+    expect(Object.fromEntries(await placement.place([stamp(c2)]))).toEqual({
+      [stamp(c2)]: { class: "unknown", cause: "wrong-repository" },
+    });
+
+    // The Agent-facing read: the one error, no remedy, nothing for anyone to stamp.
+    _resetPlacementMemoForTests();
+    const split = splitPage(await readFile(join(wikiDir, `${SLUG}.mdx`), "utf8"));
+    if (!split) throw new Error("the fixture Page should parse");
+    const freshness = await pageFreshness({ cwd, wikiDir }, { key: SLUG, frontmatter: split.frontmatter });
+    expect(freshness).toMatchObject({
+      identityError,
+      remedy: null,
+      recommended: null,
+      alternates: [],
+      humanOnly: [],
+      missing: [],
+    });
+    expect(freshness.lag).toBe(`No Lag can be counted here. ${identityError}`);
+
+    // And the write is refused on that same error, recording nothing.
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toEqual({
+      ok: false,
+      code: "configuration",
+      errors: [`Refusing to anchor this Page: ${identityError}`],
+    });
+    expect(await policyOf(wikiDir)).toBe(recorded);
   });
 
   it("refuses every stamp from a depth-1 wiki repository clone with shallow history", async () => {

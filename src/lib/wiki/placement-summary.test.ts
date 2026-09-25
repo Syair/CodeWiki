@@ -10,6 +10,9 @@ import {
 
 const full = "a".repeat(40);
 
+/** A clone that passed its code.root check, or had none to pass. */
+const CLONE = { codeRootUnverifiable: false, wrongRepository: false };
+
 describe("placedSha", () => {
   it("hands git only the full sha of a value in the clone, never the stored one", () => {
     expect(placedSha({ class: "line", full, line: "tracking" })).toBe(full);
@@ -42,7 +45,7 @@ describe("summarizePagePlacement", () => {
         ["anchor", "ahead", "ahead", "cut", "side", "gone", "gone"],
         placed,
         "main",
-        false,
+        CLONE,
       ),
     ).toEqual({
       trunk: "main",
@@ -51,24 +54,28 @@ describe("summarizePagePlacement", () => {
       missing: ["gone"],
       incomplete: false,
       codeRootUnverifiable: false,
+      wrongRepository: false,
     });
   });
 
-  it("carries the clone's unverified code.root, and counts a mis-pointed clone's values unplaced", () => {
+  it("carries the clone's code.root state, and counts a mis-pointed clone's values unplaced", () => {
     const wrong = new Map<string, Placement>([
       ["anchor", { class: "unknown", cause: "wrong-repository" }],
     ]);
-    expect(summarizePagePlacement(["anchor"], placed, "main", true)).toMatchObject({
-      codeRootUnverifiable: true,
-    });
+    expect(
+      summarizePagePlacement(["anchor"], placed, "main", { ...CLONE, codeRootUnverifiable: true }),
+    ).toMatchObject({ codeRootUnverifiable: true, wrongRepository: false });
     // No remedy of its own: the clone's one configuration error names the fix.
-    expect(summarizePagePlacement(["anchor"], wrong, "main", false)).toEqual({
+    expect(
+      summarizePagePlacement(["anchor"], wrong, "main", { ...CLONE, wrongRepository: true }),
+    ).toEqual({
       trunk: "main",
       newer: [],
       shallow: [],
       missing: [],
       incomplete: true,
       codeRootUnverifiable: false,
+      wrongRepository: true,
     });
   });
 
@@ -77,24 +84,25 @@ describe("summarizePagePlacement", () => {
       ["proven", { class: "absent", proof: "in-repo" }],
       ["unfetched", { class: "absent", proof: "wiki-repository" }],
     ]);
-    expect(summarizePagePlacement(["proven", "unfetched"], absent, "main", false).missing).toEqual([
+    expect(summarizePagePlacement(["proven", "unfetched"], absent, "main", CLONE).missing).toEqual([
       "unfetched",
     ]);
-    expect(summarizePagePlacement(["proven"], absent, "main", false).missing).toEqual([]);
+    expect(summarizePagePlacement(["proven"], absent, "main", CLONE).missing).toEqual([]);
   });
 
   it("is incomplete when a value was not placed, or could not be", () => {
-    expect(summarizePagePlacement(["anchor", "timed"], placed, "main", false).incomplete).toBe(true);
+    expect(summarizePagePlacement(["anchor", "timed"], placed, "main", CLONE).incomplete).toBe(true);
     expect(
-      summarizePagePlacement(["anchor", "never-placed"], placed, "main", false).incomplete,
+      summarizePagePlacement(["anchor", "never-placed"], placed, "main", CLONE).incomplete,
     ).toBe(true);
-    expect(summarizePagePlacement([], placed, null, false)).toEqual({
+    expect(summarizePagePlacement([], placed, null, CLONE)).toEqual({
       trunk: null,
       newer: [],
       shallow: [],
       missing: [],
       incomplete: false,
       codeRootUnverifiable: false,
+      wrongRepository: false,
     });
   });
 });
@@ -105,6 +113,7 @@ describe("checkoutRemedy", () => {
     shallow: string[],
     missing: string[] = [],
     codeRootUnverifiable = false,
+    wrongRepository = false,
   ) => ({
     trunk: "main",
     newer,
@@ -112,6 +121,7 @@ describe("checkoutRemedy", () => {
     missing,
     incomplete: false,
     codeRootUnverifiable,
+    wrongRepository,
   });
 
   it("asks for a pull before full history, and for nothing otherwise", () => {
@@ -132,6 +142,13 @@ describe("checkoutRemedy", () => {
     expect(checkoutRemedy(summary([], [], [], true))).toBe("fetch-full-history");
     expect(checkoutRemedy(summary([], [], ["c"], true))).toBe("fetch-full-history");
     expect(checkoutRemedy(summary(["a"], [], [], true))).toBe("pull");
+  });
+
+  it("names none in a clone that failed the code.root check: the fix is configuration", () => {
+    // A wrong-repository clone places every value unknown, so its summary
+    // lists none; even one that did would name no remedy of its own.
+    expect(checkoutRemedy(summary([], [], [], false, true))).toBeNull();
+    expect(checkoutRemedy(summary(["a"], ["b"], ["c"], false, true))).toBeNull();
   });
 });
 
@@ -165,6 +182,7 @@ describe("UNPLACED", () => {
       missing: [],
       incomplete: true,
       codeRootUnverifiable: false,
+      wrongRepository: false,
     });
     expect(Object.isFrozen(UNPLACED) && Object.isFrozen(UNPLACED.newer)).toBe(true);
     expect(Object.isFrozen(UNPLACED.missing)).toBe(true);

@@ -166,6 +166,7 @@ describe("DriftBanner under a Checkout remedy", () => {
     missing: [],
     incomplete: false,
     codeRootUnverifiable: false,
+    wrongRepository: false,
   };
   const SHALLOW: PagePlacementSummary = {
     trunk: "main",
@@ -174,6 +175,7 @@ describe("DriftBanner under a Checkout remedy", () => {
     missing: [],
     incomplete: false,
     codeRootUnverifiable: false,
+    wrongRepository: false,
   };
   const knownLag = { kind: "known" as const, commits: 2, spanMs: 86_400_000, anchoredAt: 1 };
   const behind = { cause: "checkout-behind" as const, value: "location" as const, commit: "c0ffee1" };
@@ -319,6 +321,24 @@ describe("DriftBanner under a Checkout remedy", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: /Investigate/ }));
     expect(screen.getByText("Repair proposals")).toBeVisible();
+  });
+
+  it("offers nothing, and holds the repair panel back, in a clone that failed the code.root check", async () => {
+    // No remedy, yet every stamp from this clone is refused as a configuration
+    // error, and what no longer resolves here may never have been the Page's
+    // code (ADR-0059:27).
+    const wrong: PagePlacementSummary = { ...UNPLACED, trunk: "main", wrongRepository: true };
+    const verdict = renderBanner({ state: "broken", refs: [goneRef, staleRef] }, wrong);
+
+    expect(verdict).toMatchObject({ recommended: null, alternates: [], remedy: null, wrongRepository: true });
+    for (const name of ["Refresh", "Regenerate…", "Revalidate…"]) {
+      expect(screen.queryByRole("button", { name })).toBeNull();
+    }
+    expect(screen.getByText(/failed the wiki's code\.root check/)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Investigate/ }));
+    expect(screen.queryByText("Repair proposals")).toBeNull();
+    expect(screen.getByText(/Repair is offered once this checkout can judge the Page/)).toBeVisible();
+    expect(detailsValue("Suggested")).toBe("nothing");
   });
 });
 

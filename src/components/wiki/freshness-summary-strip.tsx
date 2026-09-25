@@ -83,7 +83,9 @@ export function FreshnessSummaryStrip({
  * Page waits on it. Those are counted apart (ADR-0059): their verdict
  * recommends nothing because this checkout cannot judge them, so they are
  * not in the attention count unless Broken, and folding them in would read a
- * stale checkout as a wiki needing work.
+ * stale checkout as a wiki needing work. So are the Pages read in a clone
+ * that failed the wiki's `code.root` check (ADR-0059:27), which join no
+ * attention count at all; the "Lag counted at" row names the error.
  */
 function attentionFigures(figures: FreshnessFigures, noun: string) {
   const drift = DRIFT_ORDER.filter((state) => figures.byDrift[state] > 0).map(
@@ -110,6 +112,9 @@ function attentionFigures(figures: FreshnessFigures, noun: string) {
           remedies
             .map((remedy) => `${figures.byRemedy[remedy]} ${REMEDY_NAME[remedy]}`)
             .join(" · ")}
+      {figures.wrongRepository > 0 &&
+        `. ${figures.wrongRepository} cannot be judged in this clone, which failed ` +
+          `the wiki's code.root check`}
     </>
   );
 }

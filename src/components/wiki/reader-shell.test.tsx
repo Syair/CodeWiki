@@ -348,7 +348,7 @@ describe("ReaderShell Freshness anchor", () => {
   });
 
   it("opens the remedy view from the rail's Refresh under pull, with nothing to stamp", async () => {
-    const pull: PagePlacementSummary = { trunk: "main", newer: ["bbbb222"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false };
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["bbbb222"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false };
     renderShell("aaaa1110a1b2", { drift: staleDrift, placement: pull });
 
     // The banner offers nothing to stamp with either.

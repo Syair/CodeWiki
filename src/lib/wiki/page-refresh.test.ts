@@ -580,6 +580,70 @@ describe("incremental Page refresh", () => {
       expect(await pagesAndPolicy()).toEqual(listing);
     });
 
+    it("reads a shallow wiki repository clone's refused Run anchor as its Checkout remedy, single and batch", async () => {
+      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // Publication refuses every stamp from it as shallow history, whatever
+      // the Page holds. The run's own placement is fixed, so only the Run
+      // anchor, read from the clone itself, can see it.
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+        ignored: [".codewiki/"],
+      });
+      clone.graph.shallow = { boundary: [clone.head] };
+      const second = pageSource("PAGE_TWO", "Login two");
+      await writeFile(join(wikiDir, "login-two.mdx"), second, "utf8");
+      const before = await readFile(pagePath, "utf8");
+      const listing = await pagesAndPolicy();
+      // An empty script throws on any call, so a paid call cannot hide.
+      const agent = createFakeAgent({ respond: [] });
+      const refused = (slug: string) => ({
+        status: "needs-checkout-remedy",
+        slug,
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        // The clone's remedy, not any value of the Page's.
+        values: [],
+        readAt: null,
+        message: expect.stringContaining(
+          "Fetch full history (git fetch --unshallow) in the code repository before any write",
+        ),
+      });
+
+      const single = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+        placement: fixedPlacement(),
+      });
+      expect(single).toEqual(refused("login-flow"));
+
+      const batch = await refreshPages({
+        authority: "human",
+        slugs: ["login-flow", "login-two"],
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+        placement: fixedPlacement(),
+      });
+      expect(batch.pages).toEqual([
+        { slug: "login-flow", result: refused("login-flow") },
+        { slug: "login-two", result: refused("login-two") },
+      ]);
+      expect(batch.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2 });
+
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(before);
+      expect(await readFile(join(wikiDir, "login-two.mdx"), "utf8")).toBe(second);
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
     it("judges the Page again at publication, after the branch holding its evidence is deleted", async () => {
       // The Page's anchor sits on a feature branch: off the trunk's line but
       // in the clone, so the preflight allows replacing it (ADR-0040:19's

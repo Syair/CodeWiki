@@ -83,6 +83,12 @@ type Props = {
    * nothing said why.
    */
   basisFailure?: string | null;
+  /**
+   * The clone's one `code.root` configuration error (ADR-0059:27), for the
+   * header when there is no Trunk basis to carry it: a clone of another
+   * repository whose own trunk has another name has none. Null otherwise.
+   */
+  identityError?: string | null;
   wikiLocationBase?: string;
 };
 
@@ -107,6 +113,7 @@ export function DriftDashboard({
   summary,
   trunk,
   basisFailure = null,
+  identityError = null,
   wikiLocationBase = ".codewiki",
 }: Props) {
   const router = useRouter();
@@ -184,7 +191,7 @@ export function DriftDashboard({
         <div className="mb-2 flex items-center gap-2">
           <Activity className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="font-mono text-xs text-muted-foreground">
-            wiki-wide freshness{measuredAt(headSha, trunk)}
+            wiki-wide freshness{measuredAt(headSha, trunk, identityError)}
           </span>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Drift</h1>
@@ -571,13 +578,17 @@ function formatElapsed(elapsedMs: number): string {
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
  * differ. In a clone of another repository (`code.root`, ADR-0059:27) the
- * one configuration error takes the basis label's place.
+ * one configuration error takes the basis label's place, with or without a
+ * basis to name.
  */
-function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
+function measuredAt(
+  headSha: string | null,
+  trunk: TrunkBasisReading | null,
+  identityError: string | null,
+): string {
+  const error = trunk?.identityError ?? identityError;
+  if (error) return `${headSha ? ` at HEAD ${headSha}` : ""} · ${error}`;
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
-  if (trunk.identityError) {
-    return `${headSha ? ` at HEAD ${headSha}` : ""} · ${trunk.identityError}`;
-  }
   // The basis label, `<ref>@<sha>`, exactly as the strip below and every
   // other figure counted on the basis print it, so one commit is never named
   // two ways on one screen.
@@ -587,13 +598,17 @@ function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): st
 }
 
 /**
- * Whether a row may be refreshed from here: Stale, and under no Checkout
- * remedy: exactly the Stale set this list always offered, minus remedy Pages.
- * Not "the verdict permits refresh": a Fresh or drift-unknown verdict permits
- * it too, which would widen the set rather than narrow it.
+ * Whether a row may be refreshed from here: Stale, under no Checkout remedy,
+ * and read in a clone that passed the wiki's `code.root` check: exactly the
+ * Stale set this list always offered, minus the Pages whose every stamp
+ * Publication would refuse (ADR-0059; ADR-0059:27). Not "the verdict permits
+ * refresh": a Fresh or drift-unknown verdict permits it too, which would
+ * widen the set rather than narrow it.
  */
 function refreshable(page: DriftDashboardRow): boolean {
-  return page.state === "stale" && page.verdict.remedy === null;
+  return (
+    page.state === "stale" && page.verdict.remedy === null && !page.verdict.wrongRepository
+  );
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */

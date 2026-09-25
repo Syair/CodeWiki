@@ -78,6 +78,8 @@ export default async function DriftPage() {
       basisFailure={
         trunk ? null : (placement?.facts.identityError ?? failure?.reason ?? null)
       }
+      // The header names it too, with or without a basis to carry it.
+      identityError={placement?.facts.identityError ?? null}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     />
   );

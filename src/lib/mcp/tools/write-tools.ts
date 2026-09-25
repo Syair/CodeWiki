@@ -77,7 +77,9 @@ export function registerWriteTools(
           'from generation. status "invalid" means evidence could not be ' +
           'resolved; status "conflict" means source changed during the check; ' +
           'status "needs-checkout-remedy" means the Page holds evidence this ' +
-          "checkout cannot stamp past, so the code repository has to move " +
+          "checkout cannot stamp past, or this clone is shallow and cannot " +
+          "verify that it is the code repository the wiki records (fetch full " +
+          "history), so the code repository has to move " +
           "first (its message says how); with code \"evidence-missing\" only a " +
           `human can clear it, ${HUMAN_CLEARS_MISSING_EVIDENCE}, so hand the ` +
           "values to one; " +
@@ -222,7 +224,9 @@ export function registerWriteTools(
               "and an Unattended run may create Pages but never update one " +
               '(ADR-0059): a call with an id returns status "forbidden". status ') +
           '"needs-checkout-remedy" means the Page on disk holds evidence this ' +
-          "checkout cannot stamp past, so the code repository has to move " +
+          "checkout cannot stamp past, or (on a create as well) that this " +
+          "clone is shallow and cannot verify that it is the code repository " +
+          "the wiki records (fetch full history), so the code repository has to move " +
           'first (its message says how); nothing was written. With code "evidence-missing" ' +
           `only a human can clear it, ${HUMAN_CLEARS_MISSING_EVIDENCE}, so hand ` +
           "the values to one. status " +

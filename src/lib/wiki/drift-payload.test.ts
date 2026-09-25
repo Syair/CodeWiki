@@ -21,7 +21,7 @@ const page = (refs: PageDriftDetail["refs"]): PageDriftDetail => ({
   verified_at_sha: null,
   state: "stale",
   refs,
-  placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false },
+  placement: { trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false },
 });
 
 describe("driftDashboardPages", () => {
@@ -184,7 +184,7 @@ describe("the freshness verdict each row carries", () => {
             { ref: { kind: "file", path: "a.ts" }, status: "unknown", reason: "Not compared.", notCompared },
             { ref: { kind: "file", path: "b.ts" }, status: "stale", reason: "changed" },
           ]),
-          placement: { trunk: "main", newer: ["abc"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false },
+          placement: { trunk: "main", newer: ["abc"], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false },
         },
       ],
       freshness,
