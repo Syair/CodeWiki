@@ -1342,6 +1342,9 @@ describe("Publication", () => {
           { kind: "direct-update", id: IDENTITY.id },
           { kind: "regen-in-place", identity: IDENTITY },
           { kind: "area-jurisdiction" },
+          // A Category pass reusing a matched Category in place: a create by
+          // intent, over a Page on disk.
+          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
           { kind: "revalidate", authority: "direct" },
         ];
         const existing = draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } });
@@ -1371,6 +1374,14 @@ describe("Publication", () => {
         );
         expect(created.ok).toBe(true);
         if (created.ok) expect(created.page.policyWrites).toEqual({});
+
+        const category = await prepared(
+          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          draft({}),
+          { authority: "unattended", git: clean },
+        );
+        expect(category.ok).toBe(true);
+        if (category.ok) expect(category.page.policyWrites).toEqual({});
 
         const refreshed = await prepared(
           { kind: "refresh", generatedBy: { agent_id: "fake", version: "1.0" } },

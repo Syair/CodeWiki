@@ -7,14 +7,26 @@
  * gate every other Page write passes.
  */
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
+import { withWikiWrite } from "./expand-lock";
+import * as publication from "./publication";
 import { WIKI_DIR } from "./read";
 import { writeRoutingMap } from "./routing-map";
 import { repairCrossLink } from "./crosslink-repair";
+
+// Called through. A link rebind judges nothing against its prior, so only the
+// prior the repair hands Publication shows that it names the Page it read
+// (ADR-0059), and only a write held back until the repair lands shows that
+// the read and the write are one critical section.
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepare: vi.fn(actual.prepare) };
+});
 
 const git = createFakeGit({ headSha: "abc1234" });
 
@@ -151,5 +163,78 @@ describe("repairCrossLink", () => {
 
     expect(result).toEqual({ status: "no-such-link", from: "Not Present" });
     expect(await stored()).toBe(before);
+  });
+
+  describe("against the Page on disk (ADR-0059)", () => {
+    const prepare = vi.mocked(publication.prepare);
+    let original: NonNullable<ReturnType<typeof prepare.getMockImplementation>>;
+    beforeEach(() => {
+      original = prepare.getMockImplementation()!;
+    });
+    afterEach(() => {
+      prepare.mockImplementation(original);
+    });
+
+    it("hands Publication the bytes it read as the prior", async () => {
+      const before = await stored();
+      const seen: Array<{ prior: string | null; onDisk: string }> = [];
+      prepare.mockImplementation(async (input) => {
+        seen.push({
+          prior: input.prior,
+          onDisk: readFileSync(join(wikiDir, `${input.slug}.mdx`), "utf8"),
+        });
+        return original(input);
+      });
+
+      expect(await repair({ from: "Old Target", to: "New Target" })).toEqual({
+        status: "repaired",
+        count: 1,
+      });
+      expect(seen).toEqual([{ prior: before, onDisk: before }]);
+    });
+
+    it("keeps a concurrent write out from between its read and its publish", async () => {
+      // A write that landed between the two would either be overwritten by a
+      // rewrite of the bytes before it or, caught by publish(), fail the
+      // repair. Holding the lock from the read, the repair makes it wait.
+      let entered!: () => void;
+      const inPrepare = new Promise<void>((resolve) => {
+        entered = resolve;
+      });
+      let release!: () => void;
+      const released = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      prepare.mockImplementation(async (input) => {
+        entered();
+        await released;
+        return original(input);
+      });
+      const before = await stored();
+      const edit = page({
+        id: "P1",
+        title: "Login flow",
+        body: ["# Login flow", "", "A concurrent edit."].join("\n"),
+      });
+
+      const repaired = repair({ from: "Old Target", to: "New Target" });
+      await inPrepare;
+      // From this test's own call chain, not the repair's: it contends for the
+      // wiki lock instead of re-entering it, and waits rather than giving up.
+      const concurrent = withWikiWrite(
+        wikiDir,
+        () => writeFile(join(wikiDir, "login-flow.mdx"), edit),
+        { waitMs: 30_000 },
+      );
+      // Long enough for an unguarded write to land: the lock polls every 100 ms.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(await stored()).toBe(before);
+
+      release();
+      expect(await repaired).toEqual({ status: "repaired", count: 1 });
+      await concurrent;
+      // The concurrent write landed after the repair, over its result.
+      expect(await stored()).toBe(edit);
+    });
   });
 });

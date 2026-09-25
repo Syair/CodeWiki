@@ -5,11 +5,12 @@
  */
 
 import { exec as execCb } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { mkdir, mkdtemp, realpath, rm, writeFile, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkPageDrift } from "@/lib/drift";
 import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
@@ -20,7 +21,16 @@ import type { WikiTarget } from "@/lib/wiki/target";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { withExpandLock } from "@/lib/wiki/expand-lock";
 import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import * as publication from "./publication";
 import { applyRepair } from "./repair-apply";
+
+// Called through. A repair carries its evidence and judges nothing against its
+// prior, so only the prior it hands Publication shows that it names the Page
+// it read under its lock (ADR-0059).
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepare: vi.fn(actual.prepare) };
+});
 
 const exec = promisify(execCb);
 
@@ -252,6 +262,33 @@ describe("applyRepair", GIT_REPO, () => {
       path: "missing.ts",
       symbol: "login",
     });
+  });
+
+  it("hands Publication the bytes it read under its lock as the prior (ADR-0059)", async () => {
+    const original: Reference = { kind: "symbol", path: "login.ts", symbol: "login" };
+    await writeWikiPage(dir, sha, [original]);
+    const path = join(dir, ".codewiki", "testpage.mdx");
+    const before = await readFile(path, "utf8");
+    const prepare = vi.mocked(publication.prepare);
+    const callThrough = prepare.getMockImplementation()!;
+    const seen: Array<{ prior: string | null; onDisk: string }> = [];
+    prepare.mockImplementation(async (input) => {
+      seen.push({ prior: input.prior, onDisk: readFileSync(path, "utf8") });
+      return callThrough(input);
+    });
+    try {
+      const result = await applyRepair(
+        "testpage",
+        0,
+        original,
+        { kind: "symbol", path: "auth.ts", symbol: "login" },
+        target(dir),
+      );
+      expect(result.kind).toBe("ok");
+    } finally {
+      prepare.mockImplementation(callThrough);
+    }
+    expect(seen).toEqual([{ prior: before, onDisk: before }]);
   });
 
   it("publishes the repaired reference in the routing map before succeeding", async () => {

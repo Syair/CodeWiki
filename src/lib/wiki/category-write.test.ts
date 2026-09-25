@@ -1,7 +1,7 @@
 import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -27,10 +27,11 @@ vi.mock("./write", async (importOriginal) => {
 
 // Called through. A carry (a re-parent, a rebound link) judges nothing against
 // its prior, so only the prior each write hands Publication shows that it
-// names the Page it read (ADR-0059).
+// names the Page it read (ADR-0059); and only when the pass is judged shows
+// that it is judged whole, before any Page of it lands.
 vi.mock("./publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./publication")>();
-  return { ...actual, prepare: vi.fn(actual.prepare) };
+  return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
 });
 
 const areaPage = (id: string, title: string, refs: string[]) =>
@@ -263,31 +264,38 @@ describe("applyRebalance cross-link integrity", () => {
       dissolved: ["CAT_B"],
     });
 
-  it("prepares every write against the Page as it stands on disk at that moment (ADR-0059)", async () => {
-    // Area A is written twice in this pass (re-parented, then its link to the
-    // dissolved Category rebound): the second write must name the bytes the
-    // first left, not the ones the pass loaded.
-    const prepare = vi.mocked(publication.prepare);
-    const original = prepare.getMockImplementation()!;
+  it("judges every Page of the pass once, against its bytes on disk, before writing any (ADR-0059)", async () => {
+    // Area A is touched twice in this pass (re-filed, then its link to the
+    // dissolved Category rebound): one write, judged against the bytes the
+    // pass read, never against what an earlier write of its own left.
+    const prepareStructural = vi.mocked(publication.prepareStructural);
+    prepareStructural.mockClear();
+    const original = prepareStructural.getMockImplementation()!;
+    const before = await wikiFiles(wikiDir);
     const seen: Array<{ slug: string; prior: string | null; onDisk: string | null }> = [];
-    prepare.mockImplementation(async (input) => {
-      const path = join(wikiDir, `${input.slug}.mdx`);
-      seen.push({
-        slug: input.slug!,
-        prior: input.prior,
-        onDisk: existsSync(path) ? readFileSync(path, "utf8") : null,
-      });
-      return original(input);
+    let unwrittenWhenJudged = false;
+    prepareStructural.mockImplementation(async (drafts, target) => {
+      unwrittenWhenJudged = JSON.stringify(await wikiFiles(wikiDir)) === JSON.stringify(before);
+      for (const draft of drafts) {
+        const path = join(wikiDir, `${draft.slug}.mdx`);
+        seen.push({
+          slug: draft.slug,
+          prior: draft.prior,
+          onDisk: existsSync(path) ? readFileSync(path, "utf8") : null,
+        });
+      }
+      return original(drafts, target);
     });
     try {
       await rebalance(testGit);
     } finally {
-      prepare.mockImplementation(original);
+      prepareStructural.mockImplementation(original);
     }
 
-    expect(seen.map(({ slug }) => slug).sort()).toEqual(
-      ["area-a", "area-a", "area-b", "category-a"].sort(),
-    );
+    expect(prepareStructural).toHaveBeenCalledTimes(1);
+    expect(unwrittenWhenJudged).toBe(true);
+    // The dissolved Category is deleted, never written first.
+    expect(seen.map(({ slug }) => slug).sort()).toEqual(["area-a", "area-b", "category-a"]);
     for (const { slug, prior, onDisk } of seen) {
       expect(onDisk, slug).not.toBeNull();
       expect(prior, slug).toBe(onDisk);
@@ -309,7 +317,102 @@ describe("applyRebalance cross-link integrity", () => {
     ).rejects.toThrow(/category-a: This Page holds evidence newer than/);
     expect(await pages(wikiDir)).toEqual(before);
   });
+
+  it("writes nothing of a pass whose later Category is refused, not even the Categories before it", async () => {
+    // A new Category planned ahead of a reused one that is Checkout behind:
+    // were the pass published Page by Page, the new Category and its member
+    // would land, with the trunk its anchor detected, before the refusal.
+    const tip = stampingGit({ cwd: root, extraCommits: 1 });
+    const categoryPath = join(wikiDir, "category-a.mdx");
+    await writePage(
+      "category-a",
+      (await readFile(categoryPath, "utf8")).replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${tip.stamp}`,
+      ),
+      { wikiDir, overwrite: true },
+    );
+    const before = await wikiFiles(wikiDir);
+
+    await expect(
+      applyRebalance({
+        wikiDir,
+        cwd: root,
+        authority: "human",
+        git: stampingGit({ cwd: root, extraCommits: 1, behind: 1 }).git,
+        plan: {
+          categories: [
+            { title: "Brand new category", purpose: "Something new.", pageIds: ["AREA_B"] },
+            { title: "Category A", purpose: "The first category.", pageIds: ["AREA_A"] },
+          ],
+        },
+        matches: [null, "CAT_A"],
+        dissolved: ["CAT_B"],
+      }),
+    ).rejects.toThrow(/category-a: This Page holds evidence newer than/);
+
+    // No Category created, no member re-filed, no link rebound, nothing
+    // dissolved, and no policy.json: byte for byte the wiki dir it found.
+    expect(await wikiFiles(wikiDir)).toEqual(before);
+  });
+
+  it("refuses an Unattended pass that would rewrite a Category in place, writing nothing", async () => {
+    // ADR-0059: an Unattended run creates Pages but never rewrites one, and a
+    // reused Category is retitled, re-introduced and restamped.
+    const before = await wikiFiles(wikiDir);
+    await expect(
+      applyRebalance({
+        wikiDir,
+        cwd: root,
+        authority: "unattended",
+        git: testGit,
+        plan: {
+          categories: [
+            { title: "Brand new category", purpose: "Something new.", pageIds: ["AREA_B"] },
+            { title: "Category A", purpose: "The first category.", pageIds: ["AREA_A"] },
+          ],
+        },
+        matches: [null, "CAT_A"],
+        dissolved: ["CAT_B"],
+      }),
+    ).rejects.toThrow(/category-a: An Unattended run may create Pages but never rewrite an existing one/);
+    expect(await wikiFiles(wikiDir)).toEqual(before);
+
+    // Creating Categories and re-filing Pages under them stays open to it.
+    const { created } = await applyRebalance({
+      wikiDir,
+      cwd: root,
+      authority: "unattended",
+      git: testGit,
+      plan: {
+        categories: [
+          { title: "Brand new category", purpose: "Something new.", pageIds: ["AREA_A", "AREA_B"] },
+        ],
+      },
+      matches: [null],
+      dissolved: [],
+    });
+    expect(created).toHaveLength(1);
+    const docs = await loadPageDocs(wikiDir);
+    expect(docs.find((doc) => doc.id === "AREA_A")?.data.parent).toBe(created[0].id);
+    expect(docs.find((doc) => doc.id === "CAT_A")?.source).toBe(before["category-a.mdx"]);
+  });
 });
+
+/**
+ * Every file under the wiki dir, path to bytes: the Pages and whatever a write
+ * persists beside them (policy.json above all).
+ */
+async function wikiFiles(wikiDir: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const entry of (await readdir(wikiDir, { recursive: true, withFileTypes: true }))
+    .filter((dirent) => dirent.isFile())
+    .map((dirent) => join(dirent.parentPath, dirent.name))
+    .sort()) {
+    out[relative(wikiDir, entry)] = await readFile(entry, "utf8");
+  }
+  return out;
+}
 
 /** Every Page in the wiki dir, file name to bytes. */
 async function pages(wikiDir: string): Promise<Record<string, string>> {

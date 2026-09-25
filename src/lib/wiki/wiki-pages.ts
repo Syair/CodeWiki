@@ -75,9 +75,10 @@ export type PageDoc = {
    * Page built in memory that is not on disk yet. Editing `data` or `body`
    * never changes it: it is the on-disk prior a stamping write is judged
    * against (ADR-0059, Monotone capture), and the bytes `publish` checks the
-   * Page still holds before it writes. A transaction that writes the same
-   * Page twice records what its first write left here, so the second is
-   * judged against the Page as it now stands.
+   * Page still holds before it writes. A transaction that edits one Page
+   * twice folds both edits into one write under the stronger intent, so a
+   * Page is always judged against the bytes it held when the transaction
+   * read it.
    */
   source: string | null;
 };

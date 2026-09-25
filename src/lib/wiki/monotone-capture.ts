@@ -96,11 +96,24 @@ function parsedValues(data: Record<string, unknown>): string[] | null {
   });
 }
 
-const TOP_LEVEL_STAMP = /^(generated_at_sha|verified_at_sha)[ \t]*:[ \t]*(.*?)[ \t]*$/;
+/**
+ * One scalar as a line spells it: a quoted string, or the first token of a
+ * plain one. Ending a plain scalar at whitespace leaves a trailing
+ * ` # comment` off the value, and a `#` where a value would start opens a
+ * comment, not a value. Taking the rest of the line instead would turn
+ * `<sha> # stamped by CI` into one value no placement reads as a sha, so the
+ * sha it holds would never be judged. A stamp has no spaces: its first token
+ * is all of it.
+ */
+const SCALAR = String.raw`("[^"]*"|'[^']*'|[^\s#,}\]][^\s,}\]]*)`;
+const TOP_LEVEL_STAMP = new RegExp(
+  String.raw`^(generated_at_sha|verified_at_sha)[ \t]*:[ \t]*${SCALAR}?`,
+);
 /** Block (`located_at: x`, `- located_at: x`) and flow (`{…, located_at: x}`) spellings alike. */
-const LOCATED_AT = /(?:^|[\s{,-])located_at[ \t]*:[ \t]*("[^"]*"|'[^']*'|[^\s,}\]]*)/g;
+const LOCATED_AT = new RegExp(String.raw`(?:^|[\s{,-])located_at[ \t]*:[ \t]*${SCALAR}`, "g");
 
-function unquote(token: string): string {
+function unquote(token: string | undefined): string {
+  if (token === undefined) return "";
   return /^(["']).*\1$/.test(token) ? token.slice(1, -1) : token;
 }
 

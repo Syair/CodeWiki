@@ -583,6 +583,41 @@ describe("preWriteEvidenceValues", () => {
       "---",
       "",
     ].join("\n");
-    expect(preWriteEvidenceValues(odd)).toEqual(["[a, b]", m3]);
+    // The first token of the list is kept, a malformed value placement allows.
+    expect(preWriteEvidenceValues(odd)).toEqual(["[a", m3]);
+  });
+
+  it("salvages a stamp followed by a comment as the stamp, never the whole line", () => {
+    // The whole rest of the line, `<sha> # stamped by CI`, is no sha, so it
+    // would place as malformed and let the sha it holds skip I6.
+    const commented = (stamp: string) =>
+      ["---", "title: Broken", stamp, "references: [unclosed", "---", ""].join("\n");
+    expect(preWriteEvidenceValues(commented(`generated_at_sha: ${m1} # stamped by CI`))).toEqual([m1]);
+    expect(preWriteEvidenceValues(commented(`verified_at_sha: "${m2}" # quoted`))).toEqual([m2]);
+    expect(preWriteEvidenceValues(commented(`generated_at_sha: '${m3}'\t# tab`))).toEqual([m3]);
+    // Nothing but a comment holds no value at all.
+    expect(preWriteEvidenceValues(commented("generated_at_sha: # none yet"))).toEqual([]);
+
+    const located = [
+      "---",
+      "title: [unclosed",
+      "references:",
+      "  - path: src/a.ts",
+      `    located_at: ${m3} # relocated`,
+      "  - path: src/b.ts",
+      "    located_at: # none",
+      `  - { path: src/c.ts, located_at: "${m4}" }`,
+      "---",
+      "",
+    ].join("\r\n");
+    expect(preWriteEvidenceValues(located)).toEqual([m3, m4]);
+  });
+
+  it("judges a commented stamp it salvaged, refusing one newer than the stamp", async () => {
+    const prior = ["---", "title: Broken", `generated_at_sha: ${m3} # stamped by CI`, "references: [unclosed", "---", ""].join(
+      "\n",
+    );
+    const result = await judged({ prior, stamp: m2, fixture: graph({ workTree: workTree("in-repo") }) });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "checkout-behind", values: [m3] } });
   });
 });

@@ -721,9 +721,14 @@ function updatesExisting(intent: PublicationIntent): boolean {
 /**
  * Why the caller's authority may not take this write, or null. ADR-0059: an
  * Unattended run never fold-updates an existing Page (a Direct update, a
- * regeneration in place, a fold into an Area that is on disk) and never
- * Revalidates. Both predicates fail closed, so an authority they do not name
- * is refused too.
+ * regeneration in place, a fold into an Area that is on disk, a Category
+ * rewritten in place) and never Revalidates. Both predicates fail closed, so
+ * an authority they do not name is refused too.
+ *
+ * The two creating intents count by their prior, not their kind: a Category
+ * pass reuses a matched Category in place under `category-create`, retitling
+ * it, replacing its intro and restamping its anchor, which is as much a
+ * rewrite of an existing Page as the Area edit beside it.
  */
 function authorityRefusal(
   intent: PublicationIntent,
@@ -733,7 +738,8 @@ function authorityRefusal(
   const foldUpdate =
     intent.kind === "direct-update" ||
     intent.kind === "regen-in-place" ||
-    (intent.kind === "area-jurisdiction" && prior !== null);
+    ((intent.kind === "area-jurisdiction" || intent.kind === "category-create") &&
+      prior !== null);
   if (foldUpdate && !mayFoldUpdateExisting(authority)) {
     return (
       "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +

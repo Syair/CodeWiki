@@ -29,8 +29,10 @@ async function main() {
   }
   console.log(`Categorizing ${wikiDir} with ${resolved.agent.id} …`);
   // The CLI holds a human's authority only on an interactive terminal; a CI
-  // or piped run is Unattended, so its writes persist no detected policy
-  // (ADR-0059, "Unattended runs and the CLI").
+  // or piped run is Unattended, so its writes persist no detected policy and
+  // it may create Categories but not rewrite an existing one in place: a
+  // re-run over an existing tier is refused whole, writing nothing (ADR-0059,
+  // "Unattended runs and the CLI").
   const authority: CallerAuthority =
     process.stdin.isTTY && process.stdout.isTTY ? "human" : "unattended";
   const run = await runCategorization({
