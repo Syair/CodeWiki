@@ -1656,14 +1656,24 @@ describe("Publication", () => {
       });
     });
 
-    it("refuses bytes on disk with no frontmatter as invalid, not as a create", async () => {
-      const result = await prepared(
+    it("judges bytes on disk with no frontmatter block by the stamps they still name, not as a create", async () => {
+      // A reformat gives such a Page frontmatter again, so I6 never strands
+      // it; a stamp the fence-less bytes still name is judged as any other.
+      const fenceless = onDisk({ generated: c1.slice(0, 12), located: c2 }).replace(/^---\n/, "");
+      const refused = await prepared(
         { kind: "direct-update", id: IDENTITY.id },
         draft({ extra: { id: IDENTITY.id } }),
-        { slug: "login-flow", prior: "# Someone replaced the whole Page\n" },
+        { slug: "login-flow", prior: fenceless, git: behind() },
       );
-      expect(result).toMatchObject({ ok: false, code: "invalid" });
-      if (!result.ok) expect(result.refusal).toBeUndefined();
+      expect(refused).toMatchObject({ ok: false, code: "checkout-behind", refusal: { values: [c2] } });
+
+      _resetPlacementMemoForTests();
+      const prose = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        draft({ extra: { id: IDENTITY.id } }),
+        { slug: "login-flow", prior: "# Someone replaced the whole Page\n", git: behind() },
+      );
+      expect(prose.ok).toBe(true);
     });
 
     it("refuses an update with no prior before asking git anything", async () => {

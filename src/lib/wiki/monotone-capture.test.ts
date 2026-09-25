@@ -551,19 +551,19 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
     ).toEqual({ ok: true, replaced: [] });
   });
 
-  it("refuses bytes with no frontmatter as invalid, for every authority", async () => {
-    for (const authority of AUTHORITIES) {
-      for (const prior of ["# Just prose\n", "---\ntitle: never closed\n\nBody.\n", ""]) {
-        const result = await checkMonotoneCapture({
-          prior,
-          stamp: m2,
-          placement: fixedPlacement(),
-          authority,
-        });
-        expect(result).toMatchObject({ ok: false, refusal: { code: "invalid" } });
-        if (!result.ok) expect(result.refusal.message).toContain("Nothing was written.");
-      }
+  it("judges bytes with no frontmatter block by the stamps they still name, never stranding them", async () => {
+    // Format repair exists to give such a Page frontmatter again: bytes that
+    // name no stamp hold no evidence to lose, and a stamp they still name is
+    // judged as any other.
+    const fixture = graph({ workTree: workTree("in-repo") });
+    for (const prior of ["# Just prose\n", "---\ntitle: never closed\n\nBody.\n", ""]) {
+      expect(await judged({ prior, stamp: m2, fixture })).toEqual({ ok: true, replaced: [] });
     }
+    const unclosed = `---\ntitle: never closed\ngenerated_at_sha: ${m3}\n\nBody.\n`;
+    expect(await judged({ prior: unclosed, stamp: m2, fixture })).toMatchObject({
+      ok: false,
+      refusal: { code: "checkout-behind", values: [m3] },
+    });
   });
 });
 
@@ -865,10 +865,15 @@ describe("preWriteEvidenceValues", () => {
     expect(preWriteEvidenceValues(described)).toEqual([m1]);
   });
 
-  it("is null for bytes with no frontmatter block", () => {
-    expect(preWriteEvidenceValues("# Just prose\n")).toBeNull();
-    expect(preWriteEvidenceValues("---\ntitle: never closed\n")).toBeNull();
-    expect(preWriteEvidenceValues("")).toBeNull();
+  it("salvages the whole file when the bytes hold no frontmatter block, so a fence-less Page can be reformatted", () => {
+    // A reformat exists to give such a Page frontmatter again; refusing it
+    // would strand the Page, and any stamp its bytes still name is judged.
+    expect(preWriteEvidenceValues("# Just prose\n")).toEqual([]);
+    expect(preWriteEvidenceValues("")).toEqual([]);
+    expect(preWriteEvidenceValues(`---\ntitle: never closed\ngenerated_at_sha: ${m1}\n`)).toEqual([m1]);
+    expect(
+      preWriteEvidenceValues(`title: fences lost\ngenerated_at_sha: ${m1}\nreferences:\n  - located_at: ${m3}\n`),
+    ).toEqual([m1, m3]);
   });
 
   it("salvages values line by line from frontmatter YAML rejects", () => {

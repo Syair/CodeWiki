@@ -47,9 +47,9 @@ export type { MissingEvidenceConfirmation };
 
 /**
  * Why I6 refused. A Checkout remedy when the checkout has to move; otherwise
- * git could not place a value (`anchor-unavailable`, retried), the Page on
- * disk holds no frontmatter to read values from or a confirmation was given
- * where none applies (`invalid`), or the caller may not confirm (`forbidden`).
+ * git could not place a value (`anchor-unavailable`, retried), a
+ * confirmation was given where none applies (`invalid`), or the caller may
+ * not confirm (`forbidden`).
  */
 export type MonotoneRefusal =
   | CheckoutRemedyRefusal
@@ -179,13 +179,17 @@ function frontmatterBlock(source: string): string | null {
  * The raw parse requotes first (`splitPageRaw`), so an unquoted all-digit or
  * exponent-shaped `located_at` stays the string it was written as instead of
  * turning into a number and dropping out of the set. YAML the parser rejects
- * is salvaged line by line rather than refused. Null only for bytes with no
- * frontmatter block at all, which the caller refuses as `invalid`.
+ * is salvaged line by line rather than refused. Bytes with no frontmatter
+ * block at all (no fences, or one never closed) are salvaged the same way,
+ * over the whole file: format repair exists to give such a Page frontmatter
+ * again, and refusing it would strand the Page, while any stamp-shaped value
+ * the bytes still name is judged. A line of prose that merely looks like one
+ * can only add a value to judge, never hide one.
  */
-export function preWriteEvidenceValues(prior: string | null): string[] | null {
+export function preWriteEvidenceValues(prior: string | null): string[] {
   if (prior === null) return [];
   const block = frontmatterBlock(prior);
-  if (block === null) return null;
+  if (block === null) return salvagedValues(prior);
   const split = splitPageRaw(prior);
   return (split ? parsedValues(split.data) : null) ?? salvagedValues(block);
 }
@@ -402,18 +406,6 @@ export async function checkMonotoneCapture(input: {
   now?: () => number;
 }): Promise<MonotoneResult> {
   const values = preWriteEvidenceValues(input.prior);
-  if (values === null) {
-    return {
-      ok: false,
-      refusal: {
-        code: "invalid",
-        message:
-          "The Page on disk has no frontmatter CodeWiki can read, so it cannot tell which " +
-          "evidence this write would replace (ADR-0059, Monotone capture). Restore its " +
-          "frontmatter, then write again. Nothing was written.",
-      },
-    };
-  }
   const { facts } = input.placement;
   const { confirmation } = input;
   if (confirmation) {
