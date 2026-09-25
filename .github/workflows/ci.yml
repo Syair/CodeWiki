@@ -69,7 +69,14 @@ jobs:
     name: e2e
     runs-on: ubuntu-latest
     steps:
+      # Full history: the suite reads this repository's own wiki, and every
+      # read places the Pages' evidence commits in the clone (ADR-0059). A
+      # depth-1 checkout holds none of them, so every Page would read "fetch
+      # full history", and without origin/<trunk>'s history Lag has no Trunk
+      # basis to count on. The journeys would then drive a clone no reader has.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       # 22 for the same reason as the check job — pnpm requires it.
       - uses: actions/setup-node@v4

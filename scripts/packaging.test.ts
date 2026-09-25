@@ -327,10 +327,17 @@ describe("CI workflow", () => {
     expect(commands).toContain("pnpm test");
   });
 
-  it("checks out the full history the dogfood Freshness golden clones from", () => {
+  it.each([
     // Under CI the golden fails on a shallow checkout instead of skipping, so
     // actions/checkout's default depth of 1 would turn both halves red.
-    const checkout = workflow.jobs.check.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+    { job: "check", reader: "the dogfood Freshness golden clones" },
+    // The journeys read this repository's own wiki, and every read places the
+    // Pages' evidence commits (ADR-0059). A depth-1 checkout holds none of
+    // them, so every Page would read "fetch full history" and Lag would have
+    // no Trunk basis: the e2e suite would drive a clone no reader has.
+    { job: "e2e", reader: "every reader surface places evidence in" },
+  ] as const)("checks out full history in the $job job, which $reader", ({ job }) => {
+    const checkout = workflow.jobs[job].steps.find((step) => step.uses?.startsWith("actions/checkout@"));
 
     expect(checkout?.with?.["fetch-depth"]).toBe(0);
   });
