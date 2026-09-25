@@ -45,7 +45,7 @@ export default async function DriftPage() {
   // question from Drift and a different source: committed trunk history, not
   // current file content. The order comes back with it so the summary names
   // the exact tip these numbers were counted at.
-  const { order, lag } = placement
+  const { order, lag, failure } = placement
     ? await measureWikiLag({
         placement,
         pages: rows.map((page) => ({
@@ -54,7 +54,7 @@ export default async function DriftPage() {
           files: page.refs.map((ref) => ref.ref.path),
         })),
       })
-    : { order: null, lag: new Map<string, PageLag>() };
+    : { order: null, lag: new Map<string, PageLag>(), failure: null };
   // The basis those numbers were counted on, with the clone's Tracking ref as
   // its last fetch left it — read, never fetched (ADR-0040).
   const trunk = placement ? await readTrunkBasis(placement, order) : null;
@@ -71,6 +71,10 @@ export default async function DriftPage() {
       headSha={headSha}
       summary={summary}
       trunk={trunk}
+      // Without a basis, why not, in Lag's own words: the strip then names
+      // the cause (a stale CODEWIKI_TRUNK_REMOTE, an old git, a treeless
+      // clone) rather than only that no Trunk history could be read.
+      basisFailure={trunk ? null : (failure?.reason ?? null)}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     />
   );

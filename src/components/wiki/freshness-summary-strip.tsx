@@ -39,9 +39,15 @@ const FIGURE = "font-medium tabular-nums text-foreground";
 export function FreshnessSummaryStrip({
   summary,
   trunk,
+  basisFailure = null,
 }: {
   summary: WikiFreshnessSummary;
   trunk: TrunkBasisReading | null;
+  /**
+   * Why no Trunk basis could be counted on, in Lag's own words; null when
+   * there is one, or nothing said why.
+   */
+  basisFailure?: string | null;
 }) {
   return (
     <section
@@ -63,7 +69,7 @@ export function FreshnessSummaryStrip({
         </dd>
         <dt className={TERM}>Lag counted at</dt>
         <dd>
-          <CountedAtLine trunk={trunk} />
+          <CountedAtLine trunk={trunk} failure={basisFailure} />
         </dd>
       </dl>
     </section>
@@ -220,9 +226,22 @@ function AreasLine({ areas }: { areas: FreshnessFigures }) {
   );
 }
 
-function CountedAtLine({ trunk }: { trunk: TrunkBasisReading | null }) {
+/**
+ * Without a basis, the reason it could not be read, in Lag's own words: a
+ * `CODEWIKI_TRUNK_REMOTE` naming a remote this clone lacks, a git too old, a
+ * treeless clone to re-clone. Each asks something different of the reader,
+ * and "no Trunk history" alone would send one with a mistyped variable
+ * looking for history that is there.
+ */
+function CountedAtLine({
+  trunk,
+  failure,
+}: {
+  trunk: TrunkBasisReading | null;
+  failure: string | null;
+}) {
   if (!trunk) {
-    return <>No Trunk history CodeWiki can read here, so no Lag can be measured.</>;
+    return <>{failure ?? "No Trunk history CodeWiki can read here, so no Lag can be measured."}</>;
   }
   // The basis label names the ref that held the tip, not the trunk: the tip
   // is the Tracking ref's whenever the basis is, and a stale local main never

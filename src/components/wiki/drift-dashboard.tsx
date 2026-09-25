@@ -26,8 +26,10 @@ import {
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
+import { remedyInstruction } from "@/lib/wiki/placement-summary";
 import {
   CHECKOUT_BEHIND_DOT,
+  CHECKOUT_BEHIND_LABEL,
   MALFORMED_BADGE,
   REMEDY_NAME,
   STATE_BADGE,
@@ -75,6 +77,12 @@ type Props = {
   summary: WikiFreshnessSummary;
   /** The Trunk basis every Lag was counted on; null without trunk history. */
   trunk: TrunkBasisReading | null;
+  /**
+   * Why no Trunk basis could be counted on, in Lag's own words (`lag.ts`):
+   * the one Lag Unknown every Page then reads. Null with a basis, or when
+   * nothing said why.
+   */
+  basisFailure?: string | null;
   wikiLocationBase?: string;
 };
 
@@ -98,6 +106,7 @@ export function DriftDashboard({
   headSha,
   summary,
   trunk,
+  basisFailure = null,
   wikiLocationBase = ".codewiki",
 }: Props) {
   const router = useRouter();
@@ -186,7 +195,7 @@ export function DriftDashboard({
           nothing to anchor on.
         </p>
 
-        <FreshnessSummaryStrip summary={summary} trunk={trunk} />
+        <FreshnessSummaryStrip summary={summary} trunk={trunk} basisFailure={basisFailure} />
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {malformed.length > 0 && (
@@ -605,6 +614,15 @@ function PageRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const drifted = page.refs.filter((r) => r.status !== "fresh");
+  // A Checkout-behind Reference was never compared, so it is no changed
+  // reference: it is listed apart, as the banner lists it (ADR-0059).
+  const compared = drifted.filter((r) => !r.notCompared);
+  const behind = drifted.filter((r) => r.notCompared);
+  const remedy = page.verdict.remedy;
+  // The one wording of the remedy, the sentence the verdict's reason ends
+  // with, so the row shows it without inventing one of its own.
+  const instruction = remedy ? remedyInstruction(remedy, page.placement?.trunk ?? null) : null;
+  const expandable = drifted.length > 0 || instruction !== null;
 
   return (
     <li className="rounded-lg border border-border bg-background px-4 py-3">
@@ -645,15 +663,17 @@ function PageRow({
           {page.state}
         </span>
 
-        {/* Under a Checkout remedy the row names it in place of Refresh; the
+        {/* Under a Checkout remedy the row names it in place of Refresh. The
             verdict's reason, which ends with the remedy's instruction, is its
-            tooltip, so this surface invents no sentence. */}
-        {page.verdict.remedy && (
+            tooltip; the instruction itself is read out with the chip and
+            shown when the row is expanded, so no reader depends on a hover. */}
+        {remedy && (
           <span
             className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
             title={page.verdict.reason}
           >
-            {REMEDY_NAME[page.verdict.remedy]} first
+            {REMEDY_NAME[remedy]} first
+            <span className="sr-only">: {instruction}</span>
           </span>
         )}
         {refreshable(page) && run !== "running" && run !== "queued" && (
@@ -676,13 +696,17 @@ function PageRow({
           </Link>
         )}
 
-        {drifted.length > 0 && (
+        {expandable && (
           <button
             onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            {drifted.length} reference{drifted.length === 1 ? "" : "s"}
+            {drifted.length > 0
+              ? `${drifted.length} reference${drifted.length === 1 ? "" : "s"}`
+              : "Details"}
             <ChevronDown
+              aria-hidden="true"
               className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
             />
           </button>
@@ -696,34 +720,62 @@ function PageRow({
         </p>
       )}
 
-      {expanded && drifted.length > 0 && (
-        <div className="mt-3 rounded-md border border-border bg-muted/40 p-3">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Changed references ({drifted.length})
-          </p>
-          <ul className="space-y-1.5">
-            {drifted.map((r: RefDrift, i: number) => (
-              <li key={i} className="flex items-start gap-2">
-                <span
-                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${
-                    r.notCompared ? CHECKOUT_BEHIND_DOT : STATE_DOT[r.status]
-                  }`}
-                />
-                <div className="min-w-0">
-                  <p
-                    className="truncate font-mono text-xs"
-                    title={refLabel(r.ref)}
-                  >
-                    {refLabel(r.ref)}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">{r.reason}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+      {expanded && expandable && (
+        <div className="mt-3 space-y-3 rounded-md border border-border bg-muted/40 p-3">
+          {instruction && <p className="text-xs text-foreground">{instruction}</p>}
+          {compared.length > 0 && (
+            <RefList
+              label="Changed references"
+              refs={compared}
+              dotFor={(r) => STATE_DOT[r.status]}
+            />
+          )}
+          {behind.length > 0 && (
+            <RefList
+              label={CHECKOUT_BEHIND_LABEL}
+              hint="not compared: this checkout's working tree predates their evidence"
+              refs={behind}
+              dotFor={() => CHECKOUT_BEHIND_DOT}
+            />
+          )}
         </div>
       )}
     </li>
+  );
+}
+
+/** One labelled group of a row's non-fresh References. */
+function RefList({
+  label,
+  hint,
+  refs,
+  dotFor,
+}: {
+  label: string;
+  hint?: string;
+  refs: RefDrift[];
+  dotFor: (ref: RefDrift) => string;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {label} ({refs.length})
+        {hint && <span className="font-normal normal-case tracking-normal"> — {hint}</span>}
+      </p>
+      <ul className="space-y-1.5">
+        {refs.map((r, i) => (
+          <li key={i} className="flex items-start gap-2">
+            <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${dotFor(r)}`} />
+            <div className="min-w-0">
+              <p className="truncate font-mono text-xs" title={refLabel(r.ref)}>
+                {refLabel(r.ref)}
+              </p>
+              <p className="text-[11px] text-muted-foreground">{r.reason}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

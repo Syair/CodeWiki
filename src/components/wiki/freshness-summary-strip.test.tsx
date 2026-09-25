@@ -5,6 +5,7 @@ import type {
   TrunkBasisReading,
   WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
+import { lagUnknown } from "@/lib/wiki/lag";
 import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -345,6 +346,33 @@ describe("FreshnessSummaryStrip", () => {
     const lag = rows().Lag;
     expect(lag).toBe("2 Unknown (2 no trunk), so no figure can be claimed.");
     expect(lag).not.toMatch(/anchor|off trunk/);
+  });
+
+  it("says why there is no basis, in Lag's own words, where it names the basis", () => {
+    // A stale CODEWIKI_TRUNK_REMOTE is a configuration error to fix, not a
+    // clone without trunk history, so the strip says which.
+    const failure = lagUnknown("no-trunk", {
+      configError:
+        'CODEWIKI_TRUNK_REMOTE names the remote "upstream", but this clone has no ' +
+        "refs/remotes/upstream/main. Fetch that remote, or unset CODEWIKI_TRUNK_REMOTE.",
+    });
+    render(
+      <FreshnessSummaryStrip
+        summary={{ ...allUnknown, lag: { ...allUnknown.lag, unknownByCause: { "no-trunk": 2 } } }}
+        trunk={null}
+        basisFailure={failure.reason}
+      />,
+    );
+
+    expect(rows()["Lag counted at"]).toBe(failure.reason);
+    expect(rows()["Lag counted at"]).toContain("unset CODEWIKI_TRUNK_REMOTE");
+  });
+
+  it("names the treeless clone's remedy rather than a missing trunk", () => {
+    const failure = lagUnknown("history-unreadable", { filters: ["tree:0"] });
+    render(<FreshnessSummaryStrip summary={allUnknown} trunk={null} basisFailure={failure.reason} />);
+
+    expect(rows()["Lag counted at"]).toContain("Re-clone blobless (--filter=blob:none) or full");
   });
 
   it("words each cause of an Unknown Lag, the Page's own anchor first", () => {

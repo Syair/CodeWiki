@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
-import type { PagePlacementSummary } from "@/lib/wiki/placement-summary";
+import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import type { RefDrift, RefStatus } from "@/lib/drift";
+import { notComparedReason } from "@/lib/drift/classify";
 import { DriftDashboard } from "./drift-dashboard";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -392,5 +393,95 @@ describe("DriftDashboard Refresh eligibility", () => {
 
     await waitFor(() => expect(refreshApi.start).toHaveBeenCalledTimes(1));
     expect(refreshApi.start.mock.calls[0][0]).toMatchObject({ slugs: ["stale-plain"] });
+  });
+});
+
+/**
+ * A row under a Checkout remedy (ADR-0059) says what to do in words any reader
+ * can reach, not only in a hover tooltip, and never files a Reference it did
+ * not compare under "Changed references".
+ */
+describe("DriftDashboard remedy rows", () => {
+  const behind = { cause: "checkout-behind" as const, value: "location" as const, commit: "c0ffee1" };
+  const behindRef: RefDrift = {
+    ref: { kind: "file", path: "src/new.ts" },
+    status: "unknown",
+    reason: notComparedReason(behind),
+    notCompared: behind,
+  };
+  const freshRef: RefDrift = { ref: { kind: "file", path: "src/f.ts" }, status: "fresh", reason: "unchanged" };
+  const lag = { kind: "known" as const, commits: 1, spanMs: 86_400_000, anchoredAt: 1 };
+  const row = (slug: string, state: RefStatus, refs: RefDrift[], placement: PagePlacementSummary) => ({
+    id: `page-${slug}`,
+    slug,
+    title: slug,
+    type: "module",
+    role: "content" as const,
+    generated_at_sha: "abc1234",
+    verified_at_sha: null,
+    state,
+    refs,
+    placement,
+  });
+
+  function renderRows(rows: ReturnType<typeof row>[]) {
+    const built = driftDashboardPages(rows, {
+      lag: new Map(rows.map((r) => [r.slug, lag])),
+      thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
+    });
+    render(
+      <DriftDashboard
+        pages={built}
+        graph={{ dangling: [], orphans: [] }}
+        malformed={[]}
+        headSha="784ade4f0a1b"
+        summary={summarizeWikiFreshness(built, { tipAt: trunk.tipAt })}
+        trunk={trunk}
+      />,
+    );
+  }
+
+  function rowOf(slug: string): HTMLElement {
+    const item = screen.getByRole("link", { name: slug }).closest("li");
+    if (!item) throw new Error(`no row for ${slug}`);
+    return item;
+  }
+
+  beforeEach(() => {
+    refreshApi.read.mockResolvedValue({ run: null });
+  });
+
+  it("lists a Checkout-behind reference apart from the changed ones, under the remedy's words", async () => {
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["c0ffee1"], shallow: [], incomplete: false };
+    renderRows([row("behind", "stale", [staleRef, behindRef], pull)]);
+    const item = rowOf("behind");
+    const instruction = remedyInstruction("pull", "main");
+
+    // Read out with the chip, not left to a hover.
+    expect(within(item).getByText("pull first")).toHaveTextContent(`pull first: ${instruction}`);
+    const toggle = within(item).getByRole("button", { name: /2 references/ });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await userEvent.setup().click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+
+    expect(within(item).getByText(instruction)).toBeVisible();
+    const changed = within(item).getByText("Changed references (1)").closest("div");
+    const newer = within(item).getByText("Newer than this checkout (1)").closest("div");
+    if (!changed || !newer) throw new Error("both groups should render");
+    expect(within(changed).getByText("src/a.ts")).toBeVisible();
+    expect(within(changed).queryByText("src/new.ts")).toBeNull();
+    expect(within(newer).getByText("src/new.ts")).toBeVisible();
+    expect(within(newer).getByText(behindRef.reason)).toBeVisible();
+  });
+
+  it("opens the remedy's instruction on a row with no reference to list", async () => {
+    // A shallow clone compares every Reference, and here all matched.
+    const shallow: PagePlacementSummary = { trunk: "main", newer: [], shallow: ["c0ffee1"], incomplete: false };
+    renderRows([row("shallow", "fresh", [freshRef], shallow)]);
+    const item = rowOf("shallow");
+
+    await userEvent.setup().click(within(item).getByRole("button", { name: "Details" }));
+    expect(within(item).getByText(remedyInstruction("fetch-full-history", "main"))).toBeVisible();
+    expect(within(item).queryByText(/Changed references/)).toBeNull();
   });
 });

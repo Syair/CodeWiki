@@ -32,7 +32,7 @@ import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
 import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness-summary";
-import { formatLag, freshnessAnchor } from "@/lib/wiki/lag";
+import { freshnessAnchor } from "@/lib/wiki/lag";
 import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
@@ -387,29 +387,14 @@ export function ReaderShell({
                       </dd>
                     </div>
                   )}
-                  {showsLag && (
-                    <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Lag</dt>
-                      <dd className="text-right">
-                        {freshness.lag.kind === "known" ? formatLag(freshness.lag) : "unknown"}
-                      </dd>
-                    </div>
-                  )}
-                  {showsLag && basis && (
-                    // Every Lag figure names the Trunk basis it was counted on
-                    // (ADR-0059), the same term the drift dashboard uses.
-                    <div>
-                      <dt className="text-muted-foreground">Lag counted at</dt>
-                      <dd className="truncate font-mono" title={basis}>
-                        {basis}
-                      </dd>
-                    </div>
-                  )}
                 </dl>
-                {/* Why Lag is unknown, where nothing else says it: a Fresh
-                    Page reads tone "none", so no banner carries the verdict's
-                    reason, and a Lag no Revalidation can restore (no trunk,
-                    git too old, unreadable history) would go unexplained. */}
+                {/* Why Lag is unknown, where nothing else says it. A Lag no
+                    Revalidation can restore (no trunk, git too old, unreadable
+                    history) no longer takes the verdict's recovery branch
+                    (ADR-0041, amended 2026-09-24), so a Fresh Page reads tone
+                    "none" and no banner carries the reason. The rail shows
+                    no Lag figure otherwise: the banner's Lag row, which names
+                    the Trunk basis, is where Lag is read. */}
                 {showsLag && !bannerShown && freshness.lag.kind === "unknown" && (
                   <p className="mt-2 text-[11px] text-muted-foreground">
                     {freshness.lag.reason}

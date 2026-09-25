@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
 import type { PageDriftDetail } from "@/lib/drift";
 import { fixedPlacement, type TrunkBasis } from "@/lib/wiki/evidence-placement";
+import { lagUnknown } from "@/lib/wiki/lag";
 import { UNPLACED } from "@/lib/wiki/placement-summary";
 
 const deps = vi.hoisted(() => ({
@@ -97,6 +98,7 @@ describe("DriftPage", () => {
     expect(result.props).toMatchObject({
       headSha: HEAD.slice(0, 12),
       trunk: reading,
+      basisFailure: null,
       pages: [expect.objectContaining({ slug: "a", verdict: expect.objectContaining({ lag: expect.objectContaining({ commits: 3 }) }) })],
     });
   });
@@ -125,6 +127,30 @@ describe("DriftPage", () => {
     const result = (await DriftPage()) as { props: Record<string, unknown> };
 
     expect(deps.readTrunkBasis).toHaveBeenCalledWith(placement, null);
-    expect(result.props).toMatchObject({ headSha: null, trunk: null, pages: [] });
+    expect(result.props).toMatchObject({ headSha: null, trunk: null, basisFailure: null, pages: [] });
+  });
+
+  it("hands the strip why there is no basis, in Lag's own words", async () => {
+    // A CODEWIKI_TRUNK_REMOTE naming a remote this clone lacks: the fix is to
+    // correct the variable, which "no Trunk history" alone would never say.
+    const configError =
+      "CODEWIKI_TRUNK_REMOTE names the remote \"upstream\", but this clone has no " +
+      "refs/remotes/upstream/main. Fetch that remote, or unset CODEWIKI_TRUNK_REMOTE.";
+    const failure = lagUnknown("no-trunk", { configError });
+    const placement = fixedPlacement(undefined, { cwd: "/repo", head: HEAD });
+    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
+    deps.sweepDrift.mockResolvedValue({ ok: true, paths: [], pages: [row], placement });
+    deps.measureWikiLag.mockResolvedValue({
+      order: null,
+      lag: new Map([["a", failure]]),
+      basis: null,
+      failure,
+    });
+    deps.readTrunkBasis.mockResolvedValue(null);
+
+    const result = (await DriftPage()) as { props: Record<string, unknown> };
+
+    expect(result.props).toMatchObject({ trunk: null, basisFailure: failure.reason });
+    expect(failure.reason).toContain(configError);
   });
 });

@@ -313,11 +313,14 @@ describe("ReaderShell Freshness anchor", () => {
     expect(screen.queryByText(/Code changed/)).toBeNull();
   });
 
-  it("names the Trunk basis beside the Lag it counted", () => {
+  it("leaves the Lag figure and its basis to the banner, and the Version rail as it was", async () => {
     renderShell("cccc333", { drift: staleDrift, basis: "origin/main@786f4bb00000" });
 
-    expect(railValue("Lag")).toHaveTextContent("3 commits over 2 days");
-    expect(railValue("Lag counted at")).toHaveTextContent("origin/main@786f4bb00000");
+    const rail = screen.getByRole("complementary");
+    expect(within(rail).queryByText("Lag", { selector: "dt" })).toBeNull();
+    expect(within(rail).queryByText("Lag counted at", { selector: "dt" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
+    expect(termValue("Lag")).toHaveTextContent("3 commits over 2 days, counted at origin/main@786f4bb00000");
   });
 
   it("says why Lag is unknown on the rail when a Fresh Page shows no banner", () => {
@@ -333,7 +336,6 @@ describe("ReaderShell Freshness anchor", () => {
 
     expect(verdict?.tone).toBe("none");
     expect(screen.queryByRole("button", { name: /Details/ })).toBeNull();
-    expect(railValue("Lag")).toHaveTextContent("unknown");
     expect(within(screen.getByRole("complementary")).getByText(lag.reason)).toBeVisible();
   });
 
