@@ -54,7 +54,7 @@ import type {
   MissingEvidenceConfirmation,
 } from "@/lib/wiki/checkout-refusal";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { checkMonotoneCapture } from "@/lib/wiki/monotone-capture";
+import { checkMonotoneCapture, confirmationMisuseMessage } from "@/lib/wiki/monotone-capture";
 import {
   loadRoutingMap,
   loadOrBuildRoutingMap,
@@ -493,9 +493,7 @@ async function runGenerationEngine(
   // disk (ADR-0059). A create replaces no evidence, so one arriving here is
   // a caller error, refused before git is asked or an Agent paid.
   if (!target && opts.confirmation) {
-    const message =
-      "A create replaces no evidence, so it takes no Missing-evidence confirmation " +
-      "(ADR-0059). Nothing was written.";
+    const message = confirmationMisuseMessage("create");
     emit({ kind: "error", phase: "validation", message });
     return { ok: false, phase: "validation", errors: [message], attempts: 0, message };
   }

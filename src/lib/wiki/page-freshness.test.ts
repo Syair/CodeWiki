@@ -192,11 +192,17 @@ describe("pageFreshness", () => {
     expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
   });
 
-  it("reads an anchor it cannot place in an unsettled shape as missing, which only a human may clear", async () => {
-    // No work tree modelled: the deployment shape is unknown, and an absent
-    // value proves nothing there, as in a wiki repository (ADR-0059).
+  it("reads an anchor a wiki repository's clone lacks as missing, which only a human may clear", async () => {
+    // The code clone ignores the wiki dir: a wiki repository, where an absent
+    // value may simply be newer than the last fetch (ADR-0059).
+    const inW = createFakeGit({
+      graph: { ...graph, workTree: { toplevel: await realpath(cwd), ignored: [".codewiki/"] } },
+      files: ["src/auth.ts"],
+    });
     const generated = await authPage(undefined, "f00dfeed");
-    expect(await freshness(generated)).toMatchObject({
+    expect(
+      await pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter: generated }, { git: inW }),
+    ).toMatchObject({
       state: "fresh",
       lagCommits: null,
       recommended: null,
@@ -204,6 +210,21 @@ describe("pageFreshness", () => {
       humanOnly: ["regenerate", "revalidate"],
       remedy: { kind: "fetch-then-confirm", instruction: remedyInstruction("fetch-then-confirm", "main") },
       missing: ["f00dfeed"],
+    });
+  });
+
+  it("reads an anchor it cannot place in an undecided shape as off-line, naming no remedy no write could complete", async () => {
+    // No work tree modelled: the deployment shape is unknown. Its absence
+    // proves nothing, yet no confirmation or stamp is taken there, so the
+    // verdict names no fetch-then-confirm it could never resolve.
+    const generated = await authPage(undefined, "f00dfeed");
+    expect(await freshness(generated)).toMatchObject({
+      state: "fresh",
+      lagCommits: null,
+      recommended: "revalidate",
+      humanOnly: [],
+      remedy: null,
+      missing: [],
     });
   });
 

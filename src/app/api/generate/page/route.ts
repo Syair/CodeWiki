@@ -73,6 +73,10 @@ export async function POST(req: Request) {
             parent: target.parent,
             abortSignal: abort.signal,
             onEvent: emit,
+            // To both operations: a create refuses a confirmation itself
+            // (ADR-0059), so one past the target's check is refused, never
+            // ignored.
+            ...(confirmation ? { confirmation } : {}),
           };
           // Two operations, chosen here rather than by a flag inside one
           // (COD-174): naming a slug is a request to replace that Page, and
@@ -82,7 +86,6 @@ export async function POST(req: Request) {
                 ...shared,
                 slug: target.overwriteSlug,
                 reformat: target.reformat,
-                ...(confirmation ? { confirmation } : {}),
               })
             : generatePage({
                 ...shared,

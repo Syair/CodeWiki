@@ -893,9 +893,16 @@ export async function openEvidencePlacement(
       else if (found.kind === "member") out.set(value, { class: "off-line", full: found.full });
       else if (facts.shallow) out.set(value, { class: "shallow" });
       else {
+        // An undecided shape proves nothing, like a wiki repository, but only
+        // a wiki repository's absence has a remedy a write can complete
+        // (fetch, then a human's confirmation); see Placement.
         out.set(value, {
           class: "absent",
-          proof: absenceProvesOffTrunk(facts.shape) ? "in-repo" : "wiki-repository",
+          proof: absenceProvesOffTrunk(facts.shape)
+            ? "in-repo"
+            : facts.shape.kind === "wiki-repository"
+              ? "wiki-repository"
+              : "undecided",
         });
       }
     }

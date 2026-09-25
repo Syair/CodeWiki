@@ -257,6 +257,26 @@ function confirmer(authority: CallerAuthority): string {
   }
 }
 
+/**
+ * Why a write refuses a Missing-evidence confirmation it has no use for, in
+ * the one wording every surface prints (ADR-0059): a create replaces no
+ * evidence, and a write that stamps nothing (a carry, `stampless` naming its
+ * kind) keeps the evidence the Page holds. Either way the caller writes again
+ * without one. Generation refuses a create's confirmation before an Agent is
+ * paid, and Publication refuses a carry's before placement, each with these
+ * bytes.
+ */
+export function confirmationMisuseMessage(write: "create" | { stampless: string }): string {
+  const what =
+    write === "create"
+      ? "A create replaces no evidence"
+      : `A ${write.stampless} write stamps nothing`;
+  return (
+    `${what}, so it takes no Missing-evidence confirmation (ADR-0059). Write again without ` +
+    `one. Nothing was written.`
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* The check                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -284,12 +304,7 @@ function confirmationRefusal(
     };
   }
   if (input.prior === null) {
-    return {
-      code: "invalid",
-      message:
-        "A create replaces no evidence, so it takes no Missing-evidence confirmation " +
-        "(ADR-0059). Write again without one. Nothing was written.",
-    };
+    return { code: "invalid", message: confirmationMisuseMessage("create") };
   }
   const { shape } = input.facts;
   if (shape.kind === "in-repo") {
@@ -334,7 +349,8 @@ function confirmationRefusal(
  * 3. it names every value this write's placement finds absent; a value that
  *    has since arrived was judged above by its new class;
  * 4. the clone has a Tracking ref, and its main checkout's FETCH_HEAD records
- *    a fetch of it, at the sha it holds now, at or after `readAt`
+ *    a fetch of it at or after `readAt`, at the tip this placement judged
+ *    the values against, which the ref still holds
  *    ({@link GitPort.fetchedSince}).
  *
  * A confirmation failing 3 or 4 is refused as `evidence-missing` with a new
@@ -383,6 +399,7 @@ export async function checkMonotoneCapture(input: {
   const newer: string[] = [];
   const shallow: string[] = [];
   const missing: string[] = [];
+  const undecided: string[] = [];
   const unanswered: string[] = [];
   let cause: GitCause | null = null;
   for (const value of values) {
@@ -396,6 +413,7 @@ export async function checkMonotoneCapture(input: {
         break;
       case "absent":
         if (placement.proof === "wiki-repository") missing.push(value);
+        else if (placement.proof === "undecided") undecided.push(value);
         break;
       case "unknown":
         if (isGitCause(placement.cause)) {
@@ -457,6 +475,28 @@ export async function checkMonotoneCapture(input: {
       },
     };
   }
+  if (undecided.length > 0) {
+    // Absence in a shape CodeWiki could not decide proves nothing, and no
+    // confirmation is taken there (see confirmationRefusal). resolveAnchor
+    // refuses such a stamp first; this is reached only when this placement
+    // decided less than the one the anchor was resolved on, a git failure
+    // in between, so it fails closed as retryable, and the retry resolves
+    // the anchor again, naming the layout if that is the cause.
+    const why = facts.shape.kind === "unknown" ? ` ${facts.shape.why}` : "";
+    return {
+      ok: false,
+      refusal: {
+        code: "anchor-unavailable",
+        values: undecided,
+        message:
+          `CodeWiki could not decide where the wiki dir sits relative to the code repository, ` +
+          `so it cannot tell whether evidence this Page holds and this clone lacks ` +
+          `(${listed(undecided)}) was ever on ${trunk ?? "the trunk"}, nor whether the write ` +
+          `would move the Page's evidence backward (ADR-0059, Monotone capture).${why} ` +
+          `Nothing was written. Retry.`,
+      },
+    };
+  }
   if (missing.length === 0) return { ok: true, replaced: [] };
 
   const now = input.now ?? Date.now;
@@ -503,10 +543,16 @@ export async function checkMonotoneCapture(input: {
         `confirm again. Nothing was written.`,
     );
   }
+  // Bound to the tip this placement judged the values against, not the ref
+  // as it stands now: a fetch landing since then (an autofetch, the human's
+  // own fetch racing this write) is recorded at a new tip it may have
+  // brought a missing value onto, and must send the next write back through
+  // placement rather than vouch for an absence it no longer describes.
   const fetched = await (input.git ?? systemGit).fetchedSince(
     facts.cwd,
     facts.tracking.ref,
     confirmation.readAt,
+    { atSha: facts.tracking.tip },
   );
   if (!fetched.ok) {
     return {
@@ -526,8 +572,9 @@ export async function checkMonotoneCapture(input: {
     const record =
       facts.commonDir === null ? "the clone's FETCH_HEAD" : join(facts.commonDir, "FETCH_HEAD");
     return missingRefusal(
-      `No fetch of ${facts.tracking.ref} is recorded in ${record} since the refusal this ` +
-        `Missing-evidence confirmation answers was read, so nothing shows that ` +
+      `No fetch of ${facts.tracking.ref} at ${facts.tracking.tip.slice(0, LABEL_SHA_LENGTH)}, ` +
+        `the tip this write judged its evidence against, is recorded in ${record} since the ` +
+        `refusal this Missing-evidence confirmation answers was read, so nothing shows that ` +
         `${listed(missing)} ${missing.length === 1 ? "is" : "are"} still missing after a fetch ` +
         `(ADR-0059). ${step} Then confirm again. Nothing was written.`,
     );

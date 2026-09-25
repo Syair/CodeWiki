@@ -23,7 +23,7 @@ import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import {
   bareServer,
   cloneVia,
@@ -164,6 +164,7 @@ async function write(
     confirmation?: MissingEvidenceConfirmation;
     intent?: PublicationIntent;
     at?: number;
+    git?: GitPort;
   } = {},
 ): Promise<PrepareResult> {
   _resetPlacementMemoForTests();
@@ -177,6 +178,7 @@ async function write(
     slug: SLUG,
     authority: opts.authority ?? "human",
     ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
+    ...(opts.git ? { git: opts.git } : {}),
     now: () => new Date(opts.at ?? READ_AT + 500),
   });
 }
@@ -259,7 +261,10 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     });
     if (refused.ok || !refused.refusal) return;
     const { message } = refused.refusal;
-    expect(message).toContain(`No fetch of origin/main is recorded in ${join(main, ".git", "FETCH_HEAD")}`);
+    expect(message).toContain(
+      `No fetch of origin/main at ${stamp(c3)}, the tip this write judged its evidence ` +
+        `against, is recorded in ${join(main, ".git", "FETCH_HEAD")}`,
+    );
     expect(message).toContain(mainCheckoutStep(main));
     expect(message).not.toContain(mainCheckoutStep(linked));
     expect(message).toContain(LINKED_EXCLUSION);
@@ -301,6 +306,47 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
         refusal: { values: [stamp(pr)] },
       });
     }
+  });
+
+  it("refuses a confirmation when a fetch lands between placement and the check, then refuses the value that fetch put on the trunk", async () => {
+    // C clones at c3; a teammate then pushes V to the trunk and stamps the
+    // Page with it, so C lacks V until it fetches.
+    const own = await ownServer();
+    const cwd = await codeClone({}, own.url);
+    const teammate = await codeClone({}, own.url);
+    const v = await commit(teammate, { "src/v.ts": "export const v = 1;\n" }, "V", T + 40);
+    await scratchGit(teammate, "push", "--quiet", "origin", "main");
+    const wikiDir = await wikiWith(stamp(v));
+    const confirmation = { shas: [stamp(v)], readAt: READ_AT };
+
+    // The git a write uses, except that a fetch in C's main checkout (an IDE
+    // autofetch, or the human's own fetch racing the confirmation) lands
+    // after placement found V absent and before FETCH_HEAD is read.
+    const racing: GitPort = Object.create(systemGit);
+    racing.fetchedSince = async (at, ref, since, opts) => {
+      await scratchGit(cwd, "fetch", "--quiet", "origin");
+      await pin(join(cwd, ".git"));
+      return systemGit.fetchedSince(at, ref, since, opts);
+    };
+    const raced = await write(cwd, wikiDir, { confirmation, git: racing });
+    expect(raced).toMatchObject({
+      ok: false,
+      code: "evidence-missing",
+      refusal: { remedy: "fetch-then-confirm", values: [stamp(v)] },
+    });
+    if (!raced.ok && raced.refusal) {
+      expect(raced.refusal.message).toContain(`No fetch of origin/main at ${stamp(c3)}`);
+    }
+    // The fetch did land: the ref and FETCH_HEAD both name V now.
+    expect((await scratchGit(cwd, "rev-parse", "refs/remotes/origin/main")).trim()).toBe(v);
+
+    // The same confirmation again: placement now finds V on origin/main,
+    // newer than the c3 this write would stamp, and never lets it go.
+    expect(await write(cwd, wikiDir, { confirmation })).toMatchObject({
+      ok: false,
+      code: "checkout-behind",
+      refusal: { remedy: "pull", values: [stamp(v)] },
+    });
   });
 
   it("refuses a confirmation read after the last fetch, re-issuing the read time", async () => {

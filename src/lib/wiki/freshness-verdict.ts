@@ -439,9 +439,9 @@ function remedyReason(
  * remedy's own words. Its citations were compared as usual, since an absent
  * value is newer than nothing this clone holds; what cannot be judged is
  * whether a stamp from this checkout would move the Page's evidence backward.
- * Worded for both shapes whose absence proves nothing (ADR-0059): a wiki
- * repository, and a shape CodeWiki could not settle, so it never claims the
- * wiki lives apart when that is unknown.
+ * Only a wiki repository's absent values reach it: in a shape CodeWiki could
+ * not settle they read off-line, since no write there could complete
+ * fetch-then-confirm (Placement's `undecided`).
  */
 function missingReason(missing: readonly string[]): string {
   const one = missing.length === 1;

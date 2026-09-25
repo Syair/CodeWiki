@@ -249,6 +249,25 @@ describe("createCodewikiMcpServer", () => {
       expect(description).toContain(CHECKOUT_BEHIND_MEANING);
     });
 
+    it("names the main checkout in every tool description that sends a human to fetch and confirm", async () => {
+      // The user's decision of 2026-09-25: only the common dir's FETCH_HEAD
+      // validates a confirmation, so an Agent relaying a hand-off that dropped
+      // the main checkout would send the human to a fetch that cannot count.
+      for (const authority of ["direct", "unattended"] as const) {
+        const { client } = await connect({ authority });
+        const { tools } = await client.listTools();
+        const handOffs = tools.filter((tool) => /confirm\w* in CodeWiki/.test(tool.description ?? ""));
+        const names = handOffs.map((tool) => tool.name);
+        expect(names, authority).toContain("save_page");
+        if (authority === "direct") expect(names).toContain("revalidate_page");
+        for (const tool of handOffs) {
+          expect(tool.description, `${authority} ${tool.name}`).toContain(
+            "in the code repository's main checkout",
+          );
+        }
+      }
+    });
+
     it("answers a duplicate with a hand-off, not an update, in check_dedup's summary", async () => {
       const { client } = await connect({ authority: "unattended" });
       const hit = await client.callTool({ name: "check_dedup", arguments: { concept: "login" } });

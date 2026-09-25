@@ -290,6 +290,24 @@ describe("process-owned generation runs", () => {
     expect(pipeline.regeneratePage).not.toHaveBeenCalled();
   });
 
+  it("threads a Missing-evidence confirmation to whichever operation runs, so a create refuses it rather than drop it", async () => {
+    const confirmation = { shas: ["abc1234"], readAt: 1_700_000_000_000 };
+    pipeline.regeneratePage.mockImplementationOnce(async () => ({ ok: true }));
+    startGenRun(input({ confirmation, target: { ...target, overwriteSlug: "routing-map" } }));
+    await vi.waitFor(() => expect(getGenRun(PROJECT)?.phase).not.toBe("running"));
+    expect(pipeline.regeneratePage).toHaveBeenCalledWith(
+      expect.objectContaining({ slug: "routing-map", confirmation }),
+    );
+
+    clearGenRuns();
+    pipeline.generatePage.mockImplementationOnce(async () => ({ ok: true }));
+    startGenRun(input({ confirmation }));
+    await vi.waitFor(() => expect(getGenRun(PROJECT)?.phase).not.toBe("running"));
+    // generatePage owns the refusal (confirmationMisuseMessage); the runner
+    // only has to hand the confirmation over.
+    expect(pipeline.generatePage).toHaveBeenCalledWith(expect.objectContaining({ confirmation }));
+  });
+
   it("evicts a terminal snapshot once its retention window passes", async () => {
     let clock = 1_000_000;
     const driver = controllableRunner();

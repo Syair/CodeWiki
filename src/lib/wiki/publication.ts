@@ -57,7 +57,7 @@ import {
   type EvidencePlacement,
 } from "./evidence-placement";
 import { withWikiWrite } from "./expand-lock";
-import { checkMonotoneCapture } from "./monotone-capture";
+import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
 import { readPage } from "./read";
@@ -949,10 +949,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     return {
       ok: false,
       code: "invalid",
-      errors: [
-        `A ${input.intent.kind} write stamps nothing, so it takes no Missing-evidence ` +
-          `confirmation (ADR-0059). Nothing was written.`,
-      ],
+      errors: [confirmationMisuseMessage({ stampless: input.intent.kind })],
     };
   }
 

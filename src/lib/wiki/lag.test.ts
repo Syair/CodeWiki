@@ -99,6 +99,20 @@ afterEach(async () => {
 const open = (git: GitPort): Promise<EvidencePlacement> =>
   openEvidencePlacement({ cwd, wikiDir }, { git });
 
+/**
+ * The work tree of a wiki repository: the code clone ignores the wiki dir.
+ * Real-pathed, as git prints a top level: Windows' temp dir may be an 8.3
+ * short name. Without a work tree the fake's shape is undecided, whose
+ * absent anchors read off-line.
+ */
+async function wikiRepositoryTree(): Promise<{ toplevel: string; ignored: string[] }> {
+  return { toplevel: await realpath(cwd), ignored: [".codewiki/"] };
+}
+
+/** Open a placement on the clone at `toplevel`, with its wiki dir inside. */
+const openAt = (git: GitPort, toplevel: string): Promise<EvidencePlacement> =>
+  openEvidencePlacement({ cwd: toplevel, wikiDir: join(toplevel, ".codewiki") }, { git });
+
 /** Build the order the way every surface does: place, then walk the basis. */
 async function orderOn(git: GitPort, anchors: readonly string[] = ["eeee000"]): Promise<TrunkOrder> {
   const built = await buildTrunkOrder({ placement: await open(git), anchors, git });
@@ -230,7 +244,8 @@ describe("when no number may be claimed", () => {
 
   it("reads an anchor absent from a wiki repository's clone as fetch-first, naming the main checkout", async () => {
     const absent = "f00dfee";
-    const git = createFakeGit({ graph: graphOf() });
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(history, { workTree }) });
     const seen: string[] = [];
     const spied = new Proxy(git, {
       get(port, name) {
@@ -242,7 +257,8 @@ describe("when no number may be claimed", () => {
         };
       },
     });
-    const placement = await open(spied);
+    const placement = await openAt(spied, workTree.toplevel);
+    expect(placement.facts.shape).toMatchObject({ kind: "wiki-repository" });
     expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "wiki-repository" });
 
     const measured = await measureWikiLag({
@@ -279,6 +295,31 @@ describe("when no number may be claimed", () => {
     );
     expect(placement.facts.shape).toMatchObject({ kind: "in-repo" });
     expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "in-repo" });
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor: absent, files: ["src/auth.ts"] }],
+      git,
+    });
+
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfee is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
+  it("reads an anchor absent in a shape CodeWiki could not decide as off-line, never fetch-first", async () => {
+    // No work tree in the fake: git cannot say where the wiki dir belongs.
+    // No fetch and confirmation can clear such an absence (every write there
+    // is refused on the layout), so it keeps the words it always had.
+    const absent = "f00dfee";
+    const git = createFakeGit({ graph: graphOf() });
+    const placement = await open(git);
+    expect(placement.facts.shape.kind).toBe("unknown");
+    expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "undecided" });
 
     const measured = await measureWikiLag({
       placement,
@@ -692,14 +733,16 @@ describe("what may and may not be cached", () => {
       files: ["src/auth.ts"],
     }));
     const branch = { sha: sha("fea7"), committedAt: T0 + 301 * DAY, files: ["src/auth.ts"] };
+    const workTree = await wikiRepositoryTree();
     const port = createFakeGit({
       graph: graphOf(long, {
         commits: [...chain(long), ...chain([branch], long[300].sha)],
         refs: { "refs/heads/main": long[0].sha, "refs/heads/feature": branch.sha },
+        workTree,
       }),
     });
     const reads = vi.spyOn(port, "firstParentHistory");
-    const placement = await open(port);
+    const placement = await openAt(port, workTree.toplevel);
     expect(Object.fromEntries(await placement.place(["fea7000", "f00dfeed"]))).toEqual({
       fea7000: { class: "off-line", full: branch.sha },
       f00dfeed: { class: "absent", proof: "wiki-repository" },

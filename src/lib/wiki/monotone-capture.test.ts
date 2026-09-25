@@ -8,6 +8,7 @@ import {
   type FakeCommitGraph,
   type FakeGraphCommit,
   type FakeWorkTree,
+  type GitPort,
 } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
 import {
@@ -166,7 +167,9 @@ async function judged(input: {
         stamp: input.stamp,
         placement,
         authority,
-        now: input.now,
+        // A fixed clock by default: three reads of the wall clock can straddle
+        // a 2 s boundary and re-issue three different read times.
+        now: input.now ?? (() => 1_700_000_000_000),
       }),
     );
   }
@@ -467,6 +470,7 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
       const shallow: Placement = { class: "shallow" };
       const timedOut: Placement = { class: "unknown", cause: "git-timed-out" };
       const missing: Placement = { class: "absent", proof: "wiki-repository" };
+      const undecided: Placement = { class: "absent", proof: "undecided" };
       const judge = async (map: Record<string, Placement>) => {
         const result = await checkMonotoneCapture({
           // Listed last-remedy first, so the order is the check's, not the Page's.
@@ -486,9 +490,32 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
         "shallow-history",
       );
       expect(await judge({ [f1]: timedOut, [stranger]: missing })).toBe("anchor-unavailable");
+      // An absence in a shape CodeWiki could not decide has no confirmation
+      // to wait for: it is retried, ahead of any missing evidence.
+      expect(await judge({ [f1]: undecided, [stranger]: missing })).toBe("anchor-unavailable");
       expect(await judge({ [stranger]: missing })).toBe("evidence-missing");
       expect(await judge({ [stranger]: { class: "absent", proof: "in-repo" } })).toBeNull();
     });
+  });
+
+  it("refuses an absence in a shape it could not decide as retryable, never as allowed or missing", async () => {
+    // No work tree in the fake: git cannot say where the wiki dir belongs.
+    const fixture = graph();
+    const placement = await open(fixture);
+    expect(placement.facts.shape.kind).toBe("unknown");
+    expect((await placement.place([stranger], { against: m2 })).get(stranger)).toEqual({
+      class: "absent",
+      proof: "undecided",
+    });
+
+    const result = await judged({ prior: page({ generated: m1, located: [stranger] }), stamp: m2, fixture });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [stranger] } });
+    if (!result.ok) {
+      expect(result.refusal.message).toContain("could not decide where the wiki dir sits");
+      expect(result.refusal.message).toMatch(/Nothing was written\. Retry\.$/);
+      // No fetch or confirmation is asked for where none could be taken.
+      expect(result.refusal.message).not.toContain("confirm");
+    }
   });
 
   it("allows a create, which holds no evidence, without asking git", async () => {
@@ -687,13 +714,73 @@ describe("a Missing-evidence confirmation", () => {
       if (!result.ok) {
         const message = result.refusal.message;
         expect(message).toContain(
-          `No fetch of origin/main is recorded in ${join(scratch, ".git", "FETCH_HEAD")}`,
+          `No fetch of origin/main at ${m4.slice(0, LABEL_SHA_LENGTH)}, the tip this write judged ` +
+            `its evidence against, is recorded in ${join(scratch, ".git", "FETCH_HEAD")}`,
         );
         expect(message).toContain(`Run \`git fetch origin\` in the code repository's main checkout (${scratch})`);
         expect(message).toContain("a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count");
         expect(message).toContain("Then confirm again.");
       }
     }
+  });
+
+  it("refuses when a fetch lands between placement and the check, and the next write judges what it brought", async () => {
+    // `stranger` is a teammate's trunk commit this clone has not fetched yet.
+    const fixture = inW();
+    const fake = createFakeGit({ graph: fixture });
+    const fetchLands = () => {
+      fixture.commits = [...fixture.commits, { sha: stranger, parents: [m4] }];
+      fixture.refs = { ...fixture.refs, "refs/remotes/origin/main": stranger };
+      fixture.fetchHeads = [{ ref: "origin/main", sha: stranger, at: READ_AT + 40_000 }];
+    };
+    // The git a write uses, except that a fetch in the main checkout (an
+    // autofetch, or the human's own) lands just before FETCH_HEAD is read.
+    const racing: GitPort = {
+      ...fake,
+      async fetchedSince(cwd, ref, since, opts) {
+        fetchLands();
+        return fake.fetchedSince(cwd, ref, since, opts);
+      },
+    };
+    const prior = page({ generated: m1, located: [stranger] });
+    const confirmation = { shas: [stranger], readAt: READ_AT };
+
+    _resetPlacementMemoForTests();
+    const raced = await checkMonotoneCapture({
+      prior,
+      stamp: m2,
+      placement: await openEvidencePlacement(target, { git: racing, mode: "write" }),
+      authority: "human",
+      confirmation,
+      git: racing,
+      now: () => NOW,
+    });
+    // Both the file and the ref now name stranger; neither describes the m4
+    // this write placed stranger against, so nothing vouches for its absence.
+    expect(raced).toMatchObject({
+      ok: false,
+      refusal: { code: "evidence-missing", values: [stranger], readAt: REISSUED },
+    });
+    if (!raced.ok) {
+      expect(raced.refusal.message).toContain(`No fetch of origin/main at ${m4.slice(0, LABEL_SHA_LENGTH)}`);
+    }
+
+    // The next write places against the tip that fetch left, where the
+    // "missing" value is on the trunk and newer than the stamp.
+    _resetPlacementMemoForTests();
+    const next = await checkMonotoneCapture({
+      prior,
+      stamp: m2,
+      placement: await openEvidencePlacement(target, { git: fake, mode: "write" }),
+      authority: "human",
+      confirmation,
+      git: fake,
+      now: () => NOW,
+    });
+    expect(next).toMatchObject({
+      ok: false,
+      refusal: { code: "checkout-behind", remedy: "pull", values: [stranger] },
+    });
   });
 
   it("refuses as retryable when git cannot say whether the main checkout fetched", async () => {

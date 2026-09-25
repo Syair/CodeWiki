@@ -165,12 +165,14 @@ describe("openEvidencePlacement over a commit graph", () => {
     });
   });
 
-  it("reads an absence as a wiki repository's when the shape cannot prove it off-trunk", async () => {
+  it("proves nothing by an absence the shape cannot place off-trunk, and says which shape it was", async () => {
     // No work tree in the fake: git cannot say where the wiki dir belongs.
+    // Such an absence proves nothing either, but no confirmation is taken
+    // there, so it is told apart from a wiki repository's.
     const unknownShape = await open(graph());
     expect(unknownShape.facts.shape.kind).toBe("unknown");
     expect(await classes(unknownShape, [stranger])).toEqual({
-      [stranger]: { class: "absent", proof: "wiki-repository" },
+      [stranger]: { class: "absent", proof: "undecided" },
     });
 
     const ignored = await open(
@@ -361,7 +363,8 @@ describe("openEvidencePlacement over a commit graph", () => {
       // Still placed, so a hashless baseline still reaches git as today.
       [r]: { class: "off-line", full: r },
       [m4]: { class: "off-line", full: m4 },
-      [unreachable]: { class: "absent", proof: "wiki-repository" },
+      // No work tree in the fake, so the shape is undecided too.
+      [unreachable]: { class: "absent", proof: "undecided" },
     });
     expect(placement.cost.lineWalks).toBe(0);
     expect(placement.cost.ancestorChecks).toBe(0);

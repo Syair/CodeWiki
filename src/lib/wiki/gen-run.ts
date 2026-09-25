@@ -90,9 +90,10 @@ export type StartGenRunInput = {
   /** Who the run acts for (ADR-0059), passed to the generation it starts. */
   authority: CallerAuthority;
   /**
-   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
-   * only. Threaded to it and never kept on the run's snapshot: it is
-   * authority data for this one call.
+   * A human's Missing-evidence confirmation (ADR-0059), which only a
+   * regeneration can use. Threaded to whichever operation runs, so a create
+   * refuses it rather than dropping it, and never kept on the run's snapshot:
+   * it is authority data for this one call.
    */
   confirmation?: MissingEvidenceConfirmation;
 };
@@ -115,6 +116,9 @@ const defaultRunner: GenRunner = (input, hooks) => {
     parent: input.target.parent,
     abortSignal: hooks.abortSignal,
     onEvent: hooks.onEvent,
+    // To both operations: a create refuses a confirmation itself (ADR-0059),
+    // so a caller that skipped the route's check is refused, never ignored.
+    ...(input.confirmation ? { confirmation: input.confirmation } : {}),
   };
   // Two operations, chosen the same way the SSE route chooses them (COD-174):
   // naming a slug is a request to replace that Page.
@@ -123,7 +127,6 @@ const defaultRunner: GenRunner = (input, hooks) => {
         ...shared,
         slug: input.target.overwriteSlug,
         reformat: input.target.reformat,
-        ...(input.confirmation ? { confirmation: input.confirmation } : {}),
       })
     : generatePage({
         ...shared,

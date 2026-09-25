@@ -35,6 +35,16 @@ const MISSING_EVIDENCE_HAND_OFF =
   "A direct Agent cannot confirm missing evidence; ask a human to fetch in the code " +
   "repository's main checkout and confirm in CodeWiki.";
 
+/**
+ * How a human clears missing evidence, as the tool descriptions word it: the
+ * fetch has to run in the main checkout, since a linked worktree's FETCH_HEAD
+ * never validates a confirmation (the user's decision of 2026-09-25), and an
+ * Agent relaying a description that dropped the condition would send the
+ * human somewhere their fetch cannot count.
+ */
+const HUMAN_CLEARS_MISSING_EVIDENCE =
+  "by fetching in the code repository's main checkout and confirming in CodeWiki";
+
 /** A `needs-checkout-remedy` summary: the refusal's own words, handed on when evidence is missing. */
 function remedySummary(outcome: { code: string; message: string }): string {
   return outcome.code === "evidence-missing"
@@ -69,8 +79,8 @@ export function registerWriteTools(
           'status "needs-checkout-remedy" means the Page holds evidence this ' +
           "checkout cannot stamp past, so the code repository has to move " +
           "first (its message says how); with code \"evidence-missing\" only a " +
-          "human can clear it, by fetching and confirming in CodeWiki, so hand " +
-          "the values to one; " +
+          `human can clear it, ${HUMAN_CLEARS_MISSING_EVIDENCE}, so hand the ` +
+          "values to one; " +
           'status "busy" means another wiki write holds the lock.',
         inputSchema: {
           ref: z
@@ -214,8 +224,8 @@ export function registerWriteTools(
           '"needs-checkout-remedy" means the Page on disk holds evidence this ' +
           "checkout cannot stamp past, so the code repository has to move " +
           'first (its message says how); nothing was written. With code "evidence-missing" ' +
-          "only a human can clear it, by fetching and confirming in CodeWiki, so " +
-          "hand the values to one. status " +
+          `only a human can clear it, ${HUMAN_CLEARS_MISSING_EVIDENCE}, so hand ` +
+          "the values to one. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +

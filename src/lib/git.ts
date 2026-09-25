@@ -836,12 +836,20 @@ export interface GitPort {
   lastFetchAt(cwd: string, trackingRef?: string | null): Promise<number | null>;
   /**
    * Whether the main checkout fetched `trackingRef` (`<remote>/<branch>`) at
-   * or after `sinceMs`, epoch ms: the one proof a **Missing-evidence
-   * confirmation** accepts (ADR-0059:88). It reads exactly one file,
-   * `<git-common-dir>/FETCH_HEAD`, and an entry counts only when it names
-   * `branch '<branch>' of <the remote's fetch URL>` at the sha
-   * `refs/remotes/<trackingRef>` holds now, in a file whose mtime is at or
-   * after `sinceMs`.
+   * `atSha`, at or after `sinceMs`, epoch ms: the one proof a
+   * **Missing-evidence confirmation** accepts (ADR-0059:88). It reads exactly
+   * one file, `<git-common-dir>/FETCH_HEAD`, and an entry counts only when it
+   * names `branch '<branch>' of <the remote's fetch URL>` at `atSha`, in a
+   * file whose mtime is at or after `sinceMs`, while
+   * `refs/remotes/<trackingRef>` still holds `atSha`.
+   *
+   * `atSha` is the tip the caller's placement judged the values against,
+   * never the ref as it stands when this runs. A fetch landing between that
+   * placement and this check (an IDE's autofetch, or the human's own fetch
+   * racing the confirmation) records the ref's new sha, which the ref then
+   * holds too, so a check against the ref alone would vouch for an absence
+   * that very fetch may have ended. Bound to the tip placement read, the proof
+   * describes the values placement judged, or nothing.
    *
    * Never a linked worktree's FETCH_HEAD, by the user's decision of
    * 2026-09-25: a fetch run there moves the shared refs but proves nothing a
@@ -851,10 +859,16 @@ export interface GitPort {
    * sha match narrows ADR-0059's text: an entry at another sha means the ref
    * moved since, so the file does not describe the value placement read.
    *
-   * False for a ref that does not exist, a remote git does not know, or no
-   * FETCH_HEAD; unanswered only when git or the file could not be read.
+   * False for a ref that does not exist or no longer holds `atSha`, a remote
+   * git does not know, or no FETCH_HEAD; unanswered only when git or the file
+   * could not be read.
    */
-  fetchedSince(cwd: string, trackingRef: string, sinceMs: number): Promise<GitAnswer<boolean>>;
+  fetchedSince(
+    cwd: string,
+    trackingRef: string,
+    sinceMs: number,
+    opts: { atSha: string },
+  ): Promise<GitAnswer<boolean>>;
   /**
    * Local `refs/heads/<branch>` against this clone's {@link trackingRef},
    * counted along each side's first-parent line — the same line Lag counts
@@ -1481,10 +1495,15 @@ export const systemGit: GitPort = {
     return seconds ? Number.parseInt(seconds, 10) * 1000 : null;
   },
 
-  async fetchedSince(cwd, trackingRef, sinceMs) {
+  async fetchedSince(cwd, trackingRef, sinceMs, { atSha }) {
+    const judged = atSha.trim().toLowerCase();
+    if (!isFullSha(judged)) return answered(false);
     const tracked = await trackedFetchOf(cwd, trackingRef);
     if (!tracked.ok) return tracked;
-    if (!tracked.value) return answered(false);
+    // The ref has moved off the tip placement judged: whatever FETCH_HEAD
+    // records now describes other values (see the interface). With the ref
+    // still there, `want.sha` is `judged`, so the entry must record it too.
+    if (!tracked.value || tracked.value.want.sha !== judged) return answered(false);
     // The common dir's file and no other: a linked worktree's FETCH_HEAD
     // never validates a confirmation (see the interface).
     const path = join(tracked.value.commonDir, "FETCH_HEAD");
@@ -2092,12 +2111,20 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return topology.fetchedAt ?? null;
     },
 
-    async fetchedSince(_cwd, trackingRef, sinceMs) {
+    async fetchedSince(_cwd, trackingRef, sinceMs, { atSha }) {
       if (!graph) return GIT_FAILED;
+      const judged = atSha.trim().toLowerCase();
       const slash = trackingRef.indexOf("/");
       const remote = trackingRef.slice(0, Math.max(0, slash));
       const now = graph.refs().get(`refs/remotes/${trackingRef}`);
-      if (!isBranchName(trackingRef) || !REMOTE_PATTERN.test(remote) || !now) {
+      // Bound to the tip placement judged, as the real adapter is: a ref that
+      // has moved off it since answers false, whatever the file records.
+      if (
+        !isFullSha(judged) ||
+        !isBranchName(trackingRef) ||
+        !REMOTE_PATTERN.test(remote) ||
+        now !== judged
+      ) {
         return answered(false);
       }
       // The main checkout's FETCH_HEAD, as the last fetch run there left it,
@@ -2116,7 +2143,7 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       const want = {
         branch: trackingRef.slice(slash + 1),
         url: fakeRemoteUrl(remote),
-        sha: now,
+        sha: judged,
       };
       return answered(at >= sinceMs && recordsTrackedFetch(content, want));
     },

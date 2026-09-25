@@ -10,6 +10,7 @@ import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
 import { regeneratePage } from "./regenerate-page";
 import { generatePage, type GenEvent } from "./generate-page";
+import { confirmationMisuseMessage } from "./monotone-capture";
 import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
@@ -1398,6 +1399,34 @@ describe("generatePage (fake agent)", () => {
 
       expect(result).toMatchObject({ ok: true, slug: "retry-logic" });
       expect(agent.calls).toHaveLength(1);
+    });
+
+    it("refuses a create that carries a Missing-evidence confirmation, before git or the Agent is asked", async () => {
+      // A create replaces no evidence, so a confirmation on one is a caller
+      // error: refused in Monotone capture's words, never silently dropped.
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await generatePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        // Not a repository: an anchor resolved first would refuse under `git`.
+        git: createFakeGit({}),
+        confirmation: { shas: ["abc1234"], readAt: 0 },
+        onEvent: (event) => events.push(event),
+      });
+
+      const message = confirmationMisuseMessage("create");
+      expect(message).toContain("A create replaces no evidence");
+      expect(result).toEqual({ ok: false, phase: "validation", errors: [message], attempts: 0, message });
+      expect(told(events)).toEqual([{ kind: "error", phase: "validation", message }]);
+      expect(agent.calls).toHaveLength(0);
+      await expect(readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
     });
 
     it("reports a Monotone refusal at publication under the checkout phase, with its refusal", async () => {

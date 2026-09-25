@@ -29,10 +29,15 @@ export type Placement =
   | { class: "off-line"; full: string }
   /**
    * Not reachable. `in-repo` is proven off-trunk: an in-repo clone holding the
-   * Page holds every trunk stamp on it. In a wiki repository it may simply be
-   * newer than the last fetch.
+   * Page holds every trunk stamp on it. In a `wiki-repository` it may simply
+   * be newer than the last fetch, which a fetch and a human's Missing-evidence
+   * confirmation settle. `undecided` is absence in a deployment shape CodeWiki
+   * could not decide: it proves nothing either, yet no stamp and no
+   * confirmation is taken there (ADR-0059), so it names no remedy and reads
+   * off-line, as every absence did before fetch-then-confirm existed, while a
+   * stamp refuses it.
    */
-  | { class: "absent"; proof: "in-repo" | "wiki-repository" }
+  | { class: "absent"; proof: "in-repo" | "wiki-repository" | "undecided" }
   /** Absent, or its containment undecidable, because the clone is shallow. */
   | { class: "shallow" }
   | {
@@ -69,6 +74,9 @@ export type PagePlacementSummary = {
    * Evidence values absent from a wiki repository's code clone, as the Page
    * stores them: they may simply be newer than its last fetch. An absent
    * value an in-repo clone proves off-trunk is not listed; it reads off-line.
+   * Nor is one in a shape CodeWiki could not decide (`undecided`), whose
+   * writes are all refused on the layout, so fetch-then-confirm could not
+   * resolve it.
    */
   missing: string[];
   /**

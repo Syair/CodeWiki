@@ -74,7 +74,8 @@ export type LagUnknownCause =
   | "no-anchor"
   /**
    * The anchor is not on the basis line: off-trunk, or absent from an in-repo
-   * clone, which proves it off-trunk (ADR-0040:19).
+   * clone, which proves it off-trunk (ADR-0040:19), or absent in a deployment
+   * shape CodeWiki could not decide, which has no fetch-first path.
    */
   | "off-line"
   /**
@@ -298,7 +299,10 @@ export function projectPageLag(
   }
   if (at === null) {
     // Off-line, and absent from an in-repo clone, which proves it off-trunk:
-    // ADR-0040:19's recovery.
+    // ADR-0040:19's recovery. Absent in a shape CodeWiki could not decide
+    // (`undecided`) reads here too, as every absence did before
+    // fetch-first: no fetch or confirmation is taken there, and the stamping
+    // write this recovery asks for names the layout error when refused.
     return lagUnknown("off-line", { anchor, trunk: order.trunk, truncated: order.truncated });
   }
 

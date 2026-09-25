@@ -319,6 +319,33 @@ describe("RegenerateModal under a Checkout remedy", () => {
     expect(screen.queryByText(/The Page is at HEAD/)).toBeNull();
     expect(enabledButtons()).toEqual(["Close", "Close"]);
   });
+
+  it("names the missing evidence and the main-checkout fetch once under fetch then confirm, offering nothing that writes", () => {
+    const missing = remedyNotice("fetch-then-confirm", "main");
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "aaaa111",
+      recommended: null,
+      alternates: [],
+      remedy: missing,
+      hasStaleRefs: true,
+    });
+
+    expect(
+      screen.getByText(/^This clone of the code repository lacks some of this Page's evidence/),
+    ).toBeVisible();
+    // The instruction names the main checkout (the user's decision of
+    // 2026-09-25), and the dialog prints it exactly once.
+    expect(missing.instruction).toContain("main checkout");
+    expect(document.body.textContent?.split(missing.instruction)).toHaveLength(2);
+    expect(document.body.textContent?.split("main checkout")).toHaveLength(2);
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
+    expect(screen.queryByRole("button", { name: "Content is still accurate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Rebuild/ })).toBeNull();
+    expect(screen.queryByText("Agent picker")).toBeNull();
+  });
 });
 
 /**
