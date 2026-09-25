@@ -14,7 +14,7 @@ import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
 import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
-import { formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";
+import { describeLag, formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";
 import { Button } from "@/components/ui/button";
 import {
   CHECKOUT_BEHIND_DOT,
@@ -183,7 +183,7 @@ export function DriftBanner({
             <dd>{verdict.drift}</dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Lag</dt>
             <dd>
-              <LagValue lag={verdict.lag} basis={basis} />
+              <LagValue lag={verdict.lag} basis={basis} underRemedy={remedy !== null} />
             </dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Anchor</dt>
             <dd>
@@ -284,10 +284,20 @@ export function DriftBanner({
  * on, since every figure carries `<ref>@<sha>` (ADR-0059). An unknown one says
  * why in Lag's own words: the verdict's reason quotes them only when Lag
  * decided the recommendation, and "Lag unknown" alone gives the reader
- * nothing to act on.
+ * nothing to act on. Under a Checkout remedy those words never ask for a
+ * Revalidation or regeneration (`describeLag`): the row sits under a
+ * Suggested line that offers no write until the remedy is done.
  */
-function LagValue({ lag, basis }: { lag: PageLag; basis: string | null }) {
-  if (lag.kind === "unknown") return <>{lag.reason}</>;
+function LagValue({
+  lag,
+  basis,
+  underRemedy,
+}: {
+  lag: PageLag;
+  basis: string | null;
+  underRemedy: boolean;
+}) {
+  if (lag.kind === "unknown") return <>{describeLag(lag, { underRemedy })}</>;
   return (
     <>
       {formatLag(lag)}

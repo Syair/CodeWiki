@@ -282,6 +282,34 @@ describe("DriftBanner under a Checkout remedy", () => {
     );
   });
 
+  it("never asks for a Revalidation or regeneration in the Lag row while the remedy stands", async () => {
+    // An off-line anchor beside a Location commit newer than HEAD: the verdict
+    // is the remedy's, and Lag's off-line words end by asking for a stamp.
+    const offLine = lagUnknown("off-line", { anchor: "aaaa111", trunk: "main", truncated: false });
+    expect(offLine.reason).toMatch(/Revalidate or regenerate/);
+    const report: DriftReport = { state: "stale", refs: [staleRef, behindRef] };
+    const verdict = freshnessVerdict(
+      { drift: report.state, lag: offLine, refs: report.refs, placement: PULL },
+      DEFAULT_FRESHNESS_THRESHOLDS,
+    );
+    render(
+      <DriftBanner
+        slug="auth"
+        drift={report}
+        verdict={verdict}
+        basis="origin/main@c0ffee100000"
+        stamps={{ generated_at_sha: "aaaa111" }}
+        onRegenerate={() => {}}
+        onOpenRef={() => {}}
+      />,
+    );
+    await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
+
+    expect(verdict.remedy).toBe("pull");
+    expect(detailsValue("Lag")).toBe("Anchor aaaa111 is not on main's first-parent history.");
+    expect(document.body.textContent).not.toMatch(/revalidat|regenerat/i);
+  });
+
   it("mounts the repair panel for a Broken Page with no remedy, as before", async () => {
     renderBanner({ state: "broken", refs: [goneRef] }, UNPLACED);
 

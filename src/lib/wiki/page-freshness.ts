@@ -31,7 +31,7 @@ import {
   type FreshnessVerdict,
   type RepairAction,
 } from "./freshness-verdict";
-import { formatLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
+import { describeLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
 import { computeWikiLag } from "./lag-trunk";
 import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
@@ -216,7 +216,9 @@ export async function pageFreshness(
       recommended: verdict.recommended,
       alternates: verdict.alternates,
       remedy,
-      lag: lag.kind === "known" ? formatLag(lag) : lag.reason,
+      // Under a remedy no stamping action is offered, so the Lag words never
+      // ask for one either: the Agent is told to stop and report the remedy.
+      lag: describeLag(lag, { underRemedy: verdict.remedy !== null }),
       lagCommits: lag.kind === "known" ? lag.commits : null,
       basis,
       references,

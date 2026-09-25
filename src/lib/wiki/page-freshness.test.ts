@@ -16,7 +16,7 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
-import { formatLag, lagUnknown } from "./lag";
+import { describeLag, lagUnknown } from "./lag";
 import { pageFreshness, readPageFreshness } from "./page-freshness";
 import { remedyInstruction } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
@@ -151,7 +151,7 @@ describe("pageFreshness", () => {
       alternates: reader.verdict.alternates,
       remedy: reader.verdict.remedy,
       tone: reader.verdict.tone,
-      lag: reader.lag.kind === "known" ? formatLag(reader.lag) : reader.lag.reason,
+      lag: describeLag(reader.lag, { underRemedy: reader.verdict.remedy !== null }),
       basis: reader.basis,
     });
   });
@@ -280,6 +280,34 @@ describe("pageFreshness", () => {
     ]);
     // Drift could not decide this one, which is a different fact.
     expect(result.unchecked).toEqual([expect.objectContaining({ path: "src/dup.ts", symbol: "run" })]);
+  });
+
+  it("never asks an Agent to revalidate or regenerate through lag while a remedy stands", async () => {
+    // Anchored on a side branch (off the trunk line), with one Reference
+    // re-pointed at aaaa000, newer than HEAD (cccc000): the remedy is pull.
+    const side = "dddd000000000000000000000000000000000000";
+    const checkout = createFakeGit({
+      graph: {
+        ...graph,
+        commits: [...graph.commits, { sha: side, parents: [history[3].sha], committedAt: T0 + DAY }],
+        refs: { ...graph.refs, "refs/heads/side": side },
+        head: history[2].sha,
+      },
+      files: ["src/auth.ts"],
+    });
+    const captured = await authPage(["login", "logout"], "dddd000");
+    const frontmatter = {
+      ...captured,
+      references: [{ ...captured.references[0], located_at: "aaaa000" }, captured.references[1]],
+    };
+
+    const result = await pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: checkout });
+    expect(result.remedy?.kind).toBe("pull");
+    expect(result.recommended).toBeNull();
+    // Lag's off-line fact, without the sentence asking for a stamp.
+    expect(result.lag).toBe("Anchor dddd000 is not on main's first-parent history.");
+    expect(result.lagCommits).toBeNull();
+    expect(`${result.reason} ${result.lag}`).not.toMatch(/revalidat|regenerat/i);
   });
 
   it("counts Lag on the placement the drift check read, never a trunk of its own", async () => {

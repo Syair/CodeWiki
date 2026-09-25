@@ -131,6 +131,14 @@ export type LagUnknownContext = {
 };
 
 /**
+ * How the `off-line` wording's last sentence begins: ADR-0040:19's recovery,
+ * which asks for a Revalidation or regeneration, both stamping actions.
+ * Named once so {@link describeLag} can leave that sentence out where no
+ * stamping action is offered, without a second wording of the fact before it.
+ */
+const OFF_LINE_RECOVERY = "Revalidate or regenerate on ";
+
+/**
  * The one wording of each {@link LagUnknownCause}: the single table every
  * surface's Lag Unknown text comes from. The `off-line` text, and `no-trunk`
  * without a configuration error, are the bytes Lag has always printed, which
@@ -141,7 +149,7 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
   "off-line": ({ anchor, trunk, truncated }) =>
     `Anchor ${anchor} is not on ${trunk}'s first-parent history` +
     `${truncated ? " within the commits read" : ""}. ` +
-    `Revalidate or regenerate on ${trunk} before trusting a Lag number.`,
+    `${OFF_LINE_RECOVERY}${trunk} before trusting a Lag number.`,
   "checkout-behind": ({ anchor, trunk, basis }) =>
     `Anchor ${anchor} is newer than this checkout and not on ${basis}'s first-parent ` +
     `history. Pull ${trunk} in the code repository before trusting a Lag number.`,
@@ -316,6 +324,24 @@ export function formatSpan(ms: number): string {
   if (days < 60) return `${Math.round(days / 7)} weeks`;
   if (days < 730) return `${Math.round(days / 30)} months`;
   return `${Math.round(days / 365)} years`;
+}
+
+/**
+ * A Page's Lag in words beside its verdict: a known one formatted with its
+ * span, an unknown one in its cause's wording.
+ *
+ * Under a **Checkout remedy** (ADR-0059) the verdict offers no stamping
+ * action, because this checkout cannot judge the Page. An `off-line` reason
+ * ends by asking for a Revalidation or regeneration, which would then sit
+ * beside a verdict that withholds both, so that sentence is left out and the
+ * fact before it kept; the remedy's own instruction says what to do first.
+ * Every other cause's wording asks for nothing a remedy withholds.
+ */
+export function describeLag(lag: PageLag, opts: { underRemedy: boolean }): string {
+  if (lag.kind === "known") return formatLag(lag);
+  if (!opts.underRemedy || lag.cause !== "off-line") return lag.reason;
+  const recovery = lag.reason.lastIndexOf(` ${OFF_LINE_RECOVERY}`);
+  return recovery < 0 ? lag.reason : lag.reason.slice(0, recovery);
 }
 
 /** "47 commits over 3 weeks" — Lag is never rendered as a bare number. */

@@ -25,7 +25,14 @@ import {
   openEvidencePlacement,
   type EvidencePlacement,
 } from "./evidence-placement";
-import { formatLag, freshnessAnchor, lagUnknown, projectPageLag, type TrunkOrder } from "./lag";
+import {
+  describeLag,
+  formatLag,
+  freshnessAnchor,
+  lagUnknown,
+  projectPageLag,
+  type TrunkOrder,
+} from "./lag";
 import {
   _resetTrunkOrderCacheForTests,
   buildTrunkOrder,
@@ -202,6 +209,23 @@ describe("when no number may be claimed", () => {
       "Anchor f00dfeed is not on main's first-parent history within the commits read. " +
         "Revalidate or regenerate on main before trusting a Lag number.",
     );
+  });
+
+  it("drops only the off-line recovery sentence under a Checkout remedy", () => {
+    const offLine = lagUnknown("off-line", { anchor: "f00dfeed", trunk: "main", truncated: true });
+    // No remedy: the words it always used, byte for byte.
+    expect(describeLag(offLine, { underRemedy: false })).toBe(offLine.reason);
+    // Under one the verdict offers no stamping action, so no sentence asks for one.
+    expect(describeLag(offLine, { underRemedy: true })).toBe(
+      "Anchor f00dfeed is not on main's first-parent history within the commits read.",
+    );
+    // Every other cause asks for nothing a remedy withholds, and keeps its words.
+    const shallow = lagUnknown("fetch-full-history", { anchor: "f00dfeed" });
+    expect(describeLag(shallow, { underRemedy: true })).toBe(shallow.reason);
+    const noTrunk = lagUnknown("no-trunk", { configError: null });
+    expect(describeLag(noTrunk, { underRemedy: true })).toBe(noTrunk.reason);
+    const known = { kind: "known" as const, commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 };
+    expect(describeLag(known, { underRemedy: true })).toBe(formatLag(known));
   });
 
   it("reads an anchor absent from a wiki repository's clone as off-line, as it always has", async () => {
