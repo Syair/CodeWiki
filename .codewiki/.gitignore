@@ -1,0 +1,5 @@
+# >>> codewiki: rules CodeWiki re-adds on every write; keep your own rules outside this block
+/.cache/
+/.locks/
+*.tmp
+# <<< codewiki

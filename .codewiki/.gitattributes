@@ -1,0 +1,5 @@
+# >>> codewiki: rules CodeWiki re-adds on every write; keep your own rules outside this block
+*.mdx text eol=lf
+*.json text eol=lf
+/index.json linguist-generated
+# <<< codewiki
