@@ -41,6 +41,7 @@ import { toPosixPath } from "@/lib/util/path";
 import {
   mayFoldUpdateExisting,
   mayPersistPolicy,
+  mayRepairAnchor,
   mayRevalidate,
   requiresCleanCitedPaths,
   type CallerAuthority,
@@ -126,6 +127,17 @@ export type PublicationPolicy = {
   /** The ADR-0007 renderability gate over the exact bytes to be published. */
   gate: boolean;
   rebuild: RebuildPolicy;
+  /**
+   * Stamps a **Location commit** on the one Reference the intent names, but
+   * only where prepare derives a Wiki repository (ADR-0059:94): there the
+   * stamp is trunk-checked (I2 on HEAD, then I6) exactly as an anchor is,
+   * and `references[refIndex].located_at` becomes HEAD. In the in-repo shape
+   * the Page and the code share commits, so nothing is stamped and nothing is
+   * checked. Placement-only: it never moves the Freshness anchor, a hash or
+   * an attestation, and never feeds Lag or a Drift git baseline. P5's interim
+   * form of ADR-0060's per-Reference stamp.
+   */
+  stampsLocation: boolean;
 };
 
 /**
@@ -141,17 +153,17 @@ export const PUBLICATION_POLICY: Record<
   PublicationIntentKind,
   PublicationPolicy
 > = {
-  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
-  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
-  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
-  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
-  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, rebuild: "best-effort" },
-  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, rebuild: "best-effort" },
-  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited" },
-  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, rebuild: "best-effort" },
-  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort" },
-  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, rebuild: "best-effort" },
-  "structural-move": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited" },
+  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited", stampsLocation: true },
+  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
+  "structural-move": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited", stampsLocation: false },
 };
 
 /**
@@ -186,8 +198,13 @@ export type PublicationIntent =
    * authorship — a Revalidation is not a claim about who wrote the Page.
    */
   | { kind: "revalidate"; authority: "human" | "direct" }
-  /** Drift repair re-anchoring one Reference; evidence is carried, not recaptured. */
-  | { kind: "repair-anchor" }
+  /**
+   * Drift repair re-anchoring one Reference, `references[refIndex]`: its
+   * hash and the Page's anchor are carried, never recaptured. In a Wiki
+   * repository that Reference is stamped with a Location commit
+   * ({@link PublicationPolicy.stampsLocation}); in-repo nothing is stamped.
+   */
+  | { kind: "repair-anchor"; refIndex: number }
   /**
    * A CrossLink rewritten in the body — repointed, unwrapped, or re-bound to a
    * merged target's id. The prose changes, so it is gated; nothing about the
@@ -281,6 +298,12 @@ export type PreparedPage = {
    * trailer, never written into the Page.
    */
   readonly evidenceReplaced: string[];
+  /**
+   * The Location commit this write stamped on the Reference it re-anchored
+   * (ADR-0059:94), as written: null for every write that stamps none, the
+   * in-repo shape's repairs included.
+   */
+  readonly locatedAt: string | null;
 };
 
 /**
@@ -385,7 +408,9 @@ export type PrepareResult =
 /* -------------------------------------------------------------------------- */
 
 /**
- * Resolve and verify the **Freshness anchor** for an anchor-capturing write.
+ * Resolve and verify the **Freshness anchor** for an anchor-capturing write,
+ * and the **Location commit** a repair stamps in a Wiki repository, which is
+ * held to the same checks on the same HEAD (ADR-0059:94).
  * I2 (ADR-0059): HEAD must lie exactly on the first-parent line of the
  * **Tracking ref** when the clone has one, else on the local **Trunk**'s, or
  * the write is refused naming where HEAD is.
@@ -815,7 +840,10 @@ function dropLocationCommits(data: Record<string, unknown>): void {
 /**
  * Whether the intent writes over a Page that must already exist: an update, so
  * judging it needs the bytes on disk. A create names none; an Area edit
- * without an identity is an existing Area's.
+ * without an identity is an existing Area's. A repair re-anchors a Reference
+ * of a Page on disk, and in a Wiki repository its Location stamp is judged
+ * against that Page (I6); it names its prior in the in-repo shape too, since
+ * the shape is known only once git is asked, and the prior is checked first.
  */
 function updatesExisting(intent: PublicationIntent): boolean {
   switch (intent.kind) {
@@ -823,6 +851,7 @@ function updatesExisting(intent: PublicationIntent): boolean {
     case "refresh":
     case "revalidate":
     case "regen-in-place":
+    case "repair-anchor":
       return true;
     case "area-jurisdiction":
       return intent.identity === undefined;
@@ -843,8 +872,9 @@ export const UNATTENDED_REWRITE_REFUSAL =
  * Why the caller's authority may not take this write, or null. ADR-0059: an
  * Unattended run never fold-updates an existing Page (a Direct update, a
  * regeneration in place, a fold into an Area that is on disk, a Category
- * rewritten in place) and never Revalidates. Both predicates fail closed, so
- * an authority they do not name is refused too.
+ * rewritten in place), never Revalidates, and never repairs an anchor, in
+ * either shape (:100). The predicates fail closed, so an authority they do
+ * not name is refused too.
  *
  * The two creating intents count by their prior, not their kind: a Category
  * pass reuses a matched Category in place under `category-create`, retitling
@@ -867,7 +897,27 @@ function authorityRefusal(
   if (intent.kind === "revalidate" && !mayRevalidate(authority)) {
     return "An Unattended run never Revalidates a Page (ADR-0059). Nothing was written.";
   }
+  if (intent.kind === "repair-anchor" && !mayRepairAnchor(authority)) {
+    return (
+      "An Unattended run never repairs a Reference's anchor (ADR-0059): choosing among a " +
+      "repair's ranked proposals is a human's call. Nothing was written."
+    );
+  }
   return null;
+}
+
+/**
+ * The raw Reference a repair names, or null when `references[refIndex]` is
+ * not a mapping on this Page: out of range, not an index, or not a Reference.
+ */
+function referenceAt(data: Record<string, unknown>, refIndex: number): Record<string, unknown> | null {
+  if (!Number.isSafeInteger(refIndex) || refIndex < 0) return null;
+  const refs = data.references;
+  if (!Array.isArray(refs) || refIndex >= refs.length) return null;
+  const ref: unknown = refs[refIndex];
+  return typeof ref === "object" && ref !== null && !Array.isArray(ref)
+    ? (ref as Record<string, unknown>)
+    : null;
 }
 
 /** Every Reference and Capability path a Page's raw frontmatter cites, posix, deduped. */
@@ -943,7 +993,11 @@ export type PrepareInput = {
    * disagree with the duplicate check that preceded it.
    */
   map?: RoutingMap | null;
-  /** A previously minted anchor to stamp instead of resolving a new one. */
+  /**
+   * A previously minted anchor to stamp instead of resolving a new one. Only
+   * an anchor-capturing intent takes one: a Location commit is always the
+   * HEAD a repair re-pointed its Reference against, resolved here.
+   */
   anchor?: ResolvedAnchor;
   /**
    * Who this write acts for (ADR-0059). Required: an omitted authority must
@@ -965,8 +1019,9 @@ export type PrepareInput = {
    */
   prior: string | null;
   /**
-   * A write-mode placement already opened on this target, for the anchor and
-   * Monotone capture to reuse. Omit it and {@link resolveAnchor} opens its own.
+   * A write-mode placement already opened on this target, for the anchor (or
+   * the Location commit, and the shape that decides whether one is stamped)
+   * and Monotone capture to reuse. Omit it and {@link resolveAnchor} opens its own.
    * Open it for this write, never before an Agent run: its facts and trunk
    * lines are the clone as it stood when it opened.
    */
@@ -988,9 +1043,10 @@ export type PrepareInput = {
  * Run the acceptance core for one Page. Writes nothing: the result is either a
  * refusal the caller surfaces, or a {@link PreparedPage} for an integrator.
  *
- * Order is load-bearing. The caller's authority and the on-disk prior are
- * checked before anything is read from git. Monotone capture follows the
- * anchor, since it judges that stamp. Stamping precedes capture so the hashes
+ * Order is load-bearing. The caller's authority, the on-disk prior and the
+ * Reference a repair names are checked before anything is read from git.
+ * Monotone capture follows the anchor or the Location commit, since it judges
+ * that stamp. Stamping precedes capture so the hashes
  * describe the Page that will exist; capture precedes the clean-path check
  * so an edit that landed before capture read the file is seen dirty; and
  * both precede the gate, so the gate validates the exact bytes to be published
@@ -1025,6 +1081,21 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     };
   }
 
+  const repair = input.intent.kind === "repair-anchor" ? input.intent : null;
+  if (repair) {
+    // Unparseable bytes are refused below, as they are for every intent.
+    const candidate = splitPageRaw(input.source);
+    if (candidate && !referenceAt(candidate.data, repair.refIndex)) {
+      return {
+        ok: false,
+        code: "invalid",
+        errors: [
+          `This Page has no Reference at index ${repair.refIndex} to re-anchor. Nothing was written.`,
+        ],
+      };
+    }
+  }
+
   let anchor: ResolvedAnchor | null = null;
   let anchorPlacement: EvidencePlacement | undefined = input.placement;
   if (policy.capturesAnchor) {
@@ -1045,12 +1116,50 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     }
   }
 
-  if (input.confirmation && !anchor) {
-    // Only a stamp replaces evidence; a carry keeps what the Page holds.
+  // A Location commit (ADR-0059:94). The shape comes from this write's own
+  // placement, never from a caller flag (ADR-0047:10). In a Wiki repository a
+  // reader whose clone sits between the Page's evidence and the repair would
+  // read a false Broken, and a repair from a feature branch would pin a
+  // location only that branch holds, so the stamp is HEAD, verified as an
+  // anchor is (I2 on HEAD, then code.root) and judged by I6 below. The
+  // in-repo shape's Page and code share commits: a repair there stamps and
+  // checks nothing, carrying any `located_at` it holds, and ADR-0028's branch
+  // repair stays valid. An undecided shape is refused by resolveAnchor, as
+  // configuration for a layout and as a retry for a git failure.
+  let location: ResolvedAnchor | null = null;
+  if (policy.stampsLocation) {
+    const placement =
+      anchorPlacement ??
+      (await openEvidencePlacement(
+        { cwd: input.cwd, wikiDir: input.wikiDir },
+        { git, mode: "write" },
+      ));
+    anchorPlacement = placement;
+    if (placement.facts.shape.kind !== "in-repo") {
+      const resolved = await resolveAnchor({
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        git,
+        now: input.now,
+        authority: input.authority,
+        placement,
+      });
+      if (!resolved.ok) return resolved;
+      location = resolved.anchor;
+    }
+  }
+  /** The commit this write stamps, whichever field records it. */
+  const stamp = anchor ?? location;
+
+  if (input.confirmation && !stamp) {
+    // Only a stamp replaces evidence; a carry keeps what the Page holds, and
+    // so does an in-repo repair, where no value can be missing evidence.
     return {
       ok: false,
       code: "invalid",
-      errors: [confirmationMisuseMessage({ stampless: input.intent.kind })],
+      errors: [
+        confirmationMisuseMessage(repair ? "in-repo" : { stampless: input.intent.kind }),
+      ],
     };
   }
 
@@ -1058,7 +1167,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   // holds. A create holds none, so it opens no placement, unless it carries a
   // confirmation, which Monotone capture refuses on its own terms.
   let evidenceReplaced: string[] = [];
-  if (anchor && (prior !== null || input.confirmation)) {
+  if (stamp && (prior !== null || input.confirmation)) {
     const placement =
       anchorPlacement ??
       (await openEvidencePlacement(
@@ -1078,7 +1187,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     }
     const monotone = await checkMonotoneCapture({
       prior,
-      stamp: anchor.full,
+      stamp: stamp.full,
       placement,
       authority: input.authority,
       git,
@@ -1141,6 +1250,13 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 
   if (policy.capture !== "none") dropLocationCommits(split.data);
 
+  if (location && repair) {
+    // The Reference was found in these same bytes before git was asked. The
+    // stamp is CodeWiki's own, as written (12 characters); whatever the
+    // candidate held there is replaced, never trusted.
+    referenceAt(split.data, repair.refIndex)!.located_at = location.sha;
+  }
+
   let source = joinPage(split.data, split.body);
 
   // Bind CrossLinks to target ids before capture and the gate, so the bytes
@@ -1181,9 +1297,11 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 
   // A carried anchor was minted under its own authority. This write's is
   // checked again, so an anchor minted for a person persists nothing when an
-  // Unattended caller carries it (ADR-0059).
+  // Unattended caller carries it (ADR-0059). A Location stamp detects policy
+  // as an anchor does, so a Wiki repository's first accepted repair records
+  // its code.root too.
   const policyWrites: PolicyWrites =
-    anchor && mayPersistPolicy(input.authority) ? { ...anchor.policyWrites } : {};
+    stamp && mayPersistPolicy(input.authority) ? { ...stamp.policyWrites } : {};
   const page = {
     title,
     slug: input.slug ?? null,
@@ -1192,6 +1310,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     policyWrites,
     prior,
     evidenceReplaced,
+    locatedAt: location?.sha ?? null,
   } as PreparedPage;
   accepted.add(page);
   return { ok: true, page };

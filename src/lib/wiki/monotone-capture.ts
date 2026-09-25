@@ -260,13 +260,25 @@ function confirmer(authority: CallerAuthority): string {
 /**
  * Why a write refuses a Missing-evidence confirmation it has no use for, in
  * the one wording every surface prints (ADR-0059): a create replaces no
- * evidence, and a write that stamps nothing (a carry, `stampless` naming its
- * kind) keeps the evidence the Page holds. Either way the caller writes again
- * without one. Generation refuses a create's confirmation before an Agent is
- * paid, and Publication refuses a carry's before placement, each with these
+ * evidence, a write that stamps nothing (a carry, `stampless` naming its
+ * kind) keeps the evidence the Page holds, and an in-repo wiki proves a value
+ * its clone lacks off-trunk, so it never needs one. Either way the caller
+ * writes again without one. Generation refuses a create's confirmation before
+ * an Agent is paid, Publication refuses a carry's and an in-repo repair's
+ * before placement, and Monotone capture an in-repo stamp's, each with these
  * bytes.
  */
-export function confirmationMisuseMessage(write: "create" | { stampless: string }): string {
+export function confirmationMisuseMessage(
+  write: "create" | "in-repo" | { stampless: string },
+): string {
+  if (write === "in-repo") {
+    return (
+      "A Missing-evidence confirmation answers only a wiki repository's missing evidence " +
+      "(ADR-0059). This wiki belongs to the code repository's own history, where a value the " +
+      "clone lacks is proven off-trunk and replaced without one: write again without the " +
+      "confirmation. Nothing was written."
+    );
+  }
   const what =
     write === "create"
       ? "A create replaces no evidence"
@@ -308,14 +320,7 @@ function confirmationRefusal(
   }
   const { shape } = input.facts;
   if (shape.kind === "in-repo") {
-    return {
-      code: "invalid",
-      message:
-        "A Missing-evidence confirmation answers only a wiki repository's missing evidence " +
-        "(ADR-0059). This wiki belongs to the code repository's own history, where a value the " +
-        "clone lacks is proven off-trunk and replaced without one: write again without the " +
-        "confirmation. Nothing was written.",
-    };
+    return { code: "invalid", message: confirmationMisuseMessage("in-repo") };
   }
   if (shape.kind !== "wiki-repository") {
     return {

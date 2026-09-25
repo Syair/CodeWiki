@@ -29,12 +29,9 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkDriftForPaths } from "@/lib/drift/affected";
-import { splitPage } from "@/lib/drift/frontmatter";
-import { contentHash } from "@/lib/drift/hash";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { sweepDrift } from "@/lib/drift/sweep";
 import { _clearSweepCache } from "@/lib/drift/sweep-cache";
-import { resolveSymbol } from "@/lib/drift/symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { freshnessNotice } from "@/lib/mcp/tools/read-tools";
 import {
@@ -47,15 +44,20 @@ import {
   type CloneOptions,
   type HermeticScratch,
 } from "@/test/scratch-clones";
+import {
+  dashboard,
+  pageSource,
+  pullReason,
+  readFreshness,
+  readVerdict,
+  sweptLag,
+} from "@/test/placement-surfaces";
 import { capabilitySearchHits } from "./capability-search";
-import { driftDashboardPages } from "./drift-payload";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
-import { summarizeWikiFreshness } from "./freshness-summary";
-import { freshnessAnchor, lagUnknown } from "./lag";
-import { _resetTrunkOrderCacheForTests, measureWikiLag, readTrunkBasis } from "./lag-trunk";
-import { pageFreshness, readPageFreshness } from "./page-freshness";
+import { lagUnknown } from "./lag";
+import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { remedyInstruction } from "./placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS, resolveFreshnessThresholds } from "./policy";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import type { WikiTarget } from "./target";
 
 const T = 1_700_000_000;
@@ -88,60 +90,6 @@ let dirs = 0;
  * 7-character abbreviation, which placement still reads.
  */
 const stamp = (sha: string) => sha.slice(0, 7);
-
-type SymbolRef = { kind: "symbol"; path: string; symbol: string; located_at?: string; hashed?: string };
-type FileRef = { kind: "file"; path: string };
-type Cap = { path: string; symbol: string; purpose: string; hashed: string };
-
-/** The body and signature hashes of `symbol` in `source`, as capture takes them. */
-async function hashes(source: string, symbol: string): Promise<{ body_hash: string; signature_hash: string }> {
-  const resolved = await resolveSymbol(source, "typescript", symbol);
-  if (!resolved) throw new Error(`fixture: ${symbol} does not resolve`);
-  return { body_hash: contentHash(resolved.text), signature_hash: contentHash(resolved.signature) };
-}
-
-/** The YAML lines of one Reference or Capability's hashes, taken from `source`. */
-async function hashLines(source: string | undefined, symbol: string, indent: string): Promise<string[]> {
-  if (source === undefined) return [];
-  const { body_hash, signature_hash } = await hashes(source, symbol);
-  return [`${indent}body_hash: "${body_hash}"`, `${indent}signature_hash: "${signature_hash}"`];
-}
-
-async function pageSource(
-  slug: string,
-  anchor: string,
-  refs: ReadonlyArray<SymbolRef | FileRef>,
-  caps: readonly Cap[] = [],
-): Promise<string> {
-  const lines = [
-    "---",
-    `id: ${slug.toUpperCase().replace(/-/g, "")}`,
-    `title: ${slug}`,
-    "type: module",
-    `generated_at_sha: "${anchor}"`,
-    "references:",
-  ];
-  for (const ref of refs) {
-    lines.push(`  - kind: ${ref.kind}`, `    path: ${ref.path}`);
-    if (ref.kind === "symbol") {
-      lines.push(`    symbol: ${ref.symbol}`);
-      if (ref.located_at) lines.push(`    located_at: "${ref.located_at}"`);
-      lines.push(...(await hashLines(ref.hashed, ref.symbol, "    ")));
-    }
-  }
-  if (caps.length > 0) lines.push("capabilities:");
-  for (const cap of caps) {
-    lines.push(
-      `  - path: ${cap.path}`,
-      `    symbol: ${cap.symbol}`,
-      `    purpose: ${cap.purpose}`,
-      "    status: exported",
-      ...(await hashLines(cap.hashed, cap.symbol, "    ")),
-    );
-  }
-  lines.push("---", "", `# ${slug}`, "");
-  return lines.join("\n");
-}
 
 /** A wiki repository W beside the scratch clones, holding the given Pages. */
 async function wikiRepository(pages: Record<string, string>): Promise<string> {
@@ -185,63 +133,6 @@ function spyingGit(): { git: GitPort; argv: string[]; history: Record<string, st
     },
   });
   return { git, argv, history };
-}
-
-/** Lag for every swept Page, measured as the drift dashboard does: on the sweep's own placement. */
-async function sweptLag(
-  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
-  git?: GitPort,
-) {
-  const measured = await measureWikiLag({
-    placement: swept.placement,
-    pages: swept.pages.map((page) => ({
-      key: page.slug,
-      anchor: freshnessAnchor(page),
-      files: page.refs.map((ref) => ref.ref.path),
-    })),
-    ...(git ? { git } : {}),
-  });
-  const reading = await readTrunkBasis(swept.placement, measured.order, {
-    ...(git ? { git } : {}),
-    now: () => 0,
-  });
-  return { ...measured, reading };
-}
-
-/** A Page's freshness as get_page reads it, from the source a wiki holds. */
-async function readFreshness(target: WikiTarget, slug: string, source: string, git?: GitPort) {
-  const split = splitPage(source);
-  if (!split) throw new Error(`fixture page ${slug} does not parse`);
-  return pageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
-}
-
-/** A Page's verdict as the reader route reads it: the one per-Page composition. */
-async function readVerdict(target: WikiTarget, slug: string, source: string, git?: GitPort) {
-  const split = splitPage(source);
-  if (!split) throw new Error(`fixture page ${slug} does not parse`);
-  return readPageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
-}
-
-/** The drift dashboard's rows and summary strip, composed as its route composes them. */
-async function dashboard(
-  target: WikiTarget,
-  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
-  lag: Awaited<ReturnType<typeof sweptLag>>,
-) {
-  const rows = driftDashboardPages(swept.pages, {
-    lag: lag.lag,
-    thresholds: await resolveFreshnessThresholds(target.wikiDir),
-  });
-  return { rows, summary: summarizeWikiFreshness(rows, { tipAt: lag.reading?.tipAt ?? null }) };
-}
-
-/** The words a Page held back by pull reads, `held` of `total` citations uncompared. */
-function pullReason(held: number, total: number): string {
-  return (
-    `${held} of ${total} citation${total === 1 ? "" : "s"} ${held === 1 ? "was" : "were"} not ` +
-    "compared, because this Page holds evidence newer than this checkout, whose working tree " +
-    `predates the code it describes. ${remedyInstruction("pull", "main")}`
-  );
 }
 
 /** ADR-0040:19's recovery verdict, byte for byte, for a Fresh Page off the trunk. */

@@ -19,15 +19,29 @@
  * read time itself comes from an injected clock.
  *
  * A wiki repository also records C's identity, `code.root` (ADR-0059:27): c1,
- * the first-parent root of the trunk. The last describe writes from a clone
- * of an unrelated repository, whose own root is x1.
+ * the first-parent root of the trunk. The code.root describe writes from a
+ * clone of an unrelated repository, whose own root is x1. The last describe
+ * has a history of its own, for a repair's Location commit.
  */
 
-import { mkdir, readFile, utimes, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkDriftForPaths } from "@/lib/drift/affected";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { proposeRepairsForPage } from "@/lib/drift/repair";
+import { sweepDrift } from "@/lib/drift/sweep";
+import { _clearSweepCache } from "@/lib/drift/sweep-cache";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import {
+  dashboard,
+  hashes,
+  pageSource,
+  pullReason,
+  readFreshness,
+  readVerdict,
+  sweptLag,
+} from "@/test/placement-surfaces";
 import {
   bareServer,
   cloneVia,
@@ -40,8 +54,13 @@ import {
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
+import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { pageFreshness } from "./page-freshness";
 import { prepare, publish, type PrepareResult, type PublicationIntent } from "./publication";
+import { applyAreaRefresh } from "./refresh-areas-apply";
+import { applyRepair } from "./repair-apply";
+import { savePage } from "./save-page";
+import type { WikiTarget } from "./target";
 
 const T = 1_700_000_000;
 /** The refused read's time: a whole hour, so already on the 2 s boundary. */
@@ -618,5 +637,273 @@ describe("code.root", { timeout: 60_000 }, () => {
     if (!accepted.ok) return;
     await publish(accepted.page, { wikiDir, context: "test" });
     expect(await policyOf(wikiDir)).toBe(POLICY);
+  });
+});
+
+/**
+ * A repair's Location commit (ADR-0059:94), stamped by CodeWiki itself and
+ * then judged by every later reader and writer, on a history of its own:
+ *
+ *   server main:  e1 ─ m ─ r      e1: src/auth.ts (login), src/session.ts (refresh)
+ *                                 m:  src/audit.ts
+ *                                 r:  src/session.ts renamed to src/tokens.ts
+ *
+ * A Page is written at E1 = e1 against src/session.ts and repaired at R = r
+ * from a clone at r. A reader or writer whose clone sits between the two, at
+ * m, lacks src/tokens.ts: were the repaired Reference compared there it would
+ * read Broken, and were the Page stamped there its evidence would move behind
+ * the Location commit.
+ */
+describe("a Location commit a repair stamped", { timeout: 60_000 }, () => {
+  const AUTH = "export function login(user: string): boolean {\n  return user.length > 0;\n}\n";
+  const SESSION = "export function refresh(token: string): string {\n  return token.trim();\n}\n";
+  const AUDIT = "export function audit(event: string): void {\n  console.log(event);\n}\n";
+
+  let e1: string;
+  let m: string;
+  let r: string;
+  /** A clone at R: HEAD, main and origin/main all at r. */
+  let atR: string;
+  /** A clone between E1 and R: HEAD and main at m, origin/main at r. */
+  let between: string;
+  let sessionHashes: { body_hash: string; signature_hash: string };
+
+  beforeAll(async () => {
+    const seed = join(scratch.dir, "location-seed");
+    await scratchGit(scratch.dir, "init", "--quiet", seed);
+    e1 = await commit(seed, { "src/auth.ts": AUTH, "src/session.ts": SESSION }, "e1", T + 101);
+    m = await commit(seed, { "src/audit.ts": AUDIT }, "m", T + 102);
+    r = await commit(seed, { "src/session.ts": null, "src/tokens.ts": SESSION }, "r: rename", T + 103);
+    const locationServer = await bareServer(join(scratch.dir, "location.git"));
+    await scratchGit(seed, "push", "--quiet", locationServer.url, "main");
+    atR = await codeClone({}, locationServer.url);
+    between = await codeClone({}, locationServer.url);
+    await scratchGit(between, "reset", "--quiet", "--hard", m);
+    sessionHashes = await hashes(SESSION, "refresh");
+  }, 120_000);
+
+  beforeEach(() => {
+    _resetTrunkOrderCacheForTests();
+    _clearSweepCache();
+  });
+
+  afterEach(() => {
+    _clearSweepCache();
+  });
+
+  /** A wiki repository beside the clones: policy declaring trunk main, and the given Pages. */
+  async function wikiRepository(pages: Record<string, string>): Promise<string> {
+    dirs += 1;
+    const wikiDir = join(scratch.dir, `w${dirs}`);
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "policy.json"), POLICY, "utf8");
+    for (const [slug, source] of Object.entries(pages)) {
+      await writeFile(join(wikiDir, `${slug}.mdx`), source, "utf8");
+    }
+    return wikiDir;
+  }
+
+  /** Every file in the wiki dir, name to bytes: what a refused write must leave alone. */
+  async function snapshot(wikiDir: string): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    for (const name of (await readdir(wikiDir)).filter((file) => /\.(mdx|json)$/.test(file)).sort()) {
+      out[name] = await readFile(join(wikiDir, name), "utf8");
+    }
+    return out;
+  }
+
+  /** The Page written at E1: the Reference to repair first, one that never moved second. */
+  const movedPage = () =>
+    pageSource("moved", stamp(e1), [
+      { kind: "symbol", path: "src/session.ts", symbol: "refresh", hashed: SESSION },
+      { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
+    ]);
+
+  /** Repair the moved Page's first Reference at R, as the repair dialog does. */
+  async function repairAtR(wikiDir: string): Promise<string> {
+    const result = await applyRepair(
+      "moved",
+      0,
+      { kind: "symbol", path: "src/session.ts", symbol: "refresh", ...sessionHashes },
+      { kind: "symbol", path: "src/tokens.ts", symbol: "refresh" },
+      { cwd: atR, wikiDir },
+      { authority: "human" },
+    );
+    expect(result).toEqual({ kind: "ok", locatedAt: stamp(r) });
+    return readFile(join(wikiDir, "moved.mdx"), "utf8");
+  }
+
+  it("repair: stamps located_at = R, and a clone between E1 and R reads it Checkout behind on every surface", async () => {
+    const wikiDir = await wikiRepository({ moved: await movedPage() });
+
+    const source = await repairAtR(wikiDir);
+    const repaired = splitPage(source)!.frontmatter;
+    expect(repaired.references[0]).toEqual({
+      kind: "symbol",
+      path: "src/tokens.ts",
+      symbol: "refresh",
+      ...sessionHashes,
+      located_at: stamp(r),
+    });
+    expect(repaired.generated_at_sha).toBe(stamp(e1));
+
+    // At R itself the repaired Reference is compared, and holds.
+    const home = await sweepDrift({ target: { cwd: atR, wikiDir }, selection: { kind: "all" } });
+    if (!home.ok) throw new Error(home.message);
+    expect(home.pages[0].refs.map((ref) => ref.status)).toEqual(["fresh", "fresh"]);
+
+    // Between E1 and R: the Location commit is newer than HEAD, so that
+    // Reference goes uncompared instead of reading Broken, alike on every
+    // surface, the same as a hand-written stamp (placement-acceptance.test.ts).
+    _clearSweepCache();
+    const target: WikiTarget = { cwd: between, wikiDir };
+    const located = { cause: "checkout-behind", value: "location", commit: stamp(r) };
+    const swept = await sweepDrift({ target, selection: { kind: "all" } });
+    if (!swept.ok) throw new Error(swept.message);
+    const [row] = swept.pages;
+    expect(row.refs.map((ref) => [ref.status, ref.notCompared])).toEqual([
+      ["unknown", located],
+      ["fresh", undefined],
+    ]);
+    expect(row.placement).toMatchObject({ newer: [stamp(r)], missing: [], shallow: [] });
+    const cached = await sweepDrift({ target, selection: { kind: "all" }, cached: true });
+    if (!cached.ok) throw new Error(cached.message);
+    expect(cached.pages.map((page) => [page.state, page.placement])).toEqual([["unknown", row.placement]]);
+
+    expect(await checkDriftForPaths(target, ["src/tokens.ts"])).toMatchObject({
+      ok: true,
+      pages: [],
+      checkoutBehind: 1,
+    });
+    expect(await proposeRepairsForPage("moved", target)).toEqual({ slug: "moved", repairs: [] });
+
+    const read = await readVerdict(target, "moved", source);
+    expect(read.verdict).toMatchObject({
+      remedy: "pull",
+      reason: pullReason(1, 2),
+      recommended: null,
+      alternates: [],
+    });
+    expect(await readFreshness(target, "moved", source)).toMatchObject({
+      changed: [],
+      unchecked: [],
+      checkoutBehind: [expect.objectContaining({ path: "src/tokens.ts", symbol: "refresh" })],
+    });
+    const { rows, summary } = await dashboard(target, swept, await sweptLag(swept));
+    expect(rows.map((page) => page.verdict)).toEqual([read.verdict]);
+    expect(summary).toMatchObject({ byRemedy: { pull: 1 }, byDrift: { broken: 0 } });
+  });
+
+  it("save_page after Location stamp: a direct update from a clone between E1 and R is refused, though its candidate holds no located_at", async () => {
+    const wikiDir = await wikiRepository({ moved: await movedPage() });
+    await repairAtR(wikiDir);
+    const before = await snapshot(wikiDir);
+    // A rewrite that cites nothing: the candidate save_page builds carries
+    // no Reference, so no Location commit, of its own.
+    const update = {
+      id: "MOVED",
+      title: "moved",
+      type: "module" as const,
+      body: "# moved\n\nRewritten prose that cites nothing at all.\n",
+    };
+
+    const refused = await savePage(update, { cwd: between, wikiDir, authority: "direct" });
+
+    expect(refused).toMatchObject({
+      status: "needs-checkout-remedy",
+      code: "checkout-behind",
+      remedy: "pull",
+      values: [stamp(r)],
+      readAt: null,
+    });
+    expect(await snapshot(wikiDir)).toEqual(before);
+
+    // After a pull, the same update lands.
+    expect(await savePage(update, { cwd: atR, wikiDir, authority: "direct" })).toMatchObject({
+      status: "updated",
+    });
+  });
+
+  it("Refresh Areas after Location stamp: a re-cluster from a clone between E1 and R is refused whole", async () => {
+    const area = (id: string, title: string, path: string) =>
+      [
+        "---",
+        `id: ${id}`,
+        `title: ${title}`,
+        "type: overview",
+        "role: area",
+        `generated_at_sha: "${stamp(e1)}"`,
+        "references:",
+        "  - kind: file",
+        `    path: ${path}`,
+        "---",
+        "",
+        "Body.",
+        "",
+      ].join("\n");
+    const wikiDir = await wikiRepository({
+      keep: area("AREA_KEEP", "Keep", "src/session.ts"),
+      old: area("AREA_OLD", "Old", "src/audit.ts"),
+      detail: [
+        "---",
+        "id: DETAIL",
+        "title: Detail",
+        "type: module",
+        "parent: AREA_OLD",
+        `generated_at_sha: "${stamp(e1)}"`,
+        "references: []",
+        "---",
+        "",
+        '<CrossLink id="AREA_OLD" page="Old" />',
+        "",
+      ].join("\n"),
+    });
+    // The Area's jurisdiction followed the rename, repaired at R.
+    const repaired = await applyRepair(
+      "keep",
+      0,
+      { kind: "file", path: "src/session.ts" },
+      { kind: "file", path: "src/tokens.ts" },
+      { cwd: atR, wikiDir },
+      { authority: "human" },
+    );
+    expect(repaired).toEqual({ kind: "ok", locatedAt: stamp(r) });
+    const before = await snapshot(wikiDir);
+
+    // The re-cluster rebuilds Keep's References from its file list, so only
+    // the Page on disk still names the Location commit.
+    await expect(
+      applyAreaRefresh({
+        wikiDir,
+        cwd: between,
+        names: [],
+        plan: {
+          strategy: "recluster",
+          beforeUnmapped: 0,
+          afterUnmapped: 0,
+          assignments: [],
+          newAreas: [],
+          reclusteredAreas: [
+            {
+              areaId: "AREA_KEEP",
+              title: "Keep",
+              slug: "keep",
+              files: ["src/audit.ts", "src/tokens.ts"],
+              added: ["src/audit.ts"],
+              removed: [],
+              overlap: 0.5,
+            },
+          ],
+          dissolvedAreas: [
+            { areaId: "AREA_OLD", title: "Old", successor: { kind: "existing", areaId: "AREA_KEEP" } },
+          ],
+          possiblyMisparentedPages: [],
+        },
+      }),
+    ).rejects.toThrow(
+      `keep: This Page holds evidence newer than ${stamp(m)}, the commit this write would stamp (${stamp(r)})`,
+    );
+    // Nothing moved: not the Area, not the one it would absorb, not its child.
+    expect(await snapshot(wikiDir)).toEqual(before);
   });
 });

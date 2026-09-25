@@ -114,30 +114,32 @@ describe("Publication", () => {
         verified: string,
         gate: boolean,
         rebuild: string,
+        stampsLocation: boolean,
       ]
     > = {
-      generate: [true, "lenient", "clear", true, "best-effort"],
-      "regen-in-place": [true, "lenient", "clear", true, "best-effort"],
-      "direct-create": [true, "lenient", "clear", true, "best-effort"],
-      "direct-update": [true, "lenient", "clear", true, "best-effort"],
-      refresh: [true, "strict", "clear", true, "best-effort"],
-      revalidate: [true, "strict", "stamp", true, "best-effort"],
-      "repair-anchor": [false, "none", "preserve", false, "awaited"],
-      "link-rebind": [false, "none", "preserve", true, "best-effort"],
-      "area-jurisdiction": [true, "lenient", "clear", true, "best-effort"],
-      "category-create": [true, "none", "clear", true, "best-effort"],
-      "structural-move": [false, "none", "preserve", false, "awaited"],
+      generate: [true, "lenient", "clear", true, "best-effort", false],
+      "regen-in-place": [true, "lenient", "clear", true, "best-effort", false],
+      "direct-create": [true, "lenient", "clear", true, "best-effort", false],
+      "direct-update": [true, "lenient", "clear", true, "best-effort", false],
+      refresh: [true, "strict", "clear", true, "best-effort", false],
+      revalidate: [true, "strict", "stamp", true, "best-effort", false],
+      "repair-anchor": [false, "none", "preserve", false, "awaited", true],
+      "link-rebind": [false, "none", "preserve", true, "best-effort", false],
+      "area-jurisdiction": [true, "lenient", "clear", true, "best-effort", false],
+      "category-create": [true, "none", "clear", true, "best-effort", false],
+      "structural-move": [false, "none", "preserve", false, "awaited", false],
     };
 
     it.each(Object.entries(EXPECTED))(
       "%s",
-      (kind, [capturesAnchor, capture, verified, gate, rebuild]) => {
+      (kind, [capturesAnchor, capture, verified, gate, rebuild, stampsLocation]) => {
         expect(PUBLICATION_POLICY[kind as PublicationIntentKind]).toEqual({
           capturesAnchor,
           capture,
           verified,
           gate,
           rebuild,
+          stampsLocation,
         });
       },
     );
@@ -154,6 +156,20 @@ describe("Publication", () => {
       // freshness without advancing the anchor is the stale-baseline bug.
       for (const policy of Object.values(PUBLICATION_POLICY)) {
         if (policy.capture !== "none") expect(policy.capturesAnchor).toBe(true);
+      }
+    });
+
+    it("only ever stamps a Location commit on an intent that moves no other evidence", () => {
+      // ADR-0059:94: a Location commit is placement-only. It never moves the
+      // Freshness anchor, a hash or an attestation, so COD-140's carried hash
+      // stands beside it.
+      for (const [kind, policy] of Object.entries(PUBLICATION_POLICY)) {
+        if (!policy.stampsLocation) continue;
+        expect([policy.capturesAnchor, policy.capture, policy.verified], kind).toEqual([
+          false,
+          "none",
+          "preserve",
+        ]);
       }
     });
   });
@@ -347,9 +363,10 @@ describe("Publication", () => {
 
     it("carries attested evidence untouched when re-anchoring a Reference", async () => {
       // A repair changes where a Reference points, and asserts nothing new
-      // about freshness — no anchor, no capture, no attestation change.
-      const result = await prepared(
-        { kind: "repair-anchor" },
+      // about freshness — no anchor, no capture, no attestation change. The
+      // default fixture is the in-repo shape, which stamps no Location commit.
+      const result = await updated(
+        { kind: "repair-anchor", refIndex: 0 },
         draft({
           extra: {
             id: IDENTITY.id,
@@ -357,8 +374,7 @@ describe("Publication", () => {
             verified_at_sha: "old1234",
             verified_by: "human",
           },
-        }),
-        { slug: "login-flow", git: createFakeGit({}) },
+        }).replace("references: []", "references:\n  - kind: file\n    path: src/login.ts"),
       );
 
       expect(result.ok).toBe(true);
@@ -371,6 +387,8 @@ describe("Publication", () => {
         verifiedAtSha: "old1234",
         sourceClean: false,
       });
+      expect(result.page.locatedAt).toBeNull();
+      expect(raw.references).toEqual([{ kind: "file", path: "src/login.ts" }]);
     });
 
     it("preserves identity and forest position on a direct update", async () => {
@@ -845,6 +863,194 @@ describe("Publication", () => {
         code: "configuration",
         errors: [`Refusing to anchor this Page: ${identityError}`],
       });
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * A repair's **Location commit** (ADR-0059:94): prepare derives the shape.
+   * In a Wiki repository (here the wiki dir the fake code repository
+   * ignores) the repaired Reference is stamped with HEAD after the checks an
+   * anchor gets; in the in-repo shape nothing is stamped or checked.
+   */
+  describe("a repair's Location commit (ADR-0059:94)", () => {
+    const wikiRepository = (opts: Omit<Parameters<typeof stampingGit>[0], "cwd"> = {}) =>
+      stampingGit({ cwd, ignored: [".codewiki/"], ...opts });
+    const repair: PublicationIntent = { kind: "repair-anchor", refIndex: 0 };
+
+    /** The Page on disk: its anchor, and the Location commits its two References hold. */
+    const onDisk = (anchor: string, located: { first?: string; second?: string } = {}) =>
+      [
+        "---",
+        `id: ${IDENTITY.id}`,
+        "title: Login flow",
+        "type: module",
+        `generated_at_sha: ${anchor}`,
+        `verified_at_sha: ${anchor}`,
+        "verified_by: human",
+        "references:",
+        "  - kind: symbol",
+        "    path: src/session.ts",
+        "    symbol: refresh",
+        ...(located.first ? [`    located_at: ${located.first}`] : []),
+        "    body_hash: carried-body",
+        "    signature_hash: carried-signature",
+        "  - kind: file",
+        "    path: src/auth.ts",
+        ...(located.second ? [`    located_at: ${located.second}`] : []),
+        "---",
+        "",
+        "# Login flow",
+        "",
+        "Prose that is long enough to read as a real page.",
+        "",
+      ].join("\n");
+
+    /** The candidate as repair-apply builds it: the bytes on disk, the first Reference re-pointed. */
+    const repaired = (prior: string) =>
+      prior.replace("    path: src/session.ts", "    path: src/tokens.ts");
+
+    const referencesOf = (source: string) =>
+      rawOf(source).references as Array<Record<string, unknown>>;
+
+    it("stamps HEAD, twelve characters, on the repaired Reference alone, carrying every other value", async () => {
+      // HEAD is origin/main's tip; the Page was written at the root, and the
+      // Reference being repaired was last located there too.
+      const w = wikiRepository({ extraCommits: 1 });
+      const [head, root] = w.line;
+      const prior = onDisk(root.slice(0, 12), { first: root.slice(0, 12) });
+
+      const result = await updated(repair, repaired(prior), { prior, git: w.git });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.page.locatedAt).toBe(head.slice(0, 12));
+      const [moved, other] = referencesOf(result.page.source);
+      expect(moved).toEqual({
+        kind: "symbol",
+        path: "src/tokens.ts",
+        symbol: "refresh",
+        located_at: head.slice(0, 12),
+        body_hash: "carried-body",
+        signature_hash: "carried-signature",
+      });
+      expect(other).toEqual({ kind: "file", path: "src/auth.ts" });
+      // Placement-only: the anchor and the attestation stay the Page's own.
+      const raw = rawOf(result.page.source);
+      expect([raw.generated_at_sha, raw.verified_at_sha, raw.verified_by]).toEqual([
+        root.slice(0, 12),
+        root.slice(0, 12),
+        "human",
+      ]);
+      expect(raw.generated_at).toBeUndefined();
+      // The first accepted interactive stamp in a Wiki repository records
+      // what it detected, as an anchor's would (ADR-0059:27).
+      expect(result.page.policyWrites).toEqual({ trunk: "main", codeRoot: root });
+    });
+
+    it("is trunk-checked only in a Wiki repository: refused off-trunk there, carried in-repo", async () => {
+      const prior = onDisk("old1234", { first: "0123456789ab" });
+
+      const offTrunk = await updated(repair, repaired(prior), {
+        prior,
+        git: wikiRepository({ branch: "feature" }).git,
+      });
+      expect(offTrunk).toMatchObject({ ok: false, code: "off-trunk" });
+      if (!offTrunk.ok) expect(offTrunk.errors[0]).toContain('HEAD is on branch "feature"');
+
+      // In-repo, ADR-0028's branch repair stays valid: no trunk check, no
+      // stamp, the Location commit the Reference holds is carried, and even
+      // values no placement could read are no refusal.
+      const inRepo = await updated(repair, repaired(prior), {
+        prior,
+        git: stampingGit({ cwd, branch: "feature" }).git,
+      });
+      expect(inRepo.ok).toBe(true);
+      if (!inRepo.ok) return;
+      expect(inRepo.page.locatedAt).toBeNull();
+      expect(inRepo.page.policyWrites).toEqual({});
+      expect(referencesOf(inRepo.page.source)[0].located_at).toBe("0123456789ab");
+    });
+
+    it("judges the Location stamp against the Page on disk, whatever the candidate holds (I6)", async () => {
+      // HEAD is one commit behind origin/main, whose tip the Page on disk
+      // records as its second Reference's Location commit. The candidate has
+      // lost it; the Page on disk has not.
+      const behind = wikiRepository({ extraCommits: 1, behind: 1 });
+      const prior = onDisk(behind.stamp, { second: behind.line[0] });
+      const candidate = repaired(prior).replace(`\n    located_at: ${behind.line[0]}`, "");
+      expect(candidate).not.toContain(behind.line[0]);
+
+      const result = await updated(repair, candidate, { prior, git: behind.git });
+
+      expect(result).toMatchObject({
+        ok: false,
+        code: "checkout-behind",
+        refusal: { code: "checkout-behind", remedy: "pull", values: [behind.line[0]], readAt: null },
+      });
+    });
+
+    it("refuses an Unattended repair in either shape", async () => {
+      const prior = onDisk("old1234");
+      for (const git of [stampingGit({ cwd }).git, wikiRepository().git]) {
+        const result = await updated(repair, repaired(prior), { prior, git, authority: "unattended" });
+        expect(result).toMatchObject({ ok: false, code: "forbidden" });
+        if (!result.ok) expect(result.errors[0]).toContain("An Unattended run never repairs");
+      }
+    });
+
+    it("refuses a shape it cannot decide: a layout as configuration, a git failure as a retry", async () => {
+      const prior = onDisk("old1234");
+
+      // The wiki dir is the code repository's own top level.
+      const layout = await updated(repair, repaired(prior), {
+        prior,
+        cwd: wikiDir,
+        git: stampingGit({ cwd: wikiDir }).git,
+      });
+      expect(layout).toMatchObject({ ok: false, code: "configuration" });
+      if (!layout.ok) expect(layout.errors[0]).toContain("own top level");
+
+      const unanswered = await updated(repair, repaired(prior), {
+        prior,
+        git: stampingGit({ cwd, timeouts: ["isIgnored"] }).git,
+      });
+      expect(unanswered).toMatchObject({ ok: false, code: "anchor-unavailable" });
+      if (!unanswered.ok) expect(unanswered.errors[0]).toContain("Retry");
+    });
+
+    it("refuses a missing prior, or a Reference the Page does not hold, before git is asked", async () => {
+      // A flat fake cannot even derive the shape: reaching git would refuse
+      // these anchor-unavailable instead.
+      const flat = createFakeGit({});
+      const prior = onDisk("old1234");
+
+      const noPrior = await prepared(repair, repaired(prior), { slug: "login-flow", git: flat });
+      expect(noPrior).toMatchObject({ ok: false, code: "invalid" });
+      if (!noPrior.ok) expect(noPrior.errors[0]).toContain("No on-disk prior");
+
+      const outOfRange = await updated({ kind: "repair-anchor", refIndex: 2 }, repaired(prior), {
+        prior,
+        git: flat,
+      });
+      expect(outOfRange).toEqual({
+        ok: false,
+        code: "invalid",
+        errors: ["This Page has no Reference at index 2 to re-anchor. Nothing was written."],
+      });
+    });
+
+    it("refuses a Missing-evidence confirmation on an in-repo repair, which stamps nothing", async () => {
+      const prior = onDisk("old1234");
+      const result = await updated(repair, repaired(prior), {
+        prior,
+        confirmation: { shas: ["old1234"], readAt: 0 },
+      });
+      expect(result).toMatchObject({ ok: false, code: "invalid" });
+      if (!result.ok) {
+        expect(result.errors[0]).toContain("This wiki belongs to the code repository's own history");
+      }
     });
   });
 
@@ -1424,7 +1630,8 @@ describe("Publication", () => {
       const carries: PublicationIntent[] = [
         { kind: "link-rebind" },
         { kind: "structural-move" },
-        { kind: "repair-anchor" },
+        // In-repo: a repair stamps no Location commit and keeps the one it has.
+        { kind: "repair-anchor", refIndex: 0 },
       ];
       for (const intent of carries) {
         const result = await prepared(intent, page, { slug: "login-flow", prior: page });
