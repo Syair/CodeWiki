@@ -248,7 +248,7 @@ export async function rmScratch(dir: string): Promise<void> {
  * Set on every harness git call that reads a repository these tests did not
  * make. The partial-clone check is what keeps such a read off the network;
  * these make a case it misses fail instead of fetching lazily from a promisor
- * remote (GIT_NO_LAZY_FETCH, git 2.44 and later) or waiting on a credential
+ * remote (GIT_NO_LAZY_FETCH, git 2.45 and later) or waiting on a credential
  * prompt (GIT_TERMINAL_PROMPT).
  */
 const OFFLINE: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };

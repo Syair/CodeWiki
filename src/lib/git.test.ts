@@ -138,6 +138,16 @@ describe("runGit", () => {
     });
   });
 
+  it("files output that outgrows the buffer with timeouts, never as a spawn failure", async () => {
+    // An unbounded rev-list on a large enough repository overflows the same
+    // way; that must read as too large to answer, never as "not there".
+    expect(await runGit(plainDir, ["version"], { maxBuffer: 1 })).toMatchObject({
+      ok: false,
+      kind: "timeout",
+      code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER",
+    });
+  });
+
   it("sets GIT_NO_LAZY_FETCH on every spawn, merged into the environment rather than replacing it", async () => {
     // The ambient value would permit a lazy fetch; the runner's wins. Any other
     // variable, a PATH or a harness's GIT_CONFIG_GLOBAL, reaches git unchanged.
@@ -176,25 +186,49 @@ describe("git version", () => {
 
   it("compares against the floors, and never lets an unknown version pass one", () => {
     expect(DIFF_MERGES_FLOOR).toEqual([2, 31, 0]);
-    expect(LAZY_FETCH_GUARD_FLOOR).toEqual([2, 44, 0]);
+    expect(LAZY_FETCH_GUARD_FLOOR).toEqual([2, 45, 0]);
     const v = (text: string) => parseGitVersion(text);
 
     expect(gitAtLeast(v("2.30.9"), DIFF_MERGES_FLOOR)).toBe(false);
     expect(gitAtLeast(v("2.31.0"), DIFF_MERGES_FLOOR)).toBe(true);
     expect(gitAtLeast(v("git version 2.39.2.windows.1"), DIFF_MERGES_FLOOR)).toBe(true);
     expect(gitAtLeast(v("git version 2.39.2.windows.1"), LAZY_FETCH_GUARD_FLOOR)).toBe(false);
-    expect(gitAtLeast(v("2.43.9"), LAZY_FETCH_GUARD_FLOOR)).toBe(false);
-    expect(gitAtLeast(v("2.44.0"), LAZY_FETCH_GUARD_FLOOR)).toBe(true);
+    // Every 2.44.x ignores GIT_NO_LAZY_FETCH; 2.45.0 is the first to honour it.
+    expect(gitAtLeast(v("2.44.0"), LAZY_FETCH_GUARD_FLOOR)).toBe(false);
+    expect(gitAtLeast(v("git version 2.44.3"), LAZY_FETCH_GUARD_FLOOR)).toBe(false);
+    expect(gitAtLeast(v("2.45.0"), LAZY_FETCH_GUARD_FLOOR)).toBe(true);
     expect(gitAtLeast(v("3.0.0"), LAZY_FETCH_GUARD_FLOOR)).toBe(true);
     expect(gitAtLeast(null, DIFF_MERGES_FLOOR)).toBe(false);
   });
 
-  it("reads the binary's version once per process", async () => {
-    _resetGitVersionMemoForTests();
-    const first = await systemGit.gitVersion();
+  describe("the process-wide probe", () => {
+    beforeEach(() => {
+      _resetGitVersionMemoForTests();
+    });
 
-    expect(first).toEqual(parseGitVersion(await gitArgs(plainDir, "version")));
-    expect(await systemGit.gitVersion()).toBe(first);
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      _resetGitVersionMemoForTests();
+    });
+
+    it("reads the binary's version once per process", async () => {
+      const first = await systemGit.gitVersion();
+
+      expect(first).toEqual(parseGitVersion(await gitArgs(plainDir, "version")));
+      expect(await systemGit.gitVersion()).toBe(first);
+    });
+
+    it("does not remember a failed probe", async () => {
+      // No git on the search path: the spawn fails, and the version is unknown
+      // for this call only.
+      vi.stubEnv("PATH", "");
+      expect(await systemGit.gitVersion()).toBeNull();
+
+      vi.unstubAllEnvs();
+      expect(await systemGit.gitVersion()).toEqual(
+        parseGitVersion(await gitArgs(plainDir, "version")),
+      );
+    });
   });
 });
 
@@ -628,8 +662,27 @@ describe("systemGit partialCloneFilters", () => {
     await rm(root, { recursive: true, force: true });
   });
 
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it("reads a full clone as having none", async () => {
     expect(await systemGit.partialCloneFilters(dir)).toEqual({ ok: true, value: [] });
+  });
+
+  it("fails, never reads as a full clone, where git opens no repository", async () => {
+    // Outside a repository `config --get-regexp` reads global config alone and
+    // exits 1 as if no key matched.
+    expect(await systemGit.partialCloneFilters(plainDir)).toEqual(FAILED);
+
+    // A repository git refuses for dubious ownership is one `config` quietly
+    // treats as absent. Hermetic, so no ambient safe.directory lets it through.
+    const emptyGlobal = join(root, "empty-global-config");
+    await writeFile(emptyGlobal, "");
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    vi.stubEnv("GIT_CONFIG_GLOBAL", emptyGlobal);
+    vi.stubEnv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+    expect(await systemGit.partialCloneFilters(dir)).toEqual(FAILED);
   });
 
   it("reads the filter a --filter clone records", async () => {
@@ -1075,6 +1128,42 @@ describe("systemGit tracking-ref comparison", () => {
     ).toBeNull();
   });
 
+  it("reports null for an abbreviated pin, which git would resolve against every object", async () => {
+    // Both would resolve, uniquely, to the commits the full pins above name;
+    // a pin is a tip read from placement's facts, and those are full.
+    expect(
+      await systemGit.compareWithTrackingRef(diverged, "main", {
+        localSha: divergedTip.slice(0, 12),
+      }),
+    ).toBeNull();
+    expect(
+      await systemGit.compareWithTrackingRef(diverged, "main", {
+        localSha: divergedTip,
+        trackingSha: seedSha.slice(0, 7),
+      }),
+    ).toBeNull();
+  });
+
+  it("names no ref, and blames no setting, when git cannot answer the override's probe", async () => {
+    // Outside a repository the probe fails with 128, which is not "this clone
+    // has no refs/remotes/origin/main": the variable may be right.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "origin");
+    expect(await systemGit.trackingRef(plainDir, "main")).toEqual({ ok: true, ref: null });
+
+    // Nor in a clone git refuses to open, where the named ref does exist.
+    const emptyGlobal = join(root, "empty-global-config");
+    await writeFile(emptyGlobal, "");
+    vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+    expect(await systemGit.trackingRef(unconfigured, "main")).toEqual({
+      ok: true,
+      ref: "upstream/main",
+    });
+    vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
+    vi.stubEnv("GIT_CONFIG_GLOBAL", emptyGlobal);
+    vi.stubEnv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
+    expect(await systemGit.trackingRef(unconfigured, "main")).toEqual({ ok: true, ref: null });
+  });
+
   it("reports null — not a match — when there is no tracking ref to compare", async () => {
     // A local-only branch, a repo with no remote, and no repo at all.
     expect(await systemGit.compareWithTrackingRef(unfetched, "solo")).toBeNull();
@@ -1208,10 +1297,14 @@ describe("createFakeGit tracking-ref comparison", () => {
       localOnly: 0,
       fetchedAt: null,
     });
-    // The fixture declares counts, not history, so a pinned tip changes nothing.
+    // The fixture declares counts, not history, so a pinned tip changes
+    // nothing; but an abbreviated one is refused, as the real adapter does.
+    expect(
+      await fake.compareWithTrackingRef("/repo", "develop", { localSha: "abc1234".padEnd(40, "0") }),
+    ).toMatchObject({ trackingRef: "origin/develop", trackingOnly: 3, localOnly: 0 });
     expect(
       await fake.compareWithTrackingRef("/repo", "develop", { localSha: "abc1234" }),
-    ).toMatchObject({ trackingRef: "origin/develop", trackingOnly: 3, localOnly: 0 });
+    ).toBeNull();
     expect(await fake.compareWithTrackingRef("/repo", "feature")).toBeNull();
   });
 
@@ -1266,7 +1359,7 @@ describe("createFakeGit commit graph", () => {
     head: m3,
     reflogOnly: [orphan],
     upstream: "origin/main",
-    gitVersion: "git version 2.44.0",
+    gitVersion: "git version 2.45.0",
   });
 
   beforeEach(() => {
@@ -1338,7 +1431,7 @@ describe("createFakeGit commit graph", () => {
     expect(await fake.localBranchExists("/repo", "feature")).toBe(true);
     expect(await fake.currentBranch("/repo")).toBe("main");
     expect(await fake.firstParentContains("/repo", "main", s1.slice(0, 7))).toBe(false);
-    expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 44, patch: 0 });
+    expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 45, patch: 0 });
   });
 
   it("agrees with itself: the Lag walk is the line, and the comparison counts on it", async () => {
@@ -1358,6 +1451,34 @@ describe("createFakeGit commit graph", () => {
     expect(
       await fake.compareWithTrackingRef("/repo", "main", { localSha: m1 }),
     ).toMatchObject({ trackingOnly: 1, localOnly: 0 });
+    // A pin must be full, and held: an abbreviation is refused before any
+    // lookup, and a commit the clone lacks is git's bad revision.
+    expect(
+      await fake.compareWithTrackingRef("/repo", "main", { localSha: m1.slice(0, 7) }),
+    ).toBeNull();
+    expect(
+      await fake.compareWithTrackingRef("/repo", "main", { trackingSha: m2.slice(0, 7) }),
+    ).toBeNull();
+    expect(
+      await fake.compareWithTrackingRef("/repo", "main", { trackingSha: sha("9") }),
+    ).toBeNull();
+  });
+
+  it("refuses a graph that leaves out a parent, rather than walk around it", async () => {
+    // m2's first parent is missing. Skipping it would walk s1 as m2's
+    // first-parent line, where `rev-list --first-parent` dies on the gap.
+    const gapped = graphFixture();
+    gapped.commits = gapped.commits.filter((commit) => commit.sha !== m1);
+    const fake = createFakeGit({ graph: gapped });
+
+    await expect(fake.firstParentLine("/repo", m3)).rejects.toThrow(
+      /names parent 2000.*shallow\.boundary/,
+    );
+    await expect(fake.reachableCommits("/repo")).rejects.toThrow(/does not hold/);
+
+    // The same history cut at a declared boundary is a shallow clone.
+    const shallow = createFakeGit({ graph: { ...gapped, shallow: { boundary: [m2] } } });
+    expect(valueOf(await shallow.firstParentLine("/repo", m3)).commits).toEqual([m3, m2]);
   });
 
   it("re-reads the shallow boundary on every call, so deepening in place changes the key and the line", async () => {
