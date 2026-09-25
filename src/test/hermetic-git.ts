@@ -38,7 +38,13 @@ export type HermeticGit = {
   dispose(): Promise<void>;
 };
 
-function isolatedEnv(globalConfig: string): NodeJS.ProcessEnv {
+/**
+ * The environment every hermetic spawn runs under: this process's, minus every
+ * `GIT_*` variable, reading no system config and `globalConfig` as the global
+ * one. Exported for `scratch-clones.ts`, whose global config carries settings
+ * the code under test must see too, so both harnesses strip the same names.
+ */
+export function hermeticEnv(globalConfig: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const name of Object.keys(env)) {
     // Windows environment names are case-insensitive.
@@ -49,6 +55,38 @@ function isolatedEnv(globalConfig: string): NodeJS.ProcessEnv {
   return env;
 }
 
+export type GitCallOptions = {
+  /**
+   * Set over the hermetic environment for this one call only, such as a
+   * pinned `GIT_COMMITTER_DATE`, so a value one call needs cannot leak into
+   * the next.
+   */
+  env?: Readonly<Record<string, string>>;
+};
+
+/** One git spawn under `env`. Resolves on every exit code. */
+export async function runGit(
+  env: NodeJS.ProcessEnv,
+  cwd: string,
+  args: readonly string[],
+  opts: GitCallOptions = {},
+): Promise<GitResult> {
+  try {
+    const { stdout, stderr } = await run("git", [...args], {
+      cwd,
+      env: opts.env ? { ...env, ...opts.env } : env,
+    });
+    return { code: 0, stdout, stderr };
+  } catch (err) {
+    const failed = err as { code?: number; stdout?: string; stderr?: string };
+    return {
+      code: typeof failed.code === "number" ? failed.code : 1,
+      stdout: failed.stdout ?? "",
+      stderr: failed.stderr ?? "",
+    };
+  }
+}
+
 export async function createHermeticGit(): Promise<HermeticGit> {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "hermetic-git-")));
   const globalConfig = join(scratch, "global.gitconfig");
@@ -56,7 +94,7 @@ export async function createHermeticGit(): Promise<HermeticGit> {
   await writeFile(globalConfig, "", "utf8");
   await writeFile(excludes, "", "utf8");
 
-  const env = isolatedEnv(globalConfig);
+  const env = hermeticEnv(globalConfig);
   const pinned = [
     "-c", "user.email=test@codewiki",
     "-c", "user.name=codewiki-test",
@@ -64,19 +102,8 @@ export async function createHermeticGit(): Promise<HermeticGit> {
     "-c", `core.excludesFile=${excludes}`,
   ];
 
-  const git = async (cwd: string, ...args: string[]): Promise<GitResult> => {
-    try {
-      const { stdout, stderr } = await run("git", [...pinned, ...args], { cwd, env });
-      return { code: 0, stdout, stderr };
-    } catch (err) {
-      const failed = err as { code?: number; stdout?: string; stderr?: string };
-      return {
-        code: typeof failed.code === "number" ? failed.code : 1,
-        stdout: failed.stdout ?? "",
-        stderr: failed.stderr ?? "",
-      };
-    }
-  };
+  const git = (cwd: string, ...args: string[]): Promise<GitResult> =>
+    runGit(env, cwd, [...pinned, ...args]);
 
   const gitOk = async (cwd: string, ...args: string[]): Promise<string> => {
     const result = await git(cwd, ...args);
