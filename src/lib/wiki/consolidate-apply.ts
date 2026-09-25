@@ -114,6 +114,9 @@ async function prepareChange(
       slug: doc.slug,
       source: joinPage(doc.data, doc.body),
       intent,
+      // A carry judges nothing against it, but every Publication write names
+      // the Page it read (ADR-0059).
+      prior: doc.source,
     })),
     // Consolidation is applied only from the web app, for the person who
     // chose the ops (ADR-0059). P6 threads a real authority if an unattended

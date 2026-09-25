@@ -45,8 +45,14 @@ export type Placement =
  * the Page (ADR-0059, "The verdict never recommends what the checkout cannot
  * do"). P5.2 adds `fetch-then-confirm` for an absent value in a wiki
  * repository; until then that value reads as today's off-line one.
+ *
+ * A runtime list, so an MCP output schema enumerates exactly these: the SDK
+ * rejects a result whose enum value the schema lacks, so a remedy added here
+ * reaches every schema built from the list in the same change.
  */
-export type CheckoutRemedy = "pull" | "fetch-full-history";
+export const CHECKOUT_REMEDIES = ["pull", "fetch-full-history"] as const;
+
+export type CheckoutRemedy = (typeof CHECKOUT_REMEDIES)[number];
 
 /** One Page's evidence values, summarized for the verdict. */
 export type PagePlacementSummary = {

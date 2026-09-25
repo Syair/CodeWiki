@@ -106,21 +106,29 @@ export async function applyCategoryPlan(input: {
  * Accept one Page of a Category pass. The tier's map rebuild belongs to
  * `category-service`, which does it once for the whole pass, so every write
  * here defers it rather than rebuilding per Page (ADR-0047).
+ *
+ * Returns the bytes it wrote. A pass can write one Page twice (re-filed under
+ * its Category, then a CrossLink to a dissolved one rebound), and the second
+ * write is judged against what the first left on disk, not what the pass
+ * read before it.
  */
 async function publishCategoryPage(input: {
   slug: string;
   source: string;
   intent: PublicationIntent;
+  /** The Page's bytes on disk (ADR-0059, Monotone capture), or null for a new Category. */
+  prior: string | null;
   cwd: string;
   wikiDir: string;
   authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
-}): Promise<void> {
+}): Promise<string> {
   const now = input.now;
   const accepted = await prepare({
     intent: input.intent,
     source: input.source,
+    prior: input.prior,
     slug: input.slug,
     cwd: input.cwd,
     wikiDir: input.wikiDir,
@@ -139,6 +147,7 @@ async function publishCategoryPage(input: {
     rebuildRoutingMap: false,
     context: "category write",
   });
+  return accepted.page.source;
 }
 
 /**
@@ -155,10 +164,11 @@ async function publishMove(
     now?: Date;
   },
 ): Promise<void> {
-  await publishCategoryPage({
+  doc.source = await publishCategoryPage({
     slug: doc.slug,
     source: joinPage(doc.data, doc.body),
     intent: { kind: "structural-move" },
+    prior: doc.source,
     ...target,
   });
 }
@@ -207,6 +217,7 @@ async function applyCategoryPlanUnlocked(input: {
       slug,
       source: joinPage(data, categoryBody(cat.purpose)),
       intent: { kind: "category-create", identity: categoryIdentity(id, cat.purpose) },
+      prior: null,
       cwd,
       wikiDir,
       authority: input.authority,
@@ -308,13 +319,16 @@ async function applyRebalanceUnlocked(input: {
       categoryId = existingDoc.id as string;
       existingDoc.data.title = cat.title;
       existingDoc.data.references = [];
-      await publishCategoryPage({
+      existingDoc.source = await publishCategoryPage({
         slug: existingDoc.slug,
         source: joinPage(existingDoc.data, categoryBody(cat.purpose)),
         intent: {
           kind: "category-create",
           identity: categoryIdentity(categoryId, cat.purpose),
         },
+        // Created by intent, but over a Category already on disk: its anchor
+        // is restamped, so it is judged against the Page that stands there.
+        prior: existingDoc.source,
         cwd,
         wikiDir,
         authority: input.authority,
@@ -337,6 +351,7 @@ async function applyRebalanceUnlocked(input: {
           kind: "category-create",
           identity: categoryIdentity(categoryId, cat.purpose),
         },
+        prior: null,
         cwd,
         wikiDir,
         authority: input.authority,
@@ -357,6 +372,7 @@ async function applyRebalanceUnlocked(input: {
 
   // Dissolve Categories no proposal claimed. Their Pages were re-parented above.
   const removed: string[] = [];
+  const deletedSlugs = new Set<string>();
   for (const id of dissolved) {
     const doc = docById.get(id);
     if (!doc) continue;
@@ -373,16 +389,20 @@ async function applyRebalanceUnlocked(input: {
       }
     }
     for (const candidate of docs) {
+      // A Category this pass already dissolved is gone: rebinding its links
+      // would write it back.
+      if (deletedSlugs.has(candidate.slug)) continue;
       const changed = successor
         ? rewriteCrossLinkId(candidate.body, id, successor)
         : unwrapCrossLinkId(candidate.body, id);
       const count = "rewritten" in changed ? changed.rewritten : changed.removed;
       if (count === 0) continue;
       candidate.body = changed.body;
-      await publishCategoryPage({
+      candidate.source = await publishCategoryPage({
         slug: candidate.slug,
         source: joinPage(candidate.data, candidate.body),
         intent: { kind: "link-rebind" },
+        prior: candidate.source,
         cwd,
         wikiDir,
         authority: input.authority,
@@ -396,6 +416,7 @@ async function applyRebalanceUnlocked(input: {
     // this structural transaction is free, and the routing-map rebuild stays
     // where it was — in the caller, after the whole reconciliation.
     await deletePage(doc.slug, { wikiDir });
+    deletedSlugs.add(doc.slug);
     removed.push(id);
   }
 

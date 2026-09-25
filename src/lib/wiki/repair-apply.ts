@@ -99,7 +99,7 @@ export async function applyRepair(
       // definition and cannot safely authorize an overwrite.
       const raw = await readPage(slug, wikiDir);
       const page = raw ? splitPage(raw.source) : null;
-      if (!page) {
+      if (!raw || !page) {
         return {
           kind: "not-found",
           message: `Page "${slug}" not found or unparseable.`,
@@ -144,6 +144,8 @@ export async function applyRepair(
       const accepted = await prepare({
         intent: { kind: "repair-anchor" },
         source: joinPage(page.data, page.body),
+        // Read above, under this lock, so publish()'s revision check holds.
+        prior: raw.source,
         cwd,
         wikiDir,
         slug,

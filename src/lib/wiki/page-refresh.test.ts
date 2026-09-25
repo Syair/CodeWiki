@@ -482,6 +482,9 @@ describe("incremental Page refresh", () => {
         remedy: "pull",
         code: "checkout-behind",
         values: ["old0000"],
+        // A pull is advice, not a confirmation to time: only a Missing-evidence
+        // refusal carries a read time.
+        readAt: null,
       });
       const message = result.status === "needs-checkout-remedy" ? result.message : "";
       expect(message).toContain("old0000");
@@ -491,6 +494,40 @@ describe("incremental Page refresh", () => {
       expect(message).toContain("No Agent was called and nothing was written.");
       expect(agent.calls).toHaveLength(0);
       expect(await readFile(pagePath, "utf8")).toBe(before);
+    });
+
+    it("reports a Monotone refusal at publication as its Checkout remedy, not as a repair", async () => {
+      // The preflight's placement found the Page on the line, but the Run
+      // anchor, read after it, stamps a commit behind the Page's own anchor:
+      // HEAD moved back while the run prepared. Publication judges the stamp
+      // against the Page on disk (I6) and refuses; the Page needs a pull, and
+      // nothing about its prose needs repairing.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const anchored = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${tip.stamp}`);
+      await writeFile(pagePath, anchored, "utf8");
+      const agent = createFakeAgent({ respond: patch });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], extraCommits: 1, behind: 1 }),
+        placement: fixedPlacement(),
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(anchored);
     });
 
     it("counts only the citation a newer Location commit holds back", async () => {
@@ -1245,7 +1282,11 @@ describe("fast batch refresh", () => {
       for (const { result: page } of result.pages) {
         expect(page.status === "updated" && page.anchor).toEqual(result.anchor);
       }
-      expect(headFullSha).toHaveBeenCalledTimes(2);
+      // Preparation and the Run anchor read HEAD once each. Each Page's
+      // publication then opens the write placement Monotone capture judges
+      // its prior in (ADR-0059), which reads HEAD as well, but stamps the
+      // carried anchor, never one of its own.
+      expect(headFullSha).toHaveBeenCalledTimes(2 + slugs.length);
     },
     60_000,
   );
@@ -2240,6 +2281,36 @@ describe("explicit Revalidation", () => {
       after.frontmatter.references[0].kind === "symbol" &&
         after.frontmatter.references[0].body_hash,
     ).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("refuses to attest at a commit behind the Page's own anchor (ADR-0059, Monotone capture)", async () => {
+    // Revalidated at the trunk's tip, then asked again from a checkout one
+    // commit behind: the new stamp would move the Freshness anchor backward.
+    const tip = stampingGit({ cwd, extraCommits: 1 });
+    const attested = pageSource().replace(
+      "generated_at_sha: old0000",
+      `generated_at_sha: old0000\nverified_at_sha: ${tip.stamp}`,
+    );
+    await writeFile(pagePath, attested, "utf8");
+
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "human",
+      cwd,
+      wikiDir,
+      git: stampingGit({ cwd, dirtyFiles: [], extraCommits: 1, behind: 1 }).git,
+    });
+
+    expect(result).toEqual({
+      status: "needs-checkout-remedy",
+      slug: "login-flow",
+      code: "checkout-behind",
+      remedy: "pull",
+      values: [tip.stamp],
+      readAt: null,
+      message: expect.stringContaining("Nothing was written."),
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(attested);
   });
 
   it("rejects ambiguous symbols during Revalidation with qualification guidance", async () => {

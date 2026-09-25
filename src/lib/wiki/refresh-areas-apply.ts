@@ -120,6 +120,8 @@ function newAreaDoc(input: {
       references: fileReferences(input.area.files),
     },
     body: `${input.area.purpose.trim()}\n`,
+    // Not on disk yet: a create, with no evidence of its own to protect.
+    source: null,
   };
 }
 
@@ -374,6 +376,10 @@ async function planAreaRefreshChange(input: {
         slug: doc.slug,
         source: joinPage(doc.data, doc.body),
         intent,
+        // The bytes read under this transaction's lock, never the rebuilt
+        // doc: a re-clustered Area's References are rebuilt from files, which
+        // drops every `located_at` Monotone capture must judge (ADR-0059).
+        prior: doc.source,
       })),
     {
       cwd: input.cwd,

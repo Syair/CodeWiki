@@ -171,6 +171,8 @@ async function reconcileBatchCrossLinks(
         const accepted = await prepare({
           intent: { kind: "link-rebind" },
           source: joinPage(doc.data, next.body),
+          // Read above, under the batch's lock.
+          prior: doc.source,
           slug: doc.slug,
           cwd,
           wikiDir,

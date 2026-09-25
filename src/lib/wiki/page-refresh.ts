@@ -32,17 +32,19 @@ import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift";
 import type { PageDriftReport } from "@/lib/drift/check";
-import { toPosixPath } from "@/lib/util/path";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
-import {
-  checkoutRemedy,
-  remedyInstruction,
-  type CheckoutRemedy,
-} from "./placement-summary";
+import { checkoutRemedy, remedyInstruction } from "./placement-summary";
+import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
 import { mayRevalidate, type CallerAuthority } from "./caller-authority";
+import {
+  readSourceCleanliness,
+  subject,
+  uncleanSource,
+  type SourceCleanliness,
+} from "./source-cleanliness";
 import {
   prepare,
   preparedAttestation,
@@ -148,21 +150,17 @@ export type RefreshPageResult =
       attempts: number;
       errors: string[];
     }
-  | {
+  | ({
       /**
-       * Refused before any Agent call: the Page holds evidence newer than this
-       * checkout (**Checkout behind**, ADR-0059), so its citations were not
-       * compared and a refresh could only describe older code. The reader's
-       * own pull resolves it. P5.2 widens `code` and adds the read time.
+       * The checkout has to move before this Page can be refreshed (ADR-0059).
+       * Refused before any Agent call when the Page is **Checkout behind**, so
+       * its citations were not compared and a refresh could only describe
+       * older code (`readAt` null); or at publication, when Monotone capture
+       * (I6) would not let the Run anchor move the Page's evidence backward.
        */
       status: "needs-checkout-remedy";
       slug: string;
-      remedy: CheckoutRemedy;
-      code: "checkout-behind";
-      /** The newer evidence values, as the Page stores them. */
-      values: string[];
-      message: string;
-    }
+    } & CheckoutRemedyRefusal)
   | {
       /**
        * Refused before any Agent call: a stale Reference's file is not
@@ -193,6 +191,11 @@ export type RevalidatePageResult =
       sourceClean: boolean;
     }
   | { status: "forbidden" }
+  /**
+   * Monotone capture (I6, ADR-0059) would not let this attestation's stamp
+   * move the Page's evidence backward; the checkout has to move first.
+   */
+  | ({ status: "needs-checkout-remedy"; slug: string } & CheckoutRemedyRefusal)
   | { status: "not-found"; slug: string }
   | { status: "invalid"; errors: string[] }
   | { status: "conflict"; target: "source"; message: string }
@@ -373,42 +376,12 @@ export type RevalidatePageOptions = {
 };
 
 /**
- * What git vouches for at HEAD: the paths dirty against it (staged adds and
- * deletions included) and the paths it tracks. Null when either listing
- * failed, so cleanliness cannot be established.
- */
-type SourceCleanliness = {
-  dirty: ReadonlySet<string>;
-  tracked: ReadonlySet<string>;
-} | null;
-
-async function readSourceCleanliness(git: GitPort, cwd: string): Promise<SourceCleanliness> {
-  const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd), git.listFiles(cwd)]);
-  if (!dirty || !tracked) return null;
-  return {
-    dirty: new Set(dirty.map(toPosixPath)),
-    tracked: new Set(tracked.map(toPosixPath)),
-  };
-}
-
-/** `a has`, `a, b have`: a path list as a sentence's subject. */
-function subject(paths: readonly string[], singular: string, plural: string): string {
-  return `${paths.join(", ")} ${paths.length === 1 ? singular : plural}`;
-}
-
-/**
  * Refuse a Page whose stale References point into a file that is not
- * committed and clean at HEAD, before its Agent is paid. Refresh stamps the
- * Run anchor, a commit, and captures hashes from the working tree; the Agent
- * would describe bytes that commit does not hold, and the stamp would vouch
- * for them. ADR-0039 accepts a sha as a stand-in for source evidence only
- * when that source was committed and clean.
- *
- * Clean means tracked and not dirty. `git diff HEAD` never lists an untracked
- * or ignored file, yet the drift check resolves hash-carrying References into
- * one (ADR-0028's window), so an edited untracked file reads stale and would
- * otherwise pass as clean while being in no commit at all. A staged add is
- * tracked but already dirty against HEAD.
+ * committed and clean at HEAD ({@link uncleanSource}), before its Agent is
+ * paid. Refresh stamps the Run anchor, a commit, and captures hashes from the
+ * working tree; the Agent would describe bytes that commit does not hold, and
+ * the stamp would vouch for them. ADR-0039 accepts a sha as a stand-in for
+ * source evidence only when that source was committed and clean.
  *
  * Only the stale paths matter: a fresh Reference's cited code matches its
  * captured hash, dirty file or not, and the Agent is shown nothing of it.
@@ -422,33 +395,29 @@ function refuseUncleanStaleSource(
   prepared: PreparedRefresh,
   clean: SourceCleanliness,
 ): RefreshPageResult | null {
-  const paths = [...new Set(prepared.stale.map((ref) => toPosixPath(ref.ref.path)))].sort();
-  if (paths.length === 0) return null;
+  const unclean = uncleanSource(
+    prepared.stale.map((ref) => ref.ref.path),
+    clean,
+  );
+  if (!unclean) return null;
   const outcome = "No Agent was called and nothing was written.";
-  if (clean === null) {
+  if (unclean.kind === "unknown") {
     return {
       status: "needs-clean-source",
       slug,
-      paths,
+      paths: unclean.paths,
       message:
         `Git could not list uncommitted or untracked files, so CodeWiki cannot confirm that ` +
-        `${subject(paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
+        `${subject(unclean.paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
         `commit could then describe code that commit does not contain (ADR-0039). ${outcome}`,
     };
   }
-  const dirty = paths.filter((path) => clean.dirty.has(path));
-  const untracked = paths.filter((path) => !clean.tracked.has(path) && !clean.dirty.has(path));
-  if (dirty.length === 0 && untracked.length === 0) return null;
-  const why = [
-    ...(dirty.length > 0 ? [`${subject(dirty, "has", "have")} uncommitted changes`] : []),
-    ...(untracked.length > 0 ? [`${subject(untracked, "is", "are")} not committed at all`] : []),
-  ].join(", and ");
   return {
     status: "needs-clean-source",
     slug,
-    paths: [...dirty, ...untracked].sort(),
+    paths: unclean.paths,
     message:
-      `${why} under a stale citation, so a refresh would describe code the anchor commit ` +
+      `${unclean.why} under a stale citation, so a refresh would describe code the anchor commit ` +
       `does not contain (ADR-0039). Land the change on the Trunk (or stash it), then ` +
       `refresh again. ${outcome}`,
   };
@@ -518,6 +487,9 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
     remedy,
     code: "checkout-behind",
     values,
+    // Only a Missing-evidence confirmation answers a read time, and a newer
+    // value is never one to confirm.
+    readAt: null,
     message:
       `This Page holds evidence newer than this checkout (${values.join(", ")}), so ` +
       `${held} of its ${total} citation${total === 1 ? "" : "s"} cannot be compared, and a ` +
@@ -936,16 +908,19 @@ async function runRefreshPage(
         };
       }
 
-      // Publication owns the stamps, strict recapture and the gate (ADR-0047).
-      // The anchor is the run's, resolved before the Agent was paid, so the
-      // only refusals left here are ones this Page cannot fix by trying the
-      // same localized edits again.
+      // Publication owns the stamps, strict recapture, Monotone capture and
+      // the gate (ADR-0047, ADR-0059). The anchor is the run's, resolved
+      // before the Agent was paid, so the only refusals left here are ones
+      // this Page cannot fix by trying the same localized edits again. The
+      // prior is the prepared Page, which the revision check above just
+      // found on disk under this lock.
       const accepted = await prepare({
         intent: {
           kind: "refresh",
           generatedBy: { agent_id: opts.agent.id, version: opts.agent.version },
         },
         source: candidate.source,
+        prior: prepared.rawSource,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
         slug: opts.slug,
@@ -955,6 +930,20 @@ async function runRefreshPage(
         now: opts.now,
       });
       if (!accepted.ok) {
+        // The checkout, or the source, has to change before this Page can
+        // take a stamp: the same outcomes the preflight reports, never a
+        // content error to repair.
+        if (accepted.refusal) {
+          return { status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal };
+        }
+        if (accepted.code === "unclean-source") {
+          return {
+            status: "needs-clean-source",
+            slug: opts.slug,
+            paths: accepted.paths ?? [],
+            message: accepted.errors.join(" "),
+          };
+        }
         return accepted.code === "invalid"
           ? {
               status: "needs-full-repair",
@@ -1553,11 +1542,15 @@ export async function revalidatePage(
       if ("errors" in before) return { status: "invalid", errors: before.errors };
 
       // Publication stamps the attestation itself — including the Trunk check
-      // that makes the new Freshness anchor locatable (ADR-0040) — and
-      // recaptures evidence strictly, because this asserts the Page is Fresh.
+      // that makes the new Freshness anchor locatable (ADR-0040) and the
+      // Monotone capture that keeps it from moving the Page's evidence
+      // backward (ADR-0059) — and recaptures evidence strictly, because this
+      // asserts the Page is Fresh. The prior is the Page read above, under
+      // this lock.
       const accepted = await prepare({
         intent: { kind: "revalidate", authority },
         source: joinPage(page.data, page.body),
+        prior: current.source,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
         slug: opts.slug,
@@ -1565,7 +1558,13 @@ export async function revalidatePage(
         git: opts.git,
         now: opts.now,
       });
-      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+      if (!accepted.ok) {
+        if (accepted.refusal) {
+          return { status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal };
+        }
+        if (accepted.code === "forbidden") return { status: "forbidden" };
+        return { status: "invalid", errors: accepted.errors };
+      }
 
       const validation = await validateCandidate(page, page.body, opts.wikiDir);
       if ("errors" in validation) {

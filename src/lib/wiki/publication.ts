@@ -37,7 +37,15 @@ import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 // nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
-import { mayPersistPolicy, type CallerAuthority } from "./caller-authority";
+import { toPosixPath } from "@/lib/util/path";
+import {
+  mayFoldUpdateExisting,
+  mayPersistPolicy,
+  mayRevalidate,
+  requiresCleanCitedPaths,
+  type CallerAuthority,
+} from "./caller-authority";
+import type { CheckoutRefusalCode, CheckoutRemedyRefusal } from "./checkout-refusal";
 import { bindCrossLinkIds } from "./crosslinks";
 import {
   LABEL_SHA_LENGTH,
@@ -45,14 +53,17 @@ import {
   type EvidencePlacement,
 } from "./evidence-placement";
 import { withWikiWrite } from "./expand-lock";
+import { checkMonotoneCapture } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
+import { readPage } from "./read";
 import {
   reportRoutingMapRebuildFailure,
   writeRoutingMap,
   type RoutingMap,
 } from "./routing-map";
 import type { Provenance, Role } from "./schema";
+import { readSourceCleanliness, subject, uncleanSource } from "./source-cleanliness";
 import { ensureWikiDirHygieneBestEffort } from "./wiki-dir-hygiene";
 import { PageExistsError, resolveSlug, writePage } from "./write";
 
@@ -251,7 +262,30 @@ export type PreparedPage = {
    * failed write persists nothing (ADR-0059).
    */
   readonly policyWrites: PolicyWrites;
+  /**
+   * The on-disk bytes this Page was judged against ({@link PrepareInput.prior}),
+   * or null for a create. {@link publish} re-reads the Page under its lock and
+   * refuses to write when the bytes moved, so no decision taken from them
+   * (Monotone capture above all) outlives them.
+   */
+  readonly prior: string | null;
 };
+
+/**
+ * The Page on disk no longer holds the bytes a write was prepared against.
+ * Thrown by {@link publish} before anything is written: every judgment
+ * `prepare` made from those bytes, Monotone capture's included, would be
+ * about a Page that no longer exists.
+ */
+export class PageRevisionConflict extends Error {
+  constructor(readonly slug: string) {
+    super(
+      `Page "${slug}" changed on disk after this write read it, so what the write decided ` +
+        `from that read no longer holds. Nothing was written.`,
+    );
+    this.name = "PageRevisionConflict";
+  }
+}
 
 /**
  * The Pages this module actually accepted.
@@ -286,16 +320,33 @@ export function assertPrepared(page: PreparedPage, context: string): void {
  *   checkout has to move: push, fetch, switch or merge;
  * - `configuration`: the trunk or the wiki dir's layout is misconfigured, and
  *   a person has to correct it;
- * - `anchor-unavailable`: git could not answer, and retrying may.
+ * - `anchor-unavailable`: git could not answer, and retrying may;
+ * - `forbidden`: the caller's authority may not take this write (ADR-0059);
+ * - `unclean-source`: an Unattended write cites a path that is not committed
+ *   and clean at HEAD, so the stamp would vouch for code no commit holds;
+ * - `checkout-behind`, `shallow-history`, `evidence-missing`: Monotone capture
+ *   (I6) would not let this stamp move the Page's evidence backward, and the
+ *   checkout has to move first. These carry `refusal`.
  */
 export type PublicationRefusal = {
-  code: "invalid" | "anchor-unavailable" | "off-trunk" | "configuration";
+  code:
+    | "invalid"
+    | "anchor-unavailable"
+    | "off-trunk"
+    | "configuration"
+    | "forbidden"
+    | "unclean-source"
+    | CheckoutRefusalCode;
   errors: string[];
+  /** Exactly for the three I6 codes: the Checkout remedy, its values and its wording. */
+  refusal?: CheckoutRemedyRefusal;
+  /** For `unclean-source`: the cited paths that are dirty, untracked, or could not be checked. */
+  paths?: string[];
 };
 
-/** Why an anchor was refused: never `invalid`, which is about the content. */
+/** Why an anchor was refused: never about the content, the caller or the Page on disk. */
 export type AnchorRefusal = {
-  code: Exclude<PublicationRefusal["code"], "invalid">;
+  code: "anchor-unavailable" | "off-trunk" | "configuration";
   errors: string[];
 };
 
@@ -633,6 +684,120 @@ function clearVerified(data: Record<string, unknown>): void {
   delete data.verified_source_clean;
 }
 
+/**
+ * Drop every Reference's Location commit. ADR-0059:94: a write that recaptures
+ * a Reference deletes its `located_at`, since the fresh hashes describe the
+ * working tree the new anchor stamps, not the commit the old location was
+ * verified at. A carry keeps it.
+ */
+function dropLocationCommits(data: Record<string, unknown>): void {
+  if (!Array.isArray(data.references)) return;
+  for (const ref of data.references) {
+    if (typeof ref === "object" && ref !== null && !Array.isArray(ref)) {
+      delete (ref as Record<string, unknown>).located_at;
+    }
+  }
+}
+
+/**
+ * Whether the intent writes over a Page that must already exist: an update, so
+ * judging it needs the bytes on disk. A create names none; an Area edit
+ * without an identity is an existing Area's.
+ */
+function updatesExisting(intent: PublicationIntent): boolean {
+  switch (intent.kind) {
+    case "direct-update":
+    case "refresh":
+    case "revalidate":
+    case "regen-in-place":
+      return true;
+    case "area-jurisdiction":
+      return intent.identity === undefined;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Why the caller's authority may not take this write, or null. ADR-0059: an
+ * Unattended run never fold-updates an existing Page (a Direct update, a
+ * regeneration in place, a fold into an Area that is on disk) and never
+ * Revalidates. Both predicates fail closed, so an authority they do not name
+ * is refused too.
+ */
+function authorityRefusal(
+  intent: PublicationIntent,
+  prior: string | null,
+  authority: CallerAuthority,
+): string | null {
+  const foldUpdate =
+    intent.kind === "direct-update" ||
+    intent.kind === "regen-in-place" ||
+    (intent.kind === "area-jurisdiction" && prior !== null);
+  if (foldUpdate && !mayFoldUpdateExisting(authority)) {
+    return (
+      "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+      "Nothing was written."
+    );
+  }
+  if (intent.kind === "revalidate" && !mayRevalidate(authority)) {
+    return "An Unattended run never Revalidates a Page (ADR-0059). Nothing was written.";
+  }
+  return null;
+}
+
+/** Every Reference and Capability path a Page's raw frontmatter cites, posix, deduped. */
+function citedPaths(source: string): string[] {
+  const data = splitPageRaw(source)?.data ?? {};
+  const paths = new Set<string>();
+  for (const key of ["references", "capabilities"] as const) {
+    const entries = data[key];
+    if (!Array.isArray(entries)) continue;
+    for (const entry of entries) {
+      const path = (entry as { path?: unknown } | null)?.path;
+      if (typeof path === "string" && path) paths.add(toPosixPath(path));
+    }
+  }
+  return [...paths].sort();
+}
+
+/**
+ * Refuse an Unattended stamp over a cited path that is not committed and clean
+ * at HEAD (ADR-0059: an Unattended run's cited paths must be clean). The stamp
+ * vouches that HEAD holds the code the Page describes, and a person is not
+ * there to have meant the uncommitted edit. Git is asked only once the Page
+ * cites something, and when it cannot list either view the write is refused
+ * too, as page refresh refuses it: failing open would vouch for code nobody
+ * checked.
+ */
+async function uncleanCitedPaths(
+  source: string,
+  git: GitPort,
+  cwd: string,
+): Promise<{ paths: string[]; message: string } | null> {
+  const paths = citedPaths(source);
+  if (paths.length === 0) return null;
+  const unclean = uncleanSource(paths, await readSourceCleanliness(git, cwd));
+  if (!unclean) return null;
+  const rule =
+    "An Unattended run's cited paths must be committed and clean against HEAD (ADR-0059), " +
+    "because its stamp vouches that HEAD holds the code the Page describes.";
+  if (unclean.kind === "unknown") {
+    return {
+      paths: unclean.paths,
+      message:
+        `Git could not list uncommitted or untracked files, so CodeWiki cannot confirm that ` +
+        `${subject(unclean.paths, "is", "are")} committed and clean. ${rule} Nothing was written.`,
+    };
+  }
+  return {
+    paths: unclean.paths,
+    message:
+      `${unclean.why}. ${rule} Land the change on the Trunk (or stash it), then run again. ` +
+      `Nothing was written.`,
+  };
+}
+
 /* -------------------------------------------------------------------------- */
 /* prepare                                                                     */
 /* -------------------------------------------------------------------------- */
@@ -662,8 +827,22 @@ export type PrepareInput = {
    */
   authority: CallerAuthority;
   /**
-   * A write-mode placement already opened on this target, for the anchor to
-   * reuse. Omit it and {@link resolveAnchor} opens its own.
+   * The Page's bytes exactly as they stand on disk, read under the wiki lock
+   * this write holds, or null for a create (generate, direct-create,
+   * category-create, an Area being created). Required for every intent, so no
+   * caller can leave it out by accident.
+   *
+   * Monotone capture (I6, ADR-0059) judges the stamp against the evidence
+   * values these bytes hold, never against `source`: a candidate has often
+   * rebuilt its References already, losing the very `located_at` values I6
+   * protects. An update without it is refused rather than judged against the
+   * candidate, and {@link publish} refuses to write once the Page on disk has
+   * moved away from it.
+   */
+  prior: string | null;
+  /**
+   * A write-mode placement already opened on this target, for the anchor and
+   * Monotone capture to reuse. Omit it and {@link resolveAnchor} opens its own.
    */
   placement?: EvidencePlacement;
   git?: GitPort;
@@ -674,14 +853,45 @@ export type PrepareInput = {
  * Run the acceptance core for one Page. Writes nothing: the result is either a
  * refusal the caller surfaces, or a {@link PreparedPage} for an integrator.
  *
- * Order is load-bearing. Stamping precedes capture so the hashes describe the
- * Page that will exist; capture precedes the gate so the gate validates the
- * exact bytes to be published rather than a draft that later mutates.
+ * Order is load-bearing. The caller's authority and the on-disk prior are
+ * checked before anything is read from git. Monotone capture follows the
+ * anchor, since it judges that stamp. Stamping precedes capture so the hashes
+ * describe the Page that will exist; capture precedes the clean-path check
+ * so an edit that landed before capture read the file is seen dirty; and
+ * both precede the gate, so the gate validates the exact bytes to be published
+ * rather than a draft that later mutates.
  */
 export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   const policy = PUBLICATION_POLICY[input.intent.kind];
+  const { prior } = input;
+  const git = input.git ?? systemGit;
+
+  const forbidden = authorityRefusal(input.intent, prior, input.authority);
+  if (forbidden) return { ok: false, code: "forbidden", errors: [forbidden] };
+
+  if (prior === null && updatesExisting(input.intent)) {
+    return {
+      ok: false,
+      code: "invalid",
+      errors: [
+        `No on-disk prior for an update (${input.intent.kind}): a write over an existing Page ` +
+          `is judged against the Page as it stands on disk, never against its own candidate ` +
+          `(ADR-0059, Monotone capture).`,
+      ],
+    };
+  }
+  if (prior !== null && !input.slug) {
+    // publish() compares the prior with the Page at this slug under its lock;
+    // bytes read from a Page it cannot name would never be checked.
+    return {
+      ok: false,
+      code: "invalid",
+      errors: ["An on-disk prior needs the slug it was read from."],
+    };
+  }
 
   let anchor: ResolvedAnchor | null = null;
+  let anchorPlacement: EvidencePlacement | undefined = input.placement;
   if (policy.capturesAnchor) {
     if (input.anchor) {
       anchor = input.anchor;
@@ -696,6 +906,32 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
       });
       if (!resolved.ok) return resolved;
       anchor = resolved.anchor;
+      anchorPlacement = resolved.placement;
+    }
+  }
+
+  // I6: a stamp may not move the Page's evidence behind a value it already
+  // holds. A create holds none, so it opens no placement.
+  if (anchor && prior !== null) {
+    const placement =
+      anchorPlacement ??
+      (await openEvidencePlacement(
+        { cwd: input.cwd, wikiDir: input.wikiDir },
+        { git, mode: "write" },
+      ));
+    const monotone = await checkMonotoneCapture({
+      prior,
+      stamp: anchor.full,
+      placement,
+      authority: input.authority,
+      ...(input.now ? { now: () => input.now!().getTime() } : {}),
+    });
+    if (!monotone.ok) {
+      const { refusal } = monotone;
+      if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+        return { ok: false, code: refusal.code, errors: [refusal.message] };
+      }
+      return { ok: false, code: refusal.code, errors: [refusal.message], refusal };
     }
   }
 
@@ -732,12 +968,14 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     // origin commit are unchanged. The Freshness anchor becomes this one
     // (CONTEXT.md), which is why the Trunk rule still applies.
     const intent = input.intent as Extract<PublicationIntent, { kind: "revalidate" }>;
-    const dirty = await (input.git ?? systemGit).dirtyFiles(input.cwd);
+    const dirty = await git.dirtyFiles(input.cwd);
     split.data.verified_at_sha = anchor!.sha;
     split.data.verified_at = anchor!.at;
     split.data.verified_by = intent.authority;
     split.data.verified_source_clean = dirty !== null && dirty.length === 0;
   }
+
+  if (policy.capture !== "none") dropLocationCommits(split.data);
 
   let source = joinPage(split.data, split.body);
 
@@ -753,6 +991,13 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     source = captured.source;
   } else if (policy.capture === "lenient") {
     source = await captureReferenceHashes(source, input.cwd);
+  }
+
+  if (policy.capturesAnchor && requiresCleanCitedPaths(input.authority)) {
+    const unclean = await uncleanCitedPaths(source, git, input.cwd);
+    if (unclean) {
+      return { ok: false, code: "unclean-source", errors: [unclean.message], paths: unclean.paths };
+    }
   }
 
   let title: string | null = null;
@@ -781,6 +1026,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     source,
     intent: input.intent.kind,
     policyWrites,
+    prior,
   } as PreparedPage;
   accepted.add(page);
   return { ok: true, page };
@@ -791,6 +1037,11 @@ export type StructuralDraft = {
   slug: string;
   source: string;
   intent: PublicationIntent;
+  /**
+   * The Page's bytes as the structural transaction read them under its lock,
+   * or null for a Page it creates ({@link PrepareInput.prior}).
+   */
+  prior: string | null;
 };
 
 /**
@@ -834,6 +1085,7 @@ export async function prepareStructural(
     const result = await prepare({
       intent: draft.intent,
       source: draft.source,
+      prior: draft.prior,
       slug: draft.slug,
       cwd: target.cwd,
       wikiDir: target.wikiDir,
@@ -844,11 +1096,7 @@ export async function prepareStructural(
       placement,
     });
     if (!result.ok) {
-      return {
-        ok: false,
-        code: result.code,
-        errors: result.errors.map((error) => `${draft.slug}: ${error}`),
-      };
+      return { ...result, errors: result.errors.map((error) => `${draft.slug}: ${error}`) };
     }
     pages.push(result.page);
   }
@@ -888,6 +1136,13 @@ const SLUG_CLAIM_ATTEMPTS = 5;
  * `resolveSlug` and the write are separate acts and the MCP server is a
  * separate process: the atomic claim in `writePage` is what actually decides,
  * and the loser re-resolves.
+ *
+ * A Page prepared against bytes on disk is re-read here, inside the section,
+ * and written only while those bytes still stand: otherwise it throws
+ * {@link PageRevisionConflict} and writes nothing. A caller that read them
+ * under the lock it publishes in always passes; one that prepared outside it
+ * (a regeneration, which cannot hold the lock through an Agent run) is caught
+ * here instead of overwriting a Page nobody judged.
  */
 export async function publish(
   page: PreparedPage,
@@ -896,6 +1151,13 @@ export async function publish(
   const { wikiDir } = opts;
   assertPrepared(page, opts.context);
   return withWikiWrite(wikiDir, async () => {
+    if (page.prior !== null) {
+      // prepare() refuses a prior without a slug, so the slug is always set.
+      const slug = page.slug!;
+      const current = await readPage(slug, wikiDir);
+      if (current?.source !== page.prior) throw new PageRevisionConflict(slug);
+    }
+
     let written: { slug: string; path: string };
     if (page.slug !== null) {
       written = await writePage(page.slug, page.source, {

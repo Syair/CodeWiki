@@ -58,6 +58,7 @@ import {
 } from "./schema";
 import { validateTitle } from "./title-rule";
 import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority";
+import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import { validateComponents } from "./validate";
 import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
@@ -117,8 +118,15 @@ export type SavePageOutcome =
   | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
   | { status: "busy" }
-  /** The caller's authority may not take this write (ADR-0059). Nothing was read or written. */
-  | { status: "forbidden"; message: string };
+  /** The caller's authority may not take this write (ADR-0059). Nothing was written. */
+  | { status: "forbidden"; message: string }
+  /**
+   * Monotone capture (I6, ADR-0059) would not let this update's stamp move the
+   * Page's evidence behind what it already holds: the code repository's
+   * checkout has to move first. No content edit clears it, so it is not
+   * `invalid`. Nothing was written.
+   */
+  | ({ status: "needs-checkout-remedy" } & CheckoutRemedyRefusal);
 
 /** Re-exported: Direct authoring's public derivation, now shared with generation. */
 export { deriveReferences };
@@ -495,17 +503,31 @@ export async function savePage(
 
   /**
    * Publication owns identity, Provenance, the Freshness anchor, drift
-   * evidence, and the acceptance gate (ADR-0047). A refusal that no content
-   * edit can clear — no git, a HEAD off the Trunk, or a misconfigured trunk —
-   * is an environment error on this surface, so it reaches the Live endpoint's caller through
-   * the same channel a missing repository always did.
+   * evidence, Monotone capture and the acceptance gate (ADR-0047, ADR-0059).
+   * Its refusals become outcomes the caller branches on: the checkout has to
+   * move (`needs-checkout-remedy`), the authority may not write (`forbidden`),
+   * or the content or its cited paths must change (`invalid`, naming the
+   * unclean paths). The rest — no git, a HEAD off the Trunk, a misconfigured
+   * trunk, a git that could not answer — are environment errors on this
+   * surface, so they reach the Live endpoint's caller through the same channel
+   * a missing repository always did.
    */
   const accept = (
     result: PrepareResult,
-  ): { ok: true; page: PreparedPage } | { ok: false; errors: string[] } => {
+  ): { ok: true; page: PreparedPage } | { ok: false; outcome: SavePageOutcome } => {
     if (result.ok) return { ok: true, page: result.page };
-    if (result.code === "invalid") return { ok: false, errors: result.errors };
-    throw new SavePageError(result.errors.join(" "));
+    if (result.refusal) {
+      return { ok: false, outcome: { status: "needs-checkout-remedy", ...result.refusal } };
+    }
+    switch (result.code) {
+      case "forbidden":
+        return { ok: false, outcome: { status: "forbidden", message: result.errors.join(" ") } };
+      case "invalid":
+      case "unclean-source":
+        return { ok: false, outcome: { status: "invalid", errors: result.errors } };
+      default:
+        throw new SavePageError(result.errors.join(" "));
+    }
   };
 
   // -- Integrate under the global write lock -----------------------------
@@ -571,10 +593,15 @@ export async function savePage(
         if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
         else delete data.capabilities;
 
+        // The prior is the Page read above under this lock, never the
+        // candidate: its References were just rebuilt from the body, so any
+        // `located_at` the Page held is gone from it (ADR-0059, Monotone
+        // capture).
         const accepted = accept(
           await prepare({
             intent: { kind: "direct-update", id: pageId },
             source: joinPage(data, body.trim() + "\n"),
+            prior: raw.source,
             cwd,
             wikiDir,
             slug: entry.slug,
@@ -584,7 +611,7 @@ export async function savePage(
             now: opts.now,
           }),
         );
-        if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+        if (!accepted.ok) return accepted.outcome;
 
         const written = await publish(accepted.page, {
           wikiDir,
@@ -640,6 +667,7 @@ export async function savePage(
             },
             body.trim() + "\n",
           ),
+          prior: null,
           cwd,
           wikiDir,
           map: lockedMap,
@@ -648,7 +676,7 @@ export async function savePage(
           now: opts.now,
         }),
       );
-      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+      if (!accepted.ok) return accepted.outcome;
 
       const written = await publish(accepted.page, {
         wikiDir,

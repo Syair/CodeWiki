@@ -1396,6 +1396,77 @@ describe("createCodewikiMcpServer", () => {
       expect(out.status).toBe("invalid");
       expect(out.errors?.[0]).toContain("src/nope.ts");
     });
+
+    it("returns needs-checkout-remedy, not isError, for an update this checkout is behind (ADR-0059)", async () => {
+      // Saved at the trunk's tip, then updated from a checkout one commit
+      // behind it: the stamp would move the Page's anchor backward (I6).
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+      try {
+        const git = (args: string) =>
+          execSync(`git -c user.email=t@t -c user.name=t -c commit.gpgsign=false ${args}`, {
+            cwd,
+            encoding: "utf8",
+          }).trim();
+        git("branch -M main");
+        const first = git("rev-parse HEAD");
+        git('commit -q --allow-empty -m "second"');
+        const second = git("rev-parse HEAD");
+
+        const { client } = await connect();
+        // Listing caches each tool's outputSchema, so the client validates the
+        // refusal's payload as well as the server.
+        await client.listTools();
+        const created = await client.callTool({
+          name: "save_page",
+          arguments: { title: "Config loading", type: "module", body: "# Config loading\n\nInitial prose.\n" },
+        });
+        const page = (created.structuredContent as { page: { id: string; slug: string } }).page;
+        const pagePath = join(cwd, WIKI_DIR, `${page.slug}.mdx`);
+        const before = await readFile(pagePath, "utf8");
+
+        git(`checkout -q --detach ${first}`);
+        const res = await client.callTool({
+          name: "save_page",
+          arguments: {
+            id: page.id,
+            title: "Config loading",
+            type: "module",
+            body: "# Config loading\n\nRewritten prose.\n",
+          },
+        });
+
+        expect(res.isError).toBeFalsy();
+        expect(res.structuredContent).toEqual({
+          status: "needs-checkout-remedy",
+          code: "checkout-behind",
+          remedy: "pull",
+          values: [second.slice(0, 12)],
+          readAt: null,
+          message: expect.stringContaining("Nothing was written."),
+        });
+        const [summary] = res.content as { type: string; text: string }[];
+        expect(summary.text).toBe((res.structuredContent as { message: string }).message);
+        expect(await readFile(pagePath, "utf8")).toBe(before);
+
+        // An attestation at the older commit is refused the same way.
+        const revalidated = await client.callTool({
+          name: "revalidate_page",
+          arguments: { ref: page.id },
+        });
+        expect(revalidated.isError).toBeFalsy();
+        expect(revalidated.structuredContent).toMatchObject({
+          status: "needs-checkout-remedy",
+          slug: page.slug,
+          code: "checkout-behind",
+          remedy: "pull",
+          values: [second.slice(0, 12)],
+          readAt: null,
+        });
+        expect(await readFile(pagePath, "utf8")).toBe(before);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
   });
 });
 

@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
+import * as publication from "./publication";
 import * as wikiPages from "./wiki-pages";
 import * as routingMap from "./routing-map";
 import { readPage, WIKI_DIR } from "./read";
@@ -10,6 +12,14 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
 import { validateForest } from "./categories";
 import { _setAfterLockAcquireForTests } from "./expand-lock";
+
+// Called through. Consolidation only carries evidence, so nothing is judged
+// against a draft's prior: only the prior it hands Publication shows that
+// each write names the Page it read (ADR-0059).
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
+});
 
 type Ref = ["file", string] | ["symbol", string, string];
 function pageFile(o: {
@@ -120,6 +130,36 @@ describe("applyMerge", () => {
 
   it("refuses to merge a page into itself", async () => {
     await expect(applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_K" })).rejects.toThrow();
+  });
+
+  it("prepares every write against the Page as it stands on disk (ADR-0059)", async () => {
+    const wikiDir = join(dir, WIKI_DIR);
+    const prepareStructural = vi.mocked(publication.prepareStructural);
+    const original = prepareStructural.getMockImplementation()!;
+    const seen: Array<{ slug: string; prior: string | null; onDisk: string | null }> = [];
+    prepareStructural.mockImplementation(async (drafts, target) => {
+      for (const draft of drafts) {
+        const path = join(wikiDir, `${draft.slug}.mdx`);
+        seen.push({
+          slug: draft.slug,
+          prior: draft.prior,
+          onDisk: existsSync(path) ? readFileSync(path, "utf8") : null,
+        });
+      }
+      return original(drafts, target);
+    });
+    try {
+      await applyMerge(wikiDir, { keep: "ID_K", dissolve: "ID_D" });
+    } finally {
+      prepareStructural.mockImplementation(original);
+    }
+
+    // The survivor, the page linking to the dissolved one, and its child.
+    expect(seen.map(({ slug }) => slug).sort()).toEqual(["auth-flow", "other-page", "token-detail"]);
+    for (const { slug, prior, onDisk } of seen) {
+      expect(onDisk, slug).not.toBeNull();
+      expect(prior, slug).toBe(onDisk);
+    }
   });
 });
 

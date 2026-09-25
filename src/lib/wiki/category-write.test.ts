@@ -1,4 +1,5 @@
-import { access, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
@@ -8,6 +9,7 @@ import { joinPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "./read";
 import { writePage } from "./write";
 import * as writeModule from "./write";
+import * as publication from "./publication";
 import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
@@ -21,6 +23,14 @@ import { applyCategoryPlan, applyRebalance } from "./category-write";
 vi.mock("./write", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./write")>();
   return { ...actual, deletePage: vi.fn(actual.deletePage) };
+});
+
+// Called through. A carry (a re-parent, a rebound link) judges nothing against
+// its prior, so only the prior each write hands Publication shows that it
+// names the Page it read (ADR-0059).
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepare: vi.fn(actual.prepare) };
 });
 
 const areaPage = (id: string, title: string, refs: string[]) =>
@@ -233,4 +243,79 @@ describe("applyRebalance cross-link integrity", () => {
       access(join(wikiDir, "category-b.mdx")),
     ).rejects.toThrow();
   });
+
+  const rebalance = (git: GitPort) =>
+    applyRebalance({
+      wikiDir,
+      cwd: root,
+      authority: "human",
+      git,
+      plan: {
+        categories: [
+          {
+            title: "Combined category",
+            purpose: "The combined category.",
+            pageIds: ["AREA_A", "AREA_B"],
+          },
+        ],
+      },
+      matches: ["CAT_A"],
+      dissolved: ["CAT_B"],
+    });
+
+  it("prepares every write against the Page as it stands on disk at that moment (ADR-0059)", async () => {
+    // Area A is written twice in this pass (re-parented, then its link to the
+    // dissolved Category rebound): the second write must name the bytes the
+    // first left, not the ones the pass loaded.
+    const prepare = vi.mocked(publication.prepare);
+    const original = prepare.getMockImplementation()!;
+    const seen: Array<{ slug: string; prior: string | null; onDisk: string | null }> = [];
+    prepare.mockImplementation(async (input) => {
+      const path = join(wikiDir, `${input.slug}.mdx`);
+      seen.push({
+        slug: input.slug!,
+        prior: input.prior,
+        onDisk: existsSync(path) ? readFileSync(path, "utf8") : null,
+      });
+      return original(input);
+    });
+    try {
+      await rebalance(testGit);
+    } finally {
+      prepare.mockImplementation(original);
+    }
+
+    expect(seen.map(({ slug }) => slug).sort()).toEqual(
+      ["area-a", "area-a", "area-b", "category-a"].sort(),
+    );
+    for (const { slug, prior, onDisk } of seen) {
+      expect(onDisk, slug).not.toBeNull();
+      expect(prior, slug).toBe(onDisk);
+    }
+  });
+
+  it("judges a Category rewritten in place against its Page on disk, writing nothing when it is newer", async () => {
+    const tip = stampingGit({ cwd: root, extraCommits: 1 });
+    const categoryPath = join(wikiDir, "category-a.mdx");
+    const newer = (await readFile(categoryPath, "utf8")).replace(
+      "generated_at_sha: old0000",
+      `generated_at_sha: ${tip.stamp}`,
+    );
+    await writePage("category-a", newer, { wikiDir, overwrite: true });
+    const before = await pages(wikiDir);
+
+    await expect(
+      rebalance(stampingGit({ cwd: root, extraCommits: 1, behind: 1 }).git),
+    ).rejects.toThrow(/category-a: This Page holds evidence newer than/);
+    expect(await pages(wikiDir)).toEqual(before);
+  });
 });
+
+/** Every Page in the wiki dir, file name to bytes. */
+async function pages(wikiDir: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const name of (await readdir(wikiDir)).filter((file) => file.endsWith(".mdx")).sort()) {
+    out[name] = await readFile(join(wikiDir, name), "utf8");
+  }
+  return out;
+}

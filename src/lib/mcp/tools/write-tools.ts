@@ -7,8 +7,23 @@ import {
   savePageOp,
 } from "@/lib/mcp/operations";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
+import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/checkout-refusal";
+import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
+
+/**
+ * The fields a `needs-checkout-remedy` result carries beside its `message`
+ * (ADR-0059): which Checkout remedy, and the Page's evidence values behind it.
+ * Built from the runtime lists, so a code or remedy added there reaches these
+ * schemas in the same change instead of failing the SDK's output check.
+ */
+const checkoutRefusalShape = {
+  code: z.enum(CHECKOUT_REFUSAL_CODES).optional(),
+  remedy: z.enum(CHECKOUT_REMEDIES).nullable().optional(),
+  values: z.array(z.string()).optional(),
+  readAt: z.number().nullable().optional(),
+};
 
 /**
  * Register the write tools for a server holding `authority` (ADR-0059).
@@ -34,6 +49,9 @@ export function registerWriteTools(
           "Reference, recaptures hashes, and records verification separately " +
           'from generation. status "invalid" means evidence could not be ' +
           'resolved; status "conflict" means source changed during the check; ' +
+          'status "needs-checkout-remedy" means the Page holds evidence this ' +
+          "checkout cannot stamp past, so the code repository has to move " +
+          "first (its message says how); " +
           'status "busy" means another wiki write holds the lock.',
         inputSchema: {
           ref: z
@@ -43,7 +61,9 @@ export function registerWriteTools(
           cwd: z.string().optional(),
         },
         outputSchema: {
-          status: z.enum(["revalidated", "invalid", "conflict", "busy"]),
+          // Additive only: the SDK throws on an output enum miss, so every
+          // status revalidatePage can return here is listed.
+          status: z.enum(["revalidated", "invalid", "conflict", "busy", "needs-checkout-remedy"]),
           slug: z.string().optional(),
           url: z.string().optional(),
           verifiedAtSha: z.string().optional(),
@@ -51,6 +71,7 @@ export function registerWriteTools(
           errors: z.array(z.string()).optional(),
           target: z.enum(["source"]).optional(),
           message: z.string().optional(),
+          ...checkoutRefusalShape,
         },
       },
       async ({ ref, cwd: callCwd }) =>
@@ -68,7 +89,7 @@ export function registerWriteTools(
               ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
               : outcome.status === "invalid"
                 ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
-                : outcome.status === "conflict"
+                : outcome.status === "conflict" || outcome.status === "needs-checkout-remedy"
                   ? outcome.message
                   : "Another wiki write is in progress; try again shortly.";
           return {
@@ -169,6 +190,9 @@ export function registerWriteTools(
               "of retitling to force a create. This endpoint runs Unattended, " +
               "and an Unattended run may create Pages but never update one " +
               '(ADR-0059): a call with an id returns status "forbidden". status ') +
+          '"needs-checkout-remedy" means the Page on disk holds evidence this ' +
+          "checkout cannot stamp past, so the code repository has to move " +
+          "first (its message says how); nothing was written. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +
@@ -218,7 +242,15 @@ export function registerWriteTools(
         outputSchema: {
           // Additive only: the SDK throws on an output enum miss, so every
           // status savePage can return is listed here.
-          status: z.enum(["created", "updated", "duplicate", "invalid", "busy", "forbidden"]),
+          status: z.enum([
+            "created",
+            "updated",
+            "duplicate",
+            "invalid",
+            "busy",
+            "forbidden",
+            "needs-checkout-remedy",
+          ]),
           page: z
             .object({
               id: z.string(),
@@ -231,6 +263,7 @@ export function registerWriteTools(
           errors: z.array(z.string()).optional(),
           warnings: z.array(z.string()).optional(),
           message: z.string().optional(),
+          ...checkoutRefusalShape,
         },
       },
       async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
@@ -275,7 +308,9 @@ export function registerWriteTools(
                         'CODEWIKI_MCP_AUTHORITY is not "direct" (unset while CI is ' +
                         'set, "unattended", or a value it does not recognize, "human" ' +
                         "included). Nothing was written."
-                      : "Another write is in progress; try again shortly.";
+                      : outcome.status === "needs-checkout-remedy"
+                        ? outcome.message
+                        : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
           if (outcome.status === "created" || outcome.status === "updated") {
             structured.page = outcome.page;
@@ -289,6 +324,13 @@ export function registerWriteTools(
           }
           if (outcome.status === "invalid") structured.errors = outcome.errors;
           if (outcome.status === "forbidden") structured.message = outcome.message;
+          if (outcome.status === "needs-checkout-remedy") {
+            structured.code = outcome.code;
+            structured.remedy = outcome.remedy;
+            structured.values = outcome.values;
+            structured.readAt = outcome.readAt;
+            structured.message = outcome.message;
+          }
           return { content: text(summary), structuredContent: structured };
         }),
     );

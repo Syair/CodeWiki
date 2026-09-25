@@ -137,6 +137,12 @@ describe("savePage (create)", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  /**
+   * The same clone with the cited source committed and clean: an Unattended
+   * write stamps only over cited paths git vouches for (ADR-0059).
+   */
+  const committedGit = () => stampingGit({ cwd, dirtyFiles: [], files: ["src/auth.ts"] }).git;
+
   const input = (over: Partial<Parameters<typeof savePage>[0]> = {}) => ({
     title: "Login handling",
     type: "flow" as const,
@@ -469,7 +475,12 @@ describe("savePage (create)", () => {
   it("records the detected trunk after a direct write, never after an unattended one (ADR-0059)", async () => {
     const policy = join(wikiDir, "policy.json");
 
-    const unattended = await savePage(input(), { cwd, wikiDir, authority: "unattended", git });
+    const unattended = await savePage(input(), {
+      cwd,
+      wikiDir,
+      authority: "unattended",
+      git: committedGit(),
+    });
     expect(unattended.status).toBe("created");
     await expect(readFile(policy, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
 
@@ -486,11 +497,39 @@ describe("savePage (create)", () => {
       cwd,
       wikiDir,
       authority: "unattended",
-      git,
+      git: committedGit(),
     });
     expect(outcome.status).toBe("created");
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
     expect(splitPage(source)!.frontmatter.generated_at_sha).toBe(stamp);
+  });
+
+  it("refuses an unattended create citing uncommitted source, naming the path, and writes nothing (ADR-0059)", async () => {
+    const cases: Array<{ git: GitPort; why: string }> = [
+      {
+        git: stampingGit({ cwd, dirtyFiles: ["src/auth.ts"], files: ["src/auth.ts"] }).git,
+        why: "src/auth.ts has uncommitted changes",
+      },
+      { git: stampingGit({ cwd, dirtyFiles: [], files: [] }).git, why: "src/auth.ts is not committed at all" },
+      // Git could not list either view: nothing vouches for the path.
+      { git: stampingGit({ cwd }).git, why: "cannot confirm that src/auth.ts is committed and clean" },
+    ];
+    for (const { git: unclean, why } of cases) {
+      const outcome = await savePage(input(), { cwd, wikiDir, authority: "unattended", git: unclean });
+      expect(outcome, why).toEqual({ status: "invalid", errors: [expect.stringContaining(why)] });
+      expect(outcome.status === "invalid" && outcome.errors[0], why).toContain("Unattended");
+    }
+    // No Page, and no policy: the refusal persisted nothing.
+    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx") || f === "policy.json")).toEqual([]);
+
+    // A person may: the rule binds only the least-trusted caller.
+    const direct = await savePage(input(), {
+      cwd,
+      wikiDir,
+      authority: "direct",
+      git: stampingGit({ cwd, dirtyFiles: ["src/auth.ts"], files: ["src/auth.ts"] }).git,
+    });
+    expect(direct.status).toBe("created");
   });
 
   it("throws SavePageError when the source root has no git HEAD", async () => {
@@ -578,7 +617,7 @@ describe("savePage (create)", () => {
           '<Citation path="src/auth.ts" symbol="login" /> then ' +
           '<Citation path="src/auth.ts" symbol="logout" />\n',
       }),
-      { cwd, wikiDir, authority: "unattended", git },
+      { cwd, wikiDir, authority: "unattended", git: committedGit() },
     );
     expect(second.status).toBe("created");
     if (second.status !== "created") return;
@@ -1006,6 +1045,41 @@ describe("savePage (create)", () => {
       expect(bad.status).toBe("invalid");
       const after = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
       expect(after).toBe(before);
+    });
+
+    it("refuses an update over evidence newer than this checkout, with its Checkout remedy, writing nothing (ADR-0059)", async () => {
+      // Saved from a clone at the trunk's tip...
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git: tip.git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      const before = await snapshotTree(wikiDir);
+
+      // ...then rewritten from one a commit behind it. The update rebuilds its
+      // References from the body, so only the Page on disk still holds the
+      // newer stamp: that is what the write is judged against (I6).
+      const behind = stampingGit({ cwd, extraCommits: 1, behind: 1 });
+      const outcome = await savePage(
+        input({ id: created.page.id, body: "# Login handling\n\nRewritten prose.\n" }),
+        { cwd, wikiDir, authority: "direct", git: behind.git },
+      );
+
+      expect(outcome).toEqual({
+        status: "needs-checkout-remedy",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(await snapshotTree(wikiDir)).toEqual(before);
+
+      // Pulled to the tip, the same update lands.
+      const pulled = await savePage(
+        input({ id: created.page.id, body: "# Login handling\n\nRewritten prose.\n" }),
+        { cwd, wikiDir, authority: "direct", git: tip.git },
+      );
+      expect(pulled.status).toBe("updated");
     });
 
     it("does not dedup against itself or others on update (retitle allowed)", async () => {

@@ -187,6 +187,7 @@ describe("diffOutputOf", () => {
           remedy: "pull",
           code: "checkout-behind",
           values: ["c0ffee1"],
+          readAt: null,
           message: "Pull main in the code repository before any write on this Page.",
         }),
       ],

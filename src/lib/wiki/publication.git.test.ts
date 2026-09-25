@@ -152,6 +152,7 @@ describe("the stamp check in real clones", { timeout: 60_000 }, () => {
     const prepared = await prepare({
       intent: { kind: "generate", identity: IDENTITY },
       source: DRAFT,
+      prior: null,
       cwd,
       wikiDir,
       authority: "human",

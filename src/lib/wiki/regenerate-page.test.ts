@@ -17,6 +17,7 @@ import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { generatePage } from "./generate-page";
+import { PageRevisionConflict } from "./publication";
 import { regeneratePage } from "./regenerate-page";
 
 /** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
@@ -141,49 +142,44 @@ describe("what regeneration preserves", () => {
     expect(agent.calls).toHaveLength(0);
   });
 
-  it("re-stamps the identity it claimed, not one that landed mid-run", async () => {
+  it("publishes nothing over a revision that landed mid-run", async () => {
     // The target used to be read three times, with an Agent run — minutes —
-    // between the parent check and the identity re-stamp. A write landing in
-    // that window could have one revision approve the call and another supply
-    // the id. The claim is taken once, up front, so a rewrite arriving while
-    // the Agent works cannot change what this run preserves.
+    // between the parent check and the identity re-stamp, so one revision
+    // could approve the call and another supply the id. The claim is taken
+    // once, up front, and publication writes only while the Page on disk is
+    // still the claimed revision (ADR-0059): everything this run decided,
+    // Monotone capture included, was decided from that one read. A rewrite
+    // arriving while the Agent works is kept, not overwritten.
     await writeFile(
       join(wikiDir, "solo.mdx"),
       stored({ id: "01JSOLO", title: "Solo", purpose: "The original job" }),
       "utf8",
     );
+    const concurrent = stored({ id: "01JIMPOSTOR", title: "Solo", parent: "01JGHOST" });
 
     let intervened = false;
     const agent = createFakeAgent({
       respond: () => {
         intervened = true;
-        writeFileSync(
-          join(wikiDir, "solo.mdx"),
-          stored({ id: "01JIMPOSTOR", title: "Solo", parent: "01JGHOST" }),
-          "utf8",
-        );
+        writeFileSync(join(wikiDir, "solo.mdx"), concurrent, "utf8");
         return agentPage("Solo");
       },
     });
 
-    const result = await regeneratePage({
-      authority: "human",
-      agent,
-      topic: "Solo",
-      cwd,
-      wikiDir,
-      git: fakeGit,
-      slug: "solo",
-    });
+    await expect(
+      regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Solo",
+        cwd,
+        wikiDir,
+        git: fakeGit,
+        slug: "solo",
+      }),
+    ).rejects.toBeInstanceOf(PageRevisionConflict);
 
     expect(intervened).toBe(true);
-    expect(result.ok).toBe(true);
-    const written = splitPage(await readFile(join(wikiDir, "solo.mdx"), "utf8"))!;
-    // One claim, one identity: the id, parent and purpose all come from the
-    // revision the claim read, never a mix of two.
-    expect(written.frontmatter.id).toBe("01JSOLO");
-    expect(written.frontmatter.parent).toBeUndefined();
-    expect(written.frontmatter.purpose).toBe("The original job");
+    expect(await readFile(join(wikiDir, "solo.mdx"), "utf8")).toBe(concurrent);
   });
 });
 

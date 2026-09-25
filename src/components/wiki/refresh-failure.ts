@@ -53,6 +53,7 @@ export function revalidationFailureMessage(outcome: RevalidationFailure): string
   switch (outcome.status) {
     case "transport-error":
     case "conflict":
+    case "needs-checkout-remedy":
       return outcome.message;
     case "invalid":
       return outcome.errors.join("; ");

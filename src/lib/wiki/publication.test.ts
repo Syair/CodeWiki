@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash } from "node:crypto";
+import { realpathSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +11,7 @@ import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
 import { applyPolicyWrites } from "./policy";
 import {
+  PageRevisionConflict,
   prepare,
   prepareStructural,
   preparedAttestation,
@@ -78,11 +81,22 @@ describe("Publication", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
+  /** A create by default: no Page on disk to judge the write against. */
   const prepared = async (
     intent: PublicationIntent,
     source: string,
     overrides: Partial<Parameters<typeof prepare>[0]> = {},
-  ) => prepare({ intent, source, cwd, wikiDir, git, authority: "human", ...overrides });
+  ) => prepare({ intent, source, cwd, wikiDir, git, authority: "human", prior: null, ...overrides });
+
+  /**
+   * An update of the Page at `login-flow` whose bytes on disk are `source`
+   * itself, the candidate's own starting point (ADR-0059, Monotone capture).
+   */
+  const updated = async (
+    intent: PublicationIntent,
+    source: string,
+    overrides: Partial<Parameters<typeof prepare>[0]> = {},
+  ) => prepared(intent, source, { slug: "login-flow", prior: source, ...overrides });
 
   const frontmatterOf = (source: string) => splitPage(source)!.frontmatter;
   const rawOf = (source: string) => splitPage(source)!.data;
@@ -172,7 +186,7 @@ describe("Publication", () => {
     });
 
     it("clears a stale Revalidation attestation when the body is replaced", async () => {
-      const result = await prepared(
+      const result = await updated(
         { kind: "regen-in-place", identity: IDENTITY },
         draft({
           extra: {
@@ -183,7 +197,6 @@ describe("Publication", () => {
             verified_source_clean: "true",
           },
         }),
-        { slug: "login-flow" },
       );
 
       expect(result.ok).toBe(true);
@@ -259,7 +272,7 @@ describe("Publication", () => {
     });
 
     it("credits the refresh Agent for new prose without touching identity", async () => {
-      const result = await prepared(
+      const result = await updated(
         {
           kind: "refresh",
           generatedBy: { agent_id: "claude", version: "2.1" },
@@ -273,7 +286,6 @@ describe("Publication", () => {
             verified_at_sha: "old1234",
           },
         }),
-        { slug: "login-flow" },
       );
 
       expect(result.ok).toBe(true);
@@ -289,7 +301,7 @@ describe("Publication", () => {
     it("moves only the verification stamp on a Revalidation", async () => {
       // ADR-0039: Revalidation changes evidence, not prose authorship — so the
       // generation stamp and its attribution must survive untouched.
-      const result = await prepared(
+      const result = await updated(
         { kind: "revalidate", authority: "human" },
         draft({
           extra: {
@@ -299,7 +311,7 @@ describe("Publication", () => {
             generated_by: '{ agent_id: claude, version: "2.1" }',
           },
         }),
-        { slug: "login-flow", now: () => new Date("2026-08-15T10:00:00.000Z") },
+        { now: () => new Date("2026-08-15T10:00:00.000Z") },
       );
 
       expect(result.ok).toBe(true);
@@ -318,10 +330,10 @@ describe("Publication", () => {
     it("records a clean working tree on the attestation when git vouches for one", async () => {
       const clean = stampingGit({ cwd, dirtyFiles: [] }).git;
 
-      const result = await prepared(
+      const result = await updated(
         { kind: "revalidate", authority: "direct" },
         draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } }),
-        { slug: "login-flow", git: clean },
+        { git: clean },
       );
 
       expect(result.ok).toBe(true);
@@ -362,7 +374,7 @@ describe("Publication", () => {
     });
 
     it("preserves identity and forest position on a direct update", async () => {
-      const result = await prepared(
+      const result = await updated(
         { kind: "direct-update", id: IDENTITY.id },
         draft({
           extra: {
@@ -373,7 +385,6 @@ describe("Publication", () => {
             generated_at_sha: "old1234",
           },
         }),
-        { slug: "login-flow" },
       );
 
       expect(result.ok).toBe(true);
@@ -859,6 +870,7 @@ describe("Publication", () => {
           kind: "category-create",
           identity: { ...IDENTITY, id, role: "category" },
         } satisfies PublicationIntent,
+        prior: null,
       });
       const batch = await prepareStructural(
         [category("01ALPHA", "Alpha"), category("01BETA", "Beta")],
@@ -889,6 +901,7 @@ describe("Publication", () => {
             slug: "Not A Slug",
             source: draft({ title: "Alpha" }),
             intent: { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+            prior: null,
           },
         ],
         { cwd, wikiDir, git, authority: "human" },
@@ -977,13 +990,12 @@ describe("Publication", () => {
         "",
       ].join("\n");
 
-      const result = await prepared(
+      const result = await updated(
         {
           kind: "refresh",
           generatedBy: { agent_id: "fake", version: "1.0" },
         },
         source,
-        { slug: "login-flow" },
       );
 
       expect(result.ok).toBe(false);
@@ -1074,7 +1086,7 @@ describe("Publication", () => {
       const again = await prepared(
         { kind: "regen-in-place", identity: IDENTITY },
         draft({ body: "Replacement prose for the very same Page." }),
-        { slug: "login-flow" },
+        { slug: "login-flow", prior: await readFile(join(wikiDir, "login-flow.mdx"), "utf8") },
       );
       if (!again.ok) throw new Error("fixture");
       const written = await publish(again.page, { wikiDir, context: "test" });
@@ -1118,11 +1130,367 @@ describe("Publication", () => {
       const again = await prepared(
         { kind: "regen-in-place", identity: IDENTITY },
         draft({ body: "Replacement prose for the very same Page." }),
-        { slug: "login-flow" },
+        { slug: "login-flow", prior: await readFile(join(wikiDir, "login-flow.mdx"), "utf8") },
       );
       if (!again.ok) throw new Error("fixture");
       await publish(again.page, { wikiDir, context: "test" });
       expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toBe(`${ignore}drafts/\n`);
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Monotone capture (I6, ADR-0059) and the prior it reads: a stamping write
+   * is judged against the Page as it stands on disk, by a caller allowed to
+   * take it, and lands only while those bytes still stand.
+   */
+  describe("Monotone capture over the Page on disk (ADR-0059 I6)", () => {
+    const sha = (label: string) =>
+      createHash("sha1").update(`publication-i6 ${label}`).digest("hex");
+    const c1 = sha("c1");
+    const c2 = sha("c2");
+    const stranger = sha("never fetched");
+
+    /** c1 ─ c2: origin/main = c2, main = HEAD = c1, so the checkout is one behind. */
+    const behind = (workTree: { ignored?: string[] } = {}) =>
+      createFakeGit({
+        graph: {
+          commits: [{ sha: c1 }, { sha: c2, parents: [c1] }],
+          refs: { "refs/heads/main": c1, "refs/remotes/origin/main": c2 },
+          head: c1,
+          gitVersion: "2.45.0",
+          workTree: { toplevel: realpathSync.native(cwd), ...workTree },
+        },
+      });
+
+    /** A stored Page whose one Reference records `located` as its Location commit. */
+    const onDisk = (stamps: { generated: string; located?: string }) =>
+      [
+        "---",
+        `id: ${IDENTITY.id}`,
+        "title: Login flow",
+        "type: module",
+        `generated_at_sha: ${stamps.generated}`,
+        "references:",
+        "  - kind: file",
+        "    path: src/login.ts",
+        ...(stamps.located ? [`    located_at: ${stamps.located}`] : []),
+        "---",
+        "",
+        "# Login flow",
+        "",
+        "Prose that is long enough to read as a real page.",
+        "",
+      ].join("\n");
+
+    const UPDATES: PublicationIntent[] = [
+      { kind: "direct-update", id: IDENTITY.id },
+      { kind: "regen-in-place", identity: IDENTITY },
+      { kind: "refresh", generatedBy: { agent_id: "fake", version: "1.0" } },
+      { kind: "revalidate", authority: "human" },
+      { kind: "area-jurisdiction" },
+    ];
+
+    it("refuses every stamping update over evidence newer than the stamp, whatever the candidate holds", async () => {
+      // The candidate rebuilt its References and holds no Location commit at
+      // all; the Page on disk records c2, which this checkout is behind.
+      const candidate = draft({ extra: { id: IDENTITY.id } });
+      const prior = onDisk({ generated: c1.slice(0, 12), located: c2 });
+      for (const intent of UPDATES) {
+        _resetPlacementMemoForTests();
+        const result = await prepared(intent, candidate, {
+          slug: "login-flow",
+          prior,
+          git: behind(),
+        });
+        expect(result, intent.kind).toEqual({
+          ok: false,
+          code: "checkout-behind",
+          errors: [expect.stringContaining("Monotone capture")],
+          refusal: {
+            code: "checkout-behind",
+            remedy: "pull",
+            values: [c2],
+            readAt: null,
+            message: expect.stringContaining("Nothing was written."),
+          },
+        });
+        if (!result.ok) expect(result.errors).toEqual([result.refusal!.message]);
+      }
+    });
+
+    it("never judges by the candidate: newer evidence only it names is no refusal", async () => {
+      const result = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        onDisk({ generated: c1.slice(0, 12), located: c2 }),
+        { slug: "login-flow", prior: onDisk({ generated: c1.slice(0, 12) }), git: behind() },
+      );
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      // Recaptured, so the candidate's Location commit is not carried either.
+      const [ref] = rawOf(result.page.source).references as Array<Record<string, unknown>>;
+      expect(ref).not.toHaveProperty("located_at");
+    });
+
+    it("refuses evidence a wiki repository's clone lacks, with the read time on a 2 s boundary", async () => {
+      const result = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        draft({ extra: { id: IDENTITY.id } }),
+        {
+          slug: "login-flow",
+          prior: onDisk({ generated: c1.slice(0, 12), located: stranger }),
+          git: behind({ ignored: [".codewiki/"] }),
+          now: () => new Date(1_790_000_001_500),
+        },
+      );
+      expect(result).toMatchObject({
+        ok: false,
+        code: "evidence-missing",
+        refusal: {
+          code: "evidence-missing",
+          remedy: null,
+          values: [stranger],
+          readAt: 1_790_000_000_000,
+        },
+      });
+    });
+
+    it("refuses bytes on disk with no frontmatter as invalid, not as a create", async () => {
+      const result = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        draft({ extra: { id: IDENTITY.id } }),
+        { slug: "login-flow", prior: "# Someone replaced the whole Page\n" },
+      );
+      expect(result).toMatchObject({ ok: false, code: "invalid" });
+      if (!result.ok) expect(result.refusal).toBeUndefined();
+    });
+
+    it("refuses an update with no prior before asking git anything", async () => {
+      // A flat fake cannot stamp at all: reaching the anchor would refuse it
+      // anchor-unavailable instead.
+      for (const intent of UPDATES) {
+        const result = await prepared(intent, draft({ extra: { id: IDENTITY.id } }), {
+          slug: "login-flow",
+          prior: null,
+          git: createFakeGit({}),
+        });
+        expect(result, intent.kind).toMatchObject({ ok: false, code: "invalid" });
+        if (!result.ok) expect(result.errors[0]).toContain("No on-disk prior");
+      }
+      // Bytes read from a Page the write cannot name would never be re-checked.
+      const unnamed = await prepared(
+        { kind: "direct-update", id: IDENTITY.id },
+        draft({ extra: { id: IDENTITY.id } }),
+        { prior: draft({}), git: createFakeGit({}) },
+      );
+      expect(unnamed).toMatchObject({ ok: false, code: "invalid" });
+    });
+
+    it("lets a create proceed with no prior", async () => {
+      const creates: PublicationIntent[] = [
+        { kind: "generate", identity: IDENTITY },
+        { kind: "direct-create", id: IDENTITY.id, parent: null },
+        { kind: "category-create", identity: IDENTITY },
+        { kind: "area-jurisdiction", identity: IDENTITY },
+      ];
+      for (const intent of creates) {
+        const result = await prepared(intent, draft({}));
+        expect(result.ok, intent.kind).toBe(true);
+      }
+    });
+
+    it("drops Location commits on a recapture and carries them otherwise", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/login.ts"), "export const login = 1;\n");
+      // HEAD's own commit: on the line, so I6 lets every update through.
+      const page = onDisk({ generated: "old1234", located: head });
+      const located = (source: string) =>
+        (rawOf(source).references as Array<Record<string, unknown>>)[0].located_at;
+
+      const recaptures: PublicationIntent[] = [
+        { kind: "generate", identity: IDENTITY },
+        { kind: "direct-create", id: IDENTITY.id, parent: null },
+        ...UPDATES,
+      ];
+      for (const intent of recaptures) {
+        const creates = intent.kind === "generate" || intent.kind === "direct-create";
+        const result = await prepared(
+          intent,
+          page,
+          creates ? {} : { slug: "login-flow", prior: page },
+        );
+        expect(result.ok, intent.kind).toBe(true);
+        if (result.ok) expect(located(result.page.source), intent.kind).toBeUndefined();
+      }
+
+      const carries: PublicationIntent[] = [
+        { kind: "link-rebind" },
+        { kind: "structural-move" },
+        { kind: "repair-anchor" },
+      ];
+      for (const intent of carries) {
+        const result = await prepared(intent, page, { slug: "login-flow", prior: page });
+        expect(result.ok, intent.kind).toBe(true);
+        if (result.ok) expect(located(result.page.source), intent.kind).toBe(head);
+      }
+    });
+
+    describe("an Unattended caller", () => {
+      it("never rewrites an existing Page, and is refused before git is asked", async () => {
+        const rewrites: PublicationIntent[] = [
+          { kind: "direct-update", id: IDENTITY.id },
+          { kind: "regen-in-place", identity: IDENTITY },
+          { kind: "area-jurisdiction" },
+          { kind: "revalidate", authority: "direct" },
+        ];
+        const existing = draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } });
+        for (const intent of rewrites) {
+          const result = await prepared(intent, existing, {
+            slug: "login-flow",
+            prior: existing,
+            authority: "unattended",
+            git: createFakeGit({}),
+          });
+          expect(result, intent.kind).toMatchObject({ ok: false, code: "forbidden" });
+          if (!result.ok) expect(result.errors[0]).toContain("Unattended");
+        }
+        // The same writes by a person are judged, not forbidden.
+        for (const intent of rewrites) {
+          const result = await prepared(intent, existing, { slug: "login-flow", prior: existing });
+          expect(result.ok, intent.kind).toBe(true);
+        }
+      });
+
+      it("may create, and may refresh, persisting nothing to policy", async () => {
+        const clean = stampingGit({ cwd, dirtyFiles: [], files: [] }).git;
+        const created = await prepared(
+          { kind: "area-jurisdiction", identity: IDENTITY },
+          draft({}),
+          { authority: "unattended", git: clean },
+        );
+        expect(created.ok).toBe(true);
+        if (created.ok) expect(created.page.policyWrites).toEqual({});
+
+        const refreshed = await prepared(
+          { kind: "refresh", generatedBy: { agent_id: "fake", version: "1.0" } },
+          draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } }),
+          {
+            slug: "login-flow",
+            prior: draft({ extra: { id: IDENTITY.id } }),
+            authority: "unattended",
+            git: clean,
+          },
+        );
+        expect(refreshed.ok).toBe(true);
+      });
+
+      it("refuses a stamp over cited paths that are not committed and clean, naming them", async () => {
+        await mkdir(join(cwd, "src"), { recursive: true });
+        await writeFile(join(cwd, "src/login.ts"), "export const login = 1;\n");
+        await writeFile(join(cwd, "src/session.ts"), "export const session = 1;\n");
+        const citing = [
+          "---",
+          "title: Login flow",
+          "type: module",
+          "references:",
+          "  - kind: file",
+          "    path: src/login.ts",
+          "capabilities:",
+          "  - path: src/session.ts",
+          "    symbol: session",
+          "    purpose: hold the signed-in session",
+          "    status: exported",
+          "---",
+          "",
+          "# Login flow",
+          "",
+          "Prose that is long enough to read as a real page.",
+          "",
+        ].join("\n");
+        const intent: PublicationIntent = { kind: "generate", identity: IDENTITY };
+        const both = ["src/login.ts", "src/session.ts"];
+        const cases = [
+          {
+            port: stampingGit({ cwd, dirtyFiles: ["src/login.ts"], files: both }).git,
+            paths: ["src/login.ts"],
+            why: "src/login.ts has uncommitted changes",
+          },
+          {
+            port: stampingGit({ cwd, dirtyFiles: [], files: ["src/login.ts"] }).git,
+            paths: ["src/session.ts"],
+            why: "src/session.ts is not committed at all",
+          },
+          {
+            // A git that cannot list either view vouches for nothing.
+            port: stampingGit({ cwd }).git,
+            paths: both,
+            why: "Git could not list uncommitted or untracked files",
+          },
+        ];
+        for (const { port, paths, why } of cases) {
+          const result = await prepared(intent, citing, { authority: "unattended", git: port });
+          expect(result, why).toMatchObject({ ok: false, code: "unclean-source", paths });
+          if (!result.ok) {
+            expect(result.errors[0]).toContain(why);
+            expect(result.errors[0]).toContain("Unattended");
+          }
+          // A person may stamp their own uncommitted edit.
+          const human = await prepared(intent, citing, { authority: "human", git: port });
+          expect(human.ok, why).toBe(true);
+        }
+
+        const committed = stampingGit({ cwd, dirtyFiles: [], files: both }).git;
+        const accepted = await prepared(intent, citing, { authority: "unattended", git: committed });
+        expect(accepted.ok).toBe(true);
+        if (accepted.ok) expect(accepted.page.policyWrites).toEqual({});
+      });
+    });
+
+    describe("publish", () => {
+      /** A published Page, and a regeneration prepared against its bytes. */
+      const publishedThenPrepared = async () => {
+        const first = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+        if (!first.ok) throw new Error("fixture");
+        await publish(first.page, { wikiDir, context: "test" });
+        const path = join(wikiDir, "login-flow.mdx");
+        const again = await prepared(
+          { kind: "regen-in-place", identity: IDENTITY },
+          draft({ body: "Replacement prose for the very same Page." }),
+          { slug: "login-flow", prior: await readFile(path, "utf8") },
+        );
+        if (!again.ok) throw new Error("fixture");
+        return { path, again: again.page };
+      };
+
+      it("writes nothing over a Page that changed after the write read it", async () => {
+        const { path, again } = await publishedThenPrepared();
+        const concurrent = draft({ body: "Someone else's newer prose." });
+        await writeFile(path, concurrent, "utf8");
+        const map = await readFile(join(wikiDir, "index.json"), "utf8");
+
+        const refused = publish(again, { wikiDir, context: "test" });
+        await expect(refused).rejects.toBeInstanceOf(PageRevisionConflict);
+        await expect(refused).rejects.toThrow(/changed on disk after this write read it/);
+        expect(await readFile(path, "utf8")).toBe(concurrent);
+        expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(map);
+      });
+
+      it("writes nothing over a Page deleted after the write read it", async () => {
+        const { path, again } = await publishedThenPrepared();
+        await rm(path);
+
+        await expect(publish(again, { wikiDir, context: "test" })).rejects.toBeInstanceOf(
+          PageRevisionConflict,
+        );
+        await expect(readFile(path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+      });
+
+      it("writes over the very bytes it read", async () => {
+        const { path, again } = await publishedThenPrepared();
+        await publish(again, { wikiDir, context: "test" });
+        expect(await readFile(path, "utf8")).toContain("Replacement prose");
+      });
     });
   });
 });

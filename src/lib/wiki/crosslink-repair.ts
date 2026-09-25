@@ -15,6 +15,7 @@
 
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
+import { withWikiWrite } from "./expand-lock";
 import { isValidSlug, readPage } from "./read";
 import { prepare, publish } from "./publication";
 import { loadOrBuildRoutingMap } from "./routing-map";
@@ -51,6 +52,18 @@ export async function repairCrossLink(
     return { status: "invalid", errors: [`Invalid slug "${input.slug}"`] };
   }
 
+  // The read and the write are one critical section: the rewrite is prepared
+  // against the bytes read here, and publish() refuses to write once the Page
+  // on disk has moved away from them (ADR-0059). Read under the same lock, a
+  // concurrent writer can only land before the read, never between the two.
+  return withWikiWrite(target.wikiDir, () => repairLocked(input, target, opts));
+}
+
+async function repairLocked(
+  input: CrossLinkRepairInput,
+  target: { cwd: string; wikiDir: string; git?: GitPort },
+  opts: { authority: CallerAuthority },
+): Promise<CrossLinkRepairResult> {
   const raw = await readPage(input.slug, target.wikiDir);
   if (!raw) return { status: "not-found", slug: input.slug };
 
@@ -83,6 +96,7 @@ export async function repairCrossLink(
   const accepted = await prepare({
     intent: { kind: "link-rebind" },
     source,
+    prior: raw.source,
     slug: input.slug,
     cwd: target.cwd,
     wikiDir: target.wikiDir,

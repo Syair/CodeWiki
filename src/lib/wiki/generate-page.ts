@@ -44,9 +44,10 @@ import {
   publish,
   resolveAnchor,
   type PageIdentity,
-  type AnchorRefusal,
+  type PublicationRefusal,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import {
   loadRoutingMap,
   loadOrBuildRoutingMap,
@@ -118,6 +119,11 @@ export type GenerateResult =
       message?: string;
       /** Best extracted MDX after terminal validation failure; never written. */
       preservedSource?: string | null;
+      /**
+       * Set when Monotone capture refused the regeneration's stamp (ADR-0059):
+       * the checkout has to move before this Page can be rewritten.
+       */
+      refusal?: CheckoutRemedyRefusal;
     };
 
 /** A validated Page whose disk publication is owned by an outer batch. */
@@ -375,7 +381,9 @@ export async function _runRegeneration(
  * reader fixes either by moving the checkout or correcting the policy; a git
  * that could not answer is `git`, and retrying may clear it.
  */
-function anchorRefusalPhase(code: AnchorRefusal["code"]): "trunk" | "git" {
+function anchorRefusalPhase(
+  code: Exclude<PublicationRefusal["code"], "invalid">,
+): "trunk" | "git" {
   return code === "anchor-unavailable" ? "git" : "trunk";
 }
 
@@ -841,6 +849,10 @@ async function runGenerationEngine(
       ? { kind: "regen-in-place", identity }
       : { kind: "generate", identity },
     source,
+    // A regeneration is judged against the Page it claimed (ADR-0059,
+    // Monotone capture), and publish() refuses it if that Page has moved on
+    // since; a fresh Page has nothing on disk to judge.
+    prior: target?.source ?? null,
     cwd,
     wikiDir,
     slug: target?.slug ?? null,
@@ -863,6 +875,7 @@ async function runGenerationEngine(
       errors: prepared.errors,
       attempts: attempt,
       preservedSource: source,
+      ...(prepared.refusal ? { refusal: prepared.refusal } : {}),
     };
   }
 

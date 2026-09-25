@@ -1,0 +1,588 @@
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  createFakeGit,
+  TRUNK_REMOTE_ENV,
+  type FakeCommitGraph,
+  type FakeGraphCommit,
+  type FakeWorkTree,
+} from "@/lib/git";
+import type { CallerAuthority } from "./caller-authority";
+import {
+  _resetPlacementMemoForTests,
+  fixedPlacement,
+  LABEL_SHA_LENGTH,
+  openEvidencePlacement,
+  type EvidencePlacement,
+} from "./evidence-placement";
+import { checkMonotoneCapture, preWriteEvidenceValues, type MonotoneResult } from "./monotone-capture";
+import type { Placement } from "./placement-summary";
+import type { WikiTarget } from "./target";
+
+/**
+ * Monotone capture (I6, ADR-0059) over a commit graph: every placement class,
+ * in both deployment shapes, for every caller. No authority lifts a refusal
+ * yet, so each row asserts one outcome for all three.
+ */
+
+/** A full sha whose every short prefix is unique among these fixtures. */
+const c = (seed: number): string => seed.toString(16).padStart(2, "0").repeat(20);
+
+const r = c(0x11);
+const m1 = c(0x12);
+const s1 = c(0x13);
+const m2 = c(0x14); // merges s1
+const m3 = c(0x15);
+const m4 = c(0x16);
+const f1 = c(0x21);
+const orphan = c(0x31);
+const unreachable = c(0x41);
+const stranger = c(0x51); // not held at all
+// Two held commits sharing the prefix "abcdef0".
+const a1 = `abcdef01${"0".repeat(32)}`;
+const a2 = `abcdef02${"0".repeat(32)}`;
+
+const AUTHORITIES: readonly CallerAuthority[] = ["human", "direct", "unattended"];
+
+/**
+ *   r ─ m1 ─ m2 ─ m3 ─ m4        origin/main = m4
+ *    \      /                     main = m2, checked out: the checkout is behind
+ *     s1 ──┘   (merged, off the first-parent line)
+ *   m1 ─ f1                       feature
+ *   m4 ─ orphan                   reflog only
+ *   m1 ─ unreachable              held, reached by nothing
+ *   r ─ a1 ─ a2                   amb, so "abcdef0" is ambiguous
+ */
+function graph(overrides: Partial<FakeCommitGraph> = {}): FakeCommitGraph {
+  const commits: FakeGraphCommit[] = [
+    { sha: r },
+    { sha: m1, parents: [r] },
+    { sha: s1, parents: [r] },
+    { sha: m2, parents: [m1, s1] },
+    { sha: m3, parents: [m2] },
+    { sha: m4, parents: [m3] },
+    { sha: f1, parents: [m1] },
+    { sha: orphan, parents: [m4] },
+    { sha: unreachable, parents: [m1] },
+    { sha: a1, parents: [r] },
+    { sha: a2, parents: [a1] },
+  ];
+  return {
+    commits,
+    refs: {
+      "refs/heads/main": m2,
+      "refs/heads/feature": f1,
+      "refs/heads/amb": a2,
+      "refs/remotes/origin/main": m4,
+    },
+    head: m2,
+    reflogOnly: [orphan],
+    gitVersion: "git version 2.45.0",
+    ...overrides,
+  };
+}
+
+let scratch: string;
+let target: WikiTarget;
+
+beforeAll(async () => {
+  scratch = await realpath(await mkdtemp(join(tmpdir(), "codewiki-monotone-")));
+  target = { cwd: scratch, wikiDir: join(scratch, ".codewiki") };
+});
+
+afterAll(async () => {
+  await rm(scratch, { recursive: true, force: true });
+});
+
+beforeEach(() => {
+  _resetPlacementMemoForTests();
+  vi.stubEnv(TRUNK_REMOTE_ENV, "");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+type Shape = "in-repo" | "wiki-repository";
+const SHAPES: readonly Shape[] = ["in-repo", "wiki-repository"];
+
+function workTree(shape: Shape): FakeWorkTree {
+  return shape === "in-repo"
+    ? { toplevel: scratch }
+    : { toplevel: scratch, ignored: [".codewiki/"] };
+}
+
+async function open(fixture: FakeCommitGraph): Promise<EvidencePlacement> {
+  const placement = await openEvidencePlacement(target, {
+    git: createFakeGit({ graph: fixture }),
+    mode: "write",
+  });
+  return placement;
+}
+
+/** A Page on disk holding these evidence values. */
+function page(
+  stamps: { generated?: string; verified?: string; located?: string[] },
+  eol = "\n",
+): string {
+  const lines = [
+    "---",
+    "id: 01JPAGE",
+    "title: Login flow",
+    "type: module",
+    ...(stamps.generated ? [`generated_at_sha: ${stamps.generated}`] : []),
+    ...(stamps.verified ? [`verified_at_sha: ${stamps.verified}`] : []),
+    "references:",
+    ...(stamps.located ?? []).flatMap((at) => [
+      "  - path: src/auth.ts",
+      "    symbol: login",
+      `    located_at: ${at}`,
+    ]),
+    "---",
+    "",
+    "Body.",
+    "",
+  ];
+  return lines.join(eol);
+}
+
+/** Judge a prior for every authority and require one answer from all of them. */
+async function judged(input: {
+  prior: string | null;
+  stamp: string;
+  fixture: FakeCommitGraph;
+  now?: () => number;
+}): Promise<MonotoneResult> {
+  const results: MonotoneResult[] = [];
+  for (const authority of AUTHORITIES) {
+    _resetPlacementMemoForTests();
+    const placement = await open(input.fixture);
+    results.push(
+      await checkMonotoneCapture({
+        prior: input.prior,
+        stamp: input.stamp,
+        placement,
+        authority,
+        now: input.now,
+      }),
+    );
+  }
+  expect(results[1]).toEqual(results[0]);
+  expect(results[2]).toEqual(results[0]);
+  return results[0];
+}
+
+type Row = {
+  name: string;
+  prior: string;
+  /** The refusal code in each shape; null where the write proceeds. */
+  expected: Record<Shape, string | null>;
+  values?: string[];
+};
+
+const ROWS: Row[] = [
+  {
+    name: "a Page on the line at or behind the stamp",
+    prior: page({ generated: m1, located: [r, m2] }),
+    expected: { "in-repo": null, "wiki-repository": null },
+  },
+  {
+    name: "a Freshness anchor newer than the stamp",
+    prior: page({ generated: m3, located: [m1] }),
+    expected: { "in-repo": "checkout-behind", "wiki-repository": "checkout-behind" },
+    values: [m3],
+  },
+  {
+    name: "a Revalidation stamp newer than the stamp",
+    prior: page({ generated: m1, verified: m4 }),
+    expected: { "in-repo": "checkout-behind", "wiki-repository": "checkout-behind" },
+    values: [m4],
+  },
+  {
+    name: "only a Location commit newer than the stamp",
+    prior: page({ generated: m1, located: [r, m4] }),
+    expected: { "in-repo": "checkout-behind", "wiki-repository": "checkout-behind" },
+    values: [m4],
+  },
+  {
+    name: "off-line evidence (a merged side commit, a feature branch, a reflog orphan)",
+    prior: page({ generated: f1, located: [s1, orphan] }),
+    expected: { "in-repo": null, "wiki-repository": null },
+  },
+  {
+    name: "evidence this clone does not hold",
+    prior: page({ generated: m1, located: [stranger] }),
+    expected: { "in-repo": null, "wiki-repository": "evidence-missing" },
+    values: [stranger],
+  },
+  {
+    name: "evidence held but reached by nothing",
+    prior: page({ generated: unreachable }),
+    expected: { "in-repo": null, "wiki-repository": "evidence-missing" },
+    values: [unreachable],
+  },
+  {
+    name: "a malformed value",
+    prior: page({ generated: "not-a-sha", located: ["abc"] }),
+    expected: { "in-repo": null, "wiki-repository": null },
+  },
+  {
+    name: "a prefix ambiguous in this clone",
+    prior: page({ generated: "abcdef0" }),
+    expected: { "in-repo": null, "wiki-repository": null },
+  },
+];
+
+describe("checkMonotoneCapture, class by shape by authority", () => {
+  for (const row of ROWS) {
+    for (const shape of SHAPES) {
+      const code = row.expected[shape];
+      it(`${code ? `refuses (${code})` : "allows"} ${row.name} in a ${shape} deployment`, async () => {
+        const fixture = graph({ workTree: workTree(shape) });
+        const placement = await open(fixture);
+        expect(placement.facts.shape.kind).toBe(shape);
+
+        const result = await judged({ prior: row.prior, stamp: m2, fixture });
+        if (code === null) {
+          expect(result).toEqual({ ok: true, replaced: [] });
+          return;
+        }
+        expect(result.ok).toBe(false);
+        if (result.ok) return;
+        expect(result.refusal).toMatchObject({ code, values: row.values });
+        expect(result.refusal.message).toContain("Monotone capture");
+        expect(result.refusal.message).toMatch(/Nothing was written\.$/);
+      });
+    }
+  }
+
+  it("words a Checkout-behind refusal with the stamp, the values and the pull remedy", async () => {
+    const result = await judged({
+      prior: page({ generated: m3, located: [m4] }),
+      stamp: m2,
+      fixture: graph({ workTree: workTree("in-repo") }),
+    });
+    expect(result).toEqual({
+      ok: false,
+      refusal: {
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [m3, m4],
+        readAt: null,
+        message: expect.stringContaining(`newer than ${m2.slice(0, LABEL_SHA_LENGTH)}`),
+      },
+    });
+    if (!result.ok) expect(result.refusal.message).toContain(`${m3}, ${m4}`);
+  });
+
+  it("places against the stamp, never against HEAD", async () => {
+    // HEAD is on the trunk's tip, so nothing is newer than HEAD; m3 is still
+    // newer than the m2 this write would stamp.
+    const upToDate = graph({ head: m4, workTree: workTree("in-repo") });
+    const behindStamp = await judged({ prior: page({ generated: m3 }), stamp: m2, fixture: upToDate });
+    expect(behindStamp).toMatchObject({ ok: false, refusal: { code: "checkout-behind" } });
+
+    // And the other way round: a checkout behind the value, stamping past it.
+    const behindHead = graph({ head: m2, workTree: workTree("in-repo") });
+    expect(await judged({ prior: page({ generated: m3 }), stamp: m4, fixture: behindHead })).toEqual(
+      { ok: true, replaced: [] },
+    );
+  });
+
+  it("stamps a Missing-evidence refusal with a read time on a 2 s boundary", async () => {
+    const fixture = graph({ workTree: workTree("wiki-repository") });
+    for (const [now, readAt] of [
+      [1_700_000_001_999, 1_700_000_000_000],
+      [1_700_000_002_000, 1_700_000_002_000],
+      [1_700_000_003_001, 1_700_000_002_000],
+    ] as const) {
+      const result = await judged({
+        prior: page({ generated: stranger }),
+        stamp: m2,
+        fixture,
+        now: () => now,
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        refusal: { code: "evidence-missing", remedy: null, values: [stranger], readAt },
+      });
+    }
+  });
+
+  it("tells a Missing-evidence refusal to fetch in the main checkout", async () => {
+    const result = await judged({
+      prior: page({ generated: stranger }),
+      stamp: m2,
+      fixture: graph({ workTree: workTree("wiki-repository") }),
+    });
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.refusal.message).toContain("Fetch the code repository in its main checkout");
+    expect(result.refusal.message).toContain("Missing-evidence confirmation");
+  });
+
+  it("refuses evidence a shallow clone cannot place, with the fetch-full-history remedy", async () => {
+    //   m2 (boundary) ─ m3 ─ m4 = origin/main;  m2 ─ f1' = HEAD
+    const tip = c(0x23);
+    for (const shape of SHAPES) {
+      const shallow: FakeCommitGraph = {
+        commits: [
+          { sha: m2, parents: [m1, s1] },
+          { sha: m3, parents: [m2] },
+          { sha: m4, parents: [m3] },
+          { sha: tip, parents: [m2] },
+        ],
+        refs: { "refs/heads/feature": tip, "refs/remotes/origin/main": m4 },
+        head: tip,
+        shallow: { boundary: [m2] },
+        gitVersion: "git version 2.45.0",
+        workTree: workTree(shape),
+      };
+      const result = await judged({ prior: page({ generated: m1 }), stamp: tip, fixture: shallow });
+      expect(result).toEqual({
+        ok: false,
+        refusal: {
+          code: "shallow-history",
+          remedy: "fetch-full-history",
+          values: [m1],
+          readAt: null,
+          message: expect.stringContaining("shallow"),
+        },
+      });
+    }
+  });
+
+  it("refuses what git could not answer as anchor-unavailable, never as allowed", async () => {
+    for (const shape of SHAPES) {
+      // A timed-out line walk leaves every value unplaced.
+      _resetPlacementMemoForTests();
+      const lineTimeout = graph({ timeouts: ["firstParentLine"], workTree: workTree(shape) });
+      const walked = await judged({ prior: page({ generated: m1 }), stamp: m2, fixture: lineTimeout });
+      expect(walked).toMatchObject({
+        ok: false,
+        refusal: { code: "anchor-unavailable", values: [m1] },
+      });
+      if (!walked.ok) expect(walked.refusal.message).toContain("git timed out");
+
+      // A timed-out reachability walk leaves an off-line value unplaced: it
+      // might have been newer, so it is not waved through as off-line.
+      const reachTimeout = graph({ timeouts: ["reachableCommits"], workTree: workTree(shape) });
+      expect(
+        await judged({ prior: page({ generated: m1, located: [f1] }), stamp: m2, fixture: reachTimeout }),
+      ).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [f1] } });
+    }
+  });
+
+  it("refuses when the stamp is no commit this clone reaches", async () => {
+    const result = await judged({
+      prior: page({ generated: m1 }),
+      stamp: stranger,
+      fixture: graph({ workTree: workTree("in-repo") }),
+    });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [m1] } });
+    if (!result.ok) {
+      expect(result.refusal.message).toContain(
+        `${stranger.slice(0, LABEL_SHA_LENGTH)} is not a commit this clone reaches`,
+      );
+    }
+  });
+
+  it("refuses a failed git answer, as a placement reports it", async () => {
+    const placement = fixedPlacement(() => ({ class: "unknown", cause: "git-failed" }));
+    const result = await checkMonotoneCapture({
+      prior: page({ generated: m1 }),
+      stamp: m2,
+      placement,
+      authority: "human",
+    });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [m1] } });
+    if (!result.ok) expect(result.refusal.message).toContain("git failed");
+  });
+
+  describe("names the first remedy that applies", () => {
+    it("pull before fetch-full-history", async () => {
+      //   m2 (boundary) ─ m3 = HEAD, main ─ m4 = origin/main
+      const shallow: FakeCommitGraph = {
+        commits: [
+          { sha: m2, parents: [m1, s1] },
+          { sha: m3, parents: [m2] },
+          { sha: m4, parents: [m3] },
+        ],
+        refs: { "refs/heads/main": m3, "refs/remotes/origin/main": m4 },
+        head: m3,
+        shallow: { boundary: [m2] },
+        gitVersion: "git version 2.45.0",
+        workTree: workTree("in-repo"),
+      };
+      const placed = await (await open(shallow)).place([m1, m4], { against: m3 });
+      expect(placed.get(m1)).toEqual({ class: "shallow" });
+      expect(placed.get(m4)).toMatchObject({ class: "newer" });
+
+      expect(
+        await judged({ prior: page({ generated: m1, located: [m4] }), stamp: m3, fixture: shallow }),
+      ).toMatchObject({ ok: false, refusal: { code: "checkout-behind", remedy: "pull", values: [m4] } });
+    });
+
+    it("pull before a retry", async () => {
+      const reachTimeout = graph({ timeouts: ["reachableCommits"], workTree: workTree("in-repo") });
+      expect(
+        await judged({ prior: page({ generated: f1, located: [m3] }), stamp: m2, fixture: reachTimeout }),
+      ).toMatchObject({ ok: false, refusal: { code: "checkout-behind", values: [m3] } });
+    });
+
+    it("a retry before missing evidence", async () => {
+      // A timed-out merge base leaves line values unplaced while the
+      // reachability walk still finds the stranger absent.
+      const fixture = graph({
+        head: f1,
+        refs: { ...graph().refs, "refs/heads/main": m4 },
+        timeouts: ["mergeBases"],
+        workTree: workTree("wiki-repository"),
+      });
+      const placed = await (await open(fixture)).place([r, stranger], { against: f1 });
+      expect(placed.get(r)).toEqual({ class: "unknown", cause: "git-timed-out" });
+      expect(placed.get(stranger)).toEqual({ class: "absent", proof: "wiki-repository" });
+
+      expect(
+        await judged({ prior: page({ generated: r, located: [stranger] }), stamp: f1, fixture }),
+      ).toMatchObject({ ok: false, refusal: { code: "anchor-unavailable", values: [r] } });
+    });
+
+    it("in the fixed order newer, shallow, git, missing, whatever the value order", async () => {
+      const newer: Placement = { class: "newer", full: m3, line: "tracking" };
+      const shallow: Placement = { class: "shallow" };
+      const timedOut: Placement = { class: "unknown", cause: "git-timed-out" };
+      const missing: Placement = { class: "absent", proof: "wiki-repository" };
+      const judge = async (map: Record<string, Placement>) => {
+        const result = await checkMonotoneCapture({
+          // Listed last-remedy first, so the order is the check's, not the Page's.
+          prior: page({ generated: m1, located: Object.keys(map).reverse() }),
+          stamp: m2,
+          placement: fixedPlacement(
+            (value) => map[value] ?? { class: "line", full: value, line: "tracking" },
+          ),
+          authority: "human",
+        });
+        return result.ok ? null : result.refusal.code;
+      };
+      expect(await judge({ [m3]: newer, [m4]: shallow, [f1]: timedOut, [stranger]: missing })).toBe(
+        "checkout-behind",
+      );
+      expect(await judge({ [m4]: shallow, [f1]: timedOut, [stranger]: missing })).toBe(
+        "shallow-history",
+      );
+      expect(await judge({ [f1]: timedOut, [stranger]: missing })).toBe("anchor-unavailable");
+      expect(await judge({ [stranger]: missing })).toBe("evidence-missing");
+      expect(await judge({ [stranger]: { class: "absent", proof: "in-repo" } })).toBeNull();
+    });
+  });
+
+  it("allows a create, which holds no evidence, without asking git", async () => {
+    const placement = fixedPlacement(() => {
+      throw new Error("a create has nothing to place");
+    });
+    expect(
+      await checkMonotoneCapture({ prior: null, stamp: m2, placement, authority: "unattended" }),
+    ).toEqual({ ok: true, replaced: [] });
+  });
+
+  it("refuses bytes with no frontmatter as invalid, for every authority", async () => {
+    for (const authority of AUTHORITIES) {
+      for (const prior of ["# Just prose\n", "---\ntitle: never closed\n\nBody.\n", ""]) {
+        const result = await checkMonotoneCapture({
+          prior,
+          stamp: m2,
+          placement: fixedPlacement(),
+          authority,
+        });
+        expect(result).toMatchObject({ ok: false, refusal: { code: "invalid" } });
+        if (!result.ok) expect(result.refusal.message).toContain("Nothing was written.");
+      }
+    }
+  });
+});
+
+describe("preWriteEvidenceValues", () => {
+  it("holds nothing for a create", () => {
+    expect(preWriteEvidenceValues(null)).toEqual([]);
+  });
+
+  it("reads the Freshness anchor and every Location commit, first-seen order", () => {
+    expect(preWriteEvidenceValues(page({ generated: m1, located: [r, m1, m3] }))).toEqual([
+      m1,
+      r,
+      m3,
+    ]);
+    // A Revalidation stamp is the anchor; the generation sha is not evidence then.
+    expect(preWriteEvidenceValues(page({ generated: m1, verified: m2 }))).toEqual([m2]);
+    expect(preWriteEvidenceValues(page({}))).toEqual([]);
+  });
+
+  it("keeps an unquoted numeric-looking located_at as the string it was written as", () => {
+    const values = preWriteEvidenceValues(page({ generated: m1, located: ["1234e5678901", "1234567"] }));
+    expect(values).toEqual([m1, "1234e5678901", "1234567"]);
+  });
+
+  it("reads a CRLF Page as it reads an LF one", () => {
+    const stamps = { generated: m1, verified: m2, located: [m3, "1234e5678901"] };
+    expect(preWriteEvidenceValues(page(stamps, "\r\n"))).toEqual(preWriteEvidenceValues(page(stamps)));
+    expect(preWriteEvidenceValues(page(stamps, "\r\n"))).toEqual([m2, m3, "1234e5678901"]);
+  });
+
+  it("reads what the frontmatter holds, not text that mentions a key", () => {
+    // Line salvage would take this purpose for a Location commit; parsed, it
+    // is prose, and a Page describing a newer commit is not holding it.
+    const described = [
+      "---",
+      "title: Stamps",
+      `purpose: "Explains why located_at: ${m4} is placement-only"`,
+      `generated_at_sha: ${m1}`,
+      "references: []",
+      "---",
+      "",
+    ].join("\n");
+    expect(preWriteEvidenceValues(described)).toEqual([m1]);
+  });
+
+  it("is null for bytes with no frontmatter block", () => {
+    expect(preWriteEvidenceValues("# Just prose\n")).toBeNull();
+    expect(preWriteEvidenceValues("---\ntitle: never closed\n")).toBeNull();
+    expect(preWriteEvidenceValues("")).toBeNull();
+  });
+
+  it("salvages values line by line from frontmatter YAML rejects", () => {
+    const broken = [
+      "---",
+      "id: 01JPAGE",
+      "title: [unclosed",
+      `generated_at_sha: ${m1}`,
+      `verified_at_sha: "${m2}"`,
+      "references:",
+      `  - { path: src/a.ts, located_at: ${m3} }`,
+      "  - path: src/b.ts",
+      `    located_at: '${m4}'`,
+      "---",
+      "",
+      "Body.",
+      "",
+    ].join("\r\n");
+    expect(preWriteEvidenceValues(broken)).toEqual([m2, m3, m4]);
+  });
+
+  it("salvages when a stamp key holds something no stamp could be", () => {
+    // Parsed, a list under generated_at_sha is no value; the lines still name m3.
+    const odd = [
+      "---",
+      "title: Odd",
+      "generated_at_sha: [a, b]",
+      "references:",
+      "  - path: src/a.ts",
+      `    located_at: ${m3}`,
+      "---",
+      "",
+    ].join("\n");
+    expect(preWriteEvidenceValues(odd)).toEqual(["[a, b]", m3]);
+  });
+});

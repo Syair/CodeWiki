@@ -41,6 +41,13 @@ export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "tru
   noTracking?: boolean;
   /** First-parent commits under the trunk tip. Default 0: the tip is a root. */
   extraCommits?: number;
+  /**
+   * HEAD and local main sit this many first-parent commits under the Tracking
+   * ref's tip: a Checkout-behind clone. HEAD is still on the line, so I2
+   * accepts its stamp, while evidence nearer the tip is newer than it (I6).
+   * Needs at least that many `extraCommits`.
+   */
+  behind?: number;
   /** GitPort methods that time out (see {@link FakeCommitGraph.timeouts}). */
   timeouts?: (keyof GitPort)[];
 };
@@ -78,12 +85,16 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     detached = false,
     noTracking = false,
     extraCommits = 0,
+    behind = 0,
     timeouts,
     ...flat
   } = opts;
   const offLine = [unpushed, branch !== undefined, detached].filter(Boolean).length;
   if (offLine > 1) {
     throw new Error("stampingGit: choose at most one of unpushed, branch and detached.");
+  }
+  if (behind > extraCommits || (behind > 0 && offLine > 0)) {
+    throw new Error("stampingGit: behind needs that many extraCommits, and HEAD on the line.");
   }
   const trunk = flat.trunk?.name ?? "main";
 
@@ -97,10 +108,11 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
   const trunkTip = tip!;
   const line = commits.map((commit) => commit.sha).reverse();
 
-  const refs: Record<string, string> = { [`refs/heads/${trunk}`]: trunkTip };
+  const checkedOut = line[behind];
+  const refs: Record<string, string> = { [`refs/heads/${trunk}`]: checkedOut };
   if (!noTracking) refs[`refs/remotes/origin/${trunk}`] = trunkTip;
 
-  let head = trunkTip;
+  let head = checkedOut;
   if (unpushed || branch !== undefined || detached) {
     const label = unpushed ? "unpushed" : branch !== undefined ? `branch ${branch}` : "detached";
     head = commitSha(trunkTip, label);
