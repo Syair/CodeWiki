@@ -1,45 +1,83 @@
 /**
- * Lag against the Trunk order (COD-177, ADR-0041).
+ * Lag against the Trunk order (COD-177, ADR-0041), on the Trunk basis an
+ * Evidence placement read (ADR-0059).
  *
  * The properties worth pinning are the ones that make Lag honest: it counts
  * only commits after the anchor that touched a cited file, it refuses a number
- * for an anchor it cannot place, and it never caches a Page's Lag across a
+ * for an anchor it cannot place and says which of its causes applies, it walks
+ * exactly the tip placement read, and it never caches a Page's Lag across a
  * Revalidation that moved the anchor while the code stood still.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit, type TrunkCommit } from "@/lib/git";
-import { formatLag, freshnessAnchor, projectPageLag } from "./lag";
+import {
+  createFakeGit,
+  TRUNK_REMOTE_ENV,
+  type FakeCommitGraph,
+  type FakeGraphCommit,
+  type GitPort,
+  type TrunkCommit,
+} from "@/lib/git";
+import {
+  _resetPlacementMemoForTests,
+  openEvidencePlacement,
+  type EvidencePlacement,
+} from "./evidence-placement";
+import { formatLag, freshnessAnchor, lagUnknown, projectPageLag, type TrunkOrder } from "./lag";
 import {
   _resetTrunkOrderCacheForTests,
   buildTrunkOrder,
   computeWikiLag,
   measureWikiLag,
-  readTrunkTip,
+  readTrunkBasis,
 } from "./lag-trunk";
 
 const DAY = 24 * 60 * 60 * 1000;
 const T0 = Date.UTC(2026, 0, 1);
 
+/** A full sha from a 4-hex seed, as git would print one. */
+const sha = (seed: string): string => seed.padEnd(40, "0");
+
 /** Newest-first, as git emits it. */
 const history: TrunkCommit[] = [
-  { sha: "aaaa000000000000000000000000000000000000", committedAt: T0 + 20 * DAY, files: ["src/auth.ts"] },
-  { sha: "bbbb000000000000000000000000000000000000", committedAt: T0 + 15 * DAY, files: ["docs/readme.md"] },
-  { sha: "cccc000000000000000000000000000000000000", committedAt: T0 + 10 * DAY, files: ["src/auth.ts", "src/session.ts"] },
-  { sha: "dddd000000000000000000000000000000000000", committedAt: T0 + 5 * DAY, files: ["src/session.ts"] },
-  { sha: "eeee000000000000000000000000000000000000", committedAt: T0, files: ["src/auth.ts"] },
+  { sha: sha("aaaa"), committedAt: T0 + 20 * DAY, files: ["src/auth.ts"] },
+  { sha: sha("bbbb"), committedAt: T0 + 15 * DAY, files: ["docs/readme.md"] },
+  { sha: sha("cccc"), committedAt: T0 + 10 * DAY, files: ["src/auth.ts", "src/session.ts"] },
+  { sha: sha("dddd"), committedAt: T0 + 5 * DAY, files: ["src/session.ts"] },
+  { sha: sha("eeee"), committedAt: T0, files: ["src/auth.ts"] },
 ];
+
+/** A newest-first history as graph commits, each the first parent of the one before. */
+function chain(commits: readonly TrunkCommit[], root: string | null = null): FakeGraphCommit[] {
+  return commits.map((commit, index) => {
+    const parent = commits[index + 1]?.sha ?? root;
+    return { ...commit, ...(parent ? { parents: [parent] } : {}) };
+  });
+}
+
+/** `commits` as a clone with main checked out at its tip, on a git new enough to walk. */
+function graphOf(
+  commits: readonly TrunkCommit[] = history,
+  overrides: Partial<FakeCommitGraph> = {},
+): FakeCommitGraph {
+  return {
+    commits: chain(commits),
+    refs: { "refs/heads/main": commits[0].sha },
+    head: commits[0].sha,
+    gitVersion: "git version 2.45.0",
+    ...overrides,
+  };
+}
 
 let cwd: string;
 let wikiDir: string;
 
-const git = (commits = history) =>
-  createFakeGit({ headSha: "aaaa000", trunkHistory: commits });
-
 beforeEach(async () => {
   _resetTrunkOrderCacheForTests();
+  _resetPlacementMemoForTests();
+  vi.stubEnv(TRUNK_REMOTE_ENV, "");
   cwd = await mkdtemp(join(tmpdir(), "lag-"));
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
@@ -47,15 +85,36 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(cwd, { recursive: true, force: true });
 });
 
-const order = () =>
-  buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: git() });
+const open = (git: GitPort): Promise<EvidencePlacement> =>
+  openEvidencePlacement({ cwd, wikiDir }, { git });
+
+/** Build the order the way every surface does: place, then walk the basis. */
+async function orderOn(git: GitPort, anchors: readonly string[] = ["eeee000"]): Promise<TrunkOrder> {
+  const built = await buildTrunkOrder({ placement: await open(git), anchors, git });
+  if (!built.ok) throw new Error(`no order: ${built.failure.reason}`);
+  return built.order;
+}
+
+const order = () => orderOn(createFakeGit({ graph: graphOf() }));
+
+/** Lag for one Page, measured through a fresh placement of `graph`. */
+async function lagOf(graph: FakeCommitGraph, anchor: string | null, files = ["src/auth.ts"]) {
+  const git = createFakeGit({ graph });
+  const measured = await measureWikiLag({
+    placement: await open(git),
+    pages: [{ key: "page", anchor, files }],
+    git,
+  });
+  return { measured, lag: measured.lag.get("page")! };
+}
 
 describe("what Lag counts", () => {
   it("counts only commits after the anchor that touched a cited file", async () => {
-    const built = (await order())!;
+    const built = await order();
 
     // Anchored at the oldest commit; three commits follow, two of which touch
     // src/auth.ts. The docs commit is not this Page's business.
@@ -66,7 +125,7 @@ describe("what Lag counts", () => {
   });
 
   it("counts a commit once however many cited files it touched", async () => {
-    const built = (await order())!;
+    const built = await order();
 
     expect(
       projectPageLag(built, { anchor: "eeee000", files: ["src/auth.ts", "src/session.ts"] }),
@@ -74,7 +133,7 @@ describe("what Lag counts", () => {
   });
 
   it("reports zero for a Page anchored at the tip", async () => {
-    const built = (await order())!;
+    const built = await order();
 
     expect(projectPageLag(built, { anchor: "aaaa000", files: ["src/auth.ts"] })).toMatchObject({
       kind: "known",
@@ -84,7 +143,7 @@ describe("what Lag counts", () => {
   });
 
   it("spans the churn it counted, so the count is never shown bare", async () => {
-    const built = (await order())!;
+    const built = await order();
     const lag = projectPageLag(built, { anchor: "eeee000", files: ["src/auth.ts"] });
 
     expect(lag.kind).toBe("known");
@@ -95,12 +154,25 @@ describe("what Lag counts", () => {
   });
 
   it("matches a short anchor against the full sha git reports", async () => {
-    const built = (await order())!;
+    const built = await order();
 
     expect(projectPageLag(built, { anchor: "cccc", files: ["src/auth.ts"] })).toMatchObject({
       kind: "known",
       commits: 1,
     });
+  });
+
+  it("looks a placed anchor up by the full sha placement read, never by prefix", async () => {
+    const built = await order();
+    const page = { anchor: "cccc000", files: ["src/auth.ts"] };
+
+    expect(
+      projectPageLag(built, page, { class: "line", full: sha("cccc"), line: "local" }),
+    ).toMatchObject({ kind: "known", commits: 1 });
+    // A full sha the walk did not read is off the line, whatever it prefixes.
+    expect(
+      projectPageLag(built, page, { class: "line", full: sha("ccc1"), line: "local" }),
+    ).toMatchObject({ kind: "unknown", cause: "off-line" });
   });
 });
 
@@ -113,160 +185,507 @@ describe("which commit Lag counts from", () => {
 });
 
 describe("when no number may be claimed", () => {
-  it("refuses an anchor that is not on the first-parent history", async () => {
-    const built = (await order())!;
+  it("refuses an anchor that is not on the first-parent history, in the words it always used", async () => {
+    const built = await order();
 
     const lag = projectPageLag(built, { anchor: "f00dfeed", files: ["src/auth.ts"] });
 
-    expect(lag.kind).toBe("unknown");
-    if (lag.kind !== "unknown") return;
-    // ADR-0040's recovery path, named in the text the user reads.
-    expect(lag.reason).toContain("Revalidate or regenerate on main");
+    // ADR-0040's recovery path, named in the text the user reads, byte for byte.
+    expect(lag).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfeed is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+    expect(lagUnknown("off-line", { anchor: "f00dfeed", trunk: "main", truncated: true }).reason).toBe(
+      "Anchor f00dfeed is not on main's first-parent history within the commits read. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    );
+  });
+
+  it("reads an anchor absent from a wiki repository's clone as off-line, as it always has", async () => {
+    const absent = "f00dfee";
+    const git = createFakeGit({ graph: graphOf() });
+    const seen: string[] = [];
+    const spied = new Proxy(git, {
+      get(port, name) {
+        const member: unknown = Reflect.get(port, name);
+        if (typeof member !== "function") return member;
+        return (...args: unknown[]) => {
+          for (const arg of args.flat()) if (typeof arg === "string") seen.push(arg);
+          return (member as (...a: unknown[]) => unknown).apply(spied, args);
+        };
+      },
+    });
+    const placement = await open(spied);
+    expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "wiki-repository" });
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor: absent, files: ["src/auth.ts"] }],
+      git: spied,
+    });
+
+    expect(measured.lag.get("page")).toEqual(
+      lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false }),
+    );
+    // The fetch-then-confirm reading is P5.2's; until then the sha never reaches git.
+    expect(seen.filter((arg) => arg.includes(absent))).toEqual([]);
   });
 
   it("refuses a Page with no anchor at all", async () => {
-    const built = (await order())!;
+    const built = await order();
 
-    expect(projectPageLag(built, { anchor: null, files: [] })).toMatchObject({
+    expect(projectPageLag(built, { anchor: null, files: [] })).toEqual({
       kind: "unknown",
+      cause: "no-anchor",
+      reason: "This Page carries no Freshness anchor.",
     });
   });
 
   it("reports Unknown for every Page when there is no Trunk history", async () => {
+    // No repository at all: no trunk resolves, and nothing failed.
+    const git = createFakeGit({});
     const lags = await computeWikiLag({
-      cwd,
-      wikiDir,
+      placement: await open(git),
       pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
-      git: createFakeGit({ headSha: "aaaa000" }),
+      git,
     });
 
-    expect(lags.get("a")).toMatchObject({ kind: "unknown" });
+    expect(lags.get("a")).toMatchObject({ kind: "unknown", cause: "no-trunk" });
+  });
+});
+
+describe("why no number may be claimed, one cause at a time", () => {
+  it("no-trunk: keeps its words when the clone simply has no trunk", async () => {
+    await rm(join(wikiDir, "policy.json"));
+    const { lag, measured } = await lagOf(
+      graphOf(history, { refs: { "refs/heads/trunk-x": history[0].sha } }),
+      "eeee000",
+    );
+
+    expect(lag).toEqual({
+      kind: "unknown",
+      cause: "no-trunk",
+      reason:
+        "No Trunk history is available here — Lag is defined against committed trunk " +
+        "commits, and this target has none CodeWiki can read.",
+    });
+    expect(measured).toMatchObject({ order: null, basis: null, failure: lag });
+  });
+
+  it("no-trunk: quotes a configuration error rather than calling it no trunk", async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+    const { lag } = await lagOf(graphOf(), "eeee000");
+
+    expect(lag).toMatchObject({ kind: "unknown", cause: "no-trunk" });
+    expect(lag.kind === "unknown" && lag.reason).toBe(
+      "No Trunk history is available here, because the trunk cannot be resolved. " +
+        `${TRUNK_REMOTE_ENV} names the remote "upstream", but this clone has no ` +
+        `refs/remotes/upstream/main. Fetch that remote, or unset ${TRUNK_REMOTE_ENV}.`,
+    );
+  });
+
+  it("git-too-old: walks nothing on a git below the --diff-merges floor, or of unknown version", async () => {
+    const old = createFakeGit({ graph: graphOf(history, { gitVersion: "git version 2.30.1.windows.1" }) });
+    const walks = vi.spyOn(old, "firstParentHistory");
+    const measured = await measureWikiLag({
+      placement: await open(old),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: old,
+    });
+
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "git-too-old",
+      reason: "Counting Lag needs git 2.31.0 or newer, and this git is 2.30.1.",
+    });
+    expect(walks).not.toHaveBeenCalled();
+
+    const { lag } = await lagOf(graphOf(history, { gitVersion: undefined }), "eeee000");
+    expect(lag).toMatchObject({
+      cause: "git-too-old",
+      reason: "Counting Lag needs git 2.31.0 or newer, and this git's version could not be read.",
+    });
+  });
+
+  it("history-unreadable: walks nothing in a treeless clone, but counts in a blobless one", async () => {
+    const treeless = createFakeGit({ graph: graphOf(history, { partialFilters: ["tree:0"] }) });
+    const walks = vi.spyOn(treeless, "firstParentHistory");
+    const measured = await measureWikiLag({
+      placement: await open(treeless),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: treeless,
+    });
+
+    expect(measured.lag.get("page")).toMatchObject({ kind: "unknown", cause: "history-unreadable" });
+    expect(measured.failure?.reason).toContain("(filter: tree:0)");
+    expect(measured.failure?.reason).toContain("Re-clone blobless (--filter=blob:none) or full");
+    expect(walks).not.toHaveBeenCalled();
+
+    const { lag } = await lagOf(graphOf(history, { partialFilters: ["blob:none"] }), "eeee000");
+    expect(lag).toMatchObject({ kind: "known", commits: 2 });
+  });
+
+  it("git-timed-out: says which walk timed out, and tells a timed-out tips read apart from no trunk", async () => {
+    const walk = await lagOf(graphOf(history, { timeouts: ["firstParentHistory"] }), "eeee000");
+    expect(walk.lag).toEqual({
+      kind: "unknown",
+      cause: "git-timed-out",
+      reason: `Git timed out reading the Trunk history on main@${sha("aaaa").slice(0, 12)}, so no Lag can be counted this time.`,
+    });
+
+    const tips = await lagOf(graphOf(history, { timeouts: ["refTips"] }), "eeee000");
+    expect(tips.lag).toEqual({
+      kind: "unknown",
+      cause: "git-timed-out",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+    });
+  });
+
+  it("failed: a walk git could not answer is a failure, never a clone without a trunk", async () => {
+    const fake = createFakeGit({ graph: graphOf() });
+    const git: GitPort = {
+      ...fake,
+      firstParentHistory: async () => ({ ok: false, cause: "git-failed" }),
+    };
+    const measured = await measureWikiLag({
+      placement: await open(git),
+      pages: [{ key: "page", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git,
+    });
+
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "failed",
+      reason: `Git could not read the Trunk history on main@${sha("aaaa").slice(0, 12)}, so no Lag can be counted.`,
+    });
+  });
+
+  it("fetch-full-history: an anchor past a shallow clone's boundary", async () => {
+    // Cloned at depth 3: dddd and eeee were never fetched.
+    const shallow = graphOf(history.slice(0, 3), { shallow: { boundary: [sha("cccc")] } });
+    const { lag } = await lagOf(shallow, "eeee000");
+
+    expect(lag).toEqual({
+      kind: "unknown",
+      cause: "fetch-full-history",
+      reason:
+        "Anchor eeee000 cannot be placed in this shallow clone. Fetch full history " +
+        "(git fetch --unshallow) in the code repository before trusting a Lag number.",
+    });
+    // One inside the boundary still counts.
+    expect((await lagOf(shallow, "bbbb000")).lag).toMatchObject({ kind: "known", commits: 1 });
+  });
+
+  it("checkout-behind: an anchor newer than HEAD on the line a diverged local basis lacks", async () => {
+    // main diverged from origin/main: one unpushed commit here, two fetched there.
+    const unpushed = { sha: sha("1111"), committedAt: T0 + 21 * DAY, files: ["src/auth.ts"] };
+    const fetched = [
+      { sha: sha("2222"), committedAt: T0 + 23 * DAY, files: ["src/auth.ts"] },
+      { sha: sha("2221"), committedAt: T0 + 22 * DAY, files: ["src/auth.ts"] },
+    ];
+    const diverged = graphOf(history, {
+      commits: [...chain(history), ...chain([unpushed], history[0].sha), ...chain(fetched, history[0].sha)],
+      refs: { "refs/heads/main": unpushed.sha, "refs/remotes/origin/main": fetched[0].sha },
+      head: unpushed.sha,
+    });
+    const behind = await lagOf(diverged, "2222000");
+
+    expect(behind.measured.basis).toMatchObject({ kind: "local", ref: "main", unpushed: 1 });
+    expect(behind.lag).toEqual({
+      kind: "unknown",
+      cause: "checkout-behind",
+      reason:
+        `Anchor 2222000 is newer than this checkout and not on main@${sha("1111").slice(0, 12)}'s ` +
+        "first-parent history. Pull main in the code repository before trusting a Lag number.",
+    });
+    // An anchor both lines share is counted on the basis line.
+    expect((await lagOf(diverged, "cccc000")).lag).toMatchObject({ kind: "known", commits: 2 });
+  });
+
+  it("counts an anchor newer than HEAD that is on the basis line: Lag does not depend on HEAD", async () => {
+    // A feature branch forked at cccc; origin/main moved on to aaaa.
+    const feature = { sha: sha("f1f1"), committedAt: T0 + 12 * DAY, files: ["src/auth.ts"] };
+    const { lag, measured } = await lagOf(
+      graphOf(history, {
+        commits: [...chain(history), ...chain([feature], sha("cccc"))],
+        refs: { "refs/remotes/origin/main": history[0].sha, "refs/heads/feature": feature.sha },
+        head: feature.sha,
+      }),
+      "bbbb000",
+    );
+
+    expect(measured.basis).toMatchObject({ kind: "tracking", ref: "origin/main" });
+    expect(lag).toMatchObject({ kind: "known", commits: 1 });
   });
 });
 
 describe("which tip the numbers were measured at", () => {
-  it("returns the exact order the projection used, so a summary names that tip", async () => {
+  it("returns the exact order the projection used, on the placement's basis", async () => {
+    const git = createFakeGit({ graph: graphOf() });
+    const placement = await open(git);
     const measured = await measureWikiLag({
-      cwd,
-      wikiDir,
+      placement,
       pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
-      git: git(),
+      git,
     });
 
     expect(measured.order?.trunk).toBe("main");
     expect(measured.order?.tip).toBe(history[0].sha);
+    expect(measured.order?.basis).toBe(placement.facts.basis);
+    expect(measured.basis).toBe(placement.facts.basis);
+    expect(measured.failure).toBeNull();
     expect(measured.lag.get("a")).toMatchObject({ kind: "known", commits: 2 });
   });
 
   it("returns no order, and Unknown Lag, when there is no Trunk history", async () => {
+    const git = createFakeGit({});
     const measured = await measureWikiLag({
-      cwd,
-      wikiDir,
+      placement: await open(git),
       pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
-      git: createFakeGit({ headSha: "aaaa000" }),
+      git,
     });
 
     expect(measured.order).toBeNull();
-    expect(measured.lag.get("a")).toMatchObject({ kind: "unknown" });
+    expect(measured.lag.get("a")).toMatchObject({ kind: "unknown", cause: "no-trunk" });
   });
 
-  it("names that tip with the clone's Tracking ref, pinned to the tip the walk read", async () => {
+  it("names the basis with the clone's Tracking ref, each side pinned to the tip placement read", async () => {
+    // A stale local main two commits behind upstream/main: the basis is the
+    // Tracking ref, and the comparison is the local trunk's, not the basis tip's.
     const port = createFakeGit({
-      headSha: "aaaa000",
-      trunkHistory: history,
-      trunk: {
-        remoteRefs: ["origin/main", "upstream/main"],
+      graph: graphOf(history, {
+        refs: { "refs/heads/main": sha("cccc"), "refs/remotes/upstream/main": history[0].sha },
+        head: sha("cccc"),
         upstream: "upstream/main",
-        tracking: { trackingOnly: 4, localOnly: 0 },
-        fetchedAt: T0 + 19 * DAY,
-      },
+      }),
+      trunk: { fetchedAt: T0 + 19 * DAY },
     });
     const compare = vi.spyOn(port, "compareWithTrackingRef");
-    const measured = await measureWikiLag({ cwd, wikiDir, pages: [], git: port });
+    const placement = await open(port);
+    const measured = await measureWikiLag({ placement, pages: [], git: port });
 
-    const tip = await readTrunkTip(cwd, measured.order, { git: port, now: () => T0 + 21 * DAY });
+    const basis = await readTrunkBasis(placement, measured.order, { git: port, now: () => T0 + 21 * DAY });
 
-    expect(tip).toEqual({
+    expect(basis).toEqual({
       trunk: "main",
+      ref: "upstream/main",
+      label: `upstream/main@${sha("aaaa").slice(0, 12)}`,
       tip: history[0].sha,
       tipAt: history[0].committedAt,
       measuredAt: T0 + 21 * DAY,
+      unpushed: null,
+      local: { tip: sha("cccc") },
       tracking: {
         trackingRef: "upstream/main",
-        trackingOnly: 4,
+        trackingOnly: 2,
         localOnly: 0,
         fetchedAt: T0 + 19 * DAY,
       },
+      facts: [],
     });
-    expect(compare).toHaveBeenCalledWith(cwd, "main", { localSha: history[0].sha });
-    expect(await readTrunkTip(cwd, null, { git: port })).toBeNull();
+    expect(compare).toHaveBeenLastCalledWith(cwd, "main", {
+      localSha: sha("cccc"),
+      trackingSha: history[0].sha,
+    });
+    expect(await readTrunkBasis(placement, null, { git: port })).toBeNull();
+  });
+
+  it("reads a basis with no local trunk, and says so instead of comparing", async () => {
+    const port = createFakeGit({
+      graph: graphOf(history, { refs: { "refs/remotes/origin/main": history[0].sha } }),
+    });
+    const compare = vi.spyOn(port, "compareWithTrackingRef");
+    const placement = await open(port);
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: port,
+    });
+
+    expect(measured.lag.get("a")).toMatchObject({ kind: "known", commits: 2 });
+    const basis = await readTrunkBasis(placement, measured.order, { git: port, now: () => T0 });
+    expect(basis).toMatchObject({
+      ref: "origin/main",
+      label: `origin/main@${sha("aaaa").slice(0, 12)}`,
+      local: null,
+      tracking: null,
+      facts: ["no local main"],
+    });
+    expect(compare).not.toHaveBeenCalled();
   });
 });
 
 describe("what may and may not be cached", () => {
-  it("reuses the parsed history while the trunk tip stands still", async () => {
-    const port = git();
+  it("reuses the parsed history while the basis tip stands still", async () => {
+    const port = createFakeGit({ graph: graphOf() });
     const reads = vi.spyOn(port, "firstParentHistory");
-    const probes = vi.spyOn(port, "refTips");
 
-    await buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port });
+    await orderOn(port);
     const before = reads.mock.calls.length;
-    const probesBefore = probes.mock.calls.length;
-    await buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port });
+    await orderOn(port);
 
-    // One cheap tip probe on the second call; the walk itself is not re-read.
-    expect(probes.mock.calls.length - probesBefore).toBe(1);
+    // A second placement reads the same tip; the walk itself is not re-read.
+    expect(before).toBe(1);
     expect(reads.mock.calls.length - before).toBe(0);
   });
 
-  it("answers a shallower walk from the deepest one read at the same tip", async () => {
-    // 600 commits: an off-trunk anchor forces the walk past the first 500. The
-    // one-Page read after it (a get_page) must not re-walk the shallower 500.
+  it("walks exactly as deep as the deepest anchor placement put on the basis line", async () => {
+    const long: TrunkCommit[] = Array.from({ length: 700 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (700 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const port = createFakeGit({ graph: graphOf(long) });
+    const reads = vi.spyOn(port, "firstParentHistory");
+
+    const built = await orderOn(port, [long[550].sha.slice(0, 7)]);
+
+    // One walk, bounded by the anchor's own depth plus slack: no retry.
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(reads.mock.calls[0][1]).toEqual({ tip: long[0].sha, limit: 600 });
+    expect(built.commits).toHaveLength(600);
+  });
+
+  it("does not walk deeper for an anchor placement already put off the line", async () => {
     const long: TrunkCommit[] = Array.from({ length: 600 }, (_, i) => ({
       sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
       committedAt: T0 + (600 - i) * DAY,
       files: ["src/auth.ts"],
     }));
-    const port = createFakeGit({ headSha: long[0].sha.slice(0, 7), trunkHistory: long });
+    const port = createFakeGit({ graph: graphOf(long) });
+    const reads = vi.spyOn(port, "firstParentHistory");
+    const placement = await open(port);
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor: "f00dfeed", files: ["src/auth.ts"] }],
+      git: port,
+    });
+
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(measured.lag.get("page")).toEqual(
+      lagUnknown("off-line", { anchor: "f00dfeed", trunk: "main", truncated: true }),
+    );
+  });
+
+  it("answers a shallower walk from the deepest one read at the same tip", async () => {
+    // An anchor 550 deep forces a 600-commit walk. The one-Page read after it
+    // (a get_page) must not re-walk the shallower 500.
+    const long: TrunkCommit[] = Array.from({ length: 700 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (700 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const port = createFakeGit({ graph: graphOf(long) });
     const reads = vi.spyOn(port, "firstParentHistory");
 
-    await buildTrunkOrder({ cwd, wikiDir, anchors: ["f00dfeed"], git: port });
+    await orderOn(port, [long[550].sha.slice(0, 7)]);
     const before = reads.mock.calls.length;
-    const shallow = await buildTrunkOrder({ cwd, wikiDir, anchors: [long[10].sha.slice(0, 7)], git: port });
+    const shallow = await orderOn(port, [long[10].sha.slice(0, 7)]);
 
-    // The tip probe is a ref read, not a walk, so nothing walks again.
     expect(reads.mock.calls.length - before).toBe(0);
     // Sliced to the bound this build asked for, so truncation still reads true.
-    expect(shallow?.commits).toHaveLength(500);
-    expect(shallow?.truncated).toBe(true);
+    expect(shallow.commits).toHaveLength(500);
+    expect(shallow.truncated).toBe(true);
   });
 
   it("shares one walk between concurrent reads at the same tip", async () => {
-    const port = git();
+    const port = createFakeGit({ graph: graphOf() });
     const reads = vi.spyOn(port, "firstParentHistory");
+    const [first, second] = await Promise.all([open(port), open(port)]);
 
     await Promise.all([
-      buildTrunkOrder({ cwd, wikiDir, anchors: ["eeee000"], git: port }),
-      buildTrunkOrder({ cwd, wikiDir, anchors: ["cccc000"], git: port }),
+      buildTrunkOrder({ placement: first, anchors: ["eeee000"], git: port }),
+      buildTrunkOrder({ placement: second, anchors: ["cccc000"], git: port }),
     ]);
 
-    // Every call is a walk: the tip probe reads the ref, not the history.
     expect(reads).toHaveBeenCalledTimes(1);
+  });
+
+  it("walks again once the basis tip moves", async () => {
+    const fixture = graphOf();
+    const port = createFakeGit({ graph: fixture });
+    const reads = vi.spyOn(port, "firstParentHistory");
+    await orderOn(port);
+
+    const next = { sha: sha("9999"), committedAt: T0 + 30 * DAY, files: ["src/auth.ts"] };
+    fixture.commits.push({ ...next, parents: [history[0].sha] });
+    fixture.refs["refs/heads/main"] = next.sha;
+    fixture.head = next.sha;
+    const moved = await orderOn(port);
+
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(moved.tip).toBe(next.sha);
+    expect(projectPageLag(moved, { anchor: "eeee000", files: ["src/auth.ts"] })).toMatchObject({
+      kind: "known",
+      commits: 3,
+    });
+  });
+
+  it("walks again once the shallow boundary deepens, though the tip has not moved", async () => {
+    // Every commit is held, but git reads cccc as parentless while it is on
+    // the boundary: the depth-3 clone before `git fetch --deepen`.
+    const fixture = graphOf(history, { shallow: { boundary: [sha("cccc")] } });
+    const port = createFakeGit({ graph: fixture });
+    const reads = vi.spyOn(port, "firstParentHistory");
+
+    const before = await orderOn(port, ["bbbb000"]);
+    expect(before.commits.map((commit) => commit.sha)).toEqual(history.slice(0, 3).map((c) => c.sha));
+
+    fixture.shallow = { boundary: [] };
+    const after = await orderOn(port, ["bbbb000"]);
+
+    expect(reads).toHaveBeenCalledTimes(2);
+    expect(after.tip).toBe(before.tip);
+    expect(after.commits).toHaveLength(history.length);
+  });
+
+  it("walks the tip placement read, though the ref moves between the probe and the walk", async () => {
+    const fixture = graphOf();
+    const port = createFakeGit({ graph: fixture });
+    const reads = vi.spyOn(port, "firstParentHistory");
+    const placement = await open(port);
+
+    // A commit lands on main after placement read the tips, before Lag walks.
+    const landed = { sha: sha("9999"), committedAt: T0 + 30 * DAY, files: ["src/auth.ts"] };
+    fixture.commits.push({ ...landed, parents: [history[0].sha] });
+    fixture.refs["refs/heads/main"] = landed.sha;
+    fixture.head = landed.sha;
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "a", anchor: "eeee000", files: ["src/auth.ts"] }],
+      git: port,
+    });
+    const basis = await readTrunkBasis(placement, measured.order, { git: port, now: () => T0 });
+
+    expect(reads.mock.calls.map(([, opts]) => opts.tip)).toEqual([history[0].sha]);
+    expect(measured.order?.tip).toBe(history[0].sha);
+    expect(measured.order?.commits[0].sha).toBe(history[0].sha);
+    // The figures, the basis and its label all name the tip the Lag was counted at.
+    expect(measured.lag.get("a")).toMatchObject({ kind: "known", commits: 2 });
+    expect(basis).toMatchObject({ tip: history[0].sha, label: `main@${sha("aaaa").slice(0, 12)}` });
   });
 
   it("does not cache a Page's Lag across a Revalidation that moved its anchor", async () => {
     // The forbidden cache in ADR-0041: the code sha stands still while
     // Revalidation advances the anchor, so a tip-keyed Lag cache would return
     // the old number with full confidence.
-    const port = git();
+    const port = createFakeGit({ graph: graphOf() });
+    const placement = await open(port);
     const page = { key: "auth", files: ["src/auth.ts"] };
 
     const before = await computeWikiLag({
-      cwd, wikiDir, git: port,
+      placement,
+      git: port,
       pages: [{ ...page, anchor: "eeee000" }],
     });
     const after = await computeWikiLag({
-      cwd, wikiDir, git: port,
+      placement,
+      git: port,
       pages: [{ ...page, anchor: "cccc000" }],
     });
 

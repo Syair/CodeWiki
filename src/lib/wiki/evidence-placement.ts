@@ -47,6 +47,14 @@ import type { WikiTarget } from "./target";
 /* ------------------------------------------------------------------------- */
 
 /**
+ * How many hex digits a basis label (and the HEAD printed beside it) shows:
+ * enough to stay unambiguous in a large repository, where git's own `--short`
+ * grows past 7, and the same on every surface so one commit is never named
+ * two ways.
+ */
+export const LABEL_SHA_LENGTH = 12;
+
+/**
  * The **Trunk basis**: the first-parent line Lag projects on. The Tracking ref
  * when the local trunk is absent, equal to it or behind it; else the local
  * trunk, labelled with how many first-parent commits it holds that the
@@ -67,7 +75,7 @@ export type TrunkBasis = {
    * whose count git could not give.
    */
   unpushed: number | null;
-  /** `<ref>@<first 12 of tip>`: every figure measured on the basis names it. */
+  /** `<ref>@<first {@link LABEL_SHA_LENGTH} of tip>`: every figure measured on the basis names it. */
   label: string;
 };
 
@@ -116,6 +124,13 @@ export type CloneFacts = {
    */
   configError: string | null;
   /**
+   * True when {@link configError} says only that no trunk was found: none is
+   * declared, and detection found no branch or Tracking ref to call one.
+   * Nothing is misconfigured, so Lag keeps its long-standing no-trunk wording
+   * and quotes {@link configError} only for a real configuration error.
+   */
+  trunkNotFound: boolean;
+  /**
    * Why the trunk's two tips could not be read, when the trunk resolved; null
    * when they were read, whether or not either ref exists. Without it a failed
    * `for-each-ref` would read as a clone with no lines, placing every
@@ -160,6 +175,15 @@ export interface EvidencePlacement {
    * nothing.
    */
   membership(full: string): Promise<GitAnswer<{ tracking: boolean; local: boolean }>>;
+  /**
+   * Where each full sha sits on the **Trunk basis**'s first-parent line, 0
+   * being the basis tip, read from the line placement already walked. Lag
+   * walks exactly that deep, so an anchor placement put on the basis line
+   * always gets a position there. A value off the line, not a full sha, or
+   * unreadable because there is no basis or its line could not be walked, is
+   * absent from the map: its walk falls back to Lag's own bound.
+   */
+  basisPositions(fulls: readonly string[]): Promise<ReadonlyMap<string, number>>;
   /** A snapshot of the cost so far. */
   readonly cost: PlacementCost;
 }
@@ -308,6 +332,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     shape,
     trunk: trunk.ok ? trunk.trunk : null,
     configError: trunk.ok ? null : trunk.error,
+    trunkNotFound: !trunk.ok && trunk.notFound,
     tipsFailure: null,
     tracking: null,
     local: null,
@@ -346,7 +371,7 @@ function basisOf(
     fullRef: kind === "tracking" ? `refs/remotes/${ref}` : `refs/heads/${ref}`,
     tip,
     unpushed,
-    label: `${ref}@${tip.slice(0, 12)}`,
+    label: `${ref}@${tip.slice(0, LABEL_SHA_LENGTH)}`,
   };
 }
 
@@ -680,6 +705,20 @@ export async function openEvidencePlacement(
       }
       return { ok: true, value: { tracking: on("tracking"), local: on("local") } };
     },
+    async basisPositions(fulls) {
+      const out = new Map<string, number>();
+      const basis = facts.basis;
+      if (!basis || failure || !facts.commonDir || facts.tipsFailure) return out;
+      const { views } = await lines();
+      const view = views.find((candidate) => candidate.name === basis.kind);
+      if (!view) return out;
+      for (const full of new Set(fulls)) {
+        if (!isFullSha(full)) continue;
+        const found = view.line.lookup(full.toLowerCase());
+        if (found.kind === "member") out.set(full, found.index);
+      }
+      return out;
+    },
   };
 }
 
@@ -699,6 +738,7 @@ const FIXED_FACTS: CloneFacts = {
   shape: { kind: "unknown", why: "fixed placement" },
   trunk: null,
   configError: null,
+  trunkNotFound: false,
   tipsFailure: null,
   tracking: null,
   local: null,
@@ -742,6 +782,10 @@ export function fixedPlacement(
       const line =
         placement.class === "line" || placement.class === "newer" ? placement.line : null;
       return { ok: true, value: { tracking: line === "tracking", local: line === "local" } };
+    },
+    // No line was walked, so no depth is known: Lag walks to its own bound.
+    async basisPositions() {
+      return new Map();
     },
   };
 }

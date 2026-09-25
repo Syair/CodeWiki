@@ -273,6 +273,8 @@ describe("openEvidencePlacement over a commit graph", () => {
     expect(placement.facts.basis).toBeNull();
     expect(placement.facts.trunk).toBeNull();
     expect(placement.facts.configError).toContain("Cannot determine the trunk");
+    // Nothing is misconfigured: Lag reads no-trunk in its long-standing words.
+    expect(placement.facts.trunkNotFound).toBe(true);
 
     expect(await classes(placement, [r, m4, unreachable])).toEqual({
       // Still placed, so a hashless baseline still reaches git as today.
@@ -403,6 +405,26 @@ describe("openEvidencePlacement over a commit graph", () => {
       expect(facts.basis).toBeNull();
       expect(facts.trunk).toBeNull();
       expect(facts.configError).toContain(TRUNK_REMOTE_ENV);
+      expect(facts.trunkNotFound).toBe(false);
+    });
+
+    it("gives each value's depth on the basis line, the bound a Lag walk reads to", async () => {
+      // Local main diverged from origin/main at m2: the basis is local.
+      const placement = await open(
+        graph({ refs: { "refs/heads/main": m4, "refs/remotes/origin/main": s1 }, head: m4 }),
+      );
+      expect(placement.facts.basis?.kind).toBe("local");
+      const depths = await placement.basisPositions([m4, m2, r, s1, f1, m1.slice(0, 7), stranger]);
+      // Exact full shas on the basis line only: s1 is on the other line, f1 on
+      // neither, an abbreviation is never matched, and a stranger is unknown.
+      expect(Object.fromEntries(depths)).toEqual({ [m4]: 0, [m2]: 2, [r]: 4 });
+
+      const trunkless = await open(graph({ refs: { "refs/heads/trunk-x": m4 } }));
+      expect(await trunkless.basisPositions([m4])).toEqual(new Map());
+      // The line memo would answer from the walk above: this open must walk.
+      _resetPlacementMemoForTests();
+      const unwalked = await open(graph({ timeouts: ["firstParentLine"] }));
+      expect(await unwalked.basisPositions([m4])).toEqual(new Map());
     });
 
     it("places on both lines, preferring the basis line's name", async () => {

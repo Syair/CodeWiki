@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness, type TrunkTip } from "@/lib/wiki/freshness-summary";
+import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { DriftDashboard } from "./drift-dashboard";
 
@@ -98,12 +98,17 @@ const pages = driftDashboardPages(
   },
 );
 
-const trunk: TrunkTip = {
+const trunk: TrunkBasisReading = {
   trunk: "main",
+  ref: "main",
+  label: `main@${"786f4bb".padEnd(12, "0")}`,
   tip: "786f4bb".padEnd(40, "0"),
   tipAt: Date.UTC(2026, 8, 20),
   measuredAt: Date.UTC(2026, 8, 21),
+  unpushed: null,
+  local: { tip: "786f4bb".padEnd(40, "0") },
   tracking: null,
+  facts: [],
 };
 const summary = summarizeWikiFreshness(pages, { tipAt: trunk.tipAt });
 

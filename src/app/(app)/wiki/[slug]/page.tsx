@@ -110,13 +110,14 @@ export default async function WikiPage({
 
   // Drift and Lag are two questions from two sources — current file content
   // and committed trunk history (ADR-0041) — joined into the one verdict every
-  // surface reads. A failed Lag computation degrades to Unknown, which the
+  // surface reads. Both read the request's one placement, which a Drift result
+  // proves was opened. A failed Lag computation degrades to Unknown, which the
   // verdict handles explicitly rather than reading as zero.
   const freshness = drift
     ? freshnessVerdict(
         {
           drift: drift.state,
-          lag: await pageLag({ cwd, wikiDir }, raw.slug, frontmatter),
+          lag: await pageLag(await placementPromise, raw.slug, frontmatter),
           refs: drift.refs,
         },
         await resolveFreshnessThresholds(wikiDir),

@@ -39,9 +39,10 @@
  *   a reader relies on for detail. The headline figures are content Pages;
  *   the Areas get the same figures of their own beside them.
  *
- * Which tip the numbers were measured at, and how that local tip relates to
- * the clone's **Tracking ref** as of its last fetch, travel beside the summary
- * as a {@link TrunkTip}; this module only words the comparison.
+ * Which **Trunk basis** tip the numbers were measured at (ADR-0059), and how
+ * the local trunk relates to the clone's **Tracking ref** as of its last
+ * fetch, travel beside the summary as a {@link TrunkBasisReading}; this module
+ * only words the comparison.
  *
  * Pure and client-safe like `lag.ts`: no I/O, derived per request from rows
  * the dashboard already holds, and never persisted (ADR-0041 Computation).
@@ -120,10 +121,17 @@ export type WikiFreshnessSummary = FreshnessFigures & {
   areas: FreshnessFigures;
 };
 
-/** The trunk tip a summary's Lag was counted against. */
-export type TrunkTip = {
+/**
+ * The **Trunk basis** a summary's Lag was counted on (ADR-0059): the Tracking
+ * ref when the local trunk is absent or behind it, else the local trunk.
+ */
+export type TrunkBasisReading = {
   trunk: string;
-  /** Full sha of the local trunk tip (ADR-0040: the local ref, never a remote one). */
+  /** The basis ref: `origin/main` for the Tracking ref, `main` for the local trunk. */
+  ref: string;
+  /** `<ref>@<sha>`: the name every figure counted on this basis carries. */
+  label: string;
+  /** Full sha of the basis tip the Lag walk was pinned to. */
   tip: string;
   /** The tip's commit time, epoch ms. */
   tipAt: number;
@@ -133,8 +141,17 @@ export type TrunkTip = {
    * its hydration print the same words.
    */
   measuredAt: number;
-  /** Local trunk vs the clone's Tracking ref as of its last fetch; null = none. */
+  /** A local basis's first-parent commits the Tracking ref lacks; null otherwise. */
+  unpushed: number | null;
+  /** The local trunk's tip as placement read it; null when the clone has none. */
+  local: { tip: string } | null;
+  /**
+   * The local trunk against the clone's Tracking ref as of its last fetch,
+   * each side pinned to the tip placement read; null when either is missing.
+   */
   tracking: TrackingRefComparison | null;
+  /** What else qualifies the basis, one phrase each: `no local main`. */
+  facts: string[];
 };
 
 /** Every repair action, in the verdict's own order: the summary's display order. */
@@ -293,10 +310,11 @@ function fetchAge(ms: number): string {
 }
 
 /**
- * The trunk tip, abbreviated as long as git abbreviated HEAD. `rev-parse
- * --short` grows past 7 characters in a larger repository, so a fixed
- * `.slice(0, 7)` could name one commit two ways on one screen; every surface
- * that prints the tip beside HEAD abbreviates it here.
+ * The trunk tip, abbreviated as long as the HEAD printed beside it (never
+ * under 7). An abbreviation grows with a repository, and the drift dashboard
+ * prints HEAD at the basis label's length, so a fixed `.slice(0, 7)` could
+ * name one commit two ways on one screen; every surface that prints the tip
+ * beside HEAD abbreviates it here.
  */
 export function abbreviateTip(tip: string, headSha: string | null): string {
   return tip.slice(0, Math.max(7, headSha?.length ?? 0));

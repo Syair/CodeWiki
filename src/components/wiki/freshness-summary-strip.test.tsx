@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type {
   FreshnessFigures,
-  TrunkTip,
+  TrunkBasisReading,
   WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { FreshnessSummaryStrip } from "./freshness-summary-strip";
@@ -42,11 +42,16 @@ const summary: WikiFreshnessSummary = {
   },
 };
 
-const trunk: TrunkTip = {
+const trunk: TrunkBasisReading = {
   trunk: "main",
+  ref: "main",
+  label: `main@${"786f4bb".padEnd(12, "0")}`,
   tip: "786f4bb".padEnd(40, "0"),
   tipAt: Date.UTC(2026, 8, 20),
   measuredAt: Date.UTC(2026, 8, 21, 12),
+  unpushed: null,
+  local: { tip: "786f4bb".padEnd(40, "0") },
+  facts: [],
   tracking: {
     trackingRef: "upstream/main",
     trackingOnly: 3,

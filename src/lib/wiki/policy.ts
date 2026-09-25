@@ -80,7 +80,17 @@ export type BasisTrunkResolution =
       localExists: boolean;
       trackingRef: string | null;
     })
-  | { ok: false; error: string };
+  | {
+      ok: false;
+      error: string;
+      /**
+       * True when nothing is misconfigured: no trunk is declared, and
+       * detection found no branch or Tracking ref to call one. Lag keeps its
+       * long-standing no-trunk wording then, and quotes `error` only for a
+       * real configuration error.
+       */
+      notFound: boolean;
+    };
 
 /** Branches probed, in order, when `policy.json` declares no Trunk. */
 const TRUNK_PROBES = ["main", "master"] as const;
@@ -253,7 +263,7 @@ async function resolveBasisTrunk(opts: ResolveTrunkInput): Promise<BasisTrunkRes
   try {
     policy = await readWikiPolicy(opts.wikiDir);
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+    return { ok: false, error: err instanceof Error ? err.message : String(err), notFound: false };
   }
 
   const sides = async (branch: string) => {
@@ -272,16 +282,18 @@ async function resolveBasisTrunk(opts: ResolveTrunkInput): Promise<BasisTrunkRes
         error:
           `${WIKI_POLICY_FILE} declares an unusable trunk (${JSON.stringify(declared)}). ` +
           `Set "trunk" to a branch name.`,
+        notFound: false,
       };
     }
     const { localExists, tracking } = await sides(declared);
-    if (!tracking.ok) return { ok: false, error: tracking.error };
+    if (!tracking.ok) return { ok: false, error: tracking.error, notFound: false };
     if (!localExists && !tracking.ref) {
       return {
         ok: false,
         error:
           `${WIKI_POLICY_FILE} declares trunk "${declared}", which has no local branch or ` +
           `Tracking ref in ${opts.cwd}. Fetch it, or correct the policy.`,
+        notFound: false,
       };
     }
     return { ok: true, trunk: declared, detected: false, localExists, trackingRef: tracking.ref };
@@ -295,14 +307,14 @@ async function resolveBasisTrunk(opts: ResolveTrunkInput): Promise<BasisTrunkRes
     if (!isBranchName(candidate)) continue;
     const { localExists, tracking } = await sides(candidate);
     if (!tracking.ok) {
-      if (localExists) return { ok: false, error: tracking.error };
+      if (localExists) return { ok: false, error: tracking.error, notFound: false };
       configError ??= tracking.error;
       continue;
     }
     if (!localExists && !tracking.ref) continue;
     return { ok: true, trunk: candidate, detected: true, localExists, trackingRef: tracking.ref };
   }
-  if (configError) return { ok: false, error: configError };
+  if (configError) return { ok: false, error: configError, notFound: false };
 
   return {
     ok: false,
@@ -310,6 +322,7 @@ async function resolveBasisTrunk(opts: ResolveTrunkInput): Promise<BasisTrunkRes
       `Cannot determine the trunk for ${opts.cwd}: no ${remote}/HEAD, and neither ` +
       `${TRUNK_PROBES.map((b) => `"${b}"`).join(" nor ")} has a local branch or Tracking ref. ` +
       `Declare one in ${WIKI_POLICY_FILE} (e.g. {"trunk": "develop"}).`,
+    notFound: true,
   };
 }
 

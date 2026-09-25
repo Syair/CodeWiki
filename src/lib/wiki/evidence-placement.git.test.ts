@@ -31,6 +31,7 @@ import {
   type HermeticScratch,
 } from "@/test/scratch-clones";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
+import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
 import type { Placement } from "./placement-summary";
 import type { WikiTarget } from "./target";
 
@@ -137,6 +138,7 @@ beforeEach(() => {
   scratch.stubForCodeUnderTest();
   vi.stubEnv(TRUNK_REMOTE_ENV, undefined);
   _resetPlacementMemoForTests();
+  _resetTrunkOrderCacheForTests();
 });
 
 afterEach(() => {
@@ -224,6 +226,34 @@ describe("evidence placement in real clones", { timeout: 60_000 }, () => {
       expect(placement.facts.history.trees, filter).toBe(filter !== "tree:0");
       if (filter === "tree:0") expect(placement.facts.history.blobs).toBe(false);
       expect(Object.fromEntries(await placement.place(Object.keys(expected))), filter).toEqual(expected);
+
+      // Lag's walk lists each commit's files, which a treeless clone could
+      // only answer by fetching trees: it reads Unknown there without asking
+      // git, on every git version, and counts in a blobless one.
+      const walks: unknown[] = [];
+      const git = new Proxy(systemGit, {
+        get(target, name) {
+          const member: unknown = Reflect.get(target, name);
+          if (typeof member !== "function") return member;
+          return (...args: unknown[]) => {
+            if (name === "firstParentHistory") walks.push(args);
+            return (member as (...a: unknown[]) => unknown).apply(git, args);
+          };
+        },
+      });
+      const measured = await measureWikiLag({
+        placement,
+        pages: [{ key: "page", anchor: c3.slice(0, 7), files: ["src/a.ts"] }],
+        git,
+      });
+      if (filter === "tree:0") {
+        expect(measured.lag.get("page")).toMatchObject({ kind: "unknown", cause: "history-unreadable" });
+        expect(walks).toEqual([]);
+      } else {
+        // c4 merged nothing into src/a.ts; c5 changed it; x changed nothing.
+        expect(measured.lag.get("page")).toMatchObject({ kind: "known", commits: 1 });
+        expect(walks).toHaveLength(1);
+      }
       expect(await packCount(partial), filter).toBe(packs);
     }
   });

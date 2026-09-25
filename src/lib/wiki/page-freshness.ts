@@ -27,7 +27,7 @@ import {
   type FreshnessTone,
   type RepairAction,
 } from "./freshness-verdict";
-import { formatLag, freshnessAnchor, type PageLag } from "./lag";
+import { formatLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
 import { computeWikiLag } from "./lag-trunk";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
@@ -38,21 +38,17 @@ type FreshnessTarget = { cwd: string; wikiDir: string };
  * This Page's Lag, degrading to Unknown rather than to a false zero. The one
  * Lag composition for a single Page: the reader banner calls it too, so the
  * anchor and file set can never differ between the human and Agent surfaces.
- * It counts from the Freshness anchor, so a Revalidation resets it.
+ * It counts from the Freshness anchor, so a Revalidation resets it, on the
+ * Trunk basis of the placement the caller's drift check read (ADR-0059).
  */
 export async function pageLag(
-  target: FreshnessTarget,
+  placement: EvidencePlacement,
   key: string,
   frontmatter: Pick<PageDriftInput, "generated_at_sha" | "verified_at_sha" | "references">,
   opts: { git?: GitPort } = {},
 ): Promise<PageLag> {
-  const unknown: PageLag = {
-    kind: "unknown",
-    reason: "Lag could not be computed for this Page.",
-  };
   const lags = await computeWikiLag({
-    cwd: target.cwd,
-    wikiDir: target.wikiDir,
+    placement,
     pages: [
       {
         key,
@@ -62,7 +58,7 @@ export async function pageLag(
     ],
     ...(opts.git ? { git: opts.git } : {}),
   }).catch(() => null);
-  return lags?.get(key) ?? unknown;
+  return lags?.get(key) ?? lagUnknown("failed", { basis: null });
 }
 
 /** A cited Reference, located, with the drift check's reason for flagging it. */
@@ -141,12 +137,12 @@ export async function pageFreshness(
   const role = roleOf(page.frontmatter);
   const git = opts.git ? { git: opts.git } : {};
   try {
-    // Only the drift check waits for the placement; Lag and the thresholds
-    // overlap its dozen git spawns.
+    // Drift and Lag both read the one placement; the thresholds overlap its
+    // dozen git spawns.
     const placed = opts.placement ? Promise.resolve(opts.placement) : openEvidencePlacement(target, git);
     const [drift, lag, thresholds] = await Promise.all([
       placed.then((placement) => checkPageDrift(page.frontmatter, { cwd: target.cwd, placement }, git)),
-      pageLag(target, page.key, page.frontmatter, git),
+      placed.then((placement) => pageLag(placement, page.key, page.frontmatter, git)),
       resolveFreshnessThresholds(target.wikiDir),
     ]);
     const verdict = freshnessVerdict(
@@ -176,7 +172,7 @@ export async function pageFreshness(
         `CodeWiki could not compare this Page's citations with the current source (${detail}). ` +
         `Treat its claims as unverified.`,
       recommended: null,
-      lag: "Lag could not be computed for this Page.",
+      lag: lagUnknown("failed", { basis: null }).reason,
       lagCommits: null,
       references,
       role,

@@ -22,7 +22,7 @@ import type { RefDrift, RefStatus } from "@/lib/drift";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
 import {
   abbreviateTip,
-  type TrunkTip,
+  type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
@@ -59,11 +59,15 @@ type Props = {
   graph: GraphHealth;
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
+  /**
+   * HEAD as the request's one Evidence placement read it (ADR-0059),
+   * abbreviated as the basis label is; the tip is printed at the same length.
+   */
   headSha: string | null;
   /** The wiki-wide summary, derived from these same rows (ADR-0041). */
   summary: WikiFreshnessSummary;
-  /** The local trunk tip every Lag was counted at; null without trunk history. */
-  trunk: TrunkTip | null;
+  /** The Trunk basis tip every Lag was counted at; null without trunk history. */
+  trunk: TrunkBasisReading | null;
   wikiLocationBase?: string;
 };
 
@@ -545,12 +549,12 @@ function formatElapsed(elapsedMs: number): string {
 
 /**
  * Which commits the numbers below were measured at. Drift reads the working
- * tree at HEAD; Lag counts the local trunk's history up to its tip (ADR-0040).
+ * tree at HEAD; Lag counts the Trunk basis's history up to its tip (ADR-0059).
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
  * differ.
  */
-function measuredAt(headSha: string | null, trunk: TrunkTip | null): string {
+function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
   // The strip below prints the same tip through the same helper, so the
   // header and the strip can never abbreviate one commit two ways.

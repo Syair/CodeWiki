@@ -17,12 +17,16 @@
  * (c3) is ahead of HEAD: c3 is on the Trunk basis and not contained in HEAD,
  * which is what **Checkout behind** means. src/tokens.ts does not exist at c2,
  * so every Reference into it would read Broken if it were compared.
+ *
+ * Lag is read the way the drift dashboard and get_page read it: on the Trunk
+ * basis of the one placement the sweep (or the Page read) opened.
  */
 
 import { writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkDriftForPaths } from "@/lib/drift/affected";
+import { splitPage } from "@/lib/drift/frontmatter";
 import { contentHash } from "@/lib/drift/hash";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { sweepDrift } from "@/lib/drift/sweep";
@@ -41,6 +45,9 @@ import {
 } from "@/test/scratch-clones";
 import { capabilitySearchHits } from "./capability-search";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { freshnessAnchor, lagUnknown } from "./lag";
+import { _resetTrunkOrderCacheForTests, measureWikiLag, readTrunkBasis } from "./lag-trunk";
+import { pageFreshness } from "./page-freshness";
 import type { WikiTarget } from "./target";
 
 const T = 1_700_000_000;
@@ -169,6 +176,34 @@ function spyingGit(): { git: GitPort; argv: string[]; history: Record<string, st
   return { git, argv, history };
 }
 
+/** Lag for every swept Page, measured as the drift dashboard does: on the sweep's own placement. */
+async function sweptLag(
+  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
+  git?: GitPort,
+) {
+  const measured = await measureWikiLag({
+    placement: swept.placement,
+    pages: swept.pages.map((page) => ({
+      key: page.slug,
+      anchor: freshnessAnchor(page),
+      files: page.refs.map((ref) => ref.ref.path),
+    })),
+    ...(git ? { git } : {}),
+  });
+  const reading = await readTrunkBasis(swept.placement, measured.order, {
+    ...(git ? { git } : {}),
+    now: () => 0,
+  });
+  return { ...measured, reading };
+}
+
+/** A Page's freshness as get_page reads it, from the source a wiki holds. */
+async function readFreshness(target: WikiTarget, slug: string, source: string, git?: GitPort) {
+  const split = splitPage(source);
+  if (!split) throw new Error(`fixture page ${slug} does not parse`);
+  return pageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
+}
+
 beforeAll(async () => {
   scratch = await hermeticScratch();
   const seed = join(scratch.dir, "seed");
@@ -199,6 +234,7 @@ beforeEach(() => {
   scratch.stubForCodeUnderTest();
   vi.stubEnv(TRUNK_REMOTE_ENV, undefined);
   _resetPlacementMemoForTests();
+  _resetTrunkOrderCacheForTests();
   _clearSweepCache();
 });
 
@@ -263,6 +299,16 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
 
     // No proposal for a Reference nobody compared: nothing reads it Broken.
     expect(await proposeRepairsForPage("ahead", target)).toEqual({ slug: "ahead", repairs: [] });
+
+    // Lag counts trunk commits, which do not depend on HEAD: the newer anchor
+    // is the basis tip, so nothing has landed since, on a basis that names it.
+    const lag = await sweptLag(swept);
+    expect(lag.lag.get("ahead")).toMatchObject({ kind: "known", commits: 0 });
+    expect(lag.reading).toMatchObject({
+      ref: "origin/main",
+      label: `origin/main@${c3.slice(0, 12)}`,
+      local: { tip: c2 },
+    });
   });
 
   it("location newer: only the Reference located at a commit newer than HEAD goes uncompared", async () => {
@@ -340,6 +386,11 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         // The control: a placed anchor, whose baseline git is handed in full.
         placed: await pageSource("placed", stamp(c3), [{ kind: "file", path: "src/audit.ts" }]),
       });
+      // Every citation still matches: only the absent anchor has anything to say.
+      const intactSource = await pageSource("intact", absent, [
+        { kind: "symbol", path: "src/audit.ts", symbol: "audit", hashed: AUDIT },
+      ]);
+      await writeFile(join(wikiDir, "intact.mdx"), intactSource, "utf8");
       const target: WikiTarget = { cwd, wikiDir };
       const spy = spyingGit();
 
@@ -371,6 +422,21 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       const repairs = await proposeRepairsForPage("unfetched", target, { git: spy.git });
       expect(repairs?.repairs.map((repair) => repair.refIndex)).toEqual([2]);
 
+      // Lag reads the absent anchor as it always has: off-line, in the same
+      // words, with the same revalidate-or-regenerate advice. The
+      // fetch-then-confirm reading is P5.2's.
+      const offLine = lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false });
+      expect(offLine.reason).toBe(
+        `Anchor ${absent} is not on main's first-parent history. ` +
+          "Revalidate or regenerate on main before trusting a Lag number.",
+      );
+      const lag = await sweptLag(swept, spy.git);
+      expect(lag.lag.get("unfetched")).toEqual(offLine);
+      expect(lag.lag.get("intact")).toEqual(offLine);
+      expect(lag.lag.get("placed")).toMatchObject({ kind: "known", commits: 0 });
+      const intact = await readFreshness(target, "intact", intactSource, spy.git);
+      expect(intact).toMatchObject({ state: "fresh", lag: offLine.reason, recommended: "revalidate" });
+
       // The spy saw the placed anchor's diff, in full, and never the absent one.
       expect(spy.history.changedFilesSince).toContain(c3);
       for (const method of ["changedFilesSince", "showFileAtSha", "renamedFilesSince"]) {
@@ -380,6 +446,70 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       expect(await packCount(cwd)).toBe(packs);
     },
   );
+
+  it("in-repo, a feature branch over a stale local main: numeric Lag labelled with the Tracking ref", async () => {
+    const cwd = await freshClone();
+    await scratchGit(cwd, "checkout", "--quiet", "-b", "feature", c2);
+    await commit(cwd, { "src/feature.ts": "export const f = 1;\n" }, "feature work", T + 6);
+    await scratchGit(cwd, "branch", "--quiet", "-f", "main", c1);
+    const source = await pageSource("sessions", stamp(c2), [
+      { kind: "symbol", path: "src/session.ts", symbol: "refresh", hashed: SESSION },
+    ]);
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "sessions.mdx"), source, "utf8");
+    const target: WikiTarget = { cwd, wikiDir };
+
+    const swept = await sweepDrift({ target, selection: { kind: "all" } });
+    if (!swept.ok) throw new Error(swept.message);
+    expect(swept.placement.facts).toMatchObject({
+      shape: { kind: "in-repo" },
+      local: { tip: c1 },
+      basis: { kind: "tracking", ref: "origin/main", tip: c3 },
+    });
+    expect(swept.pages.map((page) => page.state)).toEqual(["fresh"]);
+
+    // c3 moved src/session.ts: one trunk commit since the anchor, counted on
+    // origin/main though the local main is older than the anchor itself.
+    const lag = await sweptLag(swept);
+    expect(lag.lag.get("sessions")).toMatchObject({ kind: "known", commits: 1 });
+    expect(lag.reading).toMatchObject({
+      ref: "origin/main",
+      label: `origin/main@${c3.slice(0, 12)}`,
+      local: { tip: c1 },
+      tracking: { trackingRef: "origin/main", trackingOnly: 2, localOnly: 0 },
+      facts: [],
+    });
+    expect(await readFreshness(target, "sessions", source)).toMatchObject({ state: "fresh", lagCommits: 1 });
+  });
+
+  it("in-repo, no local main: numeric Lag on origin/main, which says there is no local trunk", async () => {
+    const cwd = await freshClone();
+    await scratchGit(cwd, "checkout", "--quiet", "--detach");
+    await scratchGit(cwd, "branch", "--quiet", "-D", "main");
+    const source = await pageSource("audits", stamp(c1), [
+      { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
+    ]);
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "audits.mdx"), source, "utf8");
+    const target: WikiTarget = { cwd, wikiDir };
+
+    const swept = await sweepDrift({ target, selection: { kind: "all" } });
+    if (!swept.ok) throw new Error(swept.message);
+    expect(swept.placement.facts).toMatchObject({ local: null, basis: { kind: "tracking", ref: "origin/main" } });
+
+    // Nothing since c1 touched src/auth.ts.
+    const lag = await sweptLag(swept);
+    expect(lag.lag.get("audits")).toMatchObject({ kind: "known", commits: 0 });
+    expect(lag.reading).toMatchObject({
+      label: `origin/main@${c3.slice(0, 12)}`,
+      local: null,
+      tracking: null,
+      facts: ["no local main"],
+    });
+    expect(await readFreshness(target, "audits", source)).toMatchObject({ lagCommits: 0 });
+  });
 
   it("no trunk in the W shape: a hashless Reference is still compared", async () => {
     // Neither main nor master, no remote and no policy: no Trunk basis at all.
@@ -411,5 +541,11 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       checkoutBehind: 0,
       pages: [{ slug: "drifting", state: "stale" }],
     });
+
+    // Only Lag says there is no trunk, in the words it always used.
+    const noTrunk = lagUnknown("no-trunk", { configError: null });
+    const lag = await sweptLag(swept, spy.git);
+    expect(lag).toMatchObject({ order: null, basis: null, failure: noTrunk, reading: null });
+    expect([...lag.lag.values()]).toEqual([noTrunk, noTrunk]);
   });
 });

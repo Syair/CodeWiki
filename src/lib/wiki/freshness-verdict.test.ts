@@ -28,6 +28,7 @@ const highLag: PageLag = {
 const noLag: PageLag = { kind: "known", commits: 0, spanMs: 0, anchoredAt: 1 };
 const unknownLag: PageLag = {
   kind: "unknown",
+  cause: "off-line",
   reason: "Anchor abc1234 is not on main's first-parent history.",
 };
 

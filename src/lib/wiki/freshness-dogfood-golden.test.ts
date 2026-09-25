@@ -97,14 +97,16 @@ function bySlug(a: { slug: string }, b: { slug: string }): number {
   return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
 }
 
-/** The drift dashboard's composition (wiki/drift/page.tsx), minus the render. */
+/**
+ * The drift dashboard's composition (wiki/drift/page.tsx), minus the render:
+ * Lag is measured on the placement the sweep opened, as the route does.
+ */
 async function composeDashboardRows(target: WikiTarget): Promise<DriftDashboardRow[]> {
   const loaded = await loadWikiPages(target.wikiDir);
   const sweep = await sweepDrift({ target, selection: { kind: "all" }, pages: loaded, cached: true });
   if (!sweep.ok) throw new Error(`The Drift sweep failed: ${sweep.message}`);
   const { lag } = await measureWikiLag({
-    cwd: target.cwd,
-    wikiDir: target.wikiDir,
+    placement: sweep.placement,
     pages: sweep.pages.map((page) => ({
       key: page.slug,
       anchor: freshnessAnchor(page),

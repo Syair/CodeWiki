@@ -17,7 +17,7 @@
 
 import type { PageDriftDetail } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
-import type { PageLag } from "./lag";
+import { lagUnknown, type PageLag } from "./lag";
 import type { FreshnessThresholds } from "./policy";
 import { freshnessVerdict, type FreshnessVerdict } from "./freshness-verdict";
 
@@ -64,9 +64,7 @@ export function driftDashboardPages(
     verdict: freshnessVerdict(
       {
         drift: page.state,
-        lag:
-          freshness.lag.get(page.slug) ??
-          { kind: "unknown", reason: "Lag was not computed for this Page." },
+        lag: freshness.lag.get(page.slug) ?? lagUnknown("failed", { basis: null }),
         refs: page.refs,
       },
       freshness.thresholds,

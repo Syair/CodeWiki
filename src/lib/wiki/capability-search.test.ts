@@ -357,6 +357,7 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
           return inner.place(values, opts);
         },
         membership: (full) => inner.membership(full),
+        basisPositions: (fulls) => inner.basisPositions(fulls),
       };
       return { placement, asked };
     }

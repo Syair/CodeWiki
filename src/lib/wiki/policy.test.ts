@@ -254,6 +254,8 @@ describe("wiki policy", () => {
       if (basis.ok) return;
       expect(basis.error).toContain(TRUNK_REMOTE_ENV);
       expect(basis.error).toContain("refs/remotes/upstream/main");
+      // A configuration error, which Lag quotes rather than calling it no trunk.
+      expect(basis.notFound).toBe(false);
       expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
         ok: true,
         trunk: "main",
@@ -283,7 +285,11 @@ describe("wiki policy", () => {
         trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: null },
       });
       const failed = await resolveTrunk({ wikiDir, cwd, git: none, mode: "basis" });
-      expect(failed).toMatchObject({ ok: false, error: expect.stringContaining(TRUNK_REMOTE_ENV) });
+      expect(failed).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(TRUNK_REMOTE_ENV),
+        notFound: false,
+      });
     });
 
     it("names what it looked for when no candidate has either side", async () => {
@@ -297,12 +303,15 @@ describe("wiki policy", () => {
       if (resolved.ok) return;
       expect(resolved.error).toContain("no origin/HEAD");
       expect(resolved.error).toContain('"main" nor "master" has a local branch or Tracking ref');
+      // Nothing is misconfigured: the clone simply has no trunk.
+      expect(resolved.notFound).toBe(true);
 
       await writeFile(policyFile(), JSON.stringify({ trunk: "gone" }));
       const declared = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
       expect(declared).toMatchObject({
         ok: false,
         error: expect.stringContaining('declares trunk "gone", which has no local branch or Tracking ref'),
+        notFound: false,
       });
     });
 

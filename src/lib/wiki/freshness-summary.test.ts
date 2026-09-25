@@ -36,7 +36,7 @@ function known(commits: number, opts: { spanDays?: number; anchoredDaysAgo?: num
   };
 }
 
-const unknownLag: PageLag = { kind: "unknown", reason: "Anchor is off trunk." };
+const unknownLag: PageLag = { kind: "unknown", cause: "off-line", reason: "Anchor is off trunk." };
 
 function row(
   lag: PageLag,
@@ -120,7 +120,7 @@ describe("who is counted", () => {
           generated_at_sha: null,
           verdict: {
             drift: "unknown",
-            lag: { kind: "unknown", reason: "This Page carries no Freshness anchor." },
+            lag: { kind: "unknown", cause: "no-anchor", reason: "This Page carries no Freshness anchor." },
             recommended: "regenerate",
           },
         },
@@ -161,7 +161,7 @@ describe("who is counted", () => {
         },
       ],
       {
-        lag: new Map([["malformed", { kind: "unknown", reason: "No anchor." }]]),
+        lag: new Map<string, PageLag>([["malformed", { kind: "unknown", cause: "no-anchor", reason: "No anchor." }]]),
         thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
       },
     );

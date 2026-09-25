@@ -5,16 +5,17 @@
  * composition, same words), it names the References that moved, it never
  * fails a read, and it never writes, because the Live endpoint may be read-only.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit, type GitPort, type TrunkCommit } from "@/lib/git";
+import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort, type TrunkCommit } from "@/lib/git";
 import { captureReferenceHashes, checkPageDrift } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { openEvidencePlacement } from "./evidence-placement";
+import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
 import { freshnessVerdict } from "./freshness-verdict";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
+import { lagUnknown } from "./lag";
 import { pageFreshness, pageLag } from "./page-freshness";
 import { resolveFreshnessThresholds } from "./policy";
 import type { Frontmatter } from "./schema";
@@ -29,6 +30,20 @@ const history: TrunkCommit[] = [
   { sha: "cccc000000000000000000000000000000000000", committedAt: T0 + 10 * DAY, files: ["src/auth.ts"] },
   { sha: "eeee000000000000000000000000000000000000", committedAt: T0, files: ["src/auth.ts"] },
 ];
+
+/**
+ * That history as a clone with main checked out at its tip: placement reads
+ * the Trunk basis from it, and Lag walks the basis (ADR-0059).
+ */
+const graph: FakeCommitGraph = {
+  commits: history.map((commit, index) => ({
+    ...commit,
+    ...(history[index + 1] ? { parents: [history[index + 1].sha] } : {}),
+  })),
+  refs: { "refs/heads/main": history[0].sha },
+  head: history[0].sha,
+  gitVersion: "git version 2.45.0",
+};
 
 const AUTH = `export function login(user: string): boolean {
   return user.length > 0;
@@ -47,15 +62,18 @@ let git: GitPort;
 
 beforeEach(async () => {
   _resetTrunkOrderCacheForTests();
+  _resetPlacementMemoForTests();
+  vi.stubEnv(TRUNK_REMOTE_ENV, "");
   cwd = await mkdtemp(join(tmpdir(), "page-freshness-"));
   wikiDir = join(cwd, ".codewiki");
   await mkdir(join(cwd, "src"), { recursive: true });
   await mkdir(wikiDir, { recursive: true });
   await writeFile(join(cwd, "src", "auth.ts"), AUTH, "utf8");
-  git = createFakeGit({ headSha: "aaaa000", trunkHistory: history, files: ["src/auth.ts"] });
+  git = createFakeGit({ graph, files: ["src/auth.ts"] });
 });
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
   await rm(cwd, { recursive: true, force: true });
 });
 
@@ -112,7 +130,7 @@ describe("pageFreshness", () => {
     const placement = await openEvidencePlacement({ cwd, wikiDir }, { git });
     const drift = await checkPageDrift(frontmatter, { cwd, placement }, { git });
     const reader = freshnessVerdict(
-      { drift: drift.state, lag: await pageLag({ cwd, wikiDir }, "auth", frontmatter, { git }), refs: drift.refs },
+      { drift: drift.state, lag: await pageLag(placement, "auth", frontmatter, { git }), refs: drift.refs },
       await resolveFreshnessThresholds(wikiDir),
     );
     expect(result).toMatchObject({
@@ -166,7 +184,7 @@ describe("pageFreshness", () => {
     const result = await pageFreshness(
       { cwd, wikiDir },
       { key: "dup", frontmatter },
-      { git: createFakeGit({ headSha: "aaaa000", trunkHistory: history, files: ["src/auth.ts", "src/dup.ts"] }) },
+      { git: createFakeGit({ graph, files: ["src/auth.ts", "src/dup.ts"] }) },
     );
     expect(result.state).toBe("unknown");
     expect(result.changed).toEqual([]);
@@ -188,6 +206,32 @@ describe("pageFreshness", () => {
       { git: createFakeGit({}) },
     );
     expect(result).toMatchObject({ state: "fresh", lagCommits: null, headline: "Lag cannot be measured for this Page" });
+    // No trunk found is not a configuration error: Lag keeps its long-standing words.
+    expect(result.lag).toBe(lagUnknown("no-trunk", { configError: null }).reason);
+  });
+
+  it("counts Lag on the placement the drift check read, never a trunk of its own", async () => {
+    // A placement read before main moved on: Lag is counted at the tip it
+    // read, as the drift check was, not at the one main names now.
+    const placement = await openEvidencePlacement({ cwd, wikiDir }, { git });
+    const moved = createFakeGit({
+      graph: {
+        ...graph,
+        commits: [
+          { sha: "ffff000000000000000000000000000000000000", parents: [history[0].sha], committedAt: T0 + 30 * DAY, files: ["src/auth.ts"] },
+          ...graph.commits,
+        ],
+        refs: { "refs/heads/main": "ffff000000000000000000000000000000000000" },
+      },
+      files: ["src/auth.ts"],
+    });
+
+    const result = await pageFreshness(
+      { cwd, wikiDir },
+      { key: "auth", frontmatter: await authPage() },
+      { git: moved, placement },
+    );
+    expect(result.lagCommits).toBe(2);
   });
 
   it("never fails the read: a git that throws degrades to unknown", async () => {

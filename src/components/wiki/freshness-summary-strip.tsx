@@ -4,7 +4,7 @@ import {
   abbreviateTip,
   describeTrackingComparison,
   type FreshnessFigures,
-  type TrunkTip,
+  type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { formatLag, formatSpan } from "@/lib/wiki/lag";
@@ -38,8 +38,8 @@ export function FreshnessSummaryStrip({
   headSha,
 }: {
   summary: WikiFreshnessSummary;
-  trunk: TrunkTip | null;
-  /** HEAD as git abbreviated it; the tip is printed at the same length. */
+  trunk: TrunkBasisReading | null;
+  /** HEAD, abbreviated as the basis label is; the tip is printed at the same length. */
   headSha: string | null;
 }) {
   return (
@@ -122,7 +122,7 @@ function LagLine({
   trunk,
 }: {
   summary: WikiFreshnessSummary;
-  trunk: TrunkTip | null;
+  trunk: TrunkBasisReading | null;
 }) {
   const { lag, oldestAnchor } = summary;
   if (summary.citingPages === 0) return <>Nothing to measure.</>;
@@ -205,7 +205,7 @@ function CountedAtLine({
   trunk,
   headSha,
 }: {
-  trunk: TrunkTip | null;
+  trunk: TrunkBasisReading | null;
   headSha: string | null;
 }) {
   if (!trunk) {

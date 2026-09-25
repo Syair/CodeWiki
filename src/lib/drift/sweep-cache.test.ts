@@ -73,6 +73,7 @@ function countingPlacement(inner: EvidencePlacement): EvidencePlacement & { plac
       return inner.place(values, opts);
     },
     membership: (full: string) => inner.membership(full),
+    basisPositions: (fulls: readonly string[]) => inner.basisPositions(fulls),
   };
   return counted;
 }
@@ -622,6 +623,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
           },
           place: (values, opts) => inner.place(values, opts),
           membership: (full) => inner.membership(full),
+          basisPositions: (fulls) => inner.basisPositions(fulls),
         };
       }
 
