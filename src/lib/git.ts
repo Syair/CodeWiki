@@ -653,7 +653,9 @@ export interface GitPort {
   isIgnored(cwd: string, path: string): Promise<GitAnswer<boolean>>;
   /**
    * Which of `paths` (relative to `cwd`) the index holds as gitlinks
-   * (mode 160000, a submodule's commit). Pathspecs are literal.
+   * (mode 160000, a submodule's commit). Each path names one exact entry,
+   * never the tree beneath it, so a vendored directory's files are not
+   * listed only to be dropped.
    */
   gitlinksAmong(cwd: string, paths: readonly string[]): Promise<GitAnswer<string[]>>;
   /**
@@ -906,6 +908,22 @@ function splitNul(stdout: string): string[] {
  */
 const RAW_PATHS = ["-c", "core.quotePath=false"];
 
+/**
+ * A pathspec for the index entry at `path` that cannot select the tree beneath
+ * it. A plain or literal pathspec names a directory prefix too, so `ls-files`
+ * on a vendored directory lists every file in it, the whole of an embedded
+ * repository's tree, only to keep one entry. Under `:(glob)`, `*` never
+ * crosses a `/`, so `<path>*` reaches the entry and same-level siblings
+ * sharing its prefix, never below; the caller keeps exact names. Every glob
+ * character in the name is matched through a one-character class (`[[]`,
+ * `[*]`), not a backslash, because Git for Windows reads a backslash in a
+ * pathspec as a directory separator.
+ */
+export function entryPathspec(path: string): string {
+  // Inside a class a backslash still escapes, so it is itself escaped there.
+  return `:(glob)${path.replace(/[*?[\]\\]/g, (ch) => (ch === "\\" ? "[\\\\]" : `[${ch}]`))}*`;
+}
+
 /** Lowercase full shas, one per line; null when a line is anything else. */
 function parseShaLines(stdout: string): string[] | null {
   const shas: string[] = [];
@@ -1074,14 +1092,17 @@ export const systemGit: GitPort = {
   async gitlinksAmong(cwd, paths) {
     const wanted = new Set(paths.filter((path) => path && !path.includes("\u0000")));
     if (wanted.size === 0) return answered([]);
-    // Literal pathspecs: a directory named `[abc]` must not match `a`.
+    // One pathspec per path that matches the entry itself and never the tree
+    // beneath it (entryPathspec). `--no-literal-pathspecs` overrides a
+    // GIT_LITERAL_PATHSPECS the user exported, which would read the magic
+    // as part of a file name and so find nothing.
     const result = await runGit(cwd, [
-      "--literal-pathspecs",
+      "--no-literal-pathspecs",
       "ls-files",
       "-s",
       "-z",
       "--",
-      ...wanted,
+      ...[...wanted].map(entryPathspec),
     ]);
     if (!result.ok) return unanswered(result);
     const gitlinks = new Set<string>();

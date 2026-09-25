@@ -10,6 +10,7 @@ import {
   _resetGitVersionMemoForTests,
   createFakeGit,
   DIFF_MERGES_FLOOR,
+  entryPathspec,
   fetchHeadUrl,
   gitAtLeast,
   indexFirstParentLine,
@@ -581,6 +582,44 @@ describe("systemGit placement primitives", () => {
     ).toEqual({ ok: true, value: ["vendor/lib"] });
     expect(await systemGit.gitlinksAmong(repo, [])).toEqual({ ok: true, value: [] });
     expect(await systemGit.gitlinksAmong(plainDir, ["x"])).toEqual(FAILED);
+  });
+
+  it("gitlinksAmong reads each path as one exact entry, whatever its name holds", async () => {
+    // Windows' index refuses `*`, `?` and `\` in a path; `[` and `]` are fine.
+    const names = ["vendor/lib2", "vendor/[abc]", "vendor/a", "vendor/b[0]"];
+    if (process.platform !== "win32") names.push("vendor/x*y?", "vendor/back\\slash");
+    for (const name of names) {
+      await gitArgs(repo, "update-index", "--add", "--cacheinfo", `160000,${base},${name}`);
+    }
+    try {
+      for (const name of names) {
+        expect(await systemGit.gitlinksAmong(repo, [name])).toEqual({ ok: true, value: [name] });
+      }
+      // A prefix, or a name that would match as a class or a glob, is no entry.
+      expect(
+        await systemGit.gitlinksAmong(repo, ["vendor/li", "vendor/[ab", "vendor/b", "vendor/[a]"]),
+      ).toEqual({ ok: true, value: [] });
+
+      // An exported GIT_LITERAL_PATHSPECS would read the glob magic as a name.
+      vi.stubEnv("GIT_LITERAL_PATHSPECS", "1");
+      expect(await systemGit.gitlinksAmong(repo, ["vendor/lib", "vendor/[abc]"])).toEqual({
+        ok: true,
+        value: ["vendor/[abc]", "vendor/lib"],
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      await gitArgs(repo, "update-index", "--force-remove", "--", ...names);
+    }
+  });
+
+  it("entryPathspec selects the entry, never the tree beneath it", async () => {
+    // `vendor` is a directory in the index: a plain pathspec lists all of it.
+    expect(await gitArgs(repo, "ls-files", "--", "vendor")).toMatch(/^vendor\/lib\r?\n$/);
+    expect(await gitArgs(repo, "ls-files", "--", entryPathspec("vendor"))).toBe("");
+    expect(await gitArgs(repo, "ls-files", "--", entryPathspec("vendor/lib"))).toMatch(
+      /^vendor\/lib\r?\n$/,
+    );
+    expect(entryPathspec("a[b]*?")).toBe(":(glob)a[[]b[]][*][?]*");
   });
 
   it("mergeBases lists the best common ancestors, none for unrelated history, and fails on 128", async () => {
