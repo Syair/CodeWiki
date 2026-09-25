@@ -37,11 +37,17 @@ export type DeploymentShape =
       gitlinkRel?: string;
     }
   /**
-   * Git could not answer one of the questions. Read as a wiki repository,
-   * which proves nothing about an absent value; P5.2 refuses writes here as a
-   * configuration error.
+   * The shape could not be decided. Read as a wiki repository, which proves
+   * nothing about an absent value. `cause` says whether retrying can help,
+   * because a stamping write refuses the two differently (ADR-0059, I2):
+   *
+   * - `git`: a `showToplevel`, `gitlinksAmong` or `isIgnored` call failed or
+   *   timed out. The layout may be fine, so the write is refused as retryable.
+   * - `layout`: a path could not be resolved, or the wiki dir is the code
+   *   repository's own top level. Retrying changes nothing, so the write is
+   *   refused as a configuration error quoting `why`.
    */
-  | { kind: "unknown"; why: string };
+  | { kind: "unknown"; why: string; cause: "git" | "layout" };
 
 /**
  * Windows and default macOS volumes treat `Wiki` and `wiki` as one directory,
@@ -83,8 +89,8 @@ async function nearestExistingDir(path: string): Promise<{ dir: string; tail: st
   }
 }
 
-function unknown(why: string): DeploymentShape {
-  return { kind: "unknown", why };
+function unknown(why: string, cause: "git" | "layout"): DeploymentShape {
+  return { kind: "unknown", why, cause };
 }
 
 function causeOf(answer: Extract<GitAnswer<unknown>, { ok: false }>): string {
@@ -129,7 +135,7 @@ export async function deriveDeploymentShape(
     nearestExistingDir(target.wikiDir),
   ]);
   if (!top.ok) {
-    return unknown(`${target.cwd} is not in a git work tree CodeWiki can read (${causeOf(top)}).`);
+    return unknown(`${target.cwd} is not in a git work tree CodeWiki can read (${causeOf(top)}).`, "git");
   }
 
   let realTop: string;
@@ -137,39 +143,39 @@ export async function deriveDeploymentShape(
   try {
     [realTop, realWiki] = await Promise.all([realpath(top.value), realpath(nearest.dir)]);
   } catch (err) {
-    return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`);
+    return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`, "layout");
   }
   if (!within(realTop, realWiki)) return { kind: "wiki-repository", why: "outside-work-tree" };
 
   const wikiTop = await git.showToplevel(realWiki);
   if (!wikiTop.ok) {
-    return unknown(`Git could not read the work tree holding ${nearest.dir} (${causeOf(wikiTop)}).`);
+    return unknown(`Git could not read the work tree holding ${nearest.dir} (${causeOf(wikiTop)}).`, "git");
   }
   let realWikiTop: string;
   try {
     realWikiTop = await realpath(wikiTop.value);
   } catch (err) {
-    return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`);
+    return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`, "layout");
   }
   if (fold(realWikiTop) !== fold(realTop)) return { kind: "wiki-repository", why: "own-repository" };
 
   const wikiRel = toPosixPath(join(relative(realTop, realWiki), ...nearest.tail));
   if (!wikiRel || wikiRel === ".") {
-    return unknown("The wiki dir is the code repository's own top level.");
+    return unknown("The wiki dir is the code repository's own top level.", "layout");
   }
 
   const segments = wikiRel.split("/");
   const components = segments.map((_, index) => segments.slice(0, index + 1).join("/"));
   const gitlinks = await git.gitlinksAmong(realTop, components);
   if (!gitlinks.ok) {
-    return unknown(`Git could not list the index entries above the wiki dir (${causeOf(gitlinks)}).`);
+    return unknown(`Git could not list the index entries above the wiki dir (${causeOf(gitlinks)}).`, "git");
   }
   const gitlinkRel = components.find((component) => gitlinks.value.includes(component));
   if (gitlinkRel !== undefined) return { kind: "wiki-repository", why: "gitlink", gitlinkRel };
 
   const ignored = await git.isIgnored(realTop, `${wikiRel}/`);
   if (!ignored.ok) {
-    return unknown(`Git could not say whether the wiki dir is ignored (${causeOf(ignored)}).`);
+    return unknown(`Git could not say whether the wiki dir is ignored (${causeOf(ignored)}).`, "git");
   }
   if (ignored.value) return { kind: "wiki-repository", why: "ignored" };
 

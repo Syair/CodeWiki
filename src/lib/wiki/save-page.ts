@@ -496,8 +496,8 @@ export async function savePage(
   /**
    * Publication owns identity, Provenance, the Freshness anchor, drift
    * evidence, and the acceptance gate (ADR-0047). A refusal that no content
-   * edit can clear — no git, or a HEAD off the Trunk — is an environment
-   * error on this surface, so it reaches the Live endpoint's caller through
+   * edit can clear — no git, a HEAD off the Trunk, or a misconfigured trunk —
+   * is an environment error on this surface, so it reaches the Live endpoint's caller through
    * the same channel a missing repository always did.
    */
   const accept = (
@@ -579,6 +579,7 @@ export async function savePage(
             wikiDir,
             slug: entry.slug,
             map: lockedMap,
+            authority: opts.authority,
             git: opts.git,
             now: opts.now,
           }),
@@ -642,6 +643,7 @@ export async function savePage(
           cwd,
           wikiDir,
           map: lockedMap,
+          authority: opts.authority,
           git: opts.git,
           now: opts.now,
         }),

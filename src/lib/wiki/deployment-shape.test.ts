@@ -115,6 +115,8 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     expect(failed).toEqual({
       kind: "unknown",
       why: `${c} is not in a git work tree CodeWiki can read (git timed out).`,
+      // A git failure, which a stamping write retries rather than refuses.
+      cause: "git",
     });
   });
 
@@ -205,8 +207,17 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     await mkdir(plain, { recursive: true });
     const shape = await deriveDeploymentShape({ cwd: plain, wikiDir: join(plain, ".codewiki") });
 
-    expect(shape.kind).toBe("unknown");
+    expect(shape).toMatchObject({ kind: "unknown", cause: "git" });
     expect(absenceProvesOffTrunk(shape)).toBe(false);
+  });
+
+  it("reads a wiki dir at C's own top level as unknown for its layout, which no retry changes", async () => {
+    const c = plain;
+    expect(await deriveDeploymentShape({ cwd: c, wikiDir: c })).toEqual({
+      kind: "unknown",
+      why: "The wiki dir is the code repository's own top level.",
+      cause: "layout",
+    });
   });
 
   it.runIf(process.platform === "win32")(

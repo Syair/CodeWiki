@@ -378,6 +378,10 @@ async function planAreaRefreshChange(input: {
     {
       cwd: input.cwd,
       wikiDir: input.wikiDir,
+      // Refresh Areas is applied only from the web app, for the person who
+      // reviewed the plan (ADR-0059). P6 threads a real authority if an
+      // unattended lane ever applies it.
+      authority: "human",
       git: input.git,
       now: () => now,
     },

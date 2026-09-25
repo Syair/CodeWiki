@@ -37,6 +37,7 @@ import {
 } from "@/lib/wiki/publication";
 import type { Agent } from "@/lib/agents";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { rebalanceCategories } from "@/lib/wiki/category-service";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
@@ -66,6 +67,13 @@ import {
   transitionProposals,
   type ProposalTransition,
 } from "@/lib/wiki/proposal-backlog";
+
+/**
+ * Who every write of an outline batch acts for (ADR-0059). A batch runs only
+ * after a person approved its Pages in the web app's Planning flow, so it is
+ * theirs; no unattended lane drives this runner.
+ */
+const OUTLINE_BATCH_AUTHORITY: CallerAuthority = "human";
 
 /**
  * Batch tasks in flight. The same bound as the project's Agent capacity pool:
@@ -166,6 +174,7 @@ async function reconcileBatchCrossLinks(
           slug: doc.slug,
           cwd,
           wikiDir,
+          authority: OUTLINE_BATCH_AUTHORITY,
         });
         if (accepted.ok) {
           await publish(accepted.page, {
@@ -282,6 +291,7 @@ async function runOnePage(
       parentTimingId: opts.parentTimingId,
       cwd,
       wikiDir,
+      authority: OUTLINE_BATCH_AUTHORITY,
       // COD-71: Area-detail pages carry an explicit forest parent (the Area
       // overview id) so they generate as its children. Ordinary outline pages
       // leave this undefined and auto-file by citation. Provenance is left at
@@ -439,6 +449,7 @@ async function runGroupedPages(input: {
       agent,
       cwd,
       wikiDir,
+      authority: OUTLINE_BATCH_AUTHORITY,
       signal,
       onChunk: (chunk) => {
         for (const page of pages) appendBatchStdout(projectPath, page.id, chunk);

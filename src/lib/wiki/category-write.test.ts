@@ -1,7 +1,8 @@
 import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { WIKI_DIR } from "./read";
@@ -35,14 +36,18 @@ const areaPage = (id: string, title: string, refs: string[]) =>
     `Overview of ${title}.\n`,
   );
 
-/** These fixtures are plain temp dirs; the fake supplies the anchor. */
-const testGit = createFakeGit({ headSha: "deadbee" });
+/**
+ * These fixtures are plain temp dirs; the fake supplies an anchor on
+ * origin/main (ADR-0059, I2), whose work tree is each test's own root.
+ */
+let testGit: GitPort;
 
 describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-cat-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     await writePage("coverage-dashboard", areaPage("ID_A", "Coverage dashboard", ["src/cov.ts"]), { wikiDir });
@@ -115,6 +120,7 @@ describe("applyRebalance cross-link integrity", () => {
 
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-rebalance-links-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
 

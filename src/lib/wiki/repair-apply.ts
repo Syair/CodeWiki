@@ -147,6 +147,11 @@ export async function applyRepair(
         cwd,
         wikiDir,
         slug,
+        // Every caller today is the web app's repair dialog, a person's
+        // choice among ranked proposals (ADR-0059). A real authority is
+        // threaded when repair-anchor becomes trunk-checked in a wiki
+        // repository (P5.2's Location commits).
+        authority: "human",
       });
       if (!accepted.ok) {
         return { kind: "invalid", message: accepted.errors.join(" ") };

@@ -33,7 +33,14 @@ const target: GenRunTarget = {
 };
 
 function input(overrides: Partial<StartGenRunInput> = {}): StartGenRunInput {
-  return { cwd: PROJECT, wikiDir: "/repo/.codewiki", agent, target, ...overrides };
+  return {
+    cwd: PROJECT,
+    wikiDir: "/repo/.codewiki",
+    agent,
+    target,
+    authority: "human",
+    ...overrides,
+  };
 }
 
 /** A runner whose completion and event emission the test drives by hand. */

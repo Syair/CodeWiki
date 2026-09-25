@@ -82,7 +82,10 @@ let pr: string;
 let behind: string;
 let dirs = 0;
 
-/** A stamp as Pages store one today: the 7-character abbreviation. */
+/**
+ * A stamp as Pages written before twelve-character stamps store one: the
+ * 7-character abbreviation, which placement still reads.
+ */
 const stamp = (sha: string) => sha.slice(0, 7);
 
 type SymbolRef = { kind: "symbol"; path: string; symbol: string; located_at?: string; hashed?: string };

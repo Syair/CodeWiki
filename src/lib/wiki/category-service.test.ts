@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAgent, type Agent } from "@/lib/agents";
 import { joinPage } from "@/lib/drift/frontmatter";
@@ -32,14 +33,18 @@ async function writePageArgs(id: string, title: string, path: string) {
   );
 }
 
-/** These fixtures are plain temp dirs; the fake supplies the anchor. */
-const testGit = createFakeGit({ headSha: "deadbee" });
+/**
+ * These fixtures are plain temp dirs; the fake supplies an anchor on
+ * origin/main (ADR-0059, I2), whose work tree is each test's own root.
+ */
+let testGit: GitPort;
 
 describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-catsvc-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
   });
@@ -198,6 +203,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
   let wikiDir: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-rebal-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     // Existing tier: CAT_COV{area-0,area-1}, CAT_OLD{area-2}; a new unfiled area-3.

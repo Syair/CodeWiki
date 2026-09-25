@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { computeCoverage } from "./coverage";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
 import {
   _setAfterLockAcquireForTests,
   releaseExpandLock,
@@ -39,7 +41,13 @@ export const legacy = {
 };
 `;
 
-const git = createFakeGit({ headSha: "abc1234" });
+/**
+ * An ordinary clone whose HEAD is on origin/main, so the stamp check (ADR-0059,
+ * I2) accepts it: set per test, because its work tree is the test's cwd.
+ */
+let git: GitPort;
+/** What a Page saved against {@link git} is stamped with. */
+let stamp: string;
 
 /** Every file under `dir`, relative path to bytes: what a refused write must leave alone. */
 async function snapshotTree(dir: string): Promise<Record<string, string>> {
@@ -115,13 +123,17 @@ describe("savePage (create)", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    _resetPlacementMemoForTests();
     cwd = await mkdtemp(join(tmpdir(), "save-page-"));
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), TS_FILE, "utf8");
+    ({ git, stamp } = stampingGit({ cwd }));
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
   });
 
@@ -150,7 +162,7 @@ describe("savePage (create)", () => {
     const fm = split!.frontmatter;
     expect(fm.id).toBe(outcome.page.id);
     expect(fm.provenance).toBe("direct");
-    expect(fm.generated_at_sha).toBe("abc1234");
+    expect(fm.generated_at_sha).toBe(stamp);
     expect(fm.generated_by?.agent_id).toBe("direct");
     // References derived from the body's citations, hashes captured at write
     // time — born Fresh by construction.
@@ -170,7 +182,7 @@ describe("savePage (create)", () => {
     // two on Linux, where the resolver rightly refuses the ambiguity. This
     // asserts canonicalization (backslashes, `./`, and the tracked spelling),
     // not collision handling, so it needs a name of its own.
-    const sourceGit = createFakeGit({ headSha: "abc1234", files: ["src/Session.ts"] });
+    const sourceGit = stampingGit({ cwd, files: ["src/Session.ts"] }).git;
     await writeFile(
       join(cwd, "src", "Session.ts"),
       "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
@@ -454,6 +466,21 @@ describe("savePage (create)", () => {
     expect(splitPage(source)!.frontmatter.parent).toBe(root.page.id);
   });
 
+  it("records the detected trunk after a direct write, never after an unattended one (ADR-0059)", async () => {
+    const policy = join(wikiDir, "policy.json");
+
+    const unattended = await savePage(input(), { cwd, wikiDir, authority: "unattended", git });
+    expect(unattended.status).toBe("created");
+    await expect(readFile(policy, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+    const direct = await savePage(
+      input({ title: "Session storage", body: "# Session storage\n\nSessions live in memory.\n" }),
+      { cwd, wikiDir, authority: "direct", git },
+    );
+    expect(direct.status).toBe("created");
+    expect(JSON.parse(await readFile(policy, "utf8"))).toEqual({ trunk: "main" });
+  });
+
   it("creates under unattended authority: an Unattended run may create Pages (ADR-0059)", async () => {
     const outcome = await savePage(input(), {
       cwd,
@@ -463,7 +490,7 @@ describe("savePage (create)", () => {
     });
     expect(outcome.status).toBe("created");
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
-    expect(splitPage(source)!.frontmatter.generated_at_sha).toBe("abc1234");
+    expect(splitPage(source)!.frontmatter.generated_at_sha).toBe(stamp);
   });
 
   it("throws SavePageError when the source root has no git HEAD", async () => {
@@ -699,7 +726,7 @@ describe("savePage (create)", () => {
           id: created.page.id,
           body: "# Login handling\n\nRewritten " + '<Citation path="src/auth.ts" symbol="logout" />.\n',
         }),
-        { cwd, wikiDir, authority: "unattended", git: createFakeGit({ headSha: "def5678" }) },
+        { cwd, wikiDir, authority: "unattended", git: stampingGit({ cwd, extraCommits: 1 }).git },
       );
 
       expect(outcome).toEqual({
@@ -768,7 +795,9 @@ describe("savePage (create)", () => {
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
 
-      const later = createFakeGit({ headSha: "def5678" });
+      // The trunk has moved on by one commit, and HEAD with it.
+      const later = stampingGit({ cwd, extraCommits: 1 });
+      expect(later.stamp).not.toBe(stamp);
       const updated = await savePage(
         input({
           id: created.page.id.toLowerCase(),
@@ -777,7 +806,7 @@ describe("savePage (create)", () => {
             "# Login lifecycle\n\nNow also " +
             '<Citation path="src/auth.ts" symbol="logout" />.\n',
         }),
-        { cwd, wikiDir, authority: "direct", git: later },
+        { cwd, wikiDir, authority: "direct", git: later.git },
       );
       expect(updated.status).toBe("updated");
       if (updated.status !== "updated") return;
@@ -790,7 +819,7 @@ describe("savePage (create)", () => {
       const fm = splitPage(source)!.frontmatter;
       expect(fm.title).toBe("Login lifecycle");
       expect(fm.provenance).toBe("direct"); // origin, untouched
-      expect(fm.generated_at_sha).toBe("def5678"); // restamped
+      expect(fm.generated_at_sha).toBe(later.stamp); // restamped
       expect(fm.references).toHaveLength(1);
       expect(fm.references[0]).toMatchObject({ kind: "symbol", symbol: "logout" });
       expect(
@@ -827,7 +856,7 @@ describe("savePage (create)", () => {
       const source = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
       const fm = splitPage(source)!.frontmatter;
       expect(fm.provenance).toBe("outline"); // origin never changes
-      expect(fm.generated_at_sha).toBe("abc1234");
+      expect(fm.generated_at_sha).toBe(stamp);
     });
 
     it("clears prior Revalidation stamps on a full update while preserving structure", async () => {
@@ -858,6 +887,7 @@ describe("savePage (create)", () => {
         "",
       ].join("\n");
       await writeFile(join(wikiDir, "retry-logic.mdx"), stampedPage, "utf8");
+      const later = stampingGit({ cwd, extraCommits: 1 });
 
       const updated = await savePage(
         input({
@@ -869,7 +899,7 @@ describe("savePage (create)", () => {
           cwd,
           wikiDir,
           authority: "direct",
-          git: createFakeGit({ headSha: "new1234" }),
+          git: later.git,
           now: () => new Date("2026-08-13T00:00:00.000Z"),
         },
       );
@@ -882,7 +912,7 @@ describe("savePage (create)", () => {
       expect(fm.parent).toBe("PARENT");
       expect(fm.provenance).toBe("outline");
       expect(splitPage(source)!.data.custom_field).toBe("keep-me");
-      expect(fm.generated_at_sha).toBe("new1234");
+      expect(fm.generated_at_sha).toBe(later.stamp);
       expect(fm.generated_at).toBe("2026-08-13T00:00:00.000Z");
       expect(fm.generated_by).toEqual({ agent_id: "direct", version: null });
       expect(fm.verified_at_sha).toBeUndefined();

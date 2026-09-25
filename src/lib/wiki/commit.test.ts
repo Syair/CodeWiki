@@ -55,7 +55,7 @@ async function rewrite(doc: PageDoc, body: string) {
   doc.body = body;
   const prepared = await prepareStructural(
     [{ slug: doc.slug, source: joinPage(doc.data, doc.body), intent: { kind: "structural-move" } }],
-    { cwd: root, wikiDir },
+    { cwd: root, wikiDir, authority: "human" },
   );
   if (!prepared.ok) throw new Error(prepared.errors.join("; "));
   return prepared.pages;

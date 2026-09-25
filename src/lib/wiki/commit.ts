@@ -20,7 +20,12 @@
  */
 
 import { validateForest } from "@/lib/wiki/categories";
-import { assertPrepared, type PreparedPage } from "@/lib/wiki/publication";
+import {
+  assertPrepared,
+  persistPolicyWrites,
+  type PreparedPage,
+} from "@/lib/wiki/publication";
+import type { PolicyWrites } from "@/lib/wiki/policy";
 import { writePage, deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
@@ -73,10 +78,10 @@ export async function withStructuralChange<T>(
 
 /**
  * Commit the structural tail. Private, and only reachable from inside
- * {@link withStructuralChange}'s lock: writes the changed docs, deletes the
- * removed slugs, rebuilds and returns the routing map. Writes precede deletes
- * (crash-safety); the map rebuild is awaited so a write failure surfaces
- * instead of being swallowed.
+ * {@link withStructuralChange}'s lock: writes the changed docs, persists the
+ * policy their anchor detected, deletes the removed slugs, rebuilds and returns
+ * the routing map. Writes precede deletes (crash-safety); the map rebuild is
+ * awaited so a write failure surfaces instead of being swallowed.
  *
  * The rebuilt map is checked against the forest invariants (ADR-0032) and any
  * violation is **reported, not thrown**. Throwing here would refuse nothing —
@@ -108,6 +113,14 @@ async function commitChange(
       return writePage(page.slug, page.source, { wikiDir, overwrite: true });
     }),
   );
+  // Once for the whole change, and only after every write landed: a batch
+  // that threw above persists nothing (ADR-0059). Its Pages share one anchor,
+  // so the union is that anchor's writes.
+  const policyWrites: PolicyWrites = Object.assign(
+    {},
+    ...(change.write ?? []).map((page) => page.policyWrites),
+  );
+  await persistPolicyWrites(wikiDir, policyWrites, "structural commit");
   await Promise.all(
     (change.delete ?? []).map((slug) => deletePage(slug, { wikiDir })),
   );

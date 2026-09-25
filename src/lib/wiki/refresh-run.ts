@@ -12,6 +12,7 @@
  */
 
 import type { Agent } from "@/lib/agents";
+import type { CallerAuthority } from "./caller-authority";
 import {
   refreshPages,
   type RefreshPageResult,
@@ -71,6 +72,8 @@ export type StartRefreshRunInput = {
   wikiDir: string;
   slugs: readonly string[];
   agent: Agent;
+  /** Who the run acts for (ADR-0059); every Page it publishes carries it. */
+  authority: CallerAuthority;
 };
 
 export type StartRefreshRunResult =
@@ -89,6 +92,7 @@ function executeWith(runner: RefreshRunner) {
       agent: input.agent,
       cwd: input.cwd,
       wikiDir: input.wikiDir,
+      authority: input.authority,
       abortSignal: ctx.signal,
       onProgress: (progress) => {
         ctx.update((snapshot) => {

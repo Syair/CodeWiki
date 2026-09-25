@@ -44,6 +44,7 @@ import {
   publish,
   resolveAnchor,
   type PageIdentity,
+  type AnchorRefusal,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
 import {
@@ -59,6 +60,7 @@ import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
 import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import {
@@ -135,6 +137,11 @@ export type GenerateOptions = {
   cwd: string;
   /** Wiki output dir (ADR-0023): where the page + routing map are written. */
   wikiDir: string;
+  /**
+   * Who this generation acts for (ADR-0059). Required, so a new entry point
+   * cannot inherit a privileged authority by omission.
+   */
+  authority: CallerAuthority;
   /** How this page was created (ADR-0014). Defaults to "outline". */
   provenance?: Provenance;
   /** Forest parent id (ADR-0013). Create target; regen may repeat, never move it. */
@@ -362,6 +369,16 @@ export async function _runRegeneration(
   }
 }
 
+/**
+ * The event phase an environment refusal reports under. Where HEAD sits and
+ * how the trunk is configured are both the trunk's story (`trunk`), since the
+ * reader fixes either by moving the checkout or correcting the policy; a git
+ * that could not answer is `git`, and retrying may clear it.
+ */
+function anchorRefusalPhase(code: AnchorRefusal["code"]): "trunk" | "git" {
+  return code === "anchor-unavailable" ? "git" : "trunk";
+}
+
 async function runGenerationEngine(
   opts: GenerateExecutionOptions,
   target: RegenTarget | null,
@@ -379,9 +396,11 @@ async function runGenerationEngine(
   if (opts.anchor) {
     anchor = opts.anchor;
   } else {
-    const resolved = await timing.measure("anchor", () => resolveAnchor({ cwd, wikiDir, git: opts.git }));
+    const resolved = await timing.measure("anchor", () =>
+      resolveAnchor({ cwd, wikiDir, git: opts.git, authority: opts.authority }),
+    );
     if (!resolved.ok) {
-      const phase = resolved.code === "off-trunk" ? "trunk" : "git";
+      const phase = anchorRefusalPhase(resolved.code);
       const message = resolved.errors.join(" ");
       emit({ kind: "error", phase, message });
       return { ok: false, phase, errors: resolved.errors, attempts: 0, message };
@@ -827,10 +846,11 @@ async function runGenerationEngine(
     slug: target?.slug ?? null,
     map: existingMap,
     anchor,
+    authority: opts.authority,
     git: opts.git,
   }));
   if (!prepared.ok) {
-    const phase = prepared.code === "invalid" ? "validation" : prepared.code === "off-trunk" ? "trunk" : "git";
+    const phase = prepared.code === "invalid" ? "validation" : anchorRefusalPhase(prepared.code);
     emit({
       kind: "error",
       phase,

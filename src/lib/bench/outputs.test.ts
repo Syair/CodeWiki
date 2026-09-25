@@ -151,7 +151,7 @@ describe("diffOutputOf", () => {
   ]);
 
   const page = (slug: string, result: RefreshPageResult) => ({ slug, result });
-  const anchor = { sha: "abc1234", trunk: "main" };
+  const anchor = { sha: "abc1234abcde", trunk: "main", ref: "origin/main" };
 
   it("flags every status that means the Page no longer matches its sources", () => {
     const out = diffOutputOf(

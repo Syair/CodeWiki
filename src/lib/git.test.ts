@@ -332,7 +332,6 @@ describe("systemGit trunk operations", () => {
   let mainFull: string;
   let mergedTip: string;
   let mergedFull: string;
-  let sideSha: string;
 
   beforeAll(async () => {
     repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-trunk-")));
@@ -346,7 +345,6 @@ describe("systemGit trunk operations", () => {
     await writeFile(join(repo, "b.txt"), "b\n");
     await git(repo, "add -A");
     await git(repo, 'commit -q -m "side"');
-    sideSha = await git(repo, "rev-parse --short HEAD");
 
     await git(repo, "checkout -q main");
     await writeFile(join(repo, "c.txt"), "c\n");
@@ -366,24 +364,6 @@ describe("systemGit trunk operations", () => {
 
   afterEach(() => {
     vi.unstubAllEnvs();
-  });
-
-  it("firstParentContains excludes a merged side-branch commit it still descends from", async () => {
-    // Ancestry says yes; first-parent says no — and only the second is a
-    // position in the total order an anchor has to survive in.
-    await expect(
-      git(repo, `merge-base --is-ancestor ${sideSha} main`),
-    ).resolves.toBe("");
-    expect(await systemGit.firstParentContains(repo, "main", sideSha)).toBe(false);
-
-    expect(await systemGit.firstParentContains(repo, "main", mergedTip)).toBe(true);
-    expect(await systemGit.firstParentContains(repo, "main", mainTip)).toBe(true);
-  });
-
-  it("firstParentContains reports null — not false — when git cannot answer", async () => {
-    expect(await systemGit.firstParentContains(repo, "no-such-branch", mainTip)).toBeNull();
-    expect(await systemGit.firstParentContains(repo, "main", "not-a-sha")).toBeNull();
-    expect(await systemGit.firstParentContains(plainDir, "main", "abc1234")).toBeNull();
   });
 
   it("reads the checked-out branch, and names a detached HEAD as such", async () => {
@@ -1527,7 +1507,6 @@ describe("createFakeGit commit graph", () => {
     });
     expect(await fake.localBranchExists("/repo", "feature")).toBe(true);
     expect(await fake.currentBranch("/repo")).toBe("main");
-    expect(await fake.firstParentContains("/repo", "main", s1.slice(0, 7))).toBe(false);
     expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 45, patch: 0 });
   });
 
@@ -1825,8 +1804,6 @@ describe("fake-graph parity", () => {
     for (const branch of ["main", "feature", "none"]) {
       await agree((port) => port.localBranchExists(work, branch));
     }
-    await agree((port) => port.firstParentContains(work, "main", featureTip.slice(0, 7)));
-    await agree((port) => port.firstParentContains(work, "main", originTip.slice(0, 7)));
     await agree((port) => port.refsDigest(work));
   });
 });

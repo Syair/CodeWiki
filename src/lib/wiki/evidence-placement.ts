@@ -126,6 +126,12 @@ export type CloneFacts = {
   /** The resolved trunk name; null with {@link configError}. */
   trunk: string | null;
   /**
+   * True when {@link trunk} was auto-detected rather than declared in
+   * `policy.json`. Placement never persists it; an accepted stamping write
+   * may, after its Page lands (ADR-0047:31, ADR-0059: never unattended).
+   */
+  trunkDetected: boolean;
+  /**
    * Why no trunk resolved: a policy error, a Tracking-ref configuration error
    * naming `CODEWIKI_TRUNK_REMOTE`, or no trunk found. A Lag fact, never a
    * placement class: without a basis every reachable value is still compared.
@@ -183,8 +189,8 @@ export interface EvidencePlacement {
   ): Promise<ReadonlyMap<string, Placement>>;
   /**
    * Exact membership of a full sha on the tracking and local first-parent
-   * lines, for P5.2's stamp check. A line the clone does not have holds
-   * nothing.
+   * lines: the stamp check (I2, ADR-0059) that `resolveAnchor` runs on HEAD.
+   * A line the clone does not have holds nothing.
    */
   membership(full: string): Promise<GitAnswer<{ tracking: boolean; local: boolean }>>;
   /**
@@ -407,7 +413,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
         toplevel: facts.ok ? { ok: true, value: facts.value.toplevel } : facts,
       }),
     ),
-    resolveTrunk({ cwd, wikiDir: target.wikiDir, git, mode: "basis" }),
+    resolveTrunk({ cwd, wikiDir: target.wikiDir, git }),
   ]);
 
   const partialFilters = filters.ok ? filters.value : [UNREADABLE_FILTERS];
@@ -423,6 +429,7 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     history: historyReads(partialFilters, gitVersion),
     shape,
     trunk: trunk.ok ? trunk.trunk : null,
+    trunkDetected: trunk.ok && trunk.detected,
     configError: trunk.ok ? null : trunk.error,
     trunkNotFound: !trunk.ok && trunk.notFound,
     tipsFailure: null,
@@ -929,8 +936,9 @@ const FIXED_FACTS: CloneFacts = {
   filtersFailure: null,
   gitVersion: null,
   history: { trees: true, blobs: true },
-  shape: { kind: "unknown", why: "fixed placement" },
+  shape: { kind: "unknown", why: "fixed placement", cause: "git" },
   trunk: null,
+  trunkDetected: false,
   configError: null,
   trunkNotFound: false,
   tipsFailure: null,

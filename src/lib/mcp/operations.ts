@@ -495,14 +495,16 @@ export async function savePageOp(
  * existing Page and bind it to that Page's id, or unwrap it to plain text when
  * the target genuinely does not exist. The Live endpoint adds nothing but the
  * **WikiTarget** resolution, so a repair made by an Agent goes through the same
- * Publication gate as one made in the browser (ADR-0047).
+ * Publication gate as one made in the browser (ADR-0047), under the endpoint's
+ * own authority (ADR-0059).
  */
 export async function repairCrossLinkOp(
   input: CrossLinkRepairInput,
-  callCwd?: string,
+  callCwd: string | undefined,
+  authority: McpAuthority,
 ): Promise<CrossLinkRepairResult> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return repairCrossLink(input, { cwd, wikiDir });
+  return repairCrossLink(input, { cwd, wikiDir }, { authority });
 }
 
 /**

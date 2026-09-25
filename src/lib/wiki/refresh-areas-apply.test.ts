@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { readPage, WIKI_DIR } from "./read";
 import { applyAreaRefresh } from "./refresh-areas-apply";
@@ -45,8 +45,11 @@ async function seed(files: Record<string, string>): Promise<string> {
   return root;
 }
 
-/** These fixtures are plain temp dirs; the fake supplies the anchor. */
-const testGit = createFakeGit({ headSha: "deadbee" });
+/**
+ * These fixtures are plain temp dirs; the fake supplies an anchor on
+ * origin/main (ADR-0059, I2), whose work tree is the seeded root.
+ */
+const testGit = (root: string) => stampingGit({ cwd: root }).git;
 
 describe("applyAreaRefresh", () => {
   let root: string | undefined;
@@ -89,7 +92,7 @@ describe("applyAreaRefresh", () => {
         },
       ],
       cwd: root,
-      git: testGit,
+      git: testGit(root),
       selectedAssignments: ["src/new.ts"],
       selectedNewAreas: ["new-0"],
       now: new Date("2026-01-02T03:04:05.000Z"),
@@ -155,7 +158,7 @@ describe("applyAreaRefresh", () => {
       plan,
       names: [],
       cwd: root,
-      git: testGit,
+      git: testGit(root),
     });
 
     expect(await readPage("old", join(root, WIKI_DIR))).toBeNull();
@@ -216,14 +219,14 @@ describe("applyAreaRefresh", () => {
       },
       names: [],
       cwd: root,
-      git: testGit,
+      git: testGit(root),
     });
 
     const after = splitPage((await readPage("keep", wikiDir))!.source)!;
     // The link was still rewritten…
     expect(after.body).not.toContain("AREA_OLD");
     // …and the jurisdiction edit still re-anchored and captured its evidence.
-    expect(after.frontmatter.generated_at_sha).toBe("deadbee");
+    expect(after.frontmatter.generated_at_sha).toBe(stampingGit({ cwd: root }).stamp);
     const added = after.frontmatter.references.find((ref) => ref.path === "src/b.ts");
     expect(added?.body_hash).toEqual(expect.any(String));
   });

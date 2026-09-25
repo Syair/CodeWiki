@@ -48,6 +48,7 @@ import {
   preparedAttestation,
   publish as publishPrepared,
   resolveAnchor,
+  type AnchorResult,
   type ResolvedAnchor,
 } from "./publication";
 import { scannableBody } from "./validate";
@@ -117,6 +118,11 @@ export type RunAnchor = {
   sha: string;
   /** The Trunk it was verified on. */
   trunk: string;
+  /**
+   * The line it was verified on (I2, ADR-0059): the Tracking ref
+   * (`origin/main`) when the clone has one, else the local trunk (`main`).
+   */
+  ref: string;
 };
 
 export type RefreshPageResult =
@@ -197,6 +203,11 @@ export type RefreshPageOptions = {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /**
+   * Who the refresh acts for (ADR-0059). Required, so a new entry point
+   * cannot inherit a privileged authority by omission.
+   */
+  authority: CallerAuthority;
   git?: GitPort;
   now?: () => Date;
   abortSignal?: AbortSignal;
@@ -939,6 +950,7 @@ async function runRefreshPage(
         wikiDir: opts.wikiDir,
         slug: opts.slug,
         anchor: context.anchor,
+        authority: opts.authority,
         git: opts.git,
         now: opts.now,
       });
@@ -1004,24 +1016,31 @@ async function runRefreshPage(
  * Resolved after, any such move changes the working tree away from the
  * prepared revision, which publication reports as a conflict. Preparation
  * calls no Agent, so failing fast loses nothing by waiting for it.
+ *
+ * For the same reason the anchor opens a write-mode placement of its own
+ * rather than reusing the run's: that one read the clone before preparation,
+ * and its HEAD may no longer be the one the Pages are stamped with. The result
+ * keeps the anchor's placement, so the run can place more values against the
+ * clone exactly as it was stamped.
  */
 function resolveRunAnchor(
-  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "now">,
+  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "now" | "authority">,
   timing: RefreshTiming,
-) {
+): Promise<AnchorResult> {
   return timing.measure("prepare", () =>
     resolveAnchor({
       cwd: opts.cwd,
       wikiDir: opts.wikiDir,
       git: opts.git,
       now: opts.now,
+      authority: opts.authority,
     }),
   );
 }
 
 /** The Run anchor as results carry it: the stamp, without Publication's brand. */
 function runAnchorOf(anchor: ResolvedAnchor): RunAnchor {
-  return { sha: anchor.sha, trunk: anchor.trunk };
+  return { sha: anchor.sha, trunk: anchor.trunk, ref: anchor.ref };
 }
 
 function runStatus(
@@ -1405,6 +1424,7 @@ async function runRefreshBatch(run: {
         agent: groupAgent,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
+        authority: opts.authority,
         git: opts.git,
         now: opts.now,
         abortSignal: opts.abortSignal,
@@ -1541,6 +1561,7 @@ export async function revalidatePage(
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
         slug: opts.slug,
+        authority,
         git: opts.git,
         now: opts.now,
       });

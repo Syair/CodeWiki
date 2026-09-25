@@ -31,6 +31,8 @@ export async function POST(req: Request) {
       agent,
       cwd,
       wikiDir,
+      // The web app acts for the person using it (ADR-0059).
+      authority: "human",
       abortSignal: req.signal,
     });
     return NextResponse.json(result);

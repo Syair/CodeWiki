@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { stampingGit } from "@/test/stamping-git";
+import { withStructuralChange } from "./commit";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { applyPolicyWrites } from "./policy";
 import {
   prepare,
+  prepareStructural,
   preparedAttestation,
   publish,
   resolveAnchor,
@@ -14,6 +19,13 @@ import {
   type PublicationIntent,
   type PublicationIntentKind,
 } from "./publication";
+
+// Called through, so every write persists as it would; spied so a batch can
+// be seen to apply its detected policy exactly once.
+vi.mock("./policy", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./policy")>();
+  return { ...actual, applyPolicyWrites: vi.fn(actual.applyPolicyWrites) };
+});
 
 const IDENTITY: PageIdentity = {
   id: "01TESTTESTTESTTESTTESTTEST",
@@ -46,16 +58,23 @@ const draft = (input: {
 describe("Publication", () => {
   let cwd: string;
   let wikiDir: string;
+  /** An ordinary clone: HEAD on main, pushed, so I2 accepts it. */
   let git: GitPort;
+  let head: string;
+  /** What a stamping write records for {@link head}. */
+  let stamp: string;
 
   beforeEach(async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    _resetPlacementMemoForTests();
     cwd = await mkdtemp(join(tmpdir(), "codewiki-publication-"));
     wikiDir = join(cwd, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
-    git = createFakeGit({ headSha: "abc1234" });
+    ({ git, head, stamp } = stampingGit({ cwd }));
   });
 
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
   });
 
@@ -63,7 +82,7 @@ describe("Publication", () => {
     intent: PublicationIntent,
     source: string,
     overrides: Partial<Parameters<typeof prepare>[0]> = {},
-  ) => prepare({ intent, source, cwd, wikiDir, git, ...overrides });
+  ) => prepare({ intent, source, cwd, wikiDir, git, authority: "human", ...overrides });
 
   const frontmatterOf = (source: string) => splitPage(source)!.frontmatter;
   const rawOf = (source: string) => splitPage(source)!.data;
@@ -146,7 +165,7 @@ describe("Publication", () => {
       const fm = frontmatterOf(result.page.source);
       expect(fm.id).toBe(IDENTITY.id);
       expect(fm.provenance).toBe("outline");
-      expect(fm.generated_at_sha).toBe("abc1234");
+      expect(fm.generated_at_sha).toBe(stamp);
       expect(fm.generated_by).toEqual({ agent_id: "fake", version: "1.0" });
       // An Agent cannot mint structural Area status by emitting a role.
       expect(rawOf(result.page.source).role).toBeUndefined();
@@ -261,7 +280,7 @@ describe("Publication", () => {
       if (!result.ok) return;
       const raw = rawOf(result.page.source);
       expect(raw.generated_by).toEqual({ agent_id: "claude", version: "2.1" });
-      expect(raw.generated_at_sha).toBe("abc1234");
+      expect(raw.generated_at_sha).toBe(stamp);
       expect(raw.parent).toBe("01PARENT");
       // New prose retires the old attestation (ADR-0039).
       expect(raw.verified_at_sha).toBeUndefined();
@@ -289,7 +308,7 @@ describe("Publication", () => {
       expect(raw.generated_at_sha).toBe("old1234");
       expect(raw.generated_at).toBe("2026-01-01T00:00:00.000Z");
       expect(raw.generated_by).toEqual({ agent_id: "claude", version: "2.1" });
-      expect(raw.verified_at_sha).toBe("abc1234");
+      expect(raw.verified_at_sha).toBe(stamp);
       expect(raw.verified_at).toBe("2026-08-15T10:00:00.000Z");
       expect(raw.verified_by).toBe("human");
       // The fake declares no dirty files, so the source is not vouched clean.
@@ -297,7 +316,7 @@ describe("Publication", () => {
     });
 
     it("records a clean working tree on the attestation when git vouches for one", async () => {
-      const clean = createFakeGit({ headSha: "abc1234", dirtyFiles: [] });
+      const clean = stampingGit({ cwd, dirtyFiles: [] }).git;
 
       const result = await prepared(
         { kind: "revalidate", authority: "direct" },
@@ -309,7 +328,7 @@ describe("Publication", () => {
       if (!result.ok) return;
       expect(rawOf(result.page.source).verified_source_clean).toBe(true);
       expect(preparedAttestation(result.page)).toEqual({
-        verifiedAtSha: "abc1234",
+        verifiedAtSha: stamp,
         sourceClean: true,
       });
     });
@@ -364,49 +383,125 @@ describe("Publication", () => {
       expect(raw.parent).toBe("01PARENT");
       expect(raw.provenance).toBe("agent-expand");
       expect(raw.role).toBe("category");
-      expect(raw.generated_at_sha).toBe("abc1234");
+      expect(raw.generated_at_sha).toBe(stamp);
     });
   });
 
   /* ---------------------------------------------------------------------- */
 
-  describe("the Freshness anchor (ADR-0040)", () => {
-    it("refuses a write from a branch, naming it and the trunk", async () => {
-      const offTrunk = createFakeGit({
-        headSha: "abc1234",
-        trunk: { headOnTrunk: false, branch: "feature/login" },
+  describe("the Freshness anchor (ADR-0040, ADR-0059 I2)", () => {
+    it("stamps HEAD on origin/main's first-parent line, twelve characters", async () => {
+      const result = await resolveAnchor({
+        cwd,
+        wikiDir,
+        git,
+        authority: "human",
+        now: () => new Date("2026-09-25T09:00:00.000Z"),
       });
 
-      const result = await prepared(
-        { kind: "generate", identity: IDENTITY },
-        draft({}),
-        { git: offTrunk },
-      );
-
-      expect(result.ok).toBe(false);
-      if (result.ok) return;
-      expect(result.code).toBe("off-trunk");
-      expect(result.errors[0]).toContain('branch "feature/login"');
-      expect(result.errors[0]).toContain('trunk "main"');
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.anchor).toEqual({
+        sha: stamp,
+        full: head,
+        at: "2026-09-25T09:00:00.000Z",
+        trunk: "main",
+        ref: "origin/main",
+        policyWrites: { trunk: "main" },
+      });
+      expect(result.anchor.sha).toHaveLength(12);
+      // The placement that verified it comes back for the caller to reuse.
+      expect(result.placement.facts.head).toBe(head);
     });
 
-    it("names a detached HEAD as such rather than as a branch", async () => {
-      const detached = createFakeGit({
-        headSha: "abc1234",
-        trunk: { headOnTrunk: false, branch: "HEAD" },
+    it("refuses an unpushed local-main commit until it is pushed and fetched", async () => {
+      const unpushed = stampingGit({ cwd, unpushed: true });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: unpushed.git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(`HEAD (${unpushed.stamp}) is on local main but not on origin/main`);
+      expect(result.errors[0]).toContain("push it, fetch, and retry");
+      // Not the branch wording: HEAD is on the trunk, just not yet the surviving one.
+      expect(result.errors[0]).not.toContain("branch");
+    });
+
+    it("refuses a write from a branch, naming it and the line it missed", async () => {
+      const onBranch = stampingGit({ cwd, branch: "feature/login" });
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        git: onBranch.git,
       });
 
-      const result = await resolveAnchor({ cwd, wikiDir, git: detached });
-
-      expect(result.ok).toBe(false);
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
       if (result.ok) return;
-      expect(result.errors[0]).toContain("a detached HEAD");
+      expect(result.errors[0]).toContain('HEAD is on branch "feature/login"');
+      expect(result.errors[0]).toContain('first-parent history of origin/main (trunk "main")');
+      expect(result.errors[0]).toContain("Merge to main first");
+    });
+
+    it("names a detached HEAD by its sha and says how to check out the trunk", async () => {
+      const detached = stampingGit({ cwd, detached: true });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: detached.git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(`HEAD is detached at ${detached.stamp}`);
+      expect(result.errors[0]).toContain("git switch --detach origin/main");
+      expect(result.errors[0]).not.toContain("branch");
+    });
+
+    it("accepts a HEAD detached at origin/main over a stale local main", async () => {
+      // origin/main is one commit ahead of local main, and HEAD sits on it
+      // detached: exactly where `git switch --detach origin/main` leaves you.
+      const { line } = stampingGit({ cwd, extraCommits: 1 });
+      const [tip, behind] = line;
+      const stale = createFakeGit({
+        graph: {
+          commits: [
+            { sha: behind, parents: [] },
+            { sha: tip, parents: [behind] },
+          ],
+          refs: { "refs/heads/main": behind, "refs/remotes/origin/main": tip },
+          head: tip,
+          gitVersion: "2.45.0",
+          workTree: { toplevel: await realpath(cwd) },
+        },
+      });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: stale, authority: "human" });
+
+      expect(result).toMatchObject({
+        ok: true,
+        anchor: { sha: tip.slice(0, 12), full: tip, trunk: "main", ref: "origin/main" },
+      });
+    });
+
+    it("measures on the local line when the clone has no Tracking ref", async () => {
+      // A commit on local main that no remote holds: refused wherever a
+      // Tracking ref exists, but here local main is the only line there is.
+      const localOnly = stampingGit({ cwd, noTracking: true, unpushed: true });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: localOnly.git, authority: "human" });
+
+      expect(result).toMatchObject({
+        ok: true,
+        anchor: { sha: localOnly.stamp, trunk: "main", ref: "main" },
+      });
+
+      const offLocal = stampingGit({ cwd, noTracking: true, branch: "spike" });
+      const refused = await resolveAnchor({ cwd, wikiDir, git: offLocal.git, authority: "human" });
+      expect(refused).toMatchObject({ ok: false, code: "off-trunk" });
+      if (refused.ok) return;
+      expect(refused.errors[0]).toContain('first-parent history of main (trunk "main")');
     });
 
     it("separates 'cannot answer' from 'off trunk'", async () => {
       const noRepo = createFakeGit({});
 
-      const result = await resolveAnchor({ cwd, wikiDir, git: noRepo });
+      const result = await resolveAnchor({ cwd, wikiDir, git: noRepo, authority: "human" });
 
       expect(result.ok).toBe(false);
       if (result.ok) return;
@@ -414,54 +509,99 @@ describe("Publication", () => {
       expect(result.errors[0]).toContain("not a git repository");
     });
 
-    // Reads resolve the trunk on the Trunk basis from P5.1 (ADR-0059); every
-    // write keeps today's local-trunk rule until P5.2 moves stamping onto the
-    // Tracking ref. These pin that no stamping rule moved in between.
-    describe("keeps the local-trunk rule while reads move to the Trunk basis", () => {
-      afterEach(() => {
-        vi.unstubAllEnvs();
-      });
+    it.each([
+      ["the trunk tips", ["refTips"], "Cannot read the tips of trunk"],
+      ["the first-parent lines", ["firstParentLine"], "Cannot read the first-parent history"],
+      ["the wiki dir's shape", ["isIgnored"], "Git could not say where the wiki dir sits"],
+    ] as const)(
+      "retries, rather than refuses, when git times out reading %s",
+      async (_what, timeouts, wording) => {
+        const slow = stampingGit({ cwd, timeouts: [...timeouts] });
 
-      it("ignores a stale CODEWIKI_TRUNK_REMOTE, exactly as before", async () => {
-        vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
-        const result = await resolveAnchor({
-          cwd,
-          wikiDir,
-          git: createFakeGit({ headSha: "abc1234", trunk: { remoteRefs: ["origin/main"] } }),
-          now: () => new Date("2026-09-24T09:00:00.000Z"),
+        const result = await resolveAnchor({ cwd, wikiDir, git: slow.git, authority: "human" });
+
+        expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+        if (result.ok) return;
+        expect(result.errors[0]).toContain(wording);
+        expect(result.errors[0]).toContain("git timed out");
+      },
+    );
+
+    it("calls a wiki dir at the code repository's own top level a configuration error", async () => {
+      const result = await resolveAnchor({ cwd, wikiDir: cwd, git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain("The wiki dir is the code repository's own top level.");
+    });
+
+    it("calls a stale CODEWIKI_TRUNK_REMOTE a configuration error, not off-trunk", async () => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+
+      const result = await resolveAnchor({ cwd, wikiDir, git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(TRUNK_REMOTE_ENV);
+      expect(result.errors[0]).toContain("refs/remotes/upstream/main");
+      await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
+    it("calls a declared trunk the clone lacks a configuration error", async () => {
+      await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "gone" }), "utf8");
+
+      const result = await resolveAnchor({ cwd, wikiDir, git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain('declares trunk "gone"');
+    });
+
+    it("says to declare a trunk when none can be found", async () => {
+      const develop = stampingGit({ cwd, trunk: { name: "develop", originDefault: null } });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: develop.git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "configuration" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain("there is no trunk to verify it on");
+      expect(result.errors[0]).toContain('Declare one in policy.json (e.g. {"trunk": "develop"})');
+    });
+
+    // Reads have resolved the trunk on the Trunk basis since P5.1; stamping
+    // now resolves it the same way (ADR-0059), so a trunk that exists only as
+    // its Tracking ref stamps, and a stale override refuses by name.
+    describe("stamps on the Trunk basis the reads already use", () => {
+      it("stamps in a clone whose trunk exists only as origin/main", async () => {
+        const { line } = stampingGit({ cwd });
+        const tip = line[0];
+        const trackingOnly = createFakeGit({
+          graph: {
+            commits: [{ sha: tip, parents: [] }],
+            refs: { "refs/remotes/origin/main": tip },
+            head: tip,
+            gitVersion: "2.45.0",
+            workTree: { toplevel: await realpath(cwd) },
+          },
         });
 
-        expect(result).toEqual({
+        const result = await resolveAnchor({ cwd, wikiDir, git: trackingOnly, authority: "human" });
+
+        expect(result).toMatchObject({
           ok: true,
-          anchor: { sha: "abc1234", at: "2026-09-24T09:00:00.000Z", trunk: "main" },
-        });
-        expect(JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8"))).toEqual({
-          trunk: "main",
+          anchor: { sha: tip.slice(0, 12), trunk: "main", ref: "origin/main" },
         });
       });
 
-      it("still refuses a clone whose trunk exists only as origin/main", async () => {
-        vi.stubEnv(TRUNK_REMOTE_ENV, "");
-        const result = await resolveAnchor({
-          cwd,
-          wikiDir,
-          git: createFakeGit({
-            headSha: "abc1234",
-            trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: "main" },
-          }),
-        });
+      it("refuses under a stale CODEWIKI_TRUNK_REMOTE, where the local-trunk rule ignored it", async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+        await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "main" }), "utf8");
 
-        expect(result).toEqual({
-          ok: false,
-          code: "off-trunk",
-          errors: [
-            `Cannot determine the trunk for ${cwd}: no origin/HEAD, and neither "main" nor ` +
-              `"master" exists locally. Declare one in policy.json (e.g. {"trunk": "develop"}).`,
-          ],
-        });
-        await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
-          code: "ENOENT",
-        });
+        const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+
+        expect(result).toMatchObject({ ok: false, code: "configuration" });
       });
     });
 
@@ -471,24 +611,189 @@ describe("Publication", () => {
       const minted = await resolveAnchor({
         cwd,
         wikiDir,
-        git: createFakeGit({ headSha: "deadbee" }),
+        git,
+        authority: "human",
         now: () => new Date("2026-08-15T09:00:00.000Z"),
       });
       expect(minted.ok).toBe(true);
       if (!minted.ok) return;
 
-      const moved = createFakeGit({ headSha: "0000fff" });
+      const moved = stampingGit({ cwd, extraCommits: 3 });
+      expect(moved.head).not.toBe(head);
       const result = await prepared(
         { kind: "generate", identity: IDENTITY },
         draft({}),
-        { anchor: minted.anchor, git: moved },
+        { anchor: minted.anchor, git: moved.git },
       );
 
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       const fm = frontmatterOf(result.page.source);
-      expect(fm.generated_at_sha).toBe("deadbee");
+      expect(fm.generated_at_sha).toBe(stamp);
       expect(fm.generated_at).toBe("2026-08-15T09:00:00.000Z");
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * An auto-detected trunk is persisted only by an accepted write, after its
+   * Page lands, and never by an Unattended one (ADR-0047:31, ADR-0059).
+   */
+  describe("persisting the detected trunk", () => {
+    const policyFile = () => join(wikiDir, "policy.json");
+
+    it("records nothing for a write the gate refuses", async () => {
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({ body: '<Citation symbol="login" />' }),
+      );
+
+      expect(result).toMatchObject({ ok: false, code: "invalid" });
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    });
+
+    it("leaves an existing policy byte-identical when I2 refuses the write", async () => {
+      const before = '{"freshness":{"lag":12}}';
+      await writeFile(policyFile(), before, "utf8");
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        git: stampingGit({ cwd, unpushed: true }).git,
+      });
+
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
+      expect(await readFile(policyFile(), "utf8")).toBe(before);
+    });
+
+    it("adds the detected trunk once the accepted Page lands, keeping other keys", async () => {
+      await writeFile(policyFile(), '{"freshness":{"lag":12}}', "utf8");
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.page.policyWrites).toEqual({ trunk: "main" });
+      // Preparing writes nothing: the value waits for the Page.
+      expect(await readFile(policyFile(), "utf8")).toBe('{"freshness":{"lag":12}}');
+
+      const written = await publish(result.page, { wikiDir, context: "test" });
+
+      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+        freshness: { lag: 12 },
+        trunk: "main",
+      });
+    });
+
+    it("records nothing when the Page write itself throws", async () => {
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        slug: "Not A Slug",
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+
+      await expect(publish(result.page, { wikiDir, context: "test" })).rejects.toThrow(/Invalid slug/);
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    });
+
+    it("never records it for an Unattended write, even carrying a person's anchor", async () => {
+      const unattended = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        authority: "unattended",
+      });
+      expect(unattended.ok).toBe(true);
+      if (!unattended.ok) return;
+      expect(unattended.page.policyWrites).toEqual({});
+      await publish(unattended.page, { wikiDir, context: "test" });
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+      // An anchor minted for an Unattended run carries nothing to persist,
+      // whoever later stamps it.
+      const unattendedAnchor = await resolveAnchor({ cwd, wikiDir, git, authority: "unattended" });
+      expect(unattendedAnchor.ok && unattendedAnchor.anchor.policyWrites).toEqual({});
+
+      const minted = await resolveAnchor({ cwd, wikiDir, git, authority: "human" });
+      expect(minted.ok && minted.anchor.policyWrites).toEqual({ trunk: "main" });
+      if (!minted.ok) return;
+      const carried = await prepared(
+        { kind: "generate", identity: { ...IDENTITY, id: "01CARRIED" } },
+        draft({ title: "Session flow" }),
+        { anchor: minted.anchor, authority: "unattended" },
+      );
+      expect(carried.ok && carried.page.policyWrites).toEqual({});
+    });
+
+    it("records nothing into a wiki dir the write had to create", async () => {
+      const fresh = join(cwd, "new-wiki");
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}), {
+        wikiDir: fresh,
+      });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.page.policyWrites).toEqual({});
+
+      const written = await publish(result.page, { wikiDir: fresh, context: "test" });
+
+      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      await expect(readFile(join(fresh, "policy.json"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
+    it("never records a trunk the policy already declares", async () => {
+      await writeFile(policyFile(), JSON.stringify({ trunk: "main" }), "utf8");
+
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+
+      expect(result.ok && result.page.policyWrites).toEqual({});
+    });
+
+    it("applies a structural batch's detected trunk once, after its writes", async () => {
+      const category = (id: string, title: string) => ({
+        slug: title.toLowerCase(),
+        source: draft({ title }),
+        intent: {
+          kind: "category-create",
+          identity: { ...IDENTITY, id, role: "category" },
+        } satisfies PublicationIntent,
+      });
+      const batch = await prepareStructural(
+        [category("01ALPHA", "Alpha"), category("01BETA", "Beta")],
+        { cwd, wikiDir, git, authority: "human" },
+      );
+      expect(batch.ok).toBe(true);
+      if (!batch.ok) return;
+      expect(batch.pages.map((page) => page.policyWrites)).toEqual([
+        { trunk: "main" },
+        { trunk: "main" },
+      ]);
+      vi.mocked(applyPolicyWrites).mockClear();
+
+      await withStructuralChange(wikiDir, async () => ({
+        change: { write: batch.pages },
+        result: null,
+      }));
+
+      expect(vi.mocked(applyPolicyWrites)).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(applyPolicyWrites)).toHaveBeenCalledWith(wikiDir, { trunk: "main" });
+      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({ trunk: "main" });
+    });
+
+    it("records nothing for a structural batch whose write throws", async () => {
+      const batch = await prepareStructural(
+        [
+          {
+            slug: "Not A Slug",
+            source: draft({ title: "Alpha" }),
+            intent: { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          },
+        ],
+        { cwd, wikiDir, git, authority: "human" },
+      );
+      expect(batch.ok).toBe(true);
+      if (!batch.ok) return;
+
+      await expect(
+        withStructuralChange(wikiDir, async () => ({ change: { write: batch.pages }, result: null })),
+      ).rejects.toThrow(/Invalid slug/);
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
     });
   });
 

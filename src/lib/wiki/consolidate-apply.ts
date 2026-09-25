@@ -115,7 +115,10 @@ async function prepareChange(
       source: joinPage(doc.data, doc.body),
       intent,
     })),
-    { cwd, wikiDir },
+    // Consolidation is applied only from the web app, for the person who
+    // chose the ops (ADR-0059). P6 threads a real authority if an unattended
+    // lane ever applies it.
+    { cwd, wikiDir, authority: "human" },
   );
   if (!prepared.ok) throw new Error(prepared.errors.join("; "));
   return { write: prepared.pages, delete: [...change.delete] };

@@ -67,6 +67,7 @@ describe("repairCrossLink", () => {
     repairCrossLink(
       { slug: input.slug ?? "login-flow", from: input.from, to: input.to },
       { cwd, wikiDir, git },
+      { authority: "human" },
     );
 
   const stored = () => readFile(join(wikiDir, "login-flow.mdx"), "utf8");

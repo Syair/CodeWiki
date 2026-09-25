@@ -14,6 +14,7 @@
  */
 
 import type { GitPort } from "@/lib/git";
+import type { CallerAuthority } from "./caller-authority";
 import { isValidSlug, readPage } from "./read";
 import { prepare, publish } from "./publication";
 import { loadOrBuildRoutingMap } from "./routing-map";
@@ -41,6 +42,10 @@ export type CrossLinkRepairResult =
 export async function repairCrossLink(
   input: CrossLinkRepairInput,
   target: { cwd: string; wikiDir: string; git?: GitPort },
+  opts: {
+    /** Who the rewrite acts for (ADR-0059), passed to Publication as is. */
+    authority: CallerAuthority;
+  },
 ): Promise<CrossLinkRepairResult> {
   if (!isValidSlug(input.slug)) {
     return { status: "invalid", errors: [`Invalid slug "${input.slug}"`] };
@@ -81,6 +86,7 @@ export async function repairCrossLink(
     slug: input.slug,
     cwd: target.cwd,
     wikiDir: target.wikiDir,
+    authority: opts.authority,
     git: target.git,
   });
   if (!accepted.ok) return { status: "invalid", errors: accepted.errors };

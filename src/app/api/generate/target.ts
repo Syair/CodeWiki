@@ -11,6 +11,7 @@
 
 import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import type { Agent } from "@/lib/agents";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { GenRunTarget } from "@/lib/wiki/gen-run";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { compilePage } from "@/lib/wiki/render";
@@ -52,6 +53,11 @@ export type ResolvedGeneration = {
   cwd: string;
   wikiDir: string;
   target: GenRunTarget;
+  /**
+   * Who the generation acts for (ADR-0059). Both entry points are the web
+   * app, which acts for the person using it, so they cannot disagree on it.
+   */
+  authority: CallerAuthority;
 };
 
 export async function resolveGenerationTarget(
@@ -114,6 +120,7 @@ export async function resolveGenerationTarget(
     agent,
     cwd,
     wikiDir,
+    authority: "human",
     target: {
       topic,
       type: type ?? null,

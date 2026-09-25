@@ -120,6 +120,10 @@ async function publishCategoryPage(input: {
     slug: input.slug,
     cwd: input.cwd,
     wikiDir: input.wikiDir,
+    // A Category pass runs only from the web app, for the person who started
+    // it (ADR-0059). P6 threads a real authority if an unattended lane ever
+    // runs one.
+    authority: "human",
     git: input.git,
     ...(now ? { now: () => now } : {}),
   });

@@ -45,10 +45,12 @@ describe("POST /api/repair/crosslink", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, count: 1 });
-    expect(op.repairCrossLink).toHaveBeenCalledWith(valid, {
-      cwd: "/repo",
-      wikiDir: "/repo/.codewiki",
-    });
+    expect(op.repairCrossLink).toHaveBeenCalledWith(
+      valid,
+      { cwd: "/repo", wikiDir: "/repo/.codewiki" },
+      // A person in the app, whose accepted write may persist detected policy.
+      { authority: "human" },
+    );
   });
 
   it.each([

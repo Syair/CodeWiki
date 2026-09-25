@@ -12,13 +12,15 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { generatePage } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";
 
-const fakeGit = createFakeGit({ headSha: "fake123" });
+/** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
+let fakeGit: GitPort;
 
 const agentPage = (title: string, body = "Rewritten prose.") =>
   "```mdx\n" +
@@ -60,6 +62,7 @@ beforeEach(async () => {
   cwd = await mkdtemp(join(tmpdir(), "regenerate-page-"));
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
+  fakeGit = stampingGit({ cwd }).git;
 });
 
 afterEach(async () => {
@@ -88,6 +91,7 @@ describe("what regeneration preserves", () => {
     );
 
     const result = await regeneratePage({
+      authority: "human",
       agent: createFakeAgent({ respond: agentPage("Platform") }),
       topic: "Platform",
       cwd,
@@ -122,6 +126,7 @@ describe("what regeneration preserves", () => {
     const agent = createFakeAgent({ respond: agentPage("Child") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Child",
       cwd,
@@ -162,6 +167,7 @@ describe("what regeneration preserves", () => {
     });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Solo",
       cwd,
@@ -186,6 +192,7 @@ describe("what each operation can reach", () => {
     const agent = createFakeAgent({ respond: agentPage("Ghost") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Ghost",
       cwd,
@@ -202,6 +209,7 @@ describe("what each operation can reach", () => {
     const agent = createFakeAgent({ respond: agentPage("Escape") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Escape",
       cwd,
@@ -225,6 +233,7 @@ describe("what each operation can reach", () => {
     );
 
     const result = await generatePage({
+      authority: "human",
       agent: createFakeAgent({ respond: agentPage("Platform") }),
       topic: "Platform",
       cwd,

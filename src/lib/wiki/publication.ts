@@ -31,16 +31,22 @@
  * way, and the lock is re-entrant (ADR-0020).
  */
 
-import { systemGit, type GitPort } from "@/lib/git";
+import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 // Straight from `capture`, not the `@/lib/drift` barrel: the barrel re-exports
 // `repair`, which imports this module — a runtime cycle that only held because
 // nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
+import { mayPersistPolicy, type CallerAuthority } from "./caller-authority";
 import { bindCrossLinkIds } from "./crosslinks";
+import {
+  LABEL_SHA_LENGTH,
+  openEvidencePlacement,
+  type EvidencePlacement,
+} from "./evidence-placement";
 import { withWikiWrite } from "./expand-lock";
 import { normalizePagePurpose } from "./page-purpose";
-import { resolveTrunk } from "./policy";
+import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
 import {
   reportRoutingMapRebuildFailure,
   writeRoutingMap,
@@ -206,9 +212,27 @@ declare const anchorBrand: unique symbol;
  */
 export type ResolvedAnchor = {
   readonly [anchorBrand]: "publication";
+  /**
+   * The stamp as written: the first {@link LABEL_SHA_LENGTH} hex digits of
+   * {@link full}. New stamps are 12 characters (ADR-0059:39), enough to stay
+   * unambiguous where git's own `--short` grows past 7.
+   */
   readonly sha: string;
+  /** HEAD's full sha: the commit I2 placed on the trunk line. */
+  readonly full: string;
   readonly at: string;
   readonly trunk: string;
+  /**
+   * The line the stamp was verified on: the Tracking ref (`origin/main`) when
+   * the clone has one, else the local trunk (`main`).
+   */
+  readonly ref: string;
+  /**
+   * Auto-detected policy this anchor's write may persist once its Page lands.
+   * Carried with the anchor, so every Page a run stamps with it records the
+   * same value; the integrators apply it, never {@link resolveAnchor}.
+   */
+  readonly policyWrites: PolicyWrites;
 };
 
 declare const preparedBrand: unique symbol;
@@ -221,6 +245,12 @@ export type PreparedPage = {
   readonly slug: string | null;
   readonly source: string;
   readonly intent: PublicationIntentKind;
+  /**
+   * Auto-detected policy to persist once this Page is on disk. The
+   * integrators apply it after the Page write succeeds, so a refused or
+   * failed write persists nothing (ADR-0059).
+   */
+  readonly policyWrites: PolicyWrites;
 };
 
 /**
@@ -249,18 +279,34 @@ export function assertPrepared(page: PreparedPage, context: string): void {
 }
 
 /**
- * Why a draft was refused. `invalid` is the caller's to fix and resubmit;
- * `off-trunk` and `anchor-unavailable` are environment states that no retry of
- * the same content will clear.
+ * Why a draft was refused. `invalid` is the caller's to fix and resubmit. The
+ * rest are environment states no edit of the content will clear:
+ *
+ * - `off-trunk`: HEAD is not on the line a stamp must lie on (I2), so the
+ *   checkout has to move: push, fetch, switch or merge;
+ * - `configuration`: the trunk or the wiki dir's layout is misconfigured, and
+ *   a person has to correct it;
+ * - `anchor-unavailable`: git could not answer, and retrying may.
  */
 export type PublicationRefusal = {
-  code: "invalid" | "anchor-unavailable" | "off-trunk";
+  code: "invalid" | "anchor-unavailable" | "off-trunk" | "configuration";
   errors: string[];
 };
 
+/** Why an anchor was refused: never `invalid`, which is about the content. */
+export type AnchorRefusal = {
+  code: Exclude<PublicationRefusal["code"], "invalid">;
+  errors: string[];
+};
+
+/**
+ * A resolved anchor, with the write-mode placement that verified it, so a
+ * caller that places more values against the same clone need not open
+ * another.
+ */
 export type AnchorResult =
-  | { ok: true; anchor: ResolvedAnchor }
-  | ({ ok: false } & PublicationRefusal);
+  | { ok: true; anchor: ResolvedAnchor; placement: EvidencePlacement }
+  | ({ ok: false } & AnchorRefusal);
 
 export type PrepareResult =
   | { ok: true; page: PreparedPage }
@@ -271,9 +317,18 @@ export type PrepareResult =
 /* -------------------------------------------------------------------------- */
 
 /**
- * Resolve and verify the **Freshness anchor** for an anchor-capturing write
- * (ADR-0040): HEAD must sit on the local **Trunk**'s first-parent history, or
- * the write is refused naming the branch it was attempted from.
+ * Resolve and verify the **Freshness anchor** for an anchor-capturing write.
+ * I2 (ADR-0059): HEAD must lie exactly on the first-parent line of the
+ * **Tracking ref** when the clone has one, else on the local **Trunk**'s, or
+ * the write is refused naming where HEAD is.
+ *
+ * The Tracking ref is the line that survives. An unpushed commit on local
+ * `main` passes a local-trunk check, and a squash or rebase on the remote then
+ * strands it, so wherever a Tracking ref exists the stamp waits for a push
+ * and a fetch (ADR-0059, "An unpushed trunk commit cannot be stamped"). A HEAD
+ * detached at `origin/main` over a stale local `main` may therefore write, and
+ * so may a first-parent merge commit. Membership is exact, on HEAD's full sha;
+ * nothing is matched by prefix.
  *
  * Exported so a caller can fail fast *before* spending an Agent run on a Page
  * that would be refused at publication, and so grouped generation can mint one
@@ -281,71 +336,163 @@ export type PrepareResult =
  * given; it never re-derives a supplied one, because the anchor that belongs on
  * a Page is the commit the Agent actually read, not wherever HEAD drifted to
  * during a long run.
+ *
+ * Every fact comes from one write-mode placement (`placement`, or one opened
+ * here), whose open already resolved the trunk: HEAD, the trunk and its two
+ * tips are one snapshot. Writes nothing. A trunk that was auto-detected comes
+ * back in `policyWrites` for the integrator to persist after the Page lands,
+ * and only when the wiki dir exists and `authority` may persist policy
+ * (ADR-0047:31; ADR-0059: never an Unattended run).
  */
 export async function resolveAnchor(opts: {
   cwd: string;
   wikiDir: string;
   git?: GitPort;
   now?: () => Date;
+  authority: CallerAuthority;
+  placement?: EvidencePlacement;
 }): Promise<AnchorResult> {
   const git = opts.git ?? systemGit;
-
-  const sha = await git.headSha(opts.cwd);
-  if (!sha) {
-    return {
-      ok: false,
-      code: "anchor-unavailable",
-      errors: [
-        `${opts.cwd} is not a git repository (or git is unavailable). ` +
-          `CodeWiki anchors every Page to a commit for drift detection.`,
-      ],
-    };
-  }
-
-  const trunk = await resolveTrunk({
-    wikiDir: opts.wikiDir,
-    cwd: opts.cwd,
-    git,
-    persist: true,
+  const placement =
+    opts.placement ??
+    (await openEvidencePlacement(
+      { cwd: opts.cwd, wikiDir: opts.wikiDir },
+      { git, mode: "write" },
+    ));
+  const { facts } = placement;
+  const refuse = (code: AnchorRefusal["code"], error: string): AnchorResult => ({
+    ok: false,
+    code,
+    errors: [error],
   });
-  if (!trunk.ok) {
-    return { ok: false, code: "off-trunk", errors: [trunk.error] };
+
+  const head = facts.head;
+  if (!head) {
+    return refuse(
+      "anchor-unavailable",
+      `${opts.cwd} has no HEAD commit CodeWiki can read: it is not a git repository, ` +
+        `its HEAD is unborn, or git is unavailable. CodeWiki anchors every Page to a ` +
+        `commit for drift detection.`,
+    );
   }
 
-  const onTrunk = await git.firstParentContains(opts.cwd, trunk.trunk, sha);
-  if (onTrunk === null) {
-    return {
-      ok: false,
-      code: "anchor-unavailable",
-      errors: [
-        `Cannot read the first-parent history of trunk "${trunk.trunk}" in ${opts.cwd}, ` +
-          `so this Page's anchor cannot be verified.`,
-      ],
-    };
-  }
-  if (!onTrunk) {
-    const branch = await git.currentBranch(opts.cwd);
-    const where =
-      !branch || branch === "HEAD"
-        ? "a detached HEAD"
-        : `branch "${branch}"`;
-    return {
-      ok: false,
-      code: "off-trunk",
-      errors: [
-        `Refusing to anchor this Page: HEAD is on ${where}, which is not on the ` +
-          `first-parent history of trunk "${trunk.trunk}". A branch commit can be ` +
-          `squashed out of existence, and an anchor nothing can locate cannot support ` +
-          `a Lag count (ADR-0040). Merge to ${trunk.trunk} first, then document the change there.`,
-      ],
-    };
+  const shape = facts.shape;
+  if (shape.kind === "unknown") {
+    // A git failure says nothing about the layout, so it is retried; a layout
+    // no retry can change is the reader's to correct.
+    if (shape.cause === "git") {
+      return refuse(
+        "anchor-unavailable",
+        `Git could not say where the wiki dir sits relative to the code repository, so ` +
+          `this Page's anchor cannot be verified. ${shape.why} Retry.`,
+      );
+    }
+    return refuse(
+      "configuration",
+      `Refusing to anchor this Page: the wiki dir's place relative to the code repository ` +
+        `cannot be decided. ${shape.why} Point the wiki dir at a directory of its own.`,
+    );
   }
 
+  if (facts.configError !== null || facts.trunk === null) {
+    const error = facts.configError ?? "No trunk resolved.";
+    return refuse(
+      "configuration",
+      facts.trunkNotFound
+        ? `Refusing to anchor this Page: there is no trunk to verify it on. ${error}`
+        : `Refusing to anchor this Page: ${error}`,
+    );
+  }
+  const trunk = facts.trunk;
+
+  if (facts.tipsFailure) {
+    return refuse(
+      "anchor-unavailable",
+      `Cannot read the tips of trunk "${trunk}" in ${opts.cwd} (${causeText(facts.tipsFailure)}), ` +
+        `so this Page's anchor cannot be verified. Retry.`,
+    );
+  }
+
+  const member = await placement.membership(head);
+  if (!member.ok) {
+    return refuse(
+      "anchor-unavailable",
+      `Cannot read the first-parent history of trunk "${trunk}" in ${opts.cwd} ` +
+        `(${causeText(member.cause)}), so this Page's anchor cannot be verified. Retry.`,
+    );
+  }
+
+  const ref = facts.tracking ? facts.tracking.ref : trunk;
+  const onLine = facts.tracking ? member.value.tracking : member.value.local;
+  if (!onLine) {
+    // On local <trunk> yet not on the Tracking ref: an unpushed trunk commit.
+    const unpushed = facts.tracking !== null && member.value.local;
+    return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, unpushed }));
+  }
+
+  const persistTrunk =
+    facts.trunkDetected && (await wikiDirExists(opts.wikiDir)) && mayPersistPolicy(opts.authority);
   const at = (opts.now?.() ?? new Date()).toISOString();
   return {
     ok: true,
-    anchor: { sha, at, trunk: trunk.trunk } as ResolvedAnchor,
+    anchor: {
+      sha: head.slice(0, LABEL_SHA_LENGTH),
+      full: head,
+      at,
+      trunk,
+      ref,
+      policyWrites: persistTrunk ? { trunk } : {},
+    } as ResolvedAnchor,
+    placement,
   };
+}
+
+function causeText(cause: Extract<GitAnswer<never>, { ok: false }>["cause"]): string {
+  return cause === "git-timed-out" ? "git timed out" : "git failed";
+}
+
+/**
+ * Why HEAD may not be stamped, worded for where it is. An unpushed trunk
+ * commit is on local `<trunk>` and simply not yet on the Tracking ref, so its
+ * remedy is a push and a fetch, not a merge (ADR-0059). A branch or a detached
+ * HEAD elsewhere is ADR-0040's refusal, naming the line it missed.
+ */
+async function offTrunkMessage(at: {
+  git: GitPort;
+  cwd: string;
+  head: string;
+  trunk: string;
+  /** The line HEAD missed: `origin/main`, or `main` when there is no Tracking ref. */
+  ref: string;
+  unpushed: boolean;
+}): Promise<string> {
+  const { trunk, ref } = at;
+  const short = at.head.slice(0, LABEL_SHA_LENGTH);
+  if (at.unpushed) {
+    return (
+      `Refusing to anchor this Page: HEAD (${short}) is on local ${trunk} but not on ${ref}, ` +
+      `the trunk every clone measures against. An unpushed commit can be squashed or ` +
+      `rebased out of existence on the remote, and an anchor nothing can locate cannot ` +
+      `support a Lag count (ADR-0059). It is not stamped until it is on ${ref}: push it, ` +
+      `fetch, and retry.`
+    );
+  }
+  const branch = await at.git.currentBranch(at.cwd);
+  if (!branch || branch === "HEAD") {
+    return (
+      `Refusing to anchor this Page: HEAD is detached at ${short}, which is not on the ` +
+      `first-parent history of ${ref} (trunk "${trunk}"). A commit off that line can be ` +
+      `squashed out of existence, and an anchor nothing can locate cannot support a Lag ` +
+      `count (ADR-0040). Check out the trunk (git switch --detach ${ref}), then document ` +
+      `the change there.`
+    );
+  }
+  return (
+    `Refusing to anchor this Page: HEAD is on branch "${branch}", which is not on the ` +
+    `first-parent history of ${ref} (trunk "${trunk}"). A branch commit can be squashed ` +
+    `out of existence, and an anchor nothing can locate cannot support a Lag count ` +
+    `(ADR-0040). Merge to ${trunk} first, then document the change there.`
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -463,6 +610,16 @@ export type PrepareInput = {
   map?: RoutingMap | null;
   /** A previously minted anchor to stamp instead of resolving a new one. */
   anchor?: ResolvedAnchor;
+  /**
+   * Who this write acts for (ADR-0059). Required: an omitted authority must
+   * not quietly become a privileged one.
+   */
+  authority: CallerAuthority;
+  /**
+   * A write-mode placement already opened on this target, for the anchor to
+   * reuse. Omit it and {@link resolveAnchor} opens its own.
+   */
+  placement?: EvidencePlacement;
   git?: GitPort;
   now?: () => Date;
 };
@@ -488,6 +645,8 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
         wikiDir: input.wikiDir,
         git: input.git,
         now: input.now,
+        authority: input.authority,
+        placement: input.placement,
       });
       if (!resolved.ok) return resolved;
       anchor = resolved.anchor;
@@ -565,11 +724,17 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     title = typeof raw === "string" ? raw : "";
   }
 
+  // A carried anchor was minted under its own authority. This write's is
+  // checked again, so an anchor minted for a person persists nothing when an
+  // Unattended caller carries it (ADR-0059).
+  const policyWrites: PolicyWrites =
+    anchor && mayPersistPolicy(input.authority) ? { ...anchor.policyWrites } : {};
   const page = {
     title,
     slug: input.slug ?? null,
     source,
     intent: input.intent.kind,
+    policyWrites,
   } as PreparedPage;
   accepted.add(page);
   return { ok: true, page };
@@ -593,6 +758,8 @@ export async function prepareStructural(
   target: {
     cwd: string;
     wikiDir: string;
+    /** The one authority the whole batch acts for (ADR-0059). */
+    authority: CallerAuthority;
     git?: GitPort;
     now?: () => Date;
   },
@@ -602,15 +769,18 @@ export async function prepareStructural(
   // per draft would stamp N different timestamps, pay N sets of git round
   // trips, and let a HEAD move land mid-transaction.
   let anchor: ResolvedAnchor | undefined;
+  let placement: EvidencePlacement | undefined;
   if (drafts.some((draft) => PUBLICATION_POLICY[draft.intent.kind].capturesAnchor)) {
     const resolved = await resolveAnchor({
       cwd: target.cwd,
       wikiDir: target.wikiDir,
       git: target.git,
       now: target.now,
+      authority: target.authority,
     });
     if (!resolved.ok) return resolved;
     anchor = resolved.anchor;
+    placement = resolved.placement;
   }
 
   const pages: PreparedPage[] = [];
@@ -624,6 +794,8 @@ export async function prepareStructural(
       git: target.git,
       now: target.now,
       anchor,
+      authority: target.authority,
+      placement,
     });
     if (!result.ok) {
       return {
@@ -659,12 +831,12 @@ export type PublishOptions = {
 const SLUG_CLAIM_ATTEMPTS = 5;
 
 /**
- * The content write: claim a slug, write the file, keep the wiki dir's git
- * hygiene, rebuild the map — one critical section, so a rebuild cannot publish
- * an `index.json` that omits the Page written beside it (ADR-0020). Batch
- * commits publish each member through here, so they get the hygiene too.
- * Re-entrant, so a caller that already holds the wiki lock (an update that
- * prepared under it) takes no second lock.
+ * The content write: claim a slug, write the file, persist the policy its
+ * anchor detected, keep the wiki dir's git hygiene, rebuild the map — one
+ * critical section, so a rebuild cannot publish an `index.json` that omits the
+ * Page written beside it (ADR-0020). Batch commits publish each member through
+ * here, so they get the hygiene too. Re-entrant, so a caller that already
+ * holds the wiki lock (an update that prepared under it) takes no second lock.
  *
  * Slug claiming is a retry loop rather than a check-then-write because
  * `resolveSlug` and the write are separate acts and the MCP server is a
@@ -688,6 +860,10 @@ export async function publish(
       written = await claimSlug(page, wikiDir);
     }
 
+    // Only now that the Page is on disk: a write refused or failed before
+    // this point persists no policy (ADR-0059).
+    await persistPolicyWrites(wikiDir, page.policyWrites, opts.context);
+
     // Every Publication write keeps the wiki dir's git rules in place (ADR-0023
     // amendment), before the rebuild below records its key under `.cache/`.
     await ensureWikiDirHygieneBestEffort(wikiDir, opts.context);
@@ -708,6 +884,28 @@ export async function publish(
     }
     return written;
   });
+}
+
+/**
+ * Apply what accepted Pages detected, after their writes landed and under the
+ * wiki lock the integrator holds. Best-effort: the Page is already on disk, so
+ * a failed policy write is reported rather than failing a write that
+ * succeeded, and the next accepted write detects and persists it again.
+ */
+export async function persistPolicyWrites(
+  wikiDir: string,
+  writes: PolicyWrites,
+  context: string,
+): Promise<void> {
+  try {
+    await applyPolicyWrites(wikiDir, writes);
+  } catch (error) {
+    const detail = error instanceof Error ? error.message : String(error);
+    console.warn(
+      `[publication] could not record the detected policy after ${context}; ` +
+        `the Page is on disk and the next write retries: ${detail}`,
+    );
+  }
 }
 
 async function claimSlug(

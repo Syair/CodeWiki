@@ -27,7 +27,7 @@ import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
 import { writePage } from "./write";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
-import { createFakeGit } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import { readPlanningRunHistory } from "./planning-throughput-history";
 
@@ -36,8 +36,9 @@ async function mintTestAnchor(): Promise<ResolvedAnchor> {
   const dir = await mkdtemp(join(tmpdir(), "codewiki-anchor-"));
   const minted = await resolveAnchor({
     cwd: dir,
-    wikiDir: dir,
-    git: createFakeGit({ headSha: "abc123" }),
+    wikiDir: join(dir, ".codewiki"),
+    git: stampingGit({ cwd: dir }).git,
+    authority: "human",
     now: () => new Date("2026-07-21T10:00:00.000Z"),
   });
   await rm(dir, { recursive: true, force: true });

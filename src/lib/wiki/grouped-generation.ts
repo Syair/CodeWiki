@@ -1,4 +1,6 @@
 import { agentFailureDetail, type Agent } from "@/lib/agents";
+import type { GitPort } from "@/lib/git";
+import type { CallerAuthority } from "./caller-authority";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { extractMdx } from "./extract";
 import type { BatchPageState } from "./outline-state";
@@ -137,6 +139,10 @@ export async function generatePageGroup(input: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /** Who the group's anchor is minted for (ADR-0059); each Page's write checks its own too. */
+  authority: CallerAuthority;
+  /** Git seam for the anchor; tests inject a fake. */
+  git?: GitPort;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
   parentTimingId?: string;
@@ -152,7 +158,14 @@ export async function generatePageGroup(input: {
     // this single call describes the same commit, so they must all be stamped
     // with the one it actually read — and the Trunk refusal lands before the
     // group's Agent run rather than on each Page afterwards.
-    const resolved = await timing.measure("anchor", () => resolveAnchor({ cwd: input.cwd, wikiDir: input.wikiDir }));
+    const resolved = await timing.measure("anchor", () =>
+      resolveAnchor({
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        git: input.git,
+        authority: input.authority,
+      }),
+    );
     if (!resolved.ok) throw new Error(resolved.errors.join(" "));
     const anchor = resolved.anchor;
     const map = await loadRoutingMap(input.wikiDir);

@@ -14,7 +14,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { buildRoutingMap } from "./routing-map";
 import type { CoverageGraph } from "./coverage";
@@ -28,7 +29,8 @@ vi.mock("./coverage", async (importOriginal) => ({
 const { commitAreaRefresh } = await import("./refresh-areas-apply");
 const { previewAreaRefresh } = await import("./refresh-areas-service");
 
-const git = createFakeGit({ headSha: "deadbee" });
+/** An anchor on origin/main (ADR-0059, I2), whose work tree is the test's cwd. */
+let git: GitPort;
 
 let cwd: string;
 let wikiDir: string;
@@ -83,6 +85,7 @@ function graph(): CoverageGraph {
 beforeEach(async () => {
   vi.clearAllMocks();
   cwd = await mkdtemp(join(tmpdir(), "refresh-areas-commit-"));
+  git = stampingGit({ cwd }).git;
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
   await writeFile(join(wikiDir, "alpha.mdx"), areaPage(["src/a.ts"]), "utf8");

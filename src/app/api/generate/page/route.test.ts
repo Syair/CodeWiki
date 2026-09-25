@@ -103,6 +103,8 @@ describe("POST /api/generate/page — cancellation", () => {
     expect(generator.generatePage).toHaveBeenCalledTimes(1);
     const opts = generator.generatePage.mock.calls[0][0] as GenerateOptions;
     expect(opts.abortSignal!.aborted).toBe(false);
+    // A person in the app, whose accepted write may persist detected policy.
+    expect(opts.authority).toBe("human");
   });
 
   it("forwards an explicit parent, including an explicit root", async () => {

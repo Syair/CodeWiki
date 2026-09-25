@@ -38,6 +38,7 @@ import {
 import { regeneratePage } from "./regenerate-page";
 import { createRunStore, type RunContext } from "./run-store";
 import type { Agent } from "@/lib/agents";
+import type { CallerAuthority } from "./caller-authority";
 
 export type { GenRunPhase, GenRunSnapshot, GenRunTarget };
 export { isGenRunInFlight };
@@ -85,6 +86,8 @@ export type StartGenRunInput = {
   wikiDir: string;
   agent: Agent;
   target: GenRunTarget;
+  /** Who the run acts for (ADR-0059), passed to the generation it starts. */
+  authority: CallerAuthority;
 };
 
 /** The generation pipeline, injectable so tests drive events by hand. */
@@ -100,6 +103,7 @@ const defaultRunner: GenRunner = (input, hooks) => {
     type: input.target.type,
     cwd: input.cwd,
     wikiDir: input.wikiDir,
+    authority: input.authority,
     provenance: input.target.provenance ?? undefined,
     parent: input.target.parent,
     abortSignal: hooks.abortSignal,

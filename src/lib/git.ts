@@ -349,8 +349,8 @@ export type TrackingRefResolution =
  * Per clone, never in `policy.json`: which remote holds the canonical trunk is
  * a fact about one checkout's remotes, and two developers sharing a wiki can
  * legitimately name it differently (CONTEXT.md, **Wiki policy**). Whichever
- * wins is named in every label, so falling through never misattributes. Only
- * reads consult it until P5.2 moves stamping onto it.
+ * wins is named in every label, so falling through never misattributes. The
+ * reads project on it, and a stamp must lie on its first-parent line (I2).
  *
  * A probe git could not answer (a timeout, lock contention, no repository)
  * ends the resolution with no ref. It is not a configuration error, because
@@ -749,22 +749,6 @@ export interface GitPort {
   /** True when `refs/heads/<branch>` resolves locally. */
   localBranchExists(cwd: string, branch: string): Promise<boolean>;
   /**
-   * Is `sha` on the **first-parent** line of local `branch`? Null when git
-   * cannot answer (not a repo, missing ref, malformed input) — a null must
-   * never be read as `false`, because "unknown" and "off-trunk" carry
-   * different caller-facing consequences (ADR-0040).
-   *
-   * First-parent, not ancestry: a commit merged in from a side branch *is* an
-   * ancestor of the trunk yet holds no position in the total order Lag counts
-   * against, and squash-merge deletes it outright. Kept for `resolveAnchor`'s
-   * local-trunk check until P5.2 moves stamping onto placement.
-   */
-  firstParentContains(
-    cwd: string,
-    branch: string,
-    sha: string,
-  ): Promise<boolean | null>;
-  /**
    * The branch `refs/remotes/<remote>/HEAD` names, without the remote prefix —
    * with `origin`, the first probe when auto-detecting an undeclared Trunk.
    * Null when the ref is unset (a common state in fresh clones) or unusable.
@@ -774,8 +758,10 @@ export interface GitPort {
    * The first-parent commits from `tip`, newest first, each with the files it
    * touched — the one git pass **Lag** counts against (ADR-0041).
    *
-   * First-parent for the same reason {@link firstParentContains} is: only that
-   * line is a total order a Page anchor can hold a position in. `tip` is the
+   * First-parent, not ancestry: a commit merged in from a side branch *is* an
+   * ancestor of the trunk yet holds no position in the total order Lag counts
+   * against, and squash-merge deletes it outright, so only that line is an
+   * order a Page anchor can hold a position in (ADR-0040). `tip` is the
    * full sha the caller already read, so a commit landing between that read
    * and this walk cannot hand back a different line. `limit` bounds the walk,
    * which callers set from the oldest anchor they need to reach rather than
@@ -1270,26 +1256,6 @@ export const systemGit: GitPort = {
     return !!out?.trim();
   },
 
-  async firstParentContains(cwd, branch, sha) {
-    if (!isBranchName(branch) || !isSha(sha)) return null;
-    // One walk of the first-parent line, membership by prefix so an
-    // abbreviated `headSha` matches the full object names git prints. There is
-    // no cheaper exact answer: `merge-base --is-ancestor` reports ancestry
-    // through merged side branches, which is the very thing this must exclude.
-    const out = await run(cwd, [
-      "rev-list",
-      "--first-parent",
-      `refs/heads/${branch}`,
-    ]);
-    if (out === null) return null;
-    const needle = sha.toLowerCase();
-    for (const line of out.split("\n")) {
-      const commit = line.trim().toLowerCase();
-      if (commit && commit.startsWith(needle)) return true;
-    }
-    return false;
-  },
-
   async firstParentHistory(cwd, opts) {
     if (!isFullSha(opts.tip)) return GIT_FAILED;
     // NUL between records and US between the two header fields, so neither can
@@ -1486,14 +1452,19 @@ export type FakeGitFixture = {
    */
   trunkHistory?: TrunkCommit[];
   /**
-   * Branch topology for the **Trunk** check (ADR-0040).
+   * Branch topology: the trunk's name, the checked-out branch, the remote
+   * refs, `<remote>/HEAD` and the fetch time (ADR-0040, ADR-0059).
    *
-   * Omit it and a fixture that declares a `headSha` models the ordinary repo —
-   * checked out on `main`, HEAD sitting on its first-parent line — which is
-   * what the tests that merely need *a* git repo mean. That default is scoped
-   * to this one field: without a `headSha` there is still no usable git at
-   * all, and every branch answer stays null. Set it to model a feature branch,
-   * a detached HEAD, a differently-named trunk, or a missing ref.
+   * Omit it and a fixture that declares a `headSha` models the ordinary repo,
+   * checked out on `main`, which is what the tests that merely need *a* git
+   * repo mean. That default is scoped to this one field: without a `headSha`
+   * there is still no usable git at all, and every branch answer stays null.
+   * Set it to model a feature branch, a detached HEAD, a differently-named
+   * trunk, or a missing ref.
+   *
+   * No flat fixture can stamp: the stamp check (I2) places HEAD's full sha on
+   * a first-parent line, which only a {@link graph} describes. A test that
+   * writes a Page models its history with `stampingGit` (`src/test`).
    */
   trunk?: FakeTrunkFixture;
   /**
@@ -1526,8 +1497,6 @@ export type FakeTrunkFixture = {
   remoteDefaults?: Record<string, string | null>;
   /** Checked-out branch. Default: the trunk. `"HEAD"` models a detached one. */
   branch?: string;
-  /** Is `headSha` on the trunk's first-parent line? Default true. */
-  headOnTrunk?: boolean;
   /**
    * Remote-tracking refs this clone holds, as `<remote>/<branch>`. Default
    * none: no tracking ref, so a test that declares none gets no annotation.
@@ -1926,20 +1895,6 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       if (!topology) return false;
       if (graph) return isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`);
       return branches.includes(branch);
-    },
-
-    async firstParentContains(_cwd, branch, sha) {
-      if (!topology) return null;
-      if (graph) {
-        if (!isBranchName(branch) || !isSha(sha)) return null;
-        const tip = graph.refs().get(`refs/heads/${branch}`);
-        if (!tip) return null;
-        const needle = sha.toLowerCase();
-        return graph.line(tip).some((commit) => commit.startsWith(needle));
-      }
-      if (!branches.includes(branch)) return null;
-      if ((topology.headOnTrunk ?? true) === false) return false;
-      return sha.toLowerCase() === (fixture.headSha ?? "").toLowerCase();
     },
 
     async firstParentHistory(_cwd, opts) {

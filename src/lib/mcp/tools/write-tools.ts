@@ -116,7 +116,7 @@ export function registerWriteTools(
       },
       async ({ slug, from, to, cwd: callCwd }) =>
         guard(async () => {
-          const outcome = await repairCrossLinkOp({ slug, from, to }, callCwd);
+          const outcome = await repairCrossLinkOp({ slug, from, to }, callCwd, authority);
           if (outcome.status === "not-found") {
             throw new McpUserError(`No Page with slug "${outcome.slug}".`);
           }
