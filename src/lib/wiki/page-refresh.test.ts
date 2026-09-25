@@ -475,10 +475,42 @@ describe("incremental Page refresh", () => {
       });
       const message = result.status === "needs-checkout-remedy" ? result.message : "";
       expect(message).toContain("old0000");
+      // Counted, never "its citations": a Location commit holds back only its own.
+      expect(message).toContain("so 1 of its 1 citation cannot be compared");
       expect(message).toContain("Pull main in the code repository before any write on this Page.");
       expect(message).toContain("No Agent was called and nothing was written.");
       expect(agent.calls).toHaveLength(0);
       expect(await readFile(pagePath, "utf8")).toBe(before);
+    });
+
+    it("counts only the citation a newer Location commit holds back", async () => {
+      // A second Reference re-pointed at c2, newer than HEAD; the anchor and
+      // the first Reference are on the line and still compared.
+      const partly = pageSource().replace(
+        "capabilities:",
+        `  - kind: file\n    path: src/admin.ts\n    located_at: "${c2}"\ncapabilities:`,
+      );
+      await writeFile(pagePath, partly, "utf8");
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+        placement: fixedPlacement((value) =>
+          value === c2
+            ? { class: "newer", full: c2, line: "tracking" }
+            : { class: "line", full: value.padEnd(40, "0"), line: "tracking" },
+        ),
+      });
+
+      expect(result).toMatchObject({ status: "needs-checkout-remedy", values: [c2] });
+      const message = result.status === "needs-checkout-remedy" ? result.message : "";
+      expect(message).toContain("so 1 of its 2 citations cannot be compared, and a refresh");
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(partly);
     });
 
     it("opens one placement for a whole batch, and pays for no Behind Page", async () => {

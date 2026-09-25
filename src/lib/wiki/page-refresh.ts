@@ -492,9 +492,13 @@ function openRunPlacement(
  * and the stamp would then claim that older commit for it.
  */
 function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPageResult | null {
-  if (!report.refs.some((ref) => ref.notCompared?.cause === "checkout-behind")) return null;
+  const held = report.refs.filter((ref) => ref.notCompared?.cause === "checkout-behind").length;
+  if (held === 0) return null;
   const remedy = checkoutRemedy(report.placement) ?? "pull";
   const values = [...report.placement.newer];
+  // Counted rather than "its citations": a newer Location commit holds back
+  // only its own Reference, and the others were compared.
+  const total = report.refs.length;
   return {
     status: "needs-checkout-remedy",
     slug,
@@ -502,8 +506,9 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
     code: "checkout-behind",
     values,
     message:
-      `This Page holds evidence newer than this checkout (${values.join(", ")}), so its ` +
-      `citations cannot be compared and a refresh could only describe older code. ` +
+      `This Page holds evidence newer than this checkout (${values.join(", ")}), so ` +
+      `${held} of its ${total} citation${total === 1 ? "" : "s"} cannot be compared, and a ` +
+      `refresh could only describe older code. ` +
       `${remedyInstruction(remedy, report.placement.trunk)} No Agent was called and nothing ` +
       `was written.`,
   };

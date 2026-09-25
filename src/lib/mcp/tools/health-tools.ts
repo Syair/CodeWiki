@@ -167,8 +167,9 @@ export function registerHealthTools(
         "per-reference verdict + reason. stale = cited content changed " +
         "(rewrite the page via save_page); broken = a cited symbol/range no " +
         "longer resolves (you likely renamed or moved it — you know where it " +
-        "went, so repair the citations too). An empty result means no page " +
-        "cites the changed code. checkoutBehind counts the pages citing it " +
+        "went, so repair the citations too). An empty pages list with " +
+        "checkoutBehind 0 means no page cites the changed code. " +
+        "checkoutBehind counts the pages citing it " +
         "whose evidence is newer than this checkout: they are not listed, " +
         "because this working tree is older than the code they describe; a " +
         "listed reference with notCompared was left uncompared for the same " +

@@ -287,7 +287,10 @@ export function RegenerateModal({
   const permits = (action: RepairAction) =>
     !remedy && (recommended === action || alternates.includes(action));
   // Offered only with changed evidence to send: with no Stale Reference the
-  // Agent would be paid to answer "unchanged".
+  // Agent would be paid to answer "unchanged". And only where the verdict
+  // permits it, so a Broken Page, whose verdict has always withheld Refresh
+  // (nothing left to anchor on), is no longer offered one here either
+  // (ADR-0041, amended 2026-09-24).
   const refreshOffered = hasStaleRefs && permits("refresh");
   const canRunAgent = !!agentId && availableAgents.length > 0;
 
