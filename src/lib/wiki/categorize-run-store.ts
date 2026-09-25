@@ -22,6 +22,7 @@ import { appendBoundedStdout } from "./bounded-stdout";
 import { runCategorization } from "./categorize-run";
 import type { RebalanceResult } from "./category-service";
 import type { GitPort } from "@/lib/git";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import {
   createRunStore,
   isRunInFlight,
@@ -54,6 +55,8 @@ export type StartCategorizeRunInput = {
   cwd: string;
   wikiDir: string;
   agent: Agent;
+  /** Who the run acts for (ADR-0059); the route passes its person's. */
+  authority: CallerAuthority;
   git?: GitPort;
 };
 
@@ -73,6 +76,7 @@ function executeWith(runner: CategorizeRunner) {
       cwd: input.cwd,
       wikiDir: input.wikiDir,
       agent: input.agent,
+      authority: input.authority,
       ...(input.git ? { git: input.git } : {}),
       signal: ctx.signal,
       onChunk: (chunk) => {

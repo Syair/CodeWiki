@@ -74,7 +74,8 @@ function versionText(version: NonNullable<CloneFacts["gitVersion"]>): string {
 /**
  * Why this clone offers no walk at all, decided from its facts with no git
  * call; null when it does. A clone without a basis reads no-trunk, unless the
- * tips could not be read, which is a git failure and never proof of no trunk.
+ * tips or the trunk's refs could not be read, which is a git failure and never
+ * proof of no trunk.
  * An unknown git version counts as too old: the floor guards an option the
  * walk passes, which may be relied on only where it is proven present.
  */
@@ -82,6 +83,12 @@ function unwalkable(facts: CloneFacts): UnknownLag | null {
   if (!facts.basis) {
     if (facts.tipsFailure === "git-timed-out") return lagUnknown("git-timed-out", { basis: null });
     if (facts.tipsFailure) return lagUnknown("failed", { basis: null });
+    // A trunk ref git could not settle is not proof of no trunk either.
+    const probe = facts.trunkProbeFailure;
+    if (probe?.kind === "unanswered" && probe.cause === "git-timed-out") {
+      return lagUnknown("git-timed-out", { basis: null });
+    }
+    if (probe) return lagUnknown("failed", { basis: null });
     return lagUnknown("no-trunk", { configError: facts.trunkNotFound ? null : facts.configError });
   }
   if (!gitAtLeast(facts.gitVersion, DIFF_MERGES_FLOOR)) {

@@ -152,6 +152,23 @@ export type CloneFacts = {
    * could keep, and as a definite "not on the trunk" for a stamp check.
    */
   tipsFailure: "git-timed-out" | "git-failed" | null;
+  /**
+   * Why the trunk's refs could not be settled, when a probe git could not
+   * answer left it open whether a ref exists (`unanswered`), or a ref the
+   * resolution found was gone by the time its tip was read (`vanished`: a
+   * concurrent prune or branch deletion). Null when every probe answered.
+   *
+   * {@link tracking} and {@link local} are null then without meaning "none",
+   * so reads degrade past it onto whatever line was read, while a stamp check
+   * refuses it: I2 requires the Tracking ref's line whenever the clone has
+   * one, and "could not tell" is not "has none" (ADR-0059). Outside a
+   * repository it stays null, since there every probe fails and there is
+   * simply no trunk.
+   */
+  trunkProbeFailure:
+    | { kind: "unanswered"; cause: "git-timed-out" | "git-failed" }
+    | { kind: "vanished"; ref: string }
+    | null;
   /** The Tracking ref and its full tip, when the clone has one. */
   tracking: { ref: string; tip: string } | null;
   /** The local trunk's full tip, when it exists. */
@@ -417,6 +434,11 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
   ]);
 
   const partialFilters = filters.ok ? filters.value : [UNREADABLE_FILTERS];
+  // Outside a repository every probe fails, and that is the long-standing
+  // "no trunk" of a directory git cannot open, not a transient failure a
+  // retry would clear; the stamp is refused there on HEAD and membership.
+  const unansweredCause = trunk.ok ? trunk.trackingUnanswered : trunk.unanswered;
+  const probeUnanswered = repo.ok ? unansweredCause : null;
   const facts: CloneFacts = {
     cwd,
     commonDir: repo.ok ? repo.value.commonDir : null,
@@ -431,8 +453,9 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     trunk: trunk.ok ? trunk.trunk : null,
     trunkDetected: trunk.ok && trunk.detected,
     configError: trunk.ok ? null : trunk.error,
-    trunkNotFound: !trunk.ok && trunk.notFound,
+    trunkNotFound: !trunk.ok && (trunk.notFound || (!repo.ok && trunk.unanswered !== null)),
     tipsFailure: null,
+    trunkProbeFailure: probeUnanswered ? { kind: "unanswered", cause: probeUnanswered } : null,
     tracking: null,
     local: null,
     basis: null,
@@ -451,6 +474,13 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     facts.local = localTip ? { tip: localTip } : null;
     facts.tracking =
       trunk.trackingRef && trackingTip ? { ref: trunk.trackingRef, tip: trackingTip } : null;
+    // A ref the resolution just saw, missing from the one snapshot of the
+    // tips: deleted in between. Its line is unknown, never absent.
+    const vanished =
+      trackingRef && !trackingTip ? trackingRef : trunk.localExists && !localTip ? localRef : null;
+    if (vanished && !facts.trunkProbeFailure) {
+      facts.trunkProbeFailure = { kind: "vanished", ref: vanished };
+    }
     // Through the memo containment uses, so a stale local trunk costs its one
     // ancestry check once per pair of tips rather than on every open.
     const scope = repo.ok ? repo.value : null;
@@ -942,6 +972,7 @@ const FIXED_FACTS: CloneFacts = {
   configError: null,
   trunkNotFound: false,
   tipsFailure: null,
+  trunkProbeFailure: null,
   tracking: null,
   local: null,
   basis: null,
@@ -999,10 +1030,13 @@ export function fixedPlacement(
  * tip, HEAD, the shallow digest, the shape, the filters and the git version
  * each change which values are compared or which git reads are allowed, so a
  * change to any of them must re-sweep. Null (do not cache) when the clone's
- * identity, HEAD or trunk tips could not be read.
+ * identity, HEAD, trunk tips or trunk refs could not be read: a sweep that
+ * degraded past a failed probe must not outlive it.
  */
 export function sweepCacheBasisKey(facts: CloneFacts): string | null {
-  if (!facts.commonDir || !facts.head || facts.tipsFailure) return null;
+  if (!facts.commonDir || !facts.head || facts.tipsFailure || facts.trunkProbeFailure) {
+    return null;
+  }
   const configError = facts.configError
     ? createHash("sha1").update(facts.configError).digest("hex")
     : "";

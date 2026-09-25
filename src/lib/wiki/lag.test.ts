@@ -397,6 +397,26 @@ describe("why no number may be claimed, one cause at a time", () => {
     });
   });
 
+  it("reads past a Tracking ref git could not settle, and never calls it no trunk", async () => {
+    // With local main to fall back on, a read degrades onto its line as it
+    // always has; only a stamp refuses (I2).
+    const degraded = await lagOf(graphOf(history, { timeouts: ["trackingRef"] }), "eeee000");
+    expect(degraded.lag).toMatchObject({ kind: "known", commits: 2 });
+
+    // With nothing else, the declared trunk is unresolved for a timeout, not
+    // for a policy to correct.
+    const onlyTracking = graphOf(history, {
+      refs: { "refs/remotes/origin/main": history[0].sha },
+      timeouts: ["trackingRef"],
+    });
+    const unsettled = await lagOf(onlyTracking, "eeee000");
+    expect(unsettled.lag).toEqual({
+      kind: "unknown",
+      cause: "git-timed-out",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+    });
+  });
+
   it("names a failed read of the clone's filters as that failure, never a partial clone to re-clone", async () => {
     const timedOut = createFakeGit({ graph: graphOf(history, { timeouts: ["partialCloneFilters"] }) });
     const walks = vi.spyOn(timedOut, "firstParentHistory");

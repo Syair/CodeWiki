@@ -46,7 +46,8 @@ export async function POST(req: Request) {
     const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
 
-    const started = startCategorizeRun({ cwd, wikiDir, agent });
+    // Started by the person using the web app, for them (ADR-0059).
+    const started = startCategorizeRun({ cwd, wikiDir, agent, authority: "human" });
     if (!started.ok) {
       throw new HttpError(409, "A categorization run is already in progress");
     }

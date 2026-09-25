@@ -20,6 +20,7 @@ import { isValidSlug } from "@/lib/wiki/read";
 import { deletePage } from "@/lib/wiki/write";
 import { prepare, publish, type PublicationIntent } from "@/lib/wiki/publication";
 import type { GitPort } from "@/lib/git";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import type { CategoryPlan } from "@/lib/wiki/category-rollup";
 import {
@@ -87,6 +88,8 @@ export async function applyCategoryPlan(input: {
   plan: CategoryPlan;
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
@@ -110,6 +113,7 @@ async function publishCategoryPage(input: {
   intent: PublicationIntent;
   cwd: string;
   wikiDir: string;
+  authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
 }): Promise<void> {
@@ -120,10 +124,10 @@ async function publishCategoryPage(input: {
     slug: input.slug,
     cwd: input.cwd,
     wikiDir: input.wikiDir,
-    // A Category pass runs only from the web app, for the person who started
-    // it (ADR-0059). P6 threads a real authority if an unattended lane ever
-    // runs one.
-    authority: "human",
+    // The pass's own authority, from whoever started it: the web app acts
+    // for a person, and `pnpm categorize` only on an interactive terminal
+    // (ADR-0059, "Unattended runs and the CLI").
+    authority: input.authority,
     git: input.git,
     ...(now ? { now: () => now } : {}),
   });
@@ -143,7 +147,13 @@ async function publishCategoryPage(input: {
  */
 async function publishMove(
   doc: PageDoc,
-  target: { cwd: string; wikiDir: string; git?: GitPort; now?: Date },
+  target: {
+    cwd: string;
+    wikiDir: string;
+    authority: CallerAuthority;
+    git?: GitPort;
+    now?: Date;
+  },
 ): Promise<void> {
   await publishCategoryPage({
     slug: doc.slug,
@@ -171,6 +181,8 @@ async function applyCategoryPlanUnlocked(input: {
   plan: CategoryPlan;
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
@@ -197,6 +209,7 @@ async function applyCategoryPlanUnlocked(input: {
       intent: { kind: "category-create", identity: categoryIdentity(id, cat.purpose) },
       cwd,
       wikiDir,
+      authority: input.authority,
       git: input.git,
       now,
     });
@@ -206,7 +219,7 @@ async function applyCategoryPlanUnlocked(input: {
       const doc = docById.get(pageId);
       if (!doc) continue; // a page that vanished between plan and apply — skip.
       doc.data.parent = id;
-      await publishMove(doc, { cwd, wikiDir, git: input.git, now });
+      await publishMove(doc, { cwd, wikiDir, authority: input.authority, git: input.git, now });
     }
   }
   return { created };
@@ -235,6 +248,8 @@ export async function applyRebalance(input: {
   dissolved: string[];
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
@@ -253,6 +268,8 @@ async function applyRebalanceUnlocked(input: {
   dissolved: string[];
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
@@ -300,6 +317,7 @@ async function applyRebalanceUnlocked(input: {
         },
         cwd,
         wikiDir,
+        authority: input.authority,
         git: input.git,
         now,
       });
@@ -321,6 +339,7 @@ async function applyRebalanceUnlocked(input: {
         },
         cwd,
         wikiDir,
+        authority: input.authority,
         git: input.git,
         now,
       });
@@ -332,7 +351,7 @@ async function applyRebalanceUnlocked(input: {
       const doc = docById.get(pageId);
       if (!doc) continue;
       doc.data.parent = categoryId;
-      await publishMove(doc, { cwd, wikiDir, git: input.git, now });
+      await publishMove(doc, { cwd, wikiDir, authority: input.authority, git: input.git, now });
     }
   }
 
@@ -366,6 +385,7 @@ async function applyRebalanceUnlocked(input: {
         intent: { kind: "link-rebind" },
         cwd,
         wikiDir,
+        authority: input.authority,
         git: input.git,
         now,
       });

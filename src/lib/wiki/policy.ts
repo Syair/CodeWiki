@@ -15,7 +15,13 @@
 
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { isBranchName, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import {
+  isBranchName,
+  systemGit,
+  TRUNK_REMOTE_ENV,
+  type GitCause,
+  type GitPort,
+} from "@/lib/git";
 import { atomicReplace } from "./atomic-file";
 
 export const WIKI_POLICY_FILE = "policy.json";
@@ -65,6 +71,12 @@ export const DEFAULT_FRESHNESS_THRESHOLDS: FreshnessThresholds = {
  * exists as a local branch, and the clone's **Tracking ref** for it
  * (`<remote>/<branch>`, null when it has none). A Tracking-ref configuration
  * error is a failed resolution, never a fall-through to the local branch.
+ *
+ * A probe git could not answer is kept apart from a negative answer all the
+ * way through: a trunk found without its Tracking ref being checked carries
+ * `trackingUnanswered`, and a resolution a failed probe left undecided fails
+ * with `unanswered`. Reads may degrade past either; a stamp may not, because
+ * the Tracking ref it must lie on may exist (I2).
  */
 export type TrunkResolution =
   | {
@@ -72,8 +84,14 @@ export type TrunkResolution =
       trunk: string;
       /** True when the value was auto-detected rather than read from disk. */
       detected: boolean;
+      /** True when git said the local branch exists; false when it said not, or could not say. */
       localExists: boolean;
       trackingRef: string | null;
+      /**
+       * Why git could not say whether the trunk has a Tracking ref; null when
+       * it said. `trackingRef` is then null without meaning "none".
+       */
+      trackingUnanswered: GitCause | null;
     }
   | {
       ok: false;
@@ -85,6 +103,12 @@ export type TrunkResolution =
        * real configuration error.
        */
       notFound: boolean;
+      /**
+       * Set when the resolution failed only because git could not answer a
+       * probe it needed: nothing may be misconfigured, and retrying may
+       * resolve it. Null for a configuration error or a trunk not found.
+       */
+      unanswered: GitCause | null;
     };
 
 /**
@@ -231,58 +255,115 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
   try {
     policy = await readWikiPolicy(opts.wikiDir);
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : String(err), notFound: false };
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : String(err),
+      notFound: false,
+      unanswered: null,
+    };
   }
+  const misconfigured = (error: string): TrunkResolution => ({
+    ok: false,
+    error,
+    notFound: false,
+    unanswered: null,
+  });
+  const unanswered = (cause: GitCause, what: string): TrunkResolution => ({
+    ok: false,
+    error:
+      `Git could not ${what} in ${opts.cwd} (${cause === "git-timed-out" ? "git timed out" : "git failed"}), ` +
+      `so the trunk cannot be resolved this time. Retry.`,
+    notFound: false,
+    unanswered: cause,
+  });
 
+  /**
+   * Both sides of one candidate. `found` when either side exists, with the
+   * Tracking ref's own failure carried along; `unanswered` when neither side
+   * was seen and a failed probe means one still might exist.
+   */
   const sides = async (branch: string) => {
-    const [localExists, tracking] = await Promise.all([
+    const [local, tracking] = await Promise.all([
       git.localBranchExists(opts.cwd, branch),
       git.trackingRef(opts.cwd, branch),
     ]);
-    return { localExists, tracking };
+    const localExists = local.ok && local.value;
+    if (!tracking.ok) {
+      return { kind: "misconfigured" as const, error: tracking.error, localExists, local };
+    }
+    const trackingUnanswered = tracking.ref === null ? (tracking.unanswered ?? null) : null;
+    if (localExists || tracking.ref) {
+      return { kind: "found" as const, localExists, trackingRef: tracking.ref, trackingUnanswered };
+    }
+    const cause = !local.ok ? local.cause : trackingUnanswered;
+    return cause ? { kind: "unanswered" as const, cause } : { kind: "absent" as const };
   };
 
   const declared = policy?.trunk;
   if (declared !== undefined) {
     if (typeof declared !== "string" || !isBranchName(declared)) {
-      return {
-        ok: false,
-        error:
-          `${WIKI_POLICY_FILE} declares an unusable trunk (${JSON.stringify(declared)}). ` +
+      return misconfigured(
+        `${WIKI_POLICY_FILE} declares an unusable trunk (${JSON.stringify(declared)}). ` +
           `Set "trunk" to a branch name.`,
-        notFound: false,
-      };
+      );
     }
-    const { localExists, tracking } = await sides(declared);
-    if (!tracking.ok) return { ok: false, error: tracking.error, notFound: false };
-    if (!localExists && !tracking.ref) {
-      return {
-        ok: false,
-        error:
-          `${WIKI_POLICY_FILE} declares trunk "${declared}", which has no local branch or ` +
+    const side = await sides(declared);
+    if (side.kind === "misconfigured") return misconfigured(side.error);
+    if (side.kind === "unanswered") {
+      return unanswered(side.cause, `check whether trunk "${declared}" has a local branch or Tracking ref`);
+    }
+    if (side.kind === "absent") {
+      return misconfigured(
+        `${WIKI_POLICY_FILE} declares trunk "${declared}", which has no local branch or ` +
           `Tracking ref in ${opts.cwd}. Fetch it, or correct the policy.`,
-        notFound: false,
-      };
+      );
     }
-    return { ok: true, trunk: declared, detected: false, localExists, trackingRef: tracking.ref };
+    return {
+      ok: true,
+      trunk: declared,
+      detected: false,
+      localExists: side.localExists,
+      trackingRef: side.trackingRef,
+      trackingUnanswered: side.trackingUnanswered,
+    };
   }
 
+  // Detection stops at the first candidate git could not check, as the
+  // Tracking-ref resolution does: that candidate might be the trunk, and a
+  // later one detected in its place would be stamped against and persisted
+  // into policy.json (ADR-0059).
   const remote = process.env[TRUNK_REMOTE_ENV]?.trim() || "origin";
   const remoteDefault = await git.remoteDefaultBranch(opts.cwd, remote);
-  const candidates = [...new Set([...(remoteDefault ? [remoteDefault] : []), ...TRUNK_PROBES])];
+  if (!remoteDefault.ok) return unanswered(remoteDefault.cause, `read ${remote}/HEAD`);
+  const candidates = [
+    ...new Set([...(remoteDefault.value ? [remoteDefault.value] : []), ...TRUNK_PROBES]),
+  ];
   let configError: string | null = null;
   for (const candidate of candidates) {
     if (!isBranchName(candidate)) continue;
-    const { localExists, tracking } = await sides(candidate);
-    if (!tracking.ok) {
-      if (localExists) return { ok: false, error: tracking.error, notFound: false };
-      configError ??= tracking.error;
+    const side = await sides(candidate);
+    if (side.kind === "misconfigured") {
+      if (side.localExists) return misconfigured(side.error);
+      if (!side.local.ok) {
+        return unanswered(side.local.cause, `check whether "${candidate}" has a local branch`);
+      }
+      configError ??= side.error;
       continue;
     }
-    if (!localExists && !tracking.ref) continue;
-    return { ok: true, trunk: candidate, detected: true, localExists, trackingRef: tracking.ref };
+    if (side.kind === "unanswered") {
+      return unanswered(side.cause, `check whether "${candidate}" has a local branch or Tracking ref`);
+    }
+    if (side.kind === "absent") continue;
+    return {
+      ok: true,
+      trunk: candidate,
+      detected: true,
+      localExists: side.localExists,
+      trackingRef: side.trackingRef,
+      trackingUnanswered: side.trackingUnanswered,
+    };
   }
-  if (configError) return { ok: false, error: configError, notFound: false };
+  if (configError) return misconfigured(configError);
 
   return {
     ok: false,
@@ -291,6 +372,7 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
       `${TRUNK_PROBES.map((b) => `"${b}"`).join(" nor ")} has a local branch or Tracking ref. ` +
       `Declare one in ${WIKI_POLICY_FILE} (e.g. {"trunk": "develop"}).`,
     notFound: true,
+    unanswered: null,
   };
 }
 

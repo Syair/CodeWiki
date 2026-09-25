@@ -105,6 +105,8 @@ describe("POST /api/categorize", () => {
         wikiDir: "C:/repo/.codewiki",
         cwd: CWD,
         agent: mocks.agent,
+        // A person started it from the web app (ADR-0059).
+        authority: "human",
         signal: expect.any(AbortSignal),
       }),
     );

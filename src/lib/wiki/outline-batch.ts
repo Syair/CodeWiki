@@ -770,6 +770,7 @@ async function runBatchEngine(
           wikiDir,
           agent,
           cwd,
+          authority: OUTLINE_BATCH_AUTHORITY,
           signal,
           onChunk: (chunk) => {
             if (stillOurs()) appendCategoryStdout(projectPath, chunk);

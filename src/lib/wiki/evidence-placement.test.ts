@@ -592,7 +592,41 @@ describe("openEvidencePlacement over a commit graph", () => {
       _resetPlacementMemoForTests();
       const answered = await open(graph());
       expect(answered.facts.tipsFailure).toBeNull();
+      expect(answered.facts.trunkProbeFailure).toBeNull();
       expect(sweepCacheBasisKey(answered.facts)).not.toBeNull();
+    });
+
+    it("keeps a Tracking ref git could not settle apart from a clone with none", async () => {
+      // The read degrades onto local main, as it always has, but the facts
+      // say why the Tracking ref is missing, so a stamp can refuse (I2).
+      const probeTimeout = await open(graph({ timeouts: ["trackingRef"] }));
+      expect(probeTimeout.facts.tracking).toBeNull();
+      expect(probeTimeout.facts.basis).toMatchObject({ kind: "local", ref: "main" });
+      expect(probeTimeout.facts.trunkProbeFailure).toEqual({
+        kind: "unanswered",
+        cause: "git-timed-out",
+      });
+      expect(sweepCacheBasisKey(probeTimeout.facts)).toBeNull();
+
+      // A ref the resolution saw but the tips read did not: pruned in between.
+      _resetPlacementMemoForTests();
+      const fake = createFakeGit({ graph: graph() });
+      const pruned: GitPort = {
+        ...fake,
+        async refTips(cwd, refs) {
+          const tips = await fake.refTips(cwd, refs);
+          if (!tips.ok) return tips;
+          const left = new Map(tips.value);
+          left.delete("refs/remotes/origin/main");
+          return { ok: true, value: left };
+        },
+      };
+      const vanished = await open(graph(), pruned);
+      expect(vanished.facts.tracking).toBeNull();
+      expect(vanished.facts.trunkProbeFailure).toEqual({
+        kind: "vanished",
+        ref: "refs/remotes/origin/main",
+      });
     });
 
     it("reads a missing HEAD as no commit to place against", async () => {

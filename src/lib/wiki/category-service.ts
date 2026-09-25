@@ -26,6 +26,7 @@ import { matchCategories } from "@/lib/wiki/categories-rebalance";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import type { GitPort } from "@/lib/git";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 
 export type CategorizeResult =
   | { ok: true; status: "skipped-small"; pageCount: number }
@@ -112,6 +113,8 @@ export async function categorizeTopLevelPages(input: {
   agent: Agent;
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   targetRootCount?: number;
   band?: { min: number; max: number };
@@ -145,6 +148,7 @@ export async function categorizeTopLevelPages(input: {
       wikiDir: input.wikiDir,
       plan: rolled.plan,
       cwd: input.cwd,
+      authority: input.authority,
       git: input.git,
       now: input.now,
       docs,
@@ -183,6 +187,8 @@ export async function rebalanceCategories(input: {
   agent: Agent;
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
+  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   targetRootCount?: number;
   band?: { min: number; max: number };
@@ -231,6 +237,7 @@ export async function rebalanceCategories(input: {
       matches,
       dissolved,
       cwd: input.cwd,
+      authority: input.authority,
       git: input.git,
       now: input.now,
       docs,

@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
@@ -62,6 +62,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     const { created } = await applyCategoryPlan({
       wikiDir,
       cwd: root,
+      authority: "human",
       git: testGit,
       now: new Date("2026-07-14T00:00:00.000Z"),
       plan: {
@@ -94,6 +95,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     await applyCategoryPlan({
       wikiDir,
       cwd: root,
+      authority: "human",
       git: testGit,
       plan: {
         categories: [
@@ -111,6 +113,27 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
       referenceCount: p.references.length,
     }));
     expect(validateForest(nodes)).toEqual([]);
+  });
+
+  it("persists the detected trunk for a person's pass, never for an Unattended one", async () => {
+    // `pnpm categorize` off a TTY runs Unattended (ADR-0059), and an
+    // Unattended run never persists auto-detected policy.
+    const plan = {
+      categories: [{ title: "Coverage", purpose: "Coverage.", pageIds: ["ID_A", "ID_B"] }],
+    };
+    await applyCategoryPlan({ wikiDir, cwd: root, authority: "unattended", git: testGit, plan });
+    await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
+
+    await applyCategoryPlan({
+      wikiDir,
+      cwd: root,
+      authority: "human",
+      git: testGit,
+      plan: { categories: [{ title: "Drift", purpose: "Freshness.", pageIds: ["ID_C"] }] },
+    });
+    expect(JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8"))).toEqual({
+      trunk: "main",
+    });
   });
 });
 
@@ -181,6 +204,7 @@ describe("applyRebalance cross-link integrity", () => {
     await applyRebalance({
       wikiDir,
       cwd: root,
+      authority: "human",
       git: testGit,
       plan: {
         categories: [

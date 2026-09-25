@@ -425,13 +425,20 @@ describe("systemGit trunk operations", () => {
   });
 
   it("resolves local branch existence and an unset origin/HEAD", async () => {
-    expect(await systemGit.localBranchExists(repo, "main")).toBe(true);
-    expect(await systemGit.localBranchExists(repo, "feature")).toBe(true);
-    expect(await systemGit.localBranchExists(repo, "develop")).toBe(false);
+    expect(await systemGit.localBranchExists(repo, "main")).toEqual({ ok: true, value: true });
+    expect(await systemGit.localBranchExists(repo, "feature")).toEqual({ ok: true, value: true });
+    expect(await systemGit.localBranchExists(repo, "develop")).toEqual({ ok: true, value: false });
     // A hostile policy value never reaches git's argv.
-    expect(await systemGit.localBranchExists(repo, "--upload-pack=evil")).toBe(false);
+    expect(await systemGit.localBranchExists(repo, "--upload-pack=evil")).toEqual({
+      ok: true,
+      value: false,
+    });
     // No remote configured, so detection must fall through to its probes.
-    expect(await systemGit.remoteDefaultBranch(repo, "origin")).toBeNull();
+    expect(await systemGit.remoteDefaultBranch(repo, "origin")).toEqual({ ok: true, value: null });
+    // Outside a repository neither is "no": git could not answer, and trunk
+    // detection must not hand the trunk to the next candidate on it.
+    expect(await systemGit.localBranchExists(plainDir, "main")).toEqual(FAILED);
+    expect(await systemGit.remoteDefaultBranch(plainDir, "origin")).toEqual(FAILED);
   });
 });
 
@@ -1220,7 +1227,11 @@ describe("systemGit tracking-ref comparison", () => {
     // Outside a repository the probe fails with 128, which is not "this clone
     // has no refs/remotes/origin/main": the variable may be right.
     vi.stubEnv(TRUNK_REMOTE_ENV, "origin");
-    expect(await systemGit.trackingRef(plainDir, "main")).toEqual({ ok: true, ref: null });
+    expect(await systemGit.trackingRef(plainDir, "main")).toEqual({
+      ok: true,
+      ref: null,
+      unanswered: "git-failed",
+    });
 
     // Nor in a clone git refuses to open, where the named ref does exist.
     const emptyGlobal = join(root, "empty-global-config");
@@ -1233,7 +1244,12 @@ describe("systemGit tracking-ref comparison", () => {
     vi.stubEnv("GIT_CONFIG_NOSYSTEM", "1");
     vi.stubEnv("GIT_CONFIG_GLOBAL", emptyGlobal);
     vi.stubEnv("GIT_TEST_ASSUME_DIFFERENT_OWNER", "1");
-    expect(await systemGit.trackingRef(unconfigured, "main")).toEqual({ ok: true, ref: null });
+    // "Could not tell", which a stamp check must never read as "has none".
+    expect(await systemGit.trackingRef(unconfigured, "main")).toEqual({
+      ok: true,
+      ref: null,
+      unanswered: "git-failed",
+    });
   });
 
   it("reports null — not a match — when there is no tracking ref to compare", async () => {
@@ -1262,11 +1278,21 @@ describe("systemGit tracking-ref comparison", () => {
   it("remoteDefaultBranch reads origin/HEAD exactly as the old origin probe did", async () => {
     const raw = await git(fresh, "symbolic-ref --short refs/remotes/origin/HEAD");
     expect(raw).toBe("origin/main");
-    expect(await systemGit.remoteDefaultBranch(fresh, "origin")).toBe("main");
+    expect(await systemGit.remoteDefaultBranch(fresh, "origin")).toEqual({ ok: true, value: "main" });
     // `remote add` and a fetch with followRemoteHEAD=never set no <remote>/HEAD.
-    expect(await systemGit.remoteDefaultBranch(forked, "upstream")).toBeNull();
-    expect(await systemGit.remoteDefaultBranch(fresh, "--upload-pack=evil")).toBeNull();
-    expect(await systemGit.remoteDefaultBranch(plainDir, "origin")).toBeNull();
+    expect(await systemGit.remoteDefaultBranch(forked, "upstream")).toEqual({
+      ok: true,
+      value: null,
+    });
+    expect(await systemGit.remoteDefaultBranch(fresh, "--upload-pack=evil")).toEqual({
+      ok: true,
+      value: null,
+    });
+    // No repository is git failing, never an unset HEAD.
+    expect(await systemGit.remoteDefaultBranch(plainDir, "origin")).toEqual({
+      ok: false,
+      cause: "git-failed",
+    });
   });
 });
 
@@ -1505,7 +1531,7 @@ describe("createFakeGit commit graph", () => {
       ok: true,
       value: new Map([["refs/heads/main", m3]]),
     });
-    expect(await fake.localBranchExists("/repo", "feature")).toBe(true);
+    expect(await fake.localBranchExists("/repo", "feature")).toEqual({ ok: true, value: true });
     expect(await fake.currentBranch("/repo")).toBe("main");
     expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 45, patch: 0 });
   });
@@ -1615,9 +1641,12 @@ describe("createFakeGit commit graph", () => {
       headSha: "abc1234",
       trunk: { remoteDefaults: { upstream: "develop" } },
     });
-    expect(await remotes.remoteDefaultBranch("/repo", "upstream")).toBe("develop");
-    expect(await remotes.remoteDefaultBranch("/repo", "fork")).toBeNull();
-    expect(await remotes.remoteDefaultBranch("/repo", "origin")).toBe("main");
+    expect(await remotes.remoteDefaultBranch("/repo", "upstream")).toEqual({
+      ok: true,
+      value: "develop",
+    });
+    expect(await remotes.remoteDefaultBranch("/repo", "fork")).toEqual({ ok: true, value: null });
+    expect(await remotes.remoteDefaultBranch("/repo", "origin")).toEqual({ ok: true, value: "main" });
   });
 
   it("reports a prefix two line commits share as ambiguous", async () => {

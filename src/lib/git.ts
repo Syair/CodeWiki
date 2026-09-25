@@ -320,14 +320,22 @@ export function _resetGitVersionMemoForTests(): void {
 /* Tracking ref                                                              */
 /* ------------------------------------------------------------------------- */
 
+/** Why git could not answer a probe: {@link GitAnswer}'s failure causes. */
+export type GitCause = GitUnanswered["cause"];
+
 /**
  * A clone's **Tracking ref** for its trunk, or why it cannot be named. `ref`
  * is `<remote>/<branch>` without `refs/remotes/`, null when the clone has none
- * (local-only, never fetched). `error` is a configuration error the reader
- * must fix, worded for them.
+ * (local-only, never fetched) or git could not say. `unanswered` tells those
+ * two apart: it is set when a probe failed or timed out, so the clone may well
+ * have a Tracking ref. A stamp must lie on the Tracking ref's line whenever
+ * one exists (I2, ADR-0059), so "could not tell" may never be read as "none"
+ * there. `error` is a configuration error the reader must fix, worded for
+ * them.
  */
 export type TrackingRefResolution =
-  | { ok: true; ref: string | null }
+  | { ok: true; ref: string }
+  | { ok: true; ref: null; unanswered?: GitCause }
   | { ok: false; error: string };
 
 /**
@@ -353,10 +361,13 @@ export type TrackingRefResolution =
  * reads project on it, and a stamp must lie on its first-parent line (I2).
  *
  * A probe git could not answer (a timeout, lock contention, no repository)
- * ends the resolution with no ref. It is not a configuration error, because
- * the setting may be right and the reader has nothing to fix; and it is not a
- * reason to fall through, because a candidate that could not be checked might
- * be the one that should have won.
+ * ends the resolution with no ref, carrying the probe's cause in
+ * `unanswered`. It is not a configuration error, because the setting may be
+ * right and the reader has nothing to fix; it is not a reason to fall
+ * through, because a candidate that could not be checked might be the one
+ * that should have won; and it is not "none", because a stamp check that
+ * read it as none would verify HEAD against the local trunk while a Tracking
+ * ref it must lie on may exist (I2).
  */
 async function resolveTrackingRef(
   trunk: string,
@@ -367,8 +378,13 @@ async function resolveTrackingRef(
     exists(ref: string): Promise<GitAnswer<boolean>>;
   },
 ): Promise<TrackingRefResolution> {
-  const unknown: TrackingRefResolution = { ok: true, ref: null };
-  if (!isBranchName(trunk)) return unknown;
+  const none: TrackingRefResolution = { ok: true, ref: null };
+  const unknown = (cause: GitCause): TrackingRefResolution => ({
+    ok: true,
+    ref: null,
+    unanswered: cause,
+  });
+  if (!isBranchName(trunk)) return none;
   const remote = process.env[TRUNK_REMOTE_ENV]?.trim();
   if (remote) {
     const ref = `${remote}/${trunk}`;
@@ -381,7 +397,7 @@ async function resolveTrackingRef(
       };
     }
     const found = await probe.exists(ref);
-    if (!found.ok) return unknown;
+    if (!found.ok) return unknown(found.cause);
     if (found.value) return { ok: true, ref };
     return {
       ok: false,
@@ -391,14 +407,14 @@ async function resolveTrackingRef(
     };
   }
   const upstream = await probe.upstream();
-  if (!upstream.ok) return unknown;
+  if (!upstream.ok) return unknown(upstream.cause);
   for (const candidate of [upstream.value, `origin/${trunk}`]) {
     if (!candidate || !isBranchName(candidate)) continue;
     const found = await probe.exists(candidate);
-    if (!found.ok) return unknown;
+    if (!found.ok) return unknown(found.cause);
     if (found.value) return { ok: true, ref: candidate };
   }
-  return unknown;
+  return none;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -746,14 +762,21 @@ export interface GitPort {
    * refused for being off the **Trunk** (ADR-0040).
    */
   currentBranch(cwd: string): Promise<string | null>;
-  /** True when `refs/heads/<branch>` resolves locally. */
-  localBranchExists(cwd: string, branch: string): Promise<boolean>;
+  /**
+   * Whether `refs/heads/<branch>` resolves locally; unanswered when git could
+   * not say. Trunk resolution tells the two apart: a branch it could not
+   * check might be the trunk, so a failed probe must never read as "no such
+   * branch" and hand detection to the next candidate (ADR-0059).
+   */
+  localBranchExists(cwd: string, branch: string): Promise<GitAnswer<boolean>>;
   /**
    * The branch `refs/remotes/<remote>/HEAD` names, without the remote prefix —
    * with `origin`, the first probe when auto-detecting an undeclared Trunk.
-   * Null when the ref is unset (a common state in fresh clones) or unusable.
+   * Null when the ref is unset (a common state in fresh clones), points
+   * outside `refs/remotes/<remote>/`, or is unusable; unanswered when git
+   * could not read it, which detection must not mistake for unset.
    */
-  remoteDefaultBranch(cwd: string, remote: string): Promise<string | null>;
+  remoteDefaultBranch(cwd: string, remote: string): Promise<GitAnswer<string | null>>;
   /**
    * The first-parent commits from `tip`, newest first, each with the files it
    * touched — the one git pass **Lag** counts against (ADR-0041).
@@ -782,7 +805,8 @@ export interface GitPort {
    * This clone's **Tracking ref** for `trunk`, as `<remote>/<branch>` (without
    * `refs/remotes/`), or the configuration error that prevents naming one (see
    * {@link resolveTrackingRef}). `ref` is null when the clone has none (a
-   * local-only clone, never fetched) or git cannot answer.
+   * local-only clone, never fetched) or git cannot answer, and then
+   * `unanswered` says which.
    */
   trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
   /**
@@ -1246,14 +1270,18 @@ export const systemGit: GitPort = {
   },
 
   async localBranchExists(cwd, branch) {
-    if (!isBranchName(branch)) return false;
-    const out = await run(cwd, [
+    if (!isBranchName(branch)) return answered(false);
+    // `--verify --quiet` exits 1, silently, for a ref that is not there; 128
+    // (no repository, dubious ownership) and a timeout are git failing.
+    const result = await runGit(cwd, [
       "rev-parse",
       "--verify",
       "--quiet",
       `refs/heads/${branch}`,
     ]);
-    return !!out?.trim();
+    if (result.ok) return answered(result.stdout.trim() !== "");
+    if (result.kind === "exit" && result.code === 1) return answered(false);
+    return unanswered(result);
   },
 
   async firstParentHistory(cwd, opts) {
@@ -1401,18 +1429,24 @@ export const systemGit: GitPort = {
   },
 
   async remoteDefaultBranch(cwd, remote) {
-    if (!REMOTE_PATTERN.test(remote)) return null;
-    const out = await run(cwd, [
-      "symbolic-ref",
-      "--short",
-      `refs/remotes/${remote}/HEAD`,
-    ]);
-    const value = out?.trim();
-    if (!value) return null;
-    const branch = value.startsWith(`${remote}/`)
-      ? value.slice(remote.length + 1)
-      : value;
-    return isBranchName(branch) ? branch : null;
+    if (!REMOTE_PATTERN.test(remote)) return answered(null);
+    // `for-each-ref`, not `symbolic-ref`: an unset `<remote>/HEAD` prints
+    // nothing and exits 0, so only git failing exits non-zero, where
+    // `symbolic-ref` exits 128 for an unset ref and for no repository alike.
+    // A pattern also matches refs beneath it, so only the exact name counts.
+    const own = `refs/remotes/${remote}/HEAD`;
+    const result = await runGit(cwd, ["for-each-ref", "--format=%(refname) %(symref)", own]);
+    if (!result.ok) return unanswered(result);
+    const prefix = `refs/remotes/${remote}/`;
+    for (const line of splitLines(result.stdout)) {
+      const space = line.indexOf(" ");
+      if (space <= 0 || line.slice(0, space) !== own) continue;
+      const target = line.slice(space + 1).trim();
+      if (!target.startsWith(prefix)) return answered(null);
+      const branch = target.slice(prefix.length);
+      return answered(isBranchName(branch) ? branch : null);
+    }
+    return answered(null);
   },
 };
 
@@ -1600,6 +1634,8 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "isIgnored",
   "gitlinksAmong",
   "refTips",
+  "localBranchExists",
+  "remoteDefaultBranch",
   "firstParentLine",
   "isAncestor",
   "mergeBases",
@@ -1610,8 +1646,9 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
 
 function timedOutAnswer(method: keyof GitPort): unknown {
   if (ANSWERING_METHODS.has(method)) return GIT_TIMED_OUT;
-  if (method === "trackingRef") return { ok: true, ref: null } satisfies TrackingRefResolution;
-  if (method === "localBranchExists") return false;
+  if (method === "trackingRef") {
+    return { ok: true, ref: null, unanswered: "git-timed-out" } satisfies TrackingRefResolution;
+  }
   return null;
 }
 
@@ -1892,9 +1929,9 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async localBranchExists(_cwd, branch) {
-      if (!topology) return false;
-      if (graph) return isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`);
-      return branches.includes(branch);
+      if (!topology) return answered(false);
+      if (graph) return answered(isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`));
+      return answered(branches.includes(branch));
     },
 
     async firstParentHistory(_cwd, opts) {
@@ -1970,11 +2007,11 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async remoteDefaultBranch(_cwd, remote) {
-      if (!topology) return null;
-      if (remote !== "origin") return topology.remoteDefaults?.[remote] ?? null;
-      return topology.originDefault === undefined
-        ? trunkName
-        : topology.originDefault;
+      if (!topology) return answered(null);
+      if (remote !== "origin") return answered(topology.remoteDefaults?.[remote] ?? null);
+      return answered(
+        topology.originDefault === undefined ? trunkName : topology.originDefault,
+      );
     },
   };
 

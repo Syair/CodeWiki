@@ -55,6 +55,7 @@ describe("wiki policy", () => {
         detected: false,
         localExists: false,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
     });
 
@@ -70,6 +71,7 @@ describe("wiki policy", () => {
         detected: true,
         localExists: false,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
     });
 
@@ -85,6 +87,7 @@ describe("wiki policy", () => {
         detected: true,
         localExists: true,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
     });
 
@@ -107,6 +110,7 @@ describe("wiki policy", () => {
         detected: true,
         localExists: false,
         trackingRef: "upstream/develop",
+        trackingUnanswered: null,
       });
     });
 
@@ -198,6 +202,77 @@ describe("wiki policy", () => {
       expect(resolved).toMatchObject({ ok: false, notFound: false });
       if (resolved.ok) return;
       expect(resolved.error).toContain("not valid JSON");
+    });
+
+    /**
+     * A probe git could not answer is never a negative answer: a stamp check
+     * that read it as "no Tracking ref" would verify HEAD against the local
+     * trunk, and detection that read it as "no such branch" would hand the
+     * trunk to the next candidate and persist that (ADR-0059, I2).
+     */
+    describe("keeps 'could not tell' apart from 'none'", () => {
+      const tip = "a".repeat(40);
+      const graphGit = (
+        refs: Record<string, string>,
+        timeouts: ("trackingRef" | "localBranchExists" | "remoteDefaultBranch")[],
+      ) =>
+        createFakeGit({
+          graph: { commits: [{ sha: tip, parents: [] }], refs, head: tip, timeouts },
+        });
+
+      it("finds a trunk whose Tracking ref it could not check, and says so", async () => {
+        await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+        const git = graphGit(
+          { "refs/heads/main": tip, "refs/remotes/origin/main": tip },
+          ["trackingRef"],
+        );
+
+        expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
+          ok: true,
+          trunk: "main",
+          detected: false,
+          localExists: true,
+          trackingRef: null,
+          trackingUnanswered: "git-timed-out",
+        });
+      });
+
+      it("fails a declared trunk it could not check as retryable, not as a policy error", async () => {
+        await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+        const git = graphGit({ "refs/remotes/origin/main": tip }, ["trackingRef"]);
+
+        const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+        expect(resolved).toMatchObject({ ok: false, notFound: false, unanswered: "git-timed-out" });
+        if (resolved.ok) return;
+        expect(resolved.error).toContain("git timed out");
+        expect(resolved.error).toContain("Retry.");
+        expect(resolved.error).not.toContain("correct the policy");
+      });
+
+      it("stops detection at a candidate it could not check rather than taking the next", async () => {
+        // origin/HEAD names main; main's local probe times out and it has no
+        // Tracking ref, while master exists. master is not the answer.
+        const git = graphGit({ "refs/heads/main": tip, "refs/heads/master": tip }, [
+          "localBranchExists",
+        ]);
+
+        expect(await resolveTrunk({ wikiDir, cwd, git })).toMatchObject({
+          ok: false,
+          notFound: false,
+          unanswered: "git-timed-out",
+        });
+      });
+
+      it("does not detect past an unreadable origin/HEAD", async () => {
+        const git = graphGit({ "refs/heads/main": tip }, ["remoteDefaultBranch"]);
+
+        const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+        expect(resolved).toMatchObject({ ok: false, unanswered: "git-timed-out" });
+        if (resolved.ok) return;
+        expect(resolved.error).toContain("origin/HEAD");
+      });
     });
 
     it("never persists, even what it detects in an existing wiki dir", async () => {

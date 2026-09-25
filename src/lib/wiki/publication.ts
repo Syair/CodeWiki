@@ -394,6 +394,26 @@ export async function resolveAnchor(opts: {
     );
   }
 
+  // Before the line is chosen: with a Tracking ref git could not settle,
+  // `facts.tracking` is null without meaning "none", and choosing the local
+  // line on it would stamp an unpushed commit (I2). A declared trunk git
+  // could not check is the same failure, never a policy to correct.
+  const probe = facts.trunkProbeFailure;
+  if (probe) {
+    return refuse(
+      "anchor-unavailable",
+      probe.kind === "vanished"
+        ? `${probe.ref} disappeared in ${opts.cwd} while CodeWiki was reading it (a concurrent ` +
+            `fetch --prune or branch deletion), so this Page's anchor cannot be verified. Retry.`
+        : facts.trunk === null
+          ? `Cannot verify this Page's anchor: ${facts.configError ?? "the trunk did not resolve."}`
+          : `Git could not say whether trunk "${facts.trunk}" has a Tracking ref in ${opts.cwd} ` +
+            `(${causeText(probe.cause)}). A stamp must lie on the Tracking ref's first-parent ` +
+            `line whenever the clone has one (ADR-0059), so this Page's anchor cannot be ` +
+            `verified. Retry.`,
+    );
+  }
+
   if (facts.configError !== null || facts.trunk === null) {
     const error = facts.configError ?? "No trunk resolved.";
     return refuse(
@@ -425,9 +445,17 @@ export async function resolveAnchor(opts: {
   const ref = facts.tracking ? facts.tracking.ref : trunk;
   const onLine = facts.tracking ? member.value.tracking : member.value.local;
   if (!onLine) {
-    // On local <trunk> yet not on the Tracking ref: an unpushed trunk commit.
-    const unpushed = facts.tracking !== null && member.value.local;
-    return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, unpushed }));
+    // On local <trunk> yet not on the Tracking ref's line. Unpushed only when
+    // local <trunk> holds commits the Tracking ref lacks (a local basis); a
+    // local trunk behind the Tracking ref has nothing to push, and HEAD on it
+    // is in the Tracking ref's history through a merge's second parent.
+    const onLocalOnly = facts.tracking !== null && member.value.local;
+    const where: OffTrunkWhere = !onLocalOnly
+      ? "elsewhere"
+      : facts.basis?.kind === "local"
+        ? "unpushed"
+        : "merged";
+    return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, where }));
   }
 
   const persistTrunk =
@@ -452,10 +480,19 @@ function causeText(cause: Extract<GitAnswer<never>, { ok: false }>["cause"]): st
 }
 
 /**
+ * Where an off-trunk HEAD is: on local `<trunk>` ahead of the Tracking ref
+ * (`unpushed`), on a local `<trunk>` that is behind it and so already merged
+ * into its history off the first-parent line (`merged`), or on neither line.
+ */
+type OffTrunkWhere = "unpushed" | "merged" | "elsewhere";
+
+/**
  * Why HEAD may not be stamped, worded for where it is. An unpushed trunk
  * commit is on local `<trunk>` and simply not yet on the Tracking ref, so its
- * remedy is a push and a fetch, not a merge (ADR-0059). A branch or a detached
- * HEAD elsewhere is ADR-0040's refusal, naming the line it missed.
+ * remedy is a push and a fetch, not a merge (ADR-0059). A HEAD merged in
+ * through a second parent has nothing to push, so a push would be rejected:
+ * its remedy is to move onto the line. A branch or a detached HEAD elsewhere
+ * is ADR-0040's refusal, naming the line it missed.
  */
 async function offTrunkMessage(at: {
   git: GitPort;
@@ -464,17 +501,26 @@ async function offTrunkMessage(at: {
   trunk: string;
   /** The line HEAD missed: `origin/main`, or `main` when there is no Tracking ref. */
   ref: string;
-  unpushed: boolean;
+  where: OffTrunkWhere;
 }): Promise<string> {
   const { trunk, ref } = at;
   const short = at.head.slice(0, LABEL_SHA_LENGTH);
-  if (at.unpushed) {
+  if (at.where === "unpushed") {
     return (
       `Refusing to anchor this Page: HEAD (${short}) is on local ${trunk} but not on ${ref}, ` +
       `the trunk every clone measures against. An unpushed commit can be squashed or ` +
       `rebased out of existence on the remote, and an anchor nothing can locate cannot ` +
       `support a Lag count (ADR-0059). It is not stamped until it is on ${ref}: push it, ` +
       `fetch, and retry.`
+    );
+  }
+  if (at.where === "merged") {
+    return (
+      `Refusing to anchor this Page: HEAD (${short}) is in ${ref}'s history, but only through ` +
+      `a merge commit's second parent, not on its first-parent line, which is the line every ` +
+      `stamp must lie on (ADR-0059). Local ${trunk} is behind ${ref}, so there is nothing to ` +
+      `push: check out the trunk (git switch --detach ${ref}) or fast-forward local ${trunk} ` +
+      `(git merge --ff-only ${ref}), then retry.`
     );
   }
   const branch = await at.git.currentBranch(at.cwd);

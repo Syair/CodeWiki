@@ -527,6 +527,112 @@ describe("Publication", () => {
       },
     );
 
+    it("says there is nothing to push when HEAD is merged into origin/main off its line", async () => {
+      // origin/main is a merge M = [T, X]; local main is X, behind it, and
+      // HEAD is X: in origin/main's history, but only as a second parent.
+      const r = "1".repeat(40);
+      const t = "2".repeat(40);
+      const x = "3".repeat(40);
+      const m = "4".repeat(40);
+      const merged = createFakeGit({
+        graph: {
+          commits: [
+            { sha: r, parents: [] },
+            { sha: t, parents: [r] },
+            { sha: x, parents: [r] },
+            { sha: m, parents: [t, x] },
+          ],
+          refs: { "refs/heads/main": x, "refs/remotes/origin/main": m },
+          head: x,
+          gitVersion: "2.45.0",
+          workTree: { toplevel: await realpath(cwd) },
+        },
+      });
+
+      const result = await resolveAnchor({ cwd, wikiDir, git: merged, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(`HEAD (${x.slice(0, 12)}) is in origin/main's history`);
+      expect(result.errors[0]).toContain("nothing to push");
+      expect(result.errors[0]).toContain("git switch --detach origin/main");
+      expect(result.errors[0]).not.toContain("push it");
+    });
+
+    /**
+     * "Could not tell whether there is a Tracking ref" is not "there is none"
+     * (I2, ADR-0059): read as none, the local line would be chosen and an
+     * unpushed commit stamped with its detected trunk queued to persist.
+     */
+    describe("refuses, retryably, when git cannot settle the Tracking ref", () => {
+      it("refuses an unpushed HEAD instead of verifying it on local main", async () => {
+        const slow = stampingGit({ cwd, unpushed: true, timeouts: ["trackingRef"] });
+
+        const result = await resolveAnchor({ cwd, wikiDir, git: slow.git, authority: "human" });
+
+        expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+        if (result.ok) return;
+        expect(result.errors[0]).toContain('whether trunk "main" has a Tracking ref');
+        expect(result.errors[0]).toContain("git timed out");
+        expect(result.errors[0]).toContain("Retry.");
+        await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      });
+
+      it("refuses under CODEWIKI_TRUNK_REMOTE too, where the override is the only candidate", async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "origin");
+        const slow = stampingGit({ cwd, unpushed: true, timeouts: ["trackingRef"] });
+
+        const result = await resolveAnchor({ cwd, wikiDir, git: slow.git, authority: "human" });
+
+        expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+      });
+
+      it("calls a declared trunk it could not check unavailable, not misconfigured", async () => {
+        await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "main" }), "utf8");
+        const { line } = stampingGit({ cwd });
+        const tip = line[0];
+        const trackingOnly = createFakeGit({
+          graph: {
+            commits: [{ sha: tip, parents: [] }],
+            refs: { "refs/remotes/origin/main": tip },
+            head: tip,
+            gitVersion: "2.45.0",
+            workTree: { toplevel: await realpath(cwd) },
+            timeouts: ["trackingRef"],
+          },
+        });
+
+        const result = await resolveAnchor({ cwd, wikiDir, git: trackingOnly, authority: "human" });
+
+        expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+        if (result.ok) return;
+        expect(result.errors[0]).toContain("Retry.");
+        expect(result.errors[0]).not.toContain("correct the policy");
+      });
+
+      it("refuses when the Tracking ref vanishes between its probe and its tip", async () => {
+        const base = stampingGit({ cwd, unpushed: true });
+        const pruned: GitPort = {
+          ...base.git,
+          async refTips(at, refs) {
+            const tips = await base.git.refTips(at, refs);
+            if (!tips.ok) return tips;
+            const left = new Map(tips.value);
+            left.delete("refs/remotes/origin/main");
+            return { ok: true, value: left };
+          },
+        };
+
+        const result = await resolveAnchor({ cwd, wikiDir, git: pruned, authority: "human" });
+
+        expect(result).toMatchObject({ ok: false, code: "anchor-unavailable" });
+        if (result.ok) return;
+        expect(result.errors[0]).toContain("refs/remotes/origin/main disappeared");
+      });
+    });
+
     it("calls a wiki dir at the code repository's own top level a configuration error", async () => {
       const result = await resolveAnchor({ cwd, wikiDir: cwd, git, authority: "human" });
 

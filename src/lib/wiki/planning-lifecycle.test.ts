@@ -493,7 +493,7 @@ describe("outline-ops", () => {
       // The git precondition and the role stamping are as load-bearing on a
       // retry as on the first pass, so the operation is the unit re-run.
       expect(calls.runCategorization).toHaveLength(1);
-      expect(calls.runCategorization[0]).toMatchObject({ cwd, wikiDir });
+      expect(calls.runCategorization[0]).toMatchObject({ cwd, wikiDir, authority: "human" });
     });
 
     it("keeps a skipped-small pass as success and still clears the notice", async () => {

@@ -16,6 +16,7 @@
 import { join } from "node:path";
 import { resolveAgent } from "@/lib/agents";
 import { runCategorization } from "@/lib/wiki/categorize-run";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 
 async function main() {
   const cwd = process.cwd();
@@ -27,10 +28,16 @@ async function main() {
     process.exit(1);
   }
   console.log(`Categorizing ${wikiDir} with ${resolved.agent.id} …`);
+  // The CLI holds a human's authority only on an interactive terminal; a CI
+  // or piped run is Unattended, so its writes persist no detected policy
+  // (ADR-0059, "Unattended runs and the CLI").
+  const authority: CallerAuthority =
+    process.stdin.isTTY && process.stdout.isTTY ? "human" : "unattended";
   const run = await runCategorization({
     cwd,
     wikiDir,
     agent: resolved.agent,
+    authority,
     onChunk: (s) => process.stdout.write(s),
   });
   if (!run.ok) {
