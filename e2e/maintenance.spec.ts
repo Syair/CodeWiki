@@ -11,6 +11,9 @@ import { clickUntil } from "./helpers";
  * whether or not a coding Agent is on PATH.
  */
 
+/** A GitHub Actions run, whose e2e job checks out full history (ci.yml). */
+const CI_CHECKOUT = Boolean(process.env.CI);
+
 /** Collect console/page errors the way graph.spec does, for the run of `body`. */
 async function collectConsoleErrors(page: Page, body: () => Promise<void>) {
   const errors: string[] = [];
@@ -49,6 +52,25 @@ test.describe("Drift", () => {
       "Areas",
       "Lag counted at",
     ]);
+
+    // Lag is counted on the Trunk basis and named by its label, `<ref>@<sha>`
+    // (ADR-0059). CI's checkout (fetch-depth 0) has no local main on a pull
+    // request, and one equal to origin/main on a push, so there the basis is
+    // the Tracking ref: this is what proves the e2e job reads one. A local
+    // clone's main may be ahead of origin/main, which makes main the basis, so
+    // elsewhere either ref is accepted. Only the label's shape is asserted,
+    // never the commit it names.
+    const basis = CI_CHECKOUT
+      ? /^origin\/main@[0-9a-f]{12}\b/
+      : /^(?:origin\/)?main@[0-9a-f]{12}\b/;
+    const countedAt = summary
+      .locator("dt", { hasText: "Lag counted at" })
+      .locator("xpath=following-sibling::dd[1]");
+    await expect(countedAt).toHaveText(basis);
+    // The header names the same basis, so one commit is never named two ways.
+    const label = basis.exec((await countedAt.textContent()) ?? "")?.[0];
+    expect(label).toBeTruthy();
+    await expect(page.getByText(/^wiki-wide freshness/)).toContainText(label!);
 
     // Interaction: open the first listed page from its row. Independent of
     // drift state — this repo's checked-in wiki always has at least one page,
