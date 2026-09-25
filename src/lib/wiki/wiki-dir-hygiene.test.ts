@@ -256,3 +256,50 @@ describe.each([
     expect(ignored.stdout.split(/\r?\n/).filter(Boolean)).toEqual([`!! ${prefix}.cache/`]);
   }, 60_000);
 });
+
+/**
+ * This repository's own dogfood wiki (P4b). Its root `.gitignore` once hid
+ * every dot-file under `.codewiki/`, which also hid the audit trails ADR-0011
+ * and ADR-0022 commit and the hygiene files a Publication write adds. These pin
+ * the narrower rule against the real repository, so a broad pattern creeping
+ * back fails here rather than silently dropping those files from a commit.
+ */
+describe("this repository's dogfood wiki", () => {
+  // Vitest runs from the repository root, whichever checkout that is.
+  const repo = process.cwd();
+  const ignored = async (path: string): Promise<boolean> =>
+    (await git(repo, "check-ignore", "-q", "--no-index", path)).code === 0;
+
+  it("keeps the wiki dir's committed dot-files trackable", async () => {
+    for (const path of [
+      ".codewiki/.gitignore",
+      ".codewiki/.gitattributes",
+      ".codewiki/.survey.md",
+      ".codewiki/.clusters.json",
+    ]) {
+      expect(await ignored(path), path).toBe(false);
+    }
+  });
+
+  it("still ignores the wiki dir's machine-local state", async () => {
+    for (const path of [
+      ".codewiki/.cache/routing-map.key",
+      ".codewiki/.locks/refresh.lock",
+      ".codewiki/auth.0a1b2c.tmp",
+    ]) {
+      expect(await ignored(path), path).toBe(true);
+    }
+  });
+
+  it("commits hygiene files that already carry every rule", async () => {
+    const wikiDir = join(repo, ".codewiki");
+    for (const [path, rules] of [
+      [wikiGitignorePath(wikiDir), WIKI_GITIGNORE_RULES],
+      [wikiGitattributesPath(wikiDir), WIKI_GITATTRIBUTES_RULES],
+    ] as const) {
+      const text = await readFile(path, "utf8");
+      // Unchanged means the next Publication write leaves them untouched.
+      expect(withHygieneBlock(text, rules), path).toBe(text);
+    }
+  });
+});
