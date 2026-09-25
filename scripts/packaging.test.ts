@@ -327,6 +327,14 @@ describe("CI workflow", () => {
     expect(commands).toContain("pnpm test");
   });
 
+  it("checks out the full history the dogfood Freshness golden clones from", () => {
+    // Under CI the golden fails on a shallow checkout instead of skipping, so
+    // actions/checkout's default depth of 1 would turn both halves red.
+    const checkout = workflow.jobs.check.steps.find((step) => step.uses?.startsWith("actions/checkout@"));
+
+    expect(checkout?.with?.["fetch-depth"]).toBe(0);
+  });
+
   it("builds the publishable artifact so a broken dist can't reach publish", () => {
     const commands = workflow.jobs.dist.steps.map((step) => step.run).filter(Boolean);
 

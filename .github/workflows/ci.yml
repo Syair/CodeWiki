@@ -18,7 +18,13 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     steps:
+      # Full history: the dogfood Freshness golden clones this repository at a
+      # pinned commit with every ancestor, which a depth-1 checkout lacks. The
+      # golden fails under CI rather than skip, so a shallow checkout here is
+      # a red build, not a silently untested verdict.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # No version pin here: pnpm/action-setup reads package.json
       # "packageManager" (pnpm@11.13.1), so the lockfile and CI can't drift.

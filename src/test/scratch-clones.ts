@@ -28,7 +28,7 @@
  * would be a full one.
  */
 
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -133,8 +133,12 @@ export function scratchGitResult(
 }
 
 /** Git in the active scratch. Rejects on a nonzero exit, with git's output. */
-export async function scratchGit(cwd: string, ...args: string[]): Promise<string> {
-  const result = await scratchGitResult(cwd, args);
+export function scratchGit(cwd: string, ...args: string[]): Promise<string> {
+  return scratchGitOk(cwd, args);
+}
+
+async function scratchGitOk(cwd: string, args: readonly string[], opts: GitCallOptions = {}): Promise<string> {
+  const result = await scratchGitResult(cwd, args, opts);
   if (result.code !== 0) {
     throw new Error(`git ${args.join(" ")} exited ${result.code}: ${result.stderr}${result.stdout}`);
   }
@@ -240,39 +244,132 @@ export async function rmScratch(dir: string): Promise<void> {
 /* The dogfood repository                                                    */
 /* ------------------------------------------------------------------------- */
 
-/** The git dir of the repository these tests run from, whatever checkout or worktree that is. */
-async function dogfoodGitDir(): Promise<string> {
-  const here = dirname(fileURLToPath(import.meta.url));
-  // The common dir, so a linked worktree resolves to the store its objects
-  // live in rather than to its own per-worktree git dir.
-  return resolve(
-    here,
-    (await scratchGit(here, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim(),
-  );
+/**
+ * Set on every harness git call that reads a repository these tests did not
+ * make. The partial-clone check is what keeps such a read off the network;
+ * these make a case it misses fail instead of fetching lazily from a promisor
+ * remote (GIT_NO_LAZY_FETCH, git 2.44 and later) or waiting on a credential
+ * prompt (GIT_TERMINAL_PROMPT).
+ */
+const OFFLINE: Readonly<Record<string, string>> = { GIT_NO_LAZY_FETCH: "1", GIT_TERMINAL_PROMPT: "0" };
+
+/** The directory these tests run from, inside whatever checkout or worktree that is. */
+function dogfoodDir(): string {
+  return dirname(fileURLToPath(import.meta.url));
 }
 
 /**
- * Why the repository these tests run from cannot supply `sha` with its whole
- * history, or null when it can. A shallow repository may hold the commit but
- * not its ancestors, which would move every Lag count; a partial one would
- * lazily fetch from its promisor remote, and these tests never touch the
- * network.
+ * The absolute common git dir of the repository holding `cwd`, so a linked
+ * worktree resolves to the store its objects live in rather than to its own
+ * per-worktree git dir.
  */
-export async function dogfoodCloneBlocker(sha: string): Promise<string | null> {
-  const gitDir = await dogfoodGitDir();
+async function commonGitDir(cwd: string): Promise<string> {
+  return resolve(cwd, (await scratchGit(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir")).trim());
+}
+
+function errorText(err: unknown): string {
+  return (err instanceof Error ? err.message : String(err)).trim();
+}
+
+/** `git config` entries matching `args`, as [key, value]; none when git exits 1. */
+async function configEntries(gitDir: string, args: readonly string[]): Promise<Array<[string, string]>> {
+  const result = await scratchGitResult(gitDir, ["config", "-z", ...args]);
+  if (result.code === 1) return [];
+  if (result.code !== 0) {
+    throw new Error(`git config ${args.join(" ")} exited ${result.code}: ${result.stderr}`);
+  }
+  // -z: each entry is `key\nvalue\0`, or `key\0` for a key with no value.
+  return result.stdout
+    .split("\0")
+    .filter(Boolean)
+    .map((entry) => {
+      const newline = entry.indexOf("\n");
+      return newline < 0 ? [entry, ""] : [entry.slice(0, newline), entry.slice(newline + 1)];
+    });
+}
+
+/**
+ * Everything that makes git treat `gitDir` as a partial clone; empty when
+ * nothing does. Git registers a promisor remote for a true
+ * `remote.<name>.promisor`, for any `remote.<name>.partialclonefilter`, or for
+ * `extensions.partialClone`; a `--filter` clone writes only the first two (the
+ * extension is older git's marker). A `.promisor` pack whose remote keys were
+ * since removed still means objects may be missing, so it counts too. Config
+ * keys come back lowercased, which the patterns rely on.
+ */
+async function partialCloneEvidence(gitDir: string): Promise<string[]> {
+  const evidence: string[] = [];
+  const promisors = await configEntries(gitDir, ["--type=bool", "--get-regexp", String.raw`^remote\..*\.promisor$`]);
+  for (const [key, value] of promisors) {
+    if (value === "true") evidence.push(`${key} is true`);
+  }
+  const filters = await configEntries(gitDir, ["--get-regexp", String.raw`^remote\..*\.partialclonefilter$`]);
+  const extension = await configEntries(gitDir, ["--get-regexp", String.raw`^extensions\.partialclone$`]);
+  for (const [key, value] of [...filters, ...extension]) {
+    evidence.push(`${key} is ${value}`);
+  }
+  const packDir = join(gitDir, "objects", "pack");
+  const packs = await readdir(packDir).catch((err: NodeJS.ErrnoException) => {
+    if (err.code === "ENOENT") return [];
+    throw err;
+  });
+  for (const name of packs.filter((pack) => pack.endsWith(".promisor")).sort()) {
+    evidence.push(`${join(packDir, name)} exists`);
+  }
+  return evidence;
+}
+
+async function historyBlockerIn(gitDir: string, sha: string): Promise<string | null> {
   const shallow = (await scratchGit(gitDir, "rev-parse", "--is-shallow-repository")).trim();
   if (shallow === "true") {
     return `the repository at ${gitDir} is shallow; fetch its full history (git fetch --unshallow, or actions/checkout fetch-depth: 0).`;
   }
-  const partial = await scratchGitResult(gitDir, ["config", "--get", "extensions.partialClone"]);
-  if (partial.code === 0) {
-    return `the repository at ${gitDir} is a partial clone, which would fetch lazily from its promisor remote.`;
+  // Before anything that reads objects: a missing one would be fetched.
+  const partial = await partialCloneEvidence(gitDir);
+  if (partial.length > 0) {
+    return `the repository at ${gitDir} is a partial clone (${partial.join("; ")}), so reading it could fetch from its promisor remote; run from a full clone.`;
   }
-  const present = await scratchGitResult(gitDir, ["cat-file", "-e", `${sha}^{commit}`]);
+  const present = await scratchGitResult(gitDir, ["cat-file", "-e", `${sha}^{commit}`], { env: OFFLINE });
   if (present.code !== 0) {
     return `commit ${sha} is not in the repository at ${gitDir}; fetch it (git fetch origin main).`;
   }
   return null;
+}
+
+/**
+ * Why the repository holding `cwd` cannot supply `sha` with its whole history
+ * offline, or null when it can. A shallow repository may hold the commit but
+ * not its ancestors, which would move every Lag count; a partial one would
+ * fetch missing objects from its promisor remote, and these tests never touch
+ * the network.
+ *
+ * Never rejects: a repository git cannot read is itself the reason. That is a
+ * source tree with no `.git` (a release zip, a container build context), or a
+ * checkout owned by another user whose `safe.directory` entry lives in the
+ * real global config the harness hides. Either way a caller can still fail
+ * under CI and skip elsewhere with the reason. The harness does not trust the
+ * latter with `-c safe.directory`: the upload-pack {@link dogfoodClone}
+ * spawns in the source never sees command-line config, and git 2.45.1 and
+ * later check a local fetch source's ownership, so that would only turn this
+ * skip into a failed fetch.
+ */
+export async function fullHistoryBlocker(cwd: string, sha: string): Promise<string | null> {
+  let gitDir: string;
+  try {
+    gitDir = await commonGitDir(cwd);
+  } catch (err) {
+    return `no repository could be read at ${cwd}: ${errorText(err)}`;
+  }
+  try {
+    return await historyBlockerIn(gitDir, sha);
+  } catch (err) {
+    return `the repository at ${gitDir} could not be read: ${errorText(err)}`;
+  }
+}
+
+/** {@link fullHistoryBlocker} for the repository these tests run from. */
+export function dogfoodCloneBlocker(sha: string): Promise<string | null> {
+  return fullHistoryBlocker(dogfoodDir(), sha);
 }
 
 /**
@@ -284,15 +381,21 @@ export async function dogfoodCloneBlocker(sha: string): Promise<string | null> {
  * Check {@link dogfoodCloneBlocker} first.
  */
 export async function dogfoodClone(sha: string, dest: string): Promise<string> {
-  const source = pathToFileURL(await dogfoodGitDir()).href;
+  const source = pathToFileURL(await commonGitDir(dogfoodDir())).href;
   const server = await bareServer(`${dest}.origin.git`);
   // Protocol v2 serves a reachable sha without the source's uploadpack
   // settings, which belong to that repository and are not the test's to set.
-  await scratchGit(
+  // OFFLINE reaches the upload-pack this spawns in the source: git strips only
+  // repository-scoped variables (command-line config among them) from a local
+  // transport's child.
+  await scratchGitOk(
     server.path,
-    "-c", "protocol.version=2",
-    "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
-    source, `+${sha}:refs/heads/main`,
+    [
+      "-c", "protocol.version=2",
+      "fetch", "--quiet", "--no-tags", "--no-write-fetch-head",
+      source, `+${sha}:refs/heads/main`,
+    ],
+    { env: OFFLINE },
   );
   await cloneVia(server.url, dest, { branch: "main" });
   return dest;
