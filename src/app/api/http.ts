@@ -25,6 +25,7 @@ import {
   type Project,
 } from "@/lib/projects/registry";
 import { resolveAgent, type Agent } from "@/lib/agents";
+import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
 import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 
 /**
@@ -106,10 +107,16 @@ export function internalError(context: string, err: unknown): Response {
 /** Map a thrown value to a response: an HttpError keeps its status; a schema
  *  rejection is the *caller's* 400, not our 500 (routes may use zod's throwing
  *  `.parse` inside `handle` and get the same answer a `safeParse` branch gives);
- *  anything unexpected is a logged, redacted 500 (a bug, not a caller error). */
+ *  a write Publication refused after judging it (the Page moved under it, or a
+ *  structural pass was refused, ADR-0059) is a 409 with its authored message,
+ *  since nothing was written and the message says what to do; anything
+ *  unexpected is a logged, redacted 500 (a bug, not a caller error). */
 export function toResponse(err: unknown): Response {
   if (err instanceof HttpError) return jsonError(err.message, err.status);
   if (err instanceof ZodError) return zodError(err);
+  if (err instanceof PageRevisionConflict || err instanceof StructuralRefusal) {
+    return jsonError(err.message, 409);
+  }
   return internalError("api", err);
 }
 

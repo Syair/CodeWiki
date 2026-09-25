@@ -28,6 +28,7 @@ import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import { withStructuralChange } from "@/lib/wiki/commit";
 import {
   prepareStructural,
+  StructuralRefusal,
   type PreparedPage,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
@@ -123,7 +124,7 @@ async function prepareChange(
     // lane ever applies it.
     { cwd, wikiDir, authority: "human" },
   );
-  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  if (!prepared.ok) throw new StructuralRefusal(prepared);
   return { write: prepared.pages, delete: [...change.delete] };
 }
 

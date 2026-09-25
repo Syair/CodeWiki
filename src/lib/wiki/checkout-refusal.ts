@@ -97,6 +97,27 @@ export function readCheckoutRefusal(raw: unknown): CheckoutRemedyRefusal | null 
 }
 
 /**
+ * Where a Missing-evidence confirmation is taken, for a surface that cannot
+ * take one itself: the drift dashboard's batch results. A refresh's is sent
+ * from the Page's freshness dialog (ADR-0059), which is what the dashboard's
+ * fetch-then-confirm chip says too; the repair panel and the malformed-Page
+ * reformat surfaces answer their own writes' refusals in place.
+ */
+export const CONFIRM_FROM_THE_PAGE =
+  "Open the Page to confirm: its freshness dialog takes the confirmation.";
+
+/**
+ * The same, for a pass that writes many Pages as one reviewed decision
+ * (Refresh Areas, Consolidation, the Category pass). None takes a
+ * confirmation, which answers one Page's refusal, so the human confirms on
+ * the Page the refusal names, whose confirmed write replaces the missing
+ * evidence, and then runs the pass again.
+ */
+export const CONFIRM_FROM_THE_PAGE_THEN_RERUN =
+  "Open that Page to confirm: its freshness dialog takes the confirmation. " +
+  "Then run this pass again.";
+
+/**
  * The Missing-evidence confirmation a human sends in answer to `refusal`, or
  * null when it takes none. Only an `evidence-missing` refusal that lists
  * values and carries its read time is answered, and the answer re-sends both

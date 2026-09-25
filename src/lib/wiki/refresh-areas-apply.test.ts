@@ -306,9 +306,79 @@ describe("applyAreaRefresh", () => {
         git: stampingGit({ cwd: root, extraCommits: 1, behind: 1 }).git,
       }),
     ).rejects.toThrow(/keep: This Page holds evidence newer than/);
+    // A refusal, not a failure: the route answers it with its remedy (409),
+    // where a plain Error would read as an internal one.
+    await expect(
+      applyAreaRefresh({
+        wikiDir,
+        plan: {
+          strategy: "recluster",
+          beforeUnmapped: 0,
+          afterUnmapped: 0,
+          assignments: [],
+          newAreas: [],
+          reclusteredAreas: [
+            {
+              areaId: "AREA_KEEP",
+              title: "Keep",
+              slug: "keep",
+              files: ["src/a.ts"],
+              added: [],
+              removed: [],
+              overlap: 1,
+            },
+          ],
+          dissolvedAreas: [],
+          possiblyMisparentedPages: [],
+        },
+        names: [],
+        cwd: root,
+        git: stampingGit({ cwd: root, extraCommits: 1, behind: 1 }).git,
+      }),
+    ).rejects.toMatchObject({ name: "StructuralRefusal", code: "checkout-behind" });
 
     // Nothing moved: not the survivor, not the dissolved Area, not its child.
     expect(await snapshot(wikiDir)).toEqual(before);
+  });
+
+  it("never creates an Area over a Page whose frontmatter does not parse", async () => {
+    const handWritten = [
+      "---",
+      "title: Fresh subsystem",
+      "type: not-a-type",
+      "generated_at_sha: 0123456789ab",
+      "---",
+      "",
+      "What I meant this Page to be.",
+      "",
+    ].join("\n");
+    root = await seed({
+      alpha: page({ id: "AREA_A", title: "Alpha", role: "area", files: ["src/a.ts"] }),
+      "fresh-subsystem": handWritten,
+    });
+    const wikiDir = join(root, WIKI_DIR);
+
+    const result = await applyAreaRefresh({
+      wikiDir,
+      plan: {
+        strategy: "assign",
+        beforeUnmapped: 1,
+        afterUnmapped: 0,
+        assignments: [],
+        newAreas: [{ key: "new-0", files: ["src/fresh.ts"] }],
+        reclusteredAreas: [],
+        dissolvedAreas: [],
+        possiblyMisparentedPages: [],
+      },
+      names: [
+        { key: "new-0", title: "Fresh subsystem", purpose: "Owns the fresh subsystem.", files: ["src/fresh.ts"] },
+      ],
+      cwd: root,
+      git: testGit(root),
+    });
+
+    expect(result.created.map((area) => area.slug)).toEqual(["fresh-subsystem-2"]);
+    expect(await readFile(join(wikiDir, "fresh-subsystem.mdx"), "utf8")).toBe(handWritten);
   });
 });
 

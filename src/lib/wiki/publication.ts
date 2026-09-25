@@ -61,6 +61,7 @@ import {
 import { withWikiWrite } from "./expand-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
+import { PageRevisionConflict } from "./publication-errors";
 import { remedyInstruction } from "./placement-summary";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
 import { readPage } from "./read";
@@ -307,19 +308,56 @@ export type PreparedPage = {
   readonly locatedAt: string | null;
 };
 
+// Thrown by the integrators below and by the structural passes; they live in
+// a module of their own so the route boundary can map them to a 409 without
+// importing Publication.
+export { PageRevisionConflict, StructuralRefusal } from "./publication-errors";
+
 /**
- * The Page on disk no longer holds the bytes a write was prepared against.
- * Thrown by {@link publish} before anything is written: every judgment
- * `prepare` made from those bytes, Monotone capture's included, would be
- * about a Page that no longer exists.
+ * Throw {@link PageRevisionConflict} unless the slug `page` names still holds
+ * exactly what it was prepared against: its prior's bytes, or, for a create
+ * at a slug the writer chose (a Category or an Area), no file at all. A
+ * create never replaces a file: `loadPageDocs` skips a Page whose frontmatter
+ * does not parse, so a slug can look free while a human's Page stands there
+ * (ADR-0059: a stamp never lands over evidence nobody judged).
+ *
+ * Every integrator runs it inside its wiki-lock section before its first
+ * write, for every Page, so a change is all-or-nothing. The lock can degrade
+ * to none (`withWikiWrite` writes unlocked when it waits too long), and then
+ * this re-read is what stands between a structural change and bytes another
+ * writer landed since it read the corpus.
  */
-export class PageRevisionConflict extends Error {
-  constructor(readonly slug: string) {
-    super(
-      `Page "${slug}" changed on disk after this write read it, so what the write decided ` +
-        `from that read no longer holds. Nothing was written.`,
-    );
-    this.name = "PageRevisionConflict";
+export async function assertPriorStands(page: PreparedPage, wikiDir: string): Promise<void> {
+  // A fresh slug is claimed atomically at write time instead.
+  if (page.slug === null) return;
+  const current = await readPage(page.slug, wikiDir);
+  if (page.prior === null) {
+    if (current !== null) throw new PageRevisionConflict(page.slug, "taken");
+    return;
+  }
+  if (current?.source !== page.prior) throw new PageRevisionConflict(page.slug);
+}
+
+/**
+ * Write an accepted Page at the slug it was prepared for: over its prior, or
+ * as a create that claims the slug atomically and never replaces a file, so a
+ * Page that appeared after {@link assertPriorStands} looked is refused too.
+ */
+export async function writePreparedAt(
+  page: PreparedPage,
+  wikiDir: string,
+  context: string,
+): Promise<{ slug: string; path: string }> {
+  assertPrepared(page, context);
+  const { slug } = page;
+  if (slug === null) {
+    throw new Error(`${context}: a Page with no slug claims a fresh one; it is not written at one.`);
+  }
+  try {
+    return await writePage(slug, page.source, { wikiDir, overwrite: page.prior !== null });
+  } catch (err) {
+    if (err instanceof PageExistsError) throw new PageRevisionConflict(slug, "taken");
+    throw err;
   }
 }
 
@@ -1466,11 +1504,13 @@ const SLUG_CLAIM_ATTEMPTS = 5;
  * and the loser re-resolves.
  *
  * A Page prepared against bytes on disk is re-read here, inside the section,
- * and written only while those bytes still stand: otherwise it throws
- * {@link PageRevisionConflict} and writes nothing. A caller that read them
- * under the lock it publishes in always passes; one that prepared outside it
- * (a regeneration, which cannot hold the lock through an Agent run) is caught
- * here instead of overwriting a Page nobody judged.
+ * and written only while those bytes still stand, and a create at a named
+ * slug only while no file stands there: otherwise it throws
+ * {@link PageRevisionConflict} and writes nothing ({@link assertPriorStands}).
+ * A caller that read them under the lock it publishes in always passes; one
+ * that prepared outside it (a regeneration, which cannot hold the lock
+ * through an Agent run) is caught here instead of overwriting a Page nobody
+ * judged.
  */
 export async function publish(
   page: PreparedPage,
@@ -1479,22 +1519,13 @@ export async function publish(
   const { wikiDir } = opts;
   assertPrepared(page, opts.context);
   return withWikiWrite(wikiDir, async () => {
-    if (page.prior !== null) {
-      // prepare() refuses a prior without a slug, so the slug is always set.
-      const slug = page.slug!;
-      const current = await readPage(slug, wikiDir);
-      if (current?.source !== page.prior) throw new PageRevisionConflict(slug);
-    }
+    // prepare() refuses a prior without a slug, so a prior is always checked.
+    await assertPriorStands(page, wikiDir);
 
-    let written: { slug: string; path: string };
-    if (page.slug !== null) {
-      written = await writePage(page.slug, page.source, {
-        wikiDir,
-        overwrite: true,
-      });
-    } else {
-      written = await claimSlug(page, wikiDir);
-    }
+    const written =
+      page.slug !== null
+        ? await writePreparedAt(page, wikiDir, opts.context)
+        : await claimSlug(page, wikiDir);
 
     // Only now that the Page is on disk: a write refused or failed before
     // this point persists no policy (ADR-0059).

@@ -1903,6 +1903,30 @@ describe("Publication", () => {
         await publish(again, { wikiDir, context: "test" });
         expect(await readFile(path, "utf8")).toContain("Replacement prose");
       });
+
+      it("never lets a create at a named slug replace a file standing there", async () => {
+        // A Category or an Area names the slug it creates. A file there,
+        // parseable or not, is a Page nobody judged, so the create refuses
+        // rather than overwrite it, and persists no detected policy.
+        const create = await prepared(
+          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          draft({}),
+          { slug: "login-flow" },
+        );
+        if (!create.ok) throw new Error("fixture");
+        expect(create.page.policyWrites).not.toEqual({});
+        const path = join(wikiDir, "login-flow.mdx");
+        const standing = "---\ntitle: Login flow\ntype: not-a-type\n---\n\nA human's Page.\n";
+        await writeFile(path, standing, "utf8");
+
+        const refused = publish(create.page, { wikiDir, context: "test" });
+        await expect(refused).rejects.toBeInstanceOf(PageRevisionConflict);
+        await expect(refused).rejects.toThrow(/A Page already stands at "login-flow"/);
+        expect(await readFile(path, "utf8")).toBe(standing);
+        await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      });
     });
   });
 });

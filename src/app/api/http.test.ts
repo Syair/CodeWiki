@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { handle, HttpError, jsonError, toResponse } from "@/app/api/http";
+import { CONFIRM_FROM_THE_PAGE_THEN_RERUN } from "@/lib/wiki/checkout-refusal";
+import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
 
 const Action = z.discriminatedUnion("op", [
   z.object({
@@ -52,6 +54,29 @@ describe("toResponse", () => {
     expect(line).toContain(body.ref);
     expect(logged.mock.calls[0]![1]).toMatchObject({ message: secret });
     logged.mockRestore();
+  });
+
+  it("answers a write Publication refused after judging it with a 409 and its remedy", async () => {
+    // Nothing was written either way, and each message is authored for the
+    // person who asked: a structural pass that stood in its own way, or a
+    // Page another writer moved under it (ADR-0059).
+    const refused = new StructuralRefusal({
+      code: "evidence-missing",
+      errors: ["keep: This Page holds evidence the code repository's clone does not have."],
+    });
+    const res = toResponse(refused);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({
+      error:
+        "keep: This Page holds evidence the code repository's clone does not have. " +
+        CONFIRM_FROM_THE_PAGE_THEN_RERUN,
+    });
+
+    const moved = toResponse(new PageRevisionConflict("keep"));
+    expect(moved.status).toBe(409);
+    expect(((await moved.json()) as { error: string }).error).toContain(
+      'Page "keep" changed on disk after this write read it',
+    );
   });
 
   it("still returns an authored HttpError message verbatim", async () => {

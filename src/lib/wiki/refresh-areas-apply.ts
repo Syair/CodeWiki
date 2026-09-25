@@ -1,12 +1,12 @@
 import { join } from "node:path";
 import type { PageDoc } from "./wiki-pages";
 import { withStructuralChange, type StructuralOutcome } from "./commit";
-import { prepareStructural, type PublicationIntent } from "./publication";
+import { prepareStructural, StructuralRefusal, type PublicationIntent } from "./publication";
 import { joinPage } from "@/lib/drift/frontmatter";
 import type { GitPort } from "@/lib/git";
 import { newPageId } from "./id";
 import { slugify } from "./slug";
-import { isValidSlug } from "./read";
+import { isValidSlug, listSlugs } from "./read";
 import {
   rewriteCrossLinkId,
   unwrapCrossLinkId,
@@ -160,6 +160,12 @@ export type AreaRefreshAreaSummary = {
 export type CommitAreaRefreshResult =
   | { ok: false; reason: "invalid-names"; issues: string[] }
   | { ok: false; reason: "stale-proposal"; message: string }
+  /**
+   * Publication refused a Page of the pass (ADR-0059: the checkout, the
+   * stamp, or Monotone capture), so nothing was written. `message` is the
+   * {@link StructuralRefusal}'s, which says what to do.
+   */
+  | { ok: false; reason: "refused"; message: string }
   | {
       ok: true;
       applied: Omit<ApplyAreaRefreshResult, "map">;
@@ -216,16 +222,27 @@ export async function commitAreaRefresh(input: {
     };
   }
 
-  const { map, ...applied } = await applyAreaRefresh({
-    wikiDir: input.wikiDir,
-    plan,
-    names: input.names,
-    cwd: input.cwd,
-    ...(input.git ? { git: input.git } : {}),
-    ...(input.selectedAssignments ? { selectedAssignments: input.selectedAssignments } : {}),
-    ...(input.selectedNewAreas ? { selectedNewAreas: input.selectedNewAreas } : {}),
-    ...(input.now ? { now: input.now } : {}),
-  });
+  let result: ApplyAreaRefreshResult;
+  try {
+    result = await applyAreaRefresh({
+      wikiDir: input.wikiDir,
+      plan,
+      names: input.names,
+      cwd: input.cwd,
+      ...(input.git ? { git: input.git } : {}),
+      ...(input.selectedAssignments ? { selectedAssignments: input.selectedAssignments } : {}),
+      ...(input.selectedNewAreas ? { selectedNewAreas: input.selectedNewAreas } : {}),
+      ...(input.now ? { now: input.now } : {}),
+    });
+  } catch (error) {
+    // A refusal is an outcome the reviewer acts on, not an internal error:
+    // its message names the remedy, and the pass wrote nothing.
+    if (error instanceof StructuralRefusal) {
+      return { ok: false, reason: "refused", message: error.message };
+    }
+    throw error;
+  }
+  const { map, ...applied } = result;
   const coverage = computeCoverage({
     universe: graph.report.files.map((file) => file.path),
     edges: graph.edges,
@@ -270,7 +287,10 @@ async function planAreaRefreshChange(input: {
       .map((doc) => [doc.id, doc]),
   );
   const nameByKey = new Map(input.names.map((area) => [area.key, area]));
-  const taken = new Set(docs.map((doc) => doc.slug));
+  // Every Page file on disk, not just the docs that parsed: `loadPageDocs`
+  // skips a Page whose frontmatter fails the schema, and a new Area must
+  // never take its slug (Publication refuses that create at the write too).
+  const taken = new Set([...(await listSlugs(input.wikiDir)), ...docs.map((doc) => doc.slug)]);
   const now = input.now ?? new Date();
   const changed = new Map<PageDoc, PublicationIntent>();
   const created: ApplyAreaRefreshResult["created"] = [];
@@ -392,7 +412,7 @@ async function planAreaRefreshChange(input: {
       now: () => now,
     },
   );
-  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  if (!prepared.ok) throw new StructuralRefusal(prepared);
   return {
     change: { write: prepared.pages, delete: deleteSlugs },
     result: {

@@ -17,11 +17,12 @@ import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
-import { isValidSlug } from "@/lib/wiki/read";
+import { isValidSlug, listSlugs } from "@/lib/wiki/read";
 import { deletePage } from "@/lib/wiki/write";
 import {
   prepareStructural,
   publish,
+  StructuralRefusal,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
 import type { GitPort } from "@/lib/git";
@@ -71,6 +72,9 @@ function categoryBody(purpose: string): string {
  * a reserved route word (`drift`, `plan`, …). A reserved or otherwise invalid
  * base is suffixed (`drift` → `drift-2`) rather than rejected, so a Category may
  * carry any title.
+ *
+ * `taken` holds every Page file on disk ({@link takenSlugs}), not just the
+ * docs that parsed: a slug is not free because its Page is malformed.
  */
 function uniqueSlug(title: string, taken: Set<string>): string {
   const base = slugify(title);
@@ -79,6 +83,17 @@ function uniqueSlug(title: string, taken: Set<string>): string {
   while (!isValidSlug(slug) || taken.has(slug)) slug = `${base}-${n++}`;
   taken.add(slug);
   return slug;
+}
+
+/**
+ * The slugs a new Category may not take: every Page file on disk, whether or
+ * not its frontmatter parses, and every doc of the corpus. `loadPageDocs`
+ * skips a Page whose frontmatter fails the schema, so a slug read off the
+ * docs alone could name a hand-edited Page, and the create would replace it
+ * (Publication refuses that as well, at the write).
+ */
+async function takenSlugs(wikiDir: string, docs: readonly PageDoc[]): Promise<Set<string>> {
+  return new Set([...(await listSlugs(wikiDir)), ...docs.map((doc) => doc.slug)]);
 }
 
 /** Who a pass acts for and where it writes: the same for every Page of it. */
@@ -157,7 +172,7 @@ async function publishPass(
       now: () => target.now,
     },
   );
-  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  if (!prepared.ok) throw new StructuralRefusal(prepared);
   for (const page of prepared.pages) {
     await publish(page, {
       wikiDir: target.wikiDir,
@@ -266,7 +281,7 @@ async function applyCategoryPlanUnlocked(input: {
   const now = input.now ?? new Date();
   const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
-  const taken = new Set(docs.map((d) => d.slug));
+  const taken = await takenSlugs(wikiDir, docs);
 
   const writes: PassWrites = new Map();
   const created: CreatedCategory[] = [];
@@ -339,7 +354,7 @@ async function applyRebalanceUnlocked(input: {
   const now = input.now ?? new Date();
   const docs = await loadApplyCorpus(wikiDir, input);
   const docById = new Map(docs.map((d) => [d.id, d] as const));
-  const taken = new Set(docs.map((d) => d.slug));
+  const taken = await takenSlugs(wikiDir, docs);
 
   const writes: PassWrites = new Map();
   const created: CreatedCategory[] = [];

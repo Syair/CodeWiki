@@ -22,11 +22,13 @@
 import { validateForest } from "@/lib/wiki/categories";
 import {
   assertPrepared,
+  assertPriorStands,
   persistPolicyWrites,
+  writePreparedAt,
   type PreparedPage,
 } from "@/lib/wiki/publication";
 import type { PolicyWrites } from "@/lib/wiki/policy";
-import { writePage, deletePage } from "@/lib/wiki/write";
+import { deletePage } from "@/lib/wiki/write";
 import { withWikiWrite } from "@/lib/wiki/expand-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
@@ -96,29 +98,36 @@ async function commitChange(
   wikiDir: string,
   change: StructuralChange,
 ): Promise<RoutingMap> {
+  const writes = change.write ?? [];
+  for (const page of writes) {
+    // The type brand survives an object spread, so it alone would let a
+    // hand-stamped copy through here. This is the check that holds.
+    assertPrepared(page, "structural commit");
+    if (page.slug === null) {
+      throw new Error(
+        "A structural write must name the slug it replaces; " +
+          "claiming a fresh slug is the content write's job.",
+      );
+    }
+  }
+  // Every Page is re-read before the first write, as publish() re-reads its
+  // one: a structural change is judged against the corpus this section
+  // loaded (Monotone capture's I6 among the judgments, ADR-0059), and the
+  // lock that was meant to keep it current degrades to none when another
+  // writer holds it too long. Checking all first keeps the change
+  // all-or-nothing: a moved Page, or a file standing where a create meant
+  // to go, refuses the whole change before anything lands.
+  await Promise.all(writes.map((page) => assertPriorStands(page, wikiDir)));
   // Writes-before-deletes is the load-bearing ordering; within each phase the
   // files are independent (each op touches only its own slug), so the two
   // phases run as parallel batches rather than serial round-trips.
-  await Promise.all(
-    (change.write ?? []).map((page) => {
-      // The type brand survives an object spread, so it alone would let a
-      // hand-stamped copy through here. This is the check that holds.
-      assertPrepared(page, "structural commit");
-      if (page.slug === null) {
-        throw new Error(
-          "A structural write must name the slug it replaces; " +
-            "claiming a fresh slug is the content write's job.",
-        );
-      }
-      return writePage(page.slug, page.source, { wikiDir, overwrite: true });
-    }),
-  );
+  await Promise.all(writes.map((page) => writePreparedAt(page, wikiDir, "structural commit")));
   // Once for the whole change, and only after every write landed: a batch
   // that threw above persists nothing (ADR-0059). Its Pages share one anchor,
   // so the union is that anchor's writes.
   const policyWrites: PolicyWrites = Object.assign(
     {},
-    ...(change.write ?? []).map((page) => page.policyWrites),
+    ...writes.map((page) => page.policyWrites),
   );
   await persistPolicyWrites(wikiDir, policyWrites, "structural commit");
   await Promise.all(

@@ -1,5 +1,5 @@
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import { CONFIRM_FROM_THE_PAGE, type CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
 
@@ -8,15 +8,9 @@ export type RefreshFailure =
   | Exclude<RefreshPageResult, { status: "updated" | "revalidation-required" }>
   | RefreshTransportError;
 
-/**
- * Where a Missing-evidence confirmation is taken, for a surface that cannot
- * take one itself: the drift dashboard's batch results. A refresh's is sent
- * from the Page's freshness dialog (ADR-0059), which is what the dashboard's
- * fetch-then-confirm chip says too; the repair panel and the malformed-Page
- * reformat surfaces answer their own writes' refusals in place.
- */
-export const CONFIRM_FROM_THE_PAGE =
-  "Open the Page to confirm: its freshness dialog takes the confirmation.";
+// Worded once, beside the refusal it answers, so the structural passes'
+// variant cannot drift from it.
+export { CONFIRM_FROM_THE_PAGE };
 
 /**
  * A Checkout refusal (ADR-0059) in the words every refresh and Revalidation

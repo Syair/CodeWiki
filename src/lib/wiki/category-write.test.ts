@@ -1,4 +1,4 @@
-import { access, mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -145,6 +145,38 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     expect(JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8"))).toEqual({
       trunk: "main",
     });
+  });
+
+  it("never mints a Category over a Page whose frontmatter does not parse", async () => {
+    // Not a doc (its type fails the schema), so its slug looks free to the
+    // corpus; its evidence and its body are still a human's, never judged.
+    const handWritten = [
+      "---",
+      "title: Security",
+      "type: not-a-type",
+      "generated_at_sha: 0123456789ab",
+      "references:",
+      "  - kind: file",
+      "    path: src/auth.ts",
+      "    located_at: 0123456789ab",
+      "---",
+      "",
+      "What I meant this Page to be.",
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, "security.mdx"), handWritten, "utf8");
+    expect((await loadPageDocs(wikiDir)).some((doc) => doc.slug === "security")).toBe(false);
+
+    const { created } = await applyCategoryPlan({
+      wikiDir,
+      cwd: root,
+      authority: "human",
+      git: testGit,
+      plan: { categories: [{ title: "Security", purpose: "Security.", pageIds: ["ID_A"] }] },
+    });
+
+    expect(created.map((category) => category.slug)).toEqual(["security-2"]);
+    expect(await readFile(join(wikiDir, "security.mdx"), "utf8")).toBe(handWritten);
   });
 });
 
