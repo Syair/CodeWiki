@@ -1,20 +1,24 @@
 /**
- * The ADR-0041 truth table, executable (COD-177).
+ * The ADR-0041 truth table, executable (COD-177), with ADR-0059's Checkout
+ * remedy axis.
  *
  * The five states the ADR names, each at low and high Lag, plus the Unknown
- * anchor — and the two invariants that hold across every cell: the
- * recommendation is advisory, and the only action ever withheld is Refresh on a
- * Broken Page.
+ * anchor; the six-branch order; the remedies pull and fetch full history; and
+ * the invariants that hold across every cell: without a remedy the
+ * recommendation is advisory and the only action withheld is Refresh on a
+ * Broken Page, and under a remedy nothing that stamps is offered and the
+ * remedy is named once.
  */
 import { describe, expect, it } from "vitest";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
-import type { PageLag } from "./lag";
+import { lagUnknown, type LagUnknownCause, type PageLag } from "./lag";
 import {
   freshnessVerdict,
   type FreshnessInput,
   type RepairAction,
 } from "./freshness-verdict";
-import type { RefStatus } from "@/lib/drift/classify";
+import { remedyInstruction, UNPLACED, type PagePlacementSummary } from "./placement-summary";
+import type { NotCompared, RefStatus } from "@/lib/drift/classify";
 
 const T = DEFAULT_FRESHNESS_THRESHOLDS;
 
@@ -32,6 +36,15 @@ const unknownLag: PageLag = {
   reason: "Anchor abc1234 is not on main's first-parent history.",
 };
 
+/** Every evidence value placed on the trunk and contained in HEAD. */
+const PLACED: PagePlacementSummary = { trunk: "main", newer: [], shallow: [], incomplete: false };
+/** The anchor is newer than HEAD: pull. */
+const PULL: PagePlacementSummary = { ...PLACED, newer: ["abc1234"] };
+/** The anchor lies past a shallow boundary: fetch full history. */
+const SHALLOW: PagePlacementSummary = { ...PLACED, shallow: ["abc1234"] };
+
+const behind: NotCompared = { cause: "checkout-behind", value: "evidence", commit: "abc1234" };
+
 /** `drifted` of `total` References carry a non-fresh status. */
 function refs(total: number, drifted: number, status: RefStatus = "stale") {
   return Array.from({ length: total }, (_, index) => ({
@@ -39,13 +52,47 @@ function refs(total: number, drifted: number, status: RefStatus = "stale") {
   }));
 }
 
-const verdict = (input: FreshnessInput) => freshnessVerdict(input, T);
+/** `held` References placement kept out of the comparison, then `compared` others. */
+function heldRefs(held: number, compared: ReturnType<typeof refs> = []) {
+  return [
+    ...Array.from({ length: held }, () => ({ status: "unknown" as RefStatus, notCompared: behind })),
+    ...compared,
+  ];
+}
+
+type Cell = Omit<FreshnessInput, "placement"> & { placement?: PagePlacementSummary };
+/** Placed on the trunk unless a cell says otherwise: today's reading. */
+const verdict = (input: Cell) => freshnessVerdict({ placement: PLACED, ...input }, T);
+
+/** A Lag Unknown for each cause, worded by the one table. */
+const LAG_BY_CAUSE: Record<LagUnknownCause, PageLag> = {
+  "no-anchor": lagUnknown("no-anchor", {}),
+  "off-line": lagUnknown("off-line", { anchor: "abc1234", trunk: "main", truncated: false }),
+  "checkout-behind": lagUnknown("checkout-behind", { anchor: "abc1234", trunk: "main", basis: "main@abc1234abc12" }),
+  "fetch-full-history": lagUnknown("fetch-full-history", { anchor: "abc1234" }),
+  "no-trunk": lagUnknown("no-trunk", { configError: null }),
+  "git-too-old": lagUnknown("git-too-old", { floor: "2.31.0", version: "2.30.1" }),
+  "history-unreadable": lagUnknown("history-unreadable", { filters: ["tree:0"] }),
+  "git-timed-out": lagUnknown("git-timed-out", { basis: "origin/main@abc1234abc12" }),
+  failed: lagUnknown("failed", { basis: null }),
+};
+const RECOVERY: LagUnknownCause[] = ["no-anchor", "off-line", "git-timed-out"];
+const FALL_THROUGH: LagUnknownCause[] = [
+  "no-trunk",
+  "git-too-old",
+  "history-unreadable",
+  "failed",
+  // Only a placement with no remedy carries these, and then a Revalidation
+  // could not restore the number either.
+  "checkout-behind",
+  "fetch-full-history",
+];
 
 describe("the five states ADR-0041 names", () => {
   it("Fresh at lag 0 asks for nothing at all", () => {
     const result = verdict({ drift: "fresh", lag: noLag, refs: refs(4, 0) });
 
-    expect(result).toMatchObject({ tone: "none", recommended: null });
+    expect(result).toMatchObject({ tone: "none", recommended: null, remedy: null });
     expect(result.headline).toBe("Up to date");
   });
 
@@ -173,54 +220,248 @@ describe("the five states ADR-0041 names", () => {
       "Trunk has moved on by 2 commits",
     );
   });
+
+  it("keeps every known-Lag clause's bytes where clauses join", () => {
+    // The dogfood golden pins these on a real wiki; here they are pinned
+    // where the joining happens, one sentence per clause and one space apart.
+    expect(verdict({ drift: "unknown", lag: lowLag, refs: refs(3, 0, "unknown") }).reason).toBe(
+      "Drift could not compare every citation against the current tree. Trunk has moved on " +
+        "by 2 commits over 1 day. Revalidating re-captures the evidence without rewriting the prose.",
+    );
+    expect(verdict({ drift: "stale", lag: noLag, refs: refs(10, 1) }).reason).toBe(
+      "1 of 10 citations changed (10%). No trunk commit has touched a cited file since. Every " +
+        "cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+    );
+    expect(verdict({ drift: "stale", lag: lowLag, refs: refs(4, 3) }).reason).toBe(
+      `3 of 4 citations drifted (75%, at or above this wiki's ${Math.round(T.staleRatio * 100)}% ` +
+        "threshold), so an anchored edit would be patching most of the Page. Trunk has moved " +
+        "on by 2 commits over 1 day.",
+    );
+    expect(verdict({ drift: "broken", lag: highLag, refs: refs(3, 1, "broken") }).reason).toBe(
+      "1 of 3 citations no longer resolves. An incremental Refresh has nothing left to anchor " +
+        `on, so start by looking at what the missing code became, and note ${T.lag + 7} commits ` +
+        "over 3 weeks landed since.",
+    );
+  });
+});
+
+describe("the six-branch order (ADR-0059)", () => {
+  it("1. Broken outranks a remedy, investigates, offers nothing beside it and names the remedy", () => {
+    for (const [placement, remedy] of [
+      [PULL, "pull"],
+      [SHALLOW, "fetch-full-history"],
+    ] as const) {
+      const result = verdict({ drift: "broken", lag: lowLag, refs: refs(3, 1, "broken"), placement });
+
+      expect(result).toMatchObject({
+        tone: "alert",
+        headline: "A cited symbol is gone",
+        recommended: "investigate",
+        alternates: [],
+        remedy,
+      });
+      expect(result.reason).toBe(
+        "1 of 3 citations no longer resolves. An incremental Refresh has nothing left to anchor " +
+          "on, so start by looking at what the missing code became. " +
+          remedyInstruction(remedy, "main"),
+      );
+    }
+  });
+
+  it("2. pull: a note naming how many citations went uncompared, with no recommendation", () => {
+    const result = verdict({
+      drift: "unknown",
+      lag: lowLag,
+      refs: heldRefs(2, refs(1, 0)),
+      placement: PULL,
+    });
+
+    expect(result).toEqual({
+      drift: "unknown",
+      lag: lowLag,
+      staleRatio: 0,
+      remedy: "pull",
+      tone: "note",
+      headline: "Newer than this checkout",
+      reason:
+        "2 of 3 citations were not compared, because this Page holds evidence newer than this " +
+        "checkout, whose working tree predates the code it describes. " +
+        "Pull main in the code repository before any write on this Page.",
+      recommended: null,
+      alternates: [],
+    });
+    expect(
+      verdict({ drift: "unknown", lag: lowLag, refs: heldRefs(1), placement: PULL }).reason,
+    ).toContain("1 of 1 citation was not compared, because this Page holds evidence newer");
+  });
+
+  it("2. pull on a Page no Reference was held back from says why without counting", () => {
+    const result = verdict({ drift: "fresh", lag: noLag, refs: [], placement: PULL });
+
+    expect(result.reason).toBe(
+      "This Page holds evidence newer than this checkout, whose working tree predates the code " +
+        "it describes. Pull main in the code repository before any write on this Page.",
+    );
+  });
+
+  it("2. fetch full history: a note with no recommendation, naming the unshallow", () => {
+    const result = verdict({
+      drift: "stale",
+      lag: LAG_BY_CAUSE["fetch-full-history"],
+      refs: refs(4, 1),
+      placement: SHALLOW,
+    });
+
+    expect(result).toMatchObject({
+      tone: "note",
+      headline: "History too shallow to judge",
+      recommended: null,
+      alternates: [],
+      remedy: "fetch-full-history",
+    });
+    expect(result.reason).toBe(
+      "This clone is shallow, and this Page's evidence lies past the history it holds, so how far " +
+        "behind trunk the Page is cannot be judged here. " +
+        "Fetch full history (git fetch --unshallow) in the code repository before any write on this Page.",
+    );
+  });
+
+  it("2. a remedy outranks a Lag Unknown and every drift state below Broken", () => {
+    for (const drift of ["fresh", "stale", "unknown"] as const) {
+      for (const lag of [noLag, highLag, unknownLag, LAG_BY_CAUSE["no-trunk"]]) {
+        expect(verdict({ drift, lag, refs: refs(4, drift === "stale" ? 3 : 0), placement: PULL })).toMatchObject({
+          headline: "Newer than this checkout",
+          recommended: null,
+          alternates: [],
+        });
+      }
+    }
+  });
+
+  it("names the trunk the remedy is about, or the trunk in general without a basis", () => {
+    const upstream = verdict({ drift: "fresh", lag: noLag, refs: [], placement: { ...PULL, trunk: "develop" } });
+    expect(upstream.reason).toContain("Pull develop in the code repository");
+    const none = verdict({ drift: "fresh", lag: noLag, refs: [], placement: { ...PULL, trunk: null } });
+    expect(none.reason).toContain("Pull the trunk in the code repository");
+  });
+
+  it("3. an off-line, missing or timed-out anchor keeps today's recovery words and advice", () => {
+    for (const cause of RECOVERY) {
+      const lag = LAG_BY_CAUSE[cause];
+      for (const drift of ["fresh", "stale", "unknown"] as const) {
+        const result = verdict({ drift, lag, refs: refs(4, drift === "stale" ? 1 : 0) });
+        expect(result, cause).toMatchObject({
+          headline: "Lag cannot be measured for this Page",
+          tone: drift === "fresh" ? "note" : "warning",
+          recommended: drift === "fresh" ? "revalidate" : "regenerate",
+          remedy: null,
+        });
+        expect(result.reason, cause).toBe(
+          `${lag.kind === "unknown" ? lag.reason : ""} Drift still reports "${drift}" from the ` +
+            "captured evidence, but no claim about how far behind trunk this Page is can be made " +
+            "until its anchor is back on trunk.",
+        );
+      }
+    }
+  });
+
+  it("4-6. a Lag no Revalidation restores falls through to the drift state, escalating nothing", () => {
+    for (const cause of FALL_THROUGH) {
+      const lag = LAG_BY_CAUSE[cause];
+      const lagReason = lag.kind === "unknown" ? lag.reason : "";
+
+      const fresh = verdict({ drift: "fresh", lag, refs: refs(4, 0) });
+      expect(fresh, cause).toMatchObject({ tone: "none", headline: "Up to date", recommended: null });
+      // The Lag-unavailable clause stands where "no trunk commit has touched" would.
+      expect(fresh.reason, cause).toBe(`Every citation matches. ${lagReason}`);
+      expect(fresh.alternates).toEqual(["refresh", "regenerate", "revalidate", "investigate"]);
+
+      const area = verdict({ drift: "fresh", lag, refs: refs(4, 3) });
+      expect(area.reason, cause).toBe(
+        `3 of 4 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048). ${lagReason}`,
+      );
+
+      const unknown = verdict({ drift: "unknown", lag, refs: refs(3, 0, "unknown") });
+      expect(unknown, cause).toMatchObject({ recommended: "revalidate" });
+      expect(unknown.reason, cause).toBe(
+        "Drift could not compare every citation against the current tree. Revalidating " +
+          "re-captures the evidence without rewriting the prose.",
+      );
+
+      const little = verdict({ drift: "stale", lag, refs: refs(10, 1) });
+      expect(little, cause).toMatchObject({ headline: "A little behind", recommended: "refresh" });
+      expect(little.reason, cause).toBe(
+        "1 of 10 citations changed (10%). Every cited symbol still resolves, so an anchored " +
+          "Refresh can patch just what moved.",
+      );
+
+      const moved = verdict({ drift: "stale", lag, refs: refs(4, 3) });
+      expect(moved, cause).toMatchObject({ recommended: "regenerate" });
+      expect(moved.reason.endsWith("patching most of the Page."), cause).toBe(true);
+    }
+  });
+
+  it("reads a Page placement never reached as today's verdict, with no remedy", () => {
+    for (const input of [
+      { drift: "stale" as const, lag: lowLag, refs: refs(10, 1) },
+      { drift: "fresh" as const, lag: unknownLag, refs: refs(4, 0) },
+    ]) {
+      const unplaced = verdict({ ...input, placement: UNPLACED });
+      expect(unplaced).toEqual(verdict(input));
+      expect(unplaced.remedy).toBeNull();
+    }
+  });
 });
 
 describe("the recommendation truth table", () => {
   // Each row: a drift state with its References, then the recommendation at
-  // Lag 0, low Lag, high Lag and Unknown Lag. One table, so a change to any
-  // cell is a visible edit here rather than a side effect of another rule.
+  // Lag 0, low Lag, high Lag and Unknown Lag, then under pull and under fetch
+  // full history. One table, so a change to any cell is a visible edit here
+  // rather than a side effect of another rule.
   const table: Array<
     [string, Pick<FreshnessInput, "drift" | "refs">, (RepairAction | null)[]]
   > = [
-    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate"]],
+    ["Fresh", { drift: "fresh", refs: refs(4, 0) }, [null, null, "regenerate", "revalidate", null, null]],
     [
       // An Area's coarse roll-up (ADR-0048): Fresh, with changed citations.
       "Fresh Area, changed citations",
       { drift: "fresh", refs: refs(4, 3) },
-      [null, null, "regenerate", "revalidate"],
+      [null, null, "regenerate", "revalidate", null, null],
     ],
     [
       "Stale, low ratio",
       { drift: "stale", refs: refs(10, 1) },
-      ["refresh", "refresh", "regenerate", "regenerate"],
+      ["refresh", "refresh", "regenerate", "regenerate", null, null],
     ],
     [
       "Stale, high ratio",
       { drift: "stale", refs: refs(4, 3) },
-      ["regenerate", "regenerate", "regenerate", "regenerate"],
+      ["regenerate", "regenerate", "regenerate", "regenerate", null, null],
     ],
     [
       "Broken",
       { drift: "broken", refs: refs(3, 1, "broken") },
-      ["investigate", "investigate", "investigate", "investigate"],
+      ["investigate", "investigate", "investigate", "investigate", "investigate", "investigate"],
     ],
     [
       "Unknown drift",
       { drift: "unknown", refs: refs(3, 0, "unknown") },
-      ["revalidate", "revalidate", "revalidate", "regenerate"],
+      ["revalidate", "revalidate", "revalidate", "regenerate", null, null],
     ],
   ];
-  const lags: Array<[string, PageLag]> = [
-    ["lag 0", noLag],
-    ["low lag", lowLag],
-    ["high lag", highLag],
-    ["unknown lag", unknownLag],
+  const columns: Array<[string, PageLag, PagePlacementSummary]> = [
+    ["lag 0", noLag, PLACED],
+    ["low lag", lowLag, PLACED],
+    ["high lag", highLag, PLACED],
+    ["unknown lag", unknownLag, PLACED],
+    ["low lag under pull", lowLag, PULL],
+    ["unknown lag under fetch full history", LAG_BY_CAUSE["fetch-full-history"], SHALLOW],
   ];
 
   for (const [label, input, expected] of table) {
-    lags.forEach(([lagLabel, lag], index) => {
-      it(`${label} at ${lagLabel} recommends ${expected[index] ?? "nothing"}`, () => {
-        expect(verdict({ ...input, lag }).recommended).toBe(expected[index]);
+    columns.forEach(([column, lag, placement], index) => {
+      it(`${label} at ${column} recommends ${expected[index] ?? "nothing"}`, () => {
+        expect(verdict({ ...input, lag, placement }).recommended).toBe(expected[index]);
       });
     });
   }
@@ -229,23 +470,33 @@ describe("the recommendation truth table", () => {
 describe("invariants that hold in every cell", () => {
   const cells: FreshnessInput[] = [];
   for (const drift of ["fresh", "stale", "broken", "unknown"] as RefStatus[]) {
-    for (const lag of [noLag, lowLag, highLag, unknownLag]) {
+    for (const lag of [noLag, lowLag, highLag, ...Object.values(LAG_BY_CAUSE)]) {
       for (const drifted of [0, 1, 4]) {
-        cells.push({ drift, lag, refs: refs(4, drifted, drift === "broken" ? "broken" : "stale") });
+        for (const placement of [PLACED, UNPLACED, PULL, SHALLOW]) {
+          cells.push({
+            drift,
+            lag,
+            refs: refs(4, drifted, drift === "broken" ? "broken" : "stale"),
+            placement,
+          });
+        }
       }
     }
   }
+  const noRemedy = cells.filter((cell) => cell.placement === PLACED || cell.placement === UNPLACED);
+  const underRemedy = cells.filter((cell) => cell.placement === PULL || cell.placement === SHALLOW);
 
-  it("never leaves the user without an alternative to the recommendation", () => {
-    for (const cell of cells) {
+  it("without a remedy, never leaves the user without an alternative to the recommendation", () => {
+    for (const cell of noRemedy) {
       const result = verdict(cell);
+      expect(result.remedy).toBeNull();
       expect(result.alternates.length).toBeGreaterThan(0);
       expect(result.alternates).not.toContain(result.recommended);
     }
   });
 
-  it("keeps both repair actions live except where Refresh cannot anchor", () => {
-    for (const cell of cells) {
+  it("without a remedy, keeps both repair actions live except where Refresh cannot anchor", () => {
+    for (const cell of noRemedy) {
       const result = verdict(cell);
       const permitted: RepairAction[] = [
         ...(result.recommended ? [result.recommended] : []),
@@ -258,11 +509,33 @@ describe("invariants that hold in every cell", () => {
     }
   });
 
+  it("under a remedy, offers no stamping action, and names the remedy exactly once", () => {
+    for (const cell of underRemedy) {
+      const result = verdict(cell);
+      const remedy = cell.placement === PULL ? "pull" : "fetch-full-history";
+      expect(result.remedy).toBe(remedy);
+      expect(result.alternates).toEqual([]);
+      expect(result.recommended).toBe(cell.drift === "broken" ? "investigate" : null);
+      expect(result.tone).toBe(cell.drift === "broken" ? "alert" : "note");
+      const instruction = remedyInstruction(remedy, "main");
+      expect(result.reason.endsWith(instruction)).toBe(true);
+      expect(result.reason.split(instruction)).toHaveLength(2);
+    }
+  });
+
   it("always carries an explanation and a Lag phrase, never a bare number", () => {
     for (const cell of cells) {
       const result = verdict(cell);
       expect(result.reason.length).toBeGreaterThan(20);
       expect(result.headline.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("joins its clauses with single spaces, whatever Lag clause was left out", () => {
+    for (const cell of cells) {
+      const { reason } = verdict(cell);
+      expect(reason).not.toMatch(/ {2}/);
+      expect(reason).toBe(reason.trim());
     }
   });
 

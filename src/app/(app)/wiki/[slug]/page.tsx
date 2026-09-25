@@ -11,11 +11,8 @@ import { type CompiledPage } from "@/lib/wiki/render";
 import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { checkPageDrift } from "@/lib/drift";
 import { openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { pageLag } from "@/lib/wiki/page-freshness";
-import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { readPageFreshness } from "@/lib/wiki/page-freshness";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
@@ -88,13 +85,18 @@ export default async function WikiPage({
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
   }
   const { content, frontmatter } = compiled;
-  const [loaded, currentHeadSha, drift] = await Promise.all([
+  const [loaded, currentHeadSha, read] = await Promise.all([
     loadedPromise,
     currentHeadShaPromise,
-    // Drift never blocks the read experience — a failed check renders as
-    // "unknown", not an error page.
+    // Drift and Lag are two questions from two sources — current file content
+    // and committed trunk history (ADR-0041) — joined into the one verdict
+    // every surface reads, by the one composition get_page reads through too,
+    // on the request's one placement. Freshness never blocks the read
+    // experience: a failed check renders as "unknown", not an error page.
     placementPromise
-      .then((placement) => checkPageDrift(frontmatter, { cwd, placement }))
+      .then((placement) =>
+        readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement }),
+      )
       .catch(() => null),
   ]);
   // One corpus read shared with the page sidebar and related rail (COD-47).
@@ -108,22 +110,6 @@ export default async function WikiPage({
   ]);
   const tocEntries = extractH2Headings(raw.source);
 
-  // Drift and Lag are two questions from two sources — current file content
-  // and committed trunk history (ADR-0041) — joined into the one verdict every
-  // surface reads. Both read the request's one placement, which a Drift result
-  // proves was opened. A failed Lag computation degrades to Unknown, which the
-  // verdict handles explicitly rather than reading as zero.
-  const freshness = drift
-    ? freshnessVerdict(
-        {
-          drift: drift.state,
-          lag: await pageLag(await placementPromise, raw.slug, frontmatter),
-          refs: drift.refs,
-        },
-        await resolveFreshnessThresholds(wikiDir),
-      )
-    : null;
-
   return (
     <ReaderShell
       slug={raw.slug}
@@ -131,8 +117,8 @@ export default async function WikiPage({
       tocEntries={tocEntries}
       pages={pages}
       currentHeadSha={currentHeadSha}
-      drift={drift}
-      freshness={freshness}
+      drift={read?.drift ?? null}
+      freshness={read?.verdict ?? null}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >

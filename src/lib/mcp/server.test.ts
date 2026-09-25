@@ -768,7 +768,7 @@ describe("createCodewikiMcpServer", () => {
     ).toEqual([]);
   });
 
-  it("check_drift counts a Page newer than this checkout instead of listing it (ADR-0059)", GIT_HEAVY, async () => {
+  it("check_drift counts a Page newer than this checkout, and get_page names its remedy (ADR-0059)", GIT_HEAVY, async () => {
     // A real clone: main holds the commit the Page was written at, and HEAD
     // is checked out one commit behind it.
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
@@ -868,6 +868,33 @@ describe("createCodewikiMcpServer", () => {
       expect(summary).toBe(
         "auth-moved: unknown — Auth moved\n1 Page holds evidence newer than this checkout.",
       );
+
+      // get_page on the Page check_drift counted: the pull remedy, no stamping
+      // action, and its citation held apart, through the declared outputSchema.
+      const pull = "Pull main in the code repository before any write on this Page.";
+      const read = await client.callTool({ name: "get_page", arguments: { ref: "auth-constants" } });
+      expect(read.isError).toBeFalsy();
+      expect((read.structuredContent as { freshness: PageFreshness }).freshness).toMatchObject({
+        state: "unknown",
+        headline: "Newer than this checkout",
+        recommended: null,
+        alternates: [],
+        remedy: { kind: "pull", instruction: pull },
+        basis: `main@${second.slice(0, 12)}`,
+        changed: [],
+        unchecked: [],
+        checkoutBehind: [
+          {
+            path: "src/auth.ts",
+            reason: `Not compared: this Reference's Evidence commit ${second} is newer than this checkout.`,
+          },
+        ],
+      });
+      const [notice] = read.content as { type: string; text: string }[];
+      expect(notice.text.startsWith("> Newer than this checkout.")).toBe(true);
+      expect(notice.text.split(pull)).toHaveLength(2);
+      expect(notice.text).toContain("Not compared, because their evidence is newer than this checkout: src/auth.ts.");
+      expect(notice.text).not.toContain("Check these against the current source");
     } finally {
       vi.unstubAllEnvs();
     }

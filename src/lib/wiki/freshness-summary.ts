@@ -24,6 +24,12 @@
  *   Leaving it out would hide exactly the Pages that most need a look.
  * - **Unknown Lag is counted apart, never as 0** (ADR-0040): an anchor off the
  *   Trunk's first-parent line holds no position, so no number exists for it.
+ *   It is split by cause too, since "off trunk" asks for a Revalidation and
+ *   "no trunk" or "shallow clone" ask for nothing a Page can do.
+ * - **A Page under a Checkout remedy is counted apart** (ADR-0059): its
+ *   verdict recommends nothing because this checkout cannot judge it, so it is
+ *   not in the attention count unless it is Broken, and the remedy counts say
+ *   how many Pages wait on a pull or a fetch.
  * - **Percentiles, never sums.** Lag is file-granular, so one broad refactor
  *   counts toward a hundred Pages at once and a sum is dominated by a handful
  *   of sweeping commits. A nearest-rank percentile is a Lag some Page has.
@@ -51,7 +57,8 @@
 import type { RefStatus } from "@/lib/drift/classify";
 import type { TrackingRefComparison } from "@/lib/git";
 import type { FreshnessVerdict, RepairAction } from "./freshness-verdict";
-import { formatSpan, freshnessAnchor } from "./lag";
+import { formatSpan, freshnessAnchor, type LagUnknownCause } from "./lag";
+import type { CheckoutRemedy } from "./placement-summary";
 import type { Role } from "./schema";
 
 /** As much of a drift dashboard row as the summary reads. */
@@ -69,7 +76,7 @@ export type FreshnessSummaryRow = {
   role?: Role | null;
   generated_at_sha: string | null;
   verified_at_sha?: string | null;
-  verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended">;
+  verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended" | "remedy">;
 };
 
 /** The figures one population of citing Pages reports. */
@@ -88,11 +95,18 @@ export type FreshnessFigures = {
   byAction: Record<RepairAction, number>;
   /** `needAttention`, split by each Page's rolled-up Drift state. */
   byDrift: Record<RefStatus, number>;
+  /**
+   * Citing Pages whose verdict names a Checkout remedy, by remedy. Counted
+   * apart from `needAttention`, which a remedy Page joins only when Broken.
+   */
+  byRemedy: Record<CheckoutRemedy, number>;
   lag: {
     /** Citing Pages with a measured Lag: the percentile population. */
     known: number;
     /** Citing Pages whose Lag cannot be measured. Never folded in as 0. */
     unknown: number;
+    /** `unknown`, split by cause; a cause no Page reads is absent. */
+    unknownByCause: Partial<Record<LagUnknownCause, number>>;
     /** Nearest-rank percentiles of the known Lag; null when none is known. */
     p50: number | null;
     p90: number | null;
@@ -199,6 +213,8 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
     investigate: 0,
   };
   const byDrift: Record<RefStatus, number> = { fresh: 0, stale: 0, broken: 0, unknown: 0 };
+  const byRemedy: Record<CheckoutRemedy, number> = { pull: 0, "fetch-full-history": 0 };
+  const unknownByCause: Partial<Record<LagUnknownCause, number>> = {};
   const knownLag: number[] = [];
   const knownAnchors: string[] = [];
   let unreadable = 0;
@@ -210,15 +226,17 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
   for (const row of rows) {
     if (row.citations === null) unreadable += 1;
 
-    const { recommended, drift, lag } = row.verdict;
+    const { recommended, drift, lag, remedy } = row.verdict;
     if (recommended !== null) {
       needAttention += 1;
       byAction[recommended] += 1;
       byDrift[drift] += 1;
     }
+    if (remedy !== null) byRemedy[remedy] += 1;
 
     if (lag.kind === "unknown") {
       unknown += 1;
+      unknownByCause[lag.cause] = (unknownByCause[lag.cause] ?? 0) + 1;
       continue;
     }
     knownLag.push(lag.commits);
@@ -256,9 +274,11 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
     needAttention,
     byAction,
     byDrift,
+    byRemedy,
     lag: {
       known: knownLag.length,
       unknown,
+      unknownByCause,
       p50: nearestRank(knownLag, 50),
       p90: nearestRank(knownLag, 90),
       max,
@@ -331,9 +351,16 @@ function nearestRank(sorted: readonly number[], percentile: number): number | nu
   return sorted[Math.min(sorted.length, Math.max(1, rank)) - 1];
 }
 
-/** Anchors are stored short or full; two name one commit when one prefixes the other. */
-function sameCommit(a: string, b: string): boolean {
+/**
+ * Anchors are stored short or full; two name one commit when one prefixes the
+ * other. The one comparison for a stored sha against another stored or
+ * printed one, so a 12-character HEAD beside a 7-character anchor of the same
+ * commit never reads as two commits.
+ */
+export function sameCommit(a: string, b: string): boolean {
   const left = a.trim().toLowerCase();
   const right = b.trim().toLowerCase();
+  // An empty value names no commit, though every string starts with it.
+  if (!left || !right) return false;
   return left.startsWith(right) || right.startsWith(left);
 }

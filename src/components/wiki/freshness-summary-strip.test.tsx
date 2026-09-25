@@ -17,7 +17,8 @@ const noAreas: FreshnessFigures = {
   needAttention: 0,
   byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
   byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-  lag: { known: 0, unknown: 0, p50: null, p90: null, max: null },
+  byRemedy: { pull: 0, "fetch-full-history": 0 },
+  lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
   oldestAnchor: null,
 };
 
@@ -29,7 +30,8 @@ const summary: WikiFreshnessSummary = {
   needAttention: 147,
   byAction: { refresh: 66, regenerate: 26, revalidate: 0, investigate: 55 },
   byDrift: { fresh: 0, stale: 92, broken: 55, unknown: 0 },
-  lag: { known: 201, unknown: 0, p50: 4, p90: 9, max: { commits: 23, spanMs: 35 * DAY } },
+  byRemedy: { pull: 0, "fetch-full-history": 0 },
+  lag: { known: 201, unknown: 0, unknownByCause: {}, p50: 4, p90: 9, max: { commits: 23, spanMs: 35 * DAY } },
   oldestAnchor: { sha: "b217ab3", ageMs: 69 * DAY, pages: 3 },
   areas: {
     citingPages: 9,
@@ -37,7 +39,8 @@ const summary: WikiFreshnessSummary = {
     needAttention: 3,
     byAction: { refresh: 0, regenerate: 2, revalidate: 0, investigate: 1 },
     byDrift: { fresh: 2, stale: 0, broken: 1, unknown: 0 },
-    lag: { known: 9, unknown: 0, p50: 60, p90: 140, max: { commits: 140, spanMs: 35 * DAY } },
+    byRemedy: { pull: 0, "fetch-full-history": 0 },
+    lag: { known: 9, unknown: 0, unknownByCause: {}, p50: 60, p90: 140, max: { commits: 140, spanMs: 35 * DAY } },
     oldestAnchor: { sha: "0a0a0a0", ageMs: 90 * DAY, pages: 1 },
   },
 };
@@ -69,7 +72,7 @@ const allUnknown: WikiFreshnessSummary = {
   needAttention: 2,
   byAction: { refresh: 0, regenerate: 1, revalidate: 1, investigate: 0 },
   byDrift: { fresh: 1, stale: 1, broken: 0, unknown: 0 },
-  lag: { known: 0, unknown: 2, p50: null, p90: null, max: null },
+  lag: { known: 0, unknown: 2, unknownByCause: { "off-line": 2 }, p50: null, p90: null, max: null },
   oldestAnchor: null,
 };
 
@@ -174,7 +177,7 @@ describe("FreshnessSummaryStrip", () => {
             needAttention: 0,
             byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
             byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-            lag: { known: 9, unknown: 1, p50: 0, p90: 0, max: { commits: 0, spanMs: 0 } },
+            lag: { known: 9, unknown: 1, unknownByCause: { "off-line": 1 }, p50: 0, p90: 0, max: { commits: 0, spanMs: 0 } },
           },
         }}
         trunk={trunk}
@@ -267,7 +270,7 @@ describe("FreshnessSummaryStrip", () => {
       <FreshnessSummaryStrip
         summary={{
           ...summary,
-          lag: { known: 201, unknown: 0, p50: 0, p90: 0, max: { commits: 0, spanMs: 0 } },
+          lag: { known: 201, unknown: 0, unknownByCause: {}, p50: 0, p90: 0, max: { commits: 0, spanMs: 0 } },
           oldestAnchor: { sha: "b217ab3", ageMs: 0, pages: 201 },
         }}
         trunk={trunk}
@@ -290,7 +293,8 @@ describe("FreshnessSummaryStrip", () => {
           needAttention: 0,
           byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
           byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-          lag: { known: 0, unknown: 0, p50: null, p90: null, max: null },
+          byRemedy: { pull: 0, "fetch-full-history": 0 },
+          lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
           oldestAnchor: null,
           areas: noAreas,
         }}

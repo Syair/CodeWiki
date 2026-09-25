@@ -37,18 +37,26 @@ const flaggedReferenceShape = z.object({
   reason: z.string(),
 });
 
+const repairActionShape = z.enum(["refresh", "regenerate", "revalidate", "investigate"]);
+
 const freshnessShape = z.object({
   state: z.enum(["fresh", "stale", "broken", "unknown"]),
   tone: z.enum(["none", "note", "warning", "alert"]),
   headline: z.string(),
   reason: z.string(),
-  recommended: z.enum(["refresh", "regenerate", "revalidate", "investigate"]).nullable(),
+  recommended: repairActionShape.nullable(),
+  alternates: z.array(repairActionShape),
+  remedy: z
+    .object({ kind: z.enum(["pull", "fetch-full-history"]), instruction: z.string() })
+    .nullable(),
   lag: z.string(),
   lagCommits: z.number().nullable(),
+  basis: z.string().nullable(),
   references: z.number(),
   role: z.enum(["category", "area", "content"]),
   changed: z.array(flaggedReferenceShape.extend({ status: z.enum(["stale", "broken"]) })),
   unchecked: z.array(flaggedReferenceShape),
+  checkoutBehind: z.array(flaggedReferenceShape),
 });
 
 /** Citations named per list in the notice; the structured lists carry all of them. */
@@ -65,16 +73,24 @@ const NOTICE_MAX_CHANGED = 5;
  *   - an Area whose coarse roll-up stays fresh (ADR-0048) still names the
  *     References under it that moved, whatever the Lag tone;
  *   - a Reference the drift check could not compare is listed as unchecked,
- *     never as changed.
+ *     never as changed, and one not compared at all because its evidence is
+ *     newer than this checkout is listed apart from both, with no advice to
+ *     check it against a source older than it;
+ *   - a Checkout remedy (ADR-0059) is always named, in `remedyInstruction`'s
+ *     words: the verdict's reason carries them, and where the notice sets
+ *     that reason aside it adds them itself, so nothing can hide a remedy.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
  */
 export function freshnessNotice(freshness: PageFreshness): string | null {
+  const remedy = freshness.remedy?.instruction ?? "";
   if (freshness.references === 0) {
-    return freshness.role === "category"
-      ? "Category shelf: it groups other Pages and cites no code itself; read its children for sourced detail."
-      : "Not drift-tracked: this Page cites no code, so CodeWiki cannot check its prose against the source.";
+    const shelf =
+      freshness.role === "category"
+        ? "Category shelf: it groups other Pages and cites no code itself; read its children for sourced detail."
+        : "Not drift-tracked: this Page cites no code, so CodeWiki cannot check its prose against the source.";
+    return remedy ? `${shelf} ${remedy}` : shelf;
   }
   const where = (ref: FlaggedReference) =>
     `${ref.path}${ref.symbol ? `#${ref.symbol}` : ref.lines ? `:${ref.lines[0]}-${ref.lines[1]}` : ""}`;
@@ -94,19 +110,34 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
   const check = flagged.length
     ? `${flagged.join(" ")} Check these against the current source, or qualify what rests on them, before relying on this Page.`
     : "";
-  if (freshness.role === "area" && freshness.state === "fresh" && freshness.changed.length > 0) {
+  // Not evidence of change either way, and this working tree cannot settle
+  // them: it predates the code they cite.
+  const behind = freshness.checkoutBehind.length
+    ? `Not compared, because their evidence is newer than this checkout: ${list(freshness.checkoutBehind.map(where))}.`
+    : "";
+  const facts = [check, behind].filter(Boolean).join(" ");
+  if (
+    !freshness.remedy &&
+    freshness.role === "area" &&
+    freshness.state === "fresh" &&
+    freshness.changed.length > 0
+  ) {
     // The verdict's reason is the coarse roll-up speaking ("every citation
     // matches"), so it is replaced here rather than set beside a list that
     // contradicts it. The headline is kept, quoted, so the banner still agrees.
+    // Under a remedy the verdict's own words lead instead: they name it.
     const lag =
       freshness.lagCommits === null ? asSentence(freshness.lag) : `Lag: ${freshness.lag}.`;
     return (
       `Overview reads "${freshness.headline}": an Area's roll-up is coarse by design, ` +
-      `so it stays fresh while individual References change. ${lag} ${check}`
+      `so it stays fresh while individual References change. ${lag} ${facts}`
     );
   }
-  if (freshness.tone === "none") return null;
-  return `${freshness.headline}. ${freshness.reason}${check ? ` ${check}` : ""}`;
+  if (freshness.tone === "none" && !remedy) return null;
+  // The verdict's reason already names its remedy; this keeps it named
+  // exactly once whatever built the reason.
+  const reason = freshness.reason.includes(remedy) ? freshness.reason : `${freshness.reason} ${remedy}`;
+  return `${freshness.headline}. ${reason}${facts ? ` ${facts}` : ""}`;
 }
 
 function asSentence(text: string): string {
@@ -419,7 +450,13 @@ export function registerReadTools(
         "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
         "can read fresh while changed is non-empty. recommended uses the reader's repair names: on this endpoint refresh " +
         "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
-        "investigate means finding what the missing code became before repairing the citations. Errors if no such page exists.",
+        "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
+        "other actions the verdict permits. When freshness.remedy is set, this checkout cannot judge the Page: " +
+        "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
+        "revalidate map to no tool; stop and report remedy.instruction (pull the trunk, or fetch full history, in the " +
+        "code repository) instead. checkoutBehind lists citations not compared because their evidence is newer than " +
+        "this checkout: they are not evidence of change, and this checkout's source cannot verify them. basis names " +
+        "the Trunk basis Lag was counted on (<ref>@<sha>). Errors if no such page exists.",
       inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),

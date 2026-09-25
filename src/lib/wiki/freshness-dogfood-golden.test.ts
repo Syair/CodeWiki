@@ -35,7 +35,7 @@ import { driftDashboardPages, type DriftDashboardRow } from "./drift-payload";
 import { WIKI_DIR } from "./layout";
 import { formatLag, freshnessAnchor, type PageLag } from "./lag";
 import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
-import { pageFreshness } from "./page-freshness";
+import { readPageFreshness } from "./page-freshness";
 import { checkoutRemedy } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { readPage } from "./read";
@@ -57,7 +57,7 @@ const SPOT_CHECKS = 10;
 type GoldenEntry = {
   slug: string;
   state: string;
-  /** What `pageFreshness` reports as `lag`: the phrase, or why there is none. */
+  /** What get_page reports as `lag`: the phrase, or why there is none. */
   lag: string;
   tone: string;
   headline: string;
@@ -210,42 +210,45 @@ describe("dogfood Freshness verdicts on a full clone at the pinned commit", () =
     expect(Buffer.compare(expected, Buffer.from(serialized, "utf8"))).toBe(0);
   }, TIMEOUT_MS);
 
-  it("read the same one Page at a time through the Agent-facing composition", async (ctx) => {
+  it("read the same one Page at a time through the per-Page composition", async (ctx) => {
     const { target, entries } = requireFixture(ctx);
     const slugs = spotCheckSlugs(entries, SPOT_CHECKS);
     expect(slugs).toHaveLength(Math.min(SPOT_CHECKS, entries.length));
 
     const bySlugEntry = new Map(entries.map((entry) => [entry.slug, entry]));
-    const actual = [];
-    const expected = [];
+    const actual: GoldenEntry[] = [];
+    const expected: GoldenEntry[] = [];
     for (const slug of slugs) {
       // get_page's read (mcp/operations.ts): the Page's own source, split and
-      // validated, then its per-Page freshness.
+      // validated, then readPageFreshness, which the reader route reads too.
       const raw = await readPage(slug, target.wikiDir);
       const split = raw ? splitPage(raw.source) : null;
       if (!split) throw new Error(`Page ${slug} does not parse, yet the sweep composed it.`);
-      const freshness = await pageFreshness(target, { key: slug, frontmatter: split.frontmatter });
+      const { drift, lag, verdict } = await readPageFreshness(target, {
+        key: slug,
+        frontmatter: split.frontmatter,
+      });
       actual.push({
         slug,
-        state: freshness.state,
-        lag: freshness.lag,
-        tone: freshness.tone,
-        headline: freshness.headline,
-        reason: freshness.reason,
-        recommended: freshness.recommended,
+        state: drift.state,
+        lag: lagText(lag),
+        tone: verdict.tone,
+        headline: verdict.headline,
+        reason: verdict.reason,
+        recommended: verdict.recommended,
+        alternates: [...verdict.alternates],
       });
-      const entry = bySlugEntry.get(slug)!;
-      expected.push({
-        slug,
-        state: entry.state,
-        lag: entry.lag,
-        tone: entry.tone,
-        headline: entry.headline,
-        reason: entry.reason,
-        recommended: entry.recommended,
-      });
+      expected.push(bySlugEntry.get(slug)!);
     }
     expect(actual).toEqual(expected);
+  }, TIMEOUT_MS);
+
+  it("owe no Page a Checkout remedy in its verdict", async (ctx) => {
+    // A field the golden file leaves out, asserted over the same composed
+    // rows: on a full clone at the trunk tip, this checkout judges every Page.
+    const { rows } = requireFixture(ctx);
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.filter((row) => row.verdict.remedy !== null).map((row) => row.slug)).toEqual([]);
   }, TIMEOUT_MS);
 
   it("place every Page's evidence on the trunk, so nothing is held back uncompared", async (ctx) => {

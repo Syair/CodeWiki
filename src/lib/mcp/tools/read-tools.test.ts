@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
+import { remedyInstruction } from "@/lib/wiki/placement-summary";
 import { capabilitySummary, freshnessNotice } from "./read-tools";
 
 const base: PageFreshness = {
@@ -9,13 +10,41 @@ const base: PageFreshness = {
   headline: "Up to date",
   reason: "Every citation matches.",
   recommended: null,
+  alternates: ["refresh", "regenerate", "revalidate", "investigate"],
+  remedy: null,
   lag: "up to date with trunk",
   lagCommits: 0,
+  basis: "origin/main@784ade4a1b2c",
   references: 3,
   role: "content",
   changed: [],
   unchecked: [],
+  checkoutBehind: [],
 };
+
+const PULL = remedyInstruction("pull", "main");
+const UNSHALLOW = remedyInstruction("fetch-full-history", "main");
+
+/** A Page read on a checkout older than its evidence, as the verdict words it. */
+const pulled: PageFreshness = {
+  ...base,
+  state: "unknown",
+  tone: "note",
+  headline: "Newer than this checkout",
+  reason:
+    "2 of 3 citations were not compared, because this Page holds evidence newer than this " +
+    `checkout, whose working tree predates the code it describes. ${PULL}`,
+  alternates: [],
+  remedy: { kind: "pull", instruction: PULL },
+  lagCommits: null,
+  checkoutBehind: [
+    { path: "src/tokens.ts", symbol: "refresh", reason: "Not compared: newer." },
+    { path: "src/auth.ts", lines: [3, 9], reason: "Not compared: newer." },
+  ],
+};
+
+/** How many times `needle` occurs in `text`. */
+const occurrences = (text: string, needle: string) => text.split(needle).length - 1;
 
 describe("freshnessNotice", () => {
   it("says nothing for an up-to-date Page, so a fresh read costs no tokens", () => {
@@ -116,6 +145,67 @@ describe("freshnessNotice", () => {
     })!;
     expect(notice).toContain("Could not check: src/a.ts#run.");
     expect(notice).not.toContain("Changed citations");
+  });
+
+  it("names the pull remedy once, and lists the held-back citations apart, never as ones to check", () => {
+    const notice = freshnessNotice({
+      ...pulled,
+      changed: [{ path: "src/audit.ts", symbol: "audit", status: "stale", reason: "body changed" }],
+    })!;
+
+    expect(notice.startsWith("Newer than this checkout. 2 of 3 citations were not compared")).toBe(true);
+    expect(notice).toContain("Pull main in the code repository before any write on this Page.");
+    expect(occurrences(notice, PULL)).toBe(1);
+    expect(notice).toContain(
+      "Not compared, because their evidence is newer than this checkout: src/tokens.ts#refresh, src/auth.ts:3-9.",
+    );
+    // The compared citation that changed is still one to check; the held-back
+    // ones are not, since this checkout's source is older than their evidence.
+    const [check, behind] = notice.split("Not compared, because");
+    expect(check).toContain("Changed citations: src/audit.ts#audit (stale).");
+    expect(check).toContain("Check these against the current source");
+    expect(behind).not.toContain("current source");
+    expect(notice).not.toContain("Could not check");
+  });
+
+  it("names the fetch-full-history remedy", () => {
+    const notice = freshnessNotice({
+      ...base,
+      state: "stale",
+      tone: "note",
+      headline: "History too shallow to judge",
+      reason: `This clone is shallow, and this Page's evidence lies past the history it holds. ${UNSHALLOW}`,
+      recommended: null,
+      alternates: [],
+      remedy: { kind: "fetch-full-history", instruction: UNSHALLOW },
+    })!;
+
+    expect(notice).toContain("Fetch full history (git fetch --unshallow) in the code repository before any write on this Page.");
+    expect(occurrences(notice, UNSHALLOW)).toBe(1);
+  });
+
+  it("never lets the Area override hide a remedy", () => {
+    const notice = freshnessNotice({
+      ...pulled,
+      role: "area",
+      state: "fresh",
+      changed: [{ path: "src/a.ts", symbol: "run", status: "stale", reason: "body changed" }],
+    })!;
+
+    expect(notice.startsWith("Newer than this checkout.")).toBe(true);
+    expect(notice).not.toContain("Overview reads");
+    expect(occurrences(notice, PULL)).toBe(1);
+    expect(notice).toContain("src/a.ts#run (stale)");
+  });
+
+  it("names a remedy on a Page that cites nothing, and once when a reason lacks it", () => {
+    const shelf = freshnessNotice({ ...pulled, references: 0, checkoutBehind: [] })!;
+    expect(shelf).toContain("Not drift-tracked");
+    expect(occurrences(shelf, PULL)).toBe(1);
+
+    const bare = freshnessNotice({ ...pulled, reason: "Held back." })!;
+    expect(bare.startsWith(`Newer than this checkout. Held back. ${PULL}`)).toBe(true);
+    expect(occurrences(bare, PULL)).toBe(1);
   });
 
   it("labels a line-range citation by its range", () => {

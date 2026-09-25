@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { UNPLACED } from "@/lib/wiki/placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -22,6 +23,7 @@ const verdict = freshnessVerdict(
     drift: drift.state,
     lag: { kind: "known", commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 },
     refs: drift.refs,
+    placement: UNPLACED,
   },
   DEFAULT_FRESHNESS_THRESHOLDS,
 );
@@ -80,7 +82,7 @@ describe("DriftBanner actions", () => {
   function renderBanner(report: DriftReport, lag: typeof highLag) {
     const onRegenerate = vi.fn();
     const verdict = freshnessVerdict(
-      { drift: report.state, lag, refs: report.refs },
+      { drift: report.state, lag, refs: report.refs, placement: UNPLACED },
       DEFAULT_FRESHNESS_THRESHOLDS,
     );
     render(

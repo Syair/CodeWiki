@@ -1,23 +1,24 @@
 /**
- * Freshness for the Agent-facing reads (ADR-0041 amendment).
+ * Freshness for the Agent-facing reads (ADR-0041 amendment; ADR-0059).
  *
- * What is worth pinning: the verdict is the reader banner's verdict (same
- * composition, same words), it names the References that moved, it never
- * fails a read, and it never writes, because the Live endpoint may be read-only.
+ * What is worth pinning: the verdict is the reader banner's verdict (one
+ * composition, `readPageFreshness`, same words), it names the References that
+ * moved and, apart from them, those this checkout is too old to compare, it
+ * names a Checkout remedy, it never fails a read, and it never writes, because
+ * the Live endpoint may be read-only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort, type TrunkCommit } from "@/lib/git";
-import { captureReferenceHashes, checkPageDrift } from "@/lib/drift";
+import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
-import { freshnessVerdict } from "./freshness-verdict";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
-import { lagUnknown } from "./lag";
-import { pageFreshness, pageLag } from "./page-freshness";
-import { resolveFreshnessThresholds } from "./policy";
+import { formatLag, lagUnknown } from "./lag";
+import { pageFreshness, readPageFreshness } from "./page-freshness";
+import { remedyInstruction } from "./placement-summary";
 import type { Frontmatter } from "./schema";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -108,9 +109,14 @@ describe("pageFreshness", () => {
       tone: "none",
       headline: "Up to date",
       recommended: null,
+      alternates: ["refresh", "regenerate", "revalidate", "investigate"],
+      remedy: null,
       lagCommits: 2,
+      basis: `main@${history[0].sha.slice(0, 12)}`,
       references: 3,
       changed: [],
+      unchecked: [],
+      checkoutBehind: [],
     });
     expect(result.lag).toContain("2 commits");
   });
@@ -125,19 +131,20 @@ describe("pageFreshness", () => {
       expect.objectContaining({ path: "src/auth.ts", symbol: "login", status: "stale" }),
     ]);
 
-    // Parity: the reader composes checkPageDrift + pageLag + thresholds into
-    // freshnessVerdict; the Agent-facing read must say exactly the same thing.
-    const placement = await openEvidencePlacement({ cwd, wikiDir }, { git });
-    const drift = await checkPageDrift(frontmatter, { cwd, placement }, { git });
-    const reader = freshnessVerdict(
-      { drift: drift.state, lag: await pageLag(placement, "auth", frontmatter, { git }), refs: drift.refs },
-      await resolveFreshnessThresholds(wikiDir),
-    );
+    // Parity: the reader route reads readPageFreshness; the Agent-facing read
+    // is its shaping, so it must say exactly the same thing.
+    const reader = await readPageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git });
+    expect(reader.drift.state).toBe("stale");
     expect(result).toMatchObject({
-      headline: reader.headline,
-      reason: reader.reason,
-      recommended: reader.recommended,
-      tone: reader.tone,
+      state: reader.verdict.drift,
+      headline: reader.verdict.headline,
+      reason: reader.verdict.reason,
+      recommended: reader.verdict.recommended,
+      alternates: reader.verdict.alternates,
+      remedy: reader.verdict.remedy,
+      tone: reader.verdict.tone,
+      lag: reader.lag.kind === "known" ? formatLag(reader.lag) : reader.lag.reason,
+      basis: reader.basis,
     });
   });
 
@@ -205,9 +212,66 @@ describe("pageFreshness", () => {
       { key: "auth", frontmatter: await authPage() },
       { git: createFakeGit({}) },
     );
-    expect(result).toMatchObject({ state: "fresh", lagCommits: null, headline: "Lag cannot be measured for this Page" });
     // No trunk found is not a configuration error: Lag keeps its long-standing words.
-    expect(result.lag).toBe(lagUnknown("no-trunk", { configError: null }).reason);
+    const noTrunk = lagUnknown("no-trunk", { configError: null }).reason;
+    // No Revalidation can bring a trunk into this clone, so the verdict is
+    // the Fresh one, with Lag's reason where its churn clause would be.
+    expect(result).toMatchObject({
+      state: "fresh",
+      lagCommits: null,
+      lag: noTrunk,
+      basis: null,
+      headline: "Up to date",
+      reason: `Every citation matches. ${noTrunk}`,
+      recommended: null,
+      remedy: null,
+    });
+  });
+
+  it("names the pull remedy and holds References newer than HEAD apart from unchecked ones", async () => {
+    // HEAD is cccc000 while main has moved on to aaaa000.
+    const checkout = createFakeGit({
+      graph: { ...graph, head: history[2].sha },
+      files: ["src/auth.ts", "src/dup.ts"],
+    });
+    await writeFile(
+      join(cwd, "src", "dup.ts"),
+      ["class A {", "  run(): number {", "    return 1;", "  }", "}", "", "class B {", "  run(): number {", "    return 2;", "  }", "}", ""].join(
+        "\n",
+      ),
+      "utf8",
+    );
+    const captured = await authPage(["login", "logout"], "cccc000");
+    const frontmatter = {
+      ...captured,
+      references: [
+        // Located at a commit newer than HEAD: not compared, whatever it says.
+        { ...captured.references[0], located_at: "aaaa000" },
+        captured.references[1],
+        { kind: "symbol" as const, path: "src/dup.ts", symbol: "run" },
+      ],
+    };
+
+    const result = await pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: checkout });
+    expect(result).toMatchObject({
+      state: "unknown",
+      tone: "note",
+      headline: "Newer than this checkout",
+      recommended: null,
+      alternates: [],
+      remedy: { kind: "pull", instruction: remedyInstruction("pull", "main") },
+      changed: [],
+    });
+    expect(result.reason.endsWith(remedyInstruction("pull", "main"))).toBe(true);
+    expect(result.checkoutBehind).toEqual([
+      {
+        path: "src/auth.ts",
+        symbol: "login",
+        reason: "Not compared: this Reference's Location commit aaaa000 is newer than this checkout.",
+      },
+    ]);
+    // Drift could not decide this one, which is a different fact.
+    expect(result.unchecked).toEqual([expect.objectContaining({ path: "src/dup.ts", symbol: "run" })]);
   });
 
   it("counts Lag on the placement the drift check read, never a trunk of its own", async () => {

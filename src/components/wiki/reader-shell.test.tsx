@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { UNPLACED } from "@/lib/wiki/placement-summary";
 import { headingSlug } from "@/lib/wiki/heading-anchor";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
@@ -210,6 +211,7 @@ describe("ReaderShell Freshness anchor", () => {
             drift: freshness.drift.state,
             lag: { kind: "known", commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 },
             refs: freshness.drift.refs,
+            placement: UNPLACED,
           },
           DEFAULT_FRESHNESS_THRESHOLDS,
         )

@@ -185,7 +185,14 @@ describe("buildAskToolset", () => {
     expect(parsed.body).toContain("freshness anchor");
     // The same freshness the Live endpoint carries (ADR-0052): this fixture
     // cites nothing, which the answering model must be able to see.
-    expect(parsed.freshness).toMatchObject({ references: 0, role: "content", changed: [] });
+    expect(parsed.freshness).toMatchObject({
+      references: 0,
+      role: "content",
+      changed: [],
+      checkoutBehind: [],
+      remedy: null,
+      alternates: expect.any(Array),
+    });
   });
 
   it("get_page drift-checks the cited code under the source root", async () => {

@@ -19,7 +19,10 @@
  * so every Reference into it would read Broken if it were compared.
  *
  * Lag is read the way the drift dashboard and get_page read it: on the Trunk
- * basis of the one placement the sweep (or the Page read) opened.
+ * basis of the one placement the sweep (or the Page read) opened. The
+ * Freshness verdict is read both ways too, the dashboard's rows and summary
+ * and `readPageFreshness`, which the reader route and get_page share, and the
+ * two must name the same Checkout remedy.
  */
 
 import { writeFile, mkdir } from "node:fs/promises";
@@ -44,10 +47,14 @@ import {
   type HermeticScratch,
 } from "@/test/scratch-clones";
 import { capabilitySearchHits } from "./capability-search";
+import { driftDashboardPages } from "./drift-payload";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
+import { summarizeWikiFreshness } from "./freshness-summary";
 import { freshnessAnchor, lagUnknown } from "./lag";
 import { _resetTrunkOrderCacheForTests, measureWikiLag, readTrunkBasis } from "./lag-trunk";
-import { pageFreshness } from "./page-freshness";
+import { pageFreshness, readPageFreshness } from "./page-freshness";
+import { remedyInstruction } from "./placement-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS, resolveFreshnessThresholds } from "./policy";
 import type { WikiTarget } from "./target";
 
 const T = 1_700_000_000;
@@ -204,6 +211,52 @@ async function readFreshness(target: WikiTarget, slug: string, source: string, g
   return pageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
 }
 
+/** A Page's verdict as the reader route reads it: the one per-Page composition. */
+async function readVerdict(target: WikiTarget, slug: string, source: string, git?: GitPort) {
+  const split = splitPage(source);
+  if (!split) throw new Error(`fixture page ${slug} does not parse`);
+  return readPageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
+}
+
+/** The drift dashboard's rows and summary strip, composed as its route composes them. */
+async function dashboard(
+  target: WikiTarget,
+  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
+  lag: Awaited<ReturnType<typeof sweptLag>>,
+) {
+  const rows = driftDashboardPages(swept.pages, {
+    lag: lag.lag,
+    thresholds: await resolveFreshnessThresholds(target.wikiDir),
+  });
+  return { rows, summary: summarizeWikiFreshness(rows, { tipAt: lag.reading?.tipAt ?? null }) };
+}
+
+/** The words a Page held back by pull reads, `held` of `total` citations uncompared. */
+function pullReason(held: number, total: number): string {
+  return (
+    `${held} of ${total} citation${total === 1 ? "" : "s"} ${held === 1 ? "was" : "were"} not ` +
+    "compared, because this Page holds evidence newer than this checkout, whose working tree " +
+    `predates the code it describes. ${remedyInstruction("pull", "main")}`
+  );
+}
+
+/** ADR-0040:19's recovery verdict, byte for byte, for a Fresh Page off the trunk. */
+function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
+  return {
+    drift: "fresh",
+    lag: offLine,
+    staleRatio: 0,
+    remedy: null,
+    tone: "note",
+    headline: "Lag cannot be measured for this Page",
+    reason:
+      `${offLine.reason} Drift still reports "fresh" from the captured evidence, but no claim ` +
+      "about how far behind trunk this Page is can be made until its anchor is back on trunk.",
+    recommended: "revalidate",
+    alternates: ["refresh", "regenerate", "investigate"],
+  };
+}
+
 beforeAll(async () => {
   scratch = await hermeticScratch();
   const seed = join(scratch.dir, "seed");
@@ -247,17 +300,16 @@ afterEach(() => {
 // clone over file:// first, which a loaded Windows runner can take seconds over.
 describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 60_000 }, () => {
   it("W newer than C: every Drift surface holds the Page out of comparison, and none reads it Broken", async () => {
-    const wikiDir = await wikiRepository({
-      ahead: await pageSource(
-        "ahead",
-        stamp(c3),
-        [
-          { kind: "symbol", path: "src/tokens.ts", symbol: "refresh", hashed: SESSION },
-          { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
-        ],
-        [{ path: "src/tokens.ts", symbol: "refresh", purpose: "refresh an expired session token", hashed: SESSION }],
-      ),
-    });
+    const aheadSource = await pageSource(
+      "ahead",
+      stamp(c3),
+      [
+        { kind: "symbol", path: "src/tokens.ts", symbol: "refresh", hashed: SESSION },
+        { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
+      ],
+      [{ path: "src/tokens.ts", symbol: "refresh", purpose: "refresh an expired session token", hashed: SESSION }],
+    );
+    const wikiDir = await wikiRepository({ ahead: aheadSource });
     const target: WikiTarget = { cwd: behind, wikiDir };
     const notCompared = { cause: "checkout-behind", value: "evidence", commit: stamp(c3) };
 
@@ -309,22 +361,56 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       label: `origin/main@${c3.slice(0, 12)}`,
       local: { tip: c2 },
     });
+
+    // The verdict: pull, with nothing recommended and nothing stamping offered,
+    // alike on the reader route, get_page and the dashboard.
+    const read = await readVerdict(target, "ahead", aheadSource);
+    expect(read.verdict).toMatchObject({
+      drift: "unknown",
+      remedy: "pull",
+      tone: "note",
+      headline: "Newer than this checkout",
+      reason: pullReason(2, 2),
+      recommended: null,
+      alternates: [],
+    });
+    expect(read.basis).toBe(`origin/main@${c3.slice(0, 12)}`);
+    expect(await readFreshness(target, "ahead", aheadSource)).toMatchObject({
+      state: "unknown",
+      recommended: null,
+      alternates: [],
+      remedy: { kind: "pull", instruction: remedyInstruction("pull", "main") },
+      basis: `origin/main@${c3.slice(0, 12)}`,
+      changed: [],
+      unchecked: [],
+      checkoutBehind: [
+        expect.objectContaining({ path: "src/tokens.ts", symbol: "refresh" }),
+        expect.objectContaining({ path: "src/auth.ts", symbol: "login" }),
+      ],
+    });
+    const { rows, summary } = await dashboard(target, swept, lag);
+    expect(rows.map((page) => page.verdict)).toEqual([read.verdict]);
+    expect(summary).toMatchObject({
+      citingPages: 1,
+      needAttention: 0,
+      byRemedy: { pull: 1, "fetch-full-history": 0 },
+      byDrift: { broken: 0 },
+    });
   });
 
   it("location newer: only the Reference located at a commit newer than HEAD goes uncompared", async () => {
     // Written at c1 against src/session.ts, repaired at c3 after the rename;
     // this C sits between the two.
-    const wikiDir = await wikiRepository({
-      moved: await pageSource(
-        "moved",
-        stamp(c1),
-        [
-          { kind: "symbol", path: "src/tokens.ts", symbol: "refresh", located_at: stamp(c3), hashed: SESSION },
-          { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
-        ],
-        [{ path: "src/tokens.ts", symbol: "refresh", purpose: "refresh an expired session token", hashed: SESSION }],
-      ),
-    });
+    const movedSource = await pageSource(
+      "moved",
+      stamp(c1),
+      [
+        { kind: "symbol", path: "src/tokens.ts", symbol: "refresh", located_at: stamp(c3), hashed: SESSION },
+        { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
+      ],
+      [{ path: "src/tokens.ts", symbol: "refresh", purpose: "refresh an expired session token", hashed: SESSION }],
+    );
+    const wikiDir = await wikiRepository({ moved: movedSource });
     const target: WikiTarget = { cwd: behind, wikiDir };
     const located = { cause: "checkout-behind", value: "location", commit: stamp(c3) };
 
@@ -359,6 +445,16 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     ]);
 
     expect(await proposeRepairsForPage("moved", target)).toEqual({ slug: "moved", repairs: [] });
+
+    // One Location commit newer than HEAD is enough for the pull remedy; the
+    // compared Reference is neither changed nor held back.
+    const read = await readVerdict(target, "moved", movedSource);
+    expect(read.verdict).toMatchObject({ remedy: "pull", reason: pullReason(1, 2), recommended: null, alternates: [] });
+    expect(await readFreshness(target, "moved", movedSource)).toMatchObject({
+      changed: [],
+      unchecked: [],
+      checkoutBehind: [expect.objectContaining({ path: "src/tokens.ts", symbol: "refresh" })],
+    });
   });
 
   it.each([
@@ -435,7 +531,14 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       expect(lag.lag.get("intact")).toEqual(offLine);
       expect(lag.lag.get("placed")).toMatchObject({ kind: "known", commits: 0 });
       const intact = await readFreshness(target, "intact", intactSource, spy.git);
-      expect(intact).toMatchObject({ state: "fresh", lag: offLine.reason, recommended: "revalidate" });
+      expect(intact).toMatchObject({ state: "fresh", lag: offLine.reason, recommended: "revalidate", remedy: null });
+      expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(offTrunkVerdict(offLine));
+      // The dashboard reads it so, and the Broken Page beside it stays loud.
+      const { rows, summary } = await dashboard(target, swept, lag);
+      const verdicts = Object.fromEntries(rows.map((row) => [row.slug, row.verdict]));
+      expect(verdicts.intact).toEqual(offTrunkVerdict(offLine));
+      expect(verdicts.unfetched).toMatchObject({ drift: "broken", recommended: "investigate", remedy: null });
+      expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
 
       // The spy saw the placed anchor's diff, in full, and never the absent one.
       expect(spy.history.changedFilesSince).toContain(c3);
@@ -480,7 +583,13 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       tracking: { trackingRef: "origin/main", trackingOnly: 2, localOnly: 0 },
       facts: [],
     });
-    expect(await readFreshness(target, "sessions", source)).toMatchObject({ state: "fresh", lagCommits: 1 });
+    expect(await readFreshness(target, "sessions", source)).toMatchObject({
+      state: "fresh",
+      lagCommits: 1,
+      basis: `origin/main@${c3.slice(0, 12)}`,
+      remedy: null,
+      recommended: null,
+    });
   });
 
   it("in-repo, no local main: numeric Lag on origin/main, which says there is no local trunk", async () => {
@@ -508,7 +617,11 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       tracking: null,
       facts: ["no local main"],
     });
-    expect(await readFreshness(target, "audits", source)).toMatchObject({ lagCommits: 0 });
+    expect(await readFreshness(target, "audits", source)).toMatchObject({
+      lagCommits: 0,
+      basis: `origin/main@${c3.slice(0, 12)}`,
+      remedy: null,
+    });
   });
 
   it("in-repo squash: an anchor squashed away reads today's off-trunk Lag, reflog-only or unreachable", async () => {
@@ -557,6 +670,10 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         lag: offLine.reason,
         recommended: "revalidate",
       });
+      // Today's off-trunk verdict, in its exact words, on both compositions.
+      expect((await readVerdict(target, "squashed", source)).verdict).toEqual(offTrunkVerdict(offLine));
+      const { rows } = await dashboard(target, swept, lag);
+      expect(rows.map((row) => row.verdict)).toEqual([offTrunkVerdict(offLine)]);
     };
 
     await read({ class: "off-line", full: topic });
@@ -572,10 +689,9 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     const cwd = join(scratch.dir, "trunkless");
     await scratchGit(scratch.dir, "init", "--quiet", "--initial-branch=trunk-x", cwd);
     const t1 = await commit(cwd, { "src/auth.ts": AUTH, "src/audit.ts": AUDIT }, "t1", T + 5);
-    const wikiDir = await wikiRepository({
-      drifting: await pageSource("drifting", stamp(t1), [{ kind: "file", path: "src/auth.ts" }]),
-      steady: await pageSource("steady", stamp(t1), [{ kind: "file", path: "src/audit.ts" }]),
-    });
+    const driftingSource = await pageSource("drifting", stamp(t1), [{ kind: "file", path: "src/auth.ts" }]);
+    const steadySource = await pageSource("steady", stamp(t1), [{ kind: "file", path: "src/audit.ts" }]);
+    const wikiDir = await wikiRepository({ drifting: driftingSource, steady: steadySource });
     await writeFile(join(cwd, "src", "auth.ts"), `${AUTH}// touched\n`, "utf8");
     const target: WikiTarget = { cwd, wikiDir };
     const spy = spyingGit();
@@ -603,5 +719,126 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     const lag = await sweptLag(swept, spy.git);
     expect(lag).toMatchObject({ order: null, basis: null, failure: noTrunk, reading: null });
     expect([...lag.lag.values()]).toEqual([noTrunk, noTrunk]);
+
+    // No Revalidation brings a trunk into this clone, so the verdict is the
+    // drift state's own, with no Lag clause and no escalation.
+    const drifting = await readVerdict(target, "drifting", driftingSource, spy.git);
+    expect(drifting.basis).toBeNull();
+    expect(drifting.verdict).toMatchObject({
+      drift: "stale",
+      remedy: null,
+      headline: "Describes a world that moved",
+      reason:
+        `1 of 1 citation drifted (100%, at or above this wiki's ` +
+        `${Math.round(DEFAULT_FRESHNESS_THRESHOLDS.staleRatio * 100)}% threshold), so an anchored ` +
+        "edit would be patching most of the Page.",
+      recommended: "regenerate",
+    });
+    expect((await readVerdict(target, "steady", steadySource, spy.git)).verdict).toMatchObject({
+      drift: "fresh",
+      remedy: null,
+      tone: "none",
+      headline: "Up to date",
+      reason: `Every citation matches. ${noTrunk.reason}`,
+      recommended: null,
+    });
+    const { summary } = await dashboard(target, swept, lag);
+    expect(summary.lag.unknownByCause).toEqual({ "no-trunk": 2 });
+  });
+
+  it("depth-1: every Page takes the fetch-full-history note, and an unshallow clears it in the same process", async () => {
+    const cwd = await freshClone({ depth: 1 });
+    const sources = {
+      audits: await pageSource("audits", stamp(c1), [
+        { kind: "symbol", path: "src/auth.ts", symbol: "login", hashed: AUTH },
+      ]),
+      auditor: await pageSource("auditor", stamp(c2), [
+        { kind: "symbol", path: "src/audit.ts", symbol: "audit", hashed: AUDIT },
+      ]),
+    };
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    for (const [slug, source] of Object.entries(sources)) {
+      await writeFile(join(wikiDir, `${slug}.mdx`), source, "utf8");
+    }
+    const target: WikiTarget = { cwd, wikiDir };
+    const unshallow = remedyInstruction("fetch-full-history", "main");
+
+    const swept = await sweepDrift({ target, selection: { kind: "all" } });
+    if (!swept.ok) throw new Error(swept.message);
+    expect(swept.placement.facts).toMatchObject({ shallow: true, shape: { kind: "in-repo" } });
+    // Compared all the same: the working tree has every cited file.
+    expect(swept.pages.map((page) => [page.slug, page.state, page.placement.shallow])).toEqual([
+      ["auditor", "fresh", [stamp(c2)]],
+      ["audits", "fresh", [stamp(c1)]],
+    ]);
+    const lag = await sweptLag(swept);
+    const { rows, summary } = await dashboard(target, swept, lag);
+    for (const row of rows) {
+      expect(row.verdict, row.slug).toMatchObject({
+        remedy: "fetch-full-history",
+        tone: "note",
+        headline: "History too shallow to judge",
+        recommended: null,
+        alternates: [],
+      });
+      expect(row.verdict.reason.endsWith(unshallow)).toBe(true);
+      expect(row.verdict.lag).toMatchObject({ kind: "unknown", cause: "fetch-full-history" });
+    }
+    expect(summary).toMatchObject({ needAttention: 0, byRemedy: { pull: 0, "fetch-full-history": 2 } });
+    for (const [slug, source] of Object.entries(sources)) {
+      expect((await readVerdict(target, slug, source)).verdict).toEqual(
+        rows.find((row) => row.slug === slug)!.verdict,
+      );
+    }
+
+    // No restart and no memo reset: the shallow digest moves, so the next
+    // read walks the full line and every value is found on it.
+    await scratchGit(cwd, "fetch", "--quiet", "--unshallow");
+    for (const [slug, source] of Object.entries(sources)) {
+      const read = await readVerdict(target, slug, source);
+      expect(read.verdict, slug).toMatchObject({ remedy: null, headline: "Up to date", recommended: null });
+      expect(read.lag, slug).toMatchObject({ kind: "known", commits: 0 });
+    }
+  });
+
+  it("depth-N in-repo with every value found: the normal verdicts", async () => {
+    const cwd = await freshClone({ depth: 2 });
+    const sources = {
+      auditor: await pageSource("auditor", stamp(c2), [
+        { kind: "symbol", path: "src/audit.ts", symbol: "audit", hashed: AUDIT },
+      ]),
+      tokens: await pageSource("tokens", stamp(c3), [
+        { kind: "symbol", path: "src/tokens.ts", symbol: "refresh", hashed: SESSION },
+      ]),
+    };
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    for (const [slug, source] of Object.entries(sources)) {
+      await writeFile(join(wikiDir, `${slug}.mdx`), source, "utf8");
+    }
+    const target: WikiTarget = { cwd, wikiDir };
+
+    const swept = await sweepDrift({ target, selection: { kind: "all" } });
+    if (!swept.ok) throw new Error(swept.message);
+    expect(swept.placement.facts.shallow).toBe(true);
+    const lag = await sweptLag(swept);
+    const { rows, summary } = await dashboard(target, swept, lag);
+    for (const row of rows) {
+      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], incomplete: false });
+      expect(row.verdict, row.slug).toMatchObject({
+        remedy: null,
+        tone: "none",
+        headline: "Up to date",
+        reason: "Every citation matches, and no trunk commit has touched a cited file since.",
+        recommended: null,
+      });
+    }
+    expect(summary).toMatchObject({ lag: { known: 2, unknown: 0 }, byRemedy: { pull: 0, "fetch-full-history": 0 } });
+    for (const [slug, source] of Object.entries(sources)) {
+      expect((await readVerdict(target, slug, source)).verdict).toEqual(
+        rows.find((row) => row.slug === slug)!.verdict,
+      );
+    }
   });
 });

@@ -11,6 +11,7 @@ const deps = vi.hoisted(() => ({
   loadWikiPagesCached: vi.fn(),
   headSha: vi.fn(),
   openEvidencePlacement: vi.fn(),
+  readPageFreshness: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -41,11 +42,11 @@ vi.mock("@/lib/git", () => ({
 vi.mock("@/lib/wiki/wiki-pages", () => ({
   listPagesWithFrontmatter: vi.fn(),
 }));
-vi.mock("@/lib/drift", () => ({
-  checkPageDrift: vi.fn(),
-}));
 vi.mock("@/lib/wiki/evidence-placement", () => ({
   openEvidencePlacement: deps.openEvidencePlacement,
+}));
+vi.mock("@/lib/wiki/page-freshness", () => ({
+  readPageFreshness: deps.readPageFreshness,
 }));
 vi.mock("@/lib/wiki/related", () => ({
   relatedPagesForReader: vi.fn(),
@@ -101,5 +102,58 @@ describe("WikiPage malformed reader boundary", () => {
     expect(deps.loadWikiPagesCached).not.toHaveBeenCalled();
     // No git work for a Page that will not render: not even placement.
     expect(deps.openEvidencePlacement).not.toHaveBeenCalled();
+    expect(deps.readPageFreshness).not.toHaveBeenCalled();
+  });
+});
+
+describe("WikiPage freshness", () => {
+  const source = ["---", "title: Auth", "type: module", "generated_at_sha: abc1234", "---", "", "Auth prose.", ""].join(
+    "\n",
+  );
+  const frontmatter = { title: "Auth", type: "module", generated_at_sha: "abc1234", references: [] };
+
+  function renderable() {
+    deps.readPageFreshness.mockClear();
+    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
+    deps.resolvePage.mockResolvedValue({
+      page: { slug: "auth", source },
+      id: null,
+      canonicalUrl: "/wiki/auth",
+      isCanonical: true,
+    });
+    deps.compilePageCached.mockResolvedValue({ content: null, frontmatter });
+    deps.loadWikiPagesCached.mockResolvedValue([]);
+    deps.headSha.mockResolvedValue("abc1234");
+  }
+
+  async function shellProps(): Promise<Record<string, unknown>> {
+    const result = await WikiPage({ params: Promise.resolve({ slug: "auth" }), searchParams: Promise.resolve({}) });
+    return (result as { props: Record<string, unknown> }).props;
+  }
+
+  it("reads Drift and the verdict through the one per-Page composition, on the placement it opened", async () => {
+    renderable();
+    const placement = { facts: { head: "abc1234" } };
+    deps.openEvidencePlacement.mockResolvedValue(placement);
+    const drift = { state: "fresh", refs: [], placement: { trunk: "main", newer: [], shallow: [], incomplete: false } };
+    const verdict = { headline: "Up to date", remedy: null };
+    deps.readPageFreshness.mockResolvedValue({ drift, lag: { kind: "known" }, verdict, basis: "main@abc1234abc12" });
+
+    const props = await shellProps();
+    expect(deps.readPageFreshness).toHaveBeenCalledTimes(1);
+    expect(deps.readPageFreshness).toHaveBeenCalledWith(
+      { cwd: "/repo", wikiDir: "/repo/.codewiki" },
+      { key: "auth", frontmatter },
+      { placement },
+    );
+    expect(props).toMatchObject({ drift, freshness: verdict });
+  });
+
+  it("renders the Page with no verdict when freshness cannot be read", async () => {
+    renderable();
+    deps.openEvidencePlacement.mockResolvedValue({ facts: {} });
+    deps.readPageFreshness.mockRejectedValue(new Error("git exploded"));
+
+    expect(await shellProps()).toMatchObject({ slug: "auth", drift: null, freshness: null });
   });
 });
