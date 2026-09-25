@@ -17,7 +17,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
-import { toPosixPath } from "@/lib/util/path";
+import { CASE_INSENSITIVE_FS, toPosixPath } from "@/lib/util/path";
 import type { WikiTarget } from "./target";
 
 export type DeploymentShape =
@@ -54,13 +54,12 @@ export type DeploymentShape =
   | { kind: "unknown"; why: string; cause: "git" | "layout" };
 
 /**
- * Windows and default macOS volumes treat `Wiki` and `wiki` as one directory,
- * so paths are compared case-folded there, as the registry does for wiki-dir
- * collisions (ADR-0023). Keyed off the OS rather than probed: the folded path
- * is compared, never opened.
+ * Paths are compared case-folded where the volume folds case
+ * ({@link CASE_INSENSITIVE_FS}, the one platform rule the clean check and the
+ * registry read too, so a shape and the Revalidation it feeds cannot disagree
+ * about which spellings name one directory). The folded path is compared,
+ * never opened.
  */
-const CASE_INSENSITIVE_FS = process.platform === "win32" || process.platform === "darwin";
-
 function fold(path: string): string {
   return CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
 }

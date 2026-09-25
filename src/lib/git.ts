@@ -726,6 +726,14 @@ export interface GitPort {
   /**
    * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
    * "what did I just touch" set for drift repair); null on any git failure.
+   *
+   * `--no-renames`, as {@link changedFilesSince}: git's default rename
+   * detection prints a staged rename as its new path alone, which hides the
+   * old one twice over. `check_drift`'s dirty default would miss every Page
+   * still citing the old path, and a source file moved into an in-repo wiki
+   * dir would vanish from the Revalidation's clean check once that check
+   * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
+   * sides are listed, whatever the user's `diff.renames`.
    */
   dirtyFiles(cwd: string): Promise<string[] | null>;
   /**
@@ -1310,7 +1318,7 @@ export const systemGit: GitPort = {
   },
 
   async dirtyFiles(cwd) {
-    const out = await run(cwd, ["diff", "--name-only", "-z", "HEAD"]);
+    const out = await run(cwd, ["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
     return out === null ? null : splitNul(out).map(toPosixPath);
   },
 

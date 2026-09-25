@@ -287,6 +287,28 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     expect(await sourceClean(cwd, wikiDir)).toBe(false);
   });
 
+  it("still reads a source file moved into an in-repo wiki dir as unclean source", async () => {
+    // A staged rename that git pairs would print only its new path, under the
+    // wiki dir, which the check leaves out: the source's deletion would then
+    // vanish, and the Revalidation would record a clean tree that is not.
+    const server = await ownServer();
+    clones += 1;
+    const cwd = join(scratch.dir, `clone${clones}`);
+    await cloneVia(server.url, cwd);
+    const wikiDir = join(cwd, ".codewiki");
+    await commit(
+      cwd,
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      "wiki",
+      T + 35,
+    );
+    await scratchGit(cwd, "push", "--quiet", "origin", "main");
+    expect(await sourceClean(cwd, wikiDir)).toBe(true);
+
+    await scratchGit(cwd, "mv", "src/a.ts", ".codewiki/a.ts");
+    expect(await sourceClean(cwd, wikiDir)).toBe(false);
+  });
+
   it("leaves a submodule Wiki repository's gitlink out once its checkout is dirty", async () => {
     const wServer = await bareServer(join(scratch.dir, "wiki-server.git"));
     const wSeed = join(scratch.dir, "wiki-seed");

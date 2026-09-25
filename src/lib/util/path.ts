@@ -19,10 +19,13 @@ export function toPosixPath(path: string): string {
 }
 
 /**
- * Windows and default macOS volumes treat `Wiki` and `wiki` as one directory,
- * as the registry does for wiki-dir collisions (ADR-0023). Keyed off the OS
- * rather than probed: the paths compared are git's and CodeWiki's spellings of
- * one tree, never opened.
+ * Windows and default macOS (APFS/HFS+) volumes treat `Wiki` and `wiki` as one
+ * directory; most Linux filesystems do not. Keyed off the OS rather than
+ * probed: the paths compared are git's and CodeWiki's spellings of one tree,
+ * or a registry path not yet created, never opened. The one copy of this
+ * rule: the registry's wiki-dir collisions (ADR-0023), the deployment shape
+ * and the Revalidation's clean check all read it, so none can fold a path
+ * another compares exactly.
  */
 export const CASE_INSENSITIVE_FS =
   process.platform === "win32" || process.platform === "darwin";

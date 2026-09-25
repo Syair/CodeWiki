@@ -318,6 +318,27 @@ describe("systemGit", () => {
     expect(shas!.has("scratch.txt")).toBe(false);
     expect(await systemGit.listFilesWithShas(plainDir)).toBeNull();
   });
+
+  it("dirtyFiles lists both sides of a staged rename, whatever diff.renames says", async () => {
+    // Paired, a rename prints only its new path: check_drift's dirty default
+    // would miss the Pages citing the old one, and a file moved into an
+    // in-repo wiki dir would drop out of the Revalidation's clean check.
+    const repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-mv-")));
+    try {
+      await git(repo, "init -q");
+      await mkdir(join(repo, "src"), { recursive: true });
+      await writeFile(join(repo, "src/old.ts"), "export const moved = 1;\n");
+      await git(repo, "add -A");
+      await git(repo, 'commit -q -m "base"');
+      await git(repo, "mv src/old.ts src/new.ts");
+      for (const renames of ["true", "false", "copies"]) {
+        await git(repo, `config diff.renames ${renames}`);
+        expect((await systemGit.dirtyFiles(repo))?.sort(), renames).toEqual(["src/new.ts", "src/old.ts"]);
+      }
+    } finally {
+      await rm(repo, { recursive: true, force: true });
+    }
+  }, FIXTURE_HOOK_MS);
 });
 
 /**

@@ -1279,7 +1279,9 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     // The wiki's own files are not source. Which paths are its own is this
     // write's shape to say: every Revalidation has a placement by now, from
     // its anchor or from Monotone capture over its prior, and without one
-    // nothing is left out, so the source reads unclean.
+    // nothing is left out, so the source reads unclean. The list pairs no
+    // renames (`dirtyFiles`), so a source file moved into the wiki dir still
+    // leaves its old path here, and the source reads unclean.
     const wikiRoots = wikiOwnedRoots(anchorPlacement?.facts.shape);
     const dirtySource = dirty?.filter(
       (path) => !belowRoot(path, wikiRoots, { foldCase: CASE_INSENSITIVE_FS }),
