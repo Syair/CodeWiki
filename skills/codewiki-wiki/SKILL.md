@@ -65,18 +65,33 @@ line Lag was counted on (`origin/main@<sha>`).
 `freshness.recommended` uses the reader's repair names: `refresh` and
 `regenerate` both mean rewriting the Page with `save_page` and its id,
 `revalidate` means `revalidate_page`, and `investigate` means finding what
-the missing code became before repairing the citations.
-`freshness.alternates` lists the other actions the verdict permits beside it.
+the missing code became before repairing the citations. On an Unattended
+endpoint none of the first three maps to a tool: report the recommendation
+instead. `freshness.alternates` lists the other actions the verdict permits
+beside it.
 
 **When `freshness.remedy` is set, stop.** This checkout cannot judge the Page:
-its evidence is newer than your checkout, or lies past a shallow clone's
-history. `recommended` is then null (still `investigate` for a Broken Page)
+its evidence is newer than your checkout, lies past a shallow clone's
+history, or is missing from this clone of the code repository.
+`recommended` is then null (still `investigate` for a Broken Page)
 and `alternates` is empty: `refresh`, `regenerate` and `revalidate` map to
 no tool. Make no `save_page` or `revalidate_page` write to that Page. Report
-`freshness.remedy.instruction` to the user as it is worded (a pull, or a
-full-history fetch, in the code repository), and treat the Page's claims as
-unverified against this checkout. After that pull or fetch, `get_page` it
-again.
+`freshness.remedy.instruction` to the user as it is worded (a pull, a
+full-history fetch, or a fetch then a human's confirmation, in the code
+repository), and treat the Page's claims as unverified against this checkout.
+After that pull or fetch, `get_page` it again.
+
+Under remedy `fetch-then-confirm` the wiki lives in a repository of its own,
+and the Page holds commits this code clone lacks (`freshness.missing`),
+perhaps only newer than its last fetch. **You cannot confirm; tell the human
+to fetch in the main checkout and confirm in CodeWiki** (with
+`git --git-dir=<git common dir> fetch <remote>` where the repository has no
+main checkout; a fetch from a linked worktree does not count), and hand them
+the missing values. `freshness.humanOnly` lists the actions that become
+theirs after that: none is a tool call for you. When `freshness.identityError`
+is set, this clone is not the code repository the wiki documents: every
+comparison was made against the wrong code, so report it and treat the Page's
+freshness as unverified.
 
 When a title scan misses, `search_wiki`
 searches page *prose* and returns each match's best passage — send the
@@ -112,13 +127,19 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
 
 1. **`check_dedup`** with the concept. `duplicate=true` ⇒ read the returned
    page (dedup-at-source is common and good); update it (`save_page` with its
-   `id`) only if it's missing what you need.
+   `id`) only if it's missing what you need. An Unattended endpoint
+   (`CODEWIKI_MCP_AUTHORITY=unattended`, or `CI` with no authority variable)
+   refuses every update with `status: "forbidden"`: report the page instead.
 2. **Read the authoring guide** (`get_authoring_guide`) before your first
    save — citation model, component vocabulary, page types, title rule.
 3. **`save_page`** with `{title, type, parentId?, body}` — MDX body *without*
    frontmatter; references derive from your `<Citation path="…" symbol="…" />`
    tags and every citation must resolve against real code you inspected.
-   `status: "invalid"` carries precise errors: fix and resubmit.
+   `status: "invalid"` carries precise errors: fix and resubmit, unless the
+   error says HEAD is not on the trunk's line, which no edit fixes (push,
+   fetch, and retry from a commit on `origin/<trunk>`).
+   `status: "needs-checkout-remedy"` wrote nothing: report its message, and
+   with code `evidence-missing` hand its `values` to a human as above.
 4. After you *edit code*, run **`check_drift`** and repair the affected pages
    — see the companion `codewiki-drift-repair` skill.
 5. If a page you read has a dangling `<CrossLink>` (its `from` title no
