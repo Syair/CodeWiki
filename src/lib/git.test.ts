@@ -926,7 +926,11 @@ describe("systemGit tracking-ref comparison", () => {
 
     for (const clone of [forked, unconfigured, aside]) {
       await git(clone, `remote add upstream "${upstream}"`);
-      await git(clone, "fetch -q upstream");
+      // git 2.48+ creates <remote>/HEAD on fetch (remote.<name>.followRemoteHEAD
+      // defaults to "create"); older git ignores the key and never creates it.
+      // Pinning "never" gives every git version the same fixture: a remote
+      // whose default branch is unknown.
+      await git(clone, "-c remote.upstream.followRemoteHEAD=never fetch -q upstream");
       await git(clone, "branch -q --set-upstream-to=upstream/main main");
     }
     await git(unconfigured, "branch -q --unset-upstream main");
@@ -1279,7 +1283,7 @@ describe("systemGit tracking-ref comparison", () => {
     const raw = await git(fresh, "symbolic-ref --short refs/remotes/origin/HEAD");
     expect(raw).toBe("origin/main");
     expect(await systemGit.remoteDefaultBranch(fresh, "origin")).toBe("main");
-    // `remote add` and a fetch set no <remote>/HEAD.
+    // `remote add` and a fetch with followRemoteHEAD=never set no <remote>/HEAD.
     expect(await systemGit.remoteDefaultBranch(forked, "upstream")).toBeNull();
     expect(await systemGit.remoteDefaultBranch(fresh, "--upload-pack=evil")).toBeNull();
     expect(await systemGit.remoteDefaultBranch(plainDir, "origin")).toBeNull();
