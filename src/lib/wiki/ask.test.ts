@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -13,6 +13,7 @@ import {
   buildAskToolset,
   runAskTurn,
   validateAskResponse,
+  writeAskMcpConfig,
   type AskTurn,
 } from "./ask";
 import type { PageFreshness } from "./page-freshness";
@@ -335,6 +336,24 @@ describe("runAskTurn", () => {
     const toolset = agent.calls[0].opts.toolset;
     expect(toolset?.cli?.allowedTools).toEqual(ASK_ALLOWED_MCP_TOOLS);
     expect(toolset?.cli?.mcpConfigPath).toMatch(/mcp-.*\.json$/);
+  });
+
+  it("pins the spawned Live endpoint to unattended authority, whatever CI says (ADR-0059)", async () => {
+    const { configPath, cleanup } = await writeAskMcpConfig({ cwd, wikiDir, appRoot: cwd });
+    try {
+      const config = JSON.parse(await readFile(configPath, "utf8")) as {
+        mcpServers: Record<string, { env: Record<string, string> }>;
+      };
+      expect(Object.values(config.mcpServers)).toHaveLength(1);
+      const [server] = Object.values(config.mcpServers);
+      expect(server.env).toMatchObject({
+        CODEWIKI_TARGET: cwd,
+        CODEWIKI_WIKI_DIR: wikiDir,
+        CODEWIKI_MCP_AUTHORITY: "unattended",
+      });
+    } finally {
+      await cleanup();
+    }
   });
 
   it("reports a failure when the agent cannot produce valid JSON", async () => {

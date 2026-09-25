@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { codeGraphOp, fileImportsOp, getSourceOp, McpUserError } from "./operations";
+import {
+  codeGraphOp,
+  fileImportsOp,
+  getSourceOp,
+  McpUserError,
+  savePageOp,
+} from "./operations";
 import { createFakeGit } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/read";
 
@@ -71,6 +77,39 @@ describe("getSourceOp", () => {
       ok: false,
       code: "not-found",
     });
+  });
+});
+
+describe("savePageOp authority (ADR-0059)", () => {
+  let cwd: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "save-page-op-"));
+    await mkdir(join(cwd, WIKI_DIR), { recursive: true });
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  const update = {
+    id: "01ARZ3NDEKTSV4RRFFQ69G5FAV",
+    title: "Retry logic",
+    type: "flow" as const,
+    body: "# Retry logic\n\nProse.\n",
+  };
+
+  it("forwards unattended authority, so an update is forbidden before anything is read", async () => {
+    // No such Page exists: were the authority dropped on the way to savePage,
+    // the update would go looking for it and fail with "No page with id".
+    expect(await savePageOp(update, cwd, "unattended")).toMatchObject({
+      status: "forbidden",
+    });
+    // Not even the routing map was built.
+    expect(await readdir(join(cwd, WIKI_DIR))).toEqual([]);
+  });
+
+  it("forwards direct authority, so the same update reaches the Page lookup", async () => {
+    await expect(savePageOp(update, cwd, "direct")).rejects.toThrow(McpUserError);
   });
 });
 

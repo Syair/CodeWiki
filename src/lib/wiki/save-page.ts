@@ -57,6 +57,7 @@ import {
   type Reference,
 } from "./schema";
 import { validateTitle } from "./title-rule";
+import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority";
 import { validateComponents } from "./validate";
 import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
@@ -115,7 +116,9 @@ export type SavePageOutcome =
   | { status: "updated"; page: SavedPageRef }
   | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
-  | { status: "busy" };
+  | { status: "busy" }
+  /** The caller's authority may not take this write (ADR-0059). Nothing was read or written. */
+  | { status: "forbidden"; message: string };
 
 /** Re-exported: Direct authoring's public derivation, now shared with generation. */
 export { deriveReferences };
@@ -125,6 +128,11 @@ export type SavePageOptions = {
   cwd: string;
   /** Wiki output dir: lock, routing map, and the page write. */
   wikiDir: string;
+  /**
+   * Who the write acts for. Required, so no entry point can forget it: an
+   * update under `unattended` authority is forbidden (ADR-0059).
+   */
+  authority: CallerAuthority;
   /** How long to wait for the write lock before returning `busy`. */
   lockWaitMs?: number;
   /** Injectable git + clock (tests). */
@@ -358,6 +366,21 @@ export async function savePage(
   opts: SavePageOptions,
 ): Promise<SavePageOutcome> {
   const { cwd, wikiDir } = opts;
+
+  // -- Authority, before anything is read or written ----------------------
+  // ADR-0059: an Unattended run may create Pages but never update one. The
+  // refusal comes first, ahead of validation, the write lock and the routing
+  // map load (which can itself rebuild index.json), so a refused update
+  // persists nothing and no resubmission can be mistaken for a fix.
+  if (input.id !== undefined && !mayFoldUpdateExisting(opts.authority)) {
+    return {
+      status: "forbidden",
+      message:
+        "An Unattended run may create Pages but never update one (ADR-0059); " +
+        `Page "${input.id}" was not changed.`,
+    };
+  }
+
   const errors: string[] = [];
 
   // -- Input-shape validation (cheap, before any IO) ---------------------

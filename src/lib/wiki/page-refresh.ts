@@ -42,6 +42,7 @@ import {
 } from "./placement-summary";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
+import { mayRevalidate, type CallerAuthority } from "./caller-authority";
 import {
   prepare,
   preparedAttestation,
@@ -352,7 +353,8 @@ export async function mapBoundedOrdered<T, R>(
 
 export type RevalidatePageOptions = {
   slug: string;
-  authority: "human" | "direct";
+  /** Only human or direct authority may Revalidate (ADR-0039, ADR-0059). */
+  authority: CallerAuthority;
   cwd: string;
   wikiDir: string;
   git?: GitPort;
@@ -1510,9 +1512,11 @@ async function runRefreshBatch(run: {
 export async function revalidatePage(
   opts: RevalidatePageOptions,
 ): Promise<RevalidatePageResult> {
-  if (opts.authority !== "human" && opts.authority !== "direct") {
-    return { status: "forbidden" };
-  }
+  // ADR-0059: an Unattended run never Revalidates. The refusal precedes the
+  // lock and the read, and it fails closed: an authority mayRevalidate does
+  // not name (an untyped caller's "spawned", say) is refused the same way.
+  const authority = opts.authority;
+  if (!mayRevalidate(authority)) return { status: "forbidden" };
   const locked = await withExpandLock<RevalidatePageResult>(
     opts.wikiDir,
     async () => {
@@ -1532,7 +1536,7 @@ export async function revalidatePage(
       // that makes the new Freshness anchor locatable (ADR-0040) — and
       // recaptures evidence strictly, because this asserts the Page is Fresh.
       const accepted = await prepare({
-        intent: { kind: "revalidate", authority: opts.authority },
+        intent: { kind: "revalidate", authority },
         source: joinPage(page.data, page.body),
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,

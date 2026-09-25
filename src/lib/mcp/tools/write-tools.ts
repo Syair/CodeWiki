@@ -7,9 +7,22 @@ import {
   savePageOp,
 } from "@/lib/mcp/operations";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
+import type { McpAuthority } from "@/lib/mcp/authority";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 
-export function registerWriteTools(server: McpServer): void {
+/**
+ * Register the write tools for a server holding `authority` (ADR-0059).
+ *
+ * An Unattended run never Revalidates, so `revalidate_page` is registered for
+ * direct authority only: the tool an Unattended Agent may not use is not on
+ * its list at all. `save_page` stays under either authority, and refuses an
+ * Unattended update with `status: "forbidden"`.
+ */
+export function registerWriteTools(
+  server: McpServer,
+  { authority }: { authority: McpAuthority },
+): void {
+  if (authority === "direct") {
     addTool(server, "revalidate_page",
       {
         title: "Revalidate an unchanged wiki Page",
@@ -64,6 +77,7 @@ export function registerWriteTools(server: McpServer): void {
           };
         }),
     );
+  }
 
     addTool(server, "repair_crosslink",
       {
@@ -146,6 +160,8 @@ export function registerWriteTools(server: McpServer): void {
           'and resubmit. status "duplicate" means the concept is already ' +
           "covered (dedup-at-source): update the returned page (save_page " +
           "with its id) instead of retitling to force a create. status " +
+          '"forbidden" means this endpoint runs Unattended: an Unattended ' +
+          "run may create Pages but never update one. status " +
           '"busy" means another write holds the lock; retry shortly. Call ' +
           "check_dedup before authoring to avoid wasted work, and read " +
           "the authoring guide (get_authoring_guide / " +
@@ -189,7 +205,9 @@ export function registerWriteTools(server: McpServer): void {
           cwd: z.string().optional(),
         },
         outputSchema: {
-          status: z.enum(["created", "updated", "duplicate", "invalid", "busy"]),
+          // Additive only: the SDK throws on an output enum miss, so every
+          // status savePage can return is listed here.
+          status: z.enum(["created", "updated", "duplicate", "invalid", "busy", "forbidden"]),
           page: z
             .object({
               id: z.string(),
@@ -201,6 +219,7 @@ export function registerWriteTools(server: McpServer): void {
           score: z.number().optional(),
           errors: z.array(z.string()).optional(),
           warnings: z.array(z.string()).optional(),
+          message: z.string().optional(),
         },
       },
       async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
@@ -215,6 +234,7 @@ export function registerWriteTools(server: McpServer): void {
               capabilities,
             },
             callCwd,
+            authority,
           );
           const summary =
             outcome.status === "created"
@@ -225,12 +245,21 @@ export function registerWriteTools(server: McpServer): void {
               : outcome.status === "updated"
                 ? `Updated "${title}" (${outcome.page.url}) — restamped Fresh.`
                 : outcome.status === "duplicate"
-                  ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — update it via save_page with id "${outcome.page.id}" instead.`
+                  ? `Already covered by "${outcome.page.title}" (${outcome.page.url}) — ` +
+                    (authority === "direct"
+                      ? `update it via save_page with id "${outcome.page.id}" instead.`
+                      : // The usual advice would only earn a "forbidden".
+                        "this Live endpoint runs Unattended, so leave its update to a direct or human session.")
                   : outcome.status === "invalid"
                     ? `Invalid page — fix and resubmit:\n${outcome.errors
                         .map((e) => `- ${e}`)
                         .join("\n")}`
-                    : "Another write is in progress; try again shortly.";
+                    : outcome.status === "forbidden"
+                      ? "Not updated: an Unattended run may create Pages but never " +
+                        "update one, and this Live endpoint runs Unattended " +
+                        "(CODEWIKI_MCP_AUTHORITY=unattended, or CI set with no " +
+                        "authority variable). Nothing was written."
+                      : "Another write is in progress; try again shortly.";
           const structured: Record<string, unknown> = { status: outcome.status };
           if (outcome.status === "created" || outcome.status === "updated") {
             structured.page = outcome.page;
@@ -243,6 +272,7 @@ export function registerWriteTools(server: McpServer): void {
             structured.score = outcome.score;
           }
           if (outcome.status === "invalid") structured.errors = outcome.errors;
+          if (outcome.status === "forbidden") structured.message = outcome.message;
           return { content: text(summary), structuredContent: structured };
         }),
     );

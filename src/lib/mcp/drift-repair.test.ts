@@ -23,7 +23,10 @@ export function logout(): void {}
 `;
 
 async function connect() {
-  const server = createCodewikiMcpServer();
+  // The sweep's save_page(id) is an update, which only direct authority may
+  // make; left to its env default the server runs Unattended under CI=true
+  // (ADR-0059), so the authority is named here.
+  const server = createCodewikiMcpServer({ authority: "direct" });
   const client = new Client({ name: "test", version: "0.0.0" });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverT), client.connect(clientT)]);

@@ -2286,6 +2286,24 @@ describe("explicit Revalidation", () => {
     expect(result).toMatchObject({ status: "revalidated" });
   });
 
+  it("forbids Revalidation under unattended authority and leaves the Page unchanged (ADR-0059)", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const listing = (await readdir(wikiDir)).sort();
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "unattended",
+      cwd,
+      wikiDir,
+      // Inputs a human Revalidation accepts (above): the refusal has to be
+      // the authority's, taken before the lock or the Page is touched.
+      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+    });
+
+    expect(result).toEqual({ status: "forbidden" });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+    expect((await readdir(wikiDir)).sort()).toEqual(listing);
+  });
+
   it("rejects a non-authoritative spawned revalidation request", async () => {
     const before = await readFile(pagePath, "utf8");
     const result = await revalidatePage({
