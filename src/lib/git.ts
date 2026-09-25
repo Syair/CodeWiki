@@ -39,7 +39,7 @@ import { execFile as execFileCb } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 import { toPosixPath } from "@/lib/util/path";
 
@@ -1451,6 +1451,11 @@ export type FakeTrunkFixture = {
   branches?: string[];
   /** What `refs/remotes/origin/HEAD` names. Default: the trunk; null = unset. */
   originDefault?: string | null;
+  /**
+   * What `refs/remotes/<remote>/HEAD` names for remotes other than origin,
+   * which `originDefault` covers. Default none: unset for every other remote.
+   */
+  remoteDefaults?: Record<string, string | null>;
   /** Checked-out branch. Default: the trunk. `"HEAD"` models a detached one. */
   branch?: string;
   /** Is `headSha` on the trunk's first-parent line? Default true. */
@@ -1516,7 +1521,38 @@ export type FakeCommitGraph = {
    * `git-timed-out`, any other its "no usable git" answer.
    */
   timeouts?: (keyof GitPort)[];
+  /**
+   * The work tree the deployment-shape questions are asked of (ADR-0059).
+   * Default none: `showToplevel`, `isIgnored` and `gitlinksAmong` cannot
+   * answer, because a commit graph alone describes no filesystem.
+   */
+  workTree?: FakeWorkTree;
 };
+
+/** What a {@link FakeCommitGraph}'s clone says about its own files. */
+export type FakeWorkTree = {
+  /**
+   * The top level, which `showToplevel` answers for any directory at or under
+   * it, spelled with forward slashes as git prints it.
+   */
+  toplevel: string;
+  /**
+   * Paths relative to the top level that `check-ignore` reports ignored,
+   * matched exactly as asked: a directory with its trailing slash.
+   */
+  ignored?: string[];
+  /** Paths relative to the top level that the index holds as gitlinks. */
+  gitlinks?: string[];
+};
+
+/** Is `dir` the directory `root` or inside it, folding case where the filesystem does? */
+function withinDir(root: string, dir: string): boolean {
+  const fold = (path: string) =>
+    process.platform === "win32" || process.platform === "darwin" ? path.toLowerCase() : path;
+  const top = fold(resolve(root));
+  const at = fold(resolve(dir));
+  return at === top || at.startsWith(top.endsWith(sep) ? top : top + sep);
+}
 
 /** The methods that answer a {@link GitAnswer}, and so can report a timeout. */
 const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
@@ -1693,18 +1729,25 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
         shallowKey: cut.length > 0 ? shallowKeyOf(cut.map((sha) => `${sha}\n`).join("")) : "full",
       });
     },
-    async showToplevel() {
-      return GIT_FAILED;
+    async showToplevel(dir) {
+      const tree = graphFixture?.workTree;
+      if (!tree || !withinDir(tree.toplevel, dir)) return GIT_FAILED;
+      return answered(toPosixPath(resolve(tree.toplevel)));
     },
     async partialCloneFilters() {
       if (!graph) return GIT_FAILED;
       return answered([...new Set(graphFixture?.partialFilters ?? [])].sort());
     },
-    async isIgnored() {
-      return GIT_FAILED;
+    async isIgnored(cwd, path) {
+      const tree = graphFixture?.workTree;
+      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      return answered((tree.ignored ?? []).includes(path));
     },
-    async gitlinksAmong() {
-      return GIT_FAILED;
+    async gitlinksAmong(cwd, paths) {
+      const tree = graphFixture?.workTree;
+      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      const gitlinks = new Set(tree.gitlinks ?? []);
+      return answered([...new Set(paths.filter((path) => gitlinks.has(path)))].sort());
     },
     async refTips(_cwd, refs) {
       if (!refs.every(isFullRefname)) return GIT_FAILED;
@@ -1868,8 +1911,8 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async remoteDefaultBranch(_cwd, remote) {
-      // Only origin's HEAD is modelled.
-      if (!topology || remote !== "origin") return null;
+      if (!topology) return null;
+      if (remote !== "origin") return topology.remoteDefaults?.[remote] ?? null;
       return topology.originDefault === undefined
         ? trunkName
         : topology.originDefault;

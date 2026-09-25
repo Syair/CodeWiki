@@ -524,7 +524,7 @@ function requireProject(reg: Registry, path: string): Project {
 }
 
 /** Whether `ancestor` *is* `descendant` or contains it, under {@link canonicalPath}. */
-function containsPath(ancestor: string, descendant: string): boolean {
+export function containsPath(ancestor: string, descendant: string): boolean {
   const a = canonicalPath(ancestor);
   const d = canonicalPath(descendant);
   if (a === d) return true;

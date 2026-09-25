@@ -15,7 +15,7 @@
 
 import { mkdir, readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { isBranchName, systemGit, type GitPort } from "@/lib/git";
+import { isBranchName, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { atomicReplace } from "./atomic-file";
 
 export const WIKI_POLICY_FILE = "policy.json";
@@ -66,6 +66,20 @@ export type TrunkResolution =
       /** True when the value was auto-detected rather than read from disk. */
       detected: boolean;
     }
+  | { ok: false; error: string };
+
+/**
+ * A Trunk resolved in `basis` mode, for the reads that project on the
+ * **Trunk basis** (ADR-0059). It adds what those reads need next: whether the
+ * trunk exists as a local branch, and the clone's **Tracking ref** for it
+ * (`<remote>/<branch>`, null when it has none). A Tracking-ref configuration
+ * error is a failed resolution, never a fall-through to the local branch.
+ */
+export type BasisTrunkResolution =
+  | (Extract<TrunkResolution, { ok: true }> & {
+      localExists: boolean;
+      trackingRef: string | null;
+    })
   | { ok: false; error: string };
 
 /** Branches probed, in order, when `policy.json` declares no Trunk. */
@@ -124,6 +138,12 @@ async function wikiDirExists(wikiDir: string): Promise<boolean> {
   }
 }
 
+type ResolveTrunkInput = {
+  wikiDir: string;
+  cwd: string;
+  git?: GitPort;
+};
+
 /**
  * Resolve the **Trunk** for a wiki: the declared `policy.json` value, or a
  * detected one on first use.
@@ -140,13 +160,22 @@ async function wikiDirExists(wikiDir: string): Promise<boolean> {
  * from minting a `.codewiki/`), and detection on a wiki dir that does not exist
  * yet is deliberately *not* persisted: a generation that later fails must not
  * leave a lone `policy.json` behind in a repo that has no wiki.
+ *
+ * `mode` selects the rule. `local`, the default, is the rule above: the trunk
+ * must exist as a local branch. Every write keeps it until P5.2. `basis` is
+ * the read-side rule of ADR-0059 ({@link resolveBasisTrunk}), which never
+ * persists.
  */
-export async function resolveTrunk(opts: {
-  wikiDir: string;
-  cwd: string;
-  git?: GitPort;
-  persist?: boolean;
-}): Promise<TrunkResolution> {
+export async function resolveTrunk(
+  opts: ResolveTrunkInput & { mode: "basis"; persist?: never },
+): Promise<BasisTrunkResolution>;
+export async function resolveTrunk(
+  opts: ResolveTrunkInput & { mode?: "local"; persist?: boolean },
+): Promise<TrunkResolution>;
+export async function resolveTrunk(
+  opts: ResolveTrunkInput & { mode?: "local" | "basis"; persist?: boolean },
+): Promise<TrunkResolution | BasisTrunkResolution> {
+  if (opts.mode === "basis") return resolveBasisTrunk(opts);
   const git = opts.git ?? systemGit;
 
   let policy: Partial<WikiPolicy> | null;
@@ -193,6 +222,93 @@ export async function resolveTrunk(opts: {
     error:
       `Cannot determine the trunk for ${opts.cwd}: no origin/HEAD, and neither ` +
       `${TRUNK_PROBES.map((b) => `"${b}"`).join(" nor ")} exists locally. ` +
+      `Declare one in ${WIKI_POLICY_FILE} (e.g. {"trunk": "develop"}).`,
+  };
+}
+
+/**
+ * `resolveTrunk`'s `basis` mode (ADR-0059). `local` mode, above, is
+ * today's rule and stays the only mode `resolveAnchor` uses until P5.2 moves
+ * stamping onto the Tracking ref; the reads use this one.
+ *
+ * - A trunk is accepted when it exists as a local branch *or* as its Tracking
+ *   ref, so a clone that never created a local `main` (a CI checkout, a
+ *   detached work tree) still has a Trunk basis.
+ * - Detection reads `<remote>/HEAD` for the remote `CODEWIKI_TRUNK_REMOTE`
+ *   names, else origin's, then probes `main` and `master`.
+ * - A Tracking-ref configuration error (a stale or malformed
+ *   `CODEWIKI_TRUNK_REMOTE`) fails the resolution with that error, naming the
+ *   variable, rather than silently measuring against another remote. During
+ *   detection it fails only a candidate that exists locally; a candidate with
+ *   neither side is simply not the trunk, and the error is reported only when
+ *   no other candidate resolves.
+ * - Nothing is persisted, ever: a read must not materialize policy, and which
+ *   remote holds the trunk is a per-clone fact that never belongs in
+ *   `policy.json` (ADR-0059, "Stamps, Commit carries and the Trunk basis").
+ */
+async function resolveBasisTrunk(opts: ResolveTrunkInput): Promise<BasisTrunkResolution> {
+  const git = opts.git ?? systemGit;
+
+  let policy: Partial<WikiPolicy> | null;
+  try {
+    policy = await readWikiPolicy(opts.wikiDir);
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+
+  const sides = async (branch: string) => {
+    const [localExists, tracking] = await Promise.all([
+      git.localBranchExists(opts.cwd, branch),
+      git.trackingRef(opts.cwd, branch),
+    ]);
+    return { localExists, tracking };
+  };
+
+  const declared = policy?.trunk;
+  if (declared !== undefined) {
+    if (typeof declared !== "string" || !isBranchName(declared)) {
+      return {
+        ok: false,
+        error:
+          `${WIKI_POLICY_FILE} declares an unusable trunk (${JSON.stringify(declared)}). ` +
+          `Set "trunk" to a branch name.`,
+      };
+    }
+    const { localExists, tracking } = await sides(declared);
+    if (!tracking.ok) return { ok: false, error: tracking.error };
+    if (!localExists && !tracking.ref) {
+      return {
+        ok: false,
+        error:
+          `${WIKI_POLICY_FILE} declares trunk "${declared}", which has no local branch or ` +
+          `Tracking ref in ${opts.cwd}. Fetch it, or correct the policy.`,
+      };
+    }
+    return { ok: true, trunk: declared, detected: false, localExists, trackingRef: tracking.ref };
+  }
+
+  const remote = process.env[TRUNK_REMOTE_ENV]?.trim() || "origin";
+  const remoteDefault = await git.remoteDefaultBranch(opts.cwd, remote);
+  const candidates = [...new Set([...(remoteDefault ? [remoteDefault] : []), ...TRUNK_PROBES])];
+  let configError: string | null = null;
+  for (const candidate of candidates) {
+    if (!isBranchName(candidate)) continue;
+    const { localExists, tracking } = await sides(candidate);
+    if (!tracking.ok) {
+      if (localExists) return { ok: false, error: tracking.error };
+      configError ??= tracking.error;
+      continue;
+    }
+    if (!localExists && !tracking.ref) continue;
+    return { ok: true, trunk: candidate, detected: true, localExists, trackingRef: tracking.ref };
+  }
+  if (configError) return { ok: false, error: configError };
+
+  return {
+    ok: false,
+    error:
+      `Cannot determine the trunk for ${opts.cwd}: no ${remote}/HEAD, and neither ` +
+      `${TRUNK_PROBES.map((b) => `"${b}"`).join(" nor ")} has a local branch or Tracking ref. ` +
       `Declare one in ${WIKI_POLICY_FILE} (e.g. {"trunk": "develop"}).`,
   };
 }

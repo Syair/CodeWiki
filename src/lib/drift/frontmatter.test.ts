@@ -108,3 +108,74 @@ describe("coercible-scalar recovery (sci-notation shas)", () => {
     expect(splitPage(out)!.frontmatter.generated_at_sha).toBe("9e55896");
   });
 });
+
+describe("nested Location commits (ADR-0059)", () => {
+  const page = (refs: string) =>
+    `---\ntitle: T\ntype: flow\ngenerated_at_sha: abc1234\nreferences:\n${refs}---\n\nBody.\n`;
+
+  it("reads an indented located_at YAML would coerce to a number as the sha it is", () => {
+    const split = splitPage(
+      page(
+        [
+          "  - kind: symbol",
+          "    path: src/a.ts",
+          "    symbol: a",
+          "    located_at: 123456789012",
+          "  - kind: file",
+          "    path: src/b.ts",
+          "    located_at: 1234e5678901",
+          "  - located_at: 000012345678",
+          "    kind: lines",
+          "    path: src/c.ts",
+          "    lines: [1, 9]",
+          "",
+        ].join("\n"),
+      ),
+    );
+    expect(split).not.toBeNull();
+    expect(split!.frontmatter.references.map((ref) => ref.located_at)).toEqual([
+      "123456789012",
+      "1234e5678901",
+      "000012345678",
+    ]);
+    // Nothing else nested is touched: lines stay numbers.
+    const lines = split!.frontmatter.references[2];
+    expect(lines.kind === "lines" && lines.lines).toEqual([1, 9]);
+  });
+
+  it("reads a sequence item at column 0 too, and leaves hex and quoted values alone", () => {
+    const split = splitPage(
+      page(
+        [
+          "- located_at: 9e5589612345",
+          "  kind: file",
+          "  path: src/a.ts",
+          "- kind: file",
+          "  path: src/b.ts",
+          "  located_at: '777777777777'",
+          "- kind: file",
+          "  path: src/c.ts",
+          "  located_at: 06eb106abcde",
+          "",
+        ].join("\n"),
+      ),
+    );
+    expect(split!.frontmatter.references.map((ref) => ref.located_at)).toEqual([
+      "9e5589612345",
+      "777777777777",
+      "06eb106abcde",
+    ]);
+  });
+
+  it("round-trips a recovered value as a quoted string", () => {
+    const split = splitPage(page("  - kind: file\n    path: src/a.ts\n    located_at: 123456789012\n"))!;
+    const out = joinPage(split.data, split.body);
+    expect(out).toMatch(/located_at: ["']123456789012["']/);
+    expect(splitPage(out)!.frontmatter.references[0].located_at).toBe("123456789012");
+  });
+
+  it("does not quote a nested key that is not a Location commit", () => {
+    // `symbol: 1234` stays YAML's number, so the Reference fails validation as before.
+    expect(splitPage(page("  - kind: symbol\n    path: src/a.ts\n    symbol: 1234\n"))).toBeNull();
+  });
+});

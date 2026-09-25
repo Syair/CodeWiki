@@ -58,6 +58,17 @@ export const PROVENANCE = [
 ] as const;
 export type Provenance = (typeof PROVENANCE)[number];
 
+/**
+ * A Reference's **Location commit** (ADR-0059): the HEAD a repair re-pointed it
+ * at in a wiki repository. Placement-only: a newer one makes the Reference
+ * Checkout behind, but it never feeds Lag or a Drift git baseline. CodeWiki
+ * stamps it itself (from P5.2) and never takes it from an Agent or caller; the
+ * schema keeps it so validated frontmatter still carries it to placement.
+ * Same untrusted-stamp contract as `generated_at_sha`: shape is the GitPort's
+ * business, not the schema's.
+ */
+const locatedAt = z.string().min(1).optional();
+
 export const ReferenceSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("symbol"),
@@ -65,12 +76,14 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
     symbol: z.string().min(1),
     body_hash: z.string().optional(),
     signature_hash: z.string().optional(),
+    located_at: locatedAt,
   }),
   z.object({
     kind: z.literal("lines"),
     path: z.string().min(1),
     lines: z.tuple([z.number().int().nonnegative(), z.number().int().nonnegative()]),
     body_hash: z.string().optional(),
+    located_at: locatedAt,
   }),
   z.object({
     kind: z.literal("file"),
@@ -78,6 +91,7 @@ export const ReferenceSchema = z.discriminatedUnion("kind", [
     /** Whole-file hash used by explicit Revalidation and as drift truth when
      * the verified source snapshot included uncommitted work. */
     body_hash: z.string().optional(),
+    located_at: locatedAt,
   }),
 ]);
 

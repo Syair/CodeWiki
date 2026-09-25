@@ -1,0 +1,757 @@
+/**
+ * **Evidence placement** (ADR-0059): where each commit value a Page stores sits
+ * in *this* clone, read without fetching anything.
+ *
+ * A Page's evidence values (its Page anchor and each Reference's Location
+ * commit) were stamped in some clone at some time. This one may lack them, may
+ * hold them only on a branch, or may hold them on the trunk ahead of the
+ * checkout. Drift reads the working tree, so a Reference whose evidence is
+ * newer than HEAD cannot be compared honestly (**Checkout behind**), and a sha
+ * the clone cannot place must never reach git, where a partial clone would
+ * fetch it lazily and any clone would resolve an abbreviation against every
+ * object, reachable or not.
+ *
+ * One {@link EvidencePlacement} is opened per request: it reads the clone's
+ * facts once (common dir, HEAD, shallowness, partial-clone filters, git
+ * version, deployment shape, the Trunk and its two tips) and places any number
+ * of values against them. The sweep, Lag, the basis label and HEAD all read the
+ * same facts, so a commit landing mid-request cannot make them disagree.
+ *
+ * Nothing here writes: not under the wiki dir, not `policy.json`, not a ref.
+ * Every memo is in-process and keyed on the tip and the shallow digest, so a
+ * fetch that moves a tip or deepens a shallow clone is seen on the next open
+ * (ADR-0041 and ADR-0064: no computed freshness is persisted).
+ *
+ * Server-only: it spawns git.
+ */
+
+import { createHash } from "node:crypto";
+import {
+  gitAtLeast,
+  indexFirstParentLine,
+  isFullSha,
+  LAZY_FETCH_GUARD_FLOOR,
+  systemGit,
+  type FirstParentLine,
+  type GitAnswer,
+  type GitPort,
+  type GitVersion,
+} from "@/lib/git";
+import { absenceProvesOffTrunk, deriveDeploymentShape, type DeploymentShape } from "./deployment-shape";
+import type { LineName, Placement } from "./placement-summary";
+import { resolveTrunk } from "./policy";
+import type { WikiTarget } from "./target";
+
+/* ------------------------------------------------------------------------- */
+/* Types                                                                     */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * The **Trunk basis**: the first-parent line Lag projects on. The Tracking ref
+ * when the local trunk is absent, equal to it or behind it; else the local
+ * trunk, labelled with how many first-parent commits it holds that the
+ * Tracking ref lacks.
+ */
+export type TrunkBasis = {
+  trunk: string;
+  kind: "tracking" | "local";
+  /** `origin/main` for a Tracking ref, `main` for the local trunk. */
+  ref: string;
+  /** `refs/remotes/origin/main` or `refs/heads/main`. */
+  fullRef: string;
+  /** The full sha the basis ref held when placement opened. */
+  tip: string;
+  /**
+   * Local first-parent commits the Tracking ref lacks, for a local basis;
+   * null for a tracking basis, and for a local one with no Tracking ref or
+   * whose count git could not give.
+   */
+  unpushed: number | null;
+  /** `<ref>@<first 12 of tip>`: every figure measured on the basis names it. */
+  label: string;
+};
+
+/** What placement read about the clone, once per open. */
+export type CloneFacts = {
+  cwd: string;
+  /** The absolute git common dir; null when git could not say. */
+  commonDir: string | null;
+  /** HEAD's full sha; null when unborn or unreadable. */
+  head: string | null;
+  shallow: boolean;
+  /**
+   * `full`, or `shallow:` plus a digest of `<commonDir>/shallow`. Every memo
+   * that holds a line keys on it, so `git fetch --unshallow` or `--deepen`
+   * invalidates them without moving any tip.
+   */
+  shallowKey: string;
+  /**
+   * Each promisor remote's filter, sorted; empty for a full clone. When git
+   * could not say, the one entry {@link UNREADABLE_FILTERS}, which, like any
+   * unrecognised filter, allows no historical read.
+   */
+  partialFilters: string[];
+  gitVersion: GitVersion | null;
+  /**
+   * Which historical reads can answer without a lazy fetch. Gated by the
+   * clone's filter, and by git's version only for blobs (ADR-0059):
+   *
+   * - no filter: both;
+   * - only `blob:*` filters: trees always, since commits and trees are all
+   *   present; blobs only on git that honours `GIT_NO_LAZY_FETCH`
+   *   ({@link LAZY_FETCH_GUARD_FLOOR}), where a missing blob fails instead of
+   *   fetching and repair already degrades that failure;
+   * - any `tree:*` or unrecognised filter: neither, on every git version. The
+   *   guard only stops the fetch; a walk that needed one still cannot answer,
+   *   so gating by filter keeps the reading the same on old and new git.
+   */
+  history: { trees: boolean; blobs: boolean };
+  shape: DeploymentShape;
+  /** The resolved trunk name; null with {@link configError}. */
+  trunk: string | null;
+  /**
+   * Why no trunk resolved: a policy error, a Tracking-ref configuration error
+   * naming `CODEWIKI_TRUNK_REMOTE`, or no trunk found. A Lag fact, never a
+   * placement class: without a basis every reachable value is still compared.
+   */
+  configError: string | null;
+  /** The Tracking ref and its full tip, when the clone has one. */
+  tracking: { ref: string; tip: string } | null;
+  /** The local trunk's full tip, when it exists. */
+  local: { tip: string } | null;
+  basis: TrunkBasis | null;
+};
+
+/**
+ * What one placement cost, for the feature-branch report ADR-0059 asks for.
+ * `gitCalls` counts GitPort calls, including the facts read at open; a line
+ * walk or containment check served from the process-wide memo is not counted.
+ */
+export type PlacementCost = {
+  gitCalls: number;
+  lineWalks: number;
+  ancestorChecks: number;
+  reachabilityWalks: number;
+  ms: number;
+};
+
+export interface EvidencePlacement {
+  readonly facts: CloneFacts;
+  /**
+   * Place each value against X: `against` (a full sha, the stamp S of a
+   * write) or, by default, HEAD. Keyed by the values exactly as given. Never
+   * throws: whatever git cannot answer is `unknown` with its cause.
+   */
+  place(
+    values: readonly string[],
+    opts?: { against?: string },
+  ): Promise<ReadonlyMap<string, Placement>>;
+  /**
+   * Exact membership of a full sha on the tracking and local first-parent
+   * lines, for P5.2's stamp check. A line the clone does not have holds
+   * nothing.
+   */
+  membership(full: string): Promise<GitAnswer<{ tracking: boolean; local: boolean }>>;
+  /** A snapshot of the cost so far. */
+  readonly cost: PlacementCost;
+}
+
+/** {@link CloneFacts.partialFilters} when git could not list the filters. */
+export const UNREADABLE_FILTERS = "unreadable";
+
+/* ------------------------------------------------------------------------- */
+/* Process-wide memos                                                        */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * First-parent lines, per common dir, then per `tip\0shallowKey`. Held as
+ * promises so concurrent opens share one walk. Bounded to the two tips a
+ * clone can have a line for (tracking and local): a third evicts the least
+ * recently used, so memory stays proportional to the clones in use.
+ */
+const lineMemo = new Map<string, Map<string, Promise<GitAnswer<FirstParentLine>>>>();
+const LINE_TIPS_PER_CLONE = 2;
+const LINE_CLONES = 8;
+
+/** `merge-base --is-ancestor` answers, per `commonDir\0X\0value\0shallowKey`. */
+const ancestorMemo = new Map<string, Promise<GitAnswer<boolean>>>();
+const ANCESTOR_MEMO_LIMIT = 20_000;
+
+/** Test seam: forget every line and containment answer. */
+export function _resetPlacementMemoForTests(): void {
+  lineMemo.clear();
+  ancestorMemo.clear();
+}
+
+/** Re-insert `key` so a Map's insertion order is its recency order. */
+function touch<K, V>(map: Map<K, V>, key: K, value: V): void {
+  map.delete(key);
+  map.set(key, value);
+}
+
+function evictOldest<K, V>(map: Map<K, V>, limit: number): void {
+  while (map.size > limit) {
+    const oldest = map.keys().next();
+    if (oldest.done) return;
+    map.delete(oldest.value);
+  }
+}
+
+/* ------------------------------------------------------------------------- */
+/* Helpers                                                                   */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * A storable commit value: 4 to 64 hex digits, git's shortest abbreviation to
+ * a SHA-256 name. Anything else is `malformed` and never reaches git.
+ */
+const VALUE_PATTERN = /^[0-9a-f]{4,64}$/;
+
+type Unanswered = Extract<GitAnswer<never>, { ok: false }>;
+type Cause = Unanswered["cause"];
+
+function unknownPlacement(
+  cause: Extract<Placement, { class: "unknown" }>["cause"],
+): Placement {
+  return { class: "unknown", cause };
+}
+
+function historyReads(
+  filters: readonly string[],
+  version: GitVersion | null,
+): { trees: boolean; blobs: boolean } {
+  if (filters.length === 0) return { trees: true, blobs: true };
+  if (filters.every((filter) => /^blob:/i.test(filter))) {
+    return { trees: true, blobs: gitAtLeast(version, LAZY_FETCH_GUARD_FLOOR) };
+  }
+  return { trees: false, blobs: false };
+}
+
+/** A GitPort whose every call bumps `cost.gitCalls`, and is made on itself. */
+function countingPort(git: GitPort, cost: PlacementCost): GitPort {
+  const counted: GitPort = new Proxy(git, {
+    get(port, name) {
+      const member: unknown = Reflect.get(port, name);
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        cost.gitCalls += 1;
+        // Called on the counting port, so a method that calls another through
+        // `this` (compareWithTrackingRef) is counted in full.
+        return (member as (...a: unknown[]) => unknown).apply(counted, args);
+      };
+    },
+  });
+  return counted;
+}
+
+/** Run `task` over `items` with at most `limit` in flight. */
+async function mapLimit<T, R>(
+  items: readonly T[],
+  limit: number,
+  task: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      results[index] = await task(items[index]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/** How many containment checks run at once: bounded, because each is a spawn. */
+const ANCESTOR_CONCURRENCY = 8;
+
+/* ------------------------------------------------------------------------- */
+/* Facts                                                                     */
+/* ------------------------------------------------------------------------- */
+
+type ReadFacts = {
+  facts: CloneFacts;
+  /** Set when the common dir or shallowness could not be read: nothing can be placed. */
+  failure: Cause | null;
+};
+
+async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
+  const { cwd } = target;
+  const [repo, head, filters, gitVersion, shape, trunk] = await Promise.all([
+    git.repoFacts(cwd),
+    git.headFullSha(cwd),
+    git.partialCloneFilters(cwd),
+    git.gitVersion(),
+    deriveDeploymentShape(target, { git }),
+    resolveTrunk({ cwd, wikiDir: target.wikiDir, git, mode: "basis" }),
+  ]);
+
+  const partialFilters = filters.ok ? filters.value : [UNREADABLE_FILTERS];
+  const facts: CloneFacts = {
+    cwd,
+    commonDir: repo.ok ? repo.value.commonDir : null,
+    head: head.ok ? head.value : null,
+    shallow: repo.ok ? repo.value.shallow : false,
+    shallowKey: repo.ok ? repo.value.shallowKey : "unread",
+    partialFilters,
+    gitVersion,
+    history: historyReads(partialFilters, gitVersion),
+    shape,
+    trunk: trunk.ok ? trunk.trunk : null,
+    configError: trunk.ok ? null : trunk.error,
+    tracking: null,
+    local: null,
+    basis: null,
+  };
+  if (!trunk.ok) return { facts, failure: repo.ok ? null : repo.cause };
+
+  // One for-each-ref reads both tips, so the basis and both lines are named
+  // from one snapshot of the refs.
+  const localRef = `refs/heads/${trunk.trunk}`;
+  const trackingRef = trunk.trackingRef ? `refs/remotes/${trunk.trackingRef}` : null;
+  const tips = await git.refTips(cwd, trackingRef ? [localRef, trackingRef] : [localRef]);
+  if (tips.ok) {
+    const localTip = tips.value.get(localRef);
+    const trackingTip = trackingRef ? tips.value.get(trackingRef) : undefined;
+    facts.local = localTip ? { tip: localTip } : null;
+    facts.tracking =
+      trunk.trackingRef && trackingTip ? { ref: trunk.trackingRef, tip: trackingTip } : null;
+    facts.basis = await chooseBasis(git, cwd, trunk.trunk, facts.tracking, facts.local);
+  }
+  return { facts, failure: repo.ok ? null : repo.cause };
+}
+
+function basisOf(
+  trunk: string,
+  kind: TrunkBasis["kind"],
+  ref: string,
+  tip: string,
+  unpushed: number | null,
+): TrunkBasis {
+  return {
+    trunk,
+    kind,
+    ref,
+    fullRef: kind === "tracking" ? `refs/remotes/${ref}` : `refs/heads/${ref}`,
+    tip,
+    unpushed,
+    label: `${ref}@${tip.slice(0, 12)}`,
+  };
+}
+
+/**
+ * The Tracking ref is the basis when the local trunk is absent, equal to it,
+ * or behind it (an ancestor of its tip): exactly when the local trunk holds no
+ * first-parent commit the Tracking ref lacks (`localOnly === 0`). Equal tips
+ * decide it with no call, and one `merge-base --is-ancestor` decides the
+ * common stale `main`; only a local trunk that is ahead or diverged, or whose
+ * ancestry git could not answer, pays for the counts that label it. When
+ * those fail too, the local trunk stays the basis, unlabelled, which is what
+ * Lag counted on before the Tracking ref existed.
+ */
+async function chooseBasis(
+  git: GitPort,
+  cwd: string,
+  trunk: string,
+  tracking: CloneFacts["tracking"],
+  local: CloneFacts["local"],
+): Promise<TrunkBasis | null> {
+  if (tracking && (!local || local.tip === tracking.tip)) {
+    return basisOf(trunk, "tracking", tracking.ref, tracking.tip, null);
+  }
+  if (!local) return null;
+  if (!tracking) return basisOf(trunk, "local", trunk, local.tip, null);
+  const behind = await git.isAncestor(cwd, local.tip, tracking.tip);
+  if (behind.ok && behind.value) {
+    return basisOf(trunk, "tracking", tracking.ref, tracking.tip, null);
+  }
+  const counts = await git.compareWithTrackingRef(cwd, trunk, {
+    localSha: local.tip,
+    trackingSha: tracking.tip,
+  });
+  if (counts && counts.trackingRef === tracking.ref && counts.localOnly === 0) {
+    return basisOf(trunk, "tracking", tracking.ref, tracking.tip, null);
+  }
+  return basisOf(
+    trunk,
+    "local",
+    trunk,
+    local.tip,
+    counts && counts.trackingRef === tracking.ref ? counts.localOnly : null,
+  );
+}
+
+/* ------------------------------------------------------------------------- */
+/* Opening a placement                                                       */
+/* ------------------------------------------------------------------------- */
+
+type LineView = { name: LineName; line: FirstParentLine };
+
+/** A value found on at least one line, with its position on each. */
+type LineHit = { value: string; full: string; hits: Array<{ view: LineView; index: number }> };
+
+/**
+ * Open a placement for `target`: read the clone's facts once, then place
+ * values against them.
+ *
+ * `mode: 'write'` re-walks the reachable set on every `place` call, because a
+ * write judges the clone as it is at the moment of writing; a read shares one
+ * walk for the whole request.
+ */
+export async function openEvidencePlacement(
+  target: WikiTarget,
+  opts: { git?: GitPort; mode?: "read" | "write" } = {},
+): Promise<EvidencePlacement> {
+  const started = performance.now();
+  const cost: PlacementCost = {
+    gitCalls: 0,
+    lineWalks: 0,
+    ancestorChecks: 0,
+    reachabilityWalks: 0,
+    ms: 0,
+  };
+  const git = countingPort(opts.git ?? systemGit, cost);
+  const mode = opts.mode ?? "read";
+  const { facts, failure } = await readFacts(target, git);
+  cost.ms += performance.now() - started;
+
+  const { cwd } = facts;
+
+  /** One tip's line, from the process-wide memo or one walk. */
+  const readLine = (
+    commonDir: string,
+    tip: string,
+    derive?: () => FirstParentLine | null,
+  ): Promise<GitAnswer<FirstParentLine>> => {
+    let perClone = lineMemo.get(commonDir);
+    if (perClone) touch(lineMemo, commonDir, perClone);
+    else {
+      perClone = new Map();
+      lineMemo.set(commonDir, perClone);
+      evictOldest(lineMemo, LINE_CLONES);
+    }
+    const key = `${tip}\u0000${facts.shallowKey}`;
+    const hit = perClone.get(key);
+    if (hit) {
+      touch(perClone, key, hit);
+      return hit;
+    }
+    // A tip on the other line's first-parent line has exactly that line's
+    // suffix as its own: no walk needed.
+    const derived = derive?.() ?? null;
+    let answer: Promise<GitAnswer<FirstParentLine>>;
+    if (derived) {
+      answer = Promise.resolve({ ok: true, value: derived });
+    } else {
+      cost.lineWalks += 1;
+      const memo = perClone;
+      answer = git.firstParentLine(cwd, tip).then(
+        (result) => {
+          if (!result.ok && memo.get(key) === answer) memo.delete(key);
+          return result;
+        },
+        (err: unknown) => {
+          if (memo.get(key) === answer) memo.delete(key);
+          throw err;
+        },
+      );
+    }
+    perClone.set(key, answer);
+    evictOldest(perClone, LINE_TIPS_PER_CLONE);
+    return answer;
+  };
+
+  /**
+   * The lines this clone has, the basis's first. Read once per open. A line
+   * git could not walk is reported by cause, not dropped: a value that might
+   * be on it cannot be classed without it.
+   */
+  let linesRead: Promise<{ views: LineView[]; failure: Cause | null }> | null = null;
+  const lines = () => {
+    linesRead ??= (async () => {
+      const views: LineView[] = [];
+      let lineFailure: Cause | null = null;
+      if (!facts.commonDir) return { views, failure: failure ?? "git-failed" };
+      const named: Array<{ name: LineName; tip: string }> = [];
+      if (facts.tracking) named.push({ name: "tracking", tip: facts.tracking.tip });
+      if (facts.local) named.push({ name: "local", tip: facts.local.tip });
+      if (facts.basis?.kind === "local") named.reverse();
+      for (const { name, tip } of named) {
+        const answer = await readLine(facts.commonDir, tip, () => {
+          for (const view of views) {
+            const at = view.line.lookup(tip);
+            if (at.kind === "member") return indexFirstParentLine(view.line.commits.slice(at.index));
+          }
+          return null;
+        });
+        if (answer.ok) views.push({ name, line: answer.value });
+        else lineFailure ??= answer.cause;
+      }
+      return { views, failure: lineFailure };
+    })();
+    return linesRead;
+  };
+
+  /** Containment of a line value in X, memoized process-wide. */
+  const contains = (commonDir: string, full: string, x: string): Promise<GitAnswer<boolean>> => {
+    const key = `${commonDir}\u0000${x}\u0000${full}\u0000${facts.shallowKey}`;
+    const hit = ancestorMemo.get(key);
+    if (hit) {
+      touch(ancestorMemo, key, hit);
+      return hit;
+    }
+    cost.ancestorChecks += 1;
+    const check: Promise<GitAnswer<boolean>> = git.isAncestor(cwd, full, x).then(
+      (result) => {
+        if (!result.ok && ancestorMemo.get(key) === check) ancestorMemo.delete(key);
+        return result;
+      },
+      (err: unknown) => {
+        if (ancestorMemo.get(key) === check) ancestorMemo.delete(key);
+        throw err;
+      },
+    );
+    ancestorMemo.set(key, check);
+    evictOldest(ancestorMemo, ANCESTOR_MEMO_LIMIT);
+    return check;
+  };
+
+  /**
+   * Every commit reachable from a local ref or a reflog, indexed for exact
+   * and unique-prefix lookup (the line index serves; its positions are
+   * unused here). A read walks once per open; a write on every call.
+   */
+  let reachableRead: Promise<GitAnswer<FirstParentLine>> | null = null;
+  const reachable = (): Promise<GitAnswer<FirstParentLine>> => {
+    if (reachableRead && mode === "read") return reachableRead;
+    cost.reachabilityWalks += 1;
+    const walk = git.reachableCommits(cwd).then(
+      (answer): GitAnswer<FirstParentLine> =>
+        answer.ok ? { ok: true, value: indexFirstParentLine([...answer.value]) } : answer,
+    );
+    reachableRead = walk;
+    return walk;
+  };
+
+  const placeInto = async (
+    distinct: readonly string[],
+    against: string | undefined,
+    out: Map<string, Placement>,
+  ): Promise<void> => {
+    const pending: string[] = [];
+    for (const value of distinct) {
+      if (VALUE_PATTERN.test(value.toLowerCase())) pending.push(value);
+      else out.set(value, unknownPlacement("malformed"));
+    }
+    if (pending.length === 0) return;
+    const commonDir = facts.commonDir;
+    if (!commonDir || failure) {
+      for (const value of pending) out.set(value, unknownPlacement(failure ?? "git-failed"));
+      return;
+    }
+    const x =
+      against === undefined ? facts.head : isFullSha(against) ? against.toLowerCase() : null;
+
+    // Step 2: exact membership on the tracking and local lines.
+    const offLine: string[] = [];
+    const onLine: LineHit[] = [];
+    if (facts.basis) {
+      const { views, failure: lineFailure } = await lines();
+      for (const value of pending) {
+        const needle = value.toLowerCase();
+        const lookups = views.map((view) => ({ view, found: view.line.lookup(needle) }));
+        const members = lookups.flatMap(({ view, found }) =>
+          found.kind === "member" ? [{ view, index: found.index, full: found.full }] : [],
+        );
+        const fulls = new Set(members.map((member) => member.full));
+        if (lookups.some(({ found }) => found.kind === "ambiguous") || fulls.size > 1) {
+          // Two commits share the prefix: never a guess, and never git's.
+          out.set(value, unknownPlacement("ambiguous"));
+        } else if (members.length > 0) {
+          onLine.push({ value, full: members[0].full, hits: members });
+        } else if (lineFailure) {
+          // It may be on the line git could not walk.
+          out.set(value, unknownPlacement(lineFailure));
+        } else {
+          offLine.push(value);
+        }
+      }
+    } else {
+      offLine.push(...pending);
+    }
+
+    // Step 3: containment in X for values on a line.
+    await mapLimit(onLine, ANCESTOR_CONCURRENCY, async ({ value, full, hits }) => {
+      const line = hits[0].view.name;
+      if (!x) {
+        out.set(value, unknownPlacement("no-head"));
+        return;
+      }
+      for (const hit of hits) {
+        const at = hit.view.line.lookup(x);
+        if (at.kind === "member") {
+          // Both on one first-parent line: the older one is contained.
+          out.set(value, { class: hit.index >= at.index ? "line" : "newer", full, line });
+          return;
+        }
+      }
+      const answer = await contains(commonDir, full, x);
+      if (!answer.ok) out.set(value, unknownPlacement(answer.cause));
+      else if (answer.value) out.set(value, { class: "line", full, line });
+      // A shallow clone may simply lack the path from X down to the value, so
+      // "not an ancestor" there decides nothing: only the positional test on a
+      // line can call a shallow clone's value newer (ADR-0059).
+      else out.set(value, facts.shallow ? { class: "shallow" } : { class: "newer", full, line });
+    });
+
+    // Step 4: reachability, only for values on neither line.
+    if (offLine.length === 0) return;
+    const walked = await reachable();
+    for (const value of offLine) {
+      if (!walked.ok) {
+        out.set(value, unknownPlacement(walked.cause));
+        continue;
+      }
+      const found = walked.value.lookup(value.toLowerCase());
+      if (found.kind === "ambiguous") out.set(value, unknownPlacement("ambiguous"));
+      else if (found.kind === "member") out.set(value, { class: "off-line", full: found.full });
+      else if (facts.shallow) out.set(value, { class: "shallow" });
+      else {
+        out.set(value, {
+          class: "absent",
+          proof: absenceProvesOffTrunk(facts.shape) ? "in-repo" : "wiki-repository",
+        });
+      }
+    }
+  };
+
+  return {
+    facts,
+    get cost() {
+      return { ...cost };
+    },
+    async place(values, placeOpts = {}) {
+      const began = performance.now();
+      const out = new Map<string, Placement>();
+      const distinct = [...new Set(values)];
+      try {
+        await placeInto(distinct, placeOpts.against, out);
+      } catch {
+        // Git never throws through the port; this is a defect elsewhere, and
+        // an unplaced value is compared as it always was.
+      }
+      for (const value of distinct) {
+        if (!out.has(value)) out.set(value, unknownPlacement("git-failed"));
+      }
+      cost.ms += performance.now() - began;
+      return out;
+    },
+    async membership(full) {
+      if (!isFullSha(full)) return { ok: false, cause: "git-failed" };
+      if (failure || !facts.commonDir) return { ok: false, cause: failure ?? "git-failed" };
+      const needle = full.toLowerCase();
+      const { views, failure: lineFailure } = await lines();
+      const on = (name: LineName) =>
+        views.some((view) => view.name === name && view.line.lookup(needle).kind === "member");
+      const walked = (name: LineName) => views.some((view) => view.name === name);
+      const wanted = [facts.tracking ? "tracking" : null, facts.local ? "local" : null].filter(
+        (name): name is LineName => name !== null,
+      );
+      if (lineFailure && wanted.some((name) => !walked(name))) {
+        return { ok: false, cause: lineFailure };
+      }
+      return { ok: true, value: { tracking: on("tracking"), local: on("local") } };
+    },
+  };
+}
+
+/* ------------------------------------------------------------------------- */
+/* Test seam and cache key                                                   */
+/* ------------------------------------------------------------------------- */
+
+const FIXED_FACTS: CloneFacts = {
+  cwd: "",
+  commonDir: null,
+  head: null,
+  shallow: false,
+  shallowKey: "full",
+  partialFilters: [],
+  gitVersion: null,
+  history: { trees: true, blobs: true },
+  shape: { kind: "unknown", why: "fixed placement" },
+  trunk: null,
+  configError: null,
+  tracking: null,
+  local: null,
+  basis: null,
+};
+
+function fixedClass(value: string): Placement {
+  return VALUE_PATTERN.test(value.toLowerCase())
+    ? { class: "line", full: value, line: "local" }
+    : { class: "unknown", cause: "malformed" };
+}
+
+/**
+ * A placement that asks git nothing, for tests of its consumers. By default
+ * every well-formed value is on the local line and contained, with `full` the
+ * value itself, and the facts describe a clone with full history reads, no
+ * HEAD and no basis (so {@link sweepCacheBasisKey} declines to cache).
+ */
+export function fixedPlacement(
+  classify: (value: string) => Placement = fixedClass,
+  facts: Partial<CloneFacts> = {},
+): EvidencePlacement {
+  const fixed: CloneFacts = { ...FIXED_FACTS, ...facts };
+  const zero: PlacementCost = {
+    gitCalls: 0,
+    lineWalks: 0,
+    ancestorChecks: 0,
+    reachabilityWalks: 0,
+    ms: 0,
+  };
+  return {
+    facts: fixed,
+    get cost() {
+      return { ...zero };
+    },
+    async place(values) {
+      return new Map(values.map((value) => [value, classify(value)] as const));
+    },
+    async membership(full) {
+      const placement = classify(full);
+      const line =
+        placement.class === "line" || placement.class === "newer" ? placement.line : null;
+      return { ok: true, value: { tracking: line === "tracking", local: line === "local" } };
+    },
+  };
+}
+
+/**
+ * The part of the drift sweep cache key placement owns: every fact a sweep's
+ * placements depend on. The trunk, the Tracking ref and its tip, the local
+ * tip, HEAD, the shallow digest, the shape, the filters and the git version
+ * each change which values are compared or which git reads are allowed, so a
+ * change to any of them must re-sweep. Null (do not cache) when the clone's
+ * identity or HEAD could not be read.
+ */
+export function sweepCacheBasisKey(facts: CloneFacts): string | null {
+  if (!facts.commonDir || !facts.head) return null;
+  const configError = facts.configError
+    ? createHash("sha1").update(facts.configError).digest("hex")
+    : "";
+  return [
+    "placement-v1",
+    `trunk=${facts.trunk ?? ""}`,
+    `tracking=${facts.tracking ? `${facts.tracking.ref}@${facts.tracking.tip}` : "none"}`,
+    `local=${facts.local?.tip ?? "none"}`,
+    `basis=${facts.basis?.label ?? "none"}`,
+    `head=${facts.head}`,
+    `shallow=${facts.shallowKey}`,
+    `shape=${facts.shape.kind}`,
+    `filters=${facts.partialFilters.join(",")}`,
+    `git=${facts.gitVersion?.text ?? "unknown"}`,
+    `config=${configError}`,
+  ].join("\u0000");
+}

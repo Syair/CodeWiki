@@ -1,0 +1,222 @@
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { systemGit, type GitPort } from "@/lib/git";
+import {
+  bareServer,
+  cloneVia,
+  commit,
+  hermeticScratch,
+  scratchGit,
+  type HermeticScratch,
+} from "@/test/scratch-clones";
+import { absenceProvesOffTrunk, deriveDeploymentShape } from "./deployment-shape";
+
+/**
+ * The shape is git's answer about a real directory layout, so every case here
+ * is a real repository: a fake can only restate what its author believes
+ * `check-ignore`, `show-toplevel` and the index say.
+ */
+
+let scratch: HermeticScratch;
+let count = 0;
+
+/** A fresh repository C with one commit holding `files`. */
+async function repo(files: Record<string, string> = { "src/a.ts": "export const a = 1;\n" }): Promise<string> {
+  count += 1;
+  const dir = join(scratch.dir, `c${count}`);
+  await scratchGit(scratch.dir, "init", "--quiet", dir);
+  await commit(dir, files, "init", 1_700_000_000 + count);
+  return dir;
+}
+
+/** Records which port methods ran. */
+function recording(port: GitPort): { port: GitPort; calls: string[] } {
+  const calls: string[] = [];
+  const wrapped = new Proxy(port, {
+    get(target, name) {
+      const member: unknown = Reflect.get(target, name);
+      if (typeof member !== "function") return member;
+      return (...args: unknown[]) => {
+        calls.push(String(name));
+        return (member as (...a: unknown[]) => unknown).apply(wrapped, args);
+      };
+    },
+  });
+  return { port: wrapped, calls };
+}
+
+beforeAll(async () => {
+  scratch = await hermeticScratch();
+}, 60_000);
+
+afterAll(async () => {
+  await scratch?.cleanup();
+});
+
+beforeEach(() => {
+  scratch.stubForCodeUnderTest();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+// Each case spawns a dozen or more git processes, which a loaded Windows
+// runner can take seconds over.
+const GIT_HEAVY = { timeout: 60_000 };
+
+describe("deriveDeploymentShape", GIT_HEAVY, () => {
+  it("reads a tracked <C>/.codewiki as in-repo, in git's own top-level spelling", async () => {
+    const c = await repo({ ".codewiki/page.mdx": "---\ntitle: x\n---\n" });
+    const shape = await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") });
+
+    expect(shape).toEqual({
+      kind: "in-repo",
+      toplevel: (await scratchGit(c, "rev-parse", "--show-toplevel")).trim(),
+      wikiRel: ".codewiki",
+    });
+    expect(absenceProvesOffTrunk(shape)).toBe(true);
+  });
+
+  it("reads an untracked wiki dir that nothing ignores as in-repo, created or not", async () => {
+    const c = await repo();
+    expect(await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") })).toMatchObject({
+      kind: "in-repo",
+      wikiRel: ".codewiki",
+    });
+    await mkdir(join(c, ".codewiki"));
+    await writeFile(join(c, ".codewiki", "draft.mdx"), "draft\n");
+    expect(await deriveDeploymentShape({ cwd: c, wikiDir: join(c, ".codewiki") })).toMatchObject({
+      kind: "in-repo",
+      wikiRel: ".codewiki",
+    });
+  });
+
+  it("reads an outputPath elsewhere inside C as in-repo, relative to the top level", async () => {
+    const c = await repo();
+    const target = { cwd: join(c, "src"), wikiDir: join(c, "docs", "wiki") };
+    expect(await deriveDeploymentShape(target)).toMatchObject({ kind: "in-repo", wikiRel: "docs/wiki" });
+    await mkdir(join(c, "docs", "wiki"), { recursive: true });
+    expect(await deriveDeploymentShape(target)).toMatchObject({ kind: "in-repo", wikiRel: "docs/wiki" });
+  });
+
+  it("reads a wiki dir C ignores as a wiki repository, even one not created yet", async () => {
+    const c = await repo({ ".gitignore": ".codewiki/\ngenerated/\nwiki/\n" });
+    for (const wikiDir of [
+      join(c, ".codewiki"),
+      // Neither exists: only the trailing slash lets a dir-only pattern match.
+      join(c, "generated", "wiki"),
+      join(c, "wiki"),
+      join(c, "docs", "wiki"),
+    ]) {
+      const shape = await deriveDeploymentShape({ cwd: c, wikiDir });
+      expect(shape, wikiDir).toEqual({ kind: "wiki-repository", why: "ignored" });
+      expect(absenceProvesOffTrunk(shape)).toBe(false);
+    }
+  });
+
+  it("reads a sibling W as a wiki repository without asking check-ignore, which would exit 128", async () => {
+    const c = await repo();
+    const spy = recording(systemGit);
+    const shape = await deriveDeploymentShape(
+      { cwd: c, wikiDir: join(scratch.dir, "sibling-w") },
+      { git: spy.port },
+    );
+
+    expect(shape).toEqual({ kind: "wiki-repository", why: "outside-work-tree" });
+    expect(spy.calls).not.toContain("isIgnored");
+    expect(spy.calls).not.toContain("gitlinksAmong");
+  });
+
+  it("reads a W cloned inside C as its own repository", async () => {
+    const server = await bareServer(join(scratch.dir, "w-server.git"));
+    const seed = await repo({ "page.mdx": "w\n" });
+    await scratchGit(seed, "push", "--quiet", server.url, "main");
+    const c = await repo();
+    await cloneVia(server.url, join(c, "wiki"));
+
+    for (const wikiDir of [join(c, "wiki"), join(c, "wiki", "not-yet")]) {
+      expect(await deriveDeploymentShape({ cwd: c, wikiDir }), wikiDir).toEqual({
+        kind: "wiki-repository",
+        why: "own-repository",
+      });
+    }
+  });
+
+  it("reads a wiki dir in a submodule as a wiki repository, initialized or not", async () => {
+    const server = await bareServer(join(scratch.dir, "sub-server.git"));
+    const seed = await repo({ "page.mdx": "sub\n" });
+    await scratchGit(seed, "push", "--quiet", server.url, "main");
+
+    const c = await repo();
+    await scratchGit(c, "submodule", "--quiet", "add", server.url, "vendor/wiki");
+    await commit(c, {}, "add submodule", 1_700_100_000);
+    // Initialized: the submodule is a work tree of its own.
+    expect(
+      await deriveDeploymentShape({ cwd: c, wikiDir: join(c, "vendor", "wiki", ".codewiki") }),
+    ).toEqual({ kind: "wiki-repository", why: "own-repository" });
+
+    // Uninitialized: an empty directory of C's own work tree, so only the
+    // index's gitlink says it belongs to another repository.
+    const clone = join(scratch.dir, "uninitialized");
+    await cloneVia(pathToFileURL(c).href, clone);
+    expect(existsSync(join(clone, "vendor", "wiki"))).toBe(true);
+    expect(existsSync(join(clone, "vendor", "wiki", ".git"))).toBe(false);
+    expect(
+      await deriveDeploymentShape({ cwd: clone, wikiDir: join(clone, "vendor", "wiki", ".codewiki") }),
+    ).toEqual({ kind: "wiki-repository", why: "gitlink", gitlinkRel: "vendor/wiki" });
+  });
+
+  it("reads a source root git cannot open as unknown, which proves nothing", async () => {
+    const plain = join(scratch.dir, "not-a-repo");
+    await mkdir(plain, { recursive: true });
+    const shape = await deriveDeploymentShape({ cwd: plain, wikiDir: join(plain, ".codewiki") });
+
+    expect(shape.kind).toBe("unknown");
+    expect(absenceProvesOffTrunk(shape)).toBe(false);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "matches a case-folded and 8.3-spelled path to git's long form on Windows",
+    async () => {
+      // tmpdir() is itself an 8.3 spelling on Windows runners
+      // (C:\Users\RUNNER~1\...); git prints the long form with forward slashes.
+      const spelled = await mkdtemp(join(tmpdir(), "codewiki-shape-"));
+      try {
+        await scratchGit(spelled, "init", "--quiet");
+        await commit(spelled, { ".codewiki/page.mdx": "x\n" }, "init", 1_700_200_000);
+        const upper = spelled.toUpperCase();
+
+        for (const wikiDir of [join(upper, ".CODEWIKI"), join(spelled, ".codewiki")]) {
+          expect(await deriveDeploymentShape({ cwd: upper, wikiDir }), wikiDir).toMatchObject({
+            kind: "in-repo",
+            wikiRel: ".codewiki",
+          });
+        }
+        // A not-yet-created dir keeps the spelling it was given.
+        expect(
+          await deriveDeploymentShape({ cwd: spelled, wikiDir: join(upper, "Docs", "Wiki") }),
+        ).toMatchObject({ kind: "in-repo", wikiRel: "Docs/Wiki" });
+        expect(await realpath(spelled)).not.toContain("~");
+      } finally {
+        await rm(spelled, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      }
+    },
+  );
+
+  it("reads this repository's own .codewiki as in-repo", async (ctx) => {
+    const root = fileURLToPath(new URL("../../..", import.meta.url));
+    if (!existsSync(join(root, ".git"))) {
+      if (process.env.CI) throw new Error(`${root} has no .git; the check job must check out a repository.`);
+      return ctx.skip(`${root} is not a git checkout`);
+    }
+    expect(await deriveDeploymentShape({ cwd: root, wikiDir: join(root, ".codewiki") })).toMatchObject({
+      kind: "in-repo",
+      wikiRel: ".codewiki",
+    });
+  });
+});

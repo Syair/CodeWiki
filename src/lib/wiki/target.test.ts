@@ -172,6 +172,29 @@ describe("resolveAgentWikiTarget", () => {
     }
   });
 
+  it("refuses a CODEWIKI_WIKI_DIR that is CODEWIKI_TARGET or contains it", async () => {
+    // Mirrors the registry's outputPath guard (ADR-0023): the source root
+    // would otherwise read as the wiki's own in-repo shape (ADR-0059).
+    const repo = join(cwd, "repo");
+    await mkdir(join(repo, WIKI_DIR), { recursive: true });
+    process.env.CODEWIKI_TARGET = repo;
+    const spellings = [repo, cwd, join(repo, "..")];
+    if (process.platform === "win32") spellings.push(repo.toUpperCase());
+    for (const wikiDir of spellings) {
+      process.env.CODEWIKI_WIKI_DIR = wikiDir;
+      await expect(resolveAgentWikiTarget(), wikiDir).rejects.toThrow(
+        `is CODEWIKI_TARGET ${repo} or contains it`,
+      );
+    }
+
+    // Inside the source root is still a wiki dir CodeWiki can own.
+    process.env.CODEWIKI_WIKI_DIR = join(repo, WIKI_DIR);
+    await expect(resolveAgentWikiTarget()).resolves.toEqual({
+      cwd: repo,
+      wikiDir: join(repo, WIKI_DIR),
+    });
+  });
+
   it("names the external wiki path and its source when it is missing", async () => {
     const missing = join(cwd, "missing-wiki");
     process.env.CODEWIKI_TARGET = cwd;

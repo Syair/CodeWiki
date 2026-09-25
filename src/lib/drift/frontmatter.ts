@@ -44,17 +44,39 @@ const YAML_COERCIBLE =
   /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$|^(?:true|false|null|yes|no|on|off|~|\.inf|\.nan)$/i;
 
 /**
+ * Nested keys that are always strings: a Reference's Location commit
+ * (ADR-0059). A 12-character all-digit sha turns up in about 1 of 280 stamps,
+ * and `1234e5678901` parses as a float, so an unquoted one would read as a
+ * number, fail the schema and drop the Page.
+ */
+const NESTED_STRING_SCALAR_KEYS = new Set(["located_at"]);
+
+/** YAML numbers, the only coercion a hex sha can fall into. */
+const YAML_NUMERIC = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
  * Quote the value of any top-level string-typed key that YAML would otherwise
  * coerce to a non-string. Pure preservation: a quoted string has the same value
  * as the bare token, so this only *prevents* misparsing — and because the
- * coercible tokens have no spaces or quotes, no escaping is needed. Only
- * top-level keys (no leading whitespace) are touched, so nested `references`
- * entries and `lines: [1, 9]` are untouched.
+ * coercible tokens have no spaces or quotes, no escaping is needed. Top-level
+ * keys (no leading whitespace) get the full rule. Indented keys are touched
+ * only when named in {@link NESTED_STRING_SCALAR_KEYS}, and only for a value
+ * YAML would read as a number, so every other nested `references` entry and
+ * `lines: [1, 9]` are untouched.
  */
 function requoteStringScalars(rawYaml: string): string {
   return rawYaml
     .split("\n")
     .map((line) => {
+      // Indented, or a sequence item's first key (`- located_at: …`), which
+      // YAML allows at column 0 under a top-level key.
+      const nested = /^([ \t]*-[ \t]+|[ \t]+)([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+      if (nested) {
+        const [, lead, key, value] = nested;
+        if (!NESTED_STRING_SCALAR_KEYS.has(key)) return line;
+        if (!YAML_NUMERIC.test(value)) return line; // quoted, or a genuine string
+        return `${lead}${key}: "${value}"`;
+      }
       const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
       if (!m) return line;
       const [, key, value] = m;

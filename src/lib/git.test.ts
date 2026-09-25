@@ -1515,6 +1515,35 @@ describe("createFakeGit commit graph", () => {
     expect(await fake.isAncestor("/repo", r, m3)).toEqual({ ok: true, value: true });
   });
 
+  it("answers the deployment-shape questions only for a declared work tree", async () => {
+    const top = resolve(tmpdir(), "codewiki-fake-tree");
+    const fake = createFakeGit({
+      graph: {
+        ...graphFixture(),
+        workTree: { toplevel: top, ignored: ["build/"], gitlinks: ["vendor/lib"] },
+      },
+    });
+
+    const printed = top.replace(/\\/g, "/");
+    expect(await fake.showToplevel(top)).toEqual({ ok: true, value: printed });
+    expect(await fake.showToplevel(join(top, "a", "b"))).toEqual({ ok: true, value: printed });
+    expect(await fake.showToplevel(resolve(top, "..", "elsewhere"))).toEqual(FAILED);
+    expect(await fake.isIgnored(top, "build/")).toEqual({ ok: true, value: true });
+    expect(await fake.isIgnored(top, ".codewiki/")).toEqual({ ok: true, value: false });
+    expect(await fake.gitlinksAmong(top, ["vendor", "vendor/lib", "vendor/lib/x"])).toEqual({
+      ok: true,
+      value: ["vendor/lib"],
+    });
+    // Other remotes' HEADs are unset unless the trunk fixture names them.
+    const remotes = createFakeGit({
+      headSha: "abc1234",
+      trunk: { remoteDefaults: { upstream: "develop" } },
+    });
+    expect(await remotes.remoteDefaultBranch("/repo", "upstream")).toBe("develop");
+    expect(await remotes.remoteDefaultBranch("/repo", "fork")).toBeNull();
+    expect(await remotes.remoteDefaultBranch("/repo", "origin")).toBe("main");
+  });
+
   it("reports a prefix two line commits share as ambiguous", async () => {
     const a = `abcd1${"0".repeat(35)}`;
     const b = `abcd2${"0".repeat(35)}`;
