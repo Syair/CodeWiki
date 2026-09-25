@@ -67,25 +67,52 @@ const YAML_NUMERIC = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
 function requoteStringScalars(rawYaml: string): string {
   return rawYaml
     .split("\n")
-    .map((line) => {
-      // Indented, or a sequence item's first key (`- located_at: …`), which
-      // YAML allows at column 0 under a top-level key.
-      const nested = /^([ \t]*-[ \t]+|[ \t]+)([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
-      if (nested) {
-        const [, lead, key, value] = nested;
-        if (!NESTED_STRING_SCALAR_KEYS.has(key)) return line;
-        if (!YAML_NUMERIC.test(value)) return line; // quoted, or a genuine string
-        return `${lead}${key}: "${value}"`;
-      }
-      const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
-      if (!m) return line;
-      const [, key, value] = m;
-      if (!STRING_SCALAR_KEYS.has(key)) return line;
-      if (/^["']/.test(value)) return line; // already quoted
-      if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
-      return `${key}: "${value}"`;
+    .map((raw) => {
+      // A CRLF block's lines keep their "\r" here (the reader's compile reads
+      // the source as stored): it is set aside so the patterns see the text,
+      // and put back, so a line only ever gains quotes.
+      const cr = raw.endsWith("\r") ? "\r" : "";
+      return `${requoteLine(cr ? raw.slice(0, -1) : raw)}${cr}`;
     })
     .join("\n");
+}
+
+function requoteLine(line: string): string {
+  // Indented, or a sequence item's first key (`- located_at: …`), which
+  // YAML allows at column 0 under a top-level key.
+  const nested = /^([ \t]*-[ \t]+|[ \t]+)([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+  if (nested) {
+    const [, lead, key, value] = nested;
+    if (!NESTED_STRING_SCALAR_KEYS.has(key)) return line;
+    if (!YAML_NUMERIC.test(value)) return line; // quoted, or a genuine string
+    return `${lead}${key}: "${value}"`;
+  }
+  const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+  if (!m) return line;
+  const [, key, value] = m;
+  if (!STRING_SCALAR_KEYS.has(key)) return line;
+  if (/^["']/.test(value)) return line; // already quoted
+  if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
+  return `${key}: "${value}"`;
+}
+
+/**
+ * `source` with its frontmatter requoted exactly as {@link splitPageRaw}
+ * requotes it before parsing, every other byte kept (line breaks, the body,
+ * each line's count), for a parser that reads the frontmatter itself: the
+ * reader's MDX compile. Without it an unquoted `generated_at_sha: 1234567`,
+ * or a Reference's `located_at: 1234e5678901`, parses there as a number and
+ * fails the schema, so the reader shows a Page as malformed that drift,
+ * get_page and every sweep read without complaint.
+ */
+export function requoteFrontmatter(source: string): string {
+  if (!source.startsWith("---")) return source;
+  const close = source.indexOf("\n---", 3);
+  if (close === -1) return source;
+  const open = source.indexOf("\n", 0) + 1;
+  const rawYaml = source.slice(open, close);
+  const requoted = requoteStringScalars(rawYaml);
+  return requoted === rawYaml ? source : source.slice(0, open) + requoted + source.slice(close);
 }
 
 /**

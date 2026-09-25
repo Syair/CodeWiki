@@ -1,6 +1,7 @@
 import { compileMDX } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
 import type { ComponentType, ReactNode } from "react";
+import { requoteFrontmatter } from "@/lib/drift/frontmatter";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
 
 type MdxNode = {
@@ -56,7 +57,10 @@ export async function compilePageWithComponents(
   components: Record<string, ComponentType<Record<string, unknown>>>,
 ): Promise<CompiledPage> {
   const { content, frontmatter } = await compileMDX<Record<string, unknown>>({
-    source,
+    // Its own YAML parse reads the frontmatter, so it is requoted first as
+    // every other read requotes it: a sha YAML would take for a number must
+    // reach the schema as the string it is, here as on get_page and drift.
+    source: requoteFrontmatter(source),
     components,
     options: {
       parseFrontmatter: true,

@@ -1,5 +1,6 @@
+import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { joinPage, splitPage } from "./frontmatter";
+import { joinPage, requoteFrontmatter, splitPage } from "./frontmatter";
 
 const VALID = `---
 title: Login flow
@@ -177,5 +178,57 @@ describe("nested Location commits (ADR-0059)", () => {
   it("does not quote a nested key that is not a Location commit", () => {
     // `symbol: 1234` stays YAML's number, so the Reference fails validation as before.
     expect(splitPage(page("  - kind: symbol\n    path: src/a.ts\n    symbol: 1234\n"))).toBeNull();
+  });
+});
+
+/**
+ * The reader's MDX compile parses frontmatter itself, so it is handed the
+ * source requoted as every other read requotes it; nothing else may change.
+ */
+describe("requoteFrontmatter", () => {
+  const source = (eol: string) =>
+    [
+      "---",
+      "title: T",
+      "type: flow",
+      "generated_at_sha: 1234567",
+      "references:",
+      "  - kind: file",
+      "    path: src/a.ts",
+      "    located_at: 1234e5678901",
+      "---",
+      "",
+      "Body with generated_at_sha: 1234567 in prose.",
+      "",
+    ].join(eol);
+
+  it("quotes exactly what splitPage quotes, and leaves the body byte for byte", () => {
+    const out = requoteFrontmatter(source("\n"));
+    expect(out).toBe(
+      source("\n")
+        .replace("generated_at_sha: 1234567\n", 'generated_at_sha: "1234567"\n')
+        .replace("located_at: 1234e5678901", 'located_at: "1234e5678901"'),
+    );
+    const yaml = parse(out.slice(4, out.indexOf("\n---", 3))) as {
+      generated_at_sha: unknown;
+      references: Array<{ located_at: unknown }>;
+    };
+    expect(yaml.generated_at_sha).toBe("1234567");
+    expect(yaml.references[0].located_at).toBe("1234e5678901");
+    expect(out.split("\n")).toHaveLength(source("\n").split("\n").length);
+  });
+
+  it("keeps a CRLF page's line breaks", () => {
+    const out = requoteFrontmatter(source("\r\n"));
+    expect(out).toContain('generated_at_sha: "1234567"\r\n');
+    expect(out).toContain('    located_at: "1234e5678901"\r\n---');
+    expect(out.replace(/"/g, "")).toBe(source("\r\n"));
+  });
+
+  it("returns a source with nothing to quote, or no frontmatter, unchanged", () => {
+    const plain = "---\ntitle: T\ngenerated_at_sha: abc1234\n---\n\nBody.\n";
+    expect(requoteFrontmatter(plain)).toBe(plain);
+    expect(requoteFrontmatter("# No frontmatter\n")).toBe("# No frontmatter\n");
+    expect(requoteFrontmatter("---\ntitle: 1234567\n")).toBe("---\ntitle: 1234567\n");
   });
 });
