@@ -734,8 +734,14 @@ export interface GitPort {
    * dir would vanish from the Revalidation's clean check once that check
    * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
    * sides are listed, whatever the user's `diff.renames`.
+   *
+   * Paths are against the repository's top level, from wherever `cwd` sits
+   * in it. With `relative`, git's `--relative` instead lists only the paths
+   * below `cwd`, against `cwd`: the vocabulary `ls-files` ({@link listFiles})
+   * and every cited path share, so a source root below the top level
+   * compares like with like (ADR-0059, clean cited paths).
    */
-  dirtyFiles(cwd: string): Promise<string[] | null>;
+  dirtyFiles(cwd: string, opts?: { relative?: boolean }): Promise<string[] | null>;
   /**
    * old-path → new-path renames between `sha` and the working tree; null on
    * failure. Rename detection reads historical blobs, so callers pass only a
@@ -750,8 +756,9 @@ export interface GitPort {
    */
   showFileAtSha(cwd: string, sha: string, path: string): Promise<string | null>;
   /**
-   * Repo file listing (posix, repo-relative): tracked files, plus
-   * untracked-but-not-ignored ones when `untracked` is set. Null on failure.
+   * Repo file listing (posix): tracked files, plus untracked-but-not-ignored
+   * ones when `untracked` is set. As `ls-files` prints them, only the files
+   * below `cwd`, relative to it. Null on failure.
    */
   listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<string[] | null>;
   /**
@@ -1317,8 +1324,15 @@ export const systemGit: GitPort = {
     return out === null ? null : new Set(splitNul(out).map(toPosixPath));
   },
 
-  async dirtyFiles(cwd) {
-    const out = await run(cwd, ["diff", "--name-only", "-z", "--no-renames", "HEAD"]);
+  async dirtyFiles(cwd, opts) {
+    const out = await run(cwd, [
+      "diff",
+      ...(opts?.relative ? ["--relative"] : []),
+      "--name-only",
+      "-z",
+      "--no-renames",
+      "HEAD",
+    ]);
     return out === null ? null : splitNul(out).map(toPosixPath);
   },
 

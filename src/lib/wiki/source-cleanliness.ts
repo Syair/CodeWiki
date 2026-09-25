@@ -19,6 +19,13 @@ import { toPosixPath } from "@/lib/util/path";
  * What git vouches for at HEAD: the paths dirty against it (staged adds and
  * deletions included) and the paths it tracks. Null when either listing
  * failed, so cleanliness cannot be established.
+ *
+ * Both listings are in the cited paths' vocabulary: relative to `cwd`, the
+ * source root, which may sit below the repository's top level (a package of
+ * a monorepo). `ls-files` prints paths that way; `git diff` prints them
+ * against the top level unless asked for `--relative`, and a dirty list in
+ * the other vocabulary would match no cited path, so an edited file would
+ * read as clean.
  */
 export type SourceCleanliness = {
   dirty: ReadonlySet<string>;
@@ -26,7 +33,7 @@ export type SourceCleanliness = {
 } | null;
 
 export async function readSourceCleanliness(git: GitPort, cwd: string): Promise<SourceCleanliness> {
-  const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd), git.listFiles(cwd)]);
+  const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd, { relative: true }), git.listFiles(cwd)]);
   if (!dirty || !tracked) return null;
   return {
     dirty: new Set(dirty.map(toPosixPath)),
