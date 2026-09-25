@@ -719,6 +719,14 @@ function updatesExisting(intent: PublicationIntent): boolean {
 }
 
 /**
+ * ADR-0059's fold-update refusal, worded once: prepare states it, and so does
+ * a regeneration that refuses before its Agent is paid.
+ */
+export const UNATTENDED_REWRITE_REFUSAL =
+  "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+  "Nothing was written.";
+
+/**
  * Why the caller's authority may not take this write, or null. ADR-0059: an
  * Unattended run never fold-updates an existing Page (a Direct update, a
  * regeneration in place, a fold into an Area that is on disk, a Category
@@ -741,10 +749,7 @@ function authorityRefusal(
     ((intent.kind === "area-jurisdiction" || intent.kind === "category-create") &&
       prior !== null);
   if (foldUpdate && !mayFoldUpdateExisting(authority)) {
-    return (
-      "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
-      "Nothing was written."
-    );
+    return UNATTENDED_REWRITE_REFUSAL;
   }
   if (intent.kind === "revalidate" && !mayRevalidate(authority)) {
     return "An Unattended run never Revalidates a Page (ADR-0059). Nothing was written.";

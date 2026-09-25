@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_PREFERENCES_STORAGE_KEY } from "@/lib/agents/preferences";
+import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import {
   GEN_PHASE_LABELS,
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
+  genEventRefusal,
   readGenEvents,
   reduceGenEvent,
   resolveGenerationRequest,
   runGeneration,
   type GenEvent,
 } from "./gen-events";
+
+/** A regeneration Monotone capture refused before its Agent was paid (ADR-0059). */
+const REFUSAL: CheckoutRemedyRefusal = {
+  code: "checkout-behind",
+  remedy: "pull",
+  values: ["c2c2c2c2c2c2"],
+  readAt: null,
+  message: "This Page holds evidence newer than c1c1c1c1c1c1. Pull main. Nothing was written.",
+};
 
 /** A response body delivering the given chunks — chunk boundaries are the
  * whole point, so callers control them explicitly. */
@@ -179,6 +190,23 @@ describe("runGeneration", () => {
     expect(outcome).toEqual({ ok: false, cancelled: false, message: "a; b" });
   });
 
+  it("carries a checkout refusal onto the outcome (ADR-0059)", async () => {
+    const outcome = await runGeneration(
+      { agentId: "claude", topic: "T", overwriteSlug: "t" },
+      {
+        fetchImpl: respond(
+          frame({ kind: "error", phase: "checkout", message: REFUSAL.message, refusal: REFUSAL }),
+        ),
+      },
+    );
+    expect(outcome).toEqual({
+      ok: false,
+      cancelled: false,
+      message: REFUSAL.message,
+      refusal: REFUSAL,
+    });
+  });
+
   it("returns the response text on an HTTP failure", async () => {
     const outcome = await runGeneration(
       { agentId: "claude", topic: "T" },
@@ -264,6 +292,26 @@ describe("reduceGenEvent", () => {
     expect(p.phase).toBe("error");
     expect(p.errorMessage).toBe("x");
     expect(p.validationErrors).toEqual(["x"]);
+    expect(p.refusal).toBeNull();
+  });
+
+  it("keeps a checkout refusal on the progress, and drops one it cannot name", () => {
+    const refused = run([
+      { kind: "error", phase: "checkout", message: REFUSAL.message, refusal: REFUSAL },
+    ]);
+    expect(refused).toMatchObject({ phase: "error", errorMessage: REFUSAL.message, refusal: REFUSAL });
+
+    // Wire data is untrusted: a code no surface can branch on is not carried.
+    const unknown = run([
+      {
+        kind: "error",
+        phase: "checkout",
+        message: "m",
+        refusal: { ...REFUSAL, code: "rewritten-history" } as never,
+      },
+    ]);
+    expect(unknown).toMatchObject({ phase: "error", errorMessage: "m", refusal: null });
+    expect(genEventRefusal({ kind: "error", phase: "checkout", refusal: "pull" as never })).toBeNull();
   });
 
   it("resets on cancelled and ignores unknown wire phases", () => {

@@ -137,7 +137,9 @@ function executeWith(runner: GenRunner) {
           snapshot.progress = foldGenEvent(snapshot.progress, event);
         });
         // The pipeline reports failure through an event and then returns
-        // normally, so the store cannot infer it from a thrown error.
+        // normally, so the store cannot infer it from a thrown error. A
+        // Checkout refusal (ADR-0059) is one such event: its wording marks
+        // the run, and the fold above keeps the refusal on the progress.
         if (event.kind === "error") ctx.markError(genErrorMessage(event));
       },
     });

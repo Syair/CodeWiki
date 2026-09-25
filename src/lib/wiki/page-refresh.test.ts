@@ -445,6 +445,13 @@ describe("incremental Page refresh", () => {
       vi.unstubAllEnvs();
     });
 
+    /**
+     * What a write would leave in the wiki dir: Pages and policy.json. A
+     * run's timing report under `.cache/` is run state, written refused or not.
+     */
+    const pagesAndPolicy = async () =>
+      (await readdir(wikiDir)).filter((name) => name !== ".cache").sort();
+
     it("refuses a Page whose anchor is newer than HEAD before any Agent call", async () => {
       // The newer commit added the cited file: this checkout simply lacks it,
       // which must read as a pull, not as a Page that needs regenerating.
@@ -496,16 +503,20 @@ describe("incremental Page refresh", () => {
       expect(await readFile(pagePath, "utf8")).toBe(before);
     });
 
-    it("reports a Monotone refusal at publication as its Checkout remedy, not as a repair", async () => {
-      // The preflight's placement found the Page on the line, but the Run
-      // anchor, read after it, stamps a commit behind the Page's own anchor:
-      // HEAD moved back while the run prepared. Publication judges the stamp
-      // against the Page on disk (I6) and refuses; the Page needs a pull, and
-      // nothing about its prose needs repairing.
+    it("judges the Run anchor against the Page on disk before any Agent call (Monotone capture)", async () => {
+      // The run's placement found the Page on the line, so the drift-level
+      // refusal lets it through; but the Run anchor, read after preparation,
+      // stamps a commit behind the Page's own anchor: HEAD moved back while
+      // the run prepared. Monotone capture (I6) judges that stamp against the
+      // Page on disk once the anchor is minted, so no Agent is paid for a
+      // proposal publication would refuse; the Page needs a pull, and nothing
+      // about its prose needs repairing.
       const tip = stampingGit({ cwd, extraCommits: 1 });
       const anchored = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${tip.stamp}`);
       await writeFile(pagePath, anchored, "utf8");
-      const agent = createFakeAgent({ respond: patch });
+      const listing = await pagesAndPolicy();
+      // An empty script throws on any call, so a paid call cannot hide.
+      const agent = createFakeAgent({ respond: [] });
 
       const result = await refreshPage({
         authority: "human",
@@ -526,8 +537,94 @@ describe("incremental Page refresh", () => {
         readAt: null,
         message: expect.stringContaining("Monotone capture"),
       });
-      expect(agent.calls).toHaveLength(1);
+      expect(agent.calls).toHaveLength(0);
       expect(await readFile(pagePath, "utf8")).toBe(anchored);
+      // A refused write persists nothing: not the Page, not the detected trunk.
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
+    it("refuses evidence a wiki repository's code clone lacks before any Agent call, with its read time", async () => {
+      // The wiki dir is ignored by the code repository, so the Page's anchor,
+      // absent from this clone, may simply be newer than its last fetch. The
+      // drift report compares an absent value rather than holding it back, so
+      // only Monotone capture against the Run anchor refuses it.
+      const missing = "f00d".repeat(10);
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${missing}`);
+      await writeFile(pagePath, held, "utf8");
+      const listing = await pagesAndPolicy();
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], ignored: [".codewiki/"] }),
+        now: () => new Date("2026-07-24T04:00:01.500Z"),
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "evidence-missing",
+        // No remedy is named before the confirmation that ends it can be given.
+        remedy: null,
+        values: [missing],
+        // Rounded down to the coarsest FETCH_HEAD mtime granularity.
+        readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+        message: expect.stringContaining("Missing-evidence confirmation"),
+      });
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
+    it("judges the Page again at publication, against the clone as it then is", async () => {
+      // The Page's anchor sits on a feature branch: off the trunk's line but
+      // in the clone, so the preflight allows replacing it (ADR-0040:19's
+      // recovery). While the Agent works the branch is deleted, and in a
+      // wiki repository a value the clone no longer reaches may be newer than
+      // its last fetch. Publication re-judges the prior with the Run anchor's
+      // own placement, which re-walks what the clone reaches, and reports the
+      // refusal as its Checkout remedy, never as a repair or an invalid Page.
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+        ignored: [".codewiki/"],
+      });
+      const feature = "fea7".repeat(10);
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${feature}`);
+      await writeFile(pagePath, held, "utf8");
+      const agent = createFakeAgent({
+        respond: () => {
+          delete clone.graph.refs["refs/heads/feature"];
+          return patch;
+        },
+      });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(result).toMatchObject({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "evidence-missing",
+        values: [feature],
+        readAt: expect.any(Number),
+      });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
     });
 
     it("counts only the citation a newer Location commit holds back", async () => {
@@ -618,6 +715,87 @@ describe("incremental Page refresh", () => {
       // Counted under its own status, never as a Page needing repair.
       expect(result.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2 });
       expect(await readFile(pagePath, "utf8")).toBe(anchored);
+    });
+
+    it("judges each prepared Page against the Run anchor before any group is paid, and refreshes the rest", async () => {
+      // A wiki repository whose checkout is one commit behind origin/main.
+      // The run's placement is fixed, so the drift-level refusal lets every
+      // Page through; only Monotone capture against the Run anchor can tell
+      // the three apart:
+      // - "login-ahead" holds origin/main's tip, newer than the stamp (pull);
+      // - "login-missing" holds a commit this code clone lacks, which may be
+      //   newer than its last fetch (evidence missing);
+      // - "login-flow" holds a malformed stamp, which never was a commit and
+      //   may be replaced.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const missing = "f00d".repeat(10);
+      const ahead = pageSource("PAGE_AHEAD", "Login ahead").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${tip.stamp}`,
+      );
+      const held = pageSource("PAGE_MISSING", "Login missing").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${missing}`,
+      );
+      await writeFile(join(wikiDir, "login-ahead.mdx"), ahead, "utf8");
+      await writeFile(join(wikiDir, "login-missing.mdx"), held, "utf8");
+      const agent = createFakeAgent({ respond: patch });
+
+      const result = await refreshPages({
+        authority: "human",
+        slugs: ["login-ahead", "login-missing", "login-flow"],
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, {
+          changedFiles: ["src/auth.ts"],
+          extraCommits: 1,
+          behind: 1,
+          ignored: [".codewiki/"],
+        }),
+        placement: fixedPlacement(),
+        now: () => new Date("2026-07-24T04:00:01.500Z"),
+      });
+
+      expect(result.pages).toEqual([
+        {
+          slug: "login-ahead",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-ahead",
+            code: "checkout-behind",
+            remedy: "pull",
+            values: [tip.stamp],
+            readAt: null,
+            message: expect.stringContaining("Monotone capture"),
+          },
+        },
+        {
+          slug: "login-missing",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-missing",
+            code: "evidence-missing",
+            remedy: null,
+            values: [missing],
+            readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+            message: expect.stringContaining("Missing-evidence confirmation"),
+          },
+        },
+        { slug: "login-flow", result: expect.objectContaining({ status: "updated" }) },
+      ]);
+      // Only the sibling was paid for, alone in its group.
+      expect(agent.calls).toHaveLength(1);
+      expect(agent.calls[0].prompt).toContain("id: PAGE_LOGIN");
+      expect(agent.calls[0].prompt).not.toContain("PAGE_AHEAD");
+      expect(agent.calls[0].prompt).not.toContain("PAGE_MISSING");
+      expect(result.metrics.agentCalls).toBe(1);
+      expect(result.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2, updated: 1 });
+      expect(await readFile(join(wikiDir, "login-ahead.mdx"), "utf8")).toBe(ahead);
+      expect(await readFile(join(wikiDir, "login-missing.mdx"), "utf8")).toBe(held);
+      expect(splitPage(await readFile(pagePath, "utf8"))?.frontmatter.generated_at_sha).toBe(
+        result.anchor?.sha,
+      );
     });
   });
 
@@ -1282,11 +1460,12 @@ describe("fast batch refresh", () => {
       for (const { result: page } of result.pages) {
         expect(page.status === "updated" && page.anchor).toEqual(result.anchor);
       }
-      // Preparation and the Run anchor read HEAD once each. Each Page's
-      // publication then opens the write placement Monotone capture judges
-      // its prior in (ADR-0059), which reads HEAD as well, but stamps the
+      // Preparation and the Run anchor read HEAD once each, and nothing else
+      // does: Monotone capture (ADR-0059), in the preflight and again at each
+      // Page's publication, judges the prior with the Run anchor's own
+      // placement instead of opening one per Page, and publication stamps the
       // carried anchor, never one of its own.
-      expect(headFullSha).toHaveBeenCalledTimes(2 + slugs.length);
+      expect(headFullSha).toHaveBeenCalledTimes(2);
     },
     60_000,
   );

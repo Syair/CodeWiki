@@ -36,6 +36,7 @@ import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import { checkoutRemedy, remedyInstruction } from "./placement-summary";
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
+import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
 import { mayRevalidate, type CallerAuthority } from "./caller-authority";
@@ -153,10 +154,13 @@ export type RefreshPageResult =
   | ({
       /**
        * The checkout has to move before this Page can be refreshed (ADR-0059).
-       * Refused before any Agent call when the Page is **Checkout behind**, so
-       * its citations were not compared and a refresh could only describe
-       * older code (`readAt` null); or at publication, when Monotone capture
-       * (I6) would not let the Run anchor move the Page's evidence backward.
+       * Refused before any Agent call, in one of two ways: the Page is
+       * **Checkout behind**, so its citations were not compared and a refresh
+       * could only describe older code (`readAt` null); or Monotone capture
+       * (I6) would not let the Run anchor move the Page's evidence backward,
+       * judged once the anchor is minted. Publication judges I6 again under
+       * its lock, so a clone that changed while the Agent worked is refused
+       * there with the same shape.
        */
       status: "needs-checkout-remedy";
       slug: string;
@@ -472,6 +476,12 @@ function openRunPlacement(
  * Reference was not compared because the Page's evidence is newer than HEAD,
  * so the Agent could only be shown code older than what the Page describes,
  * and the stamp would then claim that older commit for it.
+ *
+ * The cheap, drift-level refusal: it reads the drift report preparation
+ * already paid for, against HEAD as the run's placement saw it before any
+ * anchor existed. {@link refuseMonotoneCapture} is the definitive one, judging
+ * the stamp the Page would actually take; both refuse with the same
+ * {@link CheckoutRemedyRefusal} shape.
  */
 function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPageResult | null {
   const held = report.refs.filter((ref) => ref.notCompared?.cause === "checkout-behind").length;
@@ -497,6 +507,44 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
       `${remedyInstruction(remedy, report.placement.trunk)} No Agent was called and nothing ` +
       `was written.`,
   };
+}
+
+/**
+ * Judge a prepared Page against the Run anchor before its Agent is paid
+ * (ADR-0059: the batch runs Monotone capture per Page in its preflight, after
+ * minting the Run anchor and before that Page's Agent call).
+ *
+ * {@link refuseCheckoutBehind} compared the Page's evidence with HEAD as the
+ * run's placement saw it before preparation. The anchor is minted after, and
+ * judging its stamp needs the anchor's own write placement: a HEAD that moved
+ * back while the run prepared, or a value absent from a wiki repository's
+ * code clone (which the drift report compares rather than holds back), shows
+ * up only here. Publication judges the same prior under its lock again; this
+ * spends no Agent on a Page that judgement would refuse.
+ *
+ * A git that could not place a value, or a Page on disk with no readable
+ * frontmatter, is `invalid`, as the run's anchor refusals are.
+ */
+async function refuseMonotoneCapture(
+  slug: string,
+  prepared: PreparedRefresh,
+  anchored: { anchor: ResolvedAnchor; placement: EvidencePlacement },
+  opts: Pick<RefreshPageOptions, "authority" | "now">,
+): Promise<RefreshPageResult | null> {
+  const now = opts.now;
+  const monotone = await checkMonotoneCapture({
+    prior: prepared.rawSource,
+    stamp: anchored.anchor.full,
+    placement: anchored.placement,
+    authority: opts.authority,
+    ...(now ? { now: () => now().getTime() } : {}),
+  });
+  if (monotone.ok) return null;
+  const { refusal } = monotone;
+  if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+    return { status: "invalid", errors: [refusal.message] };
+  }
+  return { status: "needs-checkout-remedy", slug, ...refusal };
 }
 
 async function prepareRefresh(
@@ -806,6 +854,13 @@ type RefreshRunContext = {
    * Publication never re-derives a supplied one (ADR-0047).
    */
   anchor: ResolvedAnchor;
+  /**
+   * The write placement that verified {@link anchor}, which Monotone capture
+   * at publication reuses: a write placement re-walks what the clone reaches
+   * on every call, so it judges the clone as it is at publication, and a Page
+   * does not pay for opening one of its own (ADR-0059).
+   */
+  placement: EvidencePlacement;
   clock: RefreshGroupClock;
   /** Leave the locked write to the caller's batch commit. */
   deferPublish: boolean;
@@ -910,10 +965,11 @@ async function runRefreshPage(
 
       // Publication owns the stamps, strict recapture, Monotone capture and
       // the gate (ADR-0047, ADR-0059). The anchor is the run's, resolved
-      // before the Agent was paid, so the only refusals left here are ones
-      // this Page cannot fix by trying the same localized edits again. The
-      // prior is the prepared Page, which the revision check above just
-      // found on disk under this lock.
+      // before the Agent was paid, and the preflight already judged it
+      // against this prior, so the only refusals left here are ones this
+      // Page cannot fix by trying the same localized edits again. The prior
+      // is the prepared Page, which the revision check above just found on
+      // disk under this lock.
       const accepted = await prepare({
         intent: {
           kind: "refresh",
@@ -925,6 +981,7 @@ async function runRefreshPage(
         wikiDir: opts.wikiDir,
         slug: opts.slug,
         anchor: context.anchor,
+        placement: context.placement,
         authority: opts.authority,
         git: opts.git,
         now: opts.now,
@@ -1042,7 +1099,8 @@ function runStatus(
 
 /**
  * Refresh one Stale Page: preparation, then the anchor (see
- * {@link resolveRunAnchor} for why in that order), then the Agent, and
+ * {@link resolveRunAnchor} for why in that order), then Monotone capture
+ * against that anchor ({@link refuseMonotoneCapture}), then the Agent, and
  * publication under the wiki lock. The run leaves a timing report beside the
  * batch ones.
  */
@@ -1074,15 +1132,21 @@ export async function refreshPage(
     if (!anchored.ok) {
       refused = true;
       result = { status: "invalid", errors: anchored.errors };
+    } else if (!("rawSource" in prepared)) {
+      result = prepared;
     } else {
       result =
-        "rawSource" in prepared
-          ? ((await runRefreshPage(
-              { ...opts, agent: clock.timeAgent(opts.agent) },
-              prepared,
-              { anchor: anchored.anchor, clock, deferPublish: false },
-            )) as RefreshPageResult)
-          : prepared;
+        (await timing.measure("prepare", () =>
+          clock.measure("prepare", () =>
+            refuseMonotoneCapture(opts.slug, prepared, anchored, opts),
+          ),
+        )) ??
+        ((await runRefreshPage({ ...opts, agent: clock.timeAgent(opts.agent) }, prepared, {
+          anchor: anchored.anchor,
+          placement: anchored.placement,
+          clock,
+          deferPublish: false,
+        })) as RefreshPageResult);
     }
     clock.finish([result.status]);
   } catch (error) {
@@ -1155,8 +1219,11 @@ function metricsFor(
  * The same reasoning refuses, once every Page is prepared, a Page whose stale
  * References point into files that are dirty against HEAD or untracked
  * (`needs-clean-source`): those bytes are in no commit, so no anchor could
- * describe them. The anchor comes back on the result, so a PR body or commit
- * trailer can name it.
+ * describe them. Once the anchor is minted, each prepared Page is judged
+ * against it by Monotone capture (ADR-0059), with the anchor's own placement,
+ * and a Page the stamp would move backward is refused `needs-checkout-remedy`
+ * before any group is paid; its siblings go on. The anchor comes back on the
+ * result, so a PR body or commit trailer can name it.
  *
  * **Groups run concurrently.** Groups of at most three Pages (ADR-0039) are
  * adjudicated by a bounded pool that leaves the other lanes a share of the
@@ -1298,13 +1365,30 @@ async function runRefreshBatch(run: {
     }
     return null;
   }
-  const { anchor } = anchored;
+  const { anchor, placement } = anchored;
+
+  // Monotone capture against the Run anchor, per prepared Page, before any
+  // group is paid ({@link refuseMonotoneCapture}). Judged with the bounded
+  // pool preparation used, since a write placement re-walks what the clone
+  // reaches for each Page whose values sit off the trunk's line.
+  const judged = await timing.measure("prepare", () =>
+    mapBoundedOrdered(
+      preparationResults,
+      prepareConcurrency(opts.prepareConcurrency, slugs.length),
+      async (prepared, index) =>
+        "rawSource" in prepared
+          ? ((await refuseMonotoneCapture(slugs[index], prepared, { anchor, placement }, opts)) ??
+            prepared)
+          : prepared,
+    ),
+  );
 
   // Flush preparation results in input order so a fast worker cannot reorder
-  // the externally visible completion stream.
+  // the externally visible completion stream. A refused Page stays out of
+  // every group, and the run's metrics count its outcome.
   for (let index = 0; index < slugs.length; index += 1) {
     const slug = slugs[index];
-    const prepared = preparationResults[index];
+    const prepared = judged[index];
     if ("rawSource" in prepared) {
       preparedBySlug.set(slug, prepared);
     } else {
@@ -1404,7 +1488,7 @@ async function runRefreshBatch(run: {
       for (const { slug } of group) opts.onProgress?.({ slug, status: "running" });
 
       const groupAgent = clock.timeAgent(agent);
-      const context: RefreshRunContext = { anchor, clock, deferPublish: true };
+      const context: RefreshRunContext = { anchor, placement, clock, deferPublish: true };
       const member = (
         slug: string,
         seededProposal?: RefreshPageOptions["seededProposal"],

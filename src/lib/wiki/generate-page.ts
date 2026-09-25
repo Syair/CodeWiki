@@ -40,14 +40,18 @@ import { checkPageRenderability } from "@/lib/wiki/renderability";
 import { joinPage, splitPage, splitPageRaw } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
+  PageRevisionConflict,
   prepare,
   publish,
   resolveAnchor,
+  UNATTENDED_REWRITE_REFUSAL,
   type PageIdentity,
   type PublicationRefusal,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import { checkMonotoneCapture } from "@/lib/wiki/monotone-capture";
 import {
   loadRoutingMap,
   loadOrBuildRoutingMap,
@@ -61,7 +65,7 @@ import { pickParentByReferences } from "@/lib/wiki/consolidate";
 import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
 import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import { mayFoldUpdateExisting, type CallerAuthority } from "@/lib/wiki/caller-authority";
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import {
@@ -120,8 +124,9 @@ export type GenerateResult =
       /** Best extracted MDX after terminal validation failure; never written. */
       preservedSource?: string | null;
       /**
-       * Set when Monotone capture refused the regeneration's stamp (ADR-0059):
-       * the checkout has to move before this Page can be rewritten.
+       * Set exactly when the phase is `checkout`: Monotone capture refused the
+       * regeneration's stamp (ADR-0059), and the checkout has to move before
+       * this Page can be rewritten.
        */
       refusal?: CheckoutRemedyRefusal;
     };
@@ -376,15 +381,78 @@ export async function _runRegeneration(
 }
 
 /**
- * The event phase an environment refusal reports under. Where HEAD sits and
- * how the trunk is configured are both the trunk's story (`trunk`), since the
- * reader fixes either by moving the checkout or correcting the policy; a git
- * that could not answer is `git`, and retrying may clear it.
+ * The event phase a Publication refusal reports under, one per remedy:
+ *
+ * - `checkout`: Monotone capture refused the stamp (ADR-0059), so the
+ *   checkout has to move (pull, fetch full history, or fetch before a
+ *   human confirms missing evidence);
+ * - `forbidden`: the caller's authority may not take this write;
+ * - `validation`: the content, or an Unattended run's unclean cited paths,
+ *   which the caller fixes and resubmits;
+ * - `trunk`: where HEAD sits or how the trunk is configured, fixed by moving
+ *   the checkout or correcting the policy;
+ * - `git`: git could not answer, and retrying may clear it.
+ *
+ * Exhaustive, so a refusal code added to Publication cannot fall silently
+ * into another remedy's phase.
  */
-function anchorRefusalPhase(
-  code: Exclude<PublicationRefusal["code"], "invalid">,
-): "trunk" | "git" {
-  return code === "anchor-unavailable" ? "git" : "trunk";
+function refusalPhase(
+  code: PublicationRefusal["code"],
+): "checkout" | "forbidden" | "validation" | "trunk" | "git" {
+  switch (code) {
+    case "checkout-behind":
+    case "shallow-history":
+    case "evidence-missing":
+      return "checkout";
+    case "forbidden":
+      return "forbidden";
+    case "invalid":
+    case "unclean-source":
+      return "validation";
+    case "off-trunk":
+    case "configuration":
+      return "trunk";
+    case "anchor-unavailable":
+      return "git";
+  }
+}
+
+/**
+ * Judge an in-place regeneration's stamp before its Agent is paid (ADR-0059):
+ * Monotone capture refuses a stamp that would move the Page's evidence behind
+ * what the Page on disk already holds, and a regeneration refused for that at
+ * publication would have spent a whole Agent run for nothing. The prior is
+ * the claimed Page ({@link RegenTarget.source}); publication judges it again,
+ * and refuses to write once the Page has moved on since the claim.
+ *
+ * A create has no prior, so it has nothing to judge. Null when the
+ * regeneration may go ahead.
+ */
+async function monotoneRefusal(
+  target: RegenTarget,
+  judged: { anchor: ResolvedAnchor; placement: EvidencePlacement | null },
+  opts: Pick<GenerateExecutionOptions, "authority" | "cwd" | "wikiDir" | "git">,
+): Promise<Extract<GenerateResult, { ok: false }> | null> {
+  const placement =
+    judged.placement ??
+    // A carried anchor brings no placement; judge the clone as it is now.
+    (await openEvidencePlacement(
+      { cwd: opts.cwd, wikiDir: opts.wikiDir },
+      { git: opts.git ?? systemGit, mode: "write" },
+    ));
+  const monotone = await checkMonotoneCapture({
+    prior: target.source,
+    stamp: judged.anchor.full,
+    placement,
+    authority: opts.authority,
+  });
+  if (monotone.ok) return null;
+  const { refusal } = monotone;
+  const { message } = refusal;
+  if (refusal.code === "invalid" || refusal.code === "anchor-unavailable") {
+    return { ok: false, phase: refusalPhase(refusal.code), errors: [message], attempts: 0, message };
+  }
+  return { ok: false, phase: "checkout", refusal, errors: [], attempts: 0, message };
 }
 
 async function runGenerationEngine(
@@ -396,11 +464,22 @@ async function runGenerationEngine(
   const { agent, topic, cwd, wikiDir, abortSignal, onEvent } = opts;
   const emit = (e: GenEvent) => onEvent?.(e);
 
+  // ADR-0059: an Unattended run may create Pages but never rewrite one. Its
+  // regeneration is refused before git is asked anything, as prepare orders
+  // the same check, and long before an Agent is paid for bytes prepare would
+  // refuse.
+  if (target && !mayFoldUpdateExisting(opts.authority)) {
+    const message = UNATTENDED_REWRITE_REFUSAL;
+    emit({ kind: "error", phase: "forbidden", message });
+    return { ok: false, phase: "forbidden", errors: [message], attempts: 0, message };
+  }
+
   // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
   // write that will be refused for sitting off the Trunk must not cost an Agent
   // run first. The anchor stamped at publication is this one, not a re-read —
   // the Page describes the commit the Agent actually saw.
   let anchor: ResolvedAnchor;
+  let anchorPlacement: EvidencePlacement | null = null;
   if (opts.anchor) {
     anchor = opts.anchor;
   } else {
@@ -408,12 +487,30 @@ async function runGenerationEngine(
       resolveAnchor({ cwd, wikiDir, git: opts.git, authority: opts.authority }),
     );
     if (!resolved.ok) {
-      const phase = anchorRefusalPhase(resolved.code);
+      const phase = refusalPhase(resolved.code);
       const message = resolved.errors.join(" ");
       emit({ kind: "error", phase, message });
       return { ok: false, phase, errors: resolved.errors, attempts: 0, message };
     }
     anchor = resolved.anchor;
+    anchorPlacement = resolved.placement;
+  }
+
+  // Monotone capture, for the same reason: a regeneration whose stamp would
+  // move the Page's evidence backward is refused before its Agent is paid.
+  if (target) {
+    const refused = await timing.measure("anchor", () =>
+      monotoneRefusal(target, { anchor, placement: anchorPlacement }, opts),
+    );
+    if (refused) {
+      emit({
+        kind: "error",
+        phase: refused.phase,
+        message: refused.message,
+        ...(refused.refusal ? { refusal: refused.refusal } : {}),
+      });
+      return refused;
+    }
   }
   const generatedAtSha = anchor.sha;
   const generatedAt = anchor.at;
@@ -862,12 +959,13 @@ async function runGenerationEngine(
     git: opts.git,
   }));
   if (!prepared.ok) {
-    const phase = prepared.code === "invalid" ? "validation" : anchorRefusalPhase(prepared.code);
+    const phase = refusalPhase(prepared.code);
     emit({
       kind: "error",
       phase,
       errors: prepared.errors,
       preserved_source: source,
+      ...(prepared.refusal ? { refusal: prepared.refusal } : {}),
     });
     return {
       ok: false,
@@ -915,7 +1013,28 @@ async function runGenerationEngine(
   };
 
   if (opts.deferPublish) {
+    // Only outline batching defers, and only creates: a prior-less Page gives
+    // publish() no revision to find moved, and the batch reports any throw.
     return { ok: true, attempts: attempt, publish: () => publishPage(false) };
   }
-  return publishPage(true);
+  try {
+    return await publishPage(true);
+  } catch (error) {
+    if (!(error instanceof PageRevisionConflict)) throw error;
+    // The claimed Page was rewritten while the Agent worked: publication
+    // re-read it under its lock and wrote nothing, so everything this run
+    // decided from the claim, Monotone capture included, is about a Page
+    // that no longer exists. The concurrent bytes stay.
+    const message =
+      "The Page changed while it was being regenerated; nothing was written. Regenerate again.";
+    emit({ kind: "error", phase: "conflict", message });
+    return {
+      ok: false,
+      phase: "conflict",
+      errors: [message],
+      attempts: attempt,
+      message,
+      preservedSource: source,
+    };
+  }
 }

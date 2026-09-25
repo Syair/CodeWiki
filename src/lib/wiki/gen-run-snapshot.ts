@@ -79,6 +79,7 @@ export function genOutcomeFromSnapshot(
       autoFiledUnder: result.autoFiledUnder,
     };
   }
+  const refusal = snapshot.progress.refusal;
   return {
     ok: false,
     cancelled: false,
@@ -88,5 +89,9 @@ export function genOutcomeFromSnapshot(
       // A `complete` run with no result means the pipeline returned without
       // emitting `done`; report it rather than inventing a success.
       "Run ended without a result",
+    // The outcome a streaming consumer folds from the same event (ADR-0059):
+    // a regeneration Monotone capture refused names its Checkout remedy on
+    // either path.
+    ...(refusal ? { refusal } : {}),
   };
 }

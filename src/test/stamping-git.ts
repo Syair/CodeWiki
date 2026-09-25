@@ -48,6 +48,13 @@ export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "tru
    * Needs at least that many `extraCommits`.
    */
   behind?: number;
+  /**
+   * Paths under the source root that `check-ignore` reports, a directory with
+   * its trailing slash. Ignoring the wiki dir (`[".codewiki/"]`) models the
+   * wiki-repository shape (ADR-0059), where an absent value may simply be
+   * newer than the code clone's last fetch.
+   */
+  ignored?: string[];
   /** GitPort methods that time out (see {@link FakeCommitGraph.timeouts}). */
   timeouts?: (keyof GitPort)[];
 };
@@ -60,6 +67,11 @@ export type StampingGit = {
   stamp: string;
   /** The trunk's first-parent line, newest first: `line[0]` is origin/main's tip. */
   line: string[];
+  /**
+   * The graph the fake reads on every call, for a test that moves a ref or
+   * adds a commit mid-run, as a concurrent fetch or branch deletion would.
+   */
+  graph: FakeCommitGraph;
 };
 
 function commitSha(parent: string | null, label: string): string {
@@ -86,6 +98,7 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     noTracking = false,
     extraCommits = 0,
     behind = 0,
+    ignored,
     timeouts,
     ...flat
   } = opts;
@@ -126,7 +139,7 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     refs,
     head,
     gitVersion: "2.45.0",
-    workTree: { toplevel: longPath(cwd) },
+    workTree: { toplevel: longPath(cwd), ...(ignored ? { ignored } : {}) },
     ...(timeouts ? { timeouts } : {}),
   };
   return {
@@ -134,5 +147,6 @@ export function stampingGit(opts: StampingGitOptions): StampingGit {
     head,
     stamp: head.slice(0, 12),
     line,
+    graph,
   };
 }

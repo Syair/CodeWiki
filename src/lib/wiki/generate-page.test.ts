@@ -1302,4 +1302,171 @@ describe("generatePage (fake agent)", () => {
     if (!result.ok) expect(result.phase).toBe("cancelled");
     expect(events.some((e) => e.kind === "cancelled")).toBe(true);
   });
+
+  describe("regeneration judged before its Agent is paid (ADR-0059)", () => {
+    /** Every event but the timing records, which say nothing about the outcome. */
+    const told = (events: GenEvent[]) => events.filter((event) => event.kind !== "timing");
+
+    it("refuses a stamp that would move the Page's evidence backward, before spawning the Agent", async () => {
+      // The Page was stamped at origin/main's tip, and this checkout is one
+      // commit behind it: regenerating here would move its Freshness anchor
+      // back (Monotone capture), so the Agent is never spawned.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const ahead = storedPage({ id: "01JAHEAD", title: "Retry logic" }).replace(
+        "generated_at_sha: abc123",
+        `generated_at_sha: ${tip.stamp}`,
+      );
+      await writeFile(join(wikiDir, "retry-logic.mdx"), ahead, "utf8");
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, extraCommits: 1, behind: 1 }).git,
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = {
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      };
+      expect(result).toEqual({
+        ok: false,
+        phase: "checkout",
+        refusal,
+        errors: [],
+        attempts: 0,
+        message: expect.stringContaining("Pull main in the code repository"),
+      });
+      if (!result.ok) expect(result.message).toBe(result.refusal?.message);
+      // One error event carrying the refusal, and no start: nothing was spawned.
+      expect(told(events)).toEqual([
+        { kind: "error", phase: "checkout", message: expect.any(String), refusal },
+      ]);
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(ahead);
+    });
+
+    it("refuses an Unattended regeneration before git or the Agent is asked", async () => {
+      const stored = storedPage({ id: "01JSTORED", title: "Retry logic" });
+      await writeFile(join(wikiDir, "retry-logic.mdx"), stored, "utf8");
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "unattended",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        // Not a repository: an anchor resolved first would refuse under `git`.
+        git: createFakeGit({}),
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const message =
+        "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+        "Nothing was written.";
+      expect(result).toEqual({ ok: false, phase: "forbidden", errors: [message], attempts: 0, message });
+      expect(told(events)).toEqual([{ kind: "error", phase: "forbidden", message }]);
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(stored);
+    });
+
+    it("leaves a create unjudged: it has no Page on disk to move backward", async () => {
+      // The same Checkout-behind clone, and an Unattended caller: a fresh Page
+      // holds no evidence, and creating is what an Unattended run may do.
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+
+      const result = await generatePage({
+        authority: "unattended",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, extraCommits: 1, behind: 1 }).git,
+      });
+
+      expect(result).toMatchObject({ ok: true, slug: "retry-logic" });
+      expect(agent.calls).toHaveLength(1);
+    });
+
+    it("reports a Monotone refusal at publication under the checkout phase, with its refusal", async () => {
+      // The Page's anchor sits on a feature branch the clone still reaches,
+      // so the fail-fast allows replacing it (ADR-0040:19's recovery). The
+      // branch is deleted while the Agent works, and in a wiki repository a
+      // value the clone no longer reaches may be newer than its last fetch:
+      // prepare judges the prior again and refuses, never as the trunk's
+      // story or a validation error.
+      const clone = stampingGit({ cwd, ignored: [`${WIKI_DIR}/`] });
+      const feature = "fea7".repeat(10);
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      const held = storedPage({ id: "01JHELD", title: "Retry logic" }).replace(
+        "generated_at_sha: abc123",
+        `generated_at_sha: ${feature}`,
+      );
+      await writeFile(join(wikiDir, "retry-logic.mdx"), held, "utf8");
+      const agent = createFakeAgent({
+        respond: () => {
+          delete clone.graph.refs["refs/heads/feature"];
+          return validPage("Retry logic");
+        },
+      });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: clone.git,
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = expect.objectContaining({ code: "evidence-missing", values: [feature] });
+      expect(result).toMatchObject({ ok: false, phase: "checkout", attempts: 1, refusal });
+      expect(told(events).at(-1)).toMatchObject({ kind: "error", phase: "checkout", refusal });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(held);
+    });
+
+    it("reports an Unattended run's unclean cited path under validation, not the trunk", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(
+        join(cwd, "src", "Auth.ts"),
+        "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+        "utf8",
+      );
+      const agent = createFakeAgent({
+        respond: fence(
+          "---\ntitle: Authentication\ntype: flow\n---\n\n# Authentication\n\n" +
+            'See <Citation path="src/Auth.ts" symbol="login" />.\n',
+        ),
+      });
+
+      const result = await generatePage({
+        authority: "unattended",
+        agent,
+        topic: "Authentication",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, files: ["src/Auth.ts"], dirtyFiles: ["src/Auth.ts"] }).git,
+      });
+
+      expect(result).toMatchObject({ ok: false, phase: "validation" });
+      if (!result.ok) expect(result.errors.join(" ")).toContain("src/Auth.ts has uncommitted changes");
+    });
+  });
 });

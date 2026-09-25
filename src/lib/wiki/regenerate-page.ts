@@ -52,6 +52,13 @@ export type RegenerateExecutionOptions = RegenerateOptions & {
  * else's structural commit — a merge or re-parent that is half-applied would
  * otherwise be read as the Page's durable identity and re-stamped as such.
  * Returns null when the Page is gone.
+ *
+ * The snapshot is also the prior every judgement of this regeneration is made
+ * against (ADR-0059): Monotone capture before the Agent is paid and again at
+ * prepare. The lock is released before the Agent runs, which takes minutes,
+ * so publication re-reads the Page under a lock of its own and writes only
+ * while these bytes still stand; a Page rewritten meanwhile ends the run in
+ * phase `conflict` with the concurrent bytes kept.
  */
 async function claimTarget(wikiDir: string, slug: string): Promise<RegenTarget | null> {
   return withWikiWrite(wikiDir, async () => {

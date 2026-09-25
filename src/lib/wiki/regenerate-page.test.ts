@@ -16,8 +16,7 @@ import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
-import { generatePage } from "./generate-page";
-import { PageRevisionConflict } from "./publication";
+import { generatePage, type GenEvent } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";
 
 /** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
@@ -149,7 +148,8 @@ describe("what regeneration preserves", () => {
     // once, up front, and publication writes only while the Page on disk is
     // still the claimed revision (ADR-0059): everything this run decided,
     // Monotone capture included, was decided from that one read. A rewrite
-    // arriving while the Agent works is kept, not overwritten.
+    // arriving while the Agent works is kept, not overwritten, and the run
+    // ends as a conflict to regenerate again, never as a thrown exception.
     await writeFile(
       join(wikiDir, "solo.mdx"),
       stored({ id: "01JSOLO", title: "Solo", purpose: "The original job" }),
@@ -165,19 +165,26 @@ describe("what regeneration preserves", () => {
         return agentPage("Solo");
       },
     });
+    const events: GenEvent[] = [];
 
-    await expect(
-      regeneratePage({
-        authority: "human",
-        agent,
-        topic: "Solo",
-        cwd,
-        wikiDir,
-        git: fakeGit,
-        slug: "solo",
-      }),
-    ).rejects.toBeInstanceOf(PageRevisionConflict);
+    const result = await regeneratePage({
+      authority: "human",
+      agent,
+      topic: "Solo",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "solo",
+      onEvent: (event) => events.push(event),
+    });
 
+    const message =
+      "The Page changed while it was being regenerated; nothing was written. Regenerate again.";
+    expect(result).toMatchObject({ ok: false, phase: "conflict", message, errors: [message] });
+    expect(events.filter((event) => event.kind === "error")).toEqual([
+      { kind: "error", phase: "conflict", message },
+    ]);
+    expect(events.some((event) => event.kind === "done")).toBe(false);
     expect(intervened).toBe(true);
     expect(await readFile(join(wikiDir, "solo.mdx"), "utf8")).toBe(concurrent);
   });
