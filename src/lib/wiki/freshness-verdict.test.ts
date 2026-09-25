@@ -59,9 +59,11 @@ const WRONG: PagePlacementSummary = { ...PLACED, incomplete: true, wrongReposito
 const WRONG_REASON =
   "This clone failed the wiki's code.root check, so it is not known to be the code " +
   "repository this Page documents: its citations were compared with code that may not " +
-  "be the Page's own, and every write from this clone is refused. Point CODEWIKI_TARGET " +
-  "at a clone of that repository, or correct code.root in the wiki's policy.json, before " +
-  "acting on this Page.";
+  "be the Page's own, and every write from this clone is refused. Before acting on this " +
+  "Page, point CodeWiki at a clone of that repository (the project's path in the app, " +
+  "CODEWIKI_TARGET for codewiki-mcp), or at the wiki that documents this clone (the " +
+  "project's Wiki output location, CODEWIKI_WIKI_DIR), or correct code.root in the wiki's " +
+  "policy.json.";
 
 const behind: NotCompared = { cause: "checkout-behind", value: "evidence", commit: "abc1234" };
 
@@ -449,7 +451,7 @@ describe("the seven-branch order (ADR-0059)", () => {
       humanOnly: ["regenerate", "revalidate"],
       wrongRepository: false,
     });
-    expect(result.reason).toContain("in its main checkout");
+    expect(result.reason).toContain("in the code repository's main checkout");
     expect(result.reason).toContain("a fetch run from a linked worktree does not count");
   });
 

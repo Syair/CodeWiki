@@ -243,7 +243,7 @@ export const CHECKOUT_BEHIND_MEANING =
  * worktrees, or a clone whose git dir lives apart from its work tree. Only
  * the git common dir's FETCH_HEAD validates a confirmation, so the fetch then
  * runs against the common dir itself. It completes a clause that has just
- * named the main checkout ("in its main checkout (git fetch, or …"). A
+ * named the main checkout ("in … main checkout (git fetch <remote>, or …"). A
  * refusal sees the clone, so it names the one command instead
  * (`monotone-capture.ts`); every static text that asks for this fetch
  * (`remedyInstruction`, Lag's `fetch-first`, the reader's labels, the Live
@@ -251,6 +251,23 @@ export const CHECKOUT_BEHIND_MEANING =
  */
 export const NO_MAIN_CHECKOUT_FETCH =
   "git --git-dir=<git common dir> fetch <remote> where it has none";
+
+/**
+ * How a reader re-points CodeWiki when the clone it reads is not the code
+ * repository the wiki documents (`code.root`, ADR-0059:27), for both
+ * adapters that resolve a WikiTarget (`target.ts`): the app reads the
+ * registry project's path and its Wiki output location, `codewiki-mcp`
+ * reads `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR`. Either half of the pair
+ * may be the wrong one. A clause, so a text can go on ("…, or correct
+ * code.root"); `repository` names the code repository to clone.
+ */
+export function retargetFix(repository: string): string {
+  return (
+    `point CodeWiki at a clone of ${repository} (the project's path in the app, ` +
+    `CODEWIKI_TARGET for codewiki-mcp), or at the wiki that documents this clone (the ` +
+    `project's Wiki output location, CODEWIKI_WIKI_DIR)`
+  );
+}
 
 /**
  * The one wording of each remedy, which every surface prints as is (the
@@ -261,7 +278,10 @@ export const NO_MAIN_CHECKOUT_FETCH =
  * git common dir's FETCH_HEAD, and git writes a fetch run from a linked
  * worktree into that worktree's own git dir, so such a fetch moves the refs
  * yet never counts. A clone with no main checkout fetches through the common
- * dir ({@link NO_MAIN_CHECKOUT_FETCH}).
+ * dir ({@link NO_MAIN_CHECKOUT_FETCH}). The fetch names the trunk's remote: a
+ * confirmation counts only for a FETCH_HEAD entry naming the Tracking ref's
+ * own remote, so a bare `git fetch` in a fork's checkout, or on a branch
+ * tracking another remote, would record nothing that counts.
  */
 export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null): string {
   switch (remedy) {
@@ -274,10 +294,10 @@ export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null):
       );
     case "fetch-then-confirm":
       return (
-        `Fetch the code repository in its main checkout (git fetch, or ${NO_MAIN_CHECKOUT_FETCH}; ` +
-        "a fetch run from a linked worktree does not count), then have a human confirm in " +
-        `CodeWiki that the missing evidence was never on ${trunk ?? "the trunk"}, before any ` +
-        "write on this Page."
+        `Fetch the remote that holds ${trunk ?? "the trunk"} in the code repository's main ` +
+        `checkout (git fetch <remote>, or ${NO_MAIN_CHECKOUT_FETCH}; a fetch run from a ` +
+        "linked worktree does not count), then have a human confirm in CodeWiki that the " +
+        `missing evidence was never on ${trunk ?? "the trunk"}, before any write on this Page.`
       );
   }
 }

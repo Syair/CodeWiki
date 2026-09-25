@@ -168,11 +168,13 @@ describe("remedyInstruction", () => {
     // Or through the common dir, where the clone has no main checkout (a bare
     // repository with worktrees, a separate git dir): the user's decision of
     // 2026-09-25, which a static text words for every layout at once.
+    // The fetch names the trunk's remote: a bare `git fetch` in a fork, or on
+    // a branch tracking another remote, records nothing a confirmation counts.
     expect(remedyInstruction("fetch-then-confirm", "develop")).toBe(
-      "Fetch the code repository in its main checkout (git fetch, or git --git-dir=<git " +
-        "common dir> fetch <remote> where it has none; a fetch run from a linked worktree " +
-        "does not count), then have a human confirm in CodeWiki that the missing evidence " +
-        "was never on develop, before any write on this Page.",
+      "Fetch the remote that holds develop in the code repository's main checkout (git fetch " +
+        "<remote>, or git --git-dir=<git common dir> fetch <remote> where it has none; a fetch " +
+        "run from a linked worktree does not count), then have a human confirm in CodeWiki " +
+        "that the missing evidence was never on develop, before any write on this Page.",
     );
     expect(remedyInstruction("fetch-then-confirm", "develop")).toContain(NO_MAIN_CHECKOUT_FETCH);
     expect(remedyInstruction("fetch-then-confirm", null)).toContain("never on the trunk");

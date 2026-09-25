@@ -786,13 +786,16 @@ const REMEDY_CAUSE: Record<CheckoutRemedyNotice["kind"], string> = {
 
 /**
  * Under fetch-then-confirm, what the live actions below it do (ADR-0059): each
- * is refused first, listing the missing values, and writes only on a human's
- * confirmation. It names no fetch location; the instruction before it does,
- * once.
+ * is refused first, listing the missing values and the one fetch that counts,
+ * and writes only on a human's confirmation. A confirmation counts only a
+ * fetch recorded after the refusal it answers, so a fetch run before acting
+ * never does: the note says to run the fetch the refusal names, then confirm.
+ * It names no fetch location; the refusal does.
  */
 const HUMAN_ACTIONS_NOTE =
-  "As a human, you may still take the actions below. Each is refused first with the " +
-  "missing evidence listed, and writes only once you confirm it after that fetch.";
+  "As a human, you may still take the actions below. Each is refused first, listing the " +
+  "missing evidence and the one fetch that counts, and writes only once you run that fetch " +
+  "after the refusal and then confirm.";
 
 function ConfirmView({
   slug,

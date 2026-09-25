@@ -55,6 +55,7 @@ import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
+import { CODE_IDENTITY_BEFORE_CONFIRMING } from "./monotone-capture";
 import { pageFreshness } from "./page-freshness";
 import { prepare, publish, type PrepareResult, type PublicationIntent } from "./publication";
 import { applyAreaRefresh } from "./refresh-areas-apply";
@@ -242,6 +243,11 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     if (refused.ok || !refused.refusal) return;
     expect(refused.refusal.message).toContain(mainCheckoutStep(cwd));
     expect(refused.refusal.message).toContain(LINKED_EXCLUSION);
+    // The wiki records no code.root yet, and the confirmed write will record
+    // this clone's: the step a human confirms from says to check it first.
+    expect(
+      refused.refusal.message.endsWith(`${CODE_IDENTITY_BEFORE_CONFIRMING} Nothing was written.`),
+    ).toBe(true);
 
     // A clone writes no FETCH_HEAD: nothing shows a fetch yet.
     const confirmation = { shas: refused.refusal.values, readAt: refused.refusal.readAt! };
@@ -267,6 +273,18 @@ describe("a value absent from a wiki repository's code clone", { timeout: 60_000
     const policy = await readFile(join(wikiDir, "policy.json"), "utf8");
     expect(JSON.parse(policy)).toEqual({ trunk: "main", code: { root: c1 } });
     expect(policy).not.toContain(stamp(pr));
+  });
+
+  it("asks for no identity check once the wiki records its code repository", async () => {
+    const cwd = await codeClone();
+    const wikiDir = await wikiWith(stamp(pr));
+    await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "main", code: { root: c1 } }));
+
+    const refused = await write(cwd, wikiDir);
+    expect(refused).toMatchObject({ ok: false, code: "evidence-missing" });
+    if (refused.ok || !refused.refusal) return;
+    expect(refused.refusal.message).not.toContain("code identity not recorded");
+    expect(refused.refusal.message).toMatch(/Nothing was written\.$/);
   });
 
   it("does not count a fetch run only in a linked worktree, naming the main checkout, and counts the same fetch run there", async () => {
@@ -603,7 +621,7 @@ describe("code.root", { timeout: 60_000 }, () => {
     const refused = await write(cwd, wikiDir);
     expect(refused).toMatchObject({ ok: false, code: "configuration" });
     if (refused.ok) return;
-    expect(refused.errors[0]).toContain(`CODEWIKI_TARGET (${cwd})`);
+    expect(refused.errors[0]).toContain(`code clone at ${cwd}`);
     expect(refused.errors[0]).toContain(`records code.root ${c1}`);
     expect(await policyOf(wikiDir)).toBe(recorded);
 
@@ -641,7 +659,7 @@ describe("code.root", { timeout: 60_000 }, () => {
     expect(placement.facts.basis).toBeNull();
     expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: c1, absent: true });
     const identityError = placement.facts.identityError;
-    expect(identityError).toContain(`CODEWIKI_TARGET (${cwd}) is not the code repository`);
+    expect(identityError).toContain(`code clone at ${cwd} is not the code repository`);
     expect(identityError).toContain(`records code.root ${c1}`);
     expect(Object.fromEntries(await placement.place([stamp(c2)]))).toEqual({
       [stamp(c2)]: { class: "unknown", cause: "wrong-repository" },

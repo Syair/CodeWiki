@@ -52,8 +52,8 @@ finish.
      write to it, and report `freshness.remedy.instruction` as worded: a pull,
      a full-history fetch, or a fetch then a human's confirmation.
    - **Under remedy `fetch-then-confirm`, hand the values to a human.** The
-     wiki lives in a repository of its own and the page holds commits this
-     code clone lacks (`freshness.missing`); they may simply be newer than its
+     wiki is not part of the code clone's history (a Wiki repository) and the
+     page holds commits this code clone lacks (`freshness.missing`); they may simply be newer than its
      last fetch. Only a human can confirm they were never on the trunk, after
      fetching in the code repository's main checkout (or with
      `git --git-dir=<git common dir> fetch <remote>` where it has none; a
@@ -88,9 +88,12 @@ finish.
    is strict: every citation must resolve, so a successful save means the
    page is **Fresh by construction**. What the other outcomes of `save_page`
    and `revalidate_page` mean (nothing was written in any of them):
-   - `status: "invalid"` whose error says HEAD is not on the trunk's line —
-     your commit is not on `origin/<trunk>` yet. Push it, fetch, and retry;
-     from a feature branch, wait for the merge.
+   - HEAD is not on the trunk's line: `revalidate_page` answers
+     `status: "invalid"`, and `save_page` a tool error (no status), each
+     saying so. Your commit is not on `origin/<trunk>` yet: the error ends
+     "push it, fetch, and retry", or, for a commit merged in off the
+     first-parent line, names the `git switch --detach` or
+     `git merge --ff-only` to run. From a feature branch, wait for the merge.
    - `status: "needs-checkout-remedy"` — this checkout cannot stamp past the
      evidence the page already holds. Report the `message`, which says how to
      move the code repository; do not retry. With code `evidence-missing`,

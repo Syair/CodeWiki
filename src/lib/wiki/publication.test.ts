@@ -896,7 +896,7 @@ describe("Publication", () => {
       expect(result).toMatchObject({ ok: false, code: "configuration" });
       if (result.ok) return;
       expect(result.errors[0]).toContain('records an unusable code.root ("abc1234")');
-      expect(result.errors[0]).toContain(`CODEWIKI_TARGET (${cwd})`);
+      expect(result.errors[0]).toContain(`code clone at ${cwd}`);
       expect(result.refusal).toBeUndefined();
       expect(await readFile(policyPath(), "utf8")).toBe(bytes);
     });
@@ -934,7 +934,7 @@ describe("Publication", () => {
       expect(result).toMatchObject({ ok: false, code: "configuration" });
       if (result.ok) return;
       expect(result.errors).toEqual([
-        expect.stringContaining(`Refusing to anchor this Page: CODEWIKI_TARGET (${cwd}) is not the code repository`),
+        expect.stringContaining(`Refusing to anchor this Page: The code clone at ${cwd} is not the code repository`),
       ]);
       expect(result.errors[0]).not.toContain('declares trunk "trunk"');
       expect(await readFile(policyPath(), "utf8")).toBe(bytes);
@@ -1054,7 +1054,15 @@ describe("Publication", () => {
         git: wikiRepository({ branch: "feature" }).git,
       });
       expect(offTrunk).toMatchObject({ ok: false, code: "off-trunk" });
-      if (!offTrunk.ok) expect(offTrunk.errors[0]).toContain('HEAD is on branch "feature"');
+      if (!offTrunk.ok) {
+        expect(offTrunk.errors[0]).toContain('HEAD is on branch "feature"');
+        // Worded as what a repair records, with ADR-0028's remedy for it.
+        expect(offTrunk.errors[0]).toMatch(/^Refusing to record where this Reference now lives: /);
+        expect(offTrunk.errors[0]).toContain(
+          "Commit the move, merge it to main, push, fetch, then repair from the trunk.",
+        );
+        expect(offTrunk.errors[0]).not.toContain("anchor this Page");
+      }
 
       // In-repo, ADR-0028's branch repair stays valid: no trunk check, no
       // stamp, the Location commit the Reference holds is carried, and even

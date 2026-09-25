@@ -16,10 +16,13 @@ export type McpAuthority = Extract<CallerAuthority, "direct" | "unattended">;
  * one wording for every tool text that would otherwise name one (ADR-0059,
  * amending ADR-0041's tool mapping for unattended mode). It claims no create
  * either way, so it also holds on a read-only server, which lists no write
- * tool at all.
+ * tool at all. It names the one write an Unattended run may still make to an
+ * existing Page, `repair_crosslink`'s link fix (a carry, ADR-0059), so no
+ * two tool texts contradict each other.
  */
 export const UNATTENDED_NO_REWRITE =
-  "this endpoint runs Unattended, so it cannot rewrite or Revalidate an existing Page (ADR-0059)";
+  "this endpoint runs Unattended, so it cannot update or Revalidate an existing Page, save " +
+  "for repair_crosslink's link fixes (ADR-0059)";
 
 /**
  * Parse `CODEWIKI_MCP_AUTHORITY`, with `CI` deciding the default.

@@ -262,6 +262,18 @@ function fetchStep(facts: CloneFacts): string {
   return `${run}; a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count.`;
 }
 
+/**
+ * What a human confirming missing evidence must check first when the wiki
+ * records no `code.root` yet (ADR-0059:27): the basis fact "code identity not
+ * recorded", said where the confirmation is given. The write it lets through
+ * records this clone's root, so a confirmation from a clone of the wrong
+ * repository would pin the wrong one.
+ */
+export const CODE_IDENTITY_BEFORE_CONFIRMING =
+  "This wiki records no code repository yet (code identity not recorded), and the first " +
+  "write accepted here records this clone's: check that this clone is the code repository " +
+  "the wiki documents before confirming.";
+
 /** Who a refused confirmation came from, for its refusal. */
 function confirmer(authority: CallerAuthority): string {
   switch (authority) {
@@ -347,7 +359,7 @@ function confirmationRefusal(
     return {
       code: "invalid",
       message:
-        `CodeWiki could not tell whether this wiki lives in a repository of its own ` +
+        `CodeWiki could not tell whether this wiki is part of the code repository's history ` +
         `(${shape.why}), so it cannot accept a Missing-evidence confirmation (ADR-0059). ` +
         `Nothing was written.`,
     };
@@ -523,17 +535,25 @@ export async function checkMonotoneCapture(input: {
   if (missing.length === 0) return { ok: true, replaced: [] };
 
   const now = input.now ?? Date.now;
+  // A wiki that records no code.root yet takes this clone's from the first
+  // interactive stamp accepted here (ADR-0059:27), a confirmed one included,
+  // and nothing detects a wrong one afterwards. Every refusal a human
+  // confirms from says so, since the step that shows it is where the
+  // decision is made.
+  const identity =
+    facts.codeRoot.state === "not-recorded" ? ` ${CODE_IDENTITY_BEFORE_CONFIRMING}` : "";
   // Each refusal is a new read, and a confirmation answers that one: the
   // human fetches after it, so the fetch the next confirmation rests on
-  // postdates the values it names.
-  const missingRefusal = (message: string): MonotoneResult => ({
+  // postdates the values it names. `why` is the refusal up to its closing
+  // "Nothing was written.", which follows the identity note.
+  const missingRefusal = (why: string): MonotoneResult => ({
     ok: false,
     refusal: {
       code: "evidence-missing",
       remedy: "fetch-then-confirm",
       values: missing,
       readAt: Math.floor(now() / READ_AT_GRANULARITY_MS) * READ_AT_GRANULARITY_MS,
-      message,
+      message: `${why}${identity} Nothing was written.`,
     },
   });
   const onTrunk = trunk ?? "the trunk";
@@ -551,11 +571,12 @@ export async function checkMonotoneCapture(input: {
         : `for a write to replace it.`;
     return missingRefusal(
       `This Page holds evidence the code repository's clone does not have ` +
-        `(${listed(missing)}). The wiki lives in a repository of its own, so that evidence ` +
-        `may simply be newer than the clone's last fetch, and writing over it could move the ` +
-        `Page's evidence backward (ADR-0059, Monotone capture). ${step} If the evidence is ` +
-        `still missing after that fetch, it was never on ${onTrunk}, and a human may confirm ` +
-        `so in CodeWiki (a Missing-evidence confirmation) ${lets} Nothing was written.`,
+        `(${listed(missing)}). The wiki is not part of this clone's history (a Wiki ` +
+        `repository), so that evidence may simply be newer than the clone's last fetch, and ` +
+        `writing over it could move the Page's evidence backward (ADR-0059, Monotone ` +
+        `capture). ${step} If the evidence is still missing after that fetch, it was never ` +
+        `on ${onTrunk}, and a human may confirm so in CodeWiki (a Missing-evidence ` +
+        `confirmation) ${lets}`,
     );
   }
 
@@ -565,14 +586,13 @@ export async function checkMonotoneCapture(input: {
     return missingRefusal(
       `This Missing-evidence confirmation does not name ${listed(unnamed)}, which this Page ` +
         `also holds and the code repository's clone does not have; a confirmation names every ` +
-        `missing value (${listed(missing)}) (ADR-0059). ${step} Then confirm them all again. ` +
-        `Nothing was written.`,
+        `missing value (${listed(missing)}) (ADR-0059). ${step} Then confirm them all again.`,
     );
   }
   if (!facts.tracking) {
     return missingRefusal(
       `CodeWiki cannot check this Missing-evidence confirmation (ADR-0059). ${step} Then ` +
-        `confirm again. Nothing was written.`,
+        `confirm again.`,
     );
   }
   // Bound to the tip this placement judged the values against, not the ref
@@ -608,7 +628,7 @@ export async function checkMonotoneCapture(input: {
         `the tip this write judged its evidence against, is recorded in ${record} since the ` +
         `refusal this Missing-evidence confirmation answers was read, so nothing shows that ` +
         `${listed(missing)} ${missing.length === 1 ? "is" : "are"} still missing after a fetch ` +
-        `(ADR-0059). ${step} Then confirm again. Nothing was written.`,
+        `(ADR-0059). ${step} Then confirm again.`,
     );
   }
   return { ok: true, replaced: missing };

@@ -64,6 +64,7 @@ import { formatLag, type LagUnknownCause, type PageLag } from "./lag";
 import {
   checkoutRemedy,
   remedyInstruction,
+  retargetFix,
   type CheckoutRemedy,
   type PagePlacementSummary,
 } from "./placement-summary";
@@ -462,9 +463,8 @@ export function freshnessVerdict(
 const WRONG_REPOSITORY_REASON =
   "This clone failed the wiki's code.root check, so it is not known to be the code " +
   "repository this Page documents: its citations were compared with code that may not " +
-  "be the Page's own, and every write from this clone is refused. Point CODEWIKI_TARGET " +
-  "at a clone of that repository, or correct code.root in the wiki's policy.json, before " +
-  "acting on this Page.";
+  "be the Page's own, and every write from this clone is refused. Before acting on this " +
+  `Page, ${retargetFix("that repository")}, or correct code.root in the wiki's policy.json.`;
 
 /**
  * Why this checkout cannot judge the Page, before the remedy's own words.

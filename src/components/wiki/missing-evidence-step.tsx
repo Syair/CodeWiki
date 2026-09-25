@@ -50,10 +50,10 @@ export function MissingEvidenceStep({
         </ul>
       </div>
       <p className="text-xs text-muted-foreground">
-        Confirm only after that fetch, and only if {one ? "this commit is" : "these commits are"}{" "}
-        still missing: you attest {one ? "it was" : "they were"} never on {trunk ?? "the trunk"}.
-        CodeWiki checks for the fetch before it writes, and judges the Page&apos;s other evidence
-        as usual.
+        Run that fetch now, after this refusal, and confirm only if{" "}
+        {one ? "this commit is" : "these commits are"} still missing: you attest{" "}
+        {one ? "it was" : "they were"} never on {trunk ?? "the trunk"}. CodeWiki counts only a
+        fetch recorded since this refusal, and judges the Page&apos;s other evidence as usual.
       </p>
     </section>
   );

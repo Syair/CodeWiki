@@ -503,7 +503,7 @@ describe("pageFreshness", () => {
       // An anchor this clone lacks: in the right repository, missing evidence.
       const result = await read(await clone({}), await authPage(undefined, "f00dfeed"));
 
-      expect(result.identityError).toContain(`CODEWIKI_TARGET (${cwd})`);
+      expect(result.identityError).toContain(`code clone at ${cwd}`);
       expect(result.identityError).toContain(`records code.root ${recorded}`);
       expect(result).toMatchObject({
         remedy: null,

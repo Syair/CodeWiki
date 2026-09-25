@@ -81,8 +81,8 @@ full-history fetch, or a fetch then a human's confirmation, in the code
 repository), and treat the Page's claims as unverified against this checkout.
 After that pull or fetch, `get_page` it again.
 
-Under remedy `fetch-then-confirm` the wiki lives in a repository of its own,
-and the Page holds commits this code clone lacks (`freshness.missing`),
+Under remedy `fetch-then-confirm` the wiki is not part of the code clone's
+history (a Wiki repository), and the Page holds commits this code clone lacks (`freshness.missing`),
 perhaps only newer than its last fetch. **You cannot confirm; tell the human
 to fetch in the main checkout and confirm in CodeWiki** (with
 `git --git-dir=<git common dir> fetch <remote>` where the repository has no
@@ -135,9 +135,10 @@ the repo with context; you author the content, CodeWiki validates and stamps it.
 3. **`save_page`** with `{title, type, parentId?, body}` — MDX body *without*
    frontmatter; references derive from your `<Citation path="…" symbol="…" />`
    tags and every citation must resolve against real code you inspected.
-   `status: "invalid"` carries precise errors: fix and resubmit, unless the
-   error says HEAD is not on the trunk's line, which no edit fixes (push,
-   fetch, and retry from a commit on `origin/<trunk>`).
+   `status: "invalid"` carries precise errors: fix and resubmit. A HEAD off
+   the trunk's line comes back as a tool error instead (no status), which no
+   edit fixes: push, fetch, and retry from a commit on `origin/<trunk>`, as
+   its message says.
    `status: "needs-checkout-remedy"` wrote nothing: report its message, and
    with code `evidence-missing` hand its `values` to a human as above.
 4. After you *edit code*, run **`check_drift`** and repair the affected pages

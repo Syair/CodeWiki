@@ -446,6 +446,42 @@ export type PrepareResult =
 /* The anchor                                                                  */
 /* -------------------------------------------------------------------------- */
 
+/** What a verified HEAD is stamped as: a Page's anchor, or a repair's Location commit. */
+export type StampKind = "anchor" | "location";
+
+type StampWords = {
+  /** How a refusal opens. */
+  refusing: string;
+  /** What cannot be verified when git fails. */
+  subject: string;
+  /** Where to act once HEAD is on the trunk's line. */
+  there: string;
+  /** The remedy from a branch off the trunk's line. */
+  mergeFirst: (trunk: string) => string;
+};
+
+/**
+ * One set of words per stamp. A repair records where one Reference now lives
+ * (ADR-0059:94), so its refusal says so, and its remedy from a branch is to
+ * land the move on the trunk before repairing: the ADR-0028 note's "commit
+ * the move, push, fetch, then repair".
+ */
+const STAMP_WORDS: Record<StampKind, StampWords> = {
+  anchor: {
+    refusing: "Refusing to anchor this Page",
+    subject: "this Page's anchor",
+    there: "document the change there",
+    mergeFirst: (trunk) => `Merge to ${trunk} first, then document the change there.`,
+  },
+  location: {
+    refusing: "Refusing to record where this Reference now lives",
+    subject: "this Reference's Location commit",
+    there: "repair there",
+    mergeFirst: (trunk) =>
+      `Commit the move, merge it to ${trunk}, push, fetch, then repair from the trunk.`,
+  },
+};
+
 /**
  * Resolve and verify the **Freshness anchor** for an anchor-capturing write,
  * and the **Location commit** a repair stamps in a Wiki repository, which is
@@ -492,8 +528,16 @@ export async function resolveAnchor(opts: {
   now?: () => Date;
   authority: CallerAuthority;
   placement?: EvidencePlacement;
+  /**
+   * What the verified HEAD becomes: a Page's Freshness anchor (the default),
+   * or the Location commit a repair stamps on the one Reference it re-points
+   * (ADR-0059:94). The checks are the same; only the words differ, so a
+   * repair's refusal speaks of the Reference it was recording.
+   */
+  stamp?: StampKind;
 }): Promise<AnchorResult> {
   const git = opts.git ?? systemGit;
+  const words = STAMP_WORDS[opts.stamp ?? "anchor"];
   const placement =
     opts.placement ??
     (await openEvidencePlacement(
@@ -528,12 +572,12 @@ export async function resolveAnchor(opts: {
       return refuse(
         "anchor-unavailable",
         `Git could not say where the wiki dir sits relative to the code repository, so ` +
-          `this Page's anchor cannot be verified. ${shape.why} Retry.`,
+          `${words.subject} cannot be verified. ${shape.why} Retry.`,
       );
     }
     return refuse(
       "configuration",
-      `Refusing to anchor this Page: the wiki dir's place relative to the code repository ` +
+      `${words.refusing}: the wiki dir's place relative to the code repository ` +
         `cannot be decided. ${shape.why} Point the wiki dir at a directory of its own.`,
     );
   }
@@ -544,7 +588,7 @@ export async function resolveAnchor(opts: {
   // repository's, and fixing it would still stamp the wrong code
   // (ADR-0059:27).
   if (facts.identityError) {
-    return refuse("configuration", `Refusing to anchor this Page: ${facts.identityError}`);
+    return refuse("configuration", `${words.refusing}: ${facts.identityError}`);
   }
 
   // Before the line is chosen: with a Tracking ref git could not settle,
@@ -557,12 +601,12 @@ export async function resolveAnchor(opts: {
       "anchor-unavailable",
       probe.kind === "vanished"
         ? `${probe.ref} disappeared in ${opts.cwd} while CodeWiki was reading it (a concurrent ` +
-            `fetch --prune or branch deletion), so this Page's anchor cannot be verified. Retry.`
+            `fetch --prune or branch deletion), so ${words.subject} cannot be verified. Retry.`
         : facts.trunk === null
-          ? `Cannot verify this Page's anchor: ${facts.configError ?? "the trunk did not resolve."}`
+          ? `Cannot verify ${words.subject}: ${facts.configError ?? "the trunk did not resolve."}`
           : `Git could not say whether trunk "${facts.trunk}" has a Tracking ref in ${opts.cwd} ` +
             `(${causeText(probe.cause)}). A stamp must lie on the Tracking ref's first-parent ` +
-            `line whenever the clone has one (ADR-0059), so this Page's anchor cannot be ` +
+            `line whenever the clone has one (ADR-0059), so ${words.subject} cannot be ` +
             `verified. Retry.`,
     );
   }
@@ -572,8 +616,8 @@ export async function resolveAnchor(opts: {
     return refuse(
       "configuration",
       facts.trunkNotFound
-        ? `Refusing to anchor this Page: there is no trunk to verify it on. ${error}`
-        : `Refusing to anchor this Page: ${error}`,
+        ? `${words.refusing}: there is no trunk to verify it on. ${error}`
+        : `${words.refusing}: ${error}`,
     );
   }
   const trunk = facts.trunk;
@@ -582,11 +626,11 @@ export async function resolveAnchor(opts: {
     return refuse(
       "anchor-unavailable",
       `Cannot read the tips of trunk "${trunk}" in ${opts.cwd} (${causeText(facts.tipsFailure)}), ` +
-        `so this Page's anchor cannot be verified. Retry.`,
+        `so ${words.subject} cannot be verified. Retry.`,
     );
   }
 
-  const identity = codeRootRefusal(facts, trunk);
+  const identity = codeRootRefusal(facts, trunk, words);
   if (identity) return identity;
 
   const member = await placement.membership(head);
@@ -594,7 +638,7 @@ export async function resolveAnchor(opts: {
     return refuse(
       "anchor-unavailable",
       `Cannot read the first-parent history of trunk "${trunk}" in ${opts.cwd} ` +
-        `(${causeText(member.cause)}), so this Page's anchor cannot be verified. Retry.`,
+        `(${causeText(member.cause)}), so ${words.subject} cannot be verified. Retry.`,
     );
   }
 
@@ -611,7 +655,7 @@ export async function resolveAnchor(opts: {
       : facts.basis?.kind === "local"
         ? "unpushed"
         : "merged";
-    return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, where }));
+    return refuse("off-trunk", await offTrunkMessage({ git, cwd: opts.cwd, head, trunk, ref, where, words }));
   }
 
   // Only a full-history clone of a Wiki repository names a root worth
@@ -651,7 +695,11 @@ export async function resolveAnchor(opts: {
  * on before it reads the trunk; the case stays here so this switch alone
  * still refuses every state that rules the clone out.
  */
-function codeRootRefusal(facts: EvidencePlacement["facts"], trunk: string): AnchorResult | null {
+function codeRootRefusal(
+  facts: EvidencePlacement["facts"],
+  trunk: string,
+  words: StampWords,
+): AnchorResult | null {
   const { codeRoot } = facts;
   switch (codeRoot.state) {
     case "mismatch":
@@ -659,11 +707,11 @@ function codeRootRefusal(facts: EvidencePlacement["facts"], trunk: string): Anch
       return {
         ok: false,
         code: "configuration",
-        errors: [`Refusing to anchor this Page: ${facts.identityError ?? "code.root does not match."}`],
+        errors: [`${words.refusing}: ${facts.identityError ?? "code.root does not match."}`],
       };
     case "unverifiable-shallow": {
       const message =
-        `Refusing to anchor this Page: this clone of the code repository is shallow, so it ` +
+        `${words.refusing}: this clone of the code repository is shallow, so it ` +
         `cannot verify that it is the repository this wiki records (code.root), and a stamp ` +
         `from it could name code the wiki's own repository does not hold (ADR-0059:27). ` +
         `${remedyInstruction("fetch-full-history", trunk)} Nothing was written.`;
@@ -692,7 +740,7 @@ function codeRootRefusal(facts: EvidencePlacement["facts"], trunk: string): Anch
         code: "anchor-unavailable",
         errors: [
           `Cannot verify that ${facts.cwd} is the code repository this wiki records ` +
-            `(code.root, ADR-0059:27): ${why}, so this Page's anchor cannot be verified. Retry.`,
+            `(code.root, ADR-0059:27): ${why}, so ${words.subject} cannot be verified. Retry.`,
         ],
       };
     }
@@ -730,12 +778,13 @@ async function offTrunkMessage(at: {
   /** The line HEAD missed: `origin/main`, or `main` when there is no Tracking ref. */
   ref: string;
   where: OffTrunkWhere;
+  words: StampWords;
 }): Promise<string> {
-  const { trunk, ref } = at;
+  const { trunk, ref, words } = at;
   const short = at.head.slice(0, LABEL_SHA_LENGTH);
   if (at.where === "unpushed") {
     return (
-      `Refusing to anchor this Page: HEAD (${short}) is on local ${trunk} but not on ${ref}, ` +
+      `${words.refusing}: HEAD (${short}) is on local ${trunk} but not on ${ref}, ` +
       `the trunk every clone measures against. An unpushed commit can be squashed or ` +
       `rebased out of existence on the remote, and an anchor nothing can locate cannot ` +
       `support a Lag count (ADR-0059). It is not stamped until it is on ${ref}: push it, ` +
@@ -744,7 +793,7 @@ async function offTrunkMessage(at: {
   }
   if (at.where === "merged") {
     return (
-      `Refusing to anchor this Page: HEAD (${short}) is in ${ref}'s history, but only through ` +
+      `${words.refusing}: HEAD (${short}) is in ${ref}'s history, but only through ` +
       `a merge commit's second parent, not on its first-parent line, which is the line every ` +
       `stamp must lie on (ADR-0059). Local ${trunk} is behind ${ref}, so there is nothing to ` +
       `push: check out the trunk (git switch --detach ${ref}) or fast-forward local ${trunk} ` +
@@ -754,18 +803,18 @@ async function offTrunkMessage(at: {
   const branch = await at.git.currentBranch(at.cwd);
   if (!branch || branch === "HEAD") {
     return (
-      `Refusing to anchor this Page: HEAD is detached at ${short}, which is not on the ` +
+      `${words.refusing}: HEAD is detached at ${short}, which is not on the ` +
       `first-parent history of ${ref} (trunk "${trunk}"). A commit off that line can be ` +
       `squashed out of existence, and an anchor nothing can locate cannot support a Lag ` +
-      `count (ADR-0040). Check out the trunk (git switch --detach ${ref}), then document ` +
-      `the change there.`
+      `count (ADR-0040). Check out the trunk (git switch --detach ${ref}), then ` +
+      `${words.there}.`
     );
   }
   return (
-    `Refusing to anchor this Page: HEAD is on branch "${branch}", which is not on the ` +
+    `${words.refusing}: HEAD is on branch "${branch}", which is not on the ` +
     `first-parent history of ${ref} (trunk "${trunk}"). A branch commit can be squashed ` +
     `out of existence, and an anchor nothing can locate cannot support a Lag count ` +
-    `(ADR-0040). Merge to ${trunk} first, then document the change there.`
+    `(ADR-0040). ${words.mergeFirst(trunk)}`
   );
 }
 
@@ -1211,6 +1260,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
         now: input.now,
         authority: input.authority,
         placement,
+        stamp: "location",
       });
       if (!resolved.ok) return resolved;
       location = resolved.anchor;

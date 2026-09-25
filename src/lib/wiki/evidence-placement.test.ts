@@ -816,11 +816,15 @@ describe("code.root", () => {
       const { placement, args } = await openW({ trunk: "main", code: { root: value } });
       expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value, absent: true });
       expect(args).not.toContain(value);
+      // The fix names both ways CodeWiki is pointed at a clone and a wiki:
+      // the app's project settings, and codewiki-mcp's environment.
       expect(placement.facts.identityError).toBe(
-        `CODEWIKI_TARGET (${code}) is not the code repository this wiki documents: ` +
+        `The code clone at ${code} is not the code repository this wiki documents: ` +
           `${join(wiki, "policy.json")} records code.root ${value}, and that clone does not have ` +
           `${value.slice(0, 12)}. Every Page would be compared with the wrong code. Point ` +
-          `CODEWIKI_TARGET at a clone of the repository whose trunk begins at ${value.slice(0, 12)}.`,
+          `CodeWiki at a clone of the repository whose trunk begins at ${value.slice(0, 12)} ` +
+          `(the project's path in the app, CODEWIKI_TARGET for codewiki-mcp), or at the wiki ` +
+          `that documents this clone (the project's Wiki output location, CODEWIKI_WIKI_DIR).`,
       );
     }
   });
@@ -879,7 +883,7 @@ describe("code.root", () => {
       const { placement, args } = await openW({ trunk: "main", code: recorded });
       expect(placement.facts.codeRoot).toEqual({ state: "invalid", raw });
       expect(placement.facts.identityError).toContain(`records an unusable code.root (${raw})`);
-      expect(placement.facts.identityError).toContain(`CODEWIKI_TARGET (${code})`);
+      expect(placement.facts.identityError).toContain(`the code clone at ${code} is`);
       expect(args).not.toContain(r.slice(0, 7));
       expect(args.map((arg) => arg.toLowerCase())).not.toContain(upper.toLowerCase());
     }

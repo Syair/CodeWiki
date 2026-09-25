@@ -41,7 +41,7 @@ import {
   type GitVersion,
 } from "@/lib/git";
 import { absenceProvesOffTrunk, deriveDeploymentShape, type DeploymentShape } from "./deployment-shape";
-import type { LineName, Placement } from "./placement-summary";
+import { retargetFix, type LineName, type Placement } from "./placement-summary";
 import {
   readCodeRoot,
   readWikiPolicy,
@@ -618,14 +618,15 @@ async function chooseBasis(
 
 /**
  * The one wording of a `code.root` that rules this clone out (ADR-0059:27),
- * naming `CODEWIKI_TARGET`, which is what points CodeWiki at the clone, and
- * the recorded root; null for every other state. Every surface prints these
- * bytes: the strip and the dashboard header in place of the basis label,
- * get_page's notice, and a refused stamp.
+ * naming the clone CodeWiki reads, the recorded root, and how to re-point
+ * CodeWiki from the app or from `codewiki-mcp` ({@link retargetFix}); null
+ * for every other state. Every surface prints these bytes: the strip and the
+ * dashboard header in place of the basis label, get_page's notice, and a
+ * refused stamp.
  */
 function identityErrorOf(facts: CloneFacts, wikiDir: string): string | null {
   const recorded = join(wikiDir, WIKI_POLICY_FILE);
-  const target = `CODEWIKI_TARGET (${facts.cwd})`;
+  const target = `the code clone at ${facts.cwd}`;
   const { codeRoot } = facts;
   if (codeRoot.state === "invalid") {
     return (
@@ -641,10 +642,11 @@ function identityErrorOf(facts: CloneFacts, wikiDir: string): string | null {
     codeRoot.absent || !facts.basis
       ? `that clone does not have ${short}`
       : `${short} is not in the history of ${facts.basis.label} there`;
+  const fix = retargetFix(`the repository whose trunk begins at ${short}`);
   return (
-    `${target} is not the code repository this wiki documents: ${recorded} records code.root ` +
-    `${codeRoot.value}, and ${where}. Every Page would be compared with the wrong code. Point ` +
-    `CODEWIKI_TARGET at a clone of the repository whose trunk begins at ${short}.`
+    `The code clone at ${facts.cwd} is not the code repository this wiki documents: ` +
+    `${recorded} records code.root ${codeRoot.value}, and ${where}. Every Page would be ` +
+    `compared with the wrong code. ${fix.charAt(0).toUpperCase()}${fix.slice(1)}.`
   );
 }
 

@@ -439,7 +439,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       expect(lag.lag.get("placed")).toMatchObject({ kind: "known", commits: 0 });
 
       const instruction = remedyInstruction("fetch-then-confirm", "main");
-      expect(instruction).toContain("in its main checkout");
+      expect(instruction).toContain("in the code repository's main checkout");
       expect(instruction).toContain("a fetch run from a linked worktree does not count");
       const missingVerdict = {
         drift: "fresh",
