@@ -55,7 +55,8 @@ export type CheckoutRemedyRefusal = {
 /**
  * A human's **Missing-evidence confirmation** (ADR-0059): each value in
  * `shas`, absent from a wiki repository's code clone even after a fetch in its
- * main checkout, was never on the trunk, so a write may replace it. `readAt`
+ * main checkout (or through its git common dir where it has none), was never
+ * on the trunk, so a write may go ahead over it. `readAt`
  * is the read time an `evidence-missing` refusal reported ({@link
  * CheckoutRemedyRefusal.readAt}), which the confirmation answers: a fetch
  * recorded after it shows the values were looked for. Per-call authority data,
@@ -100,7 +101,7 @@ export function readCheckoutRefusal(raw: unknown): CheckoutRemedyRefusal | null 
  * null when it takes none. Only an `evidence-missing` refusal that lists
  * values and carries its read time is answered, and the answer re-sends both
  * exactly as the refusal gave them (ADR-0059): the values as the Page stores
- * them, and the read time the main checkout's fetch must postdate. Every
+ * them, and the read time the confirming fetch must postdate. Every
  * surface that confirms builds its answer here, so no two can send different
  * answers to one refusal.
  */

@@ -156,6 +156,7 @@ async function judged(input: {
   stamp: string;
   fixture: FakeCommitGraph;
   now?: () => number;
+  stamps?: "anchor" | "location";
 }): Promise<MonotoneResult> {
   const results: MonotoneResult[] = [];
   for (const authority of AUTHORITIES) {
@@ -170,6 +171,7 @@ async function judged(input: {
         // A fixed clock by default: three reads of the wall clock can straddle
         // a 2 s boundary and re-issue three different read times.
         now: input.now ?? (() => 1_700_000_000_000),
+        ...(input.stamps ? { stamps: input.stamps } : {}),
       }),
     );
   }
@@ -336,6 +338,28 @@ describe("checkMonotoneCapture, class by shape by authority", () => {
       "a fetch run from a linked worktree writes its own FETCH_HEAD, which does not count",
     );
     expect(result.refusal.message).toContain("Missing-evidence confirmation");
+    // An anchor stamp replaces every evidence value the Page holds.
+    expect(result.refusal.message).toContain("for a write to replace it.");
+  });
+
+  it("never promises a repair's Location stamp that a confirmation replaces the Page's other evidence", async () => {
+    // A repair re-points one Reference and keeps the anchor the Page holds,
+    // so here the Page reads as missing evidence after a confirmed repair too.
+    const result = await judged({
+      prior: page({ generated: stranger }),
+      stamp: m2,
+      fixture: graph({ workTree: workTree("wiki-repository") }),
+      stamps: "location",
+    });
+    expect(result).toMatchObject({ ok: false, refusal: { code: "evidence-missing", values: [stranger] } });
+    if (result.ok) return;
+    expect(result.refusal.message).toContain(
+      "a human may confirm so in CodeWiki (a Missing-evidence confirmation) to let this repair " +
+        "go ahead. A repair replaces only the Location commit of the Reference it re-points: " +
+        "any other missing value stays on the Page, which reads as missing evidence until a " +
+        "write replaces it (a regeneration, refresh or Revalidation).",
+    );
+    expect(result.refusal.message).not.toContain("to replace it.");
   });
 
   it("refuses evidence a shallow clone cannot place, with the fetch-full-history remedy", async () => {
@@ -598,6 +622,11 @@ describe("a Missing-evidence confirmation", () => {
       if (!result.ok) {
         expect(result.refusal.message).toContain("Only a human can confirm missing evidence");
         expect(result.refusal.message).toContain(stranger);
+        // The hand-off names this clone's fetch, as every confirmation-bound
+        // refusal does: here the main checkout, by its path.
+        expect(result.refusal.message).toContain(
+          `Run \`git fetch origin\` in the code repository's main checkout (${scratch})`,
+        );
       }
       expect(asked).toBe(0);
     }

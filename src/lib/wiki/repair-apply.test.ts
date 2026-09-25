@@ -665,6 +665,10 @@ describe("a repair's Location commit, on real clones (ADR-0059:94)", { timeout: 
     });
     if (refused.kind !== "needs-checkout-remedy") return;
     expect(refused.message).toContain(`in the code repository's main checkout (${cwd})`);
+    // A Location stamp, worded as one: the confirmation lets the repair go
+    // ahead, which replaces only this Reference's own Location commit.
+    expect(refused.message).toContain("to let this repair go ahead");
+    expect(refused.message).not.toContain("for a write to replace it");
     expect((await onDisk(wikiDir)).source).toBe(before.source);
 
     await scratchGit(cwd, "fetch", "--quiet", "origin");

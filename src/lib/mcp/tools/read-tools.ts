@@ -21,7 +21,11 @@ import {
 } from "@/lib/mcp/tool-registration";
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING, CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
+import {
+  CHECKOUT_BEHIND_MEANING,
+  CHECKOUT_REMEDIES,
+  NO_MAIN_CHECKOUT_FETCH,
+} from "@/lib/wiki/placement-summary";
 import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
 const relatedHitShape = {
@@ -90,7 +94,9 @@ const NOTICE_MAX_CHANGED = 5;
  *     that reason aside it adds them itself, so nothing can hide a remedy;
  *   - under `fetch-then-confirm` it says the next step is a human's, and
  *     which values to hand over: only a human may confirm missing evidence,
- *     after a fetch in the main checkout, so no Agent can clear it;
+ *     after the fetch the remedy's instruction names (in the main checkout,
+ *     or through the common dir where there is none), so no Agent can
+ *     clear it;
  *   - whatever qualifies the Trunk basis (`basisFacts`, in the strip's
  *     words) follows the basis label, once there is a notice to qualify;
  *   - a clone that is not the code repository this wiki records
@@ -121,8 +127,10 @@ function verdictNotice(freshness: PageFreshness): string | null {
   const instruction = freshness.remedy?.instruction ?? "";
   const handOff =
     freshness.remedy?.kind === "fetch-then-confirm"
-      ? "A human must fetch in the code repository's main checkout and confirm in CodeWiki; " +
-        `an Agent cannot. Hand these values to a human: ${freshness.missing.join(", ")}.`
+      ? // It follows the remedy's instruction, which words the fetch for every
+        // layout (the main checkout, or the common dir where there is none).
+        "A human must run that fetch and confirm in CodeWiki; an Agent cannot. " +
+        `Hand these values to a human: ${freshness.missing.join(", ")}.`
       : "";
   const remedy = [instruction, handOff].filter(Boolean).join(" ");
   if (freshness.references === 0) {
@@ -265,7 +273,8 @@ export function getPageDescription(authority: McpAuthority): string {
     "revalidate map to no tool; stop and report remedy.instruction instead. Under remedy fetch-then-confirm the " +
     "Page holds evidence this code clone lacks (freshness.missing), and humanOnly lists the actions only a human " +
     "may take: an Agent cannot confirm missing evidence, so they map to no tool on any endpoint; hand the missing " +
-    "values to a human, who fetches in the code repository's main checkout and confirms in CodeWiki. " +
+    "values to a human, who fetches in the code repository's main checkout " +
+    `(or ${NO_MAIN_CHECKOUT_FETCH}), as remedy.instruction says, and confirms in CodeWiki. ` +
     "Each citation in checkoutBehind was " +
     `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>), and ` +
     "basisFacts what qualifies it. When identityError is set, the code repository this endpoint reads is " +

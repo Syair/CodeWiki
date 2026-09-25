@@ -237,6 +237,22 @@ export const CHECKOUT_BEHIND_MEANING =
   "change, and this checkout's older source cannot verify it";
 
 /**
+ * How a text that cannot see this clone's layout words the fetch before a
+ * Missing-evidence confirmation where the code repository has no main
+ * checkout (the user's decision of 2026-09-25): a bare repository with linked
+ * worktrees, or a clone whose git dir lives apart from its work tree. Only
+ * the git common dir's FETCH_HEAD validates a confirmation, so the fetch then
+ * runs against the common dir itself. It completes a clause that has just
+ * named the main checkout ("in its main checkout (git fetch, or …"). A
+ * refusal sees the clone, so it names the one command instead
+ * (`monotone-capture.ts`); every static text that asks for this fetch
+ * (`remedyInstruction`, Lag's `fetch-first`, the reader's labels, the Live
+ * endpoint's descriptions) uses this.
+ */
+export const NO_MAIN_CHECKOUT_FETCH =
+  "git --git-dir=<git common dir> fetch <remote> where it has none";
+
+/**
  * The one wording of each remedy, which every surface prints as is (the
  * verdict's reason, the reader dialog, get_page), so no two can disagree.
  *
@@ -244,7 +260,8 @@ export const CHECKOUT_BEHIND_MEANING =
  * 2026-09-25: a Missing-evidence confirmation is validated only against the
  * git common dir's FETCH_HEAD, and git writes a fetch run from a linked
  * worktree into that worktree's own git dir, so such a fetch moves the refs
- * yet never counts.
+ * yet never counts. A clone with no main checkout fetches through the common
+ * dir ({@link NO_MAIN_CHECKOUT_FETCH}).
  */
 export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null): string {
   switch (remedy) {
@@ -257,9 +274,10 @@ export function remedyInstruction(remedy: CheckoutRemedy, trunk: string | null):
       );
     case "fetch-then-confirm":
       return (
-        "Fetch the code repository in its main checkout (git fetch; a fetch run from a " +
-        "linked worktree does not count), then have a human confirm in CodeWiki that the " +
-        `missing evidence was never on ${trunk ?? "the trunk"}, before any write on this Page.`
+        `Fetch the code repository in its main checkout (git fetch, or ${NO_MAIN_CHECKOUT_FETCH}; ` +
+        "a fetch run from a linked worktree does not count), then have a human confirm in " +
+        `CodeWiki that the missing evidence was never on ${trunk ?? "the trunk"}, before any ` +
+        "write on this Page."
       );
   }
 }

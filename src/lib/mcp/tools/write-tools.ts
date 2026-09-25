@@ -9,7 +9,7 @@ import {
 import { PAGE_TYPES } from "@/lib/wiki/schema";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/checkout-refusal";
-import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
+import { CHECKOUT_REMEDIES, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 
@@ -30,21 +30,28 @@ const checkoutRefusalShape = {
  * What an Agent does with an `evidence-missing` refusal: hand it on. Only a
  * human may give a Missing-evidence confirmation (ADR-0059), and no MCP
  * schema accepts one, so an Agent that retried, or read the refusal's fetch
- * instruction as its own to follow, would only be refused again.
+ * instruction as its own to follow, would only be refused again. It follows
+ * the refusal's message, which names the one fetch that counts for this
+ * clone (`monotone-capture.ts`: the main checkout by its path, or
+ * `git --git-dir=<common dir> fetch` where there is none), so it points at
+ * that fetch rather than wording a second, layout-blind one.
  */
 const MISSING_EVIDENCE_HAND_OFF =
-  "A direct Agent cannot confirm missing evidence; ask a human to fetch in the code " +
-  "repository's main checkout and confirm in CodeWiki.";
+  "A direct Agent cannot confirm missing evidence; ask a human to run the fetch this " +
+  "refusal names and confirm in CodeWiki.";
 
 /**
  * How a human clears missing evidence, as the tool descriptions word it: the
- * fetch has to run in the main checkout, since a linked worktree's FETCH_HEAD
- * never validates a confirmation (the user's decision of 2026-09-25), and an
- * Agent relaying a description that dropped the condition would send the
- * human somewhere their fetch cannot count.
+ * fetch has to run in the main checkout, or through the git common dir where
+ * the clone has none, since a linked worktree's FETCH_HEAD never validates a
+ * confirmation (the user's decision of 2026-09-25), and an Agent relaying a
+ * description that dropped the condition would send the human somewhere
+ * their fetch cannot count. A description sees no clone, so it words every
+ * layout, and defers to the message, which names the one command.
  */
 const HUMAN_CLEARS_MISSING_EVIDENCE =
-  "by fetching in the code repository's main checkout and confirming in CodeWiki";
+  "by fetching in the code repository's main checkout " +
+  `(or ${NO_MAIN_CHECKOUT_FETCH}), as its message says, and confirming in CodeWiki`;
 
 /** A `needs-checkout-remedy` summary: the refusal's own words, handed on when evidence is missing. */
 function remedySummary(outcome: { code: string; message: string }): string {

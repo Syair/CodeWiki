@@ -9,7 +9,7 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
+import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import type { McpAuthority } from "./authority";
@@ -253,6 +253,8 @@ describe("createCodewikiMcpServer", () => {
       // The user's decision of 2026-09-25: only the common dir's FETCH_HEAD
       // validates a confirmation, so an Agent relaying a hand-off that dropped
       // the main checkout would send the human to a fetch that cannot count.
+      // A description sees no clone, so it also words the fetch through the
+      // common dir, for a clone with no main checkout.
       for (const authority of ["direct", "unattended"] as const) {
         const { client } = await connect({ authority });
         const { tools } = await client.listTools();
@@ -264,6 +266,7 @@ describe("createCodewikiMcpServer", () => {
           expect(tool.description, `${authority} ${tool.name}`).toContain(
             "in the code repository's main checkout",
           );
+          expect(tool.description, `${authority} ${tool.name}`).toContain(NO_MAIN_CHECKOUT_FETCH);
         }
       }
     });
@@ -1515,8 +1518,8 @@ describe("createCodewikiMcpServer", () => {
         await writeFile(pagePath, held, "utf8");
 
         const handOff =
-          "A direct Agent cannot confirm missing evidence; ask a human to fetch in the code " +
-          "repository's main checkout and confirm in CodeWiki.";
+          "A direct Agent cannot confirm missing evidence; ask a human to run the fetch this " +
+          "refusal names and confirm in CodeWiki.";
         const saved = await client.callTool({
           name: "save_page",
           arguments: { id: page.id, title: "Config loading", type: "module", body: body("Rewritten.") },

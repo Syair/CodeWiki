@@ -105,7 +105,8 @@ export type FreshnessVerdict = {
   alternates: RepairAction[];
   /**
    * The stamping actions only a human may take, and only after fetching in
-   * the code repository's main checkout and confirming the missing evidence
+   * the code repository's main checkout (or through its git common dir where
+   * it has none) and confirming the missing evidence
    * (ADR-0059, a Missing-evidence confirmation). Set under `fetch-then-confirm`
    * alone and empty on every other branch; an Agent maps none of them to a
    * tool.
@@ -277,9 +278,10 @@ export function freshnessVerdict(
 
   if (remedy === "fetch-then-confirm") {
     // ADR-0059's third branch. No Agent may stamp past missing evidence; a
-    // human may, once a fetch in the main checkout still does not bring it and
-    // they confirm it was never on the trunk. Refresh joins the human's
-    // actions only where a citation changed, since it works only from those.
+    // human may, once a fetch in the main checkout (or through the common
+    // dir where there is none) still does not bring it and they confirm it
+    // was never on the trunk. Refresh joins the human's actions only where a
+    // citation changed, since it works only from those.
     const stale = input.refs.some((ref) => ref.status === "stale");
     return {
       ...base,

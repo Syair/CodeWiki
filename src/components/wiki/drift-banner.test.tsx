@@ -443,7 +443,8 @@ describe("DriftBanner under fetch then confirm", () => {
     await user.click(screen.getByRole("button", { name: /Details/ }));
     expect(detailsValue("Suggested")).toBe(
       "fetch, then confirm — no write without a human's confirmation" +
-        "Available to a human after a fetch in the code repository's main checkout: " +
+        "Available to a human after a fetch in the code repository's main checkout (or git " +
+        "--git-dir=<git common dir> fetch <remote> where it has none): " +
         "refresh, regenerate, revalidate",
     );
     expect(document.body.textContent).not.toMatch(/also available/);
@@ -460,7 +461,8 @@ describe("DriftBanner under fetch then confirm", () => {
     expect(screen.queryByText(/Repair is offered once/)).toBeNull();
     expect(detailsValue("Suggested")).toBe(
       "investigate; fetch, then confirm — no write without a human's confirmation" +
-        "Available to a human after a fetch in the code repository's main checkout: " +
+        "Available to a human after a fetch in the code repository's main checkout (or git " +
+        "--git-dir=<git common dir> fetch <remote> where it has none): " +
         "regenerate, revalidate",
     );
   });

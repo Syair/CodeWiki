@@ -627,10 +627,12 @@ describe("DriftDashboard remedy rows", () => {
     const item = rowOf("missing");
     const instruction = remedyInstruction("fetch-then-confirm", "main");
 
-    const chip = within(item).getByText("fetch in the main checkout, then confirm from the Page");
-    expect(chip).toHaveTextContent(
-      `fetch in the main checkout, then confirm from the Page: ${instruction}`,
-    );
+    // Or through the common dir where the clone has no main checkout (the
+    // user's decision of 2026-09-25); the instruction read out with it says how.
+    const step =
+      "fetch in the main checkout (or with git --git-dir where there is none), then confirm from the Page";
+    const chip = within(item).getByText(step);
+    expect(chip).toHaveTextContent(`${step}: ${instruction}`);
     expect(within(item).queryByRole("button", { name: "Refresh" })).toBeNull();
     expect(within(item).queryByText(/first$/)).toBeNull();
     await userEvent.setup().click(within(item).getByRole("button", { name: /1 reference/ }));

@@ -430,7 +430,8 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       const fetchFirst = lagUnknown("fetch-first", { anchor: absent, trunk: "main" });
       expect(fetchFirst.reason).toBe(
         `Anchor ${absent} is not in this clone of the code repository. Fetch first, in the ` +
-          "code repository's main checkout; if still missing it was never on main.",
+          "code repository's main checkout (or git --git-dir=<git common dir> fetch <remote> " +
+          "where it has none); if still missing it was never on main.",
       );
       const lag = await sweptLag(swept, spy.git);
       expect(lag.lag.get("unfetched")).toEqual(fetchFirst);

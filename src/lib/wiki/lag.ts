@@ -41,12 +41,13 @@
  * the Page banner both render Lag, and a value import of the GitPort here would
  * pull `node:child_process` into the browser bundle and fail the build. The git
  * pass lives in `lag-trunk.ts`, which only the server reaches; the imports
- * below are types only.
+ * below are types only, apart from one wording from `placement-summary.ts`,
+ * which is pure and client-safe too.
  */
 
 import type { TrunkCommit } from "@/lib/git";
 import type { TrunkBasis } from "./evidence-placement";
-import type { Placement } from "./placement-summary";
+import { NO_MAIN_CHECKOUT_FETCH, type Placement } from "./placement-summary";
 
 export type TrunkOrder = {
   trunk: string;
@@ -171,13 +172,15 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
     `Anchor ${anchor} is not on ${trunk}'s first-parent history` +
     `${truncated ? " within the commits read" : ""}. ` +
     `${OFF_LINE_RECOVERY}${trunk} before trusting a Lag number.`,
-  // Names the main checkout, as every text asking for a fetch before a
-  // Missing-evidence confirmation does (the user's decision of 2026-09-25):
-  // only the common dir's FETCH_HEAD validates one. It asks for no stamping
-  // action, so the verdict's withholding of them needs no cut here.
+  // Names the main checkout, or the common dir where there is none, as every
+  // text asking for a fetch before a Missing-evidence confirmation does (the
+  // user's decision of 2026-09-25): only the common dir's FETCH_HEAD
+  // validates one. It asks for no stamping action, so the verdict's
+  // withholding of them needs no cut here.
   "fetch-first": ({ anchor, trunk }) =>
     `Anchor ${anchor} is not in this clone of the code repository. Fetch first, in the code ` +
-    `repository's main checkout; if still missing it was never on ${trunk}.`,
+    `repository's main checkout (or ${NO_MAIN_CHECKOUT_FETCH}); if still missing it was ` +
+    `never on ${trunk}.`,
   "checkout-behind": ({ anchor, trunk, basis }) =>
     `Anchor ${anchor} is newer than this checkout and not on ${basis}'s first-parent ` +
     `history. Pull ${trunk} in the code repository before trusting a Lag number.`,

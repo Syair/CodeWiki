@@ -270,13 +270,15 @@ describe("when no number may be claimed", () => {
 
     // Possibly newer than the last fetch, so not ADR-0040:19's recovery: no
     // Revalidation is asked for, and the fetch is sent to the main checkout,
-    // the only one whose FETCH_HEAD a Missing-evidence confirmation accepts.
+    // the only one whose FETCH_HEAD a Missing-evidence confirmation accepts,
+    // or through the common dir where the clone has none.
     expect(measured.lag.get("page")).toEqual({
       kind: "unknown",
       cause: "fetch-first",
       reason:
         "Anchor f00dfee is not in this clone of the code repository. Fetch first, in the " +
-        "code repository's main checkout; if still missing it was never on main.",
+        "code repository's main checkout (or git --git-dir=<git common dir> fetch <remote> " +
+        "where it has none); if still missing it was never on main.",
     });
     expect(measured.lag.get("page")).toEqual(lagUnknown("fetch-first", { anchor: absent, trunk: "main" }));
     // Absent, so it never reaches git.

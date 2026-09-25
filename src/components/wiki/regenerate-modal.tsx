@@ -110,9 +110,10 @@ type Props = {
   /**
    * The verdict's human-only actions (ADR-0059): under fetch-then-confirm, the
    * stamping actions a human may still take once a fetch in the main checkout
-   * leaves the evidence missing and they confirm it. This dialog is a human's,
-   * so it offers them live, and each one's `evidence-missing` refusal becomes
-   * the confirm step. Empty on every other branch.
+   * (or through the common dir where there is none) leaves the evidence
+   * missing and they confirm it. This dialog is a human's, so it offers them
+   * live, and each one's `evidence-missing` refusal becomes the confirm step.
+   * Empty on every other branch.
    */
   humanOnly: readonly RepairAction[];
   /** The trunk the Page's evidence is judged against, which a confirmation names; null without one. */

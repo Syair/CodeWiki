@@ -5,10 +5,12 @@ import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 
 /**
  * The step a human answers an `evidence-missing` refusal from (ADR-0059): the
- * refusal's own message, built once in `monotone-capture.ts`, which says to
- * fetch in the code repository's main checkout, and the values it lists,
- * exactly as the Page stores them. Nothing here is reworded, so the dialog
- * and the repair panel show the bytes get_page and every other surface show.
+ * refusal's own message, built once in `monotone-capture.ts`, which names
+ * this clone's one fetch that counts (in the code repository's main
+ * checkout, or `git --git-dir=<common dir> fetch` where it has none), and the
+ * values it lists, exactly as the Page stores them. Nothing here is reworded,
+ * so the dialog and the repair panel show the bytes get_page and every other
+ * surface show.
  *
  * The confirm control is the caller's, labelled by
  * `confirmMissingEvidenceLabel` and placed below this step, since its label

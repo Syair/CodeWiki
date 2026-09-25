@@ -21,12 +21,13 @@
  * protect. Taking the bytes rather than a list of values is what keeps a
  * caller from handing in a set derived from such a candidate.
  *
- * In a wiki repository an absent value is replaced only under a human's
- * **Missing-evidence confirmation**, which this module also checks. It
- * validates against `<git-common-dir>/FETCH_HEAD` alone: by the user's
+ * In a wiki repository a write goes ahead over an absent value only under a
+ * human's **Missing-evidence confirmation**, which this module also checks.
+ * It validates against `<git-common-dir>/FETCH_HEAD` alone: by the user's
  * decision of 2026-09-25 a fetch run from a linked worktree never counts, so
  * every text here that asks for a fetch before confirming names the main
- * checkout.
+ * checkout, by its path, or `git --git-dir=<common dir> fetch` where the
+ * clone has none (a bare repository with worktrees, a separate git dir).
  *
  * This module words every I6 refusal, and every confirmation refusal, so
  * every surface prints the same bytes. Server-only: placement spawns git.
@@ -59,9 +60,13 @@ export type MonotoneResult =
   | {
       ok: true;
       /**
-       * The absent values a Missing-evidence confirmation let this write
-       * replace, exactly as the Page stored them, for the audit record (P6's
-       * `CodeWiki-Evidence-Replaced` trailer). Empty without a confirmation.
+       * The absent values a Missing-evidence confirmation let this write go
+       * ahead over, exactly as the Page stored them, for the audit record
+       * (P6's `CodeWiki-Evidence-Replaced` trailer). Empty without a
+       * confirmation. An anchor stamp replaces every one of them; a Location
+       * stamp replaces at most its own Reference's, and the Page keeps the
+       * rest, so that trailer words them as confirmed absent rather than
+       * replaced.
        */
       replaced: string[];
     }
@@ -223,7 +228,8 @@ function shellPath(path: string): string {
  * confirmation; `git --git-dir=<commonDir> fetch <remote>` where the clone has
  * no main checkout (a bare repository with worktrees, a separate git dir).
  * With no Tracking ref there is nothing to fetch that could be recorded, so
- * it says how to get one.
+ * it says how to get one. The static texts that cannot see the clone word
+ * both layouts at once (`NO_MAIN_CHECKOUT_FETCH`).
  */
 function fetchStep(facts: CloneFacts): string {
   const trunk = facts.trunk ?? "the trunk";
@@ -264,8 +270,10 @@ function confirmer(authority: CallerAuthority): string {
  * kind) keeps the evidence the Page holds, and an in-repo wiki proves a value
  * its clone lacks off-trunk, so it never needs one. Either way the caller
  * writes again without one. Generation refuses a create's confirmation before
- * an Agent is paid, Publication refuses a carry's and an in-repo repair's
- * before placement, and Monotone capture an in-repo stamp's, each with these
+ * an Agent is paid; Publication refuses a carry's before any placement, and
+ * an in-repo repair's once the repair's own placement has decided the shape,
+ * since only that placement says whether the repair stamps a Location
+ * commit; Monotone capture refuses an in-repo stamp's. Each prints these
  * bytes.
  */
 export function confirmationMisuseMessage(
@@ -306,13 +314,15 @@ function confirmationRefusal(
   const trunk = input.facts.trunk ?? "the trunk";
   if (!mayConfirmMissingEvidence(input.authority)) {
     const one = confirmation.shas.length === 1;
+    // The fetch is this clone's, worded as every confirmation-bound refusal
+    // words it: the main checkout, or the common dir where there is none.
     return {
       code: "forbidden",
       message:
         `Only a human can confirm missing evidence (ADR-0059): ${confirmer(input.authority)} ` +
         `cannot vouch that ${listed(confirmation.shas)} ${one ? "was" : "were"} never on ${trunk}. ` +
-        `Hand ${one ? "it" : "them"} to a human, who fetches in the code repository's main ` +
-        `checkout and confirms in CodeWiki. Nothing was written.`,
+        `Hand ${one ? "it" : "them"} to a human to fetch and confirm in CodeWiki. ` +
+        `${fetchStep(input.facts)} Nothing was written.`,
     };
   }
   if (input.prior === null) {
@@ -353,15 +363,22 @@ function confirmationRefusal(
  *    no confirmation);
  * 3. it names every value this write's placement finds absent; a value that
  *    has since arrived was judged above by its new class;
- * 4. the clone has a Tracking ref, and its main checkout's FETCH_HEAD records
- *    a fetch of it at or after `readAt`, at the tip this placement judged
- *    the values against, which the ref still holds
- *    ({@link GitPort.fetchedSince}).
+ * 4. the clone has a Tracking ref, and the FETCH_HEAD in its git common dir
+ *    (the main checkout's, never a linked worktree's) records a fetch of it
+ *    at or after `readAt`, at the tip this placement judged the values
+ *    against, which the ref still holds ({@link GitPort.fetchedSince}).
  *
  * A confirmation failing 3 or 4 is refused as `evidence-missing` with a new
  * read time, which the human answers with a fresh fetch; git failing to say
  * is `anchor-unavailable`, retried. Every refusal lists all the missing
  * values, so a confirmation re-sent from it names each one.
+ *
+ * `stamps` says what S becomes on the Page, for the refusal's words alone:
+ * an anchor stamp replaces every evidence value the Page holds, so a
+ * confirmation lets it replace the missing ones; a Location stamp (a repair
+ * in a wiki repository) replaces only the re-pointed Reference's own, so the
+ * confirmation lets the repair go ahead, and any other missing value stays
+ * until a write that replaces it.
  */
 export async function checkMonotoneCapture(input: {
   prior: string | null;
@@ -372,6 +389,8 @@ export async function checkMonotoneCapture(input: {
   confirmation?: MissingEvidenceConfirmation;
   /** Asks whether the main checkout fetched since the confirmation's read time. */
   git?: GitPort;
+  /** What S becomes on the Page: the Freshness anchor (the default), or a Location commit. */
+  stamps?: "anchor" | "location";
   /** Epoch ms, for a refusal's read time. */
   now?: () => number;
 }): Promise<MonotoneResult> {
@@ -521,14 +540,23 @@ export async function checkMonotoneCapture(input: {
   const onTrunk = trunk ?? "the trunk";
   const step = fetchStep(facts);
   if (!confirmation) {
+    // Only an anchor stamp replaces every missing value. A repair's Location
+    // stamp replaces at most its own Reference's, so a confirmation there
+    // lets the repair go ahead, and any other missing value stays; "replace"
+    // would promise what that write cannot do.
+    const lets =
+      input.stamps === "location"
+        ? `to let this repair go ahead. A repair replaces only the Location commit of the ` +
+          `Reference it re-points: any other missing value stays on the Page, which reads as ` +
+          `missing evidence until a write replaces it (a regeneration, refresh or Revalidation).`
+        : `for a write to replace it.`;
     return missingRefusal(
       `This Page holds evidence the code repository's clone does not have ` +
         `(${listed(missing)}). The wiki lives in a repository of its own, so that evidence ` +
-        `may simply be newer than the clone's last fetch, and replacing it could move the ` +
+        `may simply be newer than the clone's last fetch, and writing over it could move the ` +
         `Page's evidence backward (ADR-0059, Monotone capture). ${step} If the evidence is ` +
         `still missing after that fetch, it was never on ${onTrunk}, and a human may confirm ` +
-        `so in CodeWiki (a Missing-evidence confirmation) for a write to replace it. ` +
-        `Nothing was written.`,
+        `so in CodeWiki (a Missing-evidence confirmation) ${lets} Nothing was written.`,
     );
   }
 

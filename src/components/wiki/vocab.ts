@@ -14,7 +14,7 @@
 
 import type { RefStatus } from "@/lib/drift";
 import type { LagUnknownCause } from "@/lib/wiki/lag";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
+import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import type { PageType, Reference } from "@/lib/wiki/schema";
 
 /**
@@ -82,13 +82,16 @@ export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
  * fetch full history come first and leave nothing else to do from here. Fetch
  * then confirm ends on the Page itself, whose freshness dialog takes a human's
  * Missing-evidence confirmation (ADR-0059), and the fetch it names is the main
- * checkout's: only the git common dir's FETCH_HEAD validates a confirmation
- * (the user's decision of 2026-09-25).
+ * checkout's, or the git common dir's where the clone has no main checkout:
+ * only the common dir's FETCH_HEAD validates a confirmation (the user's
+ * decision of 2026-09-25). A chip has room only to point at `--git-dir`; the
+ * instruction it reads out in full says `NO_MAIN_CHECKOUT_FETCH`.
  */
 export const REMEDY_STEP: Record<CheckoutRemedy, string> = {
   pull: "pull first",
   "fetch-full-history": "fetch full history first",
-  "fetch-then-confirm": "fetch in the main checkout, then confirm from the Page",
+  "fetch-then-confirm":
+    "fetch in the main checkout (or with git --git-dir where there is none), then confirm from the Page",
 };
 
 /**
@@ -96,10 +99,12 @@ export const REMEDY_STEP: Record<CheckoutRemedy, string> = {
  * fetch-then-confirm, before the actions themselves: never "also available",
  * which would put them beside the alternates as though anyone could take
  * them. Each is a human's alone, and only once a fetch in the code
- * repository's main checkout still does not bring the missing evidence.
+ * repository's main checkout, or through its common dir where it has none,
+ * still does not bring the missing evidence.
  */
 export const HUMAN_ONLY_AFTER_FETCH =
-  "Available to a human after a fetch in the code repository's main checkout";
+  "Available to a human after a fetch in the code repository's main checkout " +
+  `(or ${NO_MAIN_CHECKOUT_FETCH})`;
 
 /**
  * The one control that sends a Missing-evidence confirmation (ADR-0059),

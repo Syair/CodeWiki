@@ -1,8 +1,8 @@
 /**
  * The request-boundary parse of a **Missing-evidence confirmation** (ADR-0059),
- * shared by every route that accepts one (single refresh, Revalidation, and
- * regeneration through both generate routes), so none can accept a shape the
- * others refuse.
+ * shared by every route that accepts one (single refresh, Revalidation,
+ * regeneration through both generate routes, and a repair's apply), so none
+ * can accept a shape the others refuse.
  *
  * The web app acts for the person using it, so a confirmation that passes
  * here reaches Publication under human authority; Monotone capture then

@@ -190,9 +190,10 @@ describe("freshnessNotice", () => {
 
   describe("under fetch then confirm (ADR-0059)", () => {
     const CONFIRM = remedyInstruction("fetch-then-confirm", "main");
+    // After the instruction, which words the fetch for every layout.
     const HAND_OFF =
-      "A human must fetch in the code repository's main checkout and confirm in CodeWiki; an " +
-      "Agent cannot. Hand these values to a human: abc1234abc12, def5678def56.";
+      "A human must run that fetch and confirm in CodeWiki; an Agent cannot. Hand these " +
+      "values to a human: abc1234abc12, def5678def56.";
     const missing: PageFreshness = {
       ...base,
       tone: "note",

@@ -23,7 +23,8 @@ export const CONFIRM_FROM_THE_PAGE =
  * surface prints, per code. Its message is the one wording the server built
  * (`monotone-capture.ts` for Monotone capture, the refresh preflight for a
  * Checkout-behind Page), and it already ends with the instruction: pull, or
- * fetch full history, or fetch in the main checkout and have a human confirm.
+ * fetch full history, or fetch in the main checkout (through the common dir
+ * where there is none) and have a human confirm.
  * Only `evidence-missing` needs a word more, where to confirm, and a surface
  * that can confirm (the reader's dialog) shows its confirm step instead of
  * this text.

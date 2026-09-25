@@ -1222,6 +1222,9 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
       placement,
       authority: input.authority,
       git,
+      // A repair's Location stamp keeps the Page's other evidence, which its
+      // refusal says rather than promising a replacement.
+      stamps: anchor ? "anchor" : "location",
       ...(input.confirmation ? { confirmation: input.confirmation } : {}),
       ...(input.now ? { now: () => input.now!().getTime() } : {}),
     });
