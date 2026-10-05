@@ -1,6 +1,8 @@
 # ADR-0063: Unattended wiki sweeps for a wiki repository
 
-Status: Accepted (2026-10-05; proposed 2026-09-23)
+Status: Deferred by ADR-0065 (2026-10-05; accepted 2026-10-05, proposed 2026-09-23)
+
+> **Deferred by [ADR-0065](0065-a-single-writer-wiki-needs-no-review-gate.md).** The wiki has one writer, so no bot sweeps it by PR. The design stands as written for a deployment that grants write access to a second writer or a bot.
 
 > **Partly decided.** The rules under "Decided" hold whatever a team picks; each "Pending" option has a recommended default and waits for the user's choice at P13, the calibration repository at P14.
 >

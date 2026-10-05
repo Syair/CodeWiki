@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-10-05; proposed 2026-09-23)
 
+> **Amended by [ADR-0065](0065-a-single-writer-wiki-needs-no-review-gate.md) (2026-10-05): no Attestation digests.** `verified_digest`, Page-level and per-Reference, is not added; I7 stays a Publication rule but is no longer checkable from file state. Everything that names the Integrity check below describes a deployment with a second writer.
+
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** for stamps, I2, I6, Evidence placement and Location commits, and on **[ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)** for Attestation digests and the Integrity check.
 >
 > **Amends** [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md) (:7, :9, :15), [ADR-0040](0040-freshness-anchors-are-trunk-only.md) (:7), [ADR-0041](0041-lag-is-the-page-level-trust-signal.md) (:7, :32, :43, the stale-branch recommendation), [ADR-0047](0047-page-writes-flow-through-one-publication-module.md) (the truth table; :19 and :27 for repair-anchor), [ADR-0057](0057-generated-pages-derive-code-owned-frontmatter.md) (:15, :22), [ADR-0056](0056-generation-evidence-reuse-and-timing.md) (candidate References for P9), [ADR-0027](0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md) (:11, :13, :17), [ADR-0028](0028-drift-repair-at-the-point-of-change.md) (:13), [ADR-0002](0002-drift-detection-per-symbol-hash.md) and CONTEXT.md, listed at the end. The amendments land with P8, P9 and P10. ADR line numbers refer to main at cba7648.

@@ -1,6 +1,8 @@
 # ADR-0064: The Integrity check guards wiki PRs
 
-Status: Accepted (2026-10-05; proposed 2026-09-23)
+Status: Deferred by ADR-0065 (2026-10-05; accepted 2026-10-05, proposed 2026-09-23)
+
+> **Deferred by [ADR-0065](0065-a-single-writer-wiki-needs-no-review-gate.md).** With one writer, Publication already enforces at write time everything this check would re-judge. The design stands as written for a deployment that grants write access to a second writer or a bot.
 
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** (stamps, I2, I6, Evidence placement, `code.root`, Unattended runs, the Missing-evidence confirmation) and **[ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (Commit carries, I7).
 >
