@@ -108,11 +108,15 @@ npx @syair/codewiki status                 # the wiki's freshness, as /wiki/drif
 npx @syair/codewiki status --json          # the full report: summary, Trunk basis, clone facts, one row per Page
 npx @syair/codewiki index --check          # exit 1 when index.json is not the map its Pages build
 npx @syair/codewiki index rebuild          # rebuild it, writing only when it changes
+npx @syair/codewiki sweep                  # which Pages a refresh run would take, most drifted first
+npx @syair/codewiki sweep --refresh --max-agent-calls 20   # refresh them with the first available Agent
 ```
 
 Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` by another name and take precedence over them; without either, the source is the current directory and the wiki its `.codewiki/`. The project registry the app uses is never consulted. `status` reads only: it never fetches and never writes, so its Lag is counted on the Tracking ref as the last fetch left it. Resolve an `index.json` merge conflict by resolving the Pages and running `codewiki index rebuild`; never hand-merge the map.
 
-Exit statuses are shared across commands: `0` success, `1` a check that found a difference, `64` a usage error, `78` a target that is not a CodeWiki project. The names `sweep`, `check-writes`, `attestations`, `pr-body`, `pr`, `revalidate`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
+`sweep` selects exactly the Pages whose Freshness verdict recommends refresh; a Page it sends to regenerate, revalidate or investigate, or holds behind a checkout remedy, is never refreshed by a sweep, even when named with `--pages`. With `--refresh` it runs the Agent on them (`--agent`, `--model`, `--effort`, default the first available Agent at its provider's defaults), bounded by `--max-pages`, `--max-agent-calls` and `--max-est-tokens`; `--json` prints the run record. A refresh needs a person at the terminal: a run with no TTY, with `--unattended` or with `CODEWIKI_AUTHORITY=unattended` is Unattended, and may select but not yet refresh, since a refresh still recaptures the evidence of every Reference on a Page.
+
+Exit statuses are shared across commands: `0` success, `1` a check that found a difference, `2` a run refused before any Agent call, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. The names `check-writes`, `attestations`, `pr-body`, `pr`, `revalidate`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
 
 ### Generate a wiki
 
@@ -330,7 +334,7 @@ docs/adr/             Architectural decision records
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
-src/cli/              Headless commands (codewiki status, index)
+src/cli/              Headless commands (codewiki status, sweep, index)
 src/components/       Reader, planning, graph, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/drift/        Reference resolution and Drift detection

@@ -15,6 +15,7 @@ async function cli(argv: string[], cwd: string, env: CliIo["env"] = {}) {
     stderr: (text) => void (stderr += text),
     cwd,
     env,
+    interactive: false,
   });
   return { code, stdout, stderr };
 }
@@ -161,9 +162,9 @@ describe("codewiki <command>", () => {
   });
 
   it("refuses a reserved command that has not shipped, rather than running anything", async () => {
-    const { code, stderr } = await cli(["sweep", "--json"], ".");
+    const { code, stderr } = await cli(["check-writes", "--json"], ".");
     expect(code).toBe(EXIT.usage);
-    expect(stderr).toContain("sweep is reserved");
+    expect(stderr).toContain("check-writes is reserved");
   });
 
   it("refuses an unknown command and an unknown flag as usage errors", async () => {

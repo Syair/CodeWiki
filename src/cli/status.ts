@@ -62,7 +62,7 @@ export async function statusReport(
   };
 }
 
-async function basisBlock(
+export async function basisBlock(
   reading: WikiFreshnessReading,
   git: GitPort,
 ): Promise<StatusReport["basis"]> {

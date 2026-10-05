@@ -19,42 +19,15 @@
  */
 
 import { existsSync } from "node:fs";
-import { copyFile, cp, mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { bundleForNode, EXTERNAL_PACKAGES, root } from "./node-bundle.mjs";
+import { bundleForNode, EXTERNAL_PACKAGES, root, vendorRuntime } from "./node-bundle.mjs";
 
 const outdir = join(root, "dist", "mcp");
 const outfile = join(outdir, "server.mjs");
 // The headless CLI bundle (build-cli.mjs), which runs before this script and
 // shares the runtime vendored below; the gate at the end checks it too.
 const cliBundle = join(root, "dist", "cli", "cli.mjs");
-
-// Grammar packages are never imported as modules — `Language.load` reads the
-// package-root `.wasm` via fs (lib/drift/treesitter). Vendoring the whole
-// package would ship multi-MB `src/parser.c` sources and native prebuilds for
-// six platforms that the WASM runtime never touches (~100 MB unpacked), so
-// these vendor as package.json + *.wasm only.
-const WASM_ONLY_PACKAGES = new Set([
-  "tree-sitter-typescript",
-  "tree-sitter-javascript",
-  "tree-sitter-python",
-  "tree-sitter-go",
-  "tree-sitter-rust",
-  "tree-sitter-java",
-]);
-
-/** Vendor just a package's manifest and its package-root .wasm binaries. */
-async function vendorWasmOnly(pkg, vendorDir) {
-  const from = join(root, "node_modules", pkg);
-  const to = join(vendorDir, pkg);
-  await mkdir(to, { recursive: true });
-  await copyFile(join(from, "package.json"), join(to, "package.json"));
-  for (const entry of await readdir(from)) {
-    if (entry.endsWith(".wasm")) {
-      await copyFile(join(from, entry), join(to, entry));
-    }
-  }
-}
 
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
@@ -67,32 +40,10 @@ await bundleForNode({ entry: join(root, "src", "lib", "mcp", "main.ts"), outfile
 // installs without isolating anything. The .wasm binaries inside are located
 // by fs, not by resolution — lib/drift/treesitter probes for this exact
 // directory, so the two must move together.
-// Grammar packages vendor wasm-only (see above); web-tree-sitter drops its
+// Grammar packages vendor wasm-only (see node-bundle.mjs); web-tree-sitter drops its
 // debug build and sourcemap.
 const vendorDir = join(root, "dist", "node_modules");
-await mkdir(vendorDir, { recursive: true });
-for (const pkg of EXTERNAL_PACKAGES) {
-  const from = join(root, "node_modules", pkg);
-  const to = join(vendorDir, pkg);
-  try {
-    if (WASM_ONLY_PACKAGES.has(pkg)) {
-      await vendorWasmOnly(pkg, vendorDir);
-    } else if (pkg === "web-tree-sitter") {
-      await cp(from, to, {
-        recursive: true,
-        dereference: true,
-        filter: (src) => {
-          const p = src.replace(/\\/g, "/");
-          return !p.includes("/web-tree-sitter/debug") && !p.endsWith(".wasm.map");
-        },
-      });
-    } else {
-      await cp(from, to, { recursive: true, dereference: true });
-    }
-  } catch (err) {
-    console.warn(`build-mcp: could not vendor ${pkg}: ${err.message}`);
-  }
-}
+await vendorRuntime(vendorDir, "build-mcp");
 
 // This is the last step of `build:dist`, and the only place that sees the whole
 // artifact — so gate it here. A partial dist is invisible until a user hits it:
