@@ -15,6 +15,7 @@
 import { indexCommand, INDEX_USAGE } from "./index-command";
 import { CliError, EXIT, processIo, type CliIo, type ExitCode } from "./io";
 import { statusCommand, STATUS_USAGE } from "./status";
+import { sweepCommand, SWEEP_USAGE } from "./sweep";
 
 type Command = {
   run: (argv: readonly string[], io: CliIo) => Promise<ExitCode>;
@@ -33,7 +34,11 @@ export const RESERVED_COMMANDS = {
     summary: "report the wiki's freshness, as /wiki/drift shows it",
     usage: STATUS_USAGE,
   },
-  sweep: null,
+  sweep: {
+    run: (argv, io) => sweepCommand(argv, io),
+    summary: "refresh the Pages whose verdict recommends it (or show which, with no --refresh)",
+    usage: SWEEP_USAGE,
+  },
   index: {
     run: indexCommand,
     summary: "rebuild or check the Routing map (index.json)",

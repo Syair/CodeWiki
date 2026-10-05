@@ -10,6 +10,12 @@ export type CliIo = {
   /** The directory relative `--source`/`--wiki` paths resolve against. */
   cwd: string;
   env: Readonly<Record<string, string | undefined>>;
+  /**
+   * A person at a terminal: stdin is a TTY. Human authority needs it
+   * (ADR-0059:98); stdout is not asked, so `--json > out.json` typed by a
+   * person stays theirs.
+   */
+  interactive: boolean;
 };
 
 export function processIo(): CliIo {
@@ -18,6 +24,7 @@ export function processIo(): CliIo {
     stderr: (text) => void process.stderr.write(text),
     cwd: process.cwd(),
     env: process.env,
+    interactive: process.stdin.isTTY === true,
   };
 }
 

@@ -12,22 +12,28 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { RESERVED_COMMANDS as SOURCE_COMMANDS } from "@/cli/main";
 import { StatusReportSchema } from "@/cli/status-schema";
+import { SweepReportSchema } from "@/cli/sweep-schema";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const bin = join(root, "bin", "codewiki.mjs");
 
-// The MCP build vendors the tree-sitter runtime both bundles resolve, so the
-// CLI is built first and `--mcp-only` finishes the artifacts this test needs.
 const BUILD_TIMEOUT_MS = 180_000;
 
 let dir: string;
+/**
+ * A package root of its own: the shipped bin files and a dist/ holding only
+ * the CLI bundle and its vendored runtime. The repository's dist/ is never
+ * touched, because scripts/mcp-bundle.test.ts rebuilds and serves from it in
+ * a parallel worker.
+ */
+let pkg: string;
+const bin = () => join(pkg, "bin", "codewiki.mjs");
 
 /** Git with no user or system config, so a contributor's settings cannot reach the fixture. */
 function git(cwd: string, ...args: string[]) {
@@ -47,7 +53,7 @@ function git(cwd: string, ...args: string[]) {
 }
 
 function codewiki(args: string[], cwd: string) {
-  const result = spawnSync(process.execPath, [bin, ...args], {
+  const result = spawnSync(process.execPath, [bin(), ...args], {
     cwd,
     encoding: "utf8",
     env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig") },
@@ -56,17 +62,21 @@ function codewiki(args: string[], cwd: string) {
 }
 
 describe("the packaged codewiki CLI", () => {
-  beforeAll(() => {
-    for (const args of [["build-cli.mjs"], ["build-mcp.mjs", "--mcp-only"]]) {
-      execFileSync(process.execPath, [join(root, "scripts", ...args.slice(0, 1)), ...args.slice(1)], {
-        cwd: root,
-        stdio: "pipe",
-      });
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-cli-bundle-")));
+    pkg = join(dir, "pkg");
+    await mkdir(join(pkg, "bin"), { recursive: true });
+    for (const name of await readdir(join(root, "bin"))) {
+      if (name.endsWith(".mjs")) await copyFile(join(root, "bin", name), join(pkg, "bin", name));
     }
+    execFileSync(
+      process.execPath,
+      [join(root, "scripts", "build-cli.mjs"), "--dist", join(pkg, "dist")],
+      { cwd: root, stdio: "pipe" },
+    );
   }, BUILD_TIMEOUT_MS);
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-cli-bundle-")));
     await writeFile(join(dir, "empty.gitconfig"), "", "utf8");
     const repo = join(dir, "repo");
     await mkdir(join(repo, "src"), { recursive: true });
@@ -112,8 +122,9 @@ describe("the packaged codewiki CLI", () => {
     if (dir) await rm(dir, { recursive: true, force: true });
   });
 
-  it("emits the bundle beside the MCP server's", () => {
-    expect(existsSync(join(root, "dist", "cli", "cli.mjs"))).toBe(true);
+  it("emits the bundle with the tree-sitter runtime beside it", () => {
+    expect(existsSync(join(pkg, "dist", "cli", "cli.mjs"))).toBe(true);
+    expect(existsSync(join(pkg, "dist", "node_modules", "web-tree-sitter"))).toBe(true);
   });
 
   it("runs status --json through the bundle, resolving a symbol with the vendored grammar", () => {
@@ -123,6 +134,15 @@ describe("the packaged codewiki CLI", () => {
     const report = StatusReportSchema.parse(JSON.parse(stdout));
     expect(report.pages).toEqual([expect.objectContaining({ slug: "alpha", drift: "broken" })]);
     expect(report.basis.shape).toBe("in-repo");
+  });
+
+  it("runs a sweep dry run through the bundle, which selects nothing for a Broken Page", () => {
+    const { status, stdout, stderr } = codewiki(["sweep", "--json", "--source", "repo"], dir);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    const report = SweepReportSchema.parse(JSON.parse(stdout));
+    expect(report).toMatchObject({ mode: "dry-run", run: null, authority: "unattended" });
+    expect(report.selection.selected).toEqual([]);
   });
 
   it("refuses a bare reserved name that is also a directory, naming both ways out", () => {
