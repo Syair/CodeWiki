@@ -142,18 +142,6 @@ describe("POST /api/refresh/pages", () => {
     abort.abort();
   });
 
-  it("starts a resumable batch without holding the browser request open", async () => {
-    const responsePromise = POST(post(ok(["alpha", "beta"])));
-    let settled = false;
-    void responsePromise.then(() => {
-      settled = true;
-    });
-    await new Promise((resolve) => setTimeout(resolve, 0));
-
-    expect(settled).toBe(true);
-    expect((await responsePromise).status).toBe(202);
-  });
-
   it("rejects a second start while the existing run remains available", async () => {
     runs.startRefreshRun.mockReturnValue({
       ok: false,

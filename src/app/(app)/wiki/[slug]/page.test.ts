@@ -80,14 +80,7 @@ describe("WikiPage malformed reader boundary", () => {
       searchParams: Promise.resolve({}),
     });
 
-    expect(result).toMatchObject({
-      props: {
-        slug: "broken-citation",
-        source: malformedSource,
-        errors: [expect.stringContaining('<Citation>: missing required "path" attribute')],
-      },
-    });
-    expect(deps.malformedPage).not.toHaveBeenCalled();
+    expect((result as { type: unknown }).type).toBe(deps.malformedPage);
     expect((result as { props: Record<string, unknown> }).props).toEqual({
       slug: "broken-citation",
       source: malformedSource,

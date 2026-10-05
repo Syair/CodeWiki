@@ -49,12 +49,11 @@ export async function repairCrossLink(
   const raw = await readPage(input.slug, target.wikiDir);
   if (!raw) return { status: "not-found", slug: input.slug };
 
-  const map = await loadOrBuildRoutingMap(target.wikiDir);
-
   let source: string;
   let count: number;
 
   if (input.to !== null) {
+    const map = await loadOrBuildRoutingMap(target.wikiDir);
     // Re-pointing at a Page that does not exist would move the dangling link,
     // not fix it.
     if (!map.pages.some((page) => page.title === input.to)) {

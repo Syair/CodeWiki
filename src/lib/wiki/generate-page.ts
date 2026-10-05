@@ -373,9 +373,8 @@ async function runGenerationEngine(
 
   // Resolve the Freshness anchor before spawning anything (ADR-0040/0047): a
   // write that will be refused for sitting off the Trunk must not cost an Agent
-  // run first, and the prompt embeds the sha so the Agent produces
-  // schema-shaped frontmatter. The anchor stamped at publication is this one,
-  // not a re-read — the Page describes the commit the Agent actually saw.
+  // run first. The anchor stamped at publication is this one, not a re-read —
+  // the Page describes the commit the Agent actually saw.
   let anchor: ResolvedAnchor;
   if (opts.anchor) {
     anchor = opts.anchor;
@@ -508,20 +507,12 @@ async function runGenerationEngine(
         ...(format.ok ? [] : format.errors),
         ...(structure.ok ? [] : structure.errors),
       ],
-      generatedAtSha,
-      generatedAt,
-      agentId: agent.id,
-      agentVersion: agent.version,
       existingPages,
     });
   } else {
     firstPrompt = buildPagePrompt({
       topic,
       type: type ?? undefined,
-      generatedAtSha,
-      generatedAt,
-      agentId: agent.id,
-      agentVersion: agent.version,
       existingPages,
       purpose: opts.purpose,
       planningBrief: opts.planningBrief,
