@@ -1,6 +1,6 @@
 # ADR-0060: Evidence commits are recorded per Reference
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** for stamps, I2, I6, Evidence placement and Location commits, and on **[ADR-0064](0064-the-integrity-check-guards-wiki-prs.md)** for Attestation digests and the Integrity check.
 >
