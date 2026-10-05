@@ -24,7 +24,7 @@ pnpm verify              # lint + typecheck + test — run before opening a PR
 pnpm test:e2e            # Playwright journeys + axe accessibility scan
 pnpm test:e2e:install    # One-time Chromium install (--with-deps)
 pnpm test:e2e e2e/reader.spec.ts       # Single e2e spec
-pnpm build:dist          # Publishable app + MCP bundles (what prepack runs)
+pnpm build:dist          # Publishable app + CLI + MCP bundles (what prepack runs)
 pnpm mcp:dev             # Build the MCP bundle and run it (scripts/mcp-dev.mjs; tsx-from-source breaks the compile gate)
 pnpm bench --set smoke   # Agent benchmark against gold evidence (COD-205); see bench/README.md
 pnpm bench --set blessed # The baseline run — writes committed results under bench/results/
@@ -54,6 +54,7 @@ The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable
 - `src/lib/drift/` — Reference resolution and drift detection via per-symbol hashes (ADR-0002), built on `web-tree-sitter` WASM grammars. These are loaded via `fs` at runtime, kept external to the server bundle, and force-included per-route in `next.config.ts` — touch that config when adding routes that resolve symbols.
 - `src/lib/agents/` — the **Agent** abstraction (ADR-0006/0042): detection and invocation of local CLI agents (`claude`, `codex`) plus the DeepSeek API agent with bounded read-only repository tools and a per-invocation repository-access policy (`none`/`scoped`/`full`, ADR-0043).
 - `src/lib/mcp/` — the stdio MCP server (**Live endpoint**, ADR-0020): read ops (routing map, pages, source, coverage, drift, dedup/capability search, `search_wiki`, `find_related`, `get_code_graph`/`get_file_imports`, `get_authoring_guide`) and validated writes (`save_page` Direct authoring, `revalidate_page`, `repair_crosslink`). Bundled by `scripts/build-mcp.mjs` (esbuild) into the published package.
+- `src/cli/` — the headless CLI (`codewiki status`, `codewiki index`; design P6, ADR-0059:102), bundled by `scripts/build-cli.mjs` into `dist/cli/cli.mjs` and dispatched by `bin/codewiki.mjs` when its first argument is a reserved command name (`bin/cli-commands.mjs`). Resolves its WikiTarget through the agent adapter, never the registry.
 - `src/lib/projects/` — machine-local project registry under `~/.codewiki/` (not part of any project wiki).
 - `bin/` — thin shims for the three published binaries (`codewiki`, `codewiki-mcp`, `codewiki-drift-nudge`); must keep LF line endings (`pnpm check:bin-eol`).
 - `skills/` — portable SKILL.md files shipped in the npm package for consuming agents.

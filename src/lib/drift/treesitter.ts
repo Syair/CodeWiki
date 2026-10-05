@@ -97,7 +97,7 @@ export function grammarSearchPaths(
   if (here !== null) {
     candidates.push(
       resolve(here, "node_modules", rel), // dist/server.mjs → dist/node_modules
-      resolve(here, "..", "node_modules", rel), // dist/mcp/server.mjs → dist/node_modules
+      resolve(here, "..", "node_modules", rel), // dist/mcp/server.mjs, dist/cli/cli.mjs → dist/node_modules
       resolve(here, "..", "..", "..", "node_modules", rel), // src/lib/drift → repo root (tsx dev)
     );
   }

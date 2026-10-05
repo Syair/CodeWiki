@@ -18,26 +18,16 @@
  * dist/ is complete, so running it alone (without prepare-standalone) fails.
  */
 
-import { build } from "esbuild";
 import { existsSync } from "node:fs";
 import { copyFile, cp, mkdir, readdir, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { bundleForNode, EXTERNAL_PACKAGES, root } from "./node-bundle.mjs";
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const outdir = join(root, "dist", "mcp");
 const outfile = join(outdir, "server.mjs");
-
-// Packages kept external (resolved at runtime) and vendored next to the bundle.
-const EXTERNAL_PACKAGES = [
-  "web-tree-sitter",
-  "tree-sitter-typescript",
-  "tree-sitter-javascript",
-  "tree-sitter-python",
-  "tree-sitter-go",
-  "tree-sitter-rust",
-  "tree-sitter-java",
-];
+// The headless CLI bundle (build-cli.mjs), which runs before this script and
+// shares the runtime vendored below; the gate at the end checks it too.
+const cliBundle = join(root, "dist", "cli", "cli.mjs");
 
 // Grammar packages are never imported as modules — `Language.load` reads the
 // package-root `.wasm` via fs (lib/drift/treesitter). Vendoring the whole
@@ -69,32 +59,7 @@ async function vendorWasmOnly(pkg, vendorDir) {
 await rm(outdir, { recursive: true, force: true });
 await mkdir(outdir, { recursive: true });
 
-await build({
-  entryPoints: [join(root, "src", "lib", "mcp", "main.ts")],
-  outfile,
-  bundle: true,
-  platform: "node",
-  format: "esm",
-  target: "node20",
-  // Mirror tsconfig's "@/*" → "src/*" path alias.
-  alias: { "@": join(root, "src") },
-  // The generation validator drags CSS through the component tree; it's
-  // external anyway, but guard the loader so a stray import can't fail the build.
-  external: [...EXTERNAL_PACKAGES, "*.css"],
-  // ESM output needs a CommonJS shim for any transitive `require(...)`.
-  banner: {
-    js: "import { createRequire as __cr } from 'module'; const require = __cr(import.meta.url);",
-  },
-  // zod v4 marks its internal schema factories `@__NO_SIDE_EFFECTS__` and builds
-  // each schema via `new SomeZodClass(...)`, passing the class in as an argument.
-  // Honouring those annotations, esbuild tree-shakes the class definitions as
-  // "unused", so at runtime the constructor argument is undefined and the server
-  // crashes on boot with `TypeError: Class2 is not a constructor` the first time
-  // any zod schema is built. Ignoring the annotations keeps the classes; the
-  // dead-code we forgo eliminating is negligible for a node-side bundle.
-  ignoreAnnotations: true,
-  logLevel: "info",
-});
+await bundleForNode({ entry: join(root, "src", "lib", "mcp", "main.ts"), outfile });
 
 // Vendor the external packages into dist/node_modules, shared with the Next
 // standalone server. Node resolves imports from dist/mcp/server.mjs through
@@ -144,7 +109,7 @@ const mcpOnly = process.argv.includes("--mcp-only");
 const missing = [];
 const required = mcpOnly
   ? [outfile]
-  : [join(root, "dist", "server.js"), join(root, "dist", ".next", "static"), outfile];
+  : [join(root, "dist", "server.js"), join(root, "dist", ".next", "static"), cliBundle, outfile];
 for (const artifact of required) {
   if (!existsSync(artifact)) missing.push(artifact);
 }

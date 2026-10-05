@@ -2,6 +2,11 @@
 /**
  * `npx codewiki [path]` — the distribution shim (ADR-0008).
  *
+ * Its first argument may instead name a headless command (`codewiki status`,
+ * `codewiki index rebuild`, …), which runs the CLI bundle at dist/cli/cli.mjs
+ * and exits; see bin/cli-commands.mjs for the reserved names. `codewiki serve
+ * [path]` is the explicit spelling of the launcher below.
+ *
  * Finds a free port, starts the bundled standalone Next.js server with the
  * target codebase path in env, waits until it answers, then opens the
  * default browser. The server bundle is assembled into dist/ at publish
@@ -24,6 +29,7 @@ import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
+import { collisionMessage, RESERVED_COMMANDS, runHeadless } from "./cli-commands.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -43,13 +49,32 @@ if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
   fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
 }
 
+// ---- headless commands -----------------------------------------------
+
+// `codewiki <command>` runs the headless CLI (P6, ADR-0059:102); anything
+// else, and `codewiki serve …`, is the web launcher below. The reserved
+// names are checked before any launcher flag is parsed, so `codewiki status
+// --json` never reads as an unknown launcher flag.
+let argv = process.argv.slice(2);
+if (argv.length > 0 && RESERVED_COMMANDS.includes(argv[0])) {
+  const collision = collisionMessage(argv);
+  if (collision) fail(collision);
+  if (argv[0] === "serve") {
+    argv = argv.slice(1);
+  } else {
+    const status = await runHeadless(argv, fail);
+    // The bundle may leave handles open (a git child it timed out, a lock
+    // timer); a finished command ends the process rather than waiting on them.
+    process.exit(status);
+  }
+}
+
 // ---- argv ------------------------------------------------------------
 
 let targetArg = null;
 let portArg = null;
 let noOpenFlag = false;
 
-const argv = process.argv.slice(2);
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === "--no-open") noOpenFlag = true;
@@ -59,7 +84,12 @@ for (let i = 0; i < argv.length; i++) {
       fail("--port expects an integer between 1 and 65535");
     }
   } else if (a === "--help" || a === "-h") {
-    console.log("Usage: codewiki [path] [--port N] [--no-open]");
+    console.log(
+      "Usage: codewiki [serve] [path] [--port N] [--no-open]\n" +
+        "       codewiki <command> [options]\n\n" +
+        `Commands: ${RESERVED_COMMANDS.filter((name) => name !== "serve").join(", ")}\n` +
+        "Run `codewiki help` for what each one does.",
+    );
     process.exit(0);
   } else if (a.startsWith("-")) {
     fail(`unknown flag ${a} (try --help)`);
