@@ -63,7 +63,7 @@ The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable
 ## Conventions
 
 - **Read `CONTEXT.md` first** — it is the project glossary. Use its canonical vocabulary (Page, Reference, Drift, Coverage, Area, Category, Routing map, Live endpoint, WikiTarget, Agent, …) in code, comments, issues, and PRs, and avoid the synonyms each entry lists under "_Avoid_". "Agent" is the repository-aware execution boundary, never a synonym for the model.
-- **`docs/adr/`** holds the architectural decisions (0001–0050). Read the ADRs touching your area before changing it; if a change contradicts one, surface the conflict explicitly instead of silently overriding.
+- **`docs/adr/`** holds the architectural decisions (0001–0065). Read the ADRs touching your area before changing it; if a change contradicts one, surface the conflict explicitly instead of silently overriding.
 - Comments in this codebase carry rationale and constraints (often citing ADRs), not narration — match that style.
 - The MDX component vocabulary (`<Citation>`, `<CrossLink>`, `<Mermaid>`, …) is intentionally small; adding a component is an ADR-level decision (ADR-0004/0033).
 - CodeWiki stamps page identity, provenance, and drift evidence itself — never take `id`, `generated_at_sha`, or drift hashes from an agent/caller.

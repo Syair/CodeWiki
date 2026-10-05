@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-10-05; proposed 2026-09-23)
 
+> **Amended by [ADR-0065](0065-a-single-writer-wiki-needs-no-review-gate.md) (2026-10-05): human opt-in only.** The CI dispatch lane and unattended offering after P14 are deferred with [ADR-0063](0063-unattended-wiki-sweeps-for-a-wiki-repository.md); the human opt-in surfaces are unchanged.
+
 > **Depends on [ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (located claims, the refresh row) and **[ADR-0061](0061-new-dependents-are-an-import-bound-facts-first-signal.md)** (items, Citation resolution, acknowledgement).
 >
 > **Amends** [ADR-0039](0039-incremental-page-refresh-and-explicit-revalidation.md) (:7, :17), [ADR-0047](0047-page-writes-flow-through-one-publication-module.md) (the refresh row), [ADR-0043](0043-task-scoped-repository-access-for-agent-invocations.md), [ADR-0056](0056-generation-evidence-reuse-and-timing.md), [ADR-0031](0031-coverage-planning-workflow-slices.md) and [ADR-0034](0034-lifecycle-aware-outline-planning.md), and CONTEXT.md's Page refresh, Fresh and Stale entries. The amendments land with P12; unattended offering waits for P14. ADR line numbers refer to main at cba7648.

@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-10-05; proposed 2026-09-23)
 
+> **Amended by [ADR-0065](0065-a-single-writer-wiki-needs-no-review-gate.md) (2026-10-05): no Integrity check.** Human-only acknowledgement and the `dependents_withdrawn` recomputation are enforced only where writes happen; the passages that name the Integrity check describe a deployment with a second writer.
+
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** (Evidence placement, the Trunk basis) and **[ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (Evidence commits, Commit carries, I5).
 >
 > **Amends** [ADR-0041](0041-lag-is-the-page-level-trust-signal.md) (facts on its surfaces; :43, :45, :54; Computation; the tool mapping), [ADR-0047](0047-page-writes-flow-through-one-publication-module.md) (three human-only rows), [ADR-0053](0053-import-graph-is-a-live-endpoint-read-surface.md) (a textual "mentions" filter), [ADR-0029](0029-live-file-tier-coverage.md) (Gap list rows) and CONTEXT.md, listed at the end. The facts land with P11; escalation waits for P14. ADR line numbers refer to main at cba7648.
