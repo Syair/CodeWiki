@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit, type GitPort } from "@/lib/git";
+import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import {
   MAX_PARSED_FILES,
   proposeRepairsForPage,
@@ -49,6 +50,16 @@ async function git(cwd: string, args: string): Promise<string> {
   );
   return stdout.trim();
 }
+
+/**
+ * For a case on a real fixture repository: a proposal opens an Evidence
+ * placement (ADR-0059), checks drift and reads git history for renames and
+ * originals, 2-5s here under a full suite, which a loaded Windows runner can
+ * stretch past vitest's default 5s; the fixture's init and commit, past the
+ * default 10s hook timeout.
+ */
+const GIT_REPO = { timeout: 30_000 };
+const GIT_REPO_HOOK_MS = 20_000;
 
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-repair-")));
@@ -97,13 +108,13 @@ function target(dir: string): WikiTarget {
   return { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
 }
 
-describe("proposeRepairsForPage", () => {
+describe("proposeRepairsForPage", GIT_REPO, () => {
   let dir: string;
   let sha: string;
 
   beforeEach(async () => {
     ({ dir, sha } = await makeRepo());
-  });
+  }, GIT_REPO_HOOK_MS);
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -398,6 +409,8 @@ describe("proposeRepairsForPage", () => {
       target(dir),
       {
         git: fake,
+        // The fake has no commit graph: place the stamp as a full clone would.
+        placement: fixedPlacement(),
         maxParsedFiles: 4,
         readConcurrency: 2,
         readFile: async (_cwd, path) => {
@@ -415,6 +428,103 @@ describe("proposeRepairsForPage", () => {
     expect(result?.repairs[1].candidates.map((candidate) => candidate.ref.path)).toContain(
       "dir/B.ts",
     );
+  });
+
+  describe("Evidence placement (ADR-0059)", () => {
+    /** A fake that records every history read, with the originals it holds. */
+    function historyGit(original: string, shaKey: string) {
+      const asked: Array<[string, string]> = [];
+      const fake = createFakeGit({
+        headSha: sha,
+        changedFiles: [],
+        renames: { "gone.ts": "moved.ts" },
+        files: ["moved.ts"],
+        filesAtSha: { [`${shaKey}:gone.ts`]: original },
+      });
+      const git: GitPort = {
+        ...fake,
+        async showFileAtSha(cwd, at, path) {
+          asked.push(["show", at]);
+          return fake.showFileAtSha(cwd, at, path);
+        },
+        async renamedFilesSince(cwd, since) {
+          asked.push(["renames", since]);
+          return fake.renamedFilesSince(cwd, since);
+        },
+      };
+      return { git, asked };
+    }
+
+    const brokenLines: Reference = {
+      kind: "lines",
+      path: "gone.ts",
+      lines: [1, 1],
+      body_hash: contentHash("needle"),
+    };
+
+    it("proposes nothing for a Reference the checkout is behind", async () => {
+      const newer = "c0ffee1";
+      await writeWikiPage(dir, newer, [brokenLines]);
+      const { git, asked } = historyGit("needle\n", sha);
+
+      const result = await proposeRepairsForPage("testpage", target(dir), {
+        git,
+        placement: fixedPlacement(() => ({
+          class: "newer",
+          full: `${newer}${"0".repeat(33)}`,
+          line: "tracking",
+        })),
+        readFile: async () => ({ kind: "ok", text: "needle\n" }),
+      });
+
+      // Compared, the missing file would be Broken: behind, it is Unknown.
+      expect(result).toEqual({ slug: "testpage", repairs: [] });
+      expect(asked).toEqual([]);
+    });
+
+    it("reads history at the full sha placement found, not the stored abbreviation", async () => {
+      const short = sha.slice(0, 7);
+      await writeWikiPage(dir, short, [brokenLines]);
+      const { git, asked } = historyGit("needle\n", sha);
+
+      const result = await proposeRepairsForPage("testpage", target(dir), {
+        git,
+        placement: fixedPlacement(() => ({ class: "line", full: sha, line: "local" })),
+        readFile: async () => ({ kind: "ok", text: "needle\n" }),
+      });
+
+      expect(asked).toEqual([
+        ["renames", sha],
+        ["show", sha],
+      ]);
+      expect(result?.repairs[0].candidates.map((candidate) => candidate.ref.path)).toContain(
+        "moved.ts",
+      );
+    });
+
+    it("never hands git a stamp placement could not find, or one it may not read", async () => {
+      await writeWikiPage(dir, sha, [brokenLines]);
+      const readFile = async () => ({ kind: "ok" as const, text: "needle\n" });
+
+      const absent = historyGit("needle\n", sha);
+      const unplaced = await proposeRepairsForPage("testpage", target(dir), {
+        git: absent.git,
+        placement: fixedPlacement(() => ({ class: "absent", proof: "wiki-repository" })),
+        readFile,
+      });
+      expect(absent.asked).toEqual([]);
+      // The existing degrade path: no rename hint, no original to search for.
+      expect(unplaced?.repairs).toHaveLength(1);
+      expect(unplaced?.repairs[0].candidates).toEqual([]);
+
+      const treeless = historyGit("needle\n", sha);
+      await proposeRepairsForPage("testpage", target(dir), {
+        git: treeless.git,
+        placement: fixedPlacement(undefined, { history: { trees: true, blobs: false } }),
+        readFile,
+      });
+      expect(treeless.asked).toEqual([]);
+    });
   });
 });
 /** 1-based inclusive slice, mirroring how References cite lines. */

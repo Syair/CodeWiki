@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 
 /**
  * The freshness dialog against the real generation hook (COD-195).
@@ -65,7 +66,7 @@ const flush = async () => {
   });
 };
 
-function dialog(open: boolean) {
+function dialog(open: boolean, remedy: CheckoutRemedyNotice | null = null) {
   return (
     <RegenerateModal
       open={open}
@@ -76,7 +77,10 @@ function dialog(open: boolean) {
       revalidated={false}
       headSha="bbbb222"
       wikiLocationBase=".codewiki"
-      recommended="refresh"
+      // A remedy's verdict recommends nothing and permits nothing.
+      recommended={remedy ? null : "refresh"}
+      alternates={remedy ? [] : ["regenerate", "revalidate", "investigate"]}
+      remedy={remedy}
       hasStaleRefs
     />
   );
@@ -110,6 +114,21 @@ describe("RegenerateModal and the project's generation run", () => {
     rerender(dialog(false));
     await flush();
 
+    expect(runs.cancels).toBe(0);
+  });
+
+  it("opens onto the remedy under a Checkout remedy, with nothing to run and nothing cancelled", async () => {
+    const pull = remedyNotice("pull", "main");
+    const { rerender } = render(dialog(false, pull));
+    await flush();
+    rerender(dialog(true, pull));
+    await flush();
+
+    expect(screen.getByText(new RegExp(pull.instruction))).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Refresh affected content/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Content is still accurate/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Rebuild/ })).toBeNull();
+    expect(screen.queryByText("Full Page rebuild failed.")).toBeNull();
     expect(runs.cancels).toBe(0);
   });
 });

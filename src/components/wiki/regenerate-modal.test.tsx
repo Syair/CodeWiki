@@ -2,6 +2,8 @@ import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import type { RevalidationFailure } from "./refresh-failure";
 
 const refreshClient = vi.hoisted(() => ({
   runPageRefresh: vi.fn(),
@@ -41,7 +43,7 @@ vi.mock("./use-generation", async (importOriginal) => ({
 }));
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
-  AgentModelField: () => null,
+  AgentModelField: () => <p>Agent picker</p>,
 }));
 
 import { RegenerateModal } from "./regenerate-modal";
@@ -51,11 +53,16 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Every action: what a caller with no verdict permits. */
+const EVERY_ACTION: RepairAction[] = ["refresh", "regenerate", "revalidate", "investigate"];
+
 function renderModal(props: {
   anchorSha: string;
   revalidated: boolean;
   headSha: string | null;
   recommended?: RepairAction | null;
+  alternates?: RepairAction[];
+  remedy?: CheckoutRemedyNotice | null;
   hasStaleRefs?: boolean;
 }) {
   render(
@@ -66,6 +73,8 @@ function renderModal(props: {
       title="Auth"
       wikiLocationBase=".codewiki"
       recommended={null}
+      alternates={EVERY_ACTION}
+      remedy={null}
       hasStaleRefs
       {...props}
     />,
@@ -94,6 +103,16 @@ describe("RegenerateModal Code freshness", () => {
     expect(screen.queryByText(/Code changed/)).toBeNull();
   });
 
+  it("reads a 12-character HEAD and a 7-character anchor of one commit as one commit", () => {
+    // HEAD now arrives at the basis label's length; the anchor is stored short.
+    renderModal({ anchorSha: "784ade4", revalidated: false, headSha: "784ade4f0a1b" });
+
+    expect(panelValue("Current HEAD")).toHaveTextContent("784ade4f0a1b");
+    expect(panelValue("Current HEAD")).not.toHaveClass("text-amber-700");
+    expect(screen.getByText(/The Page is at HEAD/)).toBeInTheDocument();
+    expect(screen.queryByText(/Code changed/)).toBeNull();
+  });
+
   it("says the code changed after the last verification once HEAD moves on", () => {
     renderModal({ anchorSha: "bbbb222", revalidated: true, headSha: "cccc333" });
 
@@ -113,9 +132,10 @@ describe("RegenerateModal Code freshness", () => {
 });
 
 /**
- * The dialog puts first the action the Freshness verdict recommends, and never
- * offers a Refresh with no Stale Reference to send it (ADR-0041, amended
- * 2026-09-23): that Agent would be paid to read no evidence.
+ * The dialog puts first the action the Freshness verdict recommends, offers
+ * only what the verdict permits, and never offers a Refresh with no Stale
+ * Reference to send it (ADR-0041, amended 2026-09-23): that Agent would be
+ * paid to read no evidence.
  */
 describe("RegenerateModal actions", () => {
   const changed = { anchorSha: "aaaa111", revalidated: false, headSha: "cccc333" };
@@ -140,15 +160,28 @@ describe("RegenerateModal actions", () => {
     expect(refresh).not.toHaveClass("bg-primary");
   });
 
-  it("leads with Revalidation when nothing is Stale and nothing else is recommended", () => {
+  it("puts no action first when the verdict recommends none", () => {
+    // A Fresh Page: nothing needs doing, so Revalidation is offered but not
+    // pressed on the reader as though the verdict had asked for it.
     renderModal({ ...changed, recommended: null, hasStaleRefs: false });
+
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    const revalidate = screen.getByRole("button", { name: "Content is still accurate" });
+    expect(revalidate).not.toHaveClass("bg-primary");
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Rebuild…" })).toBeVisible();
+  });
+
+  it("leads with Revalidation when the verdict recommends it, Stale Reference or not", () => {
+    renderModal({ ...changed, recommended: "revalidate", hasStaleRefs: true });
 
     expect(screen.getByRole("heading", { name: "Revalidate “Auth”" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Content is still accurate" })).toHaveClass(
       "bg-primary",
     );
-    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
-    expect(screen.getByRole("button", { name: "Rebuild…" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Refresh affected content" })).not.toHaveClass(
+      "bg-primary",
+    );
   });
 
   it("leads with Refresh for a Stale Page, as before", () => {
@@ -159,6 +192,25 @@ describe("RegenerateModal actions", () => {
       "bg-primary",
     );
     expect(screen.queryByRole("button", { name: "Rebuild full Page" })).toBeNull();
+  });
+
+  it("offers a Broken Page no Refresh, which its verdict withholds", () => {
+    // Broken: investigate is the banner's, and Refresh has nothing to anchor on.
+    renderModal({
+      ...changed,
+      recommended: "investigate",
+      alternates: ["regenerate", "revalidate"],
+      hasStaleRefs: true,
+    });
+
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Content is still accurate" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Rebuild…" })).toBeVisible();
+    // The paragraph says why, rather than promising the Refresh it withholds.
+    expect(screen.getByText(/a cited symbol no longer resolves/)).toBeVisible();
+    expect(screen.queryByText(/Refresh will preserve unaffected prose/)).toBeNull();
+    expect(screen.queryByText(/none of its citations did/)).toBeNull();
   });
 
   it("shows a needs-clean-source refusal in its own words, paths included", async () => {
@@ -181,5 +233,128 @@ describe("RegenerateModal actions", () => {
     expect(screen.queryByText(/was not found/)).toBeNull();
     // Not a localized repair that went wrong, so no rebuild is pushed.
     expect(screen.queryByRole("button", { name: "Rebuild full Page" })).toBeNull();
+  });
+});
+
+/**
+ * Under a Checkout remedy (ADR-0059) this checkout cannot judge the Page, and
+ * every action here would stamp evidence read from it. The dialog names the
+ * remedy, once, and offers nothing that writes.
+ */
+describe("RegenerateModal under a Checkout remedy", () => {
+  const pull = remedyNotice("pull", "main");
+  const shallow = remedyNotice("fetch-full-history", "main");
+
+  /** The names of every button the dialog leaves enabled. */
+  function enabledButtons(): string[] {
+    return screen
+      .getAllByRole("button")
+      .filter((button) => !(button as HTMLButtonElement).disabled)
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent ?? "");
+  }
+
+  it("withholds every stamping action under pull, and says HEAD is older than the evidence", () => {
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "9999999abcde",
+      recommended: null,
+      alternates: [],
+      remedy: pull,
+      hasStaleRefs: true,
+    });
+
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
+    expect(screen.queryByRole("button", { name: "Content is still accurate" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Rebuild/ })).toBeNull();
+    // No Agent to pick when nothing can run.
+    expect(screen.queryByText("Agent picker")).toBeNull();
+    expect(screen.getByText(/^HEAD is older than this Page's evidence/)).toBeVisible();
+    expect(screen.queryByText(/Code changed/)).toBeNull();
+  });
+
+  it("prints the remedy's instruction exactly once", () => {
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "9999999abcde",
+      alternates: [],
+      remedy: pull,
+    });
+
+    expect(pull.instruction).toBe("Pull main in the code repository before any write on this Page.");
+    expect(document.body.textContent?.split(pull.instruction)).toHaveLength(2);
+  });
+
+  it("lets the remedy win over any recommendation a caller still passes", () => {
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "9999999abcde",
+      recommended: "regenerate",
+      alternates: EVERY_ACTION,
+      remedy: pull,
+      hasStaleRefs: true,
+    });
+
+    expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
+  });
+
+  it("names the shallow history under fetch full history", () => {
+    renderModal({
+      anchorSha: "aaaa111",
+      revalidated: false,
+      headSha: "aaaa111",
+      alternates: [],
+      remedy: shallow,
+    });
+
+    expect(
+      screen.getByText(/^This shallow clone's history does not reach this Page's evidence/),
+    ).toBeVisible();
+    expect(document.body.textContent?.split(shallow.instruction)).toHaveLength(2);
+    expect(screen.queryByText(/The Page is at HEAD/)).toBeNull();
+    expect(enabledButtons()).toEqual(["Close", "Close"]);
+  });
+});
+
+/**
+ * Every Revalidation failure reads as itself. The chain this replaced ended in
+ * "was not found", so any status it did not name told the reader their Page
+ * was missing.
+ */
+describe("RegenerateModal Revalidation failures", () => {
+  const cases: Array<[RevalidationFailure, string]> = [
+    [{ status: "forbidden" }, "This caller is not authorized to Revalidate."],
+    [{ status: "busy" }, "Another wiki write is in progress. Try again shortly."],
+    [
+      { status: "conflict", target: "source", message: "src/auth.ts changed while reading." },
+      "src/auth.ts changed while reading.",
+    ],
+    [{ status: "invalid", errors: ["bad id", "bad hash"] }, "bad id; bad hash"],
+    [{ status: "not-found", slug: "auth" }, 'Page "auth" was not found.'],
+    [{ status: "transport-error", message: "Request failed (502)" }, "Request failed (502)"],
+  ];
+
+  it.each(cases)("words %j in its own terms", async (result, message) => {
+    refreshClient.runPageRevalidation.mockResolvedValue(result);
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
+
+    expect(await screen.findByText(message)).toBeVisible();
+  });
+
+  it("never reads a status it does not know as a missing Page", async () => {
+    refreshClient.runPageRevalidation.mockResolvedValue({ status: "rate-limited" });
+    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
+
+    expect(await screen.findByText("Revalidation did not complete (rate-limited).")).toBeVisible();
+    expect(screen.queryByText(/was not found/)).toBeNull();
   });
 });

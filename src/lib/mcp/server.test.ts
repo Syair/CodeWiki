@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execSync } from "node:child_process";
 import { access, mkdtemp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +7,9 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
+import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
@@ -26,6 +28,14 @@ async function pageAt(
 async function page(dir: string, slug: string, title: string, type = "flow") {
   await pageAt(join(dir, WIKI_DIR), slug, title, type);
 }
+
+/**
+ * For a case that builds a real repository, or reads through the drift tools:
+ * each read opens an Evidence placement (ADR-0059), up to a dozen git spawns,
+ * and each write reads HEAD, which a loaded Windows runner can stretch past
+ * vitest's default 5s (1-2s here under a full suite, 5s for the heaviest).
+ */
+const GIT_HEAVY = { timeout: 20_000 };
 
 async function connect(opts: { readOnly?: boolean } = {}) {
   const server = createCodewikiMcpServer(opts);
@@ -106,6 +116,20 @@ describe("createCodewikiMcpServer", () => {
     expect(names).not.toContain("expand");
   });
 
+  it("describes Checkout behind in its one wording, and leaves a remedy's words to remedy.instruction", async () => {
+    // Both tools can hand an Agent a Checkout-behind citation (ADR-0059). A
+    // description that paraphrased the remedy would be a second wording that
+    // can drift from remedyInstruction's; get_page's payload carries the real one.
+    const { client } = await connect();
+    const { tools } = await client.listTools();
+    for (const name of ["get_page", "capability_search"]) {
+      const description = tools.find((tool) => tool.name === name)?.description ?? "";
+      expect(description, name).toContain(CHECKOUT_BEHIND_MEANING);
+      expect(description, name).toContain("remedy");
+      expect(description, name).not.toMatch(/\bpull\b|unshallow|full history/i);
+    }
+  });
+
   it("omits the mutating tools in read-only mode, keeping the read tools", async () => {
     const { client } = await connect({ readOnly: true });
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
@@ -140,7 +164,7 @@ describe("createCodewikiMcpServer", () => {
     expect(miss.isError).toBe(true);
   });
 
-  it("get_page drift-checks citations against the source root, not an external wiki dir", async () => {
+  it("get_page drift-checks citations against the source root, not an external wiki dir", GIT_HEAVY, async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "mcp-freshness-wiki-"));
     try {
       process.env.CODEWIKI_WIKI_DIR = wikiDir;
@@ -236,7 +260,7 @@ describe("createCodewikiMcpServer", () => {
     await expect(access(join(cwd, WIKI_DIR, "index.json"))).rejects.toThrow();
   });
 
-  it("read-only map reads of a fresh clone write nothing, not even the trust key", async () => {
+  it("read-only map reads of a fresh clone write nothing, not even the trust key", GIT_HEAVY, async () => {
     // A committed map with no machine-local key: what a clone checks out
     // (ADR-0013 amendment). The key would be a write under `.cache/`, which
     // CODEWIKI_MCP_READONLY promises not to make.
@@ -451,12 +475,15 @@ describe("createCodewikiMcpServer", () => {
           stale: boolean;
           driftState: string;
           verifiable: boolean;
+          checkoutBehind: boolean;
           page: { slug: string };
         }[];
       }
     ).capabilities;
     expect(caps).toHaveLength(1);
     expect(caps[0].symbol).toBe("computeCartValue");
+    // No git here: placement cannot prove the Page newer, so it was compared.
+    expect(caps[0].checkoutBehind).toBe(false);
     // `internal` is distinguishable from `exported`: the corrective action is
     // "export this one", and the text summary says so.
     expect(caps[0].status).toBe("internal");
@@ -467,7 +494,7 @@ describe("createCodewikiMcpServer", () => {
     expect(JSON.stringify(res.content)).toContain("export it, don't rewrite");
   });
 
-  it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", async () => {
+  it("reads the repo the caller names, not the ambient CODEWIKI_TARGET", GIT_HEAVY, async () => {
     // A monorepo agent points every call at the package it is working in
     // (ADR-0020). A read tool without `cwd` silently answers about a different
     // wiki than the one the agent is reasoning about.
@@ -502,7 +529,7 @@ describe("createCodewikiMcpServer", () => {
     }
   });
 
-  it("reads and writes through an out-of-repo wiki bound to the source root", async () => {
+  it("reads and writes through an out-of-repo wiki bound to the source root", GIT_HEAVY, async () => {
     const wikiDir = await mkdtemp(join(tmpdir(), "mcp-external-wiki-"));
     try {
       process.env.CODEWIKI_TARGET = cwd;
@@ -606,7 +633,7 @@ describe("createCodewikiMcpServer", () => {
     expect((miss.structuredContent as { duplicate: boolean }).duplicate).toBe(false);
   });
 
-  it("get_coverage classifies the file universe and ranks the gap list", async () => {
+  it("get_coverage classifies the file universe and ranks the gap list", GIT_HEAVY, async () => {
     // Coverage's denominator is the tracked-file walk, so the target must be
     // a git repo with the source files in the index.
     execSync("git init -q", { cwd });
@@ -686,7 +713,7 @@ describe("createCodewikiMcpServer", () => {
     await expect(access(join(cwd, WIKI_DIR, ".cache"))).rejects.toThrow();
   });
 
-  it("persists the import-graph cache when not read-only", async () => {
+  it("persists the import-graph cache when not read-only", GIT_HEAVY, async () => {
     // The negative assertion above only means something if the same call does
     // write the artifact with the gate open.
     execSync("git init -q", { cwd });
@@ -711,7 +738,7 @@ describe("createCodewikiMcpServer", () => {
     ).resolves.toBeUndefined();
   });
 
-  it("check_drift lists the pages citing the given paths", async () => {
+  it("check_drift lists the pages citing the given paths", GIT_HEAVY, async () => {
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
     const src = [
@@ -739,8 +766,10 @@ describe("createCodewikiMcpServer", () => {
     const out = res.structuredContent as {
       paths: string[];
       pages: { slug: string; state: string; refs: { path: string }[] }[];
+      checkoutBehind: number;
     };
     expect(out.paths).toEqual(["src/auth.ts"]);
+    expect(out.checkoutBehind).toBe(0);
     expect(out.pages).toHaveLength(1);
     expect(out.pages[0].slug).toBe("auth-constants");
     expect(out.pages[0].refs[0].path).toBe("src/auth.ts");
@@ -755,7 +784,139 @@ describe("createCodewikiMcpServer", () => {
     ).toEqual([]);
   });
 
-  describe("repair_crosslink (the shared repair operation, COD-173)", () => {
+  it("check_drift counts a Page newer than this checkout, and get_page names its remedy (ADR-0059)", GIT_HEAVY, async () => {
+    // A real clone: main holds the commit the Page was written at, and HEAD
+    // is checked out one commit behind it.
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    const git = (args: string) =>
+      execSync(
+        `git -c user.email=test@codewiki -c user.name=codewiki-test -c commit.gpgsign=false ${args}`,
+        { cwd, encoding: "utf8" },
+      ).trim();
+    try {
+      git("init -q -b main");
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");
+      git("add src");
+      git('commit -q -m "first"');
+      const first = git("rev-parse HEAD");
+      await writeFile(join(cwd, "src", "auth.ts"), "export const a = 2;\n", "utf8");
+      git('commit -q -am "second"');
+      const second = git("rev-parse HEAD");
+      git(`checkout -q ${first}`);
+      await writeFile(
+        join(cwd, WIKI_DIR, "auth-constants.mdx"),
+        [
+          "---",
+          "id: AUTHPAGE",
+          "title: Auth constants",
+          "type: module",
+          `generated_at_sha: ${second}`,
+          "references:",
+          "  - kind: file",
+          "    path: src/auth.ts",
+          "---",
+          "",
+          "# Auth constants",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      // Written at HEAD, with one Reference since relocated at the newer
+      // commit: listed, that Reference alone carrying notCompared.
+      await writeFile(
+        join(cwd, WIKI_DIR, "auth-moved.mdx"),
+        [
+          "---",
+          "id: AUTHMOVED",
+          "title: Auth moved",
+          "type: module",
+          `generated_at_sha: ${first}`,
+          "references:",
+          "  - kind: file",
+          "    path: src/auth.ts",
+          "  - kind: lines",
+          "    path: src/auth.ts",
+          "    lines: [1, 1]",
+          `    located_at: "${second}"`,
+          "---",
+          "",
+          "# Auth moved",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+
+      const { client } = await connect();
+      // Listing caches each tool's outputSchema, so the client validates the
+      // payload below as well as the server.
+      await client.listTools();
+      const res = await client.callTool({
+        name: "check_drift",
+        arguments: { paths: ["src/auth.ts"] },
+      });
+
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toEqual({
+        paths: ["src/auth.ts"],
+        pages: [
+          {
+            id: "AUTHMOVED",
+            slug: "auth-moved",
+            title: "Auth moved",
+            state: "unknown",
+            refs: [
+              { kind: "file", path: "src/auth.ts", status: "fresh", reason: expect.any(String) },
+              {
+                kind: "lines",
+                path: "src/auth.ts",
+                lines: [1, 1],
+                status: "unknown",
+                reason: `Not compared: this Reference's Location commit ${second} is newer than this checkout.`,
+                notCompared: { cause: "checkout-behind", value: "location", commit: second },
+              },
+            ],
+          },
+        ],
+        checkoutBehind: 1,
+      });
+      const summary = (res.content as { type: string; text: string }[])[0].text;
+      expect(summary).toBe(
+        "auth-moved: unknown — Auth moved\n1 Page holds evidence newer than this checkout.",
+      );
+
+      // get_page on the Page check_drift counted: the pull remedy, no stamping
+      // action, and its citation held apart, through the declared outputSchema.
+      const pull = "Pull main in the code repository before any write on this Page.";
+      const read = await client.callTool({ name: "get_page", arguments: { ref: "auth-constants" } });
+      expect(read.isError).toBeFalsy();
+      expect((read.structuredContent as { freshness: PageFreshness }).freshness).toMatchObject({
+        state: "unknown",
+        headline: "Newer than this checkout",
+        recommended: null,
+        alternates: [],
+        remedy: { kind: "pull", instruction: pull },
+        basis: `main@${second.slice(0, 12)}`,
+        changed: [],
+        unchecked: [],
+        checkoutBehind: [
+          {
+            path: "src/auth.ts",
+            reason: `Not compared: this Reference's Evidence commit ${second} is newer than this checkout.`,
+          },
+        ],
+      });
+      const [notice] = read.content as { type: string; text: string }[];
+      expect(notice.text.startsWith("> Newer than this checkout.")).toBe(true);
+      expect(notice.text.split(pull)).toHaveLength(2);
+      expect(notice.text).toContain("Not compared, because their evidence is newer than this checkout: src/auth.ts.");
+      expect(notice.text).not.toContain("Check these against the current source");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  describe("repair_crosslink (the shared repair operation, COD-173)", GIT_HEAVY, () => {
     /** A Page whose CrossLink names a title no Page carries. */
     const dangling = (target: string) =>
       [
@@ -827,7 +988,7 @@ describe("createCodewikiMcpServer", () => {
     });
   });
 
-  describe("save_page (Direct authoring, ADR-0027)", () => {
+  describe("save_page (Direct authoring, ADR-0027)", GIT_HEAVY, () => {
     beforeEach(() => {
       // savePageOp stamps generated_at_sha from the source root's real HEAD.
       execSync("git init -q", { cwd });

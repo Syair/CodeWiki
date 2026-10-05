@@ -1,6 +1,5 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import { systemGit } from "@/lib/git";
 import {
   extractH2Headings,
   parseFrontmatterScalars,
@@ -11,10 +10,8 @@ import { type CompiledPage } from "@/lib/wiki/render";
 import { compilePageCached } from "@/lib/wiki/compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { checkPageDrift } from "@/lib/drift";
-import { pageLag } from "@/lib/wiki/page-freshness";
-import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
+import { readPageFreshness } from "@/lib/wiki/page-freshness";
 import { relatedPagesForReader } from "@/lib/wiki/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
@@ -68,7 +65,15 @@ export default async function WikiPage({
   // alongside independent git work so it overlaps the selected page's compile
   // instead of blocking identity resolution.
   const loadedPromise = loadWikiPagesCached(wikiDir);
-  const currentHeadShaPromise = systemGit.headSha(cwd);
+  // One Evidence placement for this request (ADR-0059), opened alongside the
+  // compile like the rest of the git work. HEAD is the one it read, never a
+  // second `rev-parse`: Drift, Lag, the verdict and the HEAD the Version rail
+  // prints then describe one checkout even when a commit lands mid-request.
+  // Printed at the basis label's length, as the drift dashboard prints it.
+  const placementPromise = openEvidencePlacement({ cwd, wikiDir });
+  const currentHeadShaPromise = placementPromise
+    .then((placement) => placement.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null)
+    .catch(() => null);
 
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
@@ -84,12 +89,19 @@ export default async function WikiPage({
     return <MalformedPageView slug={raw.slug} errors={errors} source={raw.source} />;
   }
   const { content, frontmatter } = compiled;
-  const [loaded, currentHeadSha, drift] = await Promise.all([
+  const [loaded, currentHeadSha, read] = await Promise.all([
     loadedPromise,
     currentHeadShaPromise,
-    // Drift never blocks the read experience — a failed check renders as
-    // "unknown", not an error page.
-    checkPageDrift(frontmatter, cwd).catch(() => null),
+    // Drift and Lag are two questions from two sources — current file content
+    // and committed trunk history (ADR-0041) — joined into the one verdict
+    // every surface reads, by the one composition get_page reads through too,
+    // on the request's one placement. Freshness never blocks the read
+    // experience: a failed check renders as "unknown", not an error page.
+    placementPromise
+      .then((placement) =>
+        readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement }),
+      )
+      .catch(() => null),
   ]);
   // One corpus read shared with the page sidebar and related rail (COD-47).
   const [pages, related] = await Promise.all([
@@ -102,21 +114,6 @@ export default async function WikiPage({
   ]);
   const tocEntries = extractH2Headings(raw.source);
 
-  // Drift and Lag are two questions from two sources — current file content
-  // and committed trunk history (ADR-0041) — joined into the one verdict every
-  // surface reads. A failed Lag computation degrades to Unknown, which the
-  // verdict handles explicitly rather than reading as zero.
-  const freshness = drift
-    ? freshnessVerdict(
-        {
-          drift: drift.state,
-          lag: await pageLag({ cwd, wikiDir }, raw.slug, frontmatter),
-          refs: drift.refs,
-        },
-        await resolveFreshnessThresholds(wikiDir),
-      )
-    : null;
-
   return (
     <ReaderShell
       slug={raw.slug}
@@ -124,8 +121,10 @@ export default async function WikiPage({
       tocEntries={tocEntries}
       pages={pages}
       currentHeadSha={currentHeadSha}
-      drift={drift}
-      freshness={freshness}
+      drift={read?.drift ?? null}
+      freshness={read?.verdict ?? null}
+      remedy={read?.remedy ?? null}
+      basis={read?.basis ?? null}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >

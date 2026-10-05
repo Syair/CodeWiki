@@ -11,9 +11,16 @@
  * The selection, the narrowing, and the sweep all live in `sweep.ts` (COD-170);
  * what stays here is the Live endpoint's payload shape, which is a published
  * contract and deliberately narrower than a dashboard row.
+ *
+ * A Page this checkout cannot judge at all (every selected Reference Checkout
+ * behind, ADR-0059) is counted, not listed: its evidence is newer than the
+ * working tree, so listing it as affected would report the age of the
+ * checkout as drift. A Page with only some References behind stays listed,
+ * with the state every other surface shows for it.
  */
 
 import type { GitPort } from "@/lib/git";
+import type { EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { sweepDrift } from "./sweep";
 import type { RefStatus, RefDrift } from "./check";
@@ -30,30 +37,47 @@ export type AffectedPage = {
 };
 
 export type CheckDriftResult =
-  | { ok: true; paths: string[]; pages: AffectedPage[] }
+  | {
+      ok: true;
+      paths: string[];
+      pages: AffectedPage[];
+      /** Pages citing the paths whose every selected Reference is Checkout behind. */
+      checkoutBehind: number;
+    }
   | { ok: false; code: "no-git"; message: string };
+
+/** Every selected Reference was left uncompared because the checkout is behind. */
+function whollyBehind(refs: readonly RefDrift[]): boolean {
+  return (
+    refs.length > 0 && refs.every((ref) => ref.notCompared?.cause === "checkout-behind")
+  );
+}
 
 export async function checkDriftForPaths(
   target: WikiTarget,
   paths?: string[],
-  opts?: { git?: GitPort },
+  /** `placement`: sweepDrift's seam, for a test that fixes the clone. */
+  opts?: { git?: GitPort; placement?: EvidencePlacement },
 ): Promise<CheckDriftResult> {
   const sweep = await sweepDrift({
     target,
     selection:
       paths && paths.length > 0 ? { kind: "citing", paths } : { kind: "dirty" },
     ...(opts?.git ? { git: opts.git } : {}),
+    ...(opts?.placement ? { placement: opts.placement } : {}),
   });
   if (!sweep.ok) return sweep;
+  const listed = sweep.pages.filter((page) => !whollyBehind(page.refs));
   return {
     ok: true,
     paths: sweep.paths,
-    pages: sweep.pages.map(({ id, slug, title, state, refs }) => ({
+    pages: listed.map(({ id, slug, title, state, refs }) => ({
       id,
       slug,
       title,
       state,
       refs,
     })),
+    checkoutBehind: sweep.pages.length - listed.length,
   };
 }

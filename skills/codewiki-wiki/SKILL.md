@@ -51,14 +51,32 @@ arrives with one quoted line before its body. Take it seriously: a `stale` or
 names the citations that no longer match. Check those with `get_source` before
 you rely on what the Page says about them. `freshness.unchecked` lists
 citations that could not be compared at all; they are not evidence of change,
-so check them the same way rather than rewriting on their account. An Area's roll-up is coarse, so it
-can read `fresh` while `changed` is non-empty; read `changed` either way.
-`references: 0` means nothing on the Page is drift-tracked, so treat its claims
-as unverified (a Category cites nothing by design; its children carry the
-sources). `freshness.recommended` uses the reader's repair names: `refresh`
-and `regenerate` both mean rewriting the Page with `save_page` and its id,
+so check them the same way rather than rewriting on their account.
+`freshness.checkoutBehind` lists citations that were not compared because
+their evidence is newer than this checkout. They are not evidence of change
+either, and this checkout's source is older than the Page, so `get_source`
+cannot settle them: never rewrite or revalidate on their account. An Area's
+roll-up is coarse, so it can read `fresh` while `changed` is non-empty; read
+`changed` either way. `references: 0` means nothing on the Page is
+drift-tracked, so treat its claims as unverified (a Category cites nothing by
+design; its children carry the sources). `freshness.basis` names the trunk
+line Lag was counted on (`origin/main@<sha>`).
+
+`freshness.recommended` uses the reader's repair names: `refresh` and
+`regenerate` both mean rewriting the Page with `save_page` and its id,
 `revalidate` means `revalidate_page`, and `investigate` means finding what
 the missing code became before repairing the citations.
+`freshness.alternates` lists the other actions the verdict permits beside it.
+
+**When `freshness.remedy` is set, stop.** This checkout cannot judge the Page:
+its evidence is newer than your checkout, or lies past a shallow clone's
+history. `recommended` is then null (still `investigate` for a Broken Page)
+and `alternates` is empty: `refresh`, `regenerate` and `revalidate` map to
+no tool. Make no `save_page` or `revalidate_page` write to that Page. Report
+`freshness.remedy.instruction` to the user as it is worded (a pull, or a
+full-history fetch, in the code repository), and treat the Page's claims as
+unverified against this checkout. After that pull or fetch, `get_page` it
+again.
 
 When a title scan misses, `search_wiki`
 searches page *prose* and returns each match's best passage — send the

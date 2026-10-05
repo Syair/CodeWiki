@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit, TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   DEFAULT_FRESHNESS_THRESHOLDS,
   readWikiPolicy,
@@ -151,6 +151,182 @@ describe("wiki policy", () => {
       await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({
         code: "ENOENT",
       });
+    });
+  });
+
+  /**
+   * The read-side rule (ADR-0059): a trunk may exist only as its Tracking ref,
+   * the env override is first and never falls through, and nothing persists.
+   * Every case above runs in the default `local` mode, unchanged.
+   */
+  describe("resolveTrunk in basis mode", () => {
+    beforeEach(() => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("accepts a declared trunk that exists only as its Tracking ref", async () => {
+      await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { branches: [], remoteRefs: ["origin/main"] },
+      });
+
+      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+        ok: true,
+        trunk: "main",
+        detected: false,
+        localExists: false,
+        trackingRef: "origin/main",
+      });
+      // The write-side rule is today's, untouched until P5.2.
+      const local = await resolveTrunk({ wikiDir, cwd, git });
+      expect(local.ok).toBe(false);
+      if (local.ok) return;
+      expect(local.error).toContain('declares trunk "main", which does not exist');
+    });
+
+    it("detects a trunk with no local branch through origin/HEAD", async () => {
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: "main" },
+      });
+
+      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+        ok: true,
+        trunk: "main",
+        detected: true,
+        localExists: false,
+        trackingRef: "origin/main",
+      });
+      expect((await resolveTrunk({ wikiDir, cwd, git })).ok).toBe(false);
+    });
+
+    it("reports both sides of a trunk that has them", async () => {
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { remoteRefs: ["origin/main"] },
+      });
+
+      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+        ok: true,
+        trunk: "main",
+        detected: true,
+        localExists: true,
+        trackingRef: "origin/main",
+      });
+    });
+
+    it("detects through the HEAD of the remote CODEWIKI_TRUNK_REMOTE names", async () => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: {
+          name: "develop",
+          branches: [],
+          remoteRefs: ["upstream/develop", "origin/main"],
+          originDefault: "main",
+          remoteDefaults: { upstream: "develop" },
+        },
+      });
+
+      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+        ok: true,
+        trunk: "develop",
+        detected: true,
+        localExists: false,
+        trackingRef: "upstream/develop",
+      });
+    });
+
+    it("makes a stale CODEWIKI_TRUNK_REMOTE an error, where local mode ignores it", async () => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { remoteRefs: ["origin/main"] },
+      });
+
+      const basis = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      expect(basis.ok).toBe(false);
+      if (basis.ok) return;
+      expect(basis.error).toContain(TRUNK_REMOTE_ENV);
+      expect(basis.error).toContain("refs/remotes/upstream/main");
+      // A configuration error, which Lag quotes rather than calling it no trunk.
+      expect(basis.notFound).toBe(false);
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
+        ok: true,
+        trunk: "main",
+        detected: true,
+      });
+
+      await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+      const declared = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      expect(declared).toMatchObject({ ok: false, error: expect.stringContaining(TRUNK_REMOTE_ENV) });
+    });
+
+    it("reports a stale override only when no other candidate resolves", async () => {
+      vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+      // master exists locally and on upstream; main exists on neither side.
+      const found = createFakeGit({
+        headSha: "abc1234",
+        trunk: { name: "master", branches: ["master"], remoteRefs: ["upstream/master"], originDefault: null },
+      });
+      expect(await resolveTrunk({ wikiDir, cwd, git: found, mode: "basis" })).toMatchObject({
+        ok: true,
+        trunk: "master",
+        trackingRef: "upstream/master",
+      });
+
+      const none = createFakeGit({
+        headSha: "abc1234",
+        trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: null },
+      });
+      const failed = await resolveTrunk({ wikiDir, cwd, git: none, mode: "basis" });
+      expect(failed).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(TRUNK_REMOTE_ENV),
+        notFound: false,
+      });
+    });
+
+    it("names what it looked for when no candidate has either side", async () => {
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { branches: [], originDefault: null },
+      });
+
+      const resolved = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      expect(resolved.ok).toBe(false);
+      if (resolved.ok) return;
+      expect(resolved.error).toContain("no origin/HEAD");
+      expect(resolved.error).toContain('"main" nor "master" has a local branch or Tracking ref');
+      // Nothing is misconfigured: the clone simply has no trunk.
+      expect(resolved.notFound).toBe(true);
+
+      await writeFile(policyFile(), JSON.stringify({ trunk: "gone" }));
+      const declared = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      expect(declared).toMatchObject({
+        ok: false,
+        error: expect.stringContaining('declares trunk "gone", which has no local branch or Tracking ref'),
+        notFound: false,
+      });
+    });
+
+    it("never persists, even what it detects in an existing wiki dir", async () => {
+      const git = createFakeGit({
+        headSha: "abc1234",
+        trunk: { name: "develop", originDefault: "develop" },
+      });
+
+      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toMatchObject({
+        ok: true,
+        trunk: "develop",
+        detected: true,
+      });
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
     });
   });
 

@@ -3,12 +3,20 @@
  * to pick — is the whole public contract of the sweep; the caches, resolver and
  * concurrency behind it are covered by `check.test.ts`.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
-import { sweepDrift } from "./sweep";
+import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort } from "@/lib/git";
+import {
+  _resetPlacementMemoForTests,
+  fixedPlacement,
+  openEvidencePlacement,
+  sweepCacheBasisKey,
+} from "@/lib/wiki/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement-summary";
+import { contentHash } from "./hash";
+import { sweepDrift, type DriftSelection } from "./sweep";
 
 let cwd: string;
 let wikiDir: string;
@@ -170,5 +178,190 @@ describe("selection", () => {
     });
 
     expect(slugs(result)).toEqual(["alpha", "beta"]);
+  });
+});
+
+describe("one Evidence placement per sweep (ADR-0059)", () => {
+  const c1 = "c1".repeat(20);
+  const c2 = "c2".repeat(20);
+  const c3 = "c3".repeat(20);
+
+  beforeEach(() => {
+    _resetPlacementMemoForTests();
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** c1 ─ c2 ─ c3; main at c2, HEAD checked out behind it at c1. */
+  function clone(): FakeCommitGraph {
+    return {
+      commits: [
+        { sha: c1 },
+        { sha: c2, parents: [c1] },
+        { sha: c3, parents: [c2] },
+      ],
+      refs: { "refs/heads/main": c2 },
+      head: c1,
+      gitVersion: "git version 2.45.0",
+    };
+  }
+
+  /** Counts opens: every placement reads the clone's facts exactly once. */
+  function counting(graph: FakeCommitGraph): { git: GitPort; opens: () => number } {
+    const fake = createFakeGit({
+      graph,
+      changedFiles: [],
+      dirtyFiles: ["src/a.ts"],
+      files: ["src/a.ts", "src/b.ts", "src/c.ts"],
+    });
+    let opens = 0;
+    return {
+      git: {
+        ...fake,
+        async repoFacts(dir) {
+          opens += 1;
+          return fake.repoFacts(dir);
+        },
+      },
+      opens: () => opens,
+    };
+  }
+
+  it("opens exactly one placement for every selection, and hands it back", async () => {
+    const selections: DriftSelection[] = [
+      { kind: "all" },
+      { kind: "slugs", slugs: ["alpha", "beta"] },
+      { kind: "citing", paths: ["src/b.ts"] },
+      { kind: "citing", paths: ["src/c.ts"] },
+      { kind: "dirty" },
+    ];
+    for (const selection of selections) {
+      const { git, opens } = counting(clone());
+      const result = await sweepDrift({ target: { cwd, wikiDir }, selection, git });
+
+      expect(result.ok).toBe(true);
+      if (!result.ok) continue;
+      expect(opens()).toBe(1);
+      expect(result.placement.facts.head).toBe(c1);
+      expect(result.placement.facts.basis?.label).toBe(`main@${c2.slice(0, 12)}`);
+    }
+  });
+
+  it("uses a placement the caller opened, and opens none of its own", async () => {
+    const { git, opens } = counting(clone());
+    const placement = fixedPlacement();
+    const result = await sweepDrift({ target: { cwd, wikiDir }, selection: { kind: "all" }, git, placement });
+
+    expect(opens()).toBe(0);
+    expect(result.ok && result.placement).toBe(placement);
+  });
+
+  it("keeps each kept Reference's located_at when it narrows a Page to the paths", async () => {
+    const hash = contentHash("export const b = 1;\n");
+    await writeFile(
+      join(wikiDir, "located.mdx"),
+      [
+        "---",
+        "id: LOCATED",
+        "title: located",
+        "type: flow",
+        "generated_at_sha: abc1234",
+        "references:",
+        "  - kind: file",
+        "    path: src/a.ts",
+        "    located_at: aaaa111",
+        "  - kind: file",
+        "    path: src/b.ts",
+        `    body_hash: ${hash}`,
+        "    located_at: bbbb222",
+        "---",
+        "",
+        "# located",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const placement = fixedPlacement(
+      (value): Placement =>
+        value === "bbbb222"
+          ? { class: "newer", full: `bbbb222${"0".repeat(33)}`, line: "tracking" }
+          : { class: "line", full: value, line: "local" },
+    );
+
+    const result = await sweepDrift({
+      target: { cwd, wikiDir },
+      selection: { kind: "citing", paths: ["src/b.ts"] },
+      git: git(),
+      placement,
+    });
+
+    const row = result.ok ? result.pages.find((page) => page.slug === "located") : undefined;
+    expect(row?.refs.map((ref) => ref.ref.path)).toEqual(["src/b.ts"]);
+    expect(row?.refs[0].ref.located_at).toBe("bbbb222");
+    expect(row?.refs[0].notCompared).toEqual({
+      cause: "checkout-behind",
+      value: "location",
+      commit: "bbbb222",
+    });
+    expect(row?.placement.newer).toEqual(["bbbb222"]);
+  });
+
+  it("describes the clone as it was at open, however the refs move mid-request", async () => {
+    await writeFile(
+      join(wikiDir, "ahead.mdx"),
+      [
+        "---",
+        "id: AHEAD",
+        "title: ahead",
+        "type: flow",
+        `generated_at_sha: ${c2}`,
+        "references:",
+        "  - kind: file",
+        "    path: src/a.ts",
+        `    body_hash: ${contentHash("export const a = 1;\n")}`,
+        "---",
+        "",
+        "# ahead",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const graph = clone();
+    const { git } = counting(graph);
+    const placement = await openEvidencePlacement({ cwd, wikiDir }, { git });
+    const key = sweepCacheBasisKey(placement.facts);
+
+    // A pull lands between the open and the sweep: HEAD catches up with the
+    // anchor, and main moves on past it.
+    graph.head = c2;
+    graph.refs["refs/heads/main"] = c3;
+    const result = await sweepDrift({
+      target: { cwd, wikiDir },
+      selection: { kind: "slugs", slugs: ["ahead"] },
+      git,
+      placement,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.placement.facts.basis?.tip).toBe(c2);
+    expect(result.placement.facts.head).toBe(c1);
+    expect(sweepCacheBasisKey(result.placement.facts)).toBe(key);
+    expect(key).toContain(`head=${c1}`);
+    expect(key).not.toContain(c3);
+    // The rows read the same HEAD the key names: the anchor is still newer.
+    expect(result.pages[0].refs[0].notCompared).toMatchObject({ value: "evidence", commit: c2 });
+
+    // The next request reads the moved clone, and compares.
+    const next = await sweepDrift({
+      target: { cwd, wikiDir },
+      selection: { kind: "slugs", slugs: ["ahead"] },
+      git,
+    });
+    expect(next.ok && next.placement.facts.basis?.tip).toBe(c3);
+    expect(next.ok && next.pages[0].refs[0]).toMatchObject({ status: "fresh" });
   });
 });

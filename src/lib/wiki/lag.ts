@@ -1,6 +1,7 @@
 /**
  * **Lag** (ADR-0041): how much has happened to a Page's cited files since its
- * **Freshness anchor**, counted along the **Trunk**'s first-parent history.
+ * **Freshness anchor**, counted along the **Trunk basis**'s first-parent
+ * history (ADR-0059).
  *
  * Drift answers *whether* cited code changed; Lag answers *how much churn
  * surrounds it*. Neither is the other, and Lag is deliberately never a verdict
@@ -15,19 +16,22 @@
  * order and each commit's touched files; every Page's Lag is then a hash-map
  * slice of that one result. Per-page git is the mistake, not the cost — a few
  * hundred Pages would mean a few hundred subprocesses per render. The walk is
- * bounded by the oldest resolvable anchor rather than all history.
+ * bounded by the oldest anchor placement put on the basis line, and grows past
+ * that only while an anchor holds no position in it, rather than reading all
+ * history.
  *
  * ### What is cached, and what must never be
  *
- * The parsed trunk history is memoized in process, keyed on the trunk tip sha;
- * the deepest walk read at a tip answers every shallower bound, so a one-Page
- * read after a wiki-wide one re-reads nothing. The Page projection is
- * recomputed every time, from current frontmatter and current policy. A
- * tip-keyed cache of final Page Lag is forbidden and this module does not have
- * one: Revalidation moves a Page's anchor while the code sha stands still, and
- * such a cache would return the old number with total confidence. Nothing is persisted, and in particular nothing
- * reaches `index.json`, which is committed and would carry a number that moves
- * twenty times a day onto another machine.
+ * The parsed basis history is memoized in process, keyed on the basis tip and
+ * the clone's shallow digest; the deepest walk read at a tip answers every
+ * shallower bound, so a one-Page read after a wiki-wide one re-reads nothing.
+ * The Page projection is recomputed every time, from current frontmatter and
+ * current policy. A tip-keyed cache of final Page Lag is forbidden and this
+ * module does not have one: Revalidation moves a Page's anchor while the code
+ * sha stands still, and such a cache would return the old number with total
+ * confidence. Nothing is persisted, and in particular nothing reaches
+ * `index.json`, which is committed and would carry a number that moves twenty
+ * times a day onto another machine.
  *
  * Lag ignores uncommitted work by construction, because it is defined against
  * committed history. Drift reads current file content and covers that delta.
@@ -36,21 +40,61 @@
  * This module is deliberately **pure and client-safe**: the drift dashboard and
  * the Page banner both render Lag, and a value import of the GitPort here would
  * pull `node:child_process` into the browser bundle and fail the build. The git
- * pass lives in `lag-trunk.ts`, which only the server reaches.
+ * pass lives in `lag-trunk.ts`, which only the server reaches; the imports
+ * below are types only.
  */
 
 import type { TrunkCommit } from "@/lib/git";
+import type { TrunkBasis } from "./evidence-placement";
+import type { Placement } from "./placement-summary";
 
 export type TrunkOrder = {
   trunk: string;
-  /** Full sha of the trunk tip. */
+  /**
+   * The **Trunk basis** the order was walked on (ADR-0059): its ref, its
+   * pinned tip and its label, which every figure counted here names.
+   */
+  basis: TrunkBasis;
+  /** Full sha of the basis tip the walk was pinned to. */
   tip: string;
   /** Newest-first, index 0 = tip. */
   commits: readonly TrunkCommit[];
-  /** Full sha → position in `commits`. Anchors are short and match by prefix. */
+  /** Full sha → position in `commits`. */
   position: ReadonlyMap<string, number>;
   /** True when the walk was cut off, so an unfound anchor may still exist. */
   truncated: boolean;
+};
+
+/**
+ * Why a Page has no Lag number. Each cause has exactly one wording, built by
+ * {@link lagUnknown}, so every surface prints the same bytes. P5.2 adds
+ * `fetch-first` for an absent value in a wiki repository; until then that
+ * value reads `off-line`, as it always has.
+ */
+export type LagUnknownCause =
+  /** The Page stores no Freshness anchor. */
+  | "no-anchor"
+  /** The anchor is not on the basis line: off-trunk, or absent (ADR-0040:19). */
+  | "off-line"
+  /** The anchor is newer than HEAD on a line the basis does not hold. */
+  | "checkout-behind"
+  /** The anchor lies past this shallow clone's boundary. */
+  | "fetch-full-history"
+  /** No Trunk basis: no trunk found, or its configuration is wrong. */
+  | "no-trunk"
+  /** git is below the floor the walk's `--diff-merges=first-parent` needs. */
+  | "git-too-old"
+  /** The walk would fetch trees: a `tree:*` or unrecognised partial clone. */
+  | "history-unreadable"
+  | "git-timed-out"
+  | "failed";
+
+/** A Lag that cannot be claimed, with its cause and the words for it. */
+export type UnknownLag = {
+  kind: "unknown";
+  cause: LagUnknownCause;
+  /** Why no numeric claim can be made — shown verbatim to the user. */
+  reason: string;
 };
 
 export type PageLag =
@@ -63,11 +107,83 @@ export type PageLag =
       /** When the anchor commit landed, epoch ms; null if it is the tip. */
       anchoredAt: number | null;
     }
-  | {
-      kind: "unknown";
-      /** Why no numeric claim can be made — shown verbatim to the user. */
-      reason: string;
-    };
+  | UnknownLag;
+
+/** What each cause's wording names. */
+export type LagUnknownContext = {
+  "no-anchor": Record<string, never>;
+  /** `trunk` is the order's trunk name, never the basis ref: today's wording. */
+  "off-line": { anchor: string; trunk: string; truncated: boolean };
+  "checkout-behind": { anchor: string; trunk: string; basis: string };
+  "fetch-full-history": { anchor: string };
+  /** A configuration error is quoted; with none, the trunk was simply not found. */
+  "no-trunk": { configError: string | null };
+  /** `floor` as `2.31.0`; `version` as `2.30.1`, null when unreadable. */
+  "git-too-old": { floor: string; version: string | null };
+  /** The clone's partial-clone filters, as placement read them. */
+  "history-unreadable": { filters: readonly string[] };
+  /**
+   * The basis label when its walk failed; null when git failed before any
+   * walk: reading the trunk's tips or the clone's partial-clone filters.
+   */
+  "git-timed-out": { basis: string | null };
+  failed: { basis: string | null };
+};
+
+/**
+ * How the `off-line` wording's last sentence begins: ADR-0040:19's recovery,
+ * which asks for a Revalidation or regeneration, both stamping actions.
+ * Named once so {@link describeLag} can leave that sentence out where no
+ * stamping action is offered, without a second wording of the fact before it.
+ */
+const OFF_LINE_RECOVERY = "Revalidate or regenerate on ";
+
+/**
+ * The one wording of each {@link LagUnknownCause}: the single table every
+ * surface's Lag Unknown text comes from. The `off-line` text, and `no-trunk`
+ * without a configuration error, are the bytes Lag has always printed, which
+ * the dogfood golden and the verdict's recovery advice depend on.
+ */
+const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C]) => string } = {
+  "no-anchor": () => "This Page carries no Freshness anchor.",
+  "off-line": ({ anchor, trunk, truncated }) =>
+    `Anchor ${anchor} is not on ${trunk}'s first-parent history` +
+    `${truncated ? " within the commits read" : ""}. ` +
+    `${OFF_LINE_RECOVERY}${trunk} before trusting a Lag number.`,
+  "checkout-behind": ({ anchor, trunk, basis }) =>
+    `Anchor ${anchor} is newer than this checkout and not on ${basis}'s first-parent ` +
+    `history. Pull ${trunk} in the code repository before trusting a Lag number.`,
+  "fetch-full-history": ({ anchor }) =>
+    `Anchor ${anchor} cannot be placed in this shallow clone. Fetch full history ` +
+    `(git fetch --unshallow) in the code repository before trusting a Lag number.`,
+  "no-trunk": ({ configError }) =>
+    configError === null
+      ? "No Trunk history is available here — Lag is defined against committed " +
+        "trunk commits, and this target has none CodeWiki can read."
+      : `No Trunk history is available here, because the trunk cannot be resolved. ${configError}`,
+  "git-too-old": ({ floor, version }) =>
+    `Counting Lag needs git ${floor} or newer, and ` +
+    `${version === null ? "this git's version could not be read" : `this git is ${version}`}.`,
+  "history-unreadable": ({ filters }) =>
+    `Lag reads which files each trunk commit touched, and in this partial clone ` +
+    `(filter: ${filters.join(", ")}) that would fetch trees from the remote, which ` +
+    `CodeWiki never does. Re-clone blobless (--filter=blob:none) or full to measure Lag.`,
+  "git-timed-out": ({ basis }) =>
+    `Git timed out reading ${basis === null ? "the Trunk" : `the Trunk history on ${basis}`}, ` +
+    `so no Lag can be counted this time.`,
+  failed: ({ basis }) =>
+    basis === null
+      ? "Lag could not be computed for this Page."
+      : `Git could not read the Trunk history on ${basis}, so no Lag can be counted.`,
+};
+
+/** A Lag Unknown for `cause`, worded by the one table. */
+export function lagUnknown<C extends LagUnknownCause>(
+  cause: C,
+  ctx: LagUnknownContext[C],
+): UnknownLag {
+  return { kind: "unknown", cause, reason: LAG_UNKNOWN_WORDING[cause](ctx) };
+}
 
 /**
  * A Page's **Freshness anchor**: its Revalidation stamp when it has one, else
@@ -89,13 +205,13 @@ export function freshnessAnchor(frontmatter: {
 
 /** Build the indexed order from a raw history. Shared with `lag-trunk`. */
 export function indexTrunkOrder(
-  trunk: string,
+  basis: TrunkBasis,
   commits: TrunkCommit[],
   truncated: boolean,
 ): TrunkOrder {
   const position = new Map<string, number>();
   commits.forEach((commit, index) => position.set(commit.sha, index));
-  return { trunk, tip: commits[0]?.sha ?? "", commits, position, truncated };
+  return { trunk: basis.trunk, basis, tip: basis.tip, commits, position, truncated };
 }
 
 /** Position of a (possibly short) anchor sha in the order, or null. */
@@ -111,30 +227,60 @@ export function positionOf(order: TrunkOrder, anchor: string): number | null {
 }
 
 /**
- * One Page's Lag against an already-built order. Pure: same order and same
- * (anchor, files) in ⇒ same result out, with no I/O.
+ * Where `order` puts a Page's anchor, read exactly as {@link projectPageLag}
+ * reads it; null when the anchor holds no position there. A value placed on a
+ * line (or newer) is looked up by the full sha git printed, exactly; one with
+ * no placement, or one placement could not decide, by prefix, as it always
+ * was; every other class holds no position on any walk. `lag-trunk` grows its
+ * walk on this, so the depth it reads and the projection agree.
+ */
+export function anchorPosition(
+  order: TrunkOrder,
+  anchor: string,
+  placement?: Placement,
+): number | null {
+  if (placement === undefined || placement.class === "unknown") return positionOf(order, anchor);
+  if (placement.class === "line" || placement.class === "newer") {
+    return order.position.get(placement.full) ?? null;
+  }
+  return null;
+}
+
+/**
+ * One Page's Lag against an already-built order. Pure: same order, same
+ * (anchor, files) and same placement in ⇒ same result out, with no I/O.
  *
  * An anchor the order cannot place yields Unknown rather than a guess. That is
  * the whole point of ADR-0040's trunk-only rule: a Page generated on a feature
  * branch holds no position in this total order, and any number invented for it
  * would be a confident lie.
+ *
+ * With `placement`, the anchor's **Evidence placement** (ADR-0059) decides:
+ * a value placed on a line is looked up by the full sha git printed, exactly,
+ * and every other class names its own cause. A newer value on the basis line
+ * still has a position and so a number: Lag counts trunk commits, which do not
+ * depend on where HEAD is. Without a placement, or with one that could not
+ * decide (`unknown`), the anchor is matched by prefix as it always was.
  */
 export function projectPageLag(
   order: TrunkOrder,
   page: { anchor: string | null | undefined; files: readonly string[] },
+  placement?: Placement,
 ): PageLag {
-  if (!page.anchor) {
-    return { kind: "unknown", reason: "This Page carries no Freshness anchor." };
+  if (!page.anchor) return lagUnknown("no-anchor", {});
+  const anchor = page.anchor;
+  if (placement?.class === "shallow") return lagUnknown("fetch-full-history", { anchor });
+
+  const at = anchorPosition(order, anchor, placement);
+  if (at === null && placement?.class === "newer") {
+    // Newer than HEAD on the line the basis does not hold: a diverged local
+    // basis. The number exists only after a pull brings the two together.
+    return lagUnknown("checkout-behind", { anchor, trunk: order.trunk, basis: order.basis.label });
   }
-  const at = positionOf(order, page.anchor);
   if (at === null) {
-    return {
-      kind: "unknown",
-      reason:
-        `Anchor ${page.anchor} is not on ${order.trunk}'s first-parent history` +
-        `${order.truncated ? " within the commits read" : ""}. ` +
-        `Revalidate or regenerate on ${order.trunk} before trusting a Lag number.`,
-    };
+    // Off-line, and absent with either proof: ADR-0040:19's recovery. An
+    // absent value in a wiki repository reads so until P5.2's fetch-first.
+    return lagUnknown("off-line", { anchor, trunk: order.trunk, truncated: order.truncated });
   }
 
   const cited = new Set(page.files.map((file) => file.replace(/\\/g, "/")));
@@ -178,6 +324,24 @@ export function formatSpan(ms: number): string {
   if (days < 60) return `${Math.round(days / 7)} weeks`;
   if (days < 730) return `${Math.round(days / 30)} months`;
   return `${Math.round(days / 365)} years`;
+}
+
+/**
+ * A Page's Lag in words beside its verdict: a known one formatted with its
+ * span, an unknown one in its cause's wording.
+ *
+ * Under a **Checkout remedy** (ADR-0059) the verdict offers no stamping
+ * action, because this checkout cannot judge the Page. An `off-line` reason
+ * ends by asking for a Revalidation or regeneration, which would then sit
+ * beside a verdict that withholds both, so that sentence is left out and the
+ * fact before it kept; the remedy's own instruction says what to do first.
+ * Every other cause's wording asks for nothing a remedy withholds.
+ */
+export function describeLag(lag: PageLag, opts: { underRemedy: boolean }): string {
+  if (lag.kind === "known") return formatLag(lag);
+  if (!opts.underRemedy || lag.cause !== "off-line") return lag.reason;
+  const recovery = lag.reason.lastIndexOf(` ${OFF_LINE_RECOVERY}`);
+  return recovery < 0 ? lag.reason : lag.reason.slice(0, recovery);
 }
 
 /** "47 commits over 3 weeks" — Lag is never rendered as a bare number. */

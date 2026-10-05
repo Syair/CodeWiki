@@ -24,19 +24,34 @@
  * is shown only the changed citations, so it cannot add what churn elsewhere
  * in a cited file introduced.
  *
- * ### Advisory, always
+ * ### Advisory, except where the checkout cannot judge
  *
  * The recommendation is a suggestion with its reasoning attached, and every
  * other permitted action stays live beside it (`alternates`). This follows
  * ADR-0028's nudge-not-gate principle: a wrong threshold should cost a bad
- * suggestion, not a blocked user. The one action the verdict genuinely
- * withholds is Refresh on a Broken Page — an anchored edit has nothing left to
- * anchor on, which is a fact about the repair tool, not a policy threshold.
+ * suggestion, not a blocked user. Refresh on a Broken Page is withheld because
+ * an anchored edit has nothing left to anchor on, which is a fact about the
+ * repair tool, not a policy threshold.
+ *
+ * The other withholding is not a threshold either. When the Page's **Evidence
+ * placement** calls for a **Checkout remedy** (ADR-0059: pull the trunk, or
+ * fetch full history), this checkout cannot judge the Page: its working tree
+ * predates the Page's evidence, or its history does not reach it. The verdict
+ * then recommends nothing, offers no stamping action (Refresh, regeneration
+ * or Revalidation would capture evidence from the older checkout) and names
+ * the remedy in its reason, in the one wording `remedyInstruction` gives. The
+ * reader's own pull or fetch clears it, so no Page is stranded.
  */
 
-import type { RefStatus } from "@/lib/drift/classify";
+import type { NotCompared, RefStatus } from "@/lib/drift/classify";
 import type { FreshnessThresholds } from "./policy";
-import { formatLag, type PageLag } from "./lag";
+import { formatLag, type LagUnknownCause, type PageLag } from "./lag";
+import {
+  checkoutRemedy,
+  remedyInstruction,
+  type CheckoutRemedy,
+  type PagePlacementSummary,
+} from "./placement-summary";
 
 /**
  * What a user may do about a Page's freshness.
@@ -65,17 +80,33 @@ export type FreshnessVerdict = {
   headline: string;
   /** Why the recommendation is what it is — the one explanation every surface shows. */
   reason: string;
-  /** Advisory. Null when nothing needs doing. */
+  /** Advisory. Null when nothing needs doing, or when this checkout cannot judge. */
   recommended: RepairAction | null;
-  /** Every other action that remains permitted, always offered beside it. */
+  /**
+   * Every other action that remains permitted, offered beside it. Empty under
+   * a Checkout remedy, which permits no stamping action.
+   */
   alternates: RepairAction[];
+  /**
+   * What the reader must do in the code repository before this checkout can
+   * judge the Page (ADR-0059); null when nothing. Derived from the Page's
+   * evidence values alone, never from Drift or Lag.
+   */
+  remedy: CheckoutRemedy | null;
 };
 
 export type FreshnessInput = {
   drift: RefStatus;
   lag: PageLag;
   /** Per-reference statuses; the ratio is computed here so no caller can differ. */
-  refs: readonly { status: RefStatus }[];
+  refs: readonly { status: RefStatus; notCompared?: NotCompared }[];
+  /**
+   * Where the Page's evidence values sit in this clone. Required, not
+   * optional: an optional input is the one a caller silently omits (COD-167),
+   * and an omitted placement would recommend a stamping action to a checkout
+   * older than the Page. A caller with no placement passes `UNPLACED`.
+   */
+  placement: PagePlacementSummary;
 };
 
 /** Every action except the ones this state genuinely forbids. */
@@ -87,11 +118,42 @@ function others(recommended: RepairAction | null, forbidden: RepairAction[] = []
 }
 
 /**
+ * Sentences joined by one space, an empty one dropped: a Lag clause that has
+ * nothing to say must leave no double space and no trailing one. Every
+ * non-empty clause keeps the bytes it had when these were template literals.
+ */
+function sentences(...parts: string[]): string {
+  return parts.filter((part) => part !== "").join(" ");
+}
+
+/**
+ * The Lag causes ADR-0040:19's recovery answers: the anchor is off the trunk
+ * (or absent, until P5.2's fetch-first), there is none, or git timed out
+ * walking. Every other cause is a fact about this checkout or this git, which
+ * a Revalidation or regeneration cannot change, so it gets no Lag branch.
+ */
+const RECOVERY_CAUSES: ReadonlySet<LagUnknownCause> = new Set<LagUnknownCause>([
+  "no-anchor",
+  "off-line",
+  "git-timed-out",
+]);
+
+/**
  * Decide what to do about one Page's freshness.
  *
- * The order of the branches is the rule: structural breakage first (nothing to
- * anchor on, so nothing else matters), then an unplaceable anchor (no numeric
- * claim may be made), then the drift state with Lag escalating within it.
+ * The order of the branches is the rule:
+ *
+ *   1. **broken**: structural breakage first, since there is nothing to
+ *      anchor on and nothing else matters. Under a Checkout remedy it still
+ *      investigates, offers nothing beside it and names the remedy.
+ *   2. **a Checkout remedy** (pull, fetch full history): this checkout cannot
+ *      judge the Page, so a note that recommends nothing and offers nothing.
+ *   3. **Lag unknown** with an off-line, missing or timed-out anchor:
+ *      ADR-0040's revalidate-or-regenerate recovery, since no numeric claim
+ *      may be made.
+ *   4-6. **drift unknown, fresh, stale**, with Lag escalating within them.
+ *      A Lag no Revalidation can restore (no trunk, git too old, unreadable
+ *      history, a failed walk) reads here too, without escalating anything.
  */
 export function freshnessVerdict(
   input: FreshnessInput,
@@ -104,30 +166,47 @@ export function freshnessVerdict(
   const staleRatio = total === 0 ? 0 : drifted / total;
   const lagHigh = input.lag.kind === "known" && input.lag.commits >= thresholds.lag;
   const ratioHigh = staleRatio >= thresholds.staleRatio;
-  const base = { drift: input.drift, lag: input.lag, staleRatio };
+  const remedy = checkoutRemedy(input.placement);
+  const instruction = remedy ? remedyInstruction(remedy, input.placement.trunk) : "";
+  const base = { drift: input.drift, lag: input.lag, staleRatio, remedy };
 
   if (input.drift === "broken") {
     // Refresh is withheld, not deprioritized: an anchored edit needs the cited
     // symbol to still resolve, and here it does not. Only broken citations
     // "no longer resolve"; merely stale ones are counted separately so the
-    // sentence stays true when both are present.
+    // sentence stays true when both are present. Broken is computed over the
+    // citations this checkout could compare, so it stays loud under a remedy,
+    // which then withholds every stamping alternate.
     const gone = input.refs.filter((ref) => ref.status === "broken").length;
     const changedToo = drifted - gone;
     return {
       ...base,
       tone: "alert",
       headline: "A cited symbol is gone",
-      reason:
+      reason: sentences(
         `${gone} of ${total} citation${total === 1 ? "" : "s"} no longer ${gone === 1 ? "resolves" : "resolve"}` +
-        `${changedToo > 0 ? `, and ${changedToo} more changed` : ""}. ` +
+          `${changedToo > 0 ? `, and ${changedToo} more changed` : ""}.`,
         `An incremental Refresh has nothing left to anchor on, so start by looking at ` +
-        `what the missing code became${lagHigh ? `, and note ${formatLag(input.lag)} landed since` : ""}.`,
+          `what the missing code became${lagHigh ? `, and note ${formatLag(input.lag)} landed since` : ""}.`,
+        instruction,
+      ),
       recommended: "investigate",
-      alternates: others("investigate", ["refresh"]),
+      alternates: remedy ? [] : others("investigate", ["refresh"]),
     };
   }
 
-  if (input.lag.kind === "unknown") {
+  if (remedy) {
+    return {
+      ...base,
+      tone: "note",
+      headline: remedy === "pull" ? "Newer than this checkout" : "History too shallow to judge",
+      reason: sentences(remedyReason(remedy, input.refs, input.lag), instruction),
+      recommended: null,
+      alternates: [],
+    };
+  }
+
+  if (input.lag.kind === "unknown" && RECOVERY_CAUSES.has(input.lag.cause)) {
     // ADR-0040's recovery path. Every action stays available; what is withheld
     // is the *number*, not a repair.
     return {
@@ -148,10 +227,11 @@ export function freshnessVerdict(
       ...base,
       tone: "note",
       headline: "Some citations could not be checked",
-      reason:
-        `Drift could not compare every citation against the current tree. ` +
-        `${churn(input.lag)} Revalidating re-captures the evidence without rewriting ` +
-        `the prose.`,
+      reason: sentences(
+        `Drift could not compare every citation against the current tree.`,
+        churn(input.lag),
+        `Revalidating re-captures the evidence without rewriting the prose.`,
+      ),
       recommended: "revalidate",
       alternates: others("revalidate"),
     };
@@ -167,6 +247,18 @@ export function freshnessVerdict(
         ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed under this ` +
           `Area, which an Area Page reads as Fresh (ADR-0048)`
         : null;
+    if (input.lag.kind === "unknown") {
+      // No Lag this checkout can count, and none a Revalidation would bring
+      // back: Lag's own words say why, in place of the churn clause.
+      return {
+        ...base,
+        tone: "none",
+        headline: "Up to date",
+        reason: sentences(changed ? `${changed}.` : "Every citation matches.", input.lag.reason),
+        recommended: null,
+        alternates: others(null),
+      };
+    }
     if (!lagHigh) {
       const within =
         input.lag.commits === 0
@@ -231,10 +323,12 @@ export function freshnessVerdict(
       tone: "warning",
       headline: "Describes a world that moved",
       reason: ratioHigh
-        ? `${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted ` +
-          `(${percent(staleRatio)}, at or above this wiki's ${percent(thresholds.staleRatio)} ` +
-          `threshold), so an anchored edit would be patching most of the Page. ` +
-          `${churn(input.lag)}`
+        ? sentences(
+            `${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted ` +
+              `(${percent(staleRatio)}, at or above this wiki's ${percent(thresholds.staleRatio)} ` +
+              `threshold), so an anchored edit would be patching most of the Page.`,
+            churn(input.lag),
+          )
         : `Only ${drifted} of ${total} citation${total === 1 ? "" : "s"} drifted, but ` +
           `${formatLag(input.lag)} touched the files this Page cites — past this wiki's ` +
           `threshold of ${thresholds.lag}. Heavy surrounding churn usually means missing ` +
@@ -248,16 +342,52 @@ export function freshnessVerdict(
     ...base,
     tone: "warning",
     headline: "A little behind",
-    reason:
-      `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed ` +
-      `(${percent(staleRatio)}). ${churn(input.lag)} Every cited symbol still ` +
-      `resolves, so an anchored Refresh can patch just what moved.`,
+    reason: sentences(
+      `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed (${percent(staleRatio)}).`,
+      churn(input.lag),
+      `Every cited symbol still resolves, so an anchored Refresh can patch just what moved.`,
+    ),
     recommended: "refresh",
     alternates: others("refresh"),
   };
 }
 
-/** The Lag half of a sentence, as its own clause. */
+/**
+ * Why this checkout cannot judge the Page, before the remedy's own words.
+ * Under pull, the citations placement held out of the comparison are counted,
+ * so the reader knows how much of the Page went unread; a Page citing nothing
+ * has none to count.
+ *
+ * Under fetch full history, what the shallow clone could not place is not
+ * always the Page anchor. When Lag still counted, the anchor was found on the
+ * basis line, so the value past the boundary is a Location commit, or the
+ * anchor's containment in a HEAD off that line. The reason then names what
+ * cannot be judged, this checkout against that evidence, and never claims
+ * that the Lag the same verdict carries cannot be judged.
+ */
+function remedyReason(
+  remedy: CheckoutRemedy,
+  refs: readonly { notCompared?: NotCompared }[],
+  lag: PageLag,
+): string {
+  if (remedy === "fetch-full-history") {
+    return lag.kind === "known"
+      ? "This clone is shallow, and some of this Page's evidence lies past the history it holds, " +
+          "so whether this checkout predates that evidence cannot be judged here."
+      : "This clone is shallow, and this Page's evidence lies past the history it holds, " +
+          "so how far behind trunk the Page is cannot be judged here.";
+  }
+  const why =
+    "holds evidence newer than this checkout, whose working tree predates the code it describes";
+  const held = refs.filter((ref) => ref.notCompared).length;
+  if (held === 0) return `This Page ${why}.`;
+  return (
+    `${held} of ${refs.length} citation${refs.length === 1 ? "" : "s"} ` +
+    `${held === 1 ? "was" : "were"} not compared, because this Page ${why}.`
+  );
+}
+
+/** The Lag half of a sentence, as its own clause; empty when Lag is unknown. */
 function churn(lag: PageLag): string {
   if (lag.kind === "unknown") return "";
   return lag.commits === 0

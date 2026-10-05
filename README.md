@@ -174,7 +174,7 @@ CodeWiki ships a stdio MCP server so coding Agents can use the wiki while workin
 }
 ```
 
-`CODEWIKI_WIKI_DIR` is optional. When omitted, CodeWiki uses `<CODEWIKI_TARGET>/.codewiki`. Both values must be absolute paths and identify one source-root/wiki-dir pair; configure a separate MCP server for each pair.
+`CODEWIKI_WIKI_DIR` is optional. When omitted, CodeWiki uses `<CODEWIKI_TARGET>/.codewiki`. Both values must be absolute paths and identify one source-root/wiki-dir pair, and the wiki dir may not be the source root or contain it; configure a separate MCP server for each pair.
 
 The endpoint provides read operations such as:
 

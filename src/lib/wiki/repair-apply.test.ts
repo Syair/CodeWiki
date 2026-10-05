@@ -11,6 +11,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { checkPageDrift } from "@/lib/drift";
+import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
 import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
@@ -41,6 +42,16 @@ async function git(cwd: string, args: string): Promise<string> {
   );
   return stdout.trim();
 }
+
+/**
+ * For a case on a real fixture repository: an apply publishes the Page under
+ * the wiki lock, reading HEAD and the dirty files and rebuilding the Routing
+ * map, 1-3s here under a full suite, which a loaded Windows runner can stretch
+ * past vitest's default 5s; the fixture's init and commit, past the default
+ * 10s hook timeout.
+ */
+const GIT_REPO = { timeout: 20_000 };
+const GIT_REPO_HOOK_MS = 20_000;
 
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-repair-")));
@@ -89,13 +100,13 @@ function target(dir: string): WikiTarget {
   return { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
 }
 
-describe("applyRepair", () => {
+describe("applyRepair", GIT_REPO, () => {
   let dir: string;
   let sha: string;
 
   beforeEach(async () => {
     ({ dir, sha } = await makeRepo());
-  });
+  }, GIT_REPO_HOOK_MS);
 
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
@@ -160,7 +171,7 @@ describe("applyRepair", () => {
     });
     expect(page.data.custom_key).toBe("keep-me");
 
-    const report = await checkPageDrift(page.frontmatter, dir);
+    const report = await checkPageDrift(page.frontmatter, { cwd: dir, placement: fixedPlacement() });
     expect(report.refs[0].status).toBe("fresh");
   });
 
@@ -212,7 +223,7 @@ describe("applyRepair", () => {
       body_hash: "attacker-current-body-hash",
       signature_hash: "attacker-current-signature-hash",
     });
-    expect((await checkPageDrift(page.frontmatter, dir)).refs[0].status).toBe("stale");
+    expect((await checkPageDrift(page.frontmatter, { cwd: dir, placement: fixedPlacement() })).refs[0].status).toBe("stale");
   });
 
   it("drops caller hashes when the replacement cannot be attested", async () => {

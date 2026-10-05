@@ -31,7 +31,9 @@ import { STATE_BADGE, STATE_DOT } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/lag";
+import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";
@@ -42,8 +44,9 @@ type Props = {
   frontmatter: Frontmatter;
   tocEntries: string[];
   pages: PageSummary[];
-  /** Short SHA at HEAD when the page was server-rendered, or null if the
-   *  target isn't a git repo. Drives the Page freshness dialog. */
+  /** HEAD as the request's Evidence placement read it, abbreviated as the
+   *  basis label is, or null if the target isn't a git repo. Drives the
+   *  Version rail and the Page freshness dialog. */
   currentHeadSha: string | null;
   /** Per-reference drift computed server-side at view time (ADR-0002).
    *  Null when the check itself failed — rendered as "unknown". */
@@ -51,6 +54,11 @@ type Props = {
   /** Drift + Lag + the repair recommendation, one shared verdict (ADR-0041).
    *  Null only when drift itself could not be computed. */
   freshness: FreshnessVerdict | null;
+  /** The verdict's Checkout remedy with its one wording (ADR-0059); null
+   *  when it names none, or when there is no verdict. */
+  remedy: CheckoutRemedyNotice | null;
+  /** The Trunk basis Lag was counted on, `<ref>@<sha>`; null without one. */
+  basis: string | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
@@ -65,6 +73,8 @@ export function ReaderShell({
   currentHeadSha,
   drift,
   freshness,
+  remedy,
+  basis,
   related,
   wikiLocationBase,
   children,
@@ -82,6 +92,12 @@ export function ReaderShell({
   // asked of the anchor, never of the generation stamp alone.
   const anchorSha = freshnessAnchor(frontmatter) ?? frontmatter.generated_at_sha;
   const revalidated = anchorSha === frontmatter.verified_at_sha;
+  // One commit however each side abbreviates it: HEAD arrives at the basis
+  // label's 12 characters, an anchor at whatever length it was stamped.
+  const headMoved = currentHeadSha !== null && !sameCommit(currentHeadSha, anchorSha);
+  const bannerShown = drift !== null && freshness !== null && freshness.tone !== "none";
+  // A Category cites nothing by design (ADR-0032), so no Lag is shown for it.
+  const showsLag = freshness !== null && roleOf(frontmatter) !== "category";
 
   // Two lookups over every Page in the project, rebuilt on nothing but a new
   // `pages` array: they are read once per CrossLink in the rendered MDX, so a
@@ -194,11 +210,12 @@ export function ReaderShell({
                   now includes a Fresh Page with high Lag (ADR-0041): still
                   accurate, possibly incomplete. `tone: "none"` is the silent
                   case. */}
-              {drift && freshness && freshness.tone !== "none" && (
+              {bannerShown && (
                 <DriftBanner
                   slug={slug}
                   drift={drift}
                   verdict={freshness}
+                  basis={basis}
                   stamps={frontmatter}
                   onRegenerate={() => setRegenOpen(true)}
                   onOpenRef={setOpenCitation}
@@ -358,19 +375,37 @@ export function ReaderShell({
                       <dt className="text-muted-foreground">HEAD</dt>
                       <dd
                         className={`font-mono ${
-                          currentHeadSha !== anchorSha
-                            ? "text-amber-700 dark:text-amber-400"
-                            : ""
+                          headMoved ? "text-amber-700 dark:text-amber-400" : ""
                         }`}
+                        title={
+                          remedy?.kind === "pull"
+                            ? "HEAD is older than this Page's evidence"
+                            : undefined
+                        }
                       >
                         {currentHeadSha}
                       </dd>
                     </div>
                   )}
                 </dl>
+                {/* Why Lag is unknown, where nothing else says it. A Lag no
+                    Revalidation can restore (no trunk, git too old, unreadable
+                    history) no longer takes the verdict's recovery branch
+                    (ADR-0041, amended 2026-09-24), so a Fresh Page reads tone
+                    "none" and no banner carries the reason. The rail shows
+                    no Lag figure otherwise: the banner's Lag row, which names
+                    the Trunk basis, is where Lag is read. */}
+                {showsLag && !bannerShown && freshness.lag.kind === "unknown" && (
+                  <p className="mt-2 text-[11px] text-muted-foreground">
+                    {freshness.lag.reason}
+                  </p>
+                )}
+                {/* Under a Checkout remedy the dialog this opens is the remedy
+                    view: it names the remedy and offers no write. */}
                 <Button
                   variant="outline"
                   size="sm"
+                  aria-haspopup="dialog"
                   onClick={() => setRegenOpen(true)}
                   className="mt-3 w-full"
                 >
@@ -427,6 +462,9 @@ export function ReaderShell({
           headSha={currentHeadSha}
           wikiLocationBase={wikiLocationBase}
           recommended={freshness?.recommended ?? null}
+          // With no verdict nothing was judged, so nothing is withheld.
+          alternates={freshness?.alternates ?? REPAIR_ACTIONS}
+          remedy={remedy}
           // Drift that could not be computed keeps Refresh on offer, as before.
           hasStaleRefs={drift ? drift.refs.some((ref) => ref.status === "stale") : true}
         />

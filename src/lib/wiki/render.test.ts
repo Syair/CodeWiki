@@ -105,4 +105,28 @@ describe("compilePage", () => {
     const source = page("<Note>{eval('1+1')}</Note>\n");
     await expect(compilePage(source)).rejects.toThrow(/eval/i);
   });
+
+  it("reads a sha YAML would take for a number as a string, as every other read does", async () => {
+    // Unquoted, both parse as numbers; drift and get_page requote them, so
+    // the reader must too, or it shows a Page they accept as malformed.
+    const source = [
+      "---",
+      "title: Test",
+      "type: module",
+      "generated_at_sha: 1234567",
+      "references:",
+      "  - kind: file",
+      "    path: src/a.ts",
+      "    located_at: 1234e5678901",
+      "---",
+      "",
+      "Prose.",
+      "",
+    ].join("\r\n");
+    const { frontmatter, content } = await compilePage(source);
+
+    expect(frontmatter.generated_at_sha).toBe("1234567");
+    expect(frontmatter.references[0]?.located_at).toBe("1234e5678901");
+    expect(renderToStaticMarkup(content)).toContain("Prose.");
+  });
 });

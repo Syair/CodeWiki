@@ -3,6 +3,8 @@ import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/lib/git";
+import { fixedPlacement } from "@/lib/wiki/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement-summary";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { sweepDrift } from "./sweep";
@@ -147,6 +149,9 @@ describe("checkDriftForPaths", () => {
       target: { cwd, wikiDir },
       selection: { kind: "citing", paths: ["src/auth.ts"] },
       git,
+      // Hashless References must reach the baseline diff: a full clone's
+      // placement, where every stored value is on the trunk line.
+      placement: fixedPlacement(),
       _resolver: async () => {
         calls.resolved++;
         return { startLine: 1, endLine: 1, text: "export function login() {}", signature: "login" };
@@ -193,7 +198,7 @@ describe("checkDriftForPaths", () => {
     const clean = await checkDriftForPaths({ cwd, wikiDir }, undefined, {
       git: createFakeGit({ dirtyFiles: [] }),
     });
-    expect(clean).toEqual({ ok: true, paths: [], pages: [] });
+    expect(clean).toEqual({ ok: true, paths: [], pages: [], checkoutBehind: 0 });
 
     const uncited = await checkDriftForPaths({ cwd, wikiDir }, ["src/other.ts"], {
       git: createFakeGit({}),
@@ -239,6 +244,72 @@ describe("checkDriftForPaths", () => {
     // turn this targeted check into a broken page.
     expect(result.pages[1]?.state).not.toBe("broken");
     await expect(stat(routingMapPath(wikiDir))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("counts a Page it cannot compare at all instead of listing it (ADR-0059)", async () => {
+    const page = (slug: string, anchor: string, locatedAt?: string) =>
+      [
+        "---",
+        `id: ${slug.toUpperCase().replace(/-/g, "")}`,
+        `title: ${slug}`,
+        "type: flow",
+        `generated_at_sha: ${anchor}`,
+        "references:",
+        "  - kind: symbol",
+        "    path: src/auth.ts",
+        "    symbol: login",
+        ...(locatedAt ? [`    located_at: ${locatedAt}`] : []),
+        "  - kind: symbol",
+        "    path: src/auth.ts",
+        "    symbol: logout",
+        "---",
+        "",
+        `# ${slug}`,
+        "",
+      ].join("\n");
+    const write = async (slug: string, anchor: string, locatedAt?: string) =>
+      writeFile(
+        join(wikiDir, `${slug}.mdx`),
+        await captureReferenceHashes(page(slug, anchor, locatedAt), cwd),
+        "utf8",
+      );
+    await write("behind", "c0ffee1");
+    await write("partly-behind", "abc1234", "c0ffee1");
+    await write("compared", "abc1234");
+    // Compared, logout would read Broken on every Page.
+    await writeFile(
+      join(cwd, "src", "auth.ts"),
+      TS_FILE.replace("export function logout(): void {}\n", ""),
+      "utf8",
+    );
+    const placement = fixedPlacement(
+      (value): Placement =>
+        value === "c0ffee1"
+          ? { class: "newer", full: `c0ffee1${"0".repeat(33)}`, line: "tracking" }
+          : { class: "line", full: value, line: "local" },
+    );
+
+    const result = await checkDriftForPaths({ cwd, wikiDir }, ["src/auth.ts"], {
+      git: createFakeGit({ changedFiles: ["src/auth.ts"] }),
+      placement,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.checkoutBehind).toBe(1);
+    expect(result.pages.map((p) => [p.slug, p.state])).toEqual([
+      ["compared", "broken"],
+      // Only one Reference is behind: the Page stays listed, and the Broken
+      // one it could compare still decides its state.
+      ["partly-behind", "broken"],
+    ]);
+    const partly = result.pages.find((p) => p.slug === "partly-behind")!;
+    expect(partly.refs[0].notCompared).toEqual({
+      cause: "checkout-behind",
+      value: "location",
+      commit: "c0ffee1",
+    });
+    expect(partly.refs[1].status).toBe("broken");
   });
 
   it("fails with no-git when dirty files can't be determined and no paths given", async () => {

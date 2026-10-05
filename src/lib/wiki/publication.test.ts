@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import {
   prepare,
@@ -412,6 +412,57 @@ describe("Publication", () => {
       if (result.ok) return;
       expect(result.code).toBe("anchor-unavailable");
       expect(result.errors[0]).toContain("not a git repository");
+    });
+
+    // Reads resolve the trunk on the Trunk basis from P5.1 (ADR-0059); every
+    // write keeps today's local-trunk rule until P5.2 moves stamping onto the
+    // Tracking ref. These pin that no stamping rule moved in between.
+    describe("keeps the local-trunk rule while reads move to the Trunk basis", () => {
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      it("ignores a stale CODEWIKI_TRUNK_REMOTE, exactly as before", async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
+        const result = await resolveAnchor({
+          cwd,
+          wikiDir,
+          git: createFakeGit({ headSha: "abc1234", trunk: { remoteRefs: ["origin/main"] } }),
+          now: () => new Date("2026-09-24T09:00:00.000Z"),
+        });
+
+        expect(result).toEqual({
+          ok: true,
+          anchor: { sha: "abc1234", at: "2026-09-24T09:00:00.000Z", trunk: "main" },
+        });
+        expect(JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8"))).toEqual({
+          trunk: "main",
+        });
+      });
+
+      it("still refuses a clone whose trunk exists only as origin/main", async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "");
+        const result = await resolveAnchor({
+          cwd,
+          wikiDir,
+          git: createFakeGit({
+            headSha: "abc1234",
+            trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: "main" },
+          }),
+        });
+
+        expect(result).toEqual({
+          ok: false,
+          code: "off-trunk",
+          errors: [
+            `Cannot determine the trunk for ${cwd}: no origin/HEAD, and neither "main" nor ` +
+              `"master" exists locally. Declare one in policy.json (e.g. {"trunk": "develop"}).`,
+          ],
+        });
+        await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
+          code: "ENOENT",
+        });
+      });
     });
 
     it("stamps a carried anchor instead of re-reading HEAD", async () => {

@@ -13,6 +13,8 @@
  */
 
 import type { RefStatus } from "@/lib/drift";
+import type { LagUnknownCause } from "@/lib/wiki/lag";
+import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import type { PageType, Reference } from "@/lib/wiki/schema";
 
 /**
@@ -50,6 +52,45 @@ export const STATE_LABEL: Record<RefStatus, string> = {
   stale: "Stale — code changed since generation",
   broken: "Broken — citations no longer resolve",
   unknown: "Unknown — not checked yet",
+};
+
+/**
+ * A Reference held out of the comparison because its evidence is newer than
+ * this checkout (**Checkout behind**, ADR-0059). Its drift status is
+ * `unknown`, but it is not a citation Drift compared and could not decide, so
+ * it gets its own label and a hollow dot rather than the unknown fill: the
+ * checkout's age is not evidence about the Page either way.
+ */
+export const CHECKOUT_BEHIND_LABEL = "Newer than this checkout";
+export const CHECKOUT_BEHIND_DOT = "border border-muted-foreground/60 bg-transparent";
+
+/**
+ * Each **Checkout remedy** as a count or a chip names it ("3 pull"). The
+ * sentence a reader acts on is `remedyInstruction`'s, which the verdict's
+ * reason already ends with; these names never replace it, they only label.
+ */
+export const REMEDY_NAME: Record<CheckoutRemedy, string> = {
+  pull: "pull",
+  "fetch-full-history": "fetch full history",
+};
+
+/**
+ * Each cause of an Unknown Lag as a count names it ("3 off trunk"), in the
+ * order a summary lists them: the Page's own anchor first, then this
+ * checkout, then this clone and its git. A Page's sentence for its cause is
+ * `lagUnknown`'s, the one table in `lag.ts`; these only label a count. Typed
+ * over every cause, so a new one cannot reach a summary unnamed.
+ */
+export const LAG_UNKNOWN_CAUSE_NAME: Record<LagUnknownCause, string> = {
+  "no-anchor": "no anchor",
+  "off-line": "off trunk",
+  "checkout-behind": "newer than this checkout",
+  "fetch-full-history": "past shallow history",
+  "no-trunk": "no trunk",
+  "git-too-old": "git too old",
+  "history-unreadable": "history unreadable",
+  "git-timed-out": "git timed out",
+  failed: "failed",
 };
 
 /**

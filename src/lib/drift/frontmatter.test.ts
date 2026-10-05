@@ -1,5 +1,6 @@
+import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { joinPage, splitPage } from "./frontmatter";
+import { joinPage, requoteFrontmatter, splitPage } from "./frontmatter";
 
 const VALID = `---
 title: Login flow
@@ -106,5 +107,128 @@ describe("coercible-scalar recovery (sci-notation shas)", () => {
     const out = joinPage(split.data, split.body);
     expect(out).toMatch(/generated_at_sha: ["']9e55896["']/);
     expect(splitPage(out)!.frontmatter.generated_at_sha).toBe("9e55896");
+  });
+});
+
+describe("nested Location commits (ADR-0059)", () => {
+  const page = (refs: string) =>
+    `---\ntitle: T\ntype: flow\ngenerated_at_sha: abc1234\nreferences:\n${refs}---\n\nBody.\n`;
+
+  it("reads an indented located_at YAML would coerce to a number as the sha it is", () => {
+    const split = splitPage(
+      page(
+        [
+          "  - kind: symbol",
+          "    path: src/a.ts",
+          "    symbol: a",
+          "    located_at: 123456789012",
+          "  - kind: file",
+          "    path: src/b.ts",
+          "    located_at: 1234e5678901",
+          "  - located_at: 000012345678",
+          "    kind: lines",
+          "    path: src/c.ts",
+          "    lines: [1, 9]",
+          "",
+        ].join("\n"),
+      ),
+    );
+    expect(split).not.toBeNull();
+    expect(split!.frontmatter.references.map((ref) => ref.located_at)).toEqual([
+      "123456789012",
+      "1234e5678901",
+      "000012345678",
+    ]);
+    // Nothing else nested is touched: lines stay numbers.
+    const lines = split!.frontmatter.references[2];
+    expect(lines.kind === "lines" && lines.lines).toEqual([1, 9]);
+  });
+
+  it("reads a sequence item at column 0 too, and leaves hex and quoted values alone", () => {
+    const split = splitPage(
+      page(
+        [
+          "- located_at: 9e5589612345",
+          "  kind: file",
+          "  path: src/a.ts",
+          "- kind: file",
+          "  path: src/b.ts",
+          "  located_at: '777777777777'",
+          "- kind: file",
+          "  path: src/c.ts",
+          "  located_at: 06eb106abcde",
+          "",
+        ].join("\n"),
+      ),
+    );
+    expect(split!.frontmatter.references.map((ref) => ref.located_at)).toEqual([
+      "9e5589612345",
+      "777777777777",
+      "06eb106abcde",
+    ]);
+  });
+
+  it("round-trips a recovered value as a quoted string", () => {
+    const split = splitPage(page("  - kind: file\n    path: src/a.ts\n    located_at: 123456789012\n"))!;
+    const out = joinPage(split.data, split.body);
+    expect(out).toMatch(/located_at: ["']123456789012["']/);
+    expect(splitPage(out)!.frontmatter.references[0].located_at).toBe("123456789012");
+  });
+
+  it("does not quote a nested key that is not a Location commit", () => {
+    // `symbol: 1234` stays YAML's number, so the Reference fails validation as before.
+    expect(splitPage(page("  - kind: symbol\n    path: src/a.ts\n    symbol: 1234\n"))).toBeNull();
+  });
+});
+
+/**
+ * The reader's MDX compile parses frontmatter itself, so it is handed the
+ * source requoted as every other read requotes it; nothing else may change.
+ */
+describe("requoteFrontmatter", () => {
+  const source = (eol: string) =>
+    [
+      "---",
+      "title: T",
+      "type: flow",
+      "generated_at_sha: 1234567",
+      "references:",
+      "  - kind: file",
+      "    path: src/a.ts",
+      "    located_at: 1234e5678901",
+      "---",
+      "",
+      "Body with generated_at_sha: 1234567 in prose.",
+      "",
+    ].join(eol);
+
+  it("quotes exactly what splitPage quotes, and leaves the body byte for byte", () => {
+    const out = requoteFrontmatter(source("\n"));
+    expect(out).toBe(
+      source("\n")
+        .replace("generated_at_sha: 1234567\n", 'generated_at_sha: "1234567"\n')
+        .replace("located_at: 1234e5678901", 'located_at: "1234e5678901"'),
+    );
+    const yaml = parse(out.slice(4, out.indexOf("\n---", 3))) as {
+      generated_at_sha: unknown;
+      references: Array<{ located_at: unknown }>;
+    };
+    expect(yaml.generated_at_sha).toBe("1234567");
+    expect(yaml.references[0].located_at).toBe("1234e5678901");
+    expect(out.split("\n")).toHaveLength(source("\n").split("\n").length);
+  });
+
+  it("keeps a CRLF page's line breaks", () => {
+    const out = requoteFrontmatter(source("\r\n"));
+    expect(out).toContain('generated_at_sha: "1234567"\r\n');
+    expect(out).toContain('    located_at: "1234e5678901"\r\n---');
+    expect(out.replace(/"/g, "")).toBe(source("\r\n"));
+  });
+
+  it("returns a source with nothing to quote, or no frontmatter, unchanged", () => {
+    const plain = "---\ntitle: T\ngenerated_at_sha: abc1234\n---\n\nBody.\n";
+    expect(requoteFrontmatter(plain)).toBe(plain);
+    expect(requoteFrontmatter("# No frontmatter\n")).toBe("# No frontmatter\n");
+    expect(requoteFrontmatter("---\ntitle: 1234567\n")).toBe("---\ntitle: 1234567\n");
   });
 });

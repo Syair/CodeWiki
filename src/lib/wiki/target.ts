@@ -1,6 +1,7 @@
 import { stat } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import {
+  containsPath,
   effectiveWikiDir,
   getCurrentProject,
   getProjectByPath,
@@ -137,6 +138,18 @@ export async function resolveAgentWikiTarget(
       throw new WikiNotGeneratedError(
         "Invalid CodeWiki target configuration: CODEWIKI_TARGET and " +
           "CODEWIKI_WIKI_DIR must both be absolute paths.",
+      );
+    }
+    // The rule the registry applies to an outputPath (ADR-0023), for the same
+    // reason and one more: CodeWiki writes and relocates the wiki dir as a
+    // directory it owns, and a wiki dir holding the source root has no
+    // deployment shape to derive, since its Pages would sit among the very
+    // code they cite (ADR-0059).
+    if (containsPath(configuredWikiDir, configuredCwd)) {
+      throw new WikiNotGeneratedError(
+        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR " +
+          `${configuredWikiDir} is CODEWIKI_TARGET ${configuredCwd} or contains it. ` +
+          "Point it at a directory CodeWiki can own outright.",
       );
     }
     if (callCwd && !samePath(callCwd, configuredCwd)) {

@@ -44,26 +44,75 @@ const YAML_COERCIBLE =
   /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$|^(?:true|false|null|yes|no|on|off|~|\.inf|\.nan)$/i;
 
 /**
+ * Nested keys that are always strings: a Reference's Location commit
+ * (ADR-0059). A 12-character all-digit sha turns up in about 1 of 280 stamps,
+ * and `1234e5678901` parses as a float, so an unquoted one would read as a
+ * number, fail the schema and drop the Page.
+ */
+const NESTED_STRING_SCALAR_KEYS = new Set(["located_at"]);
+
+/** YAML numbers, the only coercion a hex sha can fall into. */
+const YAML_NUMERIC = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?$/;
+
+/**
  * Quote the value of any top-level string-typed key that YAML would otherwise
  * coerce to a non-string. Pure preservation: a quoted string has the same value
  * as the bare token, so this only *prevents* misparsing — and because the
- * coercible tokens have no spaces or quotes, no escaping is needed. Only
- * top-level keys (no leading whitespace) are touched, so nested `references`
- * entries and `lines: [1, 9]` are untouched.
+ * coercible tokens have no spaces or quotes, no escaping is needed. Top-level
+ * keys (no leading whitespace) get the full rule. Indented keys are touched
+ * only when named in {@link NESTED_STRING_SCALAR_KEYS}, and only for a value
+ * YAML would read as a number, so every other nested `references` entry and
+ * `lines: [1, 9]` are untouched.
  */
 function requoteStringScalars(rawYaml: string): string {
   return rawYaml
     .split("\n")
-    .map((line) => {
-      const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
-      if (!m) return line;
-      const [, key, value] = m;
-      if (!STRING_SCALAR_KEYS.has(key)) return line;
-      if (/^["']/.test(value)) return line; // already quoted
-      if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
-      return `${key}: "${value}"`;
+    .map((raw) => {
+      // A CRLF block's lines keep their "\r" here (the reader's compile reads
+      // the source as stored): it is set aside so the patterns see the text,
+      // and put back, so a line only ever gains quotes.
+      const cr = raw.endsWith("\r") ? "\r" : "";
+      return `${requoteLine(cr ? raw.slice(0, -1) : raw)}${cr}`;
     })
     .join("\n");
+}
+
+function requoteLine(line: string): string {
+  // Indented, or a sequence item's first key (`- located_at: …`), which
+  // YAML allows at column 0 under a top-level key.
+  const nested = /^([ \t]*-[ \t]+|[ \t]+)([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+  if (nested) {
+    const [, lead, key, value] = nested;
+    if (!NESTED_STRING_SCALAR_KEYS.has(key)) return line;
+    if (!YAML_NUMERIC.test(value)) return line; // quoted, or a genuine string
+    return `${lead}${key}: "${value}"`;
+  }
+  const m = /^([A-Za-z_][A-Za-z0-9_]*):[ \t]+(\S.*?)[ \t]*$/.exec(line);
+  if (!m) return line;
+  const [, key, value] = m;
+  if (!STRING_SCALAR_KEYS.has(key)) return line;
+  if (/^["']/.test(value)) return line; // already quoted
+  if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
+  return `${key}: "${value}"`;
+}
+
+/**
+ * `source` with its frontmatter requoted exactly as {@link splitPageRaw}
+ * requotes it before parsing, every other byte kept (line breaks, the body,
+ * each line's count), for a parser that reads the frontmatter itself: the
+ * reader's MDX compile. Without it an unquoted `generated_at_sha: 1234567`,
+ * or a Reference's `located_at: 1234e5678901`, parses there as a number and
+ * fails the schema, so the reader shows a Page as malformed that drift,
+ * get_page and every sweep read without complaint.
+ */
+export function requoteFrontmatter(source: string): string {
+  if (!source.startsWith("---")) return source;
+  const close = source.indexOf("\n---", 3);
+  if (close === -1) return source;
+  const open = source.indexOf("\n", 0) + 1;
+  const rawYaml = source.slice(open, close);
+  const requoted = requoteStringScalars(rawYaml);
+  return requoted === rawYaml ? source : source.slice(0, open) + requoted + source.slice(close);
 }
 
 /**

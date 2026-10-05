@@ -3,6 +3,7 @@ import { driftDashboardPages } from "./drift-payload";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import type { PageLag } from "./lag";
 import type { PageDriftDetail } from "@/lib/drift";
+import { UNPLACED } from "./placement-summary";
 
 const lag: PageLag = { kind: "known", commits: 3, spanMs: 86_400_000, anchoredAt: 1 };
 const freshness = {
@@ -20,6 +21,7 @@ const page = (refs: PageDriftDetail["refs"]): PageDriftDetail => ({
   verified_at_sha: null,
   state: "stale",
   refs,
+  placement: { trunk: "main", newer: [], shallow: [], incomplete: false },
 });
 
 describe("driftDashboardPages", () => {
@@ -161,6 +163,7 @@ describe("the freshness verdict each row carries", () => {
           verified_at_sha: null,
           state: "unknown",
           refs: [],
+          placement: UNPLACED,
           unreadable: true,
         },
       ],
@@ -170,6 +173,54 @@ describe("the freshness verdict each row carries", () => {
     expect(unreadable.citations).toBeNull();
     expect(unreadable.verdict.drift).toBe("unknown");
     expect(unreadable.verdict.lag.kind).toBe("unknown");
+  });
+
+  it("reads each row's own placement, so a Checkout remedy reaches the dashboard", () => {
+    const notCompared = { cause: "checkout-behind" as const, value: "evidence" as const, commit: "abc" };
+    const [projected] = driftDashboardPages(
+      [
+        {
+          ...page([
+            { ref: { kind: "file", path: "a.ts" }, status: "unknown", reason: "Not compared.", notCompared },
+            { ref: { kind: "file", path: "b.ts" }, status: "stale", reason: "changed" },
+          ]),
+          placement: { trunk: "main", newer: ["abc"], shallow: [], incomplete: false },
+        },
+      ],
+      freshness,
+    );
+
+    expect(projected.verdict).toMatchObject({
+      remedy: "pull",
+      recommended: null,
+      alternates: [],
+      headline: "Newer than this checkout",
+    });
+    expect(projected.verdict.reason).toContain("Pull main in the code repository");
+    // Narrowed for display, the held-back Reference still says why.
+    expect(projected.refs.map((ref) => [ref.ref.path, ref.notCompared])).toEqual([
+      ["a.ts", notCompared],
+      ["b.ts", undefined],
+    ]);
+    expect(projected.refs[1]).not.toHaveProperty("notCompared");
+  });
+
+  it("reads a row with no placement as unplaced: today's verdict, no remedy", () => {
+    const refs: PageDriftDetail["refs"] = [
+      { ref: { kind: "file", path: "a.ts" }, status: "fresh", reason: "unchanged" },
+      { ref: { kind: "file", path: "b.ts" }, status: "fresh", reason: "unchanged" },
+      { ref: { kind: "file", path: "c.ts" }, status: "fresh", reason: "unchanged" },
+      { ref: { kind: "file", path: "d.ts" }, status: "stale", reason: "changed" },
+    ];
+    // A row from before placement existed, as a stale cache entry could hand over.
+    const legacy: Partial<PageDriftDetail> = page(refs);
+    delete legacy.placement;
+    const [unplaced] = driftDashboardPages([legacy as PageDriftDetail], freshness);
+    const [explicit] = driftDashboardPages([{ ...page(refs), placement: UNPLACED }], freshness);
+
+    expect(unplaced.verdict.remedy).toBeNull();
+    expect(unplaced.verdict).toEqual(explicit.verdict);
+    expect(unplaced.verdict.recommended).toBe("refresh");
   });
 
   it("reports Unknown Lag rather than zero for a Page the projection missed", () => {

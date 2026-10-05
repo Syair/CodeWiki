@@ -147,6 +147,7 @@ describe("diffOutputOf", () => {
     ["gamma", "PAGE_C"],
     ["delta", "PAGE_D"],
     ["epsilon", "PAGE_E"],
+    ["zeta", "PAGE_F"],
   ]);
 
   const page = (slug: string, result: RefreshPageResult) => ({ slug, result });
@@ -178,6 +179,15 @@ describe("diffOutputOf", () => {
           slug: "epsilon",
           paths: ["src/a.ts"],
           message: "src/a.ts has uncommitted changes.",
+        }),
+        // A checkout behind the Page says nothing about the diff under test.
+        page("zeta", {
+          status: "needs-checkout-remedy",
+          slug: "zeta",
+          remedy: "pull",
+          code: "checkout-behind",
+          values: ["c0ffee1"],
+          message: "Pull main in the code repository before any write on this Page.",
         }),
       ],
       [],

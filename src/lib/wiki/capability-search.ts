@@ -15,7 +15,10 @@
  * via `checkReference` — no parallel drift logic). **Broken** capabilities
  * are suppressed — a pointer to code that no longer exists is worse than no
  * result — and **stale** ones are returned flagged so the caller verifies
- * against the live Source window before reuse.
+ * against the live Source window before reuse. A hit whose owning Page holds
+ * evidence newer than this checkout (**Checkout behind**, ADR-0059) is never
+ * compared, so it is returned unverifiable and flagged, never suppressed: only
+ * a compared Broken proves the code is gone.
  *
  * Results are **deduplicated by `path#symbol`** (ADR-0026): capability
  * authoring is no longer Module-only, so one reusable function can be
@@ -25,14 +28,29 @@
  * wrapper (`capabilitySearchHits`) is what the MCP operation calls.
  */
 
+import { pageEvidenceValues } from "@/lib/drift/baseline";
 import {
   checkReference,
+  COMPARED,
   createSweepResolver,
+  referencePlacement,
   type FileCache,
+  type RefPlacement,
   type RefStatus,
 } from "@/lib/drift/check";
+import { splitPage } from "@/lib/drift/frontmatter";
 import { type SymbolResolver } from "@/lib/drift/symbol-index";
-import { capabilityReference, type Capability, type CapabilityStatus } from "./schema";
+import type { GitPort } from "@/lib/git";
+import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
+import type { Placement } from "./placement-summary";
+import { readPage } from "./read";
+import {
+  capabilityReference,
+  referenceUnitKey,
+  type Capability,
+  type CapabilityStatus,
+  type Frontmatter,
+} from "./schema";
 import {
   loadOrBuildRoutingMapReadOnly,
   symbolUnit,
@@ -125,17 +143,59 @@ export type CapabilityHit = {
    * capabilities never appear at all.
    */
   stale: boolean;
+  /**
+   * True when the owning Page's evidence is newer than this checkout, so the
+   * symbol was not compared (ADR-0059): `driftState` is unknown and the hit
+   * unverifiable until the checkout catches up.
+   */
+  checkoutBehind: boolean;
 };
 
 export const CAPABILITY_SEARCH_MAX = 50;
 const CAPABILITY_REFERENCE_CONCURRENCY = 8;
 
 /**
+ * Each owning Page's frontmatter, read and split once per distinct slug. A
+ * Page that no longer reads (deleted or malformed since the map was built)
+ * contributes no evidence values, so its hits are compared as before.
+ */
+async function owningPages(
+  wikiDir: string,
+  slugs: readonly string[],
+): Promise<Map<string, Frontmatter>> {
+  const pages = new Map<string, Frontmatter>();
+  await Promise.all(
+    [...new Set(slugs)].map(async (slug) => {
+      const raw = await readPage(slug, wikiDir).catch(() => null);
+      const split = raw ? splitPage(raw.source) : null;
+      if (split) pages.set(slug, split.frontmatter);
+    }),
+  );
+  return pages;
+}
+
+/**
+ * The placement of one hit: its owning Page's anchor, plus the `located_at`
+ * of the Page's Reference to the same citation unit, when it cites one.
+ */
+function hitPlacement(
+  capability: Capability,
+  frontmatter: Frontmatter | undefined,
+  placed: ReadonlyMap<string, Placement>,
+): RefPlacement {
+  if (!frontmatter) return COMPARED;
+  const unit = referenceUnitKey(capabilityReference(capability));
+  const cited = frontmatter.references.find((ref) => referenceUnitKey(ref) === unit);
+  return referencePlacement(frontmatter, cited ?? {}, placed);
+}
+
+/**
  * Capability search over the wiki at `wikiDir`, drift-checked against the
  * source at `cwd`. Scores more candidates than the limit, drops the Broken
  * ones, then trims — so suppression doesn't starve the result list when
  * enough live candidates exist. `resolver` is injectable for tests, like
- * `checkPageDrift`'s.
+ * `checkPageDrift`'s, and so is `placement`, which production opens once per
+ * request, and only when something matched.
  */
 export async function capabilitySearchHits(
   cwd: string,
@@ -147,12 +207,26 @@ export async function capabilitySearchHits(
     /** Build one resolver for this request when the caller needs a production seam. */
     resolverFactory?: () => SymbolResolver;
     files?: FileCache;
+    placement?: EvidencePlacement;
+    git?: GitPort;
   } = {},
 ): Promise<CapabilityHit[]> {
   const limit = Math.max(1, Math.min(CAPABILITY_SEARCH_MAX, opts.limit ?? 8));
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
   // Over-fetch before suppression: broken hits are dropped below.
   const scored = searchCapabilities(map, query, { limit: limit * 2 });
+  if (scored.length === 0) return [];
+
+  // Each distinct owning Page is read once (at most 2 x limit), and every
+  // value they hold is placed in one call against one placement.
+  const [placement, pages] = await Promise.all([
+    opts.placement ?? openEvidencePlacement({ cwd, wikiDir }, opts.git ? { git: opts.git } : {}),
+    owningPages(
+      wikiDir,
+      scored.map((item) => item.entry.slug),
+    ),
+  ]);
+  const placed = await placement.place([...new Set([...pages.values()].flatMap(pageEvidenceValues))]);
 
   // All references in one request share both the bounded source-file cache
   // and a resolver index.  Work is parallel but indexed assignment preserves
@@ -160,22 +234,25 @@ export async function capabilitySearchHits(
   const files: FileCache = opts.files ?? new Map();
   const resolver =
     opts.resolver ?? (opts.resolverFactory ? opts.resolverFactory() : createSweepResolver());
-  const drifts = new Array<RefStatus>(scored.length);
+  const drifts = new Array<{ status: RefStatus; behind: boolean }>(scored.length);
   let next = 0;
   const worker = async (): Promise<void> => {
     for (let index = next++; index < scored.length; index = next++) {
       const item = scored[index];
       // No git baseline (`changed: null`): captured hashes are the source of
       // truth, exactly as in the serial implementation.
-      drifts[index] = (
-        await checkReference(
-          capabilityReference(item.capability),
-          null,
-          cwd,
-          resolver,
-          files,
-        )
-      ).status;
+      const drift = await checkReference(
+        capabilityReference(item.capability),
+        null,
+        cwd,
+        resolver,
+        hitPlacement(item.capability, pages.get(item.entry.slug), placed),
+        files,
+      );
+      drifts[index] = {
+        status: drift.status,
+        behind: drift.notCompared?.cause === "checkout-behind",
+      };
     }
   };
   await Promise.all(
@@ -193,10 +270,13 @@ export async function capabilitySearchHits(
       status: capability.status,
       page: { slug: entry.slug, title: entry.title },
       score,
-      driftState: drifts[index],
-      verifiable: drifts[index] === "fresh" || drifts[index] === "stale",
-      stale: drifts[index] === "stale",
+      driftState: drifts[index].status,
+      verifiable: drifts[index].status === "fresh" || drifts[index].status === "stale",
+      stale: drifts[index].status === "stale",
+      checkoutBehind: drifts[index].behind,
     }))
+    // A Checkout-behind hit is Unknown, never Broken: only what was compared
+    // and found gone is suppressed.
     .filter((hit) => hit.driftState !== "broken")
     .slice(0, limit);
 }

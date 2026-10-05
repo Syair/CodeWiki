@@ -1,5 +1,6 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm, stat } from "node:fs/promises";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createFakeGit, type GitPort } from "@/lib/git";
+import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { contentHash } from "@/lib/drift/hash";
@@ -8,9 +9,17 @@ import { indexSymbols } from "@/lib/drift/symbol-index";
 import { createSweepResolver } from "@/lib/drift/check";
 import type { FileCache } from "@/lib/drift/check";
 import { CapabilitySchema, FrontmatterSchema, type Capability } from "./schema";
-import { buildRoutingMap, type PageInput } from "./routing-map";
+import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "./routing-map";
 import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
-import { WIKI_DIR } from "./read";
+import { fixedPlacement, type EvidencePlacement } from "./evidence-placement";
+import type { Placement } from "./placement-summary";
+import { readPage, WIKI_DIR } from "./read";
+
+// A pass-through spy, so a test can count the Page reads one search makes.
+vi.mock("./read", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./read")>();
+  return { ...actual, readPage: vi.fn(actual.readPage) };
+});
 
 function cap(over: Partial<Capability> = {}): Capability {
   return {
@@ -324,5 +333,158 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
       "formatCartLabel",
       "unknownCart",
     ]);
+  });
+
+  describe("Evidence placement (ADR-0059)", () => {
+    const newer = (value: string): Placement => ({
+      class: "newer",
+      full: value.padEnd(40, "0"),
+      line: "tracking",
+    });
+    const onLine = (value: string): Placement => ({ class: "line", full: value, line: "local" });
+
+    /** Records every `place` call, so a test sees what one request placed. */
+    function recording(classify: (value: string) => Placement) {
+      const inner = fixedPlacement(classify);
+      const asked: string[][] = [];
+      const placement: EvidencePlacement = {
+        facts: inner.facts,
+        get cost() {
+          return inner.cost;
+        },
+        place(values, opts) {
+          asked.push([...values]);
+          return inner.place(values, opts);
+        },
+        membership: (full) => inner.membership(full),
+        basisPositions: (fulls) => inner.basisPositions(fulls),
+      };
+      return { placement, asked };
+    }
+
+    it("returns every hit of a Checkout-behind Page flagged, the gone one included", async () => {
+      const { placement } = recording((value) => (value === "abc1234" ? newer(value) : onLine(value)));
+      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+        resolver,
+        placement,
+        limit: 4,
+      });
+
+      // Compared, emptyCart would be Broken and suppressed. Behind, nothing
+      // was compared: none is proof the code is gone, and none is verifiable.
+      expect(hits.map((hit) => hit.symbol).sort()).toEqual([
+        "computeCartValue",
+        "emptyCart",
+        "formatCartLabel",
+        "unknownCart",
+      ]);
+      for (const hit of hits) {
+        expect(hit).toMatchObject({
+          checkoutBehind: true,
+          driftState: "unknown",
+          verifiable: false,
+          stale: false,
+        });
+      }
+    });
+
+    it("holds back only the hit whose own citation was located at a newer commit", async () => {
+      await writeFile(
+        join(cwd, WIKI_DIR, "cart-module.mdx"),
+        (await readFile(join(cwd, WIKI_DIR, "cart-module.mdx"), "utf8")).replace(
+          "capabilities:",
+          [
+            "references:",
+            "  - kind: symbol",
+            "    path: src/cart.ts",
+            "    symbol: formatCartLabel",
+            "    located_at: bbbb222",
+            "capabilities:",
+          ].join("\n"),
+        ),
+        "utf8",
+      );
+      const { placement } = recording((value) => (value === "bbbb222" ? newer(value) : onLine(value)));
+      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+        resolver,
+        placement,
+        limit: 4,
+      });
+      const bySymbol = Object.fromEntries(hits.map((hit) => [hit.symbol, hit]));
+
+      expect(bySymbol.formatCartLabel).toMatchObject({ checkoutBehind: true, driftState: "unknown" });
+      expect(bySymbol.computeCartValue).toMatchObject({ checkoutBehind: false, driftState: "fresh" });
+      // The compared Broken hit is still suppressed.
+      expect(bySymbol.emptyCart).toBeUndefined();
+    });
+
+    it("reads each owning Page once, however many of its capabilities match", async () => {
+      // Persist the Routing map first, so the search's own map read reads no Page.
+      await loadOrBuildRoutingMap(join(cwd, WIKI_DIR));
+      vi.mocked(readPage).mockClear();
+
+      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+        resolver,
+        placement: fixedPlacement(),
+        limit: 4,
+      });
+
+      expect(hits).toHaveLength(3);
+      expect(vi.mocked(readPage).mock.calls.map(([slug]) => slug)).toEqual(["cart-module"]);
+    });
+
+    it("places every owning Page's evidence in one call, each value once", async () => {
+      await writeFile(
+        join(cwd, WIKI_DIR, "cart-labels.mdx"),
+        [
+          "---",
+          "id: CARTLABELS",
+          "title: Cart labels",
+          "type: flow",
+          "generated_at_sha: abc1234",
+          "verified_at_sha: cccc333",
+          "capabilities:",
+          "  - path: src/cart.ts",
+          "    symbol: cartLabelWidth",
+          "    purpose: measure a cart label before display",
+          "    status: exported",
+          "---",
+          "",
+          "# Cart labels",
+          "",
+        ].join("\n"),
+        "utf8",
+      );
+      const { placement, asked } = recording(onLine);
+      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
+        // Every symbol resolves, so no hit is suppressed and both Pages show.
+        resolver: async () => ({ startLine: 1, endLine: 1, text: "body", signature: "sig" }),
+        placement,
+        limit: 8,
+      });
+
+      expect(hits.map((hit) => hit.page.slug)).toContain("cart-labels");
+      expect(asked).toHaveLength(1);
+      expect([...asked[0]].sort()).toEqual(["abc1234", "cccc333"]);
+    });
+
+    it("opens no placement when nothing matched", async () => {
+      let opens = 0;
+      const fake = createFakeGit({});
+      const git: GitPort = {
+        ...fake,
+        async repoFacts(dir) {
+          opens += 1;
+          return fake.repoFacts(dir);
+        },
+      };
+      const hits = await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "quantum teleport", {
+        resolver,
+        git,
+      });
+
+      expect(hits).toEqual([]);
+      expect(opens).toBe(0);
+    });
   });
 });

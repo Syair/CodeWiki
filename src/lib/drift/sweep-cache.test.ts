@@ -3,12 +3,19 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { checkAllPagesDetailedCached } from "./check";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { checkAllPagesDetailedCached, type SweepOptions } from "./check";
 import { _clearSweepCache } from "./sweep-cache";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
-import { createFakeGit, systemGit, type GitPort } from "@/lib/git";
+import { createFakeGit, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import {
+  fixedPlacement,
+  openEvidencePlacement,
+  type CloneFacts,
+  type EvidencePlacement,
+} from "@/lib/wiki/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement-summary";
 
 const exec = promisify(execCb);
 
@@ -29,10 +36,10 @@ async function git(cwd: string, args: string): Promise<string> {
   return stdout.trim();
 }
 
-/** A fixture repo with login.ts committed, returning the commit sha. */
+/** A fixture repo on `main` with login.ts committed, returning the commit sha. */
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
   const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
-  await git(dir, "init -q");
+  await git(dir, "init -q -b main");
   await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   await git(dir, "add login.ts");
   await git(dir, 'commit -q -m "init"');
@@ -51,21 +58,48 @@ async function capturedHashes(
   };
 }
 
+/** A placement counting its `place` calls: one per sweep that actually ran. */
+function countingPlacement(inner: EvidencePlacement): EvidencePlacement & { places: number } {
+  const counted = {
+    places: 0,
+    get facts() {
+      return inner.facts;
+    },
+    get cost() {
+      return inner.cost;
+    },
+    place(values: readonly string[], opts?: { against?: string }) {
+      counted.places += 1;
+      return inner.place(values, opts);
+    },
+    membership: (full: string) => inner.membership(full),
+    basisPositions: (fulls: readonly string[]) => inner.basisPositions(fulls),
+  };
+  return counted;
+}
 
-describe("checkAllPagesDetailedCached", () => {
+// Every sweep here opens an Evidence placement on a real repository (ADR-0059),
+// about a dozen git spawns, and the placement cases sweep three or four times
+// over: 1.5-3s alone, which a loaded Windows runner can stretch past vitest's
+// default 5s on spawn latency alone.
+describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
   let dir: string;
   let sha: string;
   let wikiDir: string;
 
+  // The fixture's init and commit, which the same runner can stretch past
+  // vitest's default 10s hook timeout.
   beforeEach(async () => {
     _clearSweepCache();
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
     ({ dir, sha } = await makeRepo());
     wikiDir = join(dir, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
-  });
+  }, 20_000);
 
   afterEach(async () => {
     _clearSweepCache();
+    vi.unstubAllEnvs();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -81,10 +115,35 @@ describe("checkAllPagesDetailedCached", () => {
     };
   }
 
-  async function writePage(slug: string, refPath: string): Promise<void> {
+  /**
+   * One request's sweep, the way `sweepDrift` makes it: a placement opened on
+   * the target for this call alone, unless the test fixes one.
+   */
+  async function sweep(opts: SweepOptions = {}, placement?: EvidencePlacement) {
+    const target = { cwd: dir, wikiDir };
+    return checkAllPagesDetailedCached(
+      target,
+      placement ?? (await openEvidencePlacement(target, opts.git ? { git: opts.git } : {})),
+      opts,
+    );
+  }
+
+  /**
+   * A placement that asks git nothing and still yields a cache key: every
+   * value on the line, HEAD at the fixture commit. For the fake-git cases, so
+   * a refusal to cache is the one under test and not a missing key.
+   */
+  function cacheable(
+    facts: Partial<CloneFacts> = {},
+    classify?: (value: string) => Placement,
+  ): EvidencePlacement {
+    return fixedPlacement(classify, { cwd: dir, commonDir: join(dir, ".git"), head: sha, ...facts });
+  }
+
+  async function writePage(slug: string, refPath: string, anchor = sha): Promise<void> {
     await writeFile(
       join(wikiDir, `${slug}.mdx`),
-      `---\ntitle: ${slug}\ntype: module\ngenerated_at_sha: ${sha}\n` +
+      `---\ntitle: ${slug}\ntype: module\ngenerated_at_sha: ${anchor}\n` +
         `references:\n  - kind: file\n    path: ${refPath}\n---\n\nBody.\n`,
       "utf8",
     );
@@ -95,11 +154,11 @@ describe("checkAllPagesDetailedCached", () => {
     const asked: string[] = [];
     const git = countingSystemGit(asked);
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const first = await sweep({ git });
     expect(asked).not.toHaveLength(0);
 
     asked.length = 0;
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const second = await sweep({ git });
     expect(asked).toHaveLength(0);
     expect(second).toBe(first);
   });
@@ -109,11 +168,11 @@ describe("checkAllPagesDetailedCached", () => {
     const asked: string[] = [];
     const git = countingSystemGit(asked);
 
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    await sweep({ git });
     await writePage("page-b", "login.ts");
 
     asked.length = 0;
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const second = await sweep({ git });
     expect(asked).not.toHaveLength(0);
     expect(second.map((p) => p.slug)).toEqual(["page-a", "page-b"]);
   });
@@ -123,13 +182,13 @@ describe("checkAllPagesDetailedCached", () => {
     const asked: string[] = [];
     const git = countingSystemGit(asked);
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const first = await sweep({ git });
     expect(first[0].state).toBe("fresh");
 
     // Dirty the cited file: the repository content key must move.
     await writeFile(join(dir, "login.ts"), TS_FILE + "\nexport const x = 1;\n", "utf8");
     asked.length = 0;
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const second = await sweep({ git });
     expect(asked).not.toHaveLength(0);
     expect(second[0].state).toBe("stale");
   });
@@ -152,7 +211,7 @@ describe("checkAllPagesDetailedCached", () => {
       "utf8",
     );
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir });
+    const first = await sweep();
     expect(first[0].state).toBe("fresh");
 
     await writeFile(
@@ -160,7 +219,7 @@ describe("checkAllPagesDetailedCached", () => {
       TS_FILE.replace("user.length > 0", "user.trim().length > 0"),
       "utf8",
     );
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir });
+    const second = await sweep();
     expect(second[0].state).toBe("stale");
   });
 
@@ -168,11 +227,9 @@ describe("checkAllPagesDetailedCached", () => {
     await writePage("page-a", "login.ts");
     const asked: string[] = [];
     const git = countingSystemGit(asked);
+    const placement = await openEvidencePlacement({ cwd: dir, wikiDir }, { git });
 
-    const [first, second] = await Promise.all([
-      checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git }),
-      checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git }),
-    ]);
+    const [first, second] = await Promise.all([sweep({ git }, placement), sweep({ git }, placement)]);
     expect(second).toBe(first);
     expect(asked).toEqual([sha]);
   });
@@ -192,9 +249,9 @@ describe("checkAllPagesDetailedCached", () => {
       },
     };
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const first = await sweep({ git }, cacheable());
     expect(first[0].state).toBe("unknown");
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const second = await sweep({ git }, cacheable());
     expect(second[0].state).toBe("unknown");
     expect(asked).toEqual([sha, sha]);
   });
@@ -216,11 +273,11 @@ describe("checkAllPagesDetailedCached", () => {
       return resolved;
     };
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { resolver });
+    const first = await sweep({ resolver });
     expect(first[0].state).toBe("unknown");
     expect(first[0].refs[0].status).toBe("unknown");
 
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { resolver });
+    const second = await sweep({ resolver });
     expect(second[0].state).toBe("fresh");
     expect(second[0].refs[0].status).toBe("fresh");
     expect(calls).toBe(2);
@@ -248,9 +305,9 @@ describe("checkAllPagesDetailedCached", () => {
       };
     };
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { resolver });
+    const first = await sweep({ resolver });
     expect(first[0].refs.map((ref) => ref.status)).toEqual(["broken", "unknown"]);
-    const second = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { resolver });
+    const second = await sweep({ resolver });
     expect(second).toBe(first);
     expect(calls).toBe(2);
   });
@@ -264,14 +321,14 @@ describe("checkAllPagesDetailedCached", () => {
     const asked: string[] = [];
     const git = countingSystemGit(asked);
 
-    const first = await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const first = await sweep({ git });
     expect(first[0].state).toBe("unknown");
     expect(first[0].refs).toEqual([]);
     // Empty for want of evidence, not because the Page cites nothing.
     expect(first[0].unreadable).toBe(true);
 
     asked.length = 0;
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    await sweep({ git });
     expect(asked).not.toHaveLength(0);
   });
 
@@ -312,14 +369,14 @@ describe("checkAllPagesDetailedCached", () => {
       },
     };
 
-    const a = checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const a = sweep({ git }, cacheable());
     await firstEntry; // A is inside its sweep; its stamps are already taken.
     await writeFile(
       join(dir, "gen", "api.ts"),
       `${TS_FILE}\nexport const extra = 1;\n`,
       "utf8",
     );
-    const b = checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    const b = sweep({ git }, cacheable());
     // Resolves as soon as B starts its own sweep; the timer only bounds the
     // wait for the failure mode, where B silently attaches to A instead.
     await Promise.race([
@@ -355,10 +412,10 @@ describe("checkAllPagesDetailedCached", () => {
       },
     };
 
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    await sweep({ git }, cacheable());
     listCalls = 0;
     asked.length = 0;
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    await sweep({ git }, cacheable());
 
     expect(asked).not.toHaveLength(0);
   });
@@ -378,9 +435,287 @@ describe("checkAllPagesDetailedCached", () => {
       },
     };
 
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
-    await checkAllPagesDetailedCached({ cwd: dir, wikiDir }, { git });
+    await sweep({ git }, cacheable());
+    await sweep({ git }, cacheable());
     expect(asked).toEqual([sha, sha]);
+  });
+
+  describe("keyed on the request's Evidence placement (ADR-0059)", () => {
+    it("re-sweeps when a fetch moves the Tracking ref past HEAD, and reads Checkout behind", async () => {
+      // c2 exists only on a branch, then arrives on origin/main by a fetch;
+      // HEAD and every source byte stay where they were.
+      await git(dir, "checkout -q -b feature");
+      await writeFile(join(dir, "later.ts"), "export const later = 1;\n", "utf8");
+      await git(dir, "add later.ts");
+      await git(dir, 'commit -q -m "later"');
+      const c2 = await git(dir, "rev-parse HEAD");
+      await git(dir, "checkout -q main");
+      await writeFile(
+        join(wikiDir, "page-a.mdx"),
+        `---\ntitle: page-a\ntype: module\ngenerated_at_sha: ${c2}\n` +
+          `references:\n  - kind: file\n    path: login.ts\n    body_hash: "${contentHash(TS_FILE)}"\n---\n\nBody.\n`,
+        "utf8",
+      );
+
+      const before = await sweep();
+      expect(before[0].state).toBe("fresh");
+      expect(await sweep()).toBe(before);
+
+      await git(dir, `update-ref refs/remotes/origin/main ${c2}`);
+      expect(await git(dir, "rev-parse HEAD")).toBe(sha);
+      const after = await sweep();
+
+      expect(after).not.toBe(before);
+      expect(after[0].state).toBe("unknown");
+      expect(after[0].refs[0].notCompared).toEqual({
+        cause: "checkout-behind",
+        value: "evidence",
+        commit: c2,
+      });
+      expect(after[0].placement).toMatchObject({ trunk: "main", newer: [c2] });
+    });
+
+    it("re-sweeps when the local trunk moves under a detached HEAD", async () => {
+      await writePage("page-a", "login.ts");
+      await writeFile(join(dir, "other.ts"), "export const other = 1;\n", "utf8");
+      await git(dir, "add other.ts");
+      await git(dir, 'commit -q -m "other"');
+      const c2 = await git(dir, "rev-parse HEAD");
+      await git(dir, `checkout -q --detach ${sha}`);
+      await git(dir, `update-ref refs/heads/main ${sha}`);
+      const asked: string[] = [];
+      const counting = countingSystemGit(asked);
+
+      await sweep({ git: counting });
+      expect(asked).toEqual([sha]);
+      asked.length = 0;
+      await sweep({ git: counting });
+      expect(asked).toEqual([]);
+
+      await git(dir, `update-ref refs/heads/main ${c2}`);
+      await sweep({ git: counting });
+      expect(asked).toEqual([sha]);
+    });
+
+    it("re-sweeps when the shallow digest changes with every tip unmoved", async () => {
+      await writePage("page-a", "login.ts");
+      const first = countingPlacement(cacheable({ shallowKey: "full" }));
+      const same = countingPlacement(cacheable({ shallowKey: "full" }));
+      const deepened = countingPlacement(cacheable({ shallow: true, shallowKey: "shallow:0123" }));
+
+      const rows = await sweep({}, first);
+      expect(await sweep({}, same)).toBe(rows);
+      await sweep({}, deepened);
+
+      expect([first.places, same.places, deepened.places]).toEqual([1, 0, 1]);
+    });
+
+    it("serves without caching when the placement facts give no key", async () => {
+      await writePage("page-a", "login.ts");
+      // No common dir and no HEAD: the facts cannot name what they describe.
+      const first = countingPlacement(fixedPlacement());
+      const second = countingPlacement(fixedPlacement());
+
+      const rows = await sweep({}, first);
+      expect(await sweep({}, second)).not.toBe(rows);
+      expect([first.places, second.places]).toEqual([1, 1]);
+    });
+
+    it("never caches a sweep in which git could not place a value", async () => {
+      await writePage("page-a", "login.ts");
+      const failing = () =>
+        countingPlacement(cacheable({}, () => ({ class: "unknown", cause: "git-timed-out" })));
+      const first = failing();
+      const second = failing();
+
+      const rows = await sweep({}, first);
+      // Compared all the same: the hashless Reference just has no baseline.
+      expect(rows[0].refs[0].notCompared).toBeUndefined();
+      expect(rows[0].placement.incomplete).toBe(true);
+      await sweep({}, second);
+      expect([first.places, second.places]).toEqual([1, 1]);
+    });
+
+    it("re-reads every ref's tip on a hit that depended on the reachable set", async () => {
+      // An anchor reachable only through a branch: off both lines, so
+      // placement walks everything reachable to find it.
+      await git(dir, "checkout -q -b feature");
+      await writeFile(join(dir, "side.ts"), "export const side = 1;\n", "utf8");
+      await git(dir, "add side.ts");
+      await git(dir, 'commit -q -m "side"');
+      const side = await git(dir, "rev-parse HEAD");
+      await git(dir, "checkout -q main");
+      await writePage("page-a", "login.ts", side);
+
+      const digests: number[] = [];
+      let reads = 0;
+      const counting: GitPort = {
+        ...systemGit,
+        async refsDigest(cwd) {
+          reads += 1;
+          return systemGit.refsDigest(cwd);
+        },
+      };
+      const open = () => openEvidencePlacement({ cwd: dir, wikiDir }, { git: counting });
+
+      const firstPlacement = await open();
+      const rows = await sweep({ git: counting }, firstPlacement);
+      expect(firstPlacement.cost.reachabilityWalks).toBe(1);
+      expect(rows[0].placement.newer).toEqual([]);
+      digests.push(reads);
+
+      // Nothing moved: served, after one re-read of the refs.
+      expect(await sweep({ git: counting }, await open())).toBe(rows);
+      digests.push(reads);
+
+      // A new branch moves no key field, but it could make an absent value
+      // reachable: the refs digest must catch it.
+      await git(dir, "branch extra");
+      const third = await sweep({ git: counting }, await open());
+      expect(third).not.toBe(rows);
+      expect(digests).toEqual([1, 2]);
+    });
+
+    it("keeps no refs digest when placement never walked the reachable set", async () => {
+      await writePage("page-a", "login.ts");
+      let reads = 0;
+      const counting: GitPort = {
+        ...systemGit,
+        async refsDigest(cwd) {
+          reads += 1;
+          return systemGit.refsDigest(cwd);
+        },
+      };
+
+      const rows = await sweep({ git: counting });
+      expect(reads).toBe(1);
+      await git(dir, "branch extra");
+      // Every value was on a line: no ref outside the key can move the rows.
+      expect(await sweep({ git: counting })).toBe(rows);
+      expect(reads).toBe(1);
+    });
+
+    it("re-sweeps when a checkout leaves an absent anchor named in HEAD's reflog", async () => {
+      // A commit no ref or reflog names: absent, so the hashless Reference
+      // has no baseline and reads Unknown.
+      const loose = await git(dir, `commit-tree "${sha}^{tree}" -p ${sha} -m loose`);
+      await writePage("page-a", "login.ts", loose);
+      const first = await sweep();
+      expect(first[0].refs[0].status).toBe("unknown");
+      expect(await sweep()).toBe(first);
+
+      // HEAD goes there and back: no ref moves, HEAD and the tree are where
+      // they were, and HEAD's reflog now makes the anchor reachable.
+      await git(dir, `checkout -q --detach ${loose}`);
+      await git(dir, "checkout -q main");
+      const second = await sweep();
+
+      expect(second).not.toBe(first);
+      expect(second[0].refs[0].status).toBe("fresh");
+    });
+
+    describe("a caller joining a running sweep that walked the reachable set", () => {
+      /** `cacheable`, reporting a reachability walk as a sweep's placement would. */
+      function walked(): EvidencePlacement {
+        const inner = cacheable();
+        return {
+          facts: inner.facts,
+          get cost() {
+            return { ...inner.cost, reachabilityWalks: 1 };
+          },
+          place: (values, opts) => inner.place(values, opts),
+          membership: (full) => inner.membership(full),
+          basisPositions: (fulls) => inner.basisPositions(fulls),
+        };
+      }
+
+      /**
+       * A fake whose first sweep parks until released, and whose refs digest
+       * the test sets. `joining` resolves once a second request has started
+       * reading the repository; the join itself follows a stat pass later.
+       */
+      function parkedGit() {
+        const state = { refs: "r1", sweeps: 0, contentReads: 0 };
+        let release!: () => void;
+        const blocker = new Promise<void>((r) => {
+          release = r;
+        });
+        let signalFirst!: () => void;
+        const firstEntry = new Promise<void>((r) => {
+          signalFirst = r;
+        });
+        let signalSecondRequest!: () => void;
+        const joining = new Promise<void>((r) => {
+          signalSecondRequest = r;
+        });
+        const fake = createFakeGit({ headSha: "abc", dirtyFiles: [], files: [] });
+        const port: GitPort = {
+          ...fake,
+          async headSha(cwd) {
+            state.contentReads += 1;
+            if (state.contentReads === 2) signalSecondRequest();
+            return fake.headSha(cwd);
+          },
+          async refsDigest() {
+            return { ok: true, value: state.refs };
+          },
+          async changedFilesSince() {
+            state.sweeps += 1;
+            if (state.sweeps === 1) signalFirst();
+            await blocker;
+            return new Set<string>();
+          },
+        };
+        return { port, state, release, firstEntry, joining };
+      }
+
+      async function joinWhileParked(moveRefs: boolean) {
+        await writePage("page-a", "login.ts");
+        const parked = parkedGit();
+        const a = sweep({ git: parked.port }, walked());
+        await parked.firstEntry; // A is inside its sweep; its roots are read.
+        if (moveRefs) parked.state.refs = "r2";
+        const b = sweep({ git: parked.port }, walked());
+        await parked.joining;
+        // Past B's stat pass, so B is waiting on A rather than racing it.
+        await new Promise((r) => setTimeout(r, 250));
+        parked.release();
+        const [rowsA, rowsB] = await Promise.all([a, b]);
+        return { rowsA, rowsB, sweeps: parked.state.sweeps };
+      }
+
+      it("runs its own sweep when a ref moved after the running one read its roots", async () => {
+        const { rowsA, rowsB, sweeps } = await joinWhileParked(true);
+        expect(sweeps).toBe(2);
+        expect(rowsB).not.toBe(rowsA);
+      });
+
+      it("shares the running sweep while no ref moves", async () => {
+        const { rowsA, rowsB, sweeps } = await joinWhileParked(false);
+        expect(sweeps).toBe(1);
+        expect(rowsB).toBe(rowsA);
+      });
+    });
+
+    it("never opens a placement of its own", async () => {
+      await writePage("page-a", "login.ts");
+      const opened: string[] = [];
+      const watching: GitPort = {
+        ...systemGit,
+        async repoFacts(cwd) {
+          opened.push("repoFacts");
+          return systemGit.repoFacts(cwd);
+        },
+        async headFullSha(cwd) {
+          opened.push("headFullSha");
+          return systemGit.headFullSha(cwd);
+        },
+      };
+
+      await sweep({ git: watching }, cacheable());
+      await sweep({ git: watching }, cacheable());
+      expect(opened).toEqual([]);
+    });
   });
 });
 

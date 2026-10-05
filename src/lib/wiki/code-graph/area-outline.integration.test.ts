@@ -60,11 +60,14 @@ const fakeNamer = createFakeAgent({
   },
 });
 
-describe("bootstrapCodeGraph (end-to-end, fake LLM)", () => {
+// A real repository per case, whose init and commit and whose tracked-file
+// walk a loaded Windows runner can stretch past vitest's default 5s test and
+// 10s hook timeouts (1-4s here under a full suite).
+describe("bootstrapCodeGraph (end-to-end, fake LLM)", { timeout: 20_000 }, () => {
   let dir: string;
   beforeEach(async () => {
     dir = await makeRepo();
-  });
+  }, 20_000);
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });
   });

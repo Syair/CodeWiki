@@ -7,11 +7,20 @@
  * untracked files, so the changed set is unioned with them before any hashless
  * Reference is judged by it — the ADR-0028 window, where the agent documents
  * code before committing it.
+ *
+ * A stored sha reaches git only once **Evidence placement** has found it in
+ * this clone (ADR-0059): {@link gitBaselineFor} hands git the full sha git
+ * itself printed, never the Page's value. An abbreviation would be resolved
+ * against every object in the store, reachable or not, and a value the clone
+ * lacks would be fetched lazily by a partial clone.
  */
 
 import type { GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
-import type { Frontmatter } from "@/lib/wiki/schema";
+import type { CloneFacts } from "@/lib/wiki/evidence-placement";
+import { freshnessAnchor } from "@/lib/wiki/lag";
+import { placedSha, type Placement } from "@/lib/wiki/placement-summary";
+import type { Frontmatter, Reference } from "@/lib/wiki/schema";
 
 /**
  * The git baseline a page's drift is measured from. Revalidation metadata is
@@ -30,6 +39,74 @@ export function driftBaselineSha(
   return frontmatter.verified_source_clean && frontmatter.verified_at_sha
     ? frontmatter.verified_at_sha
     : frontmatter.generated_at_sha;
+}
+
+/** Which stored commit a Reference's evidence value is. */
+export type EvidenceValue = {
+  /**
+   * `evidence`: the Page anchor, every Reference's Evidence commit until P8
+   * records one per Reference. `location`: the Reference's own `located_at`.
+   */
+  kind: "evidence" | "location";
+  /** The value exactly as the Page stores it. */
+  value: string;
+};
+
+type EvidenceFrontmatter = Pick<Frontmatter, "generated_at_sha" | "verified_at_sha">;
+
+/**
+ * The stored commits one Reference's comparison depends on, in the order a
+ * Checkout-behind reason names them: the Evidence commit, then the Location
+ * commit. A Location commit is placement-only (ADR-0059): it never feeds Lag
+ * or the git baseline. P8 swaps the Page anchor for `ref.at`.
+ */
+export function referenceEvidenceValues(
+  frontmatter: EvidenceFrontmatter,
+  ref: Pick<Reference, "located_at">,
+): EvidenceValue[] {
+  const values: EvidenceValue[] = [];
+  const anchor = freshnessAnchor(frontmatter);
+  if (anchor) values.push({ kind: "evidence", value: anchor });
+  if (ref.located_at) values.push({ kind: "location", value: ref.located_at });
+  return values;
+}
+
+/**
+ * Every distinct evidence value a Page stores: its Page anchor and each
+ * Reference's Location commit, first-seen order. What its placement summary,
+ * and so its Checkout remedy, is computed over.
+ */
+export function pageEvidenceValues(
+  frontmatter: EvidenceFrontmatter & { references: readonly Pick<Reference, "located_at">[] },
+): string[] {
+  const values = new Set<string>();
+  const anchor = freshnessAnchor(frontmatter);
+  if (anchor) values.add(anchor);
+  for (const ref of frontmatter.references) {
+    if (ref.located_at) values.add(ref.located_at);
+  }
+  return [...values];
+}
+
+/**
+ * The sha git may diff this Page's hashless References against: the full sha
+ * placement found for {@link driftBaselineSha}, or null when git must not be
+ * asked. Only a baseline placed in this clone (on a line, newer, or off-line)
+ * qualifies, and only where the clone reads historical trees without a lazy
+ * fetch. With no Trunk basis a reachable baseline is off-line, so a
+ * trunk-less clone still diffs exactly as before placement existed.
+ */
+export function gitBaselineFor(
+  frontmatter: Pick<
+    Frontmatter,
+    "generated_at_sha" | "verified_at_sha" | "verified_source_clean"
+  >,
+  placed: ReadonlyMap<string, Placement>,
+  history: CloneFacts["history"],
+): string | null {
+  if (!history.trees) return null;
+  const placement = placed.get(driftBaselineSha(frontmatter));
+  return placement ? placedSha(placement) : null;
 }
 
 /**
@@ -115,14 +192,18 @@ function unionWithUntracked(
  * omits — memoized in `changedCache` so a sweep pays for each at most once.
  * The untracked listing walks the whole worktree, so it is fetched only when
  * the page actually has a Reference git would decide: one carrying no hash.
+ *
+ * `sha` is {@link gitBaselineFor}'s answer. Null means git must not be asked,
+ * and reads exactly as a baseline git could not diff: no evidence either way.
  */
 export async function baselineChangedSet(
   git: GitPort,
   cwd: string,
-  sha: string,
+  sha: string | null,
   needsUntracked: boolean,
   changedCache?: ChangedCache,
 ): Promise<BaselineResult> {
+  if (sha === null) return { changed: null, known: null };
   let changed: Set<string> | null;
   if (changedCache?.has(sha)) {
     changed = changedCache.get(sha)!;

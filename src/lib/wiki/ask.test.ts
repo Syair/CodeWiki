@@ -16,6 +16,7 @@ import {
   type AskTurn,
 } from "./ask";
 import type { PageFreshness } from "./page-freshness";
+import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
@@ -154,6 +155,23 @@ describe("buildAskToolset", () => {
     );
   });
 
+  it("tells the answering model what get_page's remedy, alternates and checkoutBehind mean", () => {
+    // The payload carries all three (ADR-0059); a model told only about
+    // `changed` and `unchecked` would read a Checkout-behind citation as one
+    // it may vouch for, or suggest a repair this checkout cannot make.
+    const getPage = buildAskToolset({ cwd, wikiDir }).definitions.find(
+      (d) => d.function.name === "get_page",
+    )!;
+    const { description } = getPage.function;
+
+    expect(description).toContain("alternates");
+    expect(description).toContain("remedy.instruction");
+    // The Live endpoint's get_page and capability_search say it in these words too.
+    expect(description).toContain(`Each citation in checkoutBehind was ${CHECKOUT_BEHIND_MEANING}.`);
+    // The remedy's own words live only in remedyInstruction.
+    expect(description).not.toMatch(/\bpull\b|unshallow|full history/i);
+  });
+
   it("search_wiki returns passages from page prose", async () => {
     const toolset = buildAskToolset({ cwd, wikiDir });
     const raw = await toolset.execute(
@@ -185,7 +203,14 @@ describe("buildAskToolset", () => {
     expect(parsed.body).toContain("freshness anchor");
     // The same freshness the Live endpoint carries (ADR-0052): this fixture
     // cites nothing, which the answering model must be able to see.
-    expect(parsed.freshness).toMatchObject({ references: 0, role: "content", changed: [] });
+    expect(parsed.freshness).toMatchObject({
+      references: 0,
+      role: "content",
+      changed: [],
+      checkoutBehind: [],
+      remedy: null,
+      alternates: expect.any(Array),
+    });
   });
 
   it("get_page drift-checks the cited code under the source root", async () => {

@@ -1,9 +1,16 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import { lagUnknown, type PageLag } from "@/lib/wiki/lag";
+import {
+  UNPLACED,
+  remedyInstruction,
+  remedyNotice,
+  type PagePlacementSummary,
+} from "@/lib/wiki/placement-summary";
 import { headingSlug } from "@/lib/wiki/heading-anchor";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
@@ -116,6 +123,8 @@ describe("ReaderShell heading identity", () => {
         currentHeadSha={null}
         drift={null}
         freshness={null}
+        remedy={null}
+        basis={null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -168,6 +177,8 @@ describe("ReaderShell heading identity", () => {
           currentHeadSha={null}
           drift={null}
         freshness={null}
+        remedy={null}
+        basis={null}
           related={[]}
           wikiLocationBase=".codewiki"
         >
@@ -200,16 +211,29 @@ describe("ReaderShell Freshness anchor", () => {
     verified_at_sha: "bbbb222",
   } satisfies Frontmatter;
 
+  const knownLag: PageLag = { kind: "known", commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 };
+  const staleDrift: DriftReport = {
+    state: "stale",
+    refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "stale", reason: "changed" }],
+  };
+
   function renderShell(
     currentHeadSha: string | null,
-    freshness: { drift: DriftReport } | null = null,
+    freshness: {
+      drift: DriftReport;
+      lag?: PageLag;
+      placement?: PagePlacementSummary;
+      basis?: string | null;
+    } | null = null,
   ) {
+    const placement = freshness?.placement ?? UNPLACED;
     const verdict = freshness
       ? freshnessVerdict(
           {
             drift: freshness.drift.state,
-            lag: { kind: "known", commits: 3, spanMs: 2 * 86_400_000, anchoredAt: 1 },
+            lag: freshness.lag ?? knownLag,
             refs: freshness.drift.refs,
+            placement,
           },
           DEFAULT_FRESHNESS_THRESHOLDS,
         )
@@ -223,16 +247,27 @@ describe("ReaderShell Freshness anchor", () => {
         currentHeadSha={currentHeadSha}
         drift={freshness?.drift ?? null}
         freshness={verdict}
+        remedy={verdict?.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null}
+        basis={freshness?.basis ?? null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
         <p>Body</p>
       </ReaderShell>,
     );
+    return verdict;
   }
 
-  /** The Version rail's value for one term. */
+  /** A value on the Version rail, never the banner's Details grid beside it. */
   function railValue(term: string): HTMLElement {
+    const rail = screen.getByRole("complementary");
+    const dd = within(rail).getByText(term, { selector: "dt" }).nextElementSibling;
+    if (!(dd instanceof HTMLElement)) throw new Error(`no value for ${term}`);
+    return dd;
+  }
+
+  /** A value in the dialog or the banner, whichever holds the term. */
+  function termValue(term: string): HTMLElement {
     const dd = screen.getByText(term, { selector: "dt" }).nextElementSibling;
     if (!(dd instanceof HTMLElement)) throw new Error(`no value for ${term}`);
     return dd;
@@ -247,6 +282,14 @@ describe("ReaderShell Freshness anchor", () => {
     expect(railValue("HEAD")).not.toHaveClass("text-amber-700");
   });
 
+  it("keeps a 12-character HEAD quiet against the 7-character anchor of the same commit", () => {
+    // HEAD arrives at the basis label's length; the stamp was stored short.
+    renderShell("bbbb2220a1b2");
+
+    expect(railValue("HEAD")).toHaveTextContent("bbbb2220a1b2");
+    expect(railValue("HEAD")).not.toHaveClass("text-amber-700");
+  });
+
   it("marks HEAD on the Version rail once it moves past the Revalidation commit", () => {
     renderShell("cccc333");
 
@@ -254,15 +297,10 @@ describe("ReaderShell Freshness anchor", () => {
   });
 
   it("hands the banner both stamps, so its Anchor row names the Revalidation", async () => {
-    renderShell("cccc333", {
-      drift: {
-        state: "stale",
-        refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "stale", reason: "changed" }],
-      },
-    });
+    renderShell("cccc333", { drift: staleDrift });
 
     await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
-    expect(railValue("Anchor")).toHaveTextContent("verified at bbbb222");
+    expect(termValue("Anchor")).toHaveTextContent("verified at bbbb222");
   });
 
   it("opens the freshness dialog at the Revalidation commit, not the generation", async () => {
@@ -270,8 +308,60 @@ describe("ReaderShell Freshness anchor", () => {
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Refresh" }));
 
-    expect(railValue("Page verified at")).toHaveTextContent("bbbb222");
+    expect(termValue("Page verified at")).toHaveTextContent("bbbb222");
     expect(screen.getByText(/The Page is at HEAD/)).toBeInTheDocument();
     expect(screen.queryByText(/Code changed/)).toBeNull();
+  });
+
+  it("leaves the Lag figure and its basis to the banner, and the Version rail as it was", async () => {
+    renderShell("cccc333", { drift: staleDrift, basis: "origin/main@786f4bb00000" });
+
+    const rail = screen.getByRole("complementary");
+    expect(within(rail).queryByText("Lag", { selector: "dt" })).toBeNull();
+    expect(within(rail).queryByText("Lag counted at", { selector: "dt" })).toBeNull();
+    await userEvent.setup().click(screen.getByRole("button", { name: /Details/ }));
+    expect(termValue("Lag")).toHaveTextContent("3 commits over 2 days, counted at origin/main@786f4bb00000");
+  });
+
+  it("says why Lag is unknown on the rail when a Fresh Page shows no banner", () => {
+    // Tone "none": the verdict's reason names the cause, but no banner shows it.
+    const lag = lagUnknown("git-too-old", { floor: "2.31.0", version: "2.30.1" });
+    const verdict = renderShell("bbbb222", {
+      drift: {
+        state: "fresh",
+        refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
+      },
+      lag,
+    });
+
+    expect(verdict?.tone).toBe("none");
+    expect(screen.queryByRole("button", { name: /Details/ })).toBeNull();
+    expect(within(screen.getByRole("complementary")).getByText(lag.reason)).toBeVisible();
+  });
+
+  it("leaves the Lag reason to the banner when the banner shows", () => {
+    const lag = lagUnknown("no-trunk", { configError: null });
+    renderShell("cccc333", { drift: staleDrift, lag });
+
+    expect(screen.getByRole("button", { name: /Details/ })).toBeVisible();
+    expect(within(screen.getByRole("complementary")).queryByText(lag.reason)).toBeNull();
+  });
+
+  it("opens the remedy view from the rail's Refresh under pull, with nothing to stamp", async () => {
+    const pull: PagePlacementSummary = { trunk: "main", newer: ["bbbb222"], shallow: [], incomplete: false };
+    renderShell("aaaa1110a1b2", { drift: staleDrift, placement: pull });
+
+    // The banner offers nothing to stamp with either.
+    expect(screen.queryByRole("button", { name: "Regenerate…" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Refresh" })).toHaveLength(1);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Refresh" }));
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText(/^HEAD is older than this Page's evidence/)).toBeVisible();
+    expect(within(dialog).getByText(new RegExp(remedyInstruction("pull", "main")))).toBeVisible();
+    expect(within(dialog).queryByRole("button", { name: "Content is still accurate" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Refresh affected content" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /Rebuild/ })).toBeNull();
   });
 });

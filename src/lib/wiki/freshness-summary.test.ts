@@ -12,13 +12,14 @@
 import { describe, expect, it } from "vitest";
 import type { RefStatus } from "@/lib/drift/classify";
 import type { RepairAction } from "./freshness-verdict";
-import type { PageLag } from "./lag";
+import { lagUnknown, type PageLag } from "./lag";
 import type { Role } from "./schema";
 import { driftDashboardPages } from "./drift-payload";
+import { UNPLACED, type CheckoutRemedy } from "./placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import {
-  abbreviateTip,
   describeTrackingComparison,
+  sameCommit,
   summarizeWikiFreshness,
   type FreshnessSummaryRow,
 } from "./freshness-summary";
@@ -35,7 +36,7 @@ function known(commits: number, opts: { spanDays?: number; anchoredDaysAgo?: num
   };
 }
 
-const unknownLag: PageLag = { kind: "unknown", reason: "Anchor is off trunk." };
+const unknownLag: PageLag = { kind: "unknown", cause: "off-line", reason: "Anchor is off trunk." };
 
 function row(
   lag: PageLag,
@@ -43,6 +44,7 @@ function row(
     citations?: number | null;
     drift?: RefStatus;
     recommended?: RepairAction | null;
+    remedy?: CheckoutRemedy | null;
     generated?: string;
     verified?: string | null;
     role?: Role | null;
@@ -58,6 +60,7 @@ function row(
       drift: opts.drift ?? "fresh",
       lag,
       recommended: opts.recommended ?? null,
+      remedy: opts.remedy ?? null,
     },
   };
 }
@@ -119,8 +122,9 @@ describe("who is counted", () => {
           generated_at_sha: null,
           verdict: {
             drift: "unknown",
-            lag: { kind: "unknown", reason: "This Page carries no Freshness anchor." },
+            lag: { kind: "unknown", cause: "no-anchor", reason: "This Page carries no Freshness anchor." },
             recommended: "regenerate",
+            remedy: null,
           },
         },
         row(known(0), { citations: 0 }),
@@ -155,11 +159,12 @@ describe("who is counted", () => {
           verified_at_sha: null,
           state: "unknown",
           refs: [],
+          placement: UNPLACED,
           unreadable: true,
         },
       ],
       {
-        lag: new Map([["malformed", { kind: "unknown", reason: "No anchor." }]]),
+        lag: new Map<string, PageLag>([["malformed", { kind: "unknown", cause: "no-anchor", reason: "No anchor." }]]),
         thresholds: DEFAULT_FRESHNESS_THRESHOLDS,
       },
     );
@@ -171,7 +176,89 @@ describe("who is counted", () => {
   });
 });
 
+describe("Pages under a Checkout remedy (ADR-0059)", () => {
+  it("counts them apart by remedy, joining attention only when Broken", () => {
+    const summary = summarizeWikiFreshness(
+      [
+        // This checkout cannot judge these: no recommendation, so no attention.
+        row(known(3), { drift: "unknown", remedy: "pull" }),
+        row(known(0), { drift: "stale", remedy: "pull" }),
+        row(lagUnknown("fetch-full-history", { anchor: "abc1234" }), { remedy: "fetch-full-history" }),
+        // Broken stays loud under a remedy: it still asks for investigation.
+        row(known(1), { drift: "broken", recommended: "investigate", remedy: "pull" }),
+        row(known(2), { drift: "stale", recommended: "refresh" }),
+        // A remedy Page citing nothing is left out like any other.
+        row(known(0), { citations: 0, remedy: "pull" }),
+      ],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary.byRemedy).toEqual({ pull: 3, "fetch-full-history": 1 });
+    expect(summary.needAttention).toBe(2);
+    expect(summary.byAction).toEqual({ refresh: 1, regenerate: 0, revalidate: 0, investigate: 1 });
+    expect(summary.byDrift).toEqual({ fresh: 0, stale: 1, broken: 1, unknown: 0 });
+    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
+  });
+
+  it("counts an Area's remedy with the Areas", () => {
+    const summary = summarizeWikiFreshness(
+      [row(known(0), { role: "area", drift: "unknown", remedy: "fetch-full-history" })],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
+    expect(summary.areas.byRemedy).toEqual({ pull: 0, "fetch-full-history": 1 });
+  });
+
+  it("carries each row's remedy from the dashboard's own projection", () => {
+    const rows = driftDashboardPages(
+      [
+        {
+          id: "pg_1",
+          slug: "ahead",
+          title: "Ahead",
+          type: "module",
+          role: "content",
+          generated_at_sha: "abc1234",
+          verified_at_sha: null,
+          state: "unknown",
+          refs: [
+            {
+              ref: { kind: "file", path: "src/a.ts" },
+              status: "unknown",
+              reason: "Not compared.",
+              notCompared: { cause: "checkout-behind", value: "evidence", commit: "abc1234" },
+            },
+          ],
+          placement: { trunk: "main", newer: ["abc1234"], shallow: [], incomplete: false },
+        },
+      ],
+      { lag: new Map([["ahead", known(0)]]), thresholds: DEFAULT_FRESHNESS_THRESHOLDS },
+    );
+    const summary = summarizeWikiFreshness(rows, { tipAt: TIP_AT });
+
+    expect(summary).toMatchObject({ needAttention: 0, byRemedy: { pull: 1, "fetch-full-history": 0 } });
+    expect(summary.byDrift.broken).toBe(0);
+  });
+});
+
 describe("the Lag distribution", () => {
+  it("splits Unknown by cause, naming only the causes some Page reads", () => {
+    const summary = summarizeWikiFreshness(
+      [
+        row(known(4)),
+        row(unknownLag),
+        row(unknownLag),
+        row(lagUnknown("no-trunk", { configError: null })),
+        row(lagUnknown("fetch-full-history", { anchor: "abc1234" }), { remedy: "fetch-full-history" }),
+      ],
+      { tipAt: TIP_AT },
+    );
+
+    expect(summary.lag.unknown).toBe(4);
+    expect(summary.lag.unknownByCause).toEqual({ "off-line": 2, "no-trunk": 1, "fetch-full-history": 1 });
+  });
+
   it("counts Unknown apart and never folds it in as 0", () => {
     const summary = summarizeWikiFreshness(
       [row(known(8)), row(known(10)), row(unknownLag), row(unknownLag), row(unknownLag)],
@@ -356,6 +443,7 @@ describe("Area Pages, measured apart (ADR-0048)", () => {
           verified_at_sha: null,
           state: "fresh",
           refs: [{ ref: { kind: "file", path: "src/a.ts" }, status: "fresh", reason: "unchanged" }],
+          placement: { trunk: "main", newer: [], shallow: [], incomplete: false },
         },
       ],
       {
@@ -385,7 +473,8 @@ describe("degenerate wikis", () => {
       needAttention: 0,
       byAction: { refresh: 0, regenerate: 0, revalidate: 0, investigate: 0 },
       byDrift: { fresh: 0, stale: 0, broken: 0, unknown: 0 },
-      lag: { known: 0, unknown: 0, p50: null, p90: null, max: null },
+      byRemedy: { pull: 0, "fetch-full-history": 0 },
+      lag: { known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null },
       oldestAnchor: null,
     };
     expect(summary).toEqual({ ...nothing, citingNothing: 0, areas: nothing });
@@ -399,7 +488,7 @@ describe("degenerate wikis", () => {
 
     expect(summary.citingPages).toBe(0);
     expect(summary.citingNothing).toBe(2);
-    expect(summary.lag).toEqual({ known: 0, unknown: 0, p50: null, p90: null, max: null });
+    expect(summary.lag).toEqual({ known: 0, unknown: 0, unknownByCause: {}, p50: null, p90: null, max: null });
     expect(summary.oldestAnchor).toBeNull();
   });
 
@@ -408,7 +497,14 @@ describe("degenerate wikis", () => {
       tipAt: TIP_AT,
     });
 
-    expect(summary.lag).toEqual({ known: 0, unknown: 2, p50: null, p90: null, max: null });
+    expect(summary.lag).toEqual({
+      known: 0,
+      unknown: 2,
+      unknownByCause: { "off-line": 2 },
+      p50: null,
+      p90: null,
+      max: null,
+    });
   });
 });
 
@@ -467,15 +563,19 @@ describe("the Tracking-ref comparison, in words", () => {
   });
 });
 
-describe("abbreviating the trunk tip", () => {
-  const tip = "786f4bb1c2d3".padEnd(40, "0");
+describe("one commit, stored or printed at any length", () => {
+  const full = "784ade4a1b2c3d4e5f60718293a4b5c6d7e8f901";
 
-  it("follows HEAD's abbreviation when git grew it past 7 characters", () => {
-    expect(abbreviateTip(tip, "786f4bb1c")).toBe("786f4bb1c");
+  it("names one commit however each side abbreviates it", () => {
+    // The drift dashboard prints HEAD at 12 characters; Pages store 7.
+    expect(sameCommit(full.slice(0, 12), full.slice(0, 7))).toBe(true);
+    expect(sameCommit(full.slice(0, 7), full)).toBe(true);
+    expect(sameCommit(` ${full.slice(0, 9).toUpperCase()}`, full)).toBe(true);
   });
 
-  it("never abbreviates below 7, with or without a HEAD", () => {
-    expect(abbreviateTip(tip, "786f")).toBe("786f4bb");
-    expect(abbreviateTip(tip, null)).toBe("786f4bb");
+  it("tells two commits apart, and never matches an empty value", () => {
+    expect(sameCommit("784ade4", "784ade5")).toBe(false);
+    expect(sameCommit("", full)).toBe(false);
+    expect(sameCommit(full, " ")).toBe(false);
   });
 });

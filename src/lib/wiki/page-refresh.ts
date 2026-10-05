@@ -31,8 +31,15 @@ import {
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift";
+import type { PageDriftReport } from "@/lib/drift/check";
 import { toPosixPath } from "@/lib/util/path";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
+import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
+import {
+  checkoutRemedy,
+  remedyInstruction,
+  type CheckoutRemedy,
+} from "./placement-summary";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
 import {
@@ -136,6 +143,21 @@ export type RefreshPageResult =
     }
   | {
       /**
+       * Refused before any Agent call: the Page holds evidence newer than this
+       * checkout (**Checkout behind**, ADR-0059), so its citations were not
+       * compared and a refresh could only describe older code. The reader's
+       * own pull resolves it. P5.2 widens `code` and adds the read time.
+       */
+      status: "needs-checkout-remedy";
+      slug: string;
+      remedy: CheckoutRemedy;
+      code: "checkout-behind";
+      /** The newer evidence values, as the Page stores them. */
+      values: string[];
+      message: string;
+    }
+  | {
+      /**
        * Refused before any Agent call: a stale Reference's file is not
        * committed and clean at HEAD (dirty, untracked, or git could not say),
        * so no evidence read from it could describe the anchor commit.
@@ -180,6 +202,11 @@ export type RefreshPageOptions = {
   onAgentChunk?: (chunk: string) => void;
   /** Pause before the single transient-failure retry; tests shorten it. */
   transientRetryDelayMs?: number;
+  /**
+   * The run's Evidence placement, already opened on the target: a test seam.
+   * Production opens one per run, before the first preparation.
+   */
+  placement?: EvidencePlacement;
   /**
    * A proposal already paid for by a grouped invocation. The revisions bind it
    * to the exact Page and source snapshot the grouped Agent inspected.
@@ -444,8 +471,53 @@ async function refuseUncleanStaleSources(
   );
 }
 
+/**
+ * The run's placement: the seam's, else one opened on the target. Opened once
+ * per run, before the first preparation, and shared by every Page in it.
+ */
+function openRunPlacement(
+  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "placement">,
+): Promise<EvidencePlacement> {
+  if (opts.placement) return Promise.resolve(opts.placement);
+  return openEvidencePlacement(
+    { cwd: opts.cwd, wikiDir: opts.wikiDir },
+    opts.git ? { git: opts.git } : {},
+  );
+}
+
+/**
+ * Refuse a Checkout-behind Page before its Agent is paid (ADR-0059): some
+ * Reference was not compared because the Page's evidence is newer than HEAD,
+ * so the Agent could only be shown code older than what the Page describes,
+ * and the stamp would then claim that older commit for it.
+ */
+function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPageResult | null {
+  const held = report.refs.filter((ref) => ref.notCompared?.cause === "checkout-behind").length;
+  if (held === 0) return null;
+  const remedy = checkoutRemedy(report.placement) ?? "pull";
+  const values = [...report.placement.newer];
+  // Counted rather than "its citations": a newer Location commit holds back
+  // only its own Reference, and the others were compared.
+  const total = report.refs.length;
+  return {
+    status: "needs-checkout-remedy",
+    slug,
+    remedy,
+    code: "checkout-behind",
+    values,
+    message:
+      `This Page holds evidence newer than this checkout (${values.join(", ")}), so ` +
+      `${held} of its ${total} citation${total === 1 ? "" : "s"} cannot be compared, and a ` +
+      `refresh could only describe older code. ` +
+      `${remedyInstruction(remedy, report.placement.trunk)} No Agent was called and nothing ` +
+      `was written.`,
+  };
+}
+
 async function prepareRefresh(
-  opts: Pick<RefreshPageOptions, "slug" | "cwd" | "wikiDir" | "git">,
+  opts: Pick<RefreshPageOptions, "slug" | "cwd" | "wikiDir" | "git"> & {
+    placement: EvidencePlacement;
+  },
   context?: RefreshEvidenceContext,
 ): Promise<PreparedRefresh | RefreshPageResult> {
   const raw = await readPage(opts.slug, opts.wikiDir);
@@ -458,6 +530,22 @@ async function prepareRefresh(
     };
   }
   const source = await sourceSnapshot(page.frontmatter, opts.cwd, context);
+  // Reads `report.refs`, never `report.state` — refresh decides per citation,
+  // so the Role-derived coarse policy (COD-167) does not reach this path.
+  const report = await checkPageDrift(
+    page.frontmatter,
+    { cwd: opts.cwd, placement: opts.placement },
+    {
+      git: opts.git,
+      files: context?.files,
+      resolver: context?.resolver,
+    },
+  );
+  // Ahead of the snapshot's own refusal as well: a file the newer commit added
+  // is simply missing from this checkout, and "needs full repair" would send
+  // the reader to regenerate a Page that only needs a pull.
+  const behind = refuseCheckoutBehind(opts.slug, report);
+  if (behind) return behind;
   if ("errors" in source) {
     return {
       status: "needs-full-repair",
@@ -466,13 +554,6 @@ async function prepareRefresh(
       errors: source.errors,
     };
   }
-  // Reads `report.refs`, never `report.state` — refresh decides per citation,
-  // so the Role-derived coarse policy (COD-167) does not reach this path.
-  const report = await checkPageDrift(page.frontmatter, opts.cwd, undefined, {
-    git: opts.git,
-    files: context?.files,
-    resolver: context?.resolver,
-  });
   const stale = report.refs.filter((ref) => ref.status !== "fresh");
   if (stale.some((ref) => ref.status === "broken" || ref.status === "unknown")) {
     return {
@@ -973,7 +1054,7 @@ export async function refreshPage(
       clock.measure("prepare", async () =>
         refuseUncleanStaleSources(
           [opts.slug],
-          [await prepareRefresh(opts)],
+          [await prepareRefresh({ ...opts, placement: await openRunPlacement(opts) })],
           opts.git ?? systemGit,
           opts.cwd,
         ),
@@ -1165,10 +1246,11 @@ async function runRefreshBatch(run: {
   // input order, and settles every preparation before surfacing the earliest
   // infrastructure error. Git's clean-source listings are read once, after
   // every snapshot is taken ({@link refuseUncleanStaleSources} says why).
-  const preparationContext = createRefreshEvidenceContext();
   const prepareMs = new Map<string, number>();
-  const preparationResults = await timing.measure("prepare", async () =>
-    refuseUncleanStaleSources(
+  const preparationResults = await timing.measure("prepare", async () => {
+    // One placement for the batch, opened before the first preparation.
+    const preparationContext = createRefreshEvidenceContext(await openRunPlacement(opts));
+    return refuseUncleanStaleSources(
       slugs,
       await mapBoundedOrdered(
         slugs,
@@ -1177,7 +1259,13 @@ async function runRefreshBatch(run: {
           const start = performance.now();
           try {
             return await prepareRefresh(
-              { slug, cwd: opts.cwd, wikiDir: opts.wikiDir, git: opts.git },
+              {
+                slug,
+                cwd: opts.cwd,
+                wikiDir: opts.wikiDir,
+                git: opts.git,
+                placement: preparationContext.placement,
+              },
               preparationContext,
             );
           } finally {
@@ -1187,8 +1275,8 @@ async function runRefreshBatch(run: {
       ),
       opts.git ?? systemGit,
       opts.cwd,
-    ),
-  );
+    );
+  });
 
   // Every source revision is bound now, so the anchor cannot predate the
   // evidence any proposal will be checked against ({@link resolveRunAnchor}).

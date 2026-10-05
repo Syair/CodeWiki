@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { FrontmatterSchema, roleOf } from "./schema";
+import { FrontmatterSchema, ReferenceSchema, roleOf } from "./schema";
 
 describe("roleOf (ADR-0032)", () => {
   it("returns the explicit role when present", () => {
@@ -38,6 +38,23 @@ describe("FrontmatterSchema sha stamps", () => {
         verified_at_sha: sha,
       });
       expect(parsed.success).toBe(true);
+    }
+  });
+});
+
+describe("ReferenceSchema Location commits (ADR-0059)", () => {
+  it("keeps located_at on every kind, and requires nothing new", () => {
+    for (const ref of [
+      { kind: "symbol", path: "src/a.ts", symbol: "a" },
+      { kind: "lines", path: "src/a.ts", lines: [1, 2] },
+      { kind: "file", path: "src/a.ts" },
+    ]) {
+      expect(ReferenceSchema.parse(ref)).toEqual(ref);
+      expect(ReferenceSchema.parse({ ...ref, located_at: "abc123456789" })).toEqual({
+        ...ref,
+        located_at: "abc123456789",
+      });
+      expect(ReferenceSchema.safeParse({ ...ref, located_at: "" }).success).toBe(false);
     }
   });
 });

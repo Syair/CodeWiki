@@ -17,9 +17,10 @@
 
 import type { PageDriftDetail } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
-import type { PageLag } from "./lag";
+import { lagUnknown, type PageLag } from "./lag";
 import type { FreshnessThresholds } from "./policy";
 import { freshnessVerdict, type FreshnessVerdict } from "./freshness-verdict";
+import { UNPLACED } from "./placement-summary";
 
 /** Just the fields `refLabel` renders — drift evidence is not display data. */
 function displayRef(ref: Reference): Reference {
@@ -37,6 +38,11 @@ function displayRef(ref: Reference): Reference {
  * verdict (COD-177). The verdict is computed *here*, before narrowing, because
  * its stale-Reference ratio is over the whole citation set — a row that had
  * already dropped its fresh References could only compute 100%.
+ *
+ * Each row's verdict reads the placement the sweep summarized for that Page
+ * (ADR-0059), so a Checkout remedy reaches the dashboard exactly as it reaches
+ * the reader. A row without one, from a sweep that never placed it, reads
+ * {@link UNPLACED}: no remedy, today's verdict.
  *
  * `citations` is the whole Reference count for the same reason: the wiki-wide
  * summary leaves Pages that cite nothing out of every statistic, and after
@@ -64,16 +70,22 @@ export function driftDashboardPages(
     verdict: freshnessVerdict(
       {
         drift: page.state,
-        lag:
-          freshness.lag.get(page.slug) ??
-          { kind: "unknown", reason: "Lag was not computed for this Page." },
+        lag: freshness.lag.get(page.slug) ?? lagUnknown("failed", { basis: null }),
         refs: page.refs,
+        placement: page.placement ?? UNPLACED,
       },
       freshness.thresholds,
     ),
     citations: page.unreadable ? null : page.refs.length,
+    // A not-compared Reference keeps its cause, so a surface can tell it apart
+    // from one Drift compared and could not decide.
     refs: page.refs
       .filter((r) => r.status !== "fresh")
-      .map((r) => ({ status: r.status, reason: r.reason, ref: displayRef(r.ref) })),
+      .map((r) => ({
+        status: r.status,
+        reason: r.reason,
+        ref: displayRef(r.ref),
+        ...(r.notCompared ? { notCompared: r.notCompared } : {}),
+      })),
   }));
 }

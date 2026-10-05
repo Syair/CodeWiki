@@ -14,9 +14,15 @@ import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift";
 import type { Reference } from "@/lib/wiki/schema";
 import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
-import { formatLag, freshnessAnchor } from "@/lib/wiki/lag";
+import { describeLag, formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";
 import { Button } from "@/components/ui/button";
-import { STATE_DOT, refLabel } from "./vocab";
+import {
+  CHECKOUT_BEHIND_DOT,
+  CHECKOUT_BEHIND_LABEL,
+  REMEDY_NAME,
+  STATE_DOT,
+  refLabel,
+} from "./vocab";
 import { RepairPanel } from "./repair-panel";
 
 const TONE_CLASS: Record<FreshnessVerdict["tone"], string> = {
@@ -56,12 +62,17 @@ const RECOMMENDED_BUTTON: Record<
  *
  * The recommendation is advisory. The alternates render beside it, so a
  * threshold set badly in `policy.json` costs a poor suggestion, never a
- * blocked repair.
+ * blocked repair. The one exception is not a threshold: under a **Checkout
+ * remedy** (ADR-0059) this checkout is older than the Page's evidence, or its
+ * history does not reach it, so it cannot judge the Page. The banner then
+ * offers no stamping action and no repair, and the verdict's reason names the
+ * remedy; the reader's own pull or fetch clears it, so no Page is stranded.
  */
 export function DriftBanner({
   slug,
   drift,
   verdict,
+  basis,
   stamps,
   onRegenerate,
   onOpenRef,
@@ -69,6 +80,11 @@ export function DriftBanner({
   slug: string;
   drift: DriftReport;
   verdict: FreshnessVerdict;
+  /**
+   * The Trunk basis Lag was counted on, `<ref>@<sha>` (ADR-0059); null
+   * without one. Every Lag figure names it.
+   */
+  basis: string | null;
   /**
    * The Page's generation and Revalidation stamps. The Anchor row names the
    * Freshness anchor they resolve to — the commit Lag counts from — so it
@@ -86,18 +102,27 @@ export function DriftBanner({
   const detailsId = useId();
   const broken = drift.refs.filter((r) => r.status === "broken");
   const stale = drift.refs.filter((r) => r.status === "stale");
-  const unknown = drift.refs.filter((r) => r.status === "unknown");
+  // A Checkout-behind Reference reads status unknown but was never compared:
+  // listed apart, so it cannot pass for one Drift compared and could not
+  // decide (ADR-0059).
+  const newer = drift.refs.filter((r) => r.notCompared);
+  const unknown = drift.refs.filter((r) => r.status === "unknown" && !r.notCompared);
   const fresh = drift.refs.filter((r) => r.status === "fresh");
   const isBroken = drift.state === "broken";
   const muted = verdict.tone === "note" || verdict.tone === "none";
+  // Under a remedy the verdict already recommends and offers nothing to
+  // stamp with; the banner gates on the remedy too, so no stamping button can
+  // ever sit beside a reason that says this checkout cannot write the Page.
+  const remedy = verdict.remedy;
   const recommended =
-    verdict.recommended && verdict.recommended !== "investigate"
+    !remedy && verdict.recommended && verdict.recommended !== "investigate"
       ? RECOMMENDED_BUTTON[verdict.recommended]
       : null;
   // Refresh as an alternate only with evidence to send it: a Refresh Agent is
   // shown only the Stale References, and without one it would be paid to
   // answer "unchanged" beside a reason that says Refresh cannot help.
   const refreshAlternate =
+    !remedy &&
     verdict.recommended !== "refresh" &&
     verdict.alternates.includes("refresh") &&
     stale.length > 0;
@@ -157,7 +182,9 @@ export function DriftBanner({
             <dt className="font-semibold uppercase tracking-wider opacity-70">Drift</dt>
             <dd>{verdict.drift}</dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Lag</dt>
-            <dd>{formatLag(verdict.lag)}</dd>
+            <dd>
+              <LagValue lag={verdict.lag} basis={basis} underRemedy={remedy !== null} />
+            </dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Anchor</dt>
             <dd>
               {anchor === null ? (
@@ -171,12 +198,25 @@ export function DriftBanner({
             </dd>
             <dt className="font-semibold uppercase tracking-wider opacity-70">Suggested</dt>
             <dd>
-              {verdict.recommended ?? "nothing"}
-              {verdict.alternates.length > 0 && (
-                <span className="opacity-70">
-                  {" "}
-                  — {verdict.alternates.join(", ")} also available
-                </span>
+              {remedy ? (
+                // Never "nothing": under a remedy something is asked of the
+                // reader, just not of this Page. Named, not re-worded: the
+                // reason above already ends with the remedy's instruction.
+                <>
+                  {verdict.recommended && `${verdict.recommended}; `}
+                  {REMEDY_NAME[remedy]} first
+                  <span className="opacity-70"> — no write is offered until then</span>
+                </>
+              ) : (
+                <>
+                  {verdict.recommended ?? "nothing"}
+                  {verdict.alternates.length > 0 && (
+                    <span className="opacity-70">
+                      {" "}
+                      — {verdict.alternates.join(", ")} also available
+                    </span>
+                  )}
+                </>
               )}
             </dd>
           </dl>
@@ -198,6 +238,15 @@ export function DriftBanner({
               onOpenRef={onOpenRef}
             />
           )}
+          {newer.length > 0 && (
+            <RefGroup
+              label={CHECKOUT_BEHIND_LABEL}
+              hint="not compared: this checkout's working tree predates their evidence"
+              dotClass={CHECKOUT_BEHIND_DOT}
+              refs={newer}
+              onOpenRef={onOpenRef}
+            />
+          )}
           {unknown.length > 0 && (
             <RefGroup
               label="Unknown"
@@ -213,10 +262,51 @@ export function DriftBanner({
               resolve{fresh.length === 1 ? "s" : ""} cleanly.
             </p>
           )}
-          {isBroken && <RepairPanel slug={slug} />}
+          {/* Accepting a repair re-points an anchor, a write on this Page, and
+              repair proposes nothing for a Checkout-behind Reference, so the
+              panel waits for the remedy like every other write. */}
+          {isBroken &&
+            (remedy ? (
+              <p className="text-[11px] opacity-70">
+                Repair is offered once this checkout can judge the Page.
+              </p>
+            ) : (
+              <RepairPanel slug={slug} />
+            ))}
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Lag for the Details grid. A known Lag names the Trunk basis it was counted
+ * on, since every figure carries `<ref>@<sha>` (ADR-0059). An unknown one says
+ * why in Lag's own words: the verdict's reason quotes them only when Lag
+ * decided the recommendation, and "Lag unknown" alone gives the reader
+ * nothing to act on. Under a Checkout remedy those words never ask for a
+ * Revalidation or regeneration (`describeLag`): the row sits under a
+ * Suggested line that offers no write until the remedy is done.
+ */
+function LagValue({
+  lag,
+  basis,
+  underRemedy,
+}: {
+  lag: PageLag;
+  basis: string | null;
+  underRemedy: boolean;
+}) {
+  if (lag.kind === "unknown") return <>{describeLag(lag, { underRemedy })}</>;
+  return (
+    <>
+      {formatLag(lag)}
+      {basis && (
+        <span className="opacity-70">
+          , counted at <span className="font-mono">{basis}</span>
+        </span>
+      )}
+    </>
   );
 }
 

@@ -1,0 +1,3038 @@
+{
+  "commit": "15c3936a0e75e89206868755b6e979dcf073e71f",
+  "pages": [
+    {
+      "slug": "agent-and-generation-controls",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-capacity-pool",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "7 of 11 citations drifted (64%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 9 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-detection-cache",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-driven-drift-repair",
+      "state": "stale",
+      "lag": "10 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "6 of 8 citations drifted (75%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 10 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-execution",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-failure-diagnostics-and-retry",
+      "state": "fresh",
+      "lag": "1 commit over 1 day",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 1 commit over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-model-compatibility",
+      "state": "broken",
+      "lag": "1 commit over 1 day",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 55 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "agent-model-preference-store",
+      "state": "stale",
+      "lag": "5 commits over 6 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 16 citations changed (31%). Trunk has moved on by 5 commits over 6 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-model-selection-controls",
+      "state": "stale",
+      "lag": "6 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 13 citations changed (8%). Trunk has moved on by 6 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "agent-output-collection",
+      "state": "stale",
+      "lag": "10 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 12 citations changed (33%). Trunk has moved on by 10 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "ambiguity-components",
+      "state": "broken",
+      "lag": "5 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 14 citations no longer resolves, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "api-request-hardening",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "app-route-error-boundary",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "app-shell-and-project-switcher",
+      "state": "fresh",
+      "lag": "4 commits over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "3 of 7 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "area-clustering-louvain-guardrails",
+      "state": "stale",
+      "lag": "2 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "3 of 16 citations changed (19%). Trunk has moved on by 2 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "area-detail-planning",
+      "state": "stale",
+      "lag": "16 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "8 of 14 citations drifted (57%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 16 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "area-file-reference-ledger",
+      "state": "stale",
+      "lag": "11 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "3 of 6 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 11 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "area-naming-2",
+      "state": "stale",
+      "lag": "2 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 2 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "areafilesfromreferences",
+      "state": "fresh",
+      "lag": "9 commits over 7 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 9 commits over 7 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "ask-conversation-and-overlay",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "ask-exchange",
+      "state": "stale",
+      "lag": "1 commit over 1 day",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 15 citations changed (7%). Trunk has moved on by 1 commit over 1 day. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "ask-exchange-rendering",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "atomic-file-replacement",
+      "state": "stale",
+      "lag": "21 commits over 6 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "5 of 10 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 21 commits over 6 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "batchprogressview-2",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 13 citations changed (8%). Trunk has moved on by 7 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "binary-script-line-ending-guard",
+      "state": "stale",
+      "lag": "6 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "2 of 3 citations drifted (67%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 6 commits over 8 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "bottom-up-expansion-the-shared-expand-path",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "5 of 11 citations no longer resolve, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "broken-reference-repair",
+      "state": "broken",
+      "lag": "2 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 12 citations no longer resolve, and 8 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "button-and-badge-primitives",
+      "state": "broken",
+      "lag": "8 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 11 citations no longer resolve, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "callout-section-components",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "catch-up-project-registry",
+      "state": "broken",
+      "lag": "3 commits over 1 day",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 14 citations no longer resolve, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "categorization-operation",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 9 citations changed (22%). Trunk has moved on by 7 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "category-migration-script",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 9 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "category-rebalance-request",
+      "state": "stale",
+      "lag": "11 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 14 citations changed (36%). Trunk has moved on by 11 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "category-tier-controls",
+      "state": "broken",
+      "lag": "up to date with trunk",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "4 of 24 citations no longer resolve. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "category-tier-size-policy",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "3 of 14 citations changed (21%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "categoryindex-component",
+      "state": "fresh",
+      "lag": "3 commits over 6 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 3 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "checkbox-component",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 2 citations no longer resolves. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "citation-and-crosslink-chips",
+      "state": "stale",
+      "lag": "7 commits over 6 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 10 citations changed (20%). Trunk has moved on by 7 commits over 6 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "citation-overlap-scoring",
+      "state": "fresh",
+      "lag": "8 commits over 2 months",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 8 commits over 2 months touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "cli-boot-sequence",
+      "state": "fresh",
+      "lag": "2 commits over 3 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 2 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "cli-invocation-boundary",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "10 of 16 citations drifted (63%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 5 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "code-graph-area-bootstrap",
+      "state": "fresh",
+      "lag": "1 commit over 2 days",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "3 of 6 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 1 commit over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "codeembed-component",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "collapsible-primitive",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 3 citations no longer resolve. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "consolidate-review-screen",
+      "state": "broken",
+      "lag": "9 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "8 of 19 citations no longer resolve, and 7 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "consolidation-judge",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "6 of 18 citations changed (33%). Trunk has moved on by 7 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "consolidation-merge-re-parent-discard",
+      "state": "broken",
+      "lag": "9 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 13 citations no longer resolve, and 8 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "coverage-dashboard-2",
+      "state": "fresh",
+      "lag": "2 commits over 1 day",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "2 of 17 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "coverage-driven-planning-batch",
+      "state": "stale",
+      "lag": "6 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "4 of 5 citations drifted (80%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 6 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "coverage-knowledge-graph",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "coverage-map-projection",
+      "state": "stale",
+      "lag": "4 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 17 citations changed (29%). Trunk has moved on by 4 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "coverage-map-viewer",
+      "state": "broken",
+      "lag": "4 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 13 citations no longer resolve, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "coverage-planning",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "dashboardskeleton",
+      "state": "stale",
+      "lag": "1 commit over 1 day",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 7 citations changed (14%). Trunk has moved on by 1 commit over 1 day. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "decision-settings-and-review-history",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "deepseek-agent-adapter",
+      "state": "stale",
+      "lag": "9 commits over 7 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "8 of 19 citations changed (42%). Trunk has moved on by 9 commits over 7 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "deepseek-credential-lifecycle",
+      "state": "broken",
+      "lag": "7 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "7 of 32 citations no longer resolve, and 12 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "deterministic-merge-plan",
+      "state": "broken",
+      "lag": "2 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 15 citations no longer resolves, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "digest-computation",
+      "state": "broken",
+      "lag": "3 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 6 citations no longer resolve. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "direct-authoring-write-path",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 15 citations no longer resolve, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "dissolve",
+      "state": "broken",
+      "lag": "5 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 5 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "dom-matcher-registration",
+      "state": "stale",
+      "lag": "1 commit over 3 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 5 citations changed (20%). Trunk has moved on by 1 commit over 3 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "drift-dashboard-payload-rows",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 9 citations changed (44%). Trunk has moved on by 9 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "drift-detection-the-reader-shell",
+      "state": "fresh",
+      "lag": "4 commits over 1 day",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "4 of 15 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "drift-lifecycle-capture-to-view",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 26 citations no longer resolves, and 11 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "drift-sweep-page-selection",
+      "state": "broken",
+      "lag": "4 commits over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 16 citations no longer resolves, and 12 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "dropdownmenu-component-family",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "15 of 16 citations no longer resolve. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "effective-wiki-location-label",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "4 of 7 citations drifted (57%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 8 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "expansion-planning",
+      "state": "fresh",
+      "lag": "3 commits over 2 days",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "4 of 24 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "explicit-target-selection",
+      "state": "fresh",
+      "lag": "1 commit over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 1 commit over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "find-related-retrieval",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 8 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "fresh-wiki-bootstrap-validation",
+      "state": "broken",
+      "lag": "13 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 16 citations no longer resolve, and 8 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "frontmatter-split-join",
+      "state": "stale",
+      "lag": "15 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "6 of 13 citations changed (46%). Trunk has moved on by 15 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "gap-list-2",
+      "state": "fresh",
+      "lag": "1 commit over 4 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 1 commit over 4 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "generationprogress",
+      "state": "stale",
+      "lag": "5 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "3 of 9 citations changed (33%). Trunk has moved on by 5 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "graph-route-entry",
+      "state": "stale",
+      "lag": "2 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 9 citations changed (11%). Trunk has moved on by 2 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "graph-url-state",
+      "state": "stale",
+      "lag": "3 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 9 citations changed (11%). Trunk has moved on by 3 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "graphcanvas",
+      "state": "fresh",
+      "lag": "2 commits over 6 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 2 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "graphhealthsection",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 13 citations changed (15%). Trunk has moved on by 7 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "h2-heading-anchors",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "handoff-frontier-matching",
+      "state": "stale",
+      "lag": "6 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "6 of 16 citations changed (38%). Trunk has moved on by 6 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "import-cycle-detection",
+      "state": "stale",
+      "lag": "2 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 6 citations changed (17%). Trunk has moved on by 2 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "import-graph-insight-miners-graphify-borrows",
+      "state": "broken",
+      "lag": "1 commit today",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 24 citations no longer resolves, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "import-graph-persistence",
+      "state": "broken",
+      "lag": "4 commits over 4 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 9 citations no longer resolves, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "in-place-page-regeneration",
+      "state": "stale",
+      "lag": "11 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 22 citations changed (18%). Trunk has moved on by 11 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "input-wrapper",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 2 citations no longer resolves. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "intent-marker-scanner",
+      "state": "broken",
+      "lag": "10 commits over 2 months",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "7 of 9 citations no longer resolve, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "jsdom-scrollintoview-shim",
+      "state": "stale",
+      "lag": "7 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "2 of 3 citations drifted (67%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 7 commits over 8 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "lag",
+      "state": "stale",
+      "lag": "5 commits over 3 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 5 commits over 3 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "link-graph-vs-navigation-forest",
+      "state": "broken",
+      "lag": "15 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 10 citations no longer resolves, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "live-coverage-computation",
+      "state": "broken",
+      "lag": "8 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 11 citations no longer resolves, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "marker-component",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mcp-build-then-run-pair",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mcp-live-endpoint-src-lib-mcp",
+      "state": "fresh",
+      "lag": "2 commits over 2 days",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "7 of 35 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mcp-read-tools",
+      "state": "broken",
+      "lag": "10 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 22 citations no longer resolves, and 6 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "mcp-server-request-handling",
+      "state": "stale",
+      "lag": "3 commits over 3 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "4 of 7 citations drifted (57%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 3 commits over 3 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mcp-write-tools",
+      "state": "stale",
+      "lag": "13 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 13 citations changed (38%). Trunk has moved on by 13 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mdx-rendering",
+      "state": "fresh",
+      "lag": "3 commits over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "2 of 5 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mdx-ui-component-library",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "membership-drift",
+      "state": "stale",
+      "lag": "4 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 6 citations changed (17%). Trunk has moved on by 4 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mermaid-component",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "mermaid-validation-runtime",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "modal-shell-and-focus-management",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "model-setup",
+      "state": "stale",
+      "lag": "4 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 12 citations changed (42%). Trunk has moved on by 4 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "navigation-forest-validation",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 9 citations no longer resolve, and 3 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "not-found-boundary",
+      "state": "stale",
+      "lag": "3 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "2 of 2 citations drifted (100%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 3 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "note-component",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "outline-pipeline-plan-phase",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "9 of 17 citations drifted (53%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 9 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "outline-progress-card",
+      "state": "fresh",
+      "lag": "9 commits over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 9 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "outline-proposal-reuse",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "10 of 17 citations drifted (59%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 9 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "outline-retry-route",
+      "state": "stale",
+      "lag": "10 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 13 citations changed (38%). Trunk has moved on by 10 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-body-prose-search",
+      "state": "broken",
+      "lag": "3 commits over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 22 citations no longer resolves, and 8 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "page-compile-pipeline",
+      "state": "stale",
+      "lag": "12 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 20 citations changed (20%). Trunk has moved on by 12 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-completeness-checks",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 16 citations changed (31%). Trunk has moved on by 9 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-context-and-navigation",
+      "state": "fresh",
+      "lag": "2 commits over 2 days",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "2 of 12 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 2 days touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-generation",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-generation-and-wiki-expansion",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-generation-controls",
+      "state": "fresh",
+      "lag": "4 commits over 3 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "8 of 32 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-generation-growth-indexing",
+      "state": "broken",
+      "lag": "1 commit today",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 15 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "page-generation-runs",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-graph-cross-link-repair",
+      "state": "stale",
+      "lag": "4 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 15 citations changed (13%). Trunk has moved on by 4 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-location-formatting",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-navigation-feedback",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "4 of 7 citations drifted (57%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 8 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-prompt-template",
+      "state": "stale",
+      "lag": "10 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "8 of 16 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 10 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-publication",
+      "state": "broken",
+      "lag": "4 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 23 citations no longer resolves, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "page-purpose-derivation",
+      "state": "broken",
+      "lag": "8 commits over 2 months",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 8 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "page-refresh-2",
+      "state": "fresh",
+      "lag": "2 commits over 1 day",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "2 of 14 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 2 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-refresh-and-revalidation",
+      "state": "broken",
+      "lag": "9 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 38 citations no longer resolves, and 11 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "page-relatedness-citation-derived-links",
+      "state": "fresh",
+      "lag": "4 commits over 3 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "4 of 14 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-renderability",
+      "state": "stale",
+      "lag": "6 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 13 citations changed (8%). Trunk has moved on by 6 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-rendering",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-route-identity-resolution",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 16 citations changed (25%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "page-write-primitives",
+      "state": "broken",
+      "lag": "10 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 11 citations no longer resolve, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "passive-semantic-frames",
+      "state": "stale",
+      "lag": "3 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 13 citations changed (15%). Trunk has moved on by 3 commits over 8 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "per-page-generation-lifecycle",
+      "state": "stale",
+      "lag": "11 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "8 of 13 citations drifted (62%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 11 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "plan-and-review-screens",
+      "state": "broken",
+      "lag": "6 commits over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 57 citations no longer resolves, and 15 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "plan-page-entry",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 9 citations changed (22%). Trunk has moved on by 8 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "plan-shell-views",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 5 citations changed (20%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "planning-brief",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "4 of 6 citations drifted (67%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 7 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "planning-decision-lifecycle",
+      "state": "stale",
+      "lag": "14 commits over 6 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "2 of 4 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 14 commits over 6 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "planning-lifecycle-operations",
+      "state": "broken",
+      "lag": "10 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 46 citations no longer resolve, and 23 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "planning-slices-selection-algorithm",
+      "state": "fresh",
+      "lag": "2 commits over 3 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 2 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "planning-throughput-persistence",
+      "state": "broken",
+      "lag": "9 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 10 citations no longer resolves, and 5 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "planning-throughput-state",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "7 of 24 citations changed (29%). Trunk has moved on by 8 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "playwright-e2e-helpers",
+      "state": "stale",
+      "lag": "3 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 6 citations changed (33%). Trunk has moved on by 3 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "process-run-browser-lifecycle",
+      "state": "stale",
+      "lag": "3 commits over 1 day",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 11 citations changed (9%). Trunk has moved on by 3 commits over 1 day. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "project-agent-telemetry-sink",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "6 of 15 citations changed (40%). Trunk has moved on by 8 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "project-apis",
+      "state": "broken",
+      "lag": "2 commits over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 29 citations no longer resolves, and 5 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "project-apis-mcp",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "project-selection",
+      "state": "stale",
+      "lag": "4 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 14 citations changed (29%). Trunk has moved on by 4 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "projects-api-route-handlers",
+      "state": "stale",
+      "lag": "6 commits over 7 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 9 citations changed (22%). Trunk has moved on by 6 commits over 7 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "proposal-evidence",
+      "state": "stale",
+      "lag": "24 commits over 7 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 15 citations changed (33%). Trunk has moved on by 24 commits over 7 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reader-experience",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reader-navigation-graph-views",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "refresh-areas",
+      "state": "stale",
+      "lag": "15 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "5 of 8 citations drifted (63%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 15 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "refresh-evidence",
+      "state": "broken",
+      "lag": "5 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 16 citations no longer resolves, and 3 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "refresh-proposal-contract",
+      "state": "stale",
+      "lag": "3 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 6 citations changed (33%). Trunk has moved on by 3 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "related-pages-reader-adapter",
+      "state": "fresh",
+      "lag": "1 commit over 6 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 1 commit over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "repository-content-identity",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "3 of 7 citations changed (43%). Trunk has moved on by 7 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "repository-integration",
+      "state": "fresh",
+      "lag": "3 commits over 1 day",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "2 of 8 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 3 commits over 1 day touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "repository-path-identity",
+      "state": "stale",
+      "lag": "2 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 8 citations changed (25%). Trunk has moved on by 2 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reserved-wiki-route-slugs",
+      "state": "broken",
+      "lag": "7 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 14 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "review-action-bar",
+      "state": "stale",
+      "lag": "15 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 7 citations changed (14%). Trunk has moved on by 15 commits over 8 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "review-queue",
+      "state": "stale",
+      "lag": "4 commits over 1 day",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 7 citations changed (29%). Trunk has moved on by 4 commits over 1 day. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reviewpageeditor-component",
+      "state": "stale",
+      "lag": "19 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 17 citations changed (24%). Trunk has moved on by 19 commits over 8 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reviewtree-component",
+      "state": "stale",
+      "lag": "18 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 7 citations changed (29%). Trunk has moved on by 18 commits over 8 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "reviewview",
+      "state": "stale",
+      "lag": "1 commit over 3 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 11 citations changed (18%). Trunk has moved on by 1 commit over 3 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "role-vs-type-the-adr-0032-split",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 7 citations changed (29%). Trunk has moved on by 9 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "root-layout-failure-recovery",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "root-route-error-recovery",
+      "state": "stale",
+      "lag": "1 commit over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 3 citations changed (33%). Trunk has moved on by 1 commit over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "routing-map-mcp-read-surface",
+      "state": "broken",
+      "lag": "11 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 12 citations no longer resolves, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "runtime-model-compatibility",
+      "state": "stale",
+      "lag": "2 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 11 citations changed (45%). Trunk has moved on by 2 commits over 4 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "scout-ahead-speculation",
+      "state": "broken",
+      "lag": "13 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 21 citations no longer resolve, and 13 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "scout-handoffs",
+      "state": "stale",
+      "lag": "8 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "8 of 21 citations changed (38%). Trunk has moved on by 8 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "scout-pipeline-contract",
+      "state": "stale",
+      "lag": "6 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "9 of 13 citations drifted (69%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 6 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "scout-result-caching",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "5 of 10 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 7 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "search-and-ask",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "search-index-and-command-palette",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 14 citations changed (14%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "security-header-contract",
+      "state": "stale",
+      "lag": "5 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 7 citations changed (14%). Trunk has moved on by 5 commits over 8 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "separator-wrapper",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 2 citations no longer resolves. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "server-discovery-record",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "slugify",
+      "state": "fresh",
+      "lag": "3 commits over 6 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 3 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "source-discovery",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "source-intelligence",
+      "state": "broken",
+      "lag": "up to date with trunk",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 10 citations no longer resolves. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "source-window-primitive",
+      "state": "fresh",
+      "lag": "6 commits over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 6 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "sourcewireresponse-type",
+      "state": "fresh",
+      "lag": "3 commits over 7 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 3 commits over 7 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "standalone-output-file-tracing-config",
+      "state": "stale",
+      "lag": "5 commits over 4 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "2 of 4 citations drifted (50%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 5 commits over 4 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "summaryview",
+      "state": "stale",
+      "lag": "14 commits over 6 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "4 of 9 citations changed (44%). Trunk has moved on by 14 commits over 6 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "survey-cache",
+      "state": "fresh",
+      "lag": "1 commit today",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "6 of 10 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 1 commit today touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "symbol-ambiguity",
+      "state": "broken",
+      "lag": "5 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 10 citations no longer resolve, and 1 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "tailwind-v4-styling-pipeline-css-transform",
+      "state": "broken",
+      "lag": "1 commit over 3 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "6 of 8 citations no longer resolve. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "the-action-result-envelope",
+      "state": "stale",
+      "lag": "10 commits over 7 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 12 citations changed (17%). Trunk has moved on by 10 commits over 7 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "the-capability-reuse-loop",
+      "state": "stale",
+      "lag": "9 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 10 citations changed (10%). Trunk has moved on by 9 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "the-freshness-verdict",
+      "state": "stale",
+      "lag": "4 commits over 3 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "3 of 15 citations changed (20%). Trunk has moved on by 4 commits over 3 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "the-global-write-lock",
+      "state": "broken",
+      "lag": "9 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 8 citations no longer resolves, and 2 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "the-immutable-page-id",
+      "state": "broken",
+      "lag": "20 commits over 8 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 11 citations no longer resolves, and 5 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "the-knowledge-graph-view",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "the-shared-agent-json-loop",
+      "state": "stale",
+      "lag": "6 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "3 of 5 citations drifted (60%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 6 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "the-shared-authoring-contract",
+      "state": "stale",
+      "lag": "2 commits over 8 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "1 of 1 citation drifted (100%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 2 commits over 8 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "theme-toggle-and-no-flash-boot",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "token-usage-estimation",
+      "state": "stale",
+      "lag": "11 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "5 of 11 citations changed (45%). Trunk has moved on by 11 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "tooltip-component-family",
+      "state": "fresh",
+      "lag": "4 commits over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 4 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "vocab-presentation-module",
+      "state": "stale",
+      "lag": "4 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 5 citations changed (20%). Trunk has moved on by 4 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-batch-publication",
+      "state": "stale",
+      "lag": "10 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 11 citations changed (18%). Trunk has moved on by 10 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-categorization-control",
+      "state": "stale",
+      "lag": "7 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "Describes a world that moved",
+      "reason": "7 of 9 citations drifted (78%, at or above this wiki's 50% threshold), so an anchored edit would be patching most of the Page. Trunk has moved on by 7 commits over 5 weeks.",
+      "recommended": "regenerate",
+      "alternates": [
+        "refresh",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-expansion",
+      "state": "broken",
+      "lag": "15 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "3 of 10 citations no longer resolve, and 5 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "wiki-header-actions",
+      "state": "stale",
+      "lag": "2 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "1 of 5 citations changed (20%). Trunk has moved on by 2 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-organization-navigation",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-page-render-boundary",
+      "state": "stale",
+      "lag": "5 commits over 5 weeks",
+      "tone": "warning",
+      "headline": "A little behind",
+      "reason": "2 of 6 citations changed (33%). Trunk has moved on by 5 commits over 5 weeks. Every cited symbol still resolves, so an anchored Refresh can patch just what moved.",
+      "recommended": "refresh",
+      "alternates": [
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-reader",
+      "state": "fresh",
+      "lag": "4 commits over 3 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "4 of 11 citations changed under this Area, which an Area Page reads as Fresh (ADR-0048); 4 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wiki-wide-drift-dashboard",
+      "state": "broken",
+      "lag": "10 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 10 citations no longer resolves, and 6 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "wiki-write-primitives-and-apis",
+      "state": "fresh",
+      "lag": "up to date with trunk",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wikilayout",
+      "state": "broken",
+      "lag": "6 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 9 citations no longer resolve, and 3 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "wikisidebar",
+      "state": "broken",
+      "lag": "5 commits over 5 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "2 of 12 citations no longer resolve, and 4 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    },
+    {
+      "slug": "wikitarget-cwd-wikidir",
+      "state": "fresh",
+      "lag": "1 commit over 5 weeks",
+      "tone": "none",
+      "headline": "Up to date",
+      "reason": "Every citation matches; 1 commit over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
+      "recommended": null,
+      "alternates": [
+        "refresh",
+        "regenerate",
+        "revalidate",
+        "investigate"
+      ]
+    },
+    {
+      "slug": "wire-format-compaction-pair",
+      "state": "broken",
+      "lag": "6 commits over 6 weeks",
+      "tone": "alert",
+      "headline": "A cited symbol is gone",
+      "reason": "1 of 21 citations no longer resolves, and 3 more changed. An incremental Refresh has nothing left to anchor on, so start by looking at what the missing code became.",
+      "recommended": "investigate",
+      "alternates": [
+        "regenerate",
+        "revalidate"
+      ]
+    }
+  ]
+}

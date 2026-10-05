@@ -21,12 +21,21 @@ import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
 import {
-  abbreviateTip,
-  type TrunkTip,
+  sameCommit,
+  type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
 import { formatLag } from "@/lib/wiki/lag";
-import { MALFORMED_BADGE, STATE_BADGE, STATE_DOT, refLabel } from "./vocab";
+import { remedyInstruction } from "@/lib/wiki/placement-summary";
+import {
+  CHECKOUT_BEHIND_DOT,
+  CHECKOUT_BEHIND_LABEL,
+  MALFORMED_BADGE,
+  REMEDY_NAME,
+  STATE_BADGE,
+  STATE_DOT,
+  refLabel,
+} from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
@@ -59,11 +68,21 @@ type Props = {
   graph: GraphHealth;
   /** Pages whose files no longer parse as wiki MDX (format health). */
   malformed: MalformedPage[];
+  /**
+   * HEAD as the request's one Evidence placement read it (ADR-0059),
+   * abbreviated to the basis label's length.
+   */
   headSha: string | null;
   /** The wiki-wide summary, derived from these same rows (ADR-0041). */
   summary: WikiFreshnessSummary;
-  /** The local trunk tip every Lag was counted at; null without trunk history. */
-  trunk: TrunkTip | null;
+  /** The Trunk basis every Lag was counted on; null without trunk history. */
+  trunk: TrunkBasisReading | null;
+  /**
+   * Why no Trunk basis could be counted on, in Lag's own words (`lag.ts`):
+   * the one Lag Unknown every Page then reads. Null with a basis, or when
+   * nothing said why.
+   */
+  basisFailure?: string | null;
   wikiLocationBase?: string;
 };
 
@@ -76,7 +95,9 @@ type Props = {
  * rows can be "running" together, and rows finish out of order.
  * Broken pages are deliberately excluded from bulk refresh (per CONTEXT.md the
  * agent would have nothing to anchor on); they link to the page's
- * [Investigate] surface instead.
+ * [Investigate] surface instead. So are Pages under a Checkout remedy
+ * (ADR-0059): this checkout is older than their evidence, and a refresh from
+ * it would capture evidence from the older tree.
  */
 export function DriftDashboard({
   pages,
@@ -85,6 +106,7 @@ export function DriftDashboard({
   headSha,
   summary,
   trunk,
+  basisFailure = null,
   wikiLocationBase = ".codewiki",
 }: Props) {
   const router = useRouter();
@@ -138,7 +160,7 @@ export function DriftDashboard({
     (acc, p) => ((acc[p.state] += 1), acc),
     { fresh: 0, stale: 0, broken: 0, unknown: 0 } as Record<RefStatus, number>,
   );
-  const stalePages = pages.filter((p) => p.state === "stale");
+  const stalePages = pages.filter(refreshable);
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
@@ -173,7 +195,7 @@ export function DriftDashboard({
           nothing to anchor on.
         </p>
 
-        <FreshnessSummaryStrip summary={summary} trunk={trunk} headSha={headSha} />
+        <FreshnessSummaryStrip summary={summary} trunk={trunk} basisFailure={basisFailure} />
 
         <div className="mt-4 flex flex-wrap items-center gap-2">
           {malformed.length > 0 && (
@@ -340,7 +362,7 @@ export function DriftDashboard({
                 run={runState[p.slug] ?? "idle"}
                 runError={runErrors[p.slug]}
                 canRegen={
-                  p.state === "stale" &&
+                  refreshable(p) &&
                   !running &&
                   availableAgents.length > 0 &&
                   !!agentId
@@ -545,21 +567,29 @@ function formatElapsed(elapsedMs: number): string {
 
 /**
  * Which commits the numbers below were measured at. Drift reads the working
- * tree at HEAD; Lag counts the local trunk's history up to its tip (ADR-0040).
+ * tree at HEAD; Lag counts the Trunk basis's history up to its tip (ADR-0059).
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
  * differ.
  */
-function measuredAt(headSha: string | null, trunk: TrunkTip | null): string {
+function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
-  // The strip below prints the same tip through the same helper, so the
-  // header and the strip can never abbreviate one commit two ways.
-  const tip = `${trunk.trunk}@${abbreviateTip(trunk.tip, headSha)}`;
-  if (!headSha) return ` · Lag at ${tip}`;
-  if (trunk.tip.toLowerCase().startsWith(headSha.toLowerCase())) {
-    return ` at ${tip} (HEAD)`;
-  }
-  return ` · drift at HEAD ${headSha} · Lag at ${tip}`;
+  // The basis label, `<ref>@<sha>`, exactly as the strip below and every
+  // other figure counted on the basis print it, so one commit is never named
+  // two ways on one screen.
+  if (!headSha) return ` · Lag at ${trunk.label}`;
+  if (sameCommit(trunk.tip, headSha)) return ` at ${trunk.label} (HEAD)`;
+  return ` · drift at HEAD ${headSha} · Lag at ${trunk.label}`;
+}
+
+/**
+ * Whether a row may be refreshed from here: Stale, and under no Checkout
+ * remedy: exactly the Stale set this list always offered, minus remedy Pages.
+ * Not "the verdict permits refresh": a Fresh or drift-unknown verdict permits
+ * it too, which would widen the set rather than narrow it.
+ */
+function refreshable(page: DriftDashboardRow): boolean {
+  return page.state === "stale" && page.verdict.remedy === null;
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
@@ -584,6 +614,15 @@ function PageRow({
 }) {
   const [expanded, setExpanded] = useState(false);
   const drifted = page.refs.filter((r) => r.status !== "fresh");
+  // A Checkout-behind Reference was never compared, so it is no changed
+  // reference: it is listed apart, as the banner lists it (ADR-0059).
+  const compared = drifted.filter((r) => !r.notCompared);
+  const behind = drifted.filter((r) => r.notCompared);
+  const remedy = page.verdict.remedy;
+  // The one wording of the remedy, the sentence the verdict's reason ends
+  // with, so the row shows it without inventing one of its own.
+  const instruction = remedy ? remedyInstruction(remedy, page.placement?.trunk ?? null) : null;
+  const expandable = drifted.length > 0 || instruction !== null;
 
   return (
     <li className="rounded-lg border border-border bg-background px-4 py-3">
@@ -624,7 +663,20 @@ function PageRow({
           {page.state}
         </span>
 
-        {page.state === "stale" && run !== "running" && run !== "queued" && (
+        {/* Under a Checkout remedy the row names it in place of Refresh. The
+            verdict's reason, which ends with the remedy's instruction, is its
+            tooltip; the instruction itself is read out with the chip and
+            shown when the row is expanded, so no reader depends on a hover. */}
+        {remedy && (
+          <span
+            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+            title={page.verdict.reason}
+          >
+            {REMEDY_NAME[remedy]} first
+            <span className="sr-only">: {instruction}</span>
+          </span>
+        )}
+        {refreshable(page) && run !== "running" && run !== "queued" && (
           <button
             onClick={onRegen}
             disabled={!canRegen}
@@ -644,13 +696,17 @@ function PageRow({
           </Link>
         )}
 
-        {drifted.length > 0 && (
+        {expandable && (
           <button
             onClick={() => setExpanded((v) => !v)}
+            aria-expanded={expanded}
             className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
           >
-            {drifted.length} reference{drifted.length === 1 ? "" : "s"}
+            {drifted.length > 0
+              ? `${drifted.length} reference${drifted.length === 1 ? "" : "s"}`
+              : "Details"}
             <ChevronDown
+              aria-hidden="true"
               className={`size-3 transition-transform ${expanded ? "rotate-180" : ""}`}
             />
           </button>
@@ -664,32 +720,62 @@ function PageRow({
         </p>
       )}
 
-      {expanded && drifted.length > 0 && (
-        <div className="mt-3 rounded-md border border-border bg-muted/40 p-3">
-          <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Changed references ({drifted.length})
-          </p>
-          <ul className="space-y-1.5">
-            {drifted.map((r: RefDrift, i: number) => (
-              <li key={i} className="flex items-start gap-2">
-                <span
-                  className={`mt-1.5 size-1.5 shrink-0 rounded-full ${STATE_DOT[r.status]}`}
-                />
-                <div className="min-w-0">
-                  <p
-                    className="truncate font-mono text-xs"
-                    title={refLabel(r.ref)}
-                  >
-                    {refLabel(r.ref)}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">{r.reason}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
+      {expanded && expandable && (
+        <div className="mt-3 space-y-3 rounded-md border border-border bg-muted/40 p-3">
+          {instruction && <p className="text-xs text-foreground">{instruction}</p>}
+          {compared.length > 0 && (
+            <RefList
+              label="Changed references"
+              refs={compared}
+              dotFor={(r) => STATE_DOT[r.status]}
+            />
+          )}
+          {behind.length > 0 && (
+            <RefList
+              label={CHECKOUT_BEHIND_LABEL}
+              hint="not compared: this checkout's working tree predates their evidence"
+              refs={behind}
+              dotFor={() => CHECKOUT_BEHIND_DOT}
+            />
+          )}
         </div>
       )}
     </li>
+  );
+}
+
+/** One labelled group of a row's non-fresh References. */
+function RefList({
+  label,
+  hint,
+  refs,
+  dotFor,
+}: {
+  label: string;
+  hint?: string;
+  refs: RefDrift[];
+  dotFor: (ref: RefDrift) => string;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        {label} ({refs.length})
+        {hint && <span className="font-normal normal-case tracking-normal"> — {hint}</span>}
+      </p>
+      <ul className="space-y-1.5">
+        {refs.map((r, i) => (
+          <li key={i} className="flex items-start gap-2">
+            <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${dotFor(r)}`} />
+            <div className="min-w-0">
+              <p className="truncate font-mono text-xs" title={refLabel(r.ref)}>
+                {refLabel(r.ref)}
+              </p>
+              <p className="text-[11px] text-muted-foreground">{r.reason}</p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

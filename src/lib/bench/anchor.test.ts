@@ -37,7 +37,14 @@ async function fixtureRepo(): Promise<{ root: string; first: string; second: str
   return { root, first, second };
 }
 
-describe("acquireAnchor", () => {
+/**
+ * Each case builds its own fixture repo (nine git spawns) and adds and removes
+ * linked worktrees, 1-4s here under a full suite, which a loaded Windows
+ * runner can stretch past vitest's default 5s.
+ */
+const GIT_WORKTREES = { timeout: 30_000 };
+
+describe("acquireAnchor", GIT_WORKTREES, () => {
   it("checks out the requested commit, source and wiki together", async () => {
     const { root, first } = await fixtureRepo();
     const anchor = await acquireAnchor(root, first);
@@ -108,7 +115,7 @@ describe("acquireAnchor", () => {
   });
 });
 
-describe("withAnchor", () => {
+describe("withAnchor", GIT_WORKTREES, () => {
   it("releases the worktree when the body throws", async () => {
     const { root, first } = await fixtureRepo();
     let captured = "";

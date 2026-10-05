@@ -20,11 +20,21 @@
  *
  * Read-only by construction: accepting a proposal writes a Page, so it lives
  * in `wiki/repair-apply.ts` behind Publication (ADR-0047) rather than here.
+ *
+ * Proposals are made only for a Reference the checkout compared and found
+ * Broken. A Checkout-behind Reference (ADR-0059) reads Unknown, so it gets
+ * none: its code is newer than this working tree, and a "repair" would
+ * re-point it at an older location. The history reads (rename detection, the
+ * originally cited text) take the placed `generated_at_sha`, and only where
+ * the clone reads historical blobs without a lazy fetch; otherwise they
+ * degrade exactly as a git failure does.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import { placedSha } from "@/lib/wiki/placement-summary";
 import type { Reference } from "@/lib/wiki/schema";
 import { readPage } from "@/lib/wiki/read";
 import type { WikiTarget } from "@/lib/wiki/target";
@@ -77,6 +87,8 @@ export type RepairProposalOptions = {
   readConcurrency?: number;
   /** Test seam for instrumenting containment-safe candidate reads. */
   readFile?: RepairReadFile;
+  /** A placement already opened on the target; production opens one. */
+  placement?: EvidencePlacement;
 };
 
 type CandidateCorpus = {
@@ -229,7 +241,8 @@ function resolveCorpusSymbol(
 
 async function proposeForSymbol(
   ref: Extract<Reference, { kind: "symbol" }>,
-  sha: string,
+  /** The placed generation sha, or null where git must not read its history. */
+  sha: string | null,
   cwd: string,
   renames: Map<string, string>,
   projectFiles: string[],
@@ -242,7 +255,7 @@ async function proposeForSymbol(
   let sigHash = ref.signature_hash ?? null;
   if (!bodyHash) {
     const lang = langForPath(ref.path);
-    const original = lang ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+    const original = lang && sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
     if (original && lang) {
       const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
@@ -340,14 +353,15 @@ function findLineBlock(haystack: string, needle: string[]): number | null {
 
 async function proposeForLines(
   ref: Extract<Reference, { kind: "lines" }>,
-  sha: string,
+  /** The placed generation sha, or null where git must not read its history. */
+  sha: string | null,
   cwd: string,
   renames: Map<string, string>,
   projectFiles: string[],
   git: GitPort,
   corpus: CandidateCorpus,
 ): Promise<RepairCandidate[]> {
-  const original = await git.showFileAtSha(cwd, sha, ref.path);
+  const original = sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
   if (!original) return [];
   const cited = sliceLines(original, ref.lines);
   if (cited === null) return [];
@@ -402,7 +416,7 @@ function proposeForFile(
  * Propose repairs for every broken reference of a page. Returns null when the
  * page doesn't exist or has no parseable frontmatter (nothing to repair
  * against). References that aren't broken are skipped — Stale is the
- * Regenerate flow's job, not ours.
+ * Regenerate flow's job, not ours, and a Checkout-behind one is Unknown.
  */
 export async function proposeRepairsForPage(
   slug: string,
@@ -415,17 +429,27 @@ export async function proposeRepairsForPage(
   const page = raw ? splitPage(raw.source) : null;
   if (!page) return null;
 
-  const report = await checkPageDrift(page.frontmatter, cwd, undefined, { git });
-  const sha = page.frontmatter.generated_at_sha;
+  const placement = opts?.placement ?? (await openEvidencePlacement(target, { git }));
+  const report = await checkPageDrift(page.frontmatter, { cwd, placement }, { git });
   const broken = report.refs
     .map((r, refIndex) => ({ ...r, refIndex }))
     .filter((r) => r.status === "broken");
   if (broken.length === 0) return { slug, repairs: [] };
 
+  // The generation sha, not the Freshness anchor, so ranking reads the code
+  // the citations were first written against. It reaches git only as the full
+  // sha placement found, and only where historical blobs can be read without
+  // a lazy fetch.
+  const stored = page.frontmatter.generated_at_sha;
+  const generated = placement.facts.history.blobs ? (await placement.place([stored])).get(stored) : undefined;
+  const sha = generated ? placedSha(generated) : null;
+
   // No usable baseline degrades each hint to its empty shape — rename hints
   // just don't apply, and the file listing falls back to nothing.
   const [renames, projectFiles] = await Promise.all([
-    git.renamedFilesSince(cwd, sha).then((m) => m ?? new Map<string, string>()),
+    sha
+      ? git.renamedFilesSince(cwd, sha).then((m) => m ?? new Map<string, string>())
+      : Promise.resolve(new Map<string, string>()),
     git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
   ]);
 

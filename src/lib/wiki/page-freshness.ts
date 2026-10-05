@@ -1,33 +1,39 @@
 /**
- * One Page's freshness, composed for a surface other than the reader banner
- * (ADR-0041, amended 2026-09-22).
+ * One Page's freshness: the composition the reader route and the Agent-facing
+ * reads share (ADR-0041, amended 2026-09-22; ADR-0059).
  *
  * The reader banner and the drift dashboard join Drift, Lag and the policy
  * thresholds into the one `freshnessVerdict`. An Agent reading the wiki through
  * the Live endpoint never saw that verdict, so a Stale or Broken Page read as
- * current to exactly the reader most likely to act on it. This module runs the
- * reader's per-Page composition (a per-Page drift check, then this Page's Lag
- * against the memoized trunk walk, then the thresholds) and shapes it for a
- * machine reader: the verdict, plus the References that moved.
+ * current to exactly the reader most likely to act on it. `readPageFreshness`
+ * is the per-Page composition (a per-Page drift check, then this Page's Lag
+ * against the memoized trunk walk, then the thresholds, all on one Evidence
+ * placement), called by the reader route and by `pageFreshness`, which shapes
+ * it for a machine reader: the verdict, plus the References that moved. With
+ * one composition the human and Agent surfaces cannot diverge.
  *
  * It writes **nothing to the wiki** because the Live endpoint may be read-only
- * (CODEWIKI_MCP_READONLY): `resolveTrunk` runs without `persist` and the
- * thresholds never write. (The drift check's `git diff` may refresh git's own
- * index stat cache, as `check_drift` always has; that is git's, not ours.) It is
- * **total** because freshness annotates a read and must never fail one: any
- * failure degrades to state "unknown" with its reason.
+ * (CODEWIKI_MCP_READONLY): placement resolves the trunk in 'basis' mode, which
+ * never persists, and the thresholds never write. (The drift check's `git
+ * diff` may refresh git's own index stat cache, as `check_drift` always has;
+ * that is git's, not ours.) `pageFreshness` is **total** because freshness
+ * annotates a read and must never fail one: any failure degrades to state
+ * "unknown" with its reason.
  */
 
 import type { GitPort } from "@/lib/git";
 import { checkPageDrift, type RefDrift, type RefStatus } from "@/lib/drift";
-import type { PageDriftInput } from "@/lib/drift/check";
+import type { PageDriftInput, PageDriftReport } from "@/lib/drift/check";
+import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import {
   freshnessVerdict,
   type FreshnessTone,
+  type FreshnessVerdict,
   type RepairAction,
 } from "./freshness-verdict";
-import { formatLag, freshnessAnchor, type PageLag } from "./lag";
+import { describeLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
 import { computeWikiLag } from "./lag-trunk";
+import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
 
@@ -35,23 +41,20 @@ type FreshnessTarget = { cwd: string; wikiDir: string };
 
 /**
  * This Page's Lag, degrading to Unknown rather than to a false zero. The one
- * Lag composition for a single Page: the reader banner calls it too, so the
- * anchor and file set can never differ between the human and Agent surfaces.
- * It counts from the Freshness anchor, so a Revalidation resets it.
+ * Lag composition for a single Page, which {@link readPageFreshness} runs for
+ * every per-Page surface, so the anchor and file set can never differ between
+ * the human and Agent surfaces. It counts from the Freshness anchor, so a
+ * Revalidation resets it, on the Trunk basis of the placement the caller's
+ * drift check read (ADR-0059).
  */
 export async function pageLag(
-  target: FreshnessTarget,
+  placement: EvidencePlacement,
   key: string,
   frontmatter: Pick<PageDriftInput, "generated_at_sha" | "verified_at_sha" | "references">,
   opts: { git?: GitPort } = {},
 ): Promise<PageLag> {
-  const unknown: PageLag = {
-    kind: "unknown",
-    reason: "Lag could not be computed for this Page.",
-  };
   const lags = await computeWikiLag({
-    cwd: target.cwd,
-    wikiDir: target.wikiDir,
+    placement,
     pages: [
       {
         key,
@@ -61,7 +64,56 @@ export async function pageLag(
     ],
     ...(opts.git ? { git: opts.git } : {}),
   }).catch(() => null);
-  return lags?.get(key) ?? unknown;
+  return lags?.get(key) ?? lagUnknown("failed", { basis: null });
+}
+
+/** One Page's freshness, read on one Evidence placement. */
+export type PageFreshnessReading = {
+  /** The Page's Drift, with the placement summary of its evidence values. */
+  drift: PageDriftReport;
+  lag: PageLag;
+  verdict: FreshnessVerdict;
+  /**
+   * The verdict's Checkout remedy with its one wording, naming the trunk the
+   * Page's placement read; null when the verdict names none.
+   */
+  remedy: CheckoutRemedyNotice | null;
+  /** The label of the placement's Trunk basis, which Lag counts on (`origin/main@<sha>`); null without one. */
+  basis: string | null;
+};
+
+/**
+ * One Page's freshness, the way every per-Page surface reads it. `key` names
+ * the Page in the Lag pass (its slug). One placement, the caller's or one
+ * opened here, feeds the drift check, Lag and the verdict, so all three
+ * describe the same checkout and the same Trunk basis tip. The thresholds
+ * overlap the placement's git spawns. Throws when the drift check does; the
+ * reader degrades that to no verdict, and {@link pageFreshness} to Unknown.
+ */
+export async function readPageFreshness(
+  target: FreshnessTarget,
+  page: { key: string; frontmatter: PageDriftInput },
+  opts: { placement?: EvidencePlacement; git?: GitPort } = {},
+): Promise<PageFreshnessReading> {
+  const git = opts.git ? { git: opts.git } : {};
+  const placed = opts.placement ? Promise.resolve(opts.placement) : openEvidencePlacement(target, git);
+  const [placement, drift, lag, thresholds] = await Promise.all([
+    placed,
+    placed.then((opened) => checkPageDrift(page.frontmatter, { cwd: target.cwd, placement: opened }, git)),
+    placed.then((opened) => pageLag(opened, page.key, page.frontmatter, git)),
+    resolveFreshnessThresholds(target.wikiDir),
+  ]);
+  const verdict = freshnessVerdict(
+    { drift: drift.state, lag, refs: drift.refs, placement: drift.placement },
+    thresholds,
+  );
+  return {
+    drift,
+    lag,
+    verdict,
+    remedy: verdict.remedy ? remedyNotice(verdict.remedy, drift.placement.trunk) : null,
+    basis: placement.facts.basis?.label ?? null,
+  };
 }
 
 /** A cited Reference, located, with the drift check's reason for flagging it. */
@@ -83,10 +135,20 @@ export type PageFreshness = {
   headline: string;
   reason: string;
   recommended: RepairAction | null;
+  /** Every other action the verdict permits; empty under a Checkout remedy. */
+  alternates: RepairAction[];
+  /**
+   * What must happen in the code repository before this checkout can judge
+   * the Page (ADR-0059), with its one wording; null when nothing. While it is
+   * set the verdict recommends no stamping action.
+   */
+  remedy: CheckoutRemedyNotice | null;
   /** Lag in words ("5 commits over 3 days"), or why it cannot be measured. */
   lag: string;
   /** Trunk commits behind; null when Lag is unknown. */
   lagCommits: number | null;
+  /** The Trunk basis Lag counts on, `<ref>@<sha>`; null when the clone has none. */
+  basis: string | null;
   /** How many References the Page cites. 0 means nothing on it is drift-tracked. */
   references: number;
   /**
@@ -104,6 +166,13 @@ export type PageFreshness = {
    * as mismatches would rewrite prose that may still be accurate.
    */
   unchecked: FlaggedReference[];
+  /**
+   * The References not compared at all because their evidence is newer than
+   * this checkout (**Checkout behind**, ADR-0059), in citation order. Apart
+   * from `unchecked` too: this working tree predates their code, so checking
+   * them against it proves nothing either way.
+   */
+  checkoutBehind: FlaggedReference[];
 };
 
 function flaggedReference(drift: RefDrift): FlaggedReference {
@@ -127,38 +196,38 @@ function changedReferences(refs: readonly RefDrift[]): ChangedReference[] {
 }
 
 /**
- * The freshness of one Page, for an Agent-facing read. `key` names the Page in
- * the Lag pass (its slug).
+ * The freshness of one Page, for an Agent-facing read: {@link
+ * readPageFreshness}, shaped for a machine reader and never failing.
  */
 export async function pageFreshness(
   target: FreshnessTarget,
   page: { key: string; frontmatter: PageDriftInput },
-  opts: { git?: GitPort } = {},
+  opts: { git?: GitPort; placement?: EvidencePlacement } = {},
 ): Promise<PageFreshness> {
   const references = page.frontmatter.references.length;
   const role = roleOf(page.frontmatter);
   try {
-    const [drift, lag, thresholds] = await Promise.all([
-      checkPageDrift(page.frontmatter, target.cwd, undefined, opts.git ? { git: opts.git } : undefined),
-      pageLag(target, page.key, page.frontmatter, opts),
-      resolveFreshnessThresholds(target.wikiDir),
-    ]);
-    const verdict = freshnessVerdict(
-      { drift: drift.state, lag, refs: drift.refs },
-      thresholds,
-    );
+    const { drift, lag, verdict, remedy, basis } = await readPageFreshness(target, page, opts);
     return {
       state: verdict.drift,
       tone: verdict.tone,
       headline: verdict.headline,
       reason: verdict.reason,
       recommended: verdict.recommended,
-      lag: lag.kind === "known" ? formatLag(lag) : lag.reason,
+      alternates: verdict.alternates,
+      remedy,
+      // Under a remedy no stamping action is offered, so the Lag words never
+      // ask for one either: the Agent is told to stop and report the remedy.
+      lag: describeLag(lag, { underRemedy: verdict.remedy !== null }),
       lagCommits: lag.kind === "known" ? lag.commits : null,
+      basis,
       references,
       role,
       changed: changedReferences(drift.refs),
-      unchecked: drift.refs.filter((ref) => ref.status === "unknown").map(flaggedReference),
+      unchecked: drift.refs
+        .filter((ref) => ref.status === "unknown" && !ref.notCompared)
+        .map(flaggedReference),
+      checkoutBehind: drift.refs.filter((ref) => ref.notCompared).map(flaggedReference),
     };
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
@@ -170,12 +239,17 @@ export async function pageFreshness(
         `CodeWiki could not compare this Page's citations with the current source (${detail}). ` +
         `Treat its claims as unverified.`,
       recommended: null,
-      lag: "Lag could not be computed for this Page.",
+      // Nothing was judged, so no action is offered on the verdict's behalf.
+      alternates: [],
+      remedy: null,
+      lag: lagUnknown("failed", { basis: null }).reason,
       lagCommits: null,
+      basis: null,
       references,
       role,
       changed: [],
       unchecked: [],
+      checkoutBehind: [],
     };
   }
 }

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { fixedPlacement } from "./evidence-placement";
 import type { Frontmatter } from "./schema";
 import {
   createRefreshEvidenceContext,
@@ -10,7 +11,7 @@ describe("refresh evidence context", () => {
     const calls = new Map<string, number>();
     let active = 0;
     let peak = 0;
-    const context = createRefreshEvidenceContext(async (_cwd, path) => {
+    const context = createRefreshEvidenceContext(fixedPlacement(), async (_cwd, path) => {
       calls.set(path, (calls.get(path) ?? 0) + 1);
       active += 1;
       peak = Math.max(peak, active);

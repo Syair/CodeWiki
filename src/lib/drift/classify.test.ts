@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { ROLES, roleOf } from "@/lib/wiki/schema";
 import {
   classifyReference,
+  notComparedReason,
   rollUpPageState,
+  type NotCompared,
   type Probe,
   type RefStatus,
 } from "./classify";
@@ -36,6 +38,48 @@ const resolved = (text: string, signature: string): ResolvedSymbol => ({
   endLine: 5,
   text,
   signature,
+});
+
+describe("classifyReference — Checkout behind (ADR-0059)", () => {
+  const behind = (value: NotCompared["value"]): NotCompared => ({
+    cause: "checkout-behind",
+    value,
+    commit: "c0ffee1",
+  });
+
+  it("leaves a not-compared Reference unknown, with the one reason and no remedy words", () => {
+    for (const ref of [fileRef, linesRef("h"), symbolRef({ body_hash: "h" })]) {
+      const drift = classifyReference(ref, { file: "not-compared", notCompared: behind("evidence") });
+      expect(drift).toEqual({
+        ref,
+        status: "unknown",
+        reason: "Not compared: this Reference's Evidence commit c0ffee1 is newer than this checkout.",
+        notCompared: behind("evidence"),
+      });
+      // The verdict names the remedy, once, from the whole Page.
+      expect(drift.reason).not.toMatch(/pull|fetch|regenerate|revalidate|refresh/i);
+    }
+    expect(notComparedReason(behind("location"))).toBe(
+      "Not compared: this Reference's Location commit c0ffee1 is newer than this checkout.",
+    );
+  });
+
+  it("never sets notCompared on a Reference that was compared", () => {
+    const drift = classifyReference(fileRef, { file: "missing" });
+    expect(drift.notCompared).toBeUndefined();
+  });
+
+  it("rolls up unchanged: Broken outranks a behind Reference, and all behind is unknown", () => {
+    const notCompared = classifyReference(fileRef, {
+      file: "not-compared",
+      notCompared: behind("evidence"),
+    });
+    const broken = classifyReference(fileRef, { file: "missing" });
+    for (const role of ROLES) {
+      expect(rollUpPageState([notCompared, broken], role)).toBe("broken");
+      expect(rollUpPageState([notCompared, notCompared], role)).toBe("unknown");
+    }
+  });
 });
 
 describe("classifyReference — structural breakage", () => {

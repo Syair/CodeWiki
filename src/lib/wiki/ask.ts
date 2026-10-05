@@ -29,6 +29,7 @@ import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
 import { generateValidatedJson } from "./agent-json";
 import type { PageFreshness } from "./page-freshness";
+import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 import {
   loadOrBuildRoutingMapReadOnly,
   slimRoutingMap,
@@ -162,7 +163,10 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
       function: {
         name: "get_page",
         description:
-          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, changed citations, and unchecked ones it could not compare). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). references: 0 means nothing on the page is drift-tracked.",
+          "Read one wiki page in full by slug or page id: title, purpose, complete body, and freshness — whether its cited code still matches (state, headline, reason, the recommended repair and the alternates the verdict also permits, changed citations, and unchecked ones it could not compare). Qualify anything you take from a Stale or Broken page, or that rests on a changed citation (an Area can read fresh while some of its citations changed). " +
+          "When freshness.remedy is set, this checkout cannot judge the page: recommended is null (investigate for a Broken page) and alternates is empty, so qualify what you take from it and quote remedy.instruction rather than suggesting a repair. " +
+          `Each citation in checkoutBehind was ${CHECKOUT_BEHIND_MEANING}. ` +
+          "references: 0 means nothing on the page is drift-tracked.",
         parameters: {
           type: "object",
           properties: { ref: { type: "string" } },
