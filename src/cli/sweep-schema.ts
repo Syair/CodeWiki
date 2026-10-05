@@ -3,8 +3,8 @@ import { StatusReportSchema } from "./status-schema";
 
 /**
  * The shape `codewiki sweep --json` prints. It is the run's record for the
- * person or CI step that started it, and the input `codewiki pr-body` will
- * read (P6). CodeWiki never reads it back (ADR-0040). `schemaVersion`
+ * person or CI step that started it, and the input `codewiki pr-body` and
+ * `codewiki pr --from` read. CodeWiki never reads it back (ADR-0040). `schemaVersion`
  * changes only when a field changes meaning or goes away.
  */
 export const SWEEP_SCHEMA_VERSION = 1;

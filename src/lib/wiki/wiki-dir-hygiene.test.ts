@@ -9,6 +9,7 @@ import {
   HYGIENE_BLOCK_END,
   WIKI_GITATTRIBUTES_RULES,
   WIKI_GITIGNORE_RULES,
+  checkWikiDirHygiene,
   ensureWikiCacheDir,
   ensureWikiDirHygiene,
   withHygieneBlock,
@@ -124,6 +125,18 @@ describe("ensureWikiDirHygiene (on disk)", () => {
     expect(await ensureWikiDirHygiene(wikiDir)).toEqual({ gitignore: false, gitattributes: false });
     expect(await readFile(wikiGitignorePath(wikiDir), "utf8")).toBe(ignore);
     expect(await readFile(wikiGitattributesPath(wikiDir), "utf8")).toBe(attributes);
+  });
+
+  it("checkWikiDirHygiene reports what ensure would write, and writes nothing", async () => {
+    root = await mkdtemp(join(tmpdir(), "wiki-hygiene-check-"));
+    await writeFile(join(root, ".gitignore"), "drafts/\n", "utf8");
+
+    expect(await checkWikiDirHygiene(root)).toEqual({ gitignore: true, gitattributes: true });
+    expect(await readFile(join(root, ".gitignore"), "utf8")).toBe("drafts/\n");
+    expect(await readdir(root)).toEqual([".gitignore"]);
+
+    await ensureWikiDirHygiene(root);
+    expect(await checkWikiDirHygiene(root)).toEqual({ gitignore: false, gitattributes: false });
   });
 
   it("extends a user's existing files without dropping their lines", async () => {

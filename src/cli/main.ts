@@ -14,6 +14,9 @@
 
 import { indexCommand, INDEX_USAGE } from "./index-command";
 import { CliError, EXIT, processIo, type CliIo, type ExitCode } from "./io";
+import { prCommand, PR_USAGE } from "./pr";
+import { prBodyCommand, PR_BODY_USAGE } from "./pr-body";
+import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
 import { statusCommand, STATUS_USAGE } from "./status";
 import { sweepCommand, SWEEP_USAGE } from "./sweep";
 
@@ -46,9 +49,21 @@ export const RESERVED_COMMANDS = {
   },
   "check-writes": null,
   attestations: null,
-  "pr-body": null,
-  pr: null,
-  revalidate: null,
+  "pr-body": {
+    run: prBodyCommand,
+    summary: "print a PR description for a sweep's --json record",
+    usage: PR_BODY_USAGE,
+  },
+  pr: {
+    run: (argv, io) => prCommand(argv, io),
+    summary: "commit the wiki dir's changes on a codewiki/* branch and open a PR",
+    usage: PR_USAGE,
+  },
+  revalidate: {
+    run: (argv, io) => revalidateCommand(argv, io),
+    summary: "attest that a Page is still accurate (a person, at a terminal)",
+    usage: REVALIDATE_USAGE,
+  },
   acknowledge: null,
   normalize: null,
   serve: null,
