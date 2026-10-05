@@ -110,13 +110,20 @@ npx @syair/codewiki index --check          # exit 1 when index.json is not the m
 npx @syair/codewiki index rebuild          # rebuild it, writing only when it changes
 npx @syair/codewiki sweep                  # which Pages a refresh run would take, most drifted first
 npx @syair/codewiki sweep --refresh --max-agent-calls 20   # refresh them with the first available Agent
+npx @syair/codewiki sweep --refresh --json > sweep.json && npx @syair/codewiki pr --from sweep.json
+npx @syair/codewiki pr                     # commit the wiki's changes on a codewiki/* branch, push, open a PR
+npx @syair/codewiki revalidate <slug>      # attest a Page is still accurate (a person, at a terminal)
 ```
 
 Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` by another name and take precedence over them; without either, the source is the current directory and the wiki its `.codewiki/`. The project registry the app uses is never consulted. `status` reads only: it never fetches and never writes, so its Lag is counted on the Tracking ref as the last fetch left it. Resolve an `index.json` merge conflict by resolving the Pages and running `codewiki index rebuild`; never hand-merge the map.
 
 `sweep` selects exactly the Pages whose Freshness verdict recommends refresh; a Page it sends to regenerate, revalidate or investigate, or holds behind a checkout remedy, is never refreshed by a sweep, even when named with `--pages`. With `--refresh` it runs the Agent on them (`--agent`, `--model`, `--effort`, default the first available Agent at its provider's defaults), bounded by `--max-pages`, `--max-agent-calls` and `--max-est-tokens`; `--json` prints the run record. A refresh needs a person at the terminal: a run with no TTY, with `--unattended` or with `CODEWIKI_AUTHORITY=unattended` is Unattended, and may select but not yet refresh, since a refresh still recaptures the evidence of every Reference on a Page.
 
-Exit statuses are shared across commands: `0` success, `1` a check that found a difference, `2` a run refused before any Agent call, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. The names `check-writes`, `attestations`, `pr-body`, `pr`, `revalidate`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
+`pr` puts the wiki's changes up for review in the wiki dir's own repository: the code repository for an in-repo wiki, which must be on its trunk's tip with nothing dirty outside the wiki dir, or the wiki's own repository, on the branch the PR should target. It stages only the files CodeWiki owns there (Pages, `index.json`, `policy.json`, the wiki dir's `.gitignore` and `.gitattributes`, `.survey.md`, `.clusters.json`), rebuilding `index.json` first when it is stale, and reports anything else it leaves unstaged. It commits on a new `codewiki/<topic>-<sha12>` branch with a `CodeWiki-Anchor: <ref>@<sha>` trailer naming the code commit the change describes, pushes, and opens the PR with `gh`, or prints the commands when `gh` is not installed or with `--no-push`. `--from sweep.json` takes the anchor and the description from a sweep's record; `pr-body --from sweep.json` prints that description alone. `--dry-run` shows the commit without making it.
+
+`revalidate <slug>` attests that a Page is still accurate without rewriting it, and needs a person: it is refused in a pipe, with `--unattended` and under `CODEWIKI_AUTHORITY=unattended`. When a wiki repository's Page cites a commit the code clone lacks, it prints the fetch to run and the `--confirm-missing … --read-at …` line that confirms the commits are still missing afterwards.
+
+Exit statuses are shared across commands: `0` success, `1` a check that found a difference or a git step that failed, `2` a run refused before it changed anything, `3` a sweep that left Pages unrefreshed or hit a cap, `64` a usage error, `78` a target that is not a CodeWiki project. The names `check-writes`, `attestations`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
 
 ### Generate a wiki
 
@@ -334,7 +341,7 @@ docs/adr/             Architectural decision records
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
-src/cli/              Headless commands (codewiki status, sweep, index)
+src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate)
 src/components/       Reader, planning, graph, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/drift/        Reference resolution and Drift detection

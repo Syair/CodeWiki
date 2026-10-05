@@ -145,6 +145,14 @@ describe("the packaged codewiki CLI", () => {
     expect(report.selection.selected).toEqual([]);
   });
 
+  it("runs a pr dry run through the bundle, which would add the Routing map and hygiene files", () => {
+    const { status, stdout, stderr } = codewiki(["pr", "--dry-run", "--source", "repo"], dir);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    expect(stdout).toContain("Would commit 3 files");
+    expect(stdout).toContain("?? .codewiki/index.json (CodeWiki writes it first)");
+  });
+
   it("refuses a bare reserved name that is also a directory, naming both ways out", () => {
     const { status, stderr } = codewiki(["status"], dir);
     expect(status).toBe(1);

@@ -109,7 +109,11 @@ export function withHygieneBlock(current: string, rules: readonly string[]): str
   return terminated + eol + block;
 }
 
-async function ensureBlock(path: string, rules: readonly string[]): Promise<boolean> {
+async function ensureBlock(
+  path: string,
+  rules: readonly string[],
+  write = true,
+): Promise<boolean> {
   let current = "";
   try {
     current = await readFile(path, "utf8");
@@ -118,7 +122,7 @@ async function ensureBlock(path: string, rules: readonly string[]): Promise<bool
   }
   const next = withHygieneBlock(current, rules);
   if (next === current) return false;
-  await atomicReplace(path, next);
+  if (write) await atomicReplace(path, next);
   return true;
 }
 
@@ -138,6 +142,18 @@ export async function ensureWikiDirHygiene(wikiDir: string): Promise<WikiDirHygi
     wikiGitattributesPath(wikiDir),
     WIKI_GITATTRIBUTES_RULES,
   );
+  return { gitignore, gitattributes };
+}
+
+/**
+ * What {@link ensureWikiDirHygiene} would write, without writing it: for
+ * `codewiki pr --dry-run`, which must list the hygiene files a real run adds.
+ */
+export async function checkWikiDirHygiene(wikiDir: string): Promise<WikiDirHygieneResult> {
+  const [gitignore, gitattributes] = await Promise.all([
+    ensureBlock(wikiGitignorePath(wikiDir), WIKI_GITIGNORE_RULES, false),
+    ensureBlock(wikiGitattributesPath(wikiDir), WIKI_GITATTRIBUTES_RULES, false),
+  ]);
   return { gitignore, gitattributes };
 }
 
