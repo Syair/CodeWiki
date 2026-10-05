@@ -1,6 +1,6 @@
 # ADR-0064: The Integrity check guards wiki PRs
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** (stamps, I2, I6, Evidence placement, `code.root`, Unattended runs, the Missing-evidence confirmation) and **[ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (Commit carries, I7).
 >

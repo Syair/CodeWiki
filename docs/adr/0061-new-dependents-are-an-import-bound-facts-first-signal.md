@@ -1,6 +1,6 @@
 # ADR-0061: New dependents are an import-bound, facts-first signal
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Depends on [ADR-0059](0059-wiki-updates-are-captured-on-the-code-trunk-and-integrated-by-review.md)** (Evidence placement, the Trunk basis) and **[ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (Evidence commits, Commit carries, I5).
 >
