@@ -247,6 +247,8 @@ Every write that records a commit on a Page (generation, refresh, Revalidation, 
 
 In a fork, set `CODEWIKI_TRUNK_REMOTE` to the remote that holds the canonical trunk (for example `upstream`). It is read before anything else, and that remote's trunk must exist: a missing or malformed remote is a configuration error naming the variable, never a quiet fall-back to `origin`.
 
+Reads whose cost grows with history get two minutes before git is stopped. These are the trunk walks that Lag counts on, the reachable-set walk placement uses, and the diffs and blob reads against a Page's baseline commit. Quick probes such as ref lookups keep a 30 s limit. A read that runs out of time reads **git timed out**: as the Lag reason, and as the Drift reason of a Reference with no captured hash. In a repository large enough to hit this, set `CODEWIKI_GIT_HISTORY_TIMEOUT_MS` to a whole number of milliseconds (at least 1000).
+
 ### When the reader asks for something first
 
 A Page whose evidence your checkout cannot judge names a **Checkout remedy** instead of an action, and offers no write until it is done:

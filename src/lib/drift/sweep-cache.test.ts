@@ -245,7 +245,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
       ...fake,
       async changedFilesSince(_cwd, since) {
         asked.push(since);
-        return null;
+        return { ok: false as const, cause: "git-failed" as const };
       },
     };
 
@@ -365,7 +365,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
         // to joining or not — otherwise it could finish and de-register first,
         // and the test would pass without ever exercising the join path.
         await blocker;
-        return new Set<string>();
+        return { ok: true as const, value: new Set<string>() };
       },
     };
 
@@ -408,7 +408,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
       },
       async changedFilesSince(_c, since) {
         asked.push(since);
-        return new Set<string>();
+        return { ok: true as const, value: new Set<string>() };
       },
     };
 
@@ -712,7 +712,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
             state.sweeps += 1;
             if (state.sweeps === 1) signalFirst();
             await blocker;
-            return new Set<string>();
+            return { ok: true as const, value: new Set<string>() };
           },
         };
         return { port, state, release, firstEntry, joining };
