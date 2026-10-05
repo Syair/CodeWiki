@@ -113,31 +113,43 @@ export async function resolveAppWikiTarget(
  */
 export async function resolveAgentWikiTarget(
   callCwd?: string,
+  /**
+   * The pair given in place of the env, under the same rules: the headless
+   * CLI's `--source`/`--wiki`, which are CODEWIKI_TARGET/CODEWIKI_WIKI_DIR by
+   * another name. A field left out falls back to its variable. `names` are
+   * what the messages call the two, so a refusal names the flag or default
+   * the caller actually used.
+   */
+  configured: {
+    target?: string;
+    wikiDir?: string;
+    names?: { target?: string; wikiDir?: string };
+  } = {},
 ): Promise<WikiTarget> {
-  const configuredCwd = process.env.CODEWIKI_TARGET;
-  const configuredWikiDir = process.env.CODEWIKI_WIKI_DIR;
+  const configuredCwd = configured.target ?? process.env.CODEWIKI_TARGET;
+  const configuredWikiDir = configured.wikiDir ?? process.env.CODEWIKI_WIKI_DIR;
+  const targetName = configured.names?.target ?? "CODEWIKI_TARGET";
+  const wikiName = configured.names?.wikiDir ?? "CODEWIKI_WIKI_DIR";
 
   let cwd: string;
   let wikiDir: string;
-  let cwdSource: "call cwd" | "CODEWIKI_TARGET" | "process.cwd()";
-  let wikiDirSource: "CODEWIKI_WIKI_DIR" | "in-repo default";
+  let cwdSource: string;
+  let wikiDirSource: string;
 
   if (configuredWikiDir !== undefined) {
     if (!configuredWikiDir.trim()) {
       throw new WikiNotGeneratedError(
-        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR is empty.",
+        `Invalid CodeWiki target configuration: ${wikiName} is empty.`,
       );
     }
     if (!configuredCwd?.trim()) {
       throw new WikiNotGeneratedError(
-        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR must be " +
-          "paired with CODEWIKI_TARGET.",
+        `Invalid CodeWiki target configuration: ${wikiName} must be paired with ${targetName}.`,
       );
     }
     if (!isAbsolute(configuredCwd) || !isAbsolute(configuredWikiDir)) {
       throw new WikiNotGeneratedError(
-        "Invalid CodeWiki target configuration: CODEWIKI_TARGET and " +
-          "CODEWIKI_WIKI_DIR must both be absolute paths.",
+        `Invalid CodeWiki target configuration: ${targetName} and ${wikiName} must both be absolute paths.`,
       );
     }
     // The rule the registry applies to an outputPath (ADR-0023), for the same
@@ -147,8 +159,8 @@ export async function resolveAgentWikiTarget(
     // code they cite (ADR-0059).
     if (containsPath(configuredWikiDir, configuredCwd)) {
       throw new WikiNotGeneratedError(
-        "Invalid CodeWiki target configuration: CODEWIKI_WIKI_DIR " +
-          `${configuredWikiDir} is CODEWIKI_TARGET ${configuredCwd} or contains it. ` +
+        `Invalid CodeWiki target configuration: ${wikiName} ` +
+          `${configuredWikiDir} is ${targetName} ${configuredCwd} or contains it. ` +
           "Point it at a directory CodeWiki can own outright.",
       );
     }
@@ -162,15 +174,15 @@ export async function resolveAgentWikiTarget(
     }
     cwd = configuredCwd;
     wikiDir = configuredWikiDir;
-    cwdSource = "CODEWIKI_TARGET";
-    wikiDirSource = "CODEWIKI_WIKI_DIR";
+    cwdSource = targetName;
+    wikiDirSource = wikiName;
   } else {
     cwd = callCwd ?? configuredCwd ?? process.cwd();
     wikiDir = join(cwd, WIKI_DIR);
     cwdSource = callCwd
       ? "call cwd"
       : configuredCwd !== undefined
-        ? "CODEWIKI_TARGET"
+        ? targetName
         : "process.cwd()";
     wikiDirSource = "in-repo default";
   }

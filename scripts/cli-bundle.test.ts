@@ -1,0 +1,156 @@
+/**
+ * Smoke test for the headless CLI as users run it: `bin/codewiki.mjs
+ * <command>` loading the esbuild bundle at dist/cli/cli.mjs (P6).
+ *
+ * src/cli/main.test.ts drives the commands from source. That proves nothing
+ * about the artifact, which is where the MCP bundle's packaging regressions
+ * lived (scripts/mcp-bundle.test.ts): a bundle never emitted, a tree-sitter
+ * runtime the probe could not find, a zod schema esbuild tree-shook away.
+ * `status --json` exercises all three, since it validates its output against
+ * a zod schema here and sweeps a real Page through the grammar probe.
+ */
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { RESERVED_COMMANDS as SOURCE_COMMANDS } from "@/cli/main";
+import { StatusReportSchema } from "@/cli/status-schema";
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const bin = join(root, "bin", "codewiki.mjs");
+
+// The MCP build vendors the tree-sitter runtime both bundles resolve, so the
+// CLI is built first and `--mcp-only` finishes the artifacts this test needs.
+const BUILD_TIMEOUT_MS = 180_000;
+
+let dir: string;
+
+/** Git with no user or system config, so a contributor's settings cannot reach the fixture. */
+function git(cwd: string, ...args: string[]) {
+  execFileSync("git", args, {
+    cwd,
+    stdio: "pipe",
+    env: {
+      ...process.env,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig"),
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@t",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@t",
+    },
+  });
+}
+
+function codewiki(args: string[], cwd: string) {
+  const result = spawnSync(process.execPath, [bin, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: join(dir, "empty.gitconfig") },
+  });
+  return { status: result.status, stdout: result.stdout, stderr: result.stderr };
+}
+
+describe("the packaged codewiki CLI", () => {
+  beforeAll(() => {
+    for (const args of [["build-cli.mjs"], ["build-mcp.mjs", "--mcp-only"]]) {
+      execFileSync(process.execPath, [join(root, "scripts", ...args.slice(0, 1)), ...args.slice(1)], {
+        cwd: root,
+        stdio: "pipe",
+      });
+    }
+  }, BUILD_TIMEOUT_MS);
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-cli-bundle-")));
+    await writeFile(join(dir, "empty.gitconfig"), "", "utf8");
+    const repo = join(dir, "repo");
+    await mkdir(join(repo, "src"), { recursive: true });
+    await mkdir(join(repo, ".codewiki"), { recursive: true });
+    git(dir, "init", "--quiet", "--initial-branch=main", repo);
+    await writeFile(join(repo, "src", "alpha.ts"), "export function alpha() {\n  return 1;\n}\n", "utf8");
+    git(repo, "add", "-A");
+    git(repo, "commit", "--quiet", "--no-verify", "-m", "code");
+    await writeFile(
+      join(repo, ".codewiki", "alpha.mdx"),
+      [
+        "---",
+        "id: ALPHA",
+        "title: Alpha",
+        "type: module",
+        "generated_at_sha: HEAD_SHA",
+        "references:",
+        "  - kind: symbol",
+        "    path: src/alpha.ts",
+        "    symbol: alpha",
+        "---",
+        "",
+        "# Alpha",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const head = execFileSync("git", ["rev-parse", "--short=12", "HEAD"], { cwd: repo, encoding: "utf8" }).trim();
+    const pagePath = join(repo, ".codewiki", "alpha.mdx");
+    await writeFile(pagePath, (await readFile(pagePath, "utf8")).replace("HEAD_SHA", head), "utf8");
+    git(repo, "add", "-A");
+    git(repo, "commit", "--quiet", "--no-verify", "-m", "wiki");
+    // The cited symbol goes away. Only the parser can say so: git sees a
+    // changed file, and Broken needs the grammar to find no `alpha` in it.
+    await writeFile(join(repo, "src", "alpha.ts"), "export function beta() {\n  return 2;\n}\n", "utf8");
+    git(repo, "add", "-A");
+    git(repo, "commit", "--quiet", "--no-verify", "-m", "rename");
+    // A directory named like a reserved command, for the collision cases.
+    await mkdir(join(dir, "status"));
+  });
+
+  afterAll(async () => {
+    if (dir) await rm(dir, { recursive: true, force: true });
+  });
+
+  it("emits the bundle beside the MCP server's", () => {
+    expect(existsSync(join(root, "dist", "cli", "cli.mjs"))).toBe(true);
+  });
+
+  it("runs status --json through the bundle, resolving a symbol with the vendored grammar", () => {
+    const { status, stdout, stderr } = codewiki(["status", "--json", "--source", "repo"], dir);
+    expect(stderr).toBe("");
+    expect(status).toBe(0);
+    const report = StatusReportSchema.parse(JSON.parse(stdout));
+    expect(report.pages).toEqual([expect.objectContaining({ slug: "alpha", drift: "broken" })]);
+    expect(report.basis.shape).toBe("in-repo");
+  });
+
+  it("refuses a bare reserved name that is also a directory, naming both ways out", () => {
+    const { status, stderr } = codewiki(["status"], dir);
+    expect(status).toBe(1);
+    expect(stderr).toContain("codewiki status --source .");
+    expect(stderr).toContain("codewiki serve status");
+  });
+
+  it("runs the command when the line is not one the launcher could take", () => {
+    // --source makes the line the command's, so the `status` directory beside
+    // it no longer makes it ambiguous.
+    const { status, stdout } = codewiki(["status", "--source", "repo"], dir);
+    expect(status).toBe(0);
+    expect(stdout).toContain("CodeWiki status");
+  });
+
+  it("keeps --help on the launcher, naming the commands", () => {
+    const { status, stdout } = codewiki(["--help"], dir);
+    expect(status).toBe(0);
+    expect(stdout).toContain("codewiki <command>");
+    expect(stdout).toContain("status");
+  });
+
+  it("reserves the same names in the launcher as the bundle does", async () => {
+    const launcher = (await import(pathToFileURL(join(root, "bin", "cli-commands.mjs")).href)) as {
+      RESERVED_COMMANDS: string[];
+    };
+    expect(launcher.RESERVED_COMMANDS).toEqual(Object.keys(SOURCE_COMMANDS));
+  });
+});

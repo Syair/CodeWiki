@@ -99,6 +99,21 @@ The shim forwards its environment to the server, so `CODEWIKI_TARGET` seeds the 
 
 Once the server answers, the CLI writes a discovery record to `~/.codewiki/server.json` — the URL, port, pid, target, and a local API token — so an Agent skill can find the running instance. It is created private (mode `0600`), replaced atomically, and removed on exit, but only when the record still belongs to that process, so a newer instance's record is never clobbered by an older one shutting down.
 
+### Headless commands
+
+The same `codewiki` binary runs a few commands without the web app, for scripts and CI. A first argument that names a command runs it and exits; anything else starts the app as above, and `codewiki serve [path]` is the explicit spelling of that.
+
+```bash
+npx @syair/codewiki status                 # the wiki's freshness, as /wiki/drift shows it
+npx @syair/codewiki status --json          # the full report: summary, Trunk basis, clone facts, one row per Page
+npx @syair/codewiki index --check          # exit 1 when index.json is not the map its Pages build
+npx @syair/codewiki index rebuild          # rebuild it, writing only when it changes
+```
+
+Every command takes `--source <dir>` and `--wiki <dir>`, which are `CODEWIKI_TARGET` and `CODEWIKI_WIKI_DIR` by another name and take precedence over them; without either, the source is the current directory and the wiki its `.codewiki/`. The project registry the app uses is never consulted. `status` reads only: it never fetches and never writes, so its Lag is counted on the Tracking ref as the last fetch left it. Resolve an `index.json` merge conflict by resolving the Pages and running `codewiki index rebuild`; never hand-merge the map.
+
+Exit statuses are shared across commands: `0` success, `1` a check that found a difference, `64` a usage error, `78` a target that is not a CodeWiki project. The names `sweep`, `check-writes`, `attestations`, `pr-body`, `pr`, `revalidate`, `acknowledge` and `normalize` are reserved for commands still to come. A directory whose name is a command is still reachable: `codewiki serve <dir>` opens it, and `codewiki status --source .` runs the command beside it.
+
 ### Generate a wiki
 
 1. Open `/wiki/plan`.
@@ -291,7 +306,8 @@ pnpm test:e2e            # Run Playwright journeys and the accessibility scan
 pnpm test:e2e:install    # Install Chromium and its system dependencies once
 pnpm build               # Build the Next.js app
 pnpm build:mcp           # Build the MCP server bundle
-pnpm build:dist          # Build the publishable app and MCP bundles
+pnpm build:cli           # Build the headless CLI bundle
+pnpm build:dist          # Build the publishable app, CLI and MCP bundles
 pnpm verify               # Lint + typecheck + unit tests
 ```
 
@@ -314,6 +330,7 @@ docs/adr/             Architectural decision records
 scripts/              Build and validation scripts
 skills/               Portable CodeWiki Agent skills
 src/app/              Next.js routes and API endpoints
+src/cli/              Headless commands (codewiki status, index)
 src/components/       Reader, planning, graph, and UI components
 src/lib/agents/       Local Agent detection and invocation
 src/lib/drift/        Reference resolution and Drift detection

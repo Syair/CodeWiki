@@ -70,9 +70,9 @@ function runNode(args: string[], cwd: string) {
 function fakePackageRoot() {
   const dir = mkdtempSync(join(tmpdir(), "codewiki-pkg-"));
   mkdirSync(join(dir, "bin"));
-  // codewiki.mjs imports this private writer beside the public bin entry.
-  // npm's `files: ["bin"]` ships it, so the fixture must mirror that layout.
-  for (const rel of [...Object.values(pkg.bin), "bin/server-info.mjs"]) {
+  // codewiki.mjs imports these private modules beside the public bin entry.
+  // npm's `files: ["bin"]` ships them, so the fixture must mirror that layout.
+  for (const rel of [...Object.values(pkg.bin), "bin/server-info.mjs", "bin/cli-commands.mjs"]) {
     copyFileSync(join(root, rel), join(dir, rel));
   }
   return dir;
@@ -109,6 +109,17 @@ describe("declared Node floor", () => {
       expect(stderr).toContain("Node 20.9 or newer, found 20.5.0");
     },
   );
+
+  it("refuses it for a headless command too, before the CLI bundle loads", () => {
+    const dir = fakePackageRoot();
+    const { status, stderr } = runNode(
+      [...pretendNodeIs("20.5.0", dir), join(dir, "bin", "codewiki.mjs"), "status", "--json"],
+      dir,
+    );
+
+    expect(status).toBe(1);
+    expect(stderr).toContain("Node 20.9 or newer, found 20.5.0");
+  });
 });
 
 describe("dist/ assembly", () => {
@@ -125,6 +136,24 @@ describe("dist/ assembly", () => {
     expect(stderr).toContain("MCP bundle missing");
     expect(stderr).toContain("pnpm build:dist");
     expect(stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+  });
+
+  it("tells the operator the CLI bundle is missing rather than throwing a module error", () => {
+    const dir = fakePackageRoot();
+    const { status, stderr } = runNode([join(dir, "bin", "codewiki.mjs"), "status"], dir);
+
+    expect(status).toBe(1);
+    expect(stderr).toContain("CLI bundle missing");
+    expect(stderr).toContain("pnpm build:dist");
+    expect(stderr).not.toContain("ERR_MODULE_NOT_FOUND");
+  });
+
+  it("builds the CLI bundle before the MCP build's gate, which checks it", () => {
+    expect(pkg.scripts["build:dist"]).toContain(
+      "node scripts/build-cli.mjs && node scripts/build-mcp.mjs",
+    );
+    const source = readFileSync(join(root, "scripts", "build-mcp.mjs"), "utf8");
+    expect(source).toContain('join(root, "dist", "cli", "cli.mjs")');
   });
 
   it("fails the build when the assembled dist is incomplete", () => {

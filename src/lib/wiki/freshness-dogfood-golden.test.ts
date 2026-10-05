@@ -29,7 +29,6 @@ import { readFile, mkdir, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
-import { sweepDrift } from "@/lib/drift";
 import { driftBaselineSha } from "@/lib/drift/baseline";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
@@ -41,7 +40,7 @@ import {
   scratchGit,
   type HermeticScratch,
 } from "@/test/scratch-clones";
-import { driftDashboardPages, type DriftDashboardRow } from "./drift-payload";
+import type { DriftDashboardRow } from "./drift-payload";
 import {
   _resetPlacementMemoForTests,
   openEvidencePlacement,
@@ -49,12 +48,12 @@ import {
 } from "./evidence-placement";
 import { WIKI_DIR } from "./layout";
 import { formatLag, freshnessAnchor, type PageLag } from "./lag";
-import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
+import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { readPageFreshness } from "./page-freshness";
 import { checkoutRemedy, type Placement } from "./placement-summary";
-import { resolveFreshnessThresholds } from "./policy";
 import { readPage } from "./read";
 import type { WikiTarget } from "./target";
+import { readWikiFreshness } from "./wiki-freshness";
 import { loadWikiPages } from "./wiki-pages";
 
 /** origin/main when the golden was generated (#115). */
@@ -113,23 +112,14 @@ function bySlug(a: { slug: string }, b: { slug: string }): number {
 }
 
 /**
- * The drift dashboard's composition (wiki/drift/page.tsx), minus the render:
- * Lag is measured on the placement the sweep opened, as the route does.
+ * The drift dashboard's composition, minus the render: the one reading
+ * wiki/drift/page.tsx and `codewiki status` share.
  */
 async function composeDashboardRows(target: WikiTarget): Promise<DriftDashboardRow[]> {
   const loaded = await loadWikiPages(target.wikiDir);
-  const sweep = await sweepDrift({ target, selection: { kind: "all" }, pages: loaded, cached: true });
-  if (!sweep.ok) throw new Error(`The Drift sweep failed: ${sweep.message}`);
-  const { lag } = await measureWikiLag({
-    placement: sweep.placement,
-    pages: sweep.pages.map((page) => ({
-      key: page.slug,
-      anchor: freshnessAnchor(page),
-      files: page.refs.map((ref) => ref.ref.path),
-    })),
-  });
-  const thresholds = await resolveFreshnessThresholds(target.wikiDir);
-  return driftDashboardPages(sweep.pages, { lag, thresholds });
+  const reading = await readWikiFreshness(target, { pages: loaded, cached: true });
+  if (reading.sweepFailure) throw new Error(`The Drift sweep failed: ${reading.sweepFailure}`);
+  return reading.rows;
 }
 
 /**
