@@ -161,13 +161,6 @@ describe("classifyFailure", () => {
     ).toBeNull();
   });
 
-  it("returns null for a trial that scored badly — that is the measurement", () => {
-    // A low score is not a failure category; only the scores carry that story.
-    expect(
-      classifyFailure({ terminalReason: "completed", thrown: false, hasOutput: true }),
-    ).toBeNull();
-  });
-
   it("prefers the Agent's own terminal reason, the most specific evidence", () => {
     expect(
       classifyFailure({

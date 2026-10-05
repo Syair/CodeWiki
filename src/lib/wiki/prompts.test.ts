@@ -9,9 +9,6 @@ import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 
 const base = {
   topic: "How the multi-project switcher persists state",
-  generatedAtSha: "abc123",
-  generatedAt: "2026-06-29T00:00:00Z",
-  agentId: "claude",
 } as const;
 
 describe("buildPagePrompt", () => {
@@ -93,9 +90,6 @@ describe("buildReformatPrompt", () => {
   const rbase = {
     brokenSource: "---\ntitle: X\n---\n\n<Bad>keep this prose</Bad>\n",
     errors: ['Disallowed component "<Bad>".'],
-    generatedAtSha: "abc123",
-    generatedAt: "2026-06-29T00:00:00Z",
-    agentId: "claude",
   };
 
   it("feeds back the broken source and its validation errors", () => {

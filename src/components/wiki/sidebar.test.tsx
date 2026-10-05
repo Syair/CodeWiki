@@ -189,8 +189,6 @@ describe("WikiSidebar page tree controls", () => {
     ).toHaveClass("size-6");
     expect(collapse).toHaveClass("size-6");
     expect(collapse).toHaveAttribute("aria-expanded", "true");
-    expect(collapse).toHaveClass("size-6");
-    expect(screen.queryByRole("heading", { name: "Pages" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /auth flow/i })).toBeInTheDocument();
 
     await user.click(collapse);

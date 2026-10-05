@@ -16,14 +16,6 @@ export type PagePromptInput = {
   topic: string;
   /** Optional page type hint; the Agent picks if omitted. */
   type?: PageType;
-  /** Git sha to stamp into the frontmatter. */
-  generatedAtSha: string;
-  /** ISO-8601 timestamp for `generated_at`. */
-  generatedAt: string;
-  /** Agent id (e.g. "claude") to stamp into the frontmatter. */
-  agentId: string;
-  /** Agent version string, if known. */
-  agentVersion?: string | null;
   /**
    * Pages already in this wiki (COD: content consolidation). Listed so the
    * agent cross-links to them rather than re-documenting their subject. Omit
@@ -62,14 +54,6 @@ a page that substantially overlaps one below — defer to it.
 ${lines}${more}
 `.trim();
 }
-
-/** Frontmatter stamps shared by both prompt builders. */
-type FrontmatterStampInput = {
-  generatedAtSha: string;
-  generatedAt: string;
-  agentId: string;
-  agentVersion?: string | null;
-};
 
 /**
  * The "## Frontmatter shape (required)" block — identical in both prompts.
@@ -316,7 +300,7 @@ Before responding, inspect the final substantive line while ignoring closing com
 Respond with only the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
 }
 
-export type ReformatPromptInput = FrontmatterStampInput & {
+export type ReformatPromptInput = {
   /** The page's current on-disk MDX, in whatever broken state it is. */
   brokenSource: string;
   /** Validation errors from the format check, verbatim. */

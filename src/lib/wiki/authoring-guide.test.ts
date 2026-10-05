@@ -45,9 +45,6 @@ describe("one contract text for both flows", () => {
   it("the generation prompt composes from the same extracted sections", () => {
     const prompt = buildPagePrompt({
       topic: "X",
-      generatedAtSha: "abc123",
-      generatedAt: "2026-06-29T00:00:00Z",
-      agentId: "claude",
     });
     // Shared verbatim: component rules and the judgment/content texts.
     expect(prompt).toContain(componentRulesSection());

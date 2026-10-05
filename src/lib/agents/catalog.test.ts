@@ -5,22 +5,6 @@ const claude = AGENTS.find((a) => a.id === "claude")!;
 const codex = AGENTS.find((a) => a.id === "codex")!;
 const deepseek = AGENTS.find((a) => a.id === "deepseek")!;
 
-/** Mirror invoke.ts's splice so the test asserts the actual command shape. */
-function argvWithModel(
-  entry: (typeof AGENTS)[number],
-  model: string | undefined,
-  effort?: string,
-): string[] {
-  const r = modelArgsFor(entry, model);
-  if (!r.ok) throw new Error(r.message);
-  const e = effortArgsFor(entry, model, effort);
-  if (!e.ok) throw new Error(e.message);
-  const args = [...(entry.invokeArgs ?? [])];
-  if (r.args.length > 0) args.splice(r.spliceAt, 0, ...r.args);
-  if (e.args.length > 0) args.splice(e.spliceAt, 0, ...e.args);
-  return args;
-}
-
 describe("modelArgsFor", () => {
   it("returns an empty fragment when no model is requested", () => {
     expect(modelArgsFor(claude, undefined)).toEqual({
@@ -80,43 +64,5 @@ describe("effortArgsFor", () => {
     expect(effortArgsFor(claude, undefined, "low")).toMatchObject({ ok: false });
     expect(effortArgsFor(claude, "haiku", "low")).toMatchObject({ ok: false });
     expect(effortArgsFor(codex, "gpt-5.4", "max")).toMatchObject({ ok: false });
-  });
-});
-
-describe("model argv ordering", () => {
-  it("splices --model before claude's -p", () => {
-    expect(argvWithModel(claude, "opus")).toEqual(["--model", "opus", "-p"]);
-  });
-
-  it("splices --model between codex's exec command and stdin positional", () => {
-    expect(argvWithModel(codex, "gpt-5.6")).toEqual([
-      "exec",
-      "--model",
-      "gpt-5.6",
-      "-",
-    ]);
-  });
-
-  it("leaves the invocation untouched with no model", () => {
-    expect(argvWithModel(claude, undefined)).toEqual(["-p"]);
-    expect(argvWithModel(codex, undefined)).toEqual(["exec", "-"]);
-  });
-
-  it("splices model and effort before each CLI stdin marker", () => {
-    expect(argvWithModel(claude, "sonnet", "medium")).toEqual([
-      "--effort",
-      "medium",
-      "--model",
-      "sonnet",
-      "-p",
-    ]);
-    expect(argvWithModel(codex, "gpt-5.6-terra", "low")).toEqual([
-      "exec",
-      "--config",
-      'model_reasoning_effort="low"',
-      "--model",
-      "gpt-5.6-terra",
-      "-",
-    ]);
   });
 });

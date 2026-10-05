@@ -155,8 +155,6 @@ export async function generatePageGroup(input: {
     const resolved = await timing.measure("anchor", () => resolveAnchor({ cwd: input.cwd, wikiDir: input.wikiDir }));
     if (!resolved.ok) throw new Error(resolved.errors.join(" "));
     const anchor = resolved.anchor;
-    const generatedAtSha = anchor.sha;
-    const generatedAt = anchor.at;
     const map = await loadRoutingMap(input.wikiDir);
     const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
       title: page.title,
@@ -179,10 +177,6 @@ export async function generatePageGroup(input: {
         purpose: page.purpose,
         planningBrief: page.planningBrief,
         sourceEvidence: evidence[index].prompt,
-        generatedAtSha,
-        generatedAt,
-        agentId: input.agent.id,
-        agentVersion: input.agent.version,
         existingPages,
       }),
     }));

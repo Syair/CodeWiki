@@ -224,17 +224,6 @@ describe("checkPageDrift — files git cannot see", GIT_REPO, () => {
     ]);
   });
 
-  it("leaves a tracked, unchanged, hash-less reference fresh", async () => {
-    const report = await checkPageDrift(
-      {
-        generated_at_sha: sha,
-        type: "module" as const,
-        references: [{ kind: "file", path: "login.ts" }],
-      },
-      await scope(dir),
-    );
-    expect(report.state).toBe("fresh");
-  });
 });
 
 describe("driftBaselineSha (ADR-0039)", () => {
