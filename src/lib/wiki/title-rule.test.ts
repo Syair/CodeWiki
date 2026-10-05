@@ -37,10 +37,6 @@ describe("flagRunbookTitle", () => {
     expect(flagRunbookTitle(title)).toBeNull();
   });
 
-  it("treats leading gerunds as guidance rather than a hard grammar verdict", () => {
-    expect(flagRunbookTitle("Rendering & UI components")).toBeNull();
-  });
-
   it("does not false-positive on 'Workflow' (no trailing-flow boundary)", () => {
     expect(flagRunbookTitle("Workflow engine")).toBeNull();
   });

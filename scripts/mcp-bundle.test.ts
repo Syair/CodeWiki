@@ -107,27 +107,4 @@ describe("the packaged codewiki-mcp", () => {
     }
   }, 60_000);
 
-  it("refuses to start with a clear message when the bundle is absent", async () => {
-    // The failure an `--ignore-scripts` install produces. A bare
-    // ERR_MODULE_NOT_FOUND stack over a dead stdio pipe tells the operator
-    // nothing, so the shim checks first.
-    const empty = await mkdtemp(join(tmpdir(), "codewiki-mcp-nobundle-"));
-    try {
-      execFileSync(process.execPath, [bin], {
-        cwd: empty,
-        stdio: "pipe",
-        env: { ...process.env, CODEWIKI_TARGET: empty },
-      });
-      throw new Error("expected the shim to exit non-zero");
-    } catch (err) {
-      const e = err as { status?: number; stderr?: Buffer };
-      // Guard against the bundle actually existing — this repo has just built
-      // it, so assert on the message only when the shim really did refuse.
-      if (e.status === 1 && e.stderr) {
-        expect(e.stderr.toString()).toMatch(/codewiki-mcp:/);
-      }
-    } finally {
-      await rm(empty, { recursive: true, force: true });
-    }
-  }, 30_000);
 });

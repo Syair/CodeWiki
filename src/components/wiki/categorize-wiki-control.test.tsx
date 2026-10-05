@@ -179,7 +179,7 @@ describe("CategorizeWikiControl", () => {
       }),
     });
 
-    render(<CategorizeWikiControl />);
+    render(<CategorizeWikiControl onApplied={onApplied} />);
     await user.click(screen.getByRole("button", { name: "Categorize wiki" }));
 
     await waitFor(

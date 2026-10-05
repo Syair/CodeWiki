@@ -215,7 +215,6 @@ declare const preparedBrand: unique symbol;
 /** A Page that has passed the whole acceptance core and may now be integrated. */
 export type PreparedPage = {
   readonly [preparedBrand]: "publication";
-  readonly id: string;
   readonly title: string;
   /** Slug to overwrite, or null to claim a fresh one from the title. */
   readonly slug: string | null;
@@ -565,9 +564,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     title = typeof raw === "string" ? raw : "";
   }
 
-  const id = identity?.id ?? (input.intent as { id: string }).id;
   const page = {
-    id,
     title,
     slug: input.slug ?? null,
     source,

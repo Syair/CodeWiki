@@ -6,8 +6,8 @@
  * Explicit Re-propose bypasses this cache at the orchestrator.
  */
 
-import { createHash } from "node:crypto";
 import { z } from "zod";
+import { sha256Hex } from "@/lib/util/hash";
 import type { PageSummary } from "./read";
 import { discoveryCachePath } from "./layout";
 import { buildOutlinePrompt } from "./outline-prompts";
@@ -26,10 +26,6 @@ const DiscoveryCacheSchema = z.object({
   promptHash: z.string(),
   pages: z.array(ProposedPageSchema),
 });
-
-function hash(value: string): string {
-  return createHash("sha256").update(value, "utf8").digest("hex");
-}
 
 /**
  * Fingerprint of the exact first-attempt Outline prompt the Agent would
@@ -50,7 +46,7 @@ function promptHash(input: {
   existingPages: readonly PageSummary[];
   planningBrief?: string;
 }): string {
-  return hash(
+  return sha256Hex(
     buildOutlinePrompt({
       survey: input.survey,
       existingPages: [...input.existingPages],
@@ -80,7 +76,7 @@ export async function readCachedDiscovery(
 ): Promise<ProposedPage[] | null> {
   const entry = await cache(wikiDir).read((value) =>
     value.repositoryKey === identity.repositoryKey &&
-    value.surveyHash === hash(identity.survey) &&
+    value.surveyHash === sha256Hex(identity.survey) &&
     value.promptHash === promptHash(identity),
   );
   return entry?.pages ?? null;
@@ -93,7 +89,7 @@ export async function writeDiscoveryCache(
 ): Promise<void> {
   await cache(wikiDir).write({
     repositoryKey: identity.repositoryKey,
-    surveyHash: hash(identity.survey),
+    surveyHash: sha256Hex(identity.survey),
     promptHash: promptHash(identity),
     pages: [...pages],
   });

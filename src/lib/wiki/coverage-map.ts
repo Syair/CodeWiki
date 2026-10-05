@@ -103,8 +103,6 @@ type MapContext = {
   categoryEntries: Map<string, CoverageGraph["map"]["pages"][number]>;
   /** Node id → the files it owns. Built once per request, in one pass. */
   aggregateFiles: Map<string, string[]>;
-  /** Aggregate node id → its community level, computed at most once. */
-  communities: Map<string, InternalNode[]>;
 };
 
 const emptyCounts = (): CoverageMapCounts => ({
@@ -159,7 +157,6 @@ function context(graph: CoverageGraph): MapContext {
     areaEntries,
     categoryEntries,
     aggregateFiles,
-    communities: new Map(),
   };
 }
 
@@ -437,8 +434,6 @@ function communityGroups(
   parentId: string,
   paths: readonly string[],
 ): InternalNode[] {
-  const memo = ctx.communities.get(parentId);
-  if (memo) return memo;
   if (communityGroupCallsForTests !== null) communityGroupCallsForTests += 1;
   const buckets: { key: string; files: string[] }[] = [];
   const split = (files: string[], depth: number) => {
@@ -486,7 +481,6 @@ function communityGroups(
   const sorted = nodes.sort(
     (a, b) => b.fileCount - a.fileCount || a.title.localeCompare(b.title),
   );
-  ctx.communities.set(parentId, sorted);
   return sorted;
 }
 

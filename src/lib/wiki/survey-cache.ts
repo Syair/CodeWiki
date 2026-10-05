@@ -7,9 +7,9 @@
  * metadata into the markdown document.
  */
 
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { sha256Hex } from "@/lib/util/hash";
 import { surveyCachePath, surveyPath } from "./layout";
 import { versionedArtifact } from "./versioned-artifact";
 
@@ -19,10 +19,6 @@ const SurveyCacheSchema = z.object({
   repositoryKey: z.string(),
   surveyHash: z.string(),
 });
-
-function surveyHash(markdown: string): string {
-  return createHash("sha256").update(markdown, "utf8").digest("hex");
-}
 
 function cache(wikiDir: string) {
   return versionedArtifact({
@@ -42,7 +38,7 @@ export async function readCachedSurvey(
   const metadata = await cache(wikiDir).read(async (value) => {
     if (value.repositoryKey !== repositoryKey) return false;
     const contents = await readFile(surveyPath(wikiDir), "utf8");
-    if (!contents.trim() || surveyHash(contents) !== value.surveyHash) return false;
+    if (!contents.trim() || sha256Hex(contents) !== value.surveyHash) return false;
     matched.markdown = contents;
     return true;
   });
@@ -54,5 +50,5 @@ export async function writeSurveyCache(
   repositoryKey: string,
   markdown: string,
 ): Promise<void> {
-  await cache(wikiDir).write({ repositoryKey, surveyHash: surveyHash(markdown) });
+  await cache(wikiDir).write({ repositoryKey, surveyHash: sha256Hex(markdown) });
 }

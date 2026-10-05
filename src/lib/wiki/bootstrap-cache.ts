@@ -7,9 +7,9 @@
  * invalidation point for partition/naming contract changes.
  */
 
-import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { sha256Hex } from "@/lib/util/hash";
 import { bootstrapCachePath, clustersPath } from "./layout";
 import {
   BootstrapProposedPageSchema,
@@ -25,10 +25,6 @@ const BootstrapCacheSchema = z.object({
   clustersHash: z.string(),
   pages: z.array(BootstrapProposedPageSchema),
 });
-
-function hash(value: string): string {
-  return createHash("sha256").update(value, "utf8").digest("hex");
-}
 
 function cache(wikiDir: string) {
   return versionedArtifact({
@@ -46,13 +42,13 @@ export async function readCachedBootstrap(input: {
   const entry = await cache(input.wikiDir).read(async (value) => {
     if (
       value.repositoryKey !== input.repositoryKey ||
-      value.surveyHash !== hash(input.survey)
+      value.surveyHash !== sha256Hex(input.survey)
     ) {
       return false;
     }
     // The clusters artifact is the third input; a missing one is a miss, not
     // an error — the bootstrap simply re-partitions.
-    return hash(await readFile(clustersPath(input.wikiDir), "utf8")) === value.clustersHash;
+    return sha256Hex(await readFile(clustersPath(input.wikiDir), "utf8")) === value.clustersHash;
   });
   return entry?.pages ?? null;
 }
@@ -66,8 +62,8 @@ export async function writeBootstrapCache(input: {
   const clusters = await readFile(clustersPath(input.wikiDir), "utf8");
   await cache(input.wikiDir).write({
     repositoryKey: input.repositoryKey,
-    surveyHash: hash(input.survey),
-    clustersHash: hash(clusters),
+    surveyHash: sha256Hex(input.survey),
+    clustersHash: sha256Hex(clusters),
     pages: [...input.pages],
   });
 }

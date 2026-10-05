@@ -29,7 +29,7 @@ describe("langForPath", () => {
   it("returns null for unsupported extensions", () => {
     expect(langForPath("src/a.rb")).toBeNull();
     expect(langForPath("Makefile")).toBeNull();
-    expect(langForPath("src/a.TS".toLowerCase())).toBe("typescript");
+    expect(langForPath("src/a.TS")).toBe("typescript");
   });
 });
 

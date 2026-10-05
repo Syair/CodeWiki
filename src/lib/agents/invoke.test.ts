@@ -1,11 +1,22 @@
 import { EventEmitter } from "node:events";
-import type { ChildProcess } from "node:child_process";
-import { afterEach, describe, expect, it } from "vitest";
+import { spawn, type ChildProcess } from "node:child_process";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENTS } from "./catalog";
 import {
+  invokeAgent,
   killTrackedAgentChildren,
   liveAgentChildCount,
   trackAgentChild,
 } from "./invoke";
+import type { InvokeOptions } from "./invoke";
+import type { AgentStatus } from "./detect";
+
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  return { ...actual, spawn: vi.fn() };
+});
+
+const spawnMock = vi.mocked(spawn);
 
 /**
  * A spawned agent CLI outlives the request that started it, and on Windows it
@@ -24,8 +35,111 @@ class FakeChild extends EventEmitter {
 
 const fake = () => new FakeChild() as unknown as ChildProcess & FakeChild;
 
+class FakeStdin extends EventEmitter {
+  writes: string[] = [];
+  ended = false;
+
+  write(chunk: string): boolean {
+    this.writes.push(chunk);
+    return true;
+  }
+
+  end(): this {
+    this.ended = true;
+    return this;
+  }
+}
+
+class FakeInvokedChild extends FakeChild {
+  stdin = new FakeStdin();
+}
+
+function statusFromCatalog(id: "claude" | "codex"): AgentStatus {
+  const entry = AGENTS.find((agent) => agent.id === id);
+  if (!entry || entry.transport !== "cli") {
+    throw new Error(`Expected ${id} to be a CLI catalog entry`);
+  }
+
+  return {
+    id: entry.id,
+    name: entry.name,
+    transport: "cli",
+    binary: entry.binary ?? null,
+    available: true,
+    path: `/test-bin/${entry.binary}`,
+    version: "test",
+    invokeArgs: entry.invokeArgs ?? [],
+    ...(entry.model ? { model: entry.model } : {}),
+    ...(entry.effort ? { effort: entry.effort } : {}),
+    ...(entry.mcp ? { mcp: entry.mcp } : {}),
+  };
+}
+
 afterEach(() => {
   killTrackedAgentChildren();
+});
+
+beforeEach(() => {
+  spawnMock.mockReset();
+});
+
+describe("invokeAgent argv", () => {
+  const cases: Array<{
+    agentId: "claude" | "codex";
+    options: InvokeOptions;
+    expectedArgs: string[];
+  }> = [
+    { agentId: "claude", options: {}, expectedArgs: ["-p"] },
+    {
+      agentId: "claude",
+      options: { model: "sonnet" },
+      expectedArgs: ["--model", "sonnet", "-p"],
+    },
+    {
+      agentId: "claude",
+      options: { model: "sonnet", effort: "medium" },
+      expectedArgs: ["--effort", "medium", "--model", "sonnet", "-p"],
+    },
+    { agentId: "codex", options: {}, expectedArgs: ["exec", "-"] },
+    {
+      agentId: "codex",
+      options: { model: "gpt-5.6" },
+      expectedArgs: ["exec", "--model", "gpt-5.6", "-"],
+    },
+    {
+      agentId: "codex",
+      options: { model: "gpt-5.6-terra", effort: "low" },
+      expectedArgs: [
+        "exec",
+        "--config",
+        'model_reasoning_effort="low"',
+        "--model",
+        "gpt-5.6-terra",
+        "-",
+      ],
+    },
+  ];
+
+  it.each(cases)("spawns $agentId with its catalog argv", ({ agentId, options, expectedArgs }) => {
+    const child = new FakeInvokedChild();
+    spawnMock.mockReturnValue(child as unknown as ChildProcess);
+
+    const result = invokeAgent(statusFromCatalog(agentId), "prompt over stdin", options);
+
+    expect(result).toBe(child);
+    expect(spawnMock).toHaveBeenCalledTimes(1);
+    expect(spawnMock.mock.calls[0]?.[1]).toEqual(expectedArgs);
+    expect(child.stdin.writes).toEqual(["prompt over stdin"]);
+    expect(child.stdin.ended).toBe(true);
+  });
+
+  it("rejects a model outside the runtime catalog before spawning", () => {
+    expect(() =>
+      invokeAgent(statusFromCatalog("claude"), "prompt", { model: "gpt-4o" }),
+    ).toThrow('Unknown model "gpt-4o" for agent "claude"');
+
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("agent child tracking", () => {

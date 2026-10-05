@@ -8,8 +8,8 @@ import { locateSymbolLine } from "./fallback-locate";
 
 describe("locateSymbolLine (COD-45: tree-sitter-first, regex fallback)", () => {
   it("uses tree-sitter for a parseable file", async () => {
-    const body = "// header\n\nexport function login() {\n  return true;\n}\n";
-    // login is declared on line 3 — tree-sitter's authoritative startLine.
+    const body = "// export function login() {}\n\nexport function login() {\n  return true;\n}\n";
+    // The comment contains a regex-shaped decoy; tree-sitter finds line 3.
     expect(await locateSymbolLine(body, "src/a.ts", "login")).toBe(3);
   });
 

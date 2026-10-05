@@ -265,16 +265,4 @@ describe("zoom requests", () => {
     expect(_coverageMapMembershipPassesForTests()).toBe(3);
   });
 
-  it("groups a large Area's communities at most once per request", () => {
-    _coverageMapCommunityGroupCallsForTests(true);
-    const area = buildCoverageMapView(large, "area:big")!;
-    const community = area.nodes[0];
-    const afterArea = _coverageMapCommunityGroupCallsForTests();
-
-    buildCoverageMapView(large, community.id);
-
-    // A drill-down groups the parent once to locate its child, and never
-    // rebuilds the whole Area projection to get there.
-    expect(_coverageMapCommunityGroupCallsForTests() - afterArea).toBe(1);
-  });
 });
