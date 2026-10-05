@@ -38,6 +38,8 @@ import {
 import { regeneratePage } from "./regenerate-page";
 import { createRunStore, type RunContext } from "./run-store";
 import type { Agent } from "@/lib/agents";
+import type { CallerAuthority } from "./caller-authority";
+import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 
 export type { GenRunPhase, GenRunSnapshot, GenRunTarget };
 export { isGenRunInFlight };
@@ -85,6 +87,15 @@ export type StartGenRunInput = {
   wikiDir: string;
   agent: Agent;
   target: GenRunTarget;
+  /** Who the run acts for (ADR-0059), passed to the generation it starts. */
+  authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), which only a
+   * regeneration can use. Threaded to whichever operation runs, so a create
+   * refuses it rather than dropping it, and never kept on the run's snapshot:
+   * it is authority data for this one call.
+   */
+  confirmation?: MissingEvidenceConfirmation;
 };
 
 /** The generation pipeline, injectable so tests drive events by hand. */
@@ -100,10 +111,14 @@ const defaultRunner: GenRunner = (input, hooks) => {
     type: input.target.type,
     cwd: input.cwd,
     wikiDir: input.wikiDir,
+    authority: input.authority,
     provenance: input.target.provenance ?? undefined,
     parent: input.target.parent,
     abortSignal: hooks.abortSignal,
     onEvent: hooks.onEvent,
+    // To both operations: a create refuses a confirmation itself (ADR-0059),
+    // so a caller that skipped the route's check is refused, never ignored.
+    ...(input.confirmation ? { confirmation: input.confirmation } : {}),
   };
   // Two operations, chosen the same way the SSE route chooses them (COD-174):
   // naming a slug is a request to replace that Page.
@@ -133,7 +148,9 @@ function executeWith(runner: GenRunner) {
           snapshot.progress = foldGenEvent(snapshot.progress, event);
         });
         // The pipeline reports failure through an event and then returns
-        // normally, so the store cannot infer it from a thrown error.
+        // normally, so the store cannot infer it from a thrown error. A
+        // Checkout refusal (ADR-0059) is one such event: its wording marks
+        // the run, and the fold above keeps the refusal on the progress.
         if (event.kind === "error") ctx.markError(genErrorMessage(event));
       },
     });

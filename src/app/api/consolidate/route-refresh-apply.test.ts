@@ -119,6 +119,20 @@ describe("POST /api/consolidate {op:refresh-areas-apply}", () => {
     expect(registry.markConsolidated).not.toHaveBeenCalled();
   });
 
+  it("maps a Page Publication refused to 409 with its remedy, and never advances the marker", async () => {
+    // A Checkout refusal of one Area (ADR-0059) wrote nothing of the pass;
+    // its message is what the reviewer acts on, not an internal error.
+    const message =
+      "keep: This Page holds evidence newer than this checkout. Pull, then apply again.";
+    op.commitAreaRefresh.mockResolvedValue({ ok: false, reason: "refused", message });
+
+    const response = await post();
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: message });
+    expect(registry.markConsolidated).not.toHaveBeenCalled();
+  });
+
   it("rejects a malformed body before reaching the operation", async () => {
     const response = await post({ ...body, strategy: "sideways" });
 

@@ -2,9 +2,10 @@ import { describe, it, expect } from "vitest";
 import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
 import { buildAuthoringGuide, componentRulesSection } from "./authoring-guide";
 import { buildPagePrompt } from "./prompts";
+import type { CallerAuthority } from "./caller-authority";
 
 describe("buildAuthoringGuide", () => {
-  const guide = buildAuthoringGuide();
+  const guide = buildAuthoringGuide("direct");
 
   it("covers the whole contract: workflow, page types, titles, citations, components, capabilities, content", () => {
     expect(guide).toContain("## Workflow");
@@ -38,6 +39,31 @@ describe("buildAuthoringGuide", () => {
     // The spawned-Agent framing must not leak into the direct guide.
     expect(guide).not.toContain("## Frontmatter shape (required)");
     expect(guide).not.toContain("fenced code block");
+  });
+
+  it("sends a direct author to the update and Revalidation tools", () => {
+    expect(guide).toContain("update it (`save_page` with its `id`)");
+    expect(guide).toContain("`revalidate_page` it without rewriting");
+  });
+
+  it("sends an Unattended Agent to a report, never to a tool its endpoint lacks or refuses (ADR-0059)", () => {
+    const unattended = buildAuthoringGuide("unattended");
+    // An Unattended endpoint lists no revalidate_page and refuses every
+    // save_page update, so neither may be the advice.
+    expect(unattended).not.toContain("revalidate_page");
+    expect(unattended).not.toMatch(/save_page`? (with|and) its `?id/);
+    expect(unattended).toContain("report it instead of creating a near-duplicate");
+    expect(unattended).toContain("returns the existing page — report it.");
+    expect(unattended).toContain("made Stale or Broken, and report them");
+    // Only the Workflow differs: the rest of the contract is one text.
+    const tail = (text: string) => text.slice(text.indexOf("## Page types"));
+    expect(tail(unattended)).toBe(tail(guide));
+  });
+
+  it("fails closed: an authority it does not recognize gets the Unattended workflow", () => {
+    expect(buildAuthoringGuide("bogus" as CallerAuthority)).toBe(
+      buildAuthoringGuide("unattended"),
+    );
   });
 });
 

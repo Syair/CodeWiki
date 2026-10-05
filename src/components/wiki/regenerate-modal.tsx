@@ -9,6 +9,7 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
 } from "lucide-react";
 import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
 import {
@@ -24,7 +25,14 @@ import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { RepairAction } from "@/lib/wiki/freshness-verdict";
 import { sameCommit } from "@/lib/wiki/freshness-summary";
 import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import {
+  confirmationFor,
+  type CheckoutRemedyRefusal,
+  type MissingEvidenceConfirmation,
+} from "@/lib/wiki/checkout-refusal";
 import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
+import { MissingEvidenceStep } from "./missing-evidence-step";
+import { confirmMissingEvidenceLabel } from "./vocab";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
@@ -95,9 +103,29 @@ type Props = {
   /**
    * The verdict's Checkout remedy with its one wording (ADR-0059); null when
    * none. While set, this checkout cannot judge the Page: the dialog names the
-   * remedy and offers no action that would stamp the Page.
+   * remedy and offers no action that would stamp the Page, except, under
+   * fetch-then-confirm, the {@link humanOnly} ones.
    */
   remedy: CheckoutRemedyNotice | null;
+  /**
+   * The verdict's human-only actions (ADR-0059): under fetch-then-confirm, the
+   * stamping actions a human may still take once a fetch in the main checkout
+   * (or through the common dir where there is none) leaves the evidence
+   * missing and they confirm it. This dialog is a human's, so it offers them
+   * live, and each one's `evidence-missing` refusal becomes the confirm step.
+   * Empty on every other branch.
+   */
+  humanOnly: readonly RepairAction[];
+  /** The trunk the Page's evidence is judged against, which a confirmation names; null without one. */
+  trunk: string | null;
+  /**
+   * The clone's one `code.root` configuration error (ADR-0059:27), or the
+   * verdict's reason for it; null in the code repository this wiki documents.
+   * While set, nothing here is about the Page's own code, and every stamp
+   * from this clone is refused: the dialog shows the error in place of its
+   * freshness paragraph and offers nothing.
+   */
+  configurationError: string | null;
   /**
    * Whether any Reference is Stale. A Refresh Agent is shown only those
    * citations, so without one it would be paid to read no evidence and could
@@ -107,12 +135,32 @@ type Props = {
   hasStaleRefs: boolean;
 };
 
+type LocalAction = "refresh" | "revalidate";
+
 type LocalState =
   | { phase: "idle" }
-  | { phase: "running"; action: "refresh" | "revalidate" }
+  | { phase: "running"; action: LocalAction }
   | { phase: "done"; message: string }
-  | { phase: "review"; summary: string }
-  | { phase: "error"; message: string; needsFullRepair: boolean };
+  /**
+   * The refresh Agent proposed no change. `confirmation` is the one a human
+   * gave the refresh, if any: the Revalidation that confirms the proposal
+   * stamps against the same evidence, so it re-sends it rather than asking
+   * for a second fetch.
+   */
+  | { phase: "review"; summary: string; confirmation: MissingEvidenceConfirmation | null }
+  /** An `evidence-missing` refusal a human answers with a confirmation (ADR-0059). */
+  | { phase: "confirm"; action: LocalAction; refusal: CheckoutRemedyRefusal }
+  /**
+   * The action wrote nothing. `retryable` is false for a Checkout refusal,
+   * which every other action here would meet too until the checkout moves.
+   */
+  | { phase: "error"; message: string; needsFullRepair: boolean; retryable: boolean };
+
+/** A refusal's own fields, without the result status and slug around them. */
+function refusalOf(result: CheckoutRemedyRefusal): CheckoutRemedyRefusal {
+  const { code, remedy, values, readAt, message } = result;
+  return { code, remedy, values, readAt, message };
+}
 
 /**
  * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default
@@ -124,7 +172,11 @@ type LocalState =
  * Every action it offers is one the verdict permits. Under a Checkout remedy
  * it permits none (ADR-0059): each would stamp evidence read from a checkout
  * older than the Page's, so the dialog shows the remedy instead, and the
- * reader's own pull or fetch brings the actions back.
+ * reader's own pull or fetch brings the actions back. Fetch-then-confirm is
+ * the exception: its human-only actions stay live, since a person is the one
+ * who may confirm missing evidence. Each is refused first with the values
+ * missing and a read time, and the dialog then asks for the confirmation,
+ * which re-sends exactly those, through the action that was refused.
  */
 export function RegenerateModal({
   open,
@@ -138,6 +190,9 @@ export function RegenerateModal({
   recommended,
   alternates,
   remedy,
+  humanOnly,
+  trunk,
+  configurationError,
   hasStaleRefs,
 }: Props) {
   const router = useRouter();
@@ -192,7 +247,7 @@ export function RegenerateModal({
     if (!open) abortRef.current?.abort();
   }, [open]);
 
-  const refresh = async () => {
+  const refresh = async (confirmation?: MissingEvidenceConfirmation) => {
     if (running || !agentId) return;
     const abort = new AbortController();
     abortRef.current = abort;
@@ -203,6 +258,7 @@ export function RegenerateModal({
         agentId,
         ...(model ? { model } : {}),
         ...(effort ? { effort } : {}),
+        ...(confirmation ? { confirmation } : {}),
       },
       abort.signal,
     );
@@ -218,38 +274,47 @@ export function RegenerateModal({
         summary:
           result.summary ||
           "The refresh Agent believes the existing Page remains accurate.",
+        confirmation: confirmation ?? null,
       });
+    } else if (result.status === "needs-checkout-remedy" && confirmationFor(result)) {
+      setLocal({ phase: "confirm", action: "refresh", refusal: refusalOf(result) });
     } else {
       setLocal({
         phase: "error",
         message: refreshFailureMessage(result),
         needsFullRepair: result.status === "needs-full-repair",
+        retryable: result.status !== "needs-checkout-remedy",
       });
     }
   };
 
-  const revalidate = async () => {
+  const revalidate = async (confirmation?: MissingEvidenceConfirmation) => {
     if (running) return;
     const abort = new AbortController();
     abortRef.current = abort;
     setLocal({ phase: "running", action: "revalidate" });
-    const result = await runPageRevalidation(slug, abort.signal);
+    const result = confirmation
+      ? await runPageRevalidation(slug, abort.signal, confirmation)
+      : await runPageRevalidation(slug, abort.signal);
     abortRef.current = null;
     if (result.status === "revalidated") {
       setLocal({
         phase: "done",
         message: `Revalidated at ${result.verifiedAtSha}${result.sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
       });
+    } else if (result.status === "needs-checkout-remedy" && confirmationFor(result)) {
+      setLocal({ phase: "confirm", action: "revalidate", refusal: refusalOf(result) });
     } else {
       setLocal({
         phase: "error",
         message: revalidationFailureMessage(result),
         needsFullRepair: false,
+        retryable: result.status !== "needs-checkout-remedy",
       });
     }
   };
 
-  const rebuild = () => {
+  const rebuild = (confirmation?: MissingEvidenceConfirmation) => {
     if (running || !agentId) return;
     setLocal({ phase: "idle" });
     void runGeneration({
@@ -258,6 +323,7 @@ export function RegenerateModal({
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
       overwriteSlug: slug,
+      ...(confirmation ? { confirmation } : {}),
     });
   };
 
@@ -281,11 +347,23 @@ export function RegenerateModal({
   // One commit however each side abbreviates it: HEAD arrives at the basis
   // label's length, an anchor at whatever length it was stamped.
   const shaChanged = !!headSha && !sameCommit(headSha, anchorSha);
-  const primary = remedy ? null : primaryActionFor(recommended, hasStaleRefs);
-  // What the verdict permits: its recommendation and its alternates, and
-  // nothing at all under a Checkout remedy, whose alternates are empty.
+  // Under fetch-then-confirm a human may still act (ADR-0059): the verdict
+  // lists those actions as humanOnly, and this dialog is a human's.
+  const humanActions = remedy?.kind === "fetch-then-confirm" && humanOnly.length > 0;
+  // Nothing may run: a clone of another repository, or a remedy only a
+  // checkout move resolves.
+  const withheld = configurationError !== null || (remedy !== null && !humanActions);
+  const primary =
+    remedy || configurationError ? null : primaryActionFor(recommended, hasStaleRefs);
+  // What the verdict permits: its recommendation and its alternates; under
+  // fetch-then-confirm the human-only actions; and nothing at all under any
+  // other remedy, whose alternates are empty, or in a mis-pointed clone.
   const permits = (action: RepairAction) =>
-    !remedy && (recommended === action || alternates.includes(action));
+    configurationError !== null
+      ? false
+      : remedy
+        ? humanActions && humanOnly.includes(action)
+        : recommended === action || alternates.includes(action);
   // Offered only with changed evidence to send: with no Stale Reference the
   // Agent would be paid to answer "unchanged". And only where the verdict
   // permits it, so a Broken Page, whose verdict has always withheld Refresh
@@ -294,9 +372,42 @@ export function RegenerateModal({
   const refreshOffered = hasStaleRefs && permits("refresh");
   const canRunAgent = !!agentId && availableAgents.length > 0;
 
+  // The refusal a human answers next, whichever action met it: a local one's
+  // from its result, a rebuild's from the generation run's progress. A second
+  // refusal replaces the first, read time and all.
+  const rebuildRefusal =
+    generationError && progress.refusal && confirmationFor(progress.refusal)
+      ? progress.refusal
+      : null;
+  const pending: { action: LocalAction | "regenerate"; refusal: CheckoutRemedyRefusal } | null =
+    local.phase === "confirm"
+      ? { action: local.action, refusal: local.refusal }
+      : rebuildRefusal
+        ? { action: "regenerate", refusal: rebuildRefusal }
+        : null;
+  const confirmNeedsAgent = pending !== null && pending.action !== "revalidate";
+
+  const confirm = () => {
+    const confirmation = pending ? confirmationFor(pending.refusal) : null;
+    if (!pending || !confirmation) return;
+    switch (pending.action) {
+      case "refresh":
+        void refresh(confirmation);
+        return;
+      case "revalidate":
+        void revalidate(confirmation);
+        return;
+      case "regenerate":
+        rebuild(confirmation);
+        return;
+    }
+  };
+
   const footerStatus = footerStatusFor({
     showingConfirm,
-    remedy: remedy !== null,
+    withheld: withheld ? (configurationError !== null ? "configuration" : "remedy") : null,
+    humanActions,
+    pending: pending !== null,
     canRunAgent: availableAgents.length > 0,
     refreshOffered,
     local,
@@ -327,11 +438,11 @@ export function RegenerateModal({
                 onClick={closeAndReset}
                 className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
               >
-                {remedy ? "Close" : "Cancel"}
+                {withheld ? "Close" : "Cancel"}
               </button>
               {permits("revalidate") && (
                 <button
-                  onClick={revalidate}
+                  onClick={() => void revalidate()}
                   className={primary === "revalidate" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
                 >
                   <FileCheck2 className="size-3" />
@@ -340,7 +451,7 @@ export function RegenerateModal({
               )}
               {refreshOffered && (
                 <button
-                  onClick={refresh}
+                  onClick={() => void refresh()}
                   disabled={!canRunAgent}
                   className={primary === "refresh" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
                 >
@@ -349,11 +460,34 @@ export function RegenerateModal({
                 </button>
               )}
               {primary === "regenerate" && (
-                <button onClick={rebuild} disabled={!canRunAgent} className={PRIMARY_BUTTON}>
+                <button
+                  onClick={() => rebuild()}
+                  disabled={!canRunAgent}
+                  className={PRIMARY_BUTTON}
+                >
                   <RotateCcw className="size-3" />
                   Rebuild full Page
                 </button>
               )}
+            </>
+          )}
+
+          {pending && (
+            <>
+              <button
+                onClick={closeAndReset}
+                className="rounded-md px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground"
+              >
+                Close
+              </button>
+              <button
+                onClick={confirm}
+                disabled={confirmNeedsAgent && !canRunAgent}
+                className={PRIMARY_BUTTON}
+              >
+                <ShieldCheck className="size-3" />
+                {confirmMissingEvidenceLabel(trunk, pending.refusal.values.length)}
+              </button>
             </>
           )}
 
@@ -375,7 +509,7 @@ export function RegenerateModal({
                 Keep Stale
               </button>
               <button
-                onClick={revalidate}
+                onClick={() => void revalidate(local.confirmation ?? undefined)}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
               >
                 <FileCheck2 className="size-3" />
@@ -401,23 +535,23 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              {local.needsFullRepair && !remedy ? (
+              {local.needsFullRepair && !withheld ? (
                 <button
-                  onClick={rebuild}
+                  onClick={() => rebuild()}
                   disabled={!agentId || availableAgents.length === 0}
                   className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 >
                   <RotateCcw className="size-3" />
                   Rebuild full Page
                 </button>
-              ) : (
+              ) : local.retryable ? (
                 <button
                   onClick={() => setLocal({ phase: "idle" })}
                   className="rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted"
                 >
                   Try another action
                 </button>
-              )}
+              ) : null}
             </>
           )}
 
@@ -443,7 +577,7 @@ export function RegenerateModal({
             </button>
           )}
 
-          {generationError && (
+          {generationError && !pending && (
             <>
               <button
                 onClick={closeAndReset}
@@ -451,9 +585,11 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              {!remedy && (
+              {/* A Checkout refusal meets every retry until the checkout
+                  moves, so none is offered beside its instruction. */}
+              {!withheld && !progress.refusal && (
                 <button
-                  onClick={rebuild}
+                  onClick={() => rebuild()}
                   className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
                 >
                   <RotateCcw className="size-3" />
@@ -476,6 +612,9 @@ export function RegenerateModal({
           // Only a Broken Page's verdict recommends investigating.
           brokenCitation={recommended === "investigate"}
           remedy={remedy}
+          humanActions={humanActions}
+          configurationError={configurationError}
+          agentPicker={!withheld}
           rebuildOffered={permits("regenerate")}
           rebuildIsPrimary={primary === "regenerate"}
           agents={agents}
@@ -485,10 +624,16 @@ export function RegenerateModal({
           setModel={setModel}
           effort={effort}
           setEffort={setEffort}
-          onRebuild={rebuild}
+          onRebuild={() => rebuild()}
           canRunAgent={canRunAgent}
           wikiLocationBase={wikiLocationBase}
         />
+      )}
+
+      {pending && (
+        <div className="p-5">
+          <MissingEvidenceStep refusal={pending.refusal} trunk={trunk} />
+        </div>
       )}
 
       {local.phase === "running" && (
@@ -540,7 +685,7 @@ export function RegenerateModal({
         </div>
       )}
 
-      {generationActive && <GenerationProgress progress={progress} />}
+      {generationActive && !pending && <GenerationProgress progress={progress} />}
     </ModalShell>
   );
 }
@@ -557,23 +702,41 @@ export function RegenerateModal({
  */
 function footerStatusFor({
   showingConfirm,
-  remedy,
+  withheld,
+  humanActions,
+  pending,
   canRunAgent,
   refreshOffered,
   local,
   progress,
 }: {
   showingConfirm: boolean;
-  /** A Checkout remedy withholds every action; the panel above names it. */
-  remedy: boolean;
+  /**
+   * Why nothing may run, when nothing may: a Checkout remedy only a checkout
+   * move resolves, or a clone of another repository. The panel above names it.
+   */
+  withheld: "remedy" | "configuration" | null;
+  /** Fetch-then-confirm's human-only actions are on offer. */
+  humanActions: boolean;
+  /** A refusal waits on a human's Missing-evidence confirmation. */
+  pending: boolean;
   canRunAgent: boolean;
   /** Whether the dialog offers a localized refresh at all. */
   refreshOffered: boolean;
   local: LocalState;
   progress: GenProgress;
 }): string | null {
+  if (pending) return "Nothing was written. The write waits on your confirmation.";
   if (showingConfirm) {
-    if (remedy) return "No freshness action is offered until this checkout can judge the Page.";
+    if (withheld === "configuration") {
+      return "No freshness action is offered from a clone of another code repository.";
+    }
+    if (withheld === "remedy") {
+      return "No freshness action is offered until this checkout can judge the Page.";
+    }
+    if (humanActions) {
+      return "Each action asks you to confirm the missing evidence first.";
+    }
     if (canRunAgent) return "Choose the cheapest truthful freshness action.";
     return refreshOffered
       ? "Revalidation is available; localized refresh needs a coding Agent."
@@ -588,6 +751,8 @@ function footerStatusFor({
         : "Recapturing current evidence without generation…",
     done: (s) => (s.phase === "done" ? s.message : null),
     review: () => "Agent proposed unchanged; your explicit confirmation is required.",
+    // Answered above: a confirm phase is always pending.
+    confirm: () => "Nothing was written. The write waits on your confirmation.",
     error: () => "Freshness action did not write the Page.",
   };
   if (local.phase !== "idle") return localStatus[local.phase](local);
@@ -605,14 +770,32 @@ function footerStatusFor({
  * Under a remedy, why this checkout cannot judge the Page, before the remedy's
  * own instruction. Pull means some evidence value is placed newer than HEAD,
  * whether the Page anchor or a Location commit, so it is worded against the
- * Page's evidence rather than against the anchor printed above.
+ * Page's evidence rather than against the anchor printed above. Missing
+ * evidence may be only newer than the clone's last fetch, or may never have
+ * been on the trunk; the instruction after it says how a human tells which.
  */
 const REMEDY_CAUSE: Record<CheckoutRemedyNotice["kind"], string> = {
   pull: "HEAD is older than this Page's evidence, so this checkout cannot judge the Page.",
   "fetch-full-history":
     "This shallow clone's history does not reach this Page's evidence, so this checkout " +
     "cannot judge the Page.",
+  "fetch-then-confirm":
+    "This clone of the code repository lacks some of this Page's evidence, which may only " +
+    "be newer than its last fetch, so this checkout cannot judge the Page on its own.",
 };
+
+/**
+ * Under fetch-then-confirm, what the live actions below it do (ADR-0059): each
+ * is refused first, listing the missing values and the one fetch that counts,
+ * and writes only on a human's confirmation. A confirmation counts only a
+ * fetch recorded after the refusal it answers, so a fetch run before acting
+ * never does: the note says to run the fetch the refusal names, then confirm.
+ * It names no fetch location; the refusal does.
+ */
+const HUMAN_ACTIONS_NOTE =
+  "As a human, you may still take the actions below. Each is refused first, listing the " +
+  "missing evidence and the one fetch that counts, and writes only once you run that fetch " +
+  "after the refusal and then confirm.";
 
 function ConfirmView({
   slug,
@@ -623,6 +806,9 @@ function ConfirmView({
   refreshOffered,
   brokenCitation,
   remedy,
+  humanActions,
+  configurationError,
+  agentPicker,
   rebuildOffered,
   rebuildIsPrimary,
   agents,
@@ -653,6 +839,12 @@ function ConfirmView({
    * action to run there is no Agent to pick and no rebuild to offer.
    */
   remedy: CheckoutRemedyNotice | null;
+  /** Fetch-then-confirm's human-only actions are on offer below the remedy. */
+  humanActions: boolean;
+  /** The clone's configuration error, which replaces the paragraph when set. */
+  configurationError: string | null;
+  /** Whether any action may run, so an Agent is worth picking. */
+  agentPicker: boolean;
   /** Whether the verdict permits a rebuild at all. */
   rebuildOffered: boolean;
   /** The footer carries the rebuild as the primary action; no second button here. */
@@ -692,12 +884,21 @@ function ConfirmView({
             </dd>
           </div>
         </dl>
-        {remedy ? (
+        {configurationError ? (
+          // The one configuration error (ADR-0059:27): no reading of this
+          // Page here is about its own code, so no freshness advice is given.
+          <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">{configurationError}</p>
+        ) : remedy ? (
           // The instruction, once: the banner's reason already ends with it,
           // and this dialog prints nothing of that reason.
-          <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
-            {REMEDY_CAUSE[remedy.kind]} {remedy.instruction}
-          </p>
+          <>
+            <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+              {REMEDY_CAUSE[remedy.kind]} {remedy.instruction}
+            </p>
+            {humanActions && (
+              <p className="mt-2 text-xs text-muted-foreground">{HUMAN_ACTIONS_NOTE}</p>
+            )}
+          </>
         ) : (
           <p
             className={`mt-3 text-xs ${
@@ -717,7 +918,7 @@ function ConfirmView({
         )}
       </div>
 
-      {!remedy && (
+      {agentPicker && (
         <div>
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Maintenance profile

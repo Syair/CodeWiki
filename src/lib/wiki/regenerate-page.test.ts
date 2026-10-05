@@ -12,13 +12,15 @@ import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
-import { generatePage } from "./generate-page";
+import { generatePage, type GenEvent } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";
 
-const fakeGit = createFakeGit({ headSha: "fake123" });
+/** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
+let fakeGit: GitPort;
 
 const agentPage = (title: string, body = "Rewritten prose.") =>
   "```mdx\n" +
@@ -60,6 +62,7 @@ beforeEach(async () => {
   cwd = await mkdtemp(join(tmpdir(), "regenerate-page-"));
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
+  fakeGit = stampingGit({ cwd }).git;
 });
 
 afterEach(async () => {
@@ -88,6 +91,7 @@ describe("what regeneration preserves", () => {
     );
 
     const result = await regeneratePage({
+      authority: "human",
       agent: createFakeAgent({ respond: agentPage("Platform") }),
       topic: "Platform",
       cwd,
@@ -122,6 +126,7 @@ describe("what regeneration preserves", () => {
     const agent = createFakeAgent({ respond: agentPage("Child") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Child",
       cwd,
@@ -136,48 +141,52 @@ describe("what regeneration preserves", () => {
     expect(agent.calls).toHaveLength(0);
   });
 
-  it("re-stamps the identity it claimed, not one that landed mid-run", async () => {
+  it("publishes nothing over a revision that landed mid-run", async () => {
     // The target used to be read three times, with an Agent run — minutes —
-    // between the parent check and the identity re-stamp. A write landing in
-    // that window could have one revision approve the call and another supply
-    // the id. The claim is taken once, up front, so a rewrite arriving while
-    // the Agent works cannot change what this run preserves.
+    // between the parent check and the identity re-stamp, so one revision
+    // could approve the call and another supply the id. The claim is taken
+    // once, up front, and publication writes only while the Page on disk is
+    // still the claimed revision (ADR-0059): everything this run decided,
+    // Monotone capture included, was decided from that one read. A rewrite
+    // arriving while the Agent works is kept, not overwritten, and the run
+    // ends as a conflict to regenerate again, never as a thrown exception.
     await writeFile(
       join(wikiDir, "solo.mdx"),
       stored({ id: "01JSOLO", title: "Solo", purpose: "The original job" }),
       "utf8",
     );
+    const concurrent = stored({ id: "01JIMPOSTOR", title: "Solo", parent: "01JGHOST" });
 
     let intervened = false;
     const agent = createFakeAgent({
       respond: () => {
         intervened = true;
-        writeFileSync(
-          join(wikiDir, "solo.mdx"),
-          stored({ id: "01JIMPOSTOR", title: "Solo", parent: "01JGHOST" }),
-          "utf8",
-        );
+        writeFileSync(join(wikiDir, "solo.mdx"), concurrent, "utf8");
         return agentPage("Solo");
       },
     });
+    const events: GenEvent[] = [];
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Solo",
       cwd,
       wikiDir,
       git: fakeGit,
       slug: "solo",
+      onEvent: (event) => events.push(event),
     });
 
+    const message =
+      "The Page changed while it was being regenerated; nothing was written. Regenerate again.";
+    expect(result).toMatchObject({ ok: false, phase: "conflict", message, errors: [message] });
+    expect(events.filter((event) => event.kind === "error")).toEqual([
+      { kind: "error", phase: "conflict", message },
+    ]);
+    expect(events.some((event) => event.kind === "done")).toBe(false);
     expect(intervened).toBe(true);
-    expect(result.ok).toBe(true);
-    const written = splitPage(await readFile(join(wikiDir, "solo.mdx"), "utf8"))!;
-    // One claim, one identity: the id, parent and purpose all come from the
-    // revision the claim read, never a mix of two.
-    expect(written.frontmatter.id).toBe("01JSOLO");
-    expect(written.frontmatter.parent).toBeUndefined();
-    expect(written.frontmatter.purpose).toBe("The original job");
+    expect(await readFile(join(wikiDir, "solo.mdx"), "utf8")).toBe(concurrent);
   });
 });
 
@@ -186,6 +195,7 @@ describe("what each operation can reach", () => {
     const agent = createFakeAgent({ respond: agentPage("Ghost") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Ghost",
       cwd,
@@ -202,6 +212,7 @@ describe("what each operation can reach", () => {
     const agent = createFakeAgent({ respond: agentPage("Escape") });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Escape",
       cwd,
@@ -225,6 +236,7 @@ describe("what each operation can reach", () => {
     );
 
     const result = await generatePage({
+      authority: "human",
       agent: createFakeAgent({ respond: agentPage("Platform") }),
       topic: "Platform",
       cwd,

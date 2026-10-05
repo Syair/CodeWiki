@@ -13,9 +13,11 @@
  *
  * One {@link EvidencePlacement} is opened per request: it reads the clone's
  * facts once (common dir, HEAD, shallowness, partial-clone filters, git
- * version, deployment shape, the Trunk and its two tips) and places any number
- * of values against them. The sweep, Lag, the basis label and HEAD all read the
- * same facts, so a commit landing mid-request cannot make them disagree.
+ * version, deployment shape, the Trunk and its two tips, and in a Wiki
+ * repository whether the clone is the code repository `code.root` records)
+ * and places any number of values against them. The sweep, Lag, the basis
+ * label and HEAD all read the same facts, so a commit landing mid-request
+ * cannot make them disagree.
  *
  * Nothing here writes: not under the wiki dir, not `policy.json`, not a ref.
  * Every memo is in-process and keyed on the tip and the shallow digest, so a
@@ -26,6 +28,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { join } from "node:path";
 import {
   gitAtLeast,
   indexFirstParentLine,
@@ -38,8 +41,14 @@ import {
   type GitVersion,
 } from "@/lib/git";
 import { absenceProvesOffTrunk, deriveDeploymentShape, type DeploymentShape } from "./deployment-shape";
-import type { LineName, Placement } from "./placement-summary";
-import { resolveTrunk } from "./policy";
+import { retargetFix, type LineName, type Placement } from "./placement-summary";
+import {
+  readCodeRoot,
+  readWikiPolicy,
+  resolveTrunk,
+  WIKI_POLICY_FILE,
+  type CodeRootReading,
+} from "./policy";
 import type { WikiTarget } from "./target";
 
 /* ------------------------------------------------------------------------- */
@@ -126,6 +135,12 @@ export type CloneFacts = {
   /** The resolved trunk name; null with {@link configError}. */
   trunk: string | null;
   /**
+   * True when {@link trunk} was auto-detected rather than declared in
+   * `policy.json`. Placement never persists it; an accepted stamping write
+   * may, after its Page lands (ADR-0047:31, ADR-0059: never unattended).
+   */
+  trunkDetected: boolean;
+  /**
    * Why no trunk resolved: a policy error, a Tracking-ref configuration error
    * naming `CODEWIKI_TRUNK_REMOTE`, or no trunk found. A Lag fact, never a
    * placement class: without a basis every reachable value is still compared.
@@ -146,12 +161,79 @@ export type CloneFacts = {
    * could keep, and as a definite "not on the trunk" for a stamp check.
    */
   tipsFailure: "git-timed-out" | "git-failed" | null;
+  /**
+   * Why the trunk's refs could not be settled, when a probe git could not
+   * answer left it open whether a ref exists (`unanswered`), or a ref the
+   * resolution found was gone by the time its tip was read (`vanished`: a
+   * concurrent prune or branch deletion). Null when every probe answered.
+   *
+   * {@link tracking} and {@link local} are null then without meaning "none",
+   * so reads degrade past it onto whatever line was read, while a stamp check
+   * refuses it: I2 requires the Tracking ref's line whenever the clone has
+   * one, and "could not tell" is not "has none" (ADR-0059). Outside a
+   * repository it stays null, since there every probe fails and there is
+   * simply no trunk.
+   */
+  trunkProbeFailure:
+    | { kind: "unanswered"; cause: "git-timed-out" | "git-failed" }
+    | { kind: "vanished"; ref: string }
+    | null;
   /** The Tracking ref and its full tip, when the clone has one. */
   tracking: { ref: string; tip: string } | null;
   /** The local trunk's full tip, when it exists. */
   local: { tip: string } | null;
   basis: TrunkBasis | null;
+  /** Whether this clone is the code repository a Wiki repository records ({@link CodeRootState}). */
+  codeRoot: CodeRootState;
+  /**
+   * The one configuration error a `code.root` mismatch, or an unusable
+   * recorded value, reads as (ADR-0059:27), naming `CODEWIKI_TARGET` and the
+   * recorded root; null otherwise. Kept apart from {@link configError},
+   * whose contract is that no trunk resolved: here the trunk resolved, in
+   * the wrong repository. Every value is then placed
+   * `unknown('wrong-repository')`, so no Page gets a remedy of its own and
+   * every Reference is still compared, and a stamping write is refused.
+   */
+  identityError: string | null;
 };
+
+/**
+ * A Wiki repository's `code.root` (ADR-0059:27), checked against this clone
+ * after the shallow test:
+ *
+ * - `n/a`: the in-repo shape, or one CodeWiki could not decide. The key is
+ *   never read there, nor written: an in-repo wiki cannot be mis-pointed.
+ * - `not-recorded`: `policy.json` holds none. `candidate` is the tail of the
+ *   basis's first-parent line, which the unbounded walk ends at the trunk's
+ *   parentless root, for an accepted stamp to record; null when that line
+ *   could not be read.
+ * - `unverifiable-shallow`: the clone is shallow, so its history ends at the
+ *   boundary, not the root, and nothing it holds can confirm or refute the
+ *   recorded value (`null` when none is recorded). Clone-wide: every Page
+ *   reads fetch full history, and every stamp is refused.
+ * - `verified`: the recorded value is on the basis line, or in the clone and
+ *   an ancestor of the basis tip.
+ * - `mismatch`: the recorded value is absent from the clone, which needs no
+ *   basis to decide, or it is held but not an ancestor of the basis tip:
+ *   `CODEWIKI_TARGET` points at another repository. The one error
+ *   {@link CloneFacts.identityError} words it.
+ * - `invalid`: the recorded value is not a full sha (`raw`, as JSON).
+ * - `unchecked`: a recorded value could not be checked this time (it is held
+ *   but there is no basis or the tips failed, a walk failed, or `policy.json`
+ *   could not be read). Never cached, and a stamp is refused as retryable.
+ */
+export type CodeRootState =
+  | { state: "n/a" }
+  | { state: "not-recorded"; candidate: string | null }
+  | { state: "unverifiable-shallow"; value: string | null }
+  | { state: "verified"; value: string }
+  /** `absent` when the clone lacks the value; else it is not an ancestor of the basis tip. */
+  | { state: "mismatch"; value: string; absent: boolean }
+  | { state: "invalid"; raw: string }
+  | {
+      state: "unchecked";
+      cause: "no-basis" | "policy-unreadable" | "git-timed-out" | "git-failed";
+    };
 
 /**
  * What one placement cost, for the feature-branch report ADR-0059 asks for.
@@ -183,8 +265,8 @@ export interface EvidencePlacement {
   ): Promise<ReadonlyMap<string, Placement>>;
   /**
    * Exact membership of a full sha on the tracking and local first-parent
-   * lines, for P5.2's stamp check. A line the clone does not have holds
-   * nothing.
+   * lines: the stamp check (I2, ADR-0059) that `resolveAnchor` runs on HEAD.
+   * A line the clone does not have holds nothing.
    */
   membership(full: string): Promise<GitAnswer<{ tracking: boolean; local: boolean }>>;
   /**
@@ -407,10 +489,15 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
         toplevel: facts.ok ? { ok: true, value: facts.value.toplevel } : facts,
       }),
     ),
-    resolveTrunk({ cwd, wikiDir: target.wikiDir, git, mode: "basis" }),
+    resolveTrunk({ cwd, wikiDir: target.wikiDir, git }),
   ]);
 
   const partialFilters = filters.ok ? filters.value : [UNREADABLE_FILTERS];
+  // Outside a repository every probe fails, and that is the long-standing
+  // "no trunk" of a directory git cannot open, not a transient failure a
+  // retry would clear; the stamp is refused there on HEAD and membership.
+  const unansweredCause = trunk.ok ? trunk.trackingUnanswered : trunk.unanswered;
+  const probeUnanswered = repo.ok ? unansweredCause : null;
   const facts: CloneFacts = {
     cwd,
     commonDir: repo.ok ? repo.value.commonDir : null,
@@ -423,12 +510,17 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     history: historyReads(partialFilters, gitVersion),
     shape,
     trunk: trunk.ok ? trunk.trunk : null,
+    trunkDetected: trunk.ok && trunk.detected,
     configError: trunk.ok ? null : trunk.error,
-    trunkNotFound: !trunk.ok && trunk.notFound,
+    trunkNotFound: !trunk.ok && (trunk.notFound || (!repo.ok && trunk.unanswered !== null)),
     tipsFailure: null,
+    trunkProbeFailure: probeUnanswered ? { kind: "unanswered", cause: probeUnanswered } : null,
     tracking: null,
     local: null,
     basis: null,
+    // Settled by the open, once the basis line can be walked.
+    codeRoot: { state: "n/a" },
+    identityError: null,
   };
   if (!trunk.ok) return { facts, failure: repo.ok ? null : repo.cause };
 
@@ -444,6 +536,13 @@ async function readFacts(target: WikiTarget, git: GitPort): Promise<ReadFacts> {
     facts.local = localTip ? { tip: localTip } : null;
     facts.tracking =
       trunk.trackingRef && trackingTip ? { ref: trunk.trackingRef, tip: trackingTip } : null;
+    // A ref the resolution just saw, missing from the one snapshot of the
+    // tips: deleted in between. Its line is unknown, never absent.
+    const vanished =
+      trackingRef && !trackingTip ? trackingRef : trunk.localExists && !localTip ? localRef : null;
+    if (vanished && !facts.trunkProbeFailure) {
+      facts.trunkProbeFailure = { kind: "vanished", ref: vanished };
+    }
     // Through the memo containment uses, so a stale local trunk costs its one
     // ancestry check once per pair of tips rather than on every open.
     const scope = repo.ok ? repo.value : null;
@@ -517,6 +616,40 @@ async function chooseBasis(
   );
 }
 
+/**
+ * The one wording of a `code.root` that rules this clone out (ADR-0059:27),
+ * naming the clone CodeWiki reads, the recorded root, and how to re-point
+ * CodeWiki from the app or from `codewiki-mcp` ({@link retargetFix}); null
+ * for every other state. Every surface prints these bytes: the strip and the
+ * dashboard header in place of the basis label, get_page's notice, and a
+ * refused stamp.
+ */
+function identityErrorOf(facts: CloneFacts, wikiDir: string): string | null {
+  const recorded = join(wikiDir, WIKI_POLICY_FILE);
+  const target = `the code clone at ${facts.cwd}`;
+  const { codeRoot } = facts;
+  if (codeRoot.state === "invalid") {
+    return (
+      `${recorded} records an unusable code.root (${codeRoot.raw}): not a full commit sha, so ` +
+      `CodeWiki cannot check that ${target} is the code repository this wiki documents. ` +
+      `Correct it to the full sha of the first commit on the code trunk's first-parent line, ` +
+      `or remove it so the next interactive stamping write records it.`
+    );
+  }
+  if (codeRoot.state !== "mismatch") return null;
+  const short = codeRoot.value.slice(0, LABEL_SHA_LENGTH);
+  const where =
+    codeRoot.absent || !facts.basis
+      ? `that clone does not have ${short}`
+      : `${short} is not in the history of ${facts.basis.label} there`;
+  const fix = retargetFix(`the repository whose trunk begins at ${short}`);
+  return (
+    `The code clone at ${facts.cwd} is not the code repository this wiki documents: ` +
+    `${recorded} records code.root ${codeRoot.value}, and ${where}. Every Page would be ` +
+    `compared with the wrong code. ${fix.charAt(0).toUpperCase()}${fix.slice(1)}.`
+  );
+}
+
 /* ------------------------------------------------------------------------- */
 /* Opening a placement                                                       */
 /* ------------------------------------------------------------------------- */
@@ -532,7 +665,11 @@ type LineHit = { value: string; full: string; hits: Array<{ view: LineView; inde
  *
  * `mode: 'write'` re-walks the reachable set on every `place` call, because a
  * write judges the clone as it is at the moment of writing; a read shares one
- * walk for the whole request.
+ * walk for the whole request. In either mode the facts, and the trunk's lines
+ * their tips name, are read once, here, so a write opens its placement at the
+ * moment it writes. One held across an Agent run would judge the lines as
+ * they stood when it opened, blind to a fetch that moved the Tracking ref
+ * meanwhile.
  */
 export async function openEvidencePlacement(
   target: WikiTarget,
@@ -662,6 +799,72 @@ export async function openEvidencePlacement(
     );
     reachableRead = walk;
     return walk;
+  };
+
+  /**
+   * {@link CodeRootState} for this clone (ADR-0059:27), after the shallow
+   * test. The recorded value never reaches git as stored: it is found on the
+   * basis line (no call) or in the reachable set, and only the full sha git
+   * printed there goes on to `merge-base --is-ancestor`, which is memoized
+   * per tip and shallow digest like every containment check.
+   */
+  const settleCodeRoot = async (): Promise<CodeRootState> => {
+    if (facts.shape.kind !== "wiki-repository") return { state: "n/a" };
+    if (failure || !facts.commonDir) return { state: "unchecked", cause: failure ?? "git-failed" };
+    let reading: CodeRootReading;
+    try {
+      reading = readCodeRoot(await readWikiPolicy(target.wikiDir));
+    } catch {
+      return { state: "unchecked", cause: "policy-unreadable" };
+    }
+    if (reading.kind === "invalid") {
+      return { state: "invalid", raw: JSON.stringify(reading.raw) ?? String(reading.raw) };
+    }
+    if (facts.shallow) {
+      return { state: "unverifiable-shallow", value: reading.kind === "valid" ? reading.value : null };
+    }
+    const basis = facts.basis;
+    const basisLine = async (): Promise<FirstParentLine | null> => {
+      if (!basis || facts.tipsFailure) return null;
+      const { views } = await lines();
+      return views.find((view) => view.name === basis.kind)?.line ?? null;
+    };
+    if (reading.kind === "absent") {
+      const line = await basisLine();
+      return { state: "not-recorded", candidate: line?.commits.at(-1) ?? null };
+    }
+    const value = reading.value;
+    const onLine = (await basisLine())?.lookup(value);
+    if (onLine?.kind === "member" && onLine.full === value) return { state: "verified", value };
+    // The presence check needs no basis: a full clone that does not hold the
+    // recorded root is another repository whether or not its trunk resolved.
+    // A mis-pointed CODEWIKI_TARGET whose own trunk has another name has no
+    // basis at all, and must still read as the one configuration error
+    // rather than as every Page's evidence missing (ADR-0059:27).
+    const walked = await reachable();
+    if (!walked.ok) return { state: "unchecked", cause: walked.cause };
+    const found = walked.value.lookup(value);
+    if (found.kind !== "member" || found.full !== value) {
+      return { state: "mismatch", value, absent: true };
+    }
+    // Held, so only its ancestry to the basis tip can decide, and that needs
+    // the tip.
+    if (facts.tipsFailure) return { state: "unchecked", cause: facts.tipsFailure };
+    if (!basis) return { state: "unchecked", cause: "no-basis" };
+    const ancestor = await isAncestorMemoized(
+      git,
+      cwd,
+      { commonDir: facts.commonDir, shallowKey: facts.shallowKey },
+      found.full,
+      basis.tip,
+      () => {
+        cost.ancestorChecks += 1;
+      },
+    );
+    if (!ancestor.ok) return { state: "unchecked", cause: ancestor.cause };
+    return ancestor.value
+      ? { state: "verified", value }
+      : { state: "mismatch", value, absent: false };
   };
 
   /**
@@ -852,13 +1055,27 @@ export async function openEvidencePlacement(
       else if (found.kind === "member") out.set(value, { class: "off-line", full: found.full });
       else if (facts.shallow) out.set(value, { class: "shallow" });
       else {
+        // An undecided shape proves nothing, like a wiki repository, but only
+        // a wiki repository's absence has a remedy a write can complete
+        // (fetch, then a human's confirmation); see Placement.
         out.set(value, {
           class: "absent",
-          proof: absenceProvesOffTrunk(facts.shape) ? "in-repo" : "wiki-repository",
+          proof: absenceProvesOffTrunk(facts.shape)
+            ? "in-repo"
+            : facts.shape.kind === "wiki-repository"
+              ? "wiki-repository"
+              : "undecided",
         });
       }
     }
   };
+
+  // Part of the open: a read and a write both need to know, before anything
+  // is placed, whether this clone is the repository the wiki documents.
+  const settling = performance.now();
+  facts.codeRoot = await settleCodeRoot();
+  facts.identityError = identityErrorOf(facts, target.wikiDir);
+  cost.ms += performance.now() - settling;
 
   return {
     facts,
@@ -869,6 +1086,14 @@ export async function openEvidencePlacement(
       const began = performance.now();
       const out = new Map<string, Placement>();
       const distinct = [...new Set(values)];
+      // A clone of another repository can place nothing of this wiki's: no
+      // class it gave would describe the code the Pages cite. Every value is
+      // unknown, so each is still compared and none names a remedy of its
+      // own; the one configuration error says what to fix (ADR-0059:27).
+      if (facts.identityError) {
+        for (const value of distinct) out.set(value, unknownPlacement("wrong-repository"));
+        return out;
+      }
       try {
         await placeInto(distinct, placeOpts.against, out);
       } catch {
@@ -929,14 +1154,18 @@ const FIXED_FACTS: CloneFacts = {
   filtersFailure: null,
   gitVersion: null,
   history: { trees: true, blobs: true },
-  shape: { kind: "unknown", why: "fixed placement" },
+  shape: { kind: "unknown", why: "fixed placement", cause: "git" },
   trunk: null,
+  trunkDetected: false,
   configError: null,
   trunkNotFound: false,
   tipsFailure: null,
+  trunkProbeFailure: null,
   tracking: null,
   local: null,
   basis: null,
+  codeRoot: { state: "n/a" },
+  identityError: null,
 };
 
 function fixedClass(value: string): Placement {
@@ -988,18 +1217,29 @@ export function fixedPlacement(
 /**
  * The part of the drift sweep cache key placement owns: every fact a sweep's
  * placements depend on. The trunk, the Tracking ref and its tip, the local
- * tip, HEAD, the shallow digest, the shape, the filters and the git version
- * each change which values are compared or which git reads are allowed, so a
- * change to any of them must re-sweep. Null (do not cache) when the clone's
- * identity, HEAD or trunk tips could not be read.
+ * tip, HEAD, the shallow digest, the shape, the filters, the git version and
+ * the `code.root` state with its value each change which values are compared,
+ * what a Page's remedy is, or which git reads are allowed, so a change to any
+ * of them must re-sweep: recording `code.root`, or changing it, included.
+ * Null (do not cache) when the clone's identity, HEAD, trunk tips or trunk
+ * refs could not be read, or `code.root` could not be checked: a sweep that
+ * degraded past a failed probe must not outlive it.
  */
 export function sweepCacheBasisKey(facts: CloneFacts): string | null {
-  if (!facts.commonDir || !facts.head || facts.tipsFailure) return null;
+  if (
+    !facts.commonDir ||
+    !facts.head ||
+    facts.tipsFailure ||
+    facts.trunkProbeFailure ||
+    facts.codeRoot.state === "unchecked"
+  ) {
+    return null;
+  }
   const configError = facts.configError
     ? createHash("sha1").update(facts.configError).digest("hex")
     : "";
   return [
-    "placement-v1",
+    "placement-v2",
     `trunk=${facts.trunk ?? ""}`,
     `tracking=${facts.tracking ? `${facts.tracking.ref}@${facts.tracking.tip}` : "none"}`,
     `local=${facts.local?.tip ?? "none"}`,
@@ -1010,5 +1250,27 @@ export function sweepCacheBasisKey(facts: CloneFacts): string | null {
     `filters=${facts.partialFilters.join(",")}`,
     `git=${facts.gitVersion?.text ?? "unknown"}`,
     `config=${configError}`,
+    `code=${codeRootKey(facts.codeRoot)}`,
   ].join("\u0000");
+}
+
+/** A {@link CodeRootState} as its part of the key: the state, and the value it holds. */
+function codeRootKey(codeRoot: CodeRootState): string {
+  switch (codeRoot.state) {
+    case "n/a":
+      return "n/a";
+    case "not-recorded":
+      return `not-recorded:${codeRoot.candidate ?? ""}`;
+    case "unverifiable-shallow":
+      return `unverifiable-shallow:${codeRoot.value ?? ""}`;
+    case "verified":
+      return `verified:${codeRoot.value}`;
+    case "mismatch":
+      return `mismatch:${codeRoot.value}:${codeRoot.absent ? "absent" : "unrelated"}`;
+    case "invalid":
+      return `invalid:${createHash("sha1").update(codeRoot.raw).digest("hex")}`;
+    case "unchecked":
+      // Never keyed: sweepCacheBasisKey declines to cache first.
+      return `unchecked:${codeRoot.cause}`;
+  }
 }

@@ -2,6 +2,11 @@ import {
   MAX_PARAGRAPH_CHARS,
   MAX_UNSECTIONED_CHARS,
 } from "./page-structure";
+import {
+  mayFoldUpdateExisting,
+  mayRevalidate,
+  type CallerAuthority,
+} from "./caller-authority";
 
 /**
  * The authoring contract, extracted from the generation prompts (ADR-0027,
@@ -151,8 +156,27 @@ export const SELF_REVIEW_GUIDANCE = `Before submitting, verify all of the follow
  * spawned-Agent framing (frontmatter shape, fenced-output discipline) is
  * deliberately absent: a Direct author submits structured fields and never
  * writes frontmatter — CodeWiki stamps identity, provenance, sha, and hashes.
+ *
+ * `authority` is the endpoint's. Only an endpoint whose caller may both
+ * update and Revalidate an existing Page is told to: an Unattended one
+ * refuses every `save_page` update and lists no `revalidate_page`
+ * (ADR-0059), so its Workflow reports a duplicate or a drifted Page instead
+ * of sending the Agent to a tool that would refuse it.
  */
-export function buildAuthoringGuide(): string {
+export function buildAuthoringGuide(authority: CallerAuthority): string {
+  const updates = mayFoldUpdateExisting(authority) && mayRevalidate(authority);
+  const onDuplicate = updates
+    ? `page (\`get_page\`) and update it (\`save_page\` with its \`id\`) instead of
+   creating a near-duplicate.`
+    : `page (\`get_page\`) and report it instead of creating a near-duplicate.`;
+  const onDrift = updates
+    ? `made Stale or Broken. If a Page's prose is still accurate, explicitly
+   \`revalidate_page\` it without rewriting; otherwise repair it with
+   \`save_page\` and its id.`
+    : `made Stale or Broken, and report them. This endpoint runs Unattended
+   (ADR-0059): \`save_page\` creates Pages but refuses every update, so
+   rewriting or revalidating an existing Page is left to a direct or human
+   session.`;
   return `# CodeWiki authoring guide
 
 How to author a wiki page through the live endpoint (**Direct authoring**,
@@ -161,19 +185,16 @@ ADR-0027). You write the content; CodeWiki validates, stamps, and integrates.
 ## Workflow
 
 1. **check_dedup** with your concept first. Duplicate ⇒ read the existing
-   page (\`get_page\`) and update it (\`save_page\` with its \`id\`) instead of
-   creating a near-duplicate.
+   ${onDuplicate}
 2. Author the MDX **body only** — no frontmatter. CodeWiki assembles the file
    and alone stamps the page id, slug, provenance, \`generated_at_sha\`, and
    drift hashes.
 3. Submit via \`save_page\` \`{title, type, parentId?, body, capabilities?}\`.
    References are **derived from your \`<Citation>\` tags** — never write a
    references list. \`status: "invalid"\` carries precise errors: fix and
-   resubmit. \`status: "duplicate"\` returns the existing page — update it.
+   resubmit. \`status: "duplicate"\` returns the existing page — ${updates ? "update" : "report"} it.
 4. After editing code, run **check_drift** to find the pages your changes
-   made Stale or Broken. If a Page's prose is still accurate, explicitly
-   \`revalidate_page\` it without rewriting; otherwise repair it with
-   \`save_page\` and its id.
+   ${onDrift}
 
 ## Page types
 

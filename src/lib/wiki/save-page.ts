@@ -57,6 +57,8 @@ import {
   type Reference,
 } from "./schema";
 import { validateTitle } from "./title-rule";
+import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority";
+import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import { validateComponents } from "./validate";
 import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
@@ -115,7 +117,16 @@ export type SavePageOutcome =
   | { status: "updated"; page: SavedPageRef }
   | { status: "duplicate"; page: SavedPageRef; score: number }
   | { status: "invalid"; errors: string[] }
-  | { status: "busy" };
+  | { status: "busy" }
+  /** The caller's authority may not take this write (ADR-0059). Nothing was written. */
+  | { status: "forbidden"; message: string }
+  /**
+   * Monotone capture (I6, ADR-0059) would not let this update's stamp move the
+   * Page's evidence behind what it already holds: the code repository's
+   * checkout has to move first. No content edit clears it, so it is not
+   * `invalid`. Nothing was written.
+   */
+  | ({ status: "needs-checkout-remedy" } & CheckoutRemedyRefusal);
 
 /** Re-exported: Direct authoring's public derivation, now shared with generation. */
 export { deriveReferences };
@@ -125,6 +136,11 @@ export type SavePageOptions = {
   cwd: string;
   /** Wiki output dir: lock, routing map, and the page write. */
   wikiDir: string;
+  /**
+   * Who the write acts for. Required, so no entry point can forget it: an
+   * update under `unattended` authority is forbidden (ADR-0059).
+   */
+  authority: CallerAuthority;
   /** How long to wait for the write lock before returning `busy`. */
   lockWaitMs?: number;
   /** Injectable git + clock (tests). */
@@ -305,10 +321,15 @@ export function _overlapWarningStatsForTests(): {
  * Heuristic: warn when an existing page already cites at least half of the
  * new page's units, with a minimum of two shared units so a single shared
  * hub symbol doesn't cry wolf.
+ *
+ * The advice follows `authority`: only a caller that may update an existing
+ * Page is told to (ADR-0059), so an Unattended create is steered at a
+ * cross-link, never at the update its endpoint would refuse.
  */
 export function overlapWarnings(
   references: Reference[],
   map: RoutingMap,
+  authority: CallerAuthority,
 ): string[] {
   if (references.length < 2) return [];
   // Reverse indexes narrow the candidate pages to those that cite one of the
@@ -345,7 +366,9 @@ export function overlapWarnings(
   return [
     `High source overlap with "${best.entry.title}" (${best.entry.slug}): ` +
       `${best.shared} of ${references.length} cited units are already cited there — ` +
-      `consider cross-linking, or updating that page via save_page with its id instead.`,
+      (mayFoldUpdateExisting(authority)
+        ? `consider cross-linking, or updating that page via save_page with its id instead.`
+        : `consider cross-linking to it instead (an Unattended run cannot update that page).`),
   ];
 }
 
@@ -358,6 +381,21 @@ export async function savePage(
   opts: SavePageOptions,
 ): Promise<SavePageOutcome> {
   const { cwd, wikiDir } = opts;
+
+  // -- Authority, before anything is read or written ----------------------
+  // ADR-0059: an Unattended run may create Pages but never update one. The
+  // refusal comes first, ahead of validation, the write lock and the routing
+  // map load (which can itself rebuild index.json), so a refused update
+  // persists nothing and no resubmission can be mistaken for a fix.
+  if (input.id !== undefined && !mayFoldUpdateExisting(opts.authority)) {
+    return {
+      status: "forbidden",
+      message:
+        "An Unattended run may create Pages but never update one (ADR-0059); " +
+        `Page "${input.id}" was not changed.`,
+    };
+  }
+
   const errors: string[] = [];
 
   // -- Input-shape validation (cheap, before any IO) ---------------------
@@ -465,17 +503,31 @@ export async function savePage(
 
   /**
    * Publication owns identity, Provenance, the Freshness anchor, drift
-   * evidence, and the acceptance gate (ADR-0047). A refusal that no content
-   * edit can clear — no git, or a HEAD off the Trunk — is an environment
-   * error on this surface, so it reaches the Live endpoint's caller through
-   * the same channel a missing repository always did.
+   * evidence, Monotone capture and the acceptance gate (ADR-0047, ADR-0059).
+   * Its refusals become outcomes the caller branches on: the checkout has to
+   * move (`needs-checkout-remedy`), the authority may not write (`forbidden`),
+   * or the content or its cited paths must change (`invalid`, naming the
+   * unclean paths). The rest — no git, a HEAD off the Trunk, a misconfigured
+   * trunk, a git that could not answer — are environment errors on this
+   * surface, so they reach the Live endpoint's caller through the same channel
+   * a missing repository always did.
    */
   const accept = (
     result: PrepareResult,
-  ): { ok: true; page: PreparedPage } | { ok: false; errors: string[] } => {
+  ): { ok: true; page: PreparedPage } | { ok: false; outcome: SavePageOutcome } => {
     if (result.ok) return { ok: true, page: result.page };
-    if (result.code === "invalid") return { ok: false, errors: result.errors };
-    throw new SavePageError(result.errors.join(" "));
+    if (result.refusal) {
+      return { ok: false, outcome: { status: "needs-checkout-remedy", ...result.refusal } };
+    }
+    switch (result.code) {
+      case "forbidden":
+        return { ok: false, outcome: { status: "forbidden", message: result.errors.join(" ") } };
+      case "invalid":
+      case "unclean-source":
+        return { ok: false, outcome: { status: "invalid", errors: result.errors } };
+      default:
+        throw new SavePageError(result.errors.join(" "));
+    }
   };
 
   // -- Integrate under the global write lock -----------------------------
@@ -541,19 +593,25 @@ export async function savePage(
         if (capabilities.length) data.capabilities = capabilities.map(capabilityData);
         else delete data.capabilities;
 
+        // The prior is the Page read above under this lock, never the
+        // candidate: its References were just rebuilt from the body, so any
+        // `located_at` the Page held is gone from it (ADR-0059, Monotone
+        // capture).
         const accepted = accept(
           await prepare({
             intent: { kind: "direct-update", id: pageId },
             source: joinPage(data, body.trim() + "\n"),
+            prior: raw.source,
             cwd,
             wikiDir,
             slug: entry.slug,
             map: lockedMap,
+            authority: opts.authority,
             git: opts.git,
             now: opts.now,
           }),
         );
-        if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+        if (!accepted.ok) return accepted.outcome;
 
         const written = await publish(accepted.page, {
           wikiDir,
@@ -587,7 +645,7 @@ export async function savePage(
           },
         };
       }
-      const warnings = overlapWarnings(derived.references, lockedMap);
+      const warnings = overlapWarnings(derived.references, lockedMap, opts.authority);
 
       // Strict resolution above guarantees every derived Reference resolves, so
       // capture stamps them all and the Page is born Fresh by construction.
@@ -609,14 +667,16 @@ export async function savePage(
             },
             body.trim() + "\n",
           ),
+          prior: null,
           cwd,
           wikiDir,
           map: lockedMap,
+          authority: opts.authority,
           git: opts.git,
           now: opts.now,
         }),
       );
-      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+      if (!accepted.ok) return accepted.outcome;
 
       const written = await publish(accepted.page, {
         wikiDir,

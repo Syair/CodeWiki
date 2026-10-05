@@ -28,11 +28,12 @@ import type { DiffOutput, FlowOutput, GoldSymbolRef, QaOutput } from "./types";
  * All three are refresh reporting that the Page no longer matches its sources:
  * it rewrote the Page, it wants the References re-verified, or it gave up and
  * asked for a full regeneration. The remaining statuses (`not-found`,
- * `invalid`, `busy`, `cancelled`, `conflict`, and the refusals before any
- * Agent call, `needs-clean-source` and `needs-checkout-remedy`) are failures
- * to *decide*, and counting them as flags would score a broken run as a
- * cautious one: a checkout behind the Page says nothing about whether the
- * code under test affected it.
+ * `invalid`, `busy`, `cancelled`, `conflict`, `needs-clean-source`, and
+ * `needs-checkout-remedy`, whether refused for a Checkout-behind Page or by
+ * Monotone capture against the Run anchor, before any Agent call or at
+ * publication) are failures to *decide*, and counting them as flags would
+ * score a broken run as a cautious one: a checkout behind the Page says
+ * nothing about whether the code under test affected it.
  */
 const FLAGGED_REFRESH_STATUSES = new Set<RefreshPageResult["status"]>([
   "updated",
@@ -89,6 +90,10 @@ export function qaOutputOf(result: AskResult): QaOutput | null {
  * so an unresolvable one never reaches disk. It stays a separate field because
  * an independent re-resolution against the anchored sources is the honest
  * check, and that is worth adding once the runner can afford it.
+ *
+ * Generation has no "flagged" reading to miscount, and a flow case only
+ * creates Pages: phase `checkout`, Monotone capture refusing a regeneration's
+ * stamp against the Page on disk (ADR-0059), cannot reach this reduction.
  */
 export function flowOutputOf(
   result: GenerateExecutionResult,

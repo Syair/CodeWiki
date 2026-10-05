@@ -169,6 +169,9 @@ export async function driveCase(
       topic: benchCase.topic,
       cwd: anchor.root,
       wikiDir: anchor.wikiDir,
+      // A bench run creates Pages in a throwaway wiki and must persist no
+      // policy there, so it acts as the Unattended run it is (ADR-0059).
+      authority: "unattended",
     });
     const output = flowOutputOf(result, await publishedReferences(anchor.wikiDir, result));
     return { workflow: "flow", output, verdict: scoreFlow(benchCase, output) };

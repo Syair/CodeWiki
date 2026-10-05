@@ -60,6 +60,7 @@ import {
   type RevalidatePageResult,
 } from "@/lib/wiki/page-refresh";
 import type { Frontmatter, PageType } from "@/lib/wiki/schema";
+import type { McpAuthority } from "@/lib/mcp/authority";
 import {
   repairCrossLink,
   type CrossLinkRepairInput,
@@ -469,14 +470,18 @@ export async function checkDriftOp(
  * calling agent authored itself. Environment failures (no git HEAD) become
  * caller-facing McpUserErrors; everything the caller can fix comes back as a
  * branchable `status: "invalid"` inside the outcome.
+ *
+ * `authority` is the server's, required so no call site can forget it: an
+ * Unattended endpoint's update comes back `status: "forbidden"` (ADR-0059).
  */
 export async function savePageOp(
   input: SavePageInput,
-  callCwd?: string,
+  callCwd: string | undefined,
+  authority: McpAuthority,
 ): Promise<SavePageOutcome> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
   try {
-    return await savePage(input, { cwd, wikiDir });
+    return await savePage(input, { cwd, wikiDir, authority });
   } catch (err) {
     if (err instanceof SavePageError) throw new McpUserError(err.message);
     throw err;
@@ -490,20 +495,25 @@ export async function savePageOp(
  * existing Page and bind it to that Page's id, or unwrap it to plain text when
  * the target genuinely does not exist. The Live endpoint adds nothing but the
  * **WikiTarget** resolution, so a repair made by an Agent goes through the same
- * Publication gate as one made in the browser (ADR-0047).
+ * Publication gate as one made in the browser (ADR-0047), under the endpoint's
+ * own authority (ADR-0059).
  */
 export async function repairCrossLinkOp(
   input: CrossLinkRepairInput,
-  callCwd?: string,
+  callCwd: string | undefined,
+  authority: McpAuthority,
 ): Promise<CrossLinkRepairResult> {
   const { cwd, wikiDir } = await resolveAgentWikiTarget(callCwd);
-  return repairCrossLink(input, { cwd, wikiDir });
+  return repairCrossLink(input, { cwd, wikiDir }, { authority });
 }
 
 /**
  * Explicit Revalidation by the direct change-author Agent (ADR-0039). The
  * caller supplies the Page id/slug it just inspected; CodeWiki recaptures
  * evidence without changing prose or generation authorship.
+ *
+ * Always `direct`: `revalidate_page` is registered only on a direct-authority
+ * server, since an Unattended run never Revalidates (ADR-0059).
  */
 export async function revalidatePageOp(
   ref: string,

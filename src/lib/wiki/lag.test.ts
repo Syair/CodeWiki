@@ -26,6 +26,7 @@ import {
   type EvidencePlacement,
 } from "./evidence-placement";
 import {
+  anchorPosition,
   describeLag,
   formatLag,
   freshnessAnchor,
@@ -98,6 +99,20 @@ afterEach(async () => {
 
 const open = (git: GitPort): Promise<EvidencePlacement> =>
   openEvidencePlacement({ cwd, wikiDir }, { git });
+
+/**
+ * The work tree of a wiki repository: the code clone ignores the wiki dir.
+ * Real-pathed, as git prints a top level: Windows' temp dir may be an 8.3
+ * short name. Without a work tree the fake's shape is undecided, whose
+ * absent anchors read off-line.
+ */
+async function wikiRepositoryTree(): Promise<{ toplevel: string; ignored: string[] }> {
+  return { toplevel: await realpath(cwd), ignored: [".codewiki/"] };
+}
+
+/** Open a placement on the clone at `toplevel`, with its wiki dir inside. */
+const openAt = (git: GitPort, toplevel: string): Promise<EvidencePlacement> =>
+  openEvidencePlacement({ cwd: toplevel, wikiDir: join(toplevel, ".codewiki") }, { git });
 
 /** Build the order the way every surface does: place, then walk the basis. */
 async function orderOn(git: GitPort, anchors: readonly string[] = ["eeee000"]): Promise<TrunkOrder> {
@@ -228,9 +243,10 @@ describe("when no number may be claimed", () => {
     expect(describeLag(known, { underRemedy: true })).toBe(formatLag(known));
   });
 
-  it("reads an anchor absent from a wiki repository's clone as off-line, as it always has", async () => {
+  it("reads an anchor absent from a wiki repository's clone as fetch-first, naming the main checkout", async () => {
     const absent = "f00dfee";
-    const git = createFakeGit({ graph: graphOf() });
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(history, { workTree }) });
     const seen: string[] = [];
     const spied = new Proxy(git, {
       get(port, name) {
@@ -242,7 +258,8 @@ describe("when no number may be claimed", () => {
         };
       },
     });
-    const placement = await open(spied);
+    const placement = await openAt(spied, workTree.toplevel);
+    expect(placement.facts.shape).toMatchObject({ kind: "wiki-repository" });
     expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "wiki-repository" });
 
     const measured = await measureWikiLag({
@@ -251,10 +268,20 @@ describe("when no number may be claimed", () => {
       git: spied,
     });
 
-    expect(measured.lag.get("page")).toEqual(
-      lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false }),
-    );
-    // The fetch-then-confirm reading is P5.2's; until then the sha never reaches git.
+    // Possibly newer than the last fetch, so not ADR-0040:19's recovery: no
+    // Revalidation is asked for, and the fetch is sent to the main checkout,
+    // the only one whose FETCH_HEAD a Missing-evidence confirmation accepts,
+    // or through the common dir where the clone has none.
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "fetch-first",
+      reason:
+        "Anchor f00dfee is not in this clone of the code repository. Fetch first, in the " +
+        "code repository's main checkout (or git --git-dir=<git common dir> fetch <remote> " +
+        "where it has none); if still missing it was never on main.",
+    });
+    expect(measured.lag.get("page")).toEqual(lagUnknown("fetch-first", { anchor: absent, trunk: "main" }));
+    // Absent, so it never reaches git.
     expect(seen.filter((arg) => arg.includes(absent))).toEqual([]);
   });
 
@@ -284,6 +311,131 @@ describe("when no number may be claimed", () => {
       reason:
         "Anchor f00dfee is not on main's first-parent history. " +
         "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
+  it("reads an anchor absent in a shape CodeWiki could not decide as off-line, never fetch-first", async () => {
+    // No work tree in the fake: git cannot say where the wiki dir belongs.
+    // No fetch and confirmation can clear such an absence (every write there
+    // is refused on the layout), so it keeps the words it always had.
+    const absent = "f00dfee";
+    const git = createFakeGit({ graph: graphOf() });
+    const placement = await open(git);
+    expect(placement.facts.shape.kind).toBe("unknown");
+    expect((await placement.place([absent])).get(absent)).toEqual({ class: "absent", proof: "undecided" });
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor: absent, files: ["src/auth.ts"] }],
+      git,
+    });
+
+    expect(measured.lag.get("page")).toEqual({
+      kind: "unknown",
+      cause: "off-line",
+      reason:
+        "Anchor f00dfee is not on main's first-parent history. " +
+        "Revalidate or regenerate on main before trusting a Lag number.",
+    });
+  });
+
+  it("reads every anchor of a clone of another repository as wrong-repository, quoting its one error", async () => {
+    // The wiki records a code.root this clone does not have: CODEWIKI_TARGET
+    // points at another repository (ADR-0059:27).
+    const recorded = "9".repeat(40);
+    await writeFile(
+      join(wikiDir, "policy.json"),
+      JSON.stringify({ trunk: "main", code: { root: recorded } }),
+      "utf8",
+    );
+    const long: TrunkCommit[] = Array.from({ length: 600 }, (_, i) => ({
+      sha: `${i.toString(16).padStart(4, "0")}${"0".repeat(36)}`,
+      committedAt: T0 + (600 - i) * DAY,
+      files: ["src/auth.ts"],
+    }));
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(long, { workTree }) });
+    const reads = vi.spyOn(git, "firstParentHistory");
+    const placement = await openAt(git, workTree.toplevel);
+    expect(placement.facts.codeRoot).toEqual({ state: "mismatch", value: recorded, absent: true });
+    const identityError = placement.facts.identityError!;
+    expect(identityError).toContain("CODEWIKI_TARGET");
+    expect(identityError).toContain(recorded);
+
+    // 0001000 prefixes a commit on this clone's trunk, 0258000 one past the
+    // first walk: matched by prefix, each would be a number about another
+    // repository's code, and the second would grow the walk to find it.
+    const measured = await measureWikiLag({
+      placement,
+      pages: [
+        { key: "near", anchor: "0001000", files: ["src/auth.ts"] },
+        { key: "deep", anchor: "0258000", files: ["src/auth.ts"] },
+      ],
+      git,
+    });
+
+    const wrong = {
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: `No Lag can be counted here. ${identityError}`,
+    };
+    expect(measured.lag.get("near")).toEqual(wrong);
+    expect(measured.lag.get("deep")).toEqual(wrong);
+    expect(measured.order?.identityError).toBe(identityError);
+    expect(reads.mock.calls.map(([, opts]) => opts.limit)).toEqual([500]);
+  });
+
+  it("reads a clone of another repository with no basis as wrong-repository, never as no trunk", async () => {
+    // Its own trunk has another name, so the wiki's declared "trunk" resolves
+    // nowhere; the absent code.root is still the error to name (ADR-0059:27).
+    const recorded = "9".repeat(40);
+    await writeFile(
+      join(wikiDir, "policy.json"),
+      JSON.stringify({ trunk: "trunk", code: { root: recorded } }),
+      "utf8",
+    );
+    const workTree = await wikiRepositoryTree();
+    const git = createFakeGit({ graph: graphOf(undefined, { workTree }) });
+    const reads = vi.spyOn(git, "firstParentHistory");
+    const placement = await openAt(git, workTree.toplevel);
+    expect(placement.facts.basis).toBeNull();
+    const identityError = placement.facts.identityError!;
+    expect(identityError).toContain(recorded);
+
+    const measured = await measureWikiLag({
+      placement,
+      pages: [
+        { key: "anchored", anchor: "0001000", files: ["src/auth.ts"] },
+        { key: "unanchored", anchor: null, files: ["src/auth.ts"] },
+      ],
+      git,
+    });
+
+    const wrong = {
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: `No Lag can be counted here. ${identityError}`,
+    };
+    expect(measured.lag.get("anchored")).toEqual(wrong);
+    expect(measured.lag.get("unanchored")).toEqual(wrong);
+    expect(measured.failure).toEqual(wrong);
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("never matches a wrong-repository anchor by prefix, where any other unknown one still is", async () => {
+    const built = await order();
+    const page = { anchor: "cccc000", files: ["src/auth.ts"] };
+    const wrong = { class: "unknown", cause: "wrong-repository" } as const;
+
+    expect(projectPageLag(built, page, { class: "unknown", cause: "git-failed" })).toMatchObject({
+      kind: "known",
+      commits: 1,
+    });
+    expect(anchorPosition(built, "cccc000", wrong)).toBeNull();
+    expect(projectPageLag(built, page, wrong)).toEqual({
+      kind: "unknown",
+      cause: "wrong-repository",
+      reason: "This clone is not the code repository this wiki documents, so no Lag can be counted.",
     });
   });
 
@@ -391,6 +543,26 @@ describe("why no number may be claimed, one cause at a time", () => {
 
     const tips = await lagOf(graphOf(history, { timeouts: ["refTips"] }), "eeee000");
     expect(tips.lag).toEqual({
+      kind: "unknown",
+      cause: "git-timed-out",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+    });
+  });
+
+  it("reads past a Tracking ref git could not settle, and never calls it no trunk", async () => {
+    // With local main to fall back on, a read degrades onto its line as it
+    // always has; only a stamp refuses (I2).
+    const degraded = await lagOf(graphOf(history, { timeouts: ["trackingRef"] }), "eeee000");
+    expect(degraded.lag).toMatchObject({ kind: "known", commits: 2 });
+
+    // With nothing else, the declared trunk is unresolved for a timeout, not
+    // for a policy to correct.
+    const onlyTracking = graphOf(history, {
+      refs: { "refs/remotes/origin/main": history[0].sha },
+      timeouts: ["trackingRef"],
+    });
+    const unsettled = await lagOf(onlyTracking, "eeee000");
+    expect(unsettled.lag).toEqual({
       kind: "unknown",
       cause: "git-timed-out",
       reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
@@ -589,6 +761,7 @@ describe("which tip the numbers were measured at", () => {
         fetchedAt: T0 + 19 * DAY,
       },
       facts: [],
+      identityError: null,
     });
     expect(compare).toHaveBeenLastCalledWith(cwd, "main", {
       localSha: sha("cccc"),
@@ -664,14 +837,16 @@ describe("what may and may not be cached", () => {
       files: ["src/auth.ts"],
     }));
     const branch = { sha: sha("fea7"), committedAt: T0 + 301 * DAY, files: ["src/auth.ts"] };
+    const workTree = await wikiRepositoryTree();
     const port = createFakeGit({
       graph: graphOf(long, {
         commits: [...chain(long), ...chain([branch], long[300].sha)],
         refs: { "refs/heads/main": long[0].sha, "refs/heads/feature": branch.sha },
+        workTree,
       }),
     });
     const reads = vi.spyOn(port, "firstParentHistory");
-    const placement = await open(port);
+    const placement = await openAt(port, workTree.toplevel);
     expect(Object.fromEntries(await placement.place(["fea7000", "f00dfeed"]))).toEqual({
       fea7000: { class: "off-line", full: branch.sha },
       f00dfeed: { class: "absent", proof: "wiki-repository" },
@@ -695,13 +870,11 @@ describe("what may and may not be cached", () => {
         "Anchor fea7000 is not on main's first-parent history. " +
         "Revalidate or regenerate on main before trusting a Lag number.",
     });
-    expect(measured.lag.get("absent")).toEqual({
-      kind: "unknown",
-      cause: "off-line",
-      reason:
-        "Anchor f00dfeed is not on main's first-parent history. " +
-        "Revalidate or regenerate on main before trusting a Lag number.",
-    });
+    // Absent from a wiki repository's clone: its own words, which hedge on
+    // no walk depth.
+    expect(measured.lag.get("absent")).toEqual(
+      lagUnknown("fetch-first", { anchor: "f00dfeed", trunk: "main" }),
+    );
   });
 
   it("hedges an off-line anchor's words only past the third walk, as it always has", async () => {
@@ -710,11 +883,19 @@ describe("what may and may not be cached", () => {
       committedAt: T0 + (8_100 - i) * DAY,
       files: ["src/auth.ts"],
     }));
-    const port = createFakeGit({ graph: graphOf(long) });
+    // In-repo, so the absent anchor is proven off-trunk and reads off-line.
+    // Real-pathed, as git prints a top level.
+    const toplevel = await realpath(cwd);
+    const port = createFakeGit({ graph: graphOf(long, { workTree: { toplevel } }) });
     const reads = vi.spyOn(port, "firstParentHistory");
+    const placement = await openEvidencePlacement(
+      { cwd: toplevel, wikiDir: join(toplevel, ".codewiki") },
+      { git: port },
+    );
+    expect(placement.facts.shape).toMatchObject({ kind: "in-repo" });
 
     const measured = await measureWikiLag({
-      placement: await open(port),
+      placement,
       pages: [{ key: "page", anchor: "f00dfeed", files: ["src/auth.ts"] }],
       git: port,
     });

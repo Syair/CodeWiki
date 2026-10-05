@@ -11,10 +11,14 @@ const base: PageFreshness = {
   reason: "Every citation matches.",
   recommended: null,
   alternates: ["refresh", "regenerate", "revalidate", "investigate"],
+  humanOnly: [],
   remedy: null,
+  missing: [],
   lag: "up to date with trunk",
   lagCommits: 0,
   basis: "origin/main@784ade4a1b2c",
+  basisFacts: [],
+  identityError: null,
   references: 3,
   role: "content",
   changed: [],
@@ -184,6 +188,52 @@ describe("freshnessNotice", () => {
     expect(occurrences(notice, UNSHALLOW)).toBe(1);
   });
 
+  describe("under fetch then confirm (ADR-0059)", () => {
+    const CONFIRM = remedyInstruction("fetch-then-confirm", "main");
+    // After the instruction, which words the fetch for every layout.
+    const HAND_OFF =
+      "A human must run that fetch and confirm in CodeWiki; an Agent cannot. Hand these " +
+      "values to a human: abc1234abc12, def5678def56.";
+    const missing: PageFreshness = {
+      ...base,
+      tone: "note",
+      headline: "Evidence missing from this clone",
+      reason: `This Page holds evidence this clone of the code repository does not have. ${CONFIRM}`,
+      recommended: null,
+      alternates: [],
+      humanOnly: ["regenerate", "revalidate"],
+      remedy: { kind: "fetch-then-confirm", instruction: CONFIRM },
+      missing: ["abc1234abc12", "def5678def56"],
+    };
+
+    it("hands the missing values to a human, after naming the remedy once", () => {
+      const notice = freshnessNotice(missing)!;
+      expect(notice).toBe(`Evidence missing from this clone. ${missing.reason} ${HAND_OFF}`);
+      expect(occurrences(notice, CONFIRM)).toBe(1);
+      expect(notice).toContain("main checkout");
+    });
+
+    it("hands them over on a Page that cites nothing, and under an Area's coarse roll-up", () => {
+      const shelf = freshnessNotice({ ...missing, references: 0 })!;
+      expect(shelf).toContain("Not drift-tracked");
+      expect(shelf.endsWith(`${CONFIRM} ${HAND_OFF}`)).toBe(true);
+
+      const area = freshnessNotice({
+        ...missing,
+        role: "area",
+        state: "fresh",
+        changed: [{ path: "src/a.ts", symbol: "run", status: "stale", reason: "body changed" }],
+      })!;
+      expect(area).not.toContain("Overview reads");
+      expect(area).toContain(HAND_OFF);
+    });
+
+    it("hands nothing over under any other remedy, even with values missing", () => {
+      const notice = freshnessNotice({ ...pulled, missing: ["abc1234abc12"] })!;
+      expect(notice).not.toContain("Hand these values");
+    });
+  });
+
   it("never lets the Area override hide a remedy", () => {
     const notice = freshnessNotice({
       ...pulled,
@@ -206,6 +256,84 @@ describe("freshnessNotice", () => {
     const bare = freshnessNotice({ ...pulled, reason: "Held back." })!;
     expect(bare.startsWith(`Newer than this checkout. Held back. ${PULL}`)).toBe(true);
     expect(occurrences(bare, PULL)).toBe(1);
+  });
+
+  describe("the code identity a wiki repository records (ADR-0059:27)", () => {
+    const stale: PageFreshness = {
+      ...base,
+      state: "stale",
+      tone: "warning",
+      headline: "A little behind",
+      reason: "1 of 3 citations changed (33%).",
+      recommended: "refresh",
+      alternates: ["regenerate", "revalidate", "investigate"],
+      changed: [{ path: "src/a.ts", symbol: "run", status: "stale", reason: "body changed" }],
+    };
+    const shallow: PageFreshness = {
+      ...base,
+      state: "fresh",
+      tone: "note",
+      headline: "History too shallow to judge",
+      reason: `This clone is shallow, so it cannot verify its code identity. ${UNSHALLOW}`,
+      alternates: [],
+      remedy: { kind: "fetch-full-history", instruction: UNSHALLOW },
+      basisFacts: ["code identity unverifiable (shallow)"],
+    };
+    const IDENTITY_ERROR =
+      "CODEWIKI_TARGET (/work/other) is not the code repository this wiki documents: " +
+      `/work/wiki/policy.json records code.root ${"9".repeat(40)}, and that clone does not have ` +
+      "999999999999.";
+
+    it("says a shallow wiki repository clone's code identity is unverifiable, after the basis label", () => {
+      expect(freshnessNotice(shallow)).toBe(
+        `History too shallow to judge. ${shallow.reason} ` +
+          "Trunk basis origin/main@784ade4a1b2c (code identity unverifiable (shallow)).",
+      );
+    });
+
+    it("says a wiki repository's code identity is not recorded, once there is a notice", () => {
+      const unrecorded = { ...stale, basisFacts: ["code identity not recorded"] };
+      expect(freshnessNotice(unrecorded)).toContain(
+        "Trunk basis origin/main@784ade4a1b2c (code identity not recorded).",
+      );
+      // A quiet verdict stays quiet: there is nothing to qualify.
+      expect(freshnessNotice({ ...base, basisFacts: ["code identity not recorded"] })).toBeNull();
+    });
+
+    it("names neither in an in-repo wiki", () => {
+      const notice = freshnessNotice(stale)!;
+      expect(notice).not.toContain("code identity");
+      expect(notice).not.toContain("Trunk basis");
+    });
+
+    it("leads with the one configuration error in place of the basis label, even over a quiet verdict", () => {
+      expect(freshnessNotice({ ...base, identityError: IDENTITY_ERROR })).toBe(IDENTITY_ERROR);
+
+      const notice = freshnessNotice({
+        ...stale,
+        identityError: IDENTITY_ERROR,
+        basisFacts: ["no local main"],
+      })!;
+      expect(notice).toBe(`${IDENTITY_ERROR} A little behind. 1 of 3 citations changed (33%).`);
+      expect(notice).not.toContain("Trunk basis");
+      expect(occurrences(notice, IDENTITY_ERROR)).toBe(1);
+    });
+
+    it("lists no citation and gives no advice to check against a source that is another repository's", () => {
+      // The reader's dialog shows the configuration error in place of its
+      // freshness advice; get_page must not send an Agent to the clone's
+      // source either, which is not the code the Page documents.
+      const notice = freshnessNotice({
+        ...stale,
+        identityError: IDENTITY_ERROR,
+        unchecked: [{ path: "src/b.ts", symbol: "go", reason: "unresolved" }],
+        checkoutBehind: [{ path: "src/c.ts", symbol: "later", reason: "newer" }],
+      })!;
+      expect(notice.startsWith(IDENTITY_ERROR)).toBe(true);
+      expect(notice).not.toMatch(/Changed citations|Could not check|Not compared/);
+      expect(notice).not.toMatch(/Check these against the current source/);
+      expect(notice).not.toContain("src/a.ts");
+    });
   });
 
   it("labels a line-range citation by its range", () => {

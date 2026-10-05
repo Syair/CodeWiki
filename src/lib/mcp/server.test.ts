@@ -9,11 +9,17 @@ import { captureReferenceHashes } from "@/lib/drift";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
+import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import type { McpAuthority } from "./authority";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
-import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_WRITE_TOOL_NAMES } from "./tool-names";
+import {
+  MCP_READ_TOOL_NAMES,
+  MCP_TOOL_NAMES,
+  MCP_UNATTENDED_TOOL_NAMES,
+  MCP_WRITE_TOOL_NAMES,
+} from "./tool-names";
 
 async function pageAt(
   wikiDir: string,
@@ -37,13 +43,65 @@ async function page(dir: string, slug: string, title: string, type = "flow") {
  */
 const GIT_HEAVY = { timeout: 20_000 };
 
-async function connect(opts: { readOnly?: boolean } = {}) {
-  const server = createCodewikiMcpServer(opts);
+/**
+ * Every construction names its authority (ADR-0059). CI runs this suite with
+ * CI=true, so a server left to its env default would run Unattended there and
+ * drop revalidate_page; only the env-default cases below leave it unset.
+ */
+async function connect(opts: { readOnly?: boolean; authority?: McpAuthority } = {}) {
+  return attach(createCodewikiMcpServer({ authority: "direct", ...opts }));
+}
+
+async function attach(server: ReturnType<typeof createCodewikiMcpServer>) {
   const client = new Client({ name: "test", version: "0.0.0" });
   const [clientT, serverT] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(serverT), client.connect(clientT)]);
   return { server, client };
 }
+
+describe("the env default authority (ADR-0059)", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  /** The tool list of a server left to its env default (readOnly pinned off). */
+  async function defaultTools(): Promise<string[]> {
+    const { client } = await attach(createCodewikiMcpServer({ readOnly: false }));
+    return (await client.listTools()).tools.map((t) => t.name).sort();
+  }
+
+  it("runs Unattended under CI when no authority variable is set", async () => {
+    vi.stubEnv("CI", "true");
+    vi.stubEnv("CODEWIKI_MCP_AUTHORITY", undefined);
+    expect(await defaultTools()).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+  });
+
+  it("keeps direct authority without CI or an authority variable", async () => {
+    vi.stubEnv("CI", undefined);
+    vi.stubEnv("CODEWIKI_MCP_AUTHORITY", undefined);
+    expect(await defaultTools()).toEqual([...MCP_TOOL_NAMES]);
+  });
+
+  it("takes CODEWIKI_MCP_AUTHORITY over CI in both directions", async () => {
+    vi.stubEnv("CI", "true");
+    vi.stubEnv("CODEWIKI_MCP_AUTHORITY", "direct");
+    expect(await defaultTools()).toEqual([...MCP_TOOL_NAMES]);
+
+    vi.stubEnv("CI", undefined);
+    vi.stubEnv("CODEWIKI_MCP_AUTHORITY", "unattended");
+    expect(await defaultTools()).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+  });
+
+  it("runs Unattended, with one warning, on CODEWIKI_MCP_AUTHORITY=human", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("CI", undefined);
+    vi.stubEnv("CODEWIKI_MCP_AUTHORITY", "human");
+    expect(await defaultTools()).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0][0])).toContain("CODEWIKI_MCP_AUTHORITY");
+  });
+});
 
 describe("parseReadOnlyEnv", () => {
   const warnings: string[] = [];
@@ -101,8 +159,8 @@ describe("createCodewikiMcpServer", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  it("exposes the read tools plus the mutating tools by default", async () => {
-    const { client } = await connect();
+  it("exposes the read tools plus the mutating tools under direct authority", async () => {
+    const { client } = await connect({ authority: "direct" });
     const names = (await client.listTools()).tools.map((t) => t.name).sort();
     // Exact equality against the declared surface (tool-names.ts): addTool's
     // name type catches a registration the list lacks; this catches a listed
@@ -114,6 +172,118 @@ describe("createCodewikiMcpServer", () => {
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
     expect(names).not.toContain("expand");
+  });
+
+  it("drops revalidate_page under unattended authority, keeping save_page and repair_crosslink", async () => {
+    // ADR-0059: an Unattended run never Revalidates. save_page stays: its
+    // creates remain, and it refuses updates itself (below).
+    const { client } = await connect({ authority: "unattended" });
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+    expect(names).not.toContain("revalidate_page");
+    expect(names).toEqual(expect.arrayContaining(["save_page", "repair_crosslink"]));
+    // Pin the declaration too, so a list that forgot to drop the tool cannot
+    // make the equality above pass vacuously.
+    expect(MCP_UNATTENDED_TOOL_NAMES).toEqual(
+      MCP_TOOL_NAMES.filter((name) => name !== "revalidate_page"),
+    );
+  });
+
+  it("runs Unattended when handed an authority other than direct (the endpoint never holds human)", async () => {
+    const { client } = await connect({ authority: "human" as McpAuthority });
+    const names = (await client.listTools()).tools.map((t) => t.name).sort();
+    expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+  });
+
+  it("advertises forbidden in save_page's output schema", async () => {
+    const { client } = await connect({ authority: "unattended" });
+    const savePage = (await client.listTools()).tools.find((t) => t.name === "save_page");
+    const status = (savePage?.outputSchema?.properties as Record<string, { enum?: string[] }>)
+      .status;
+    // Additive: every status the tool returned before is still listed.
+    expect(status.enum).toEqual(
+      expect.arrayContaining(["created", "updated", "duplicate", "invalid", "busy", "forbidden"]),
+    );
+  });
+
+  describe("tool texts follow the authority (ADR-0059 amends ADR-0041's tool mapping)", () => {
+    /** Every Agent-facing text a server publishes before any call. */
+    async function surfaceText(opts: { readOnly?: boolean; authority: McpAuthority }) {
+      const { client } = await connect(opts);
+      // Tool descriptions, input-field descriptions and output schemas alike.
+      const { tools } = await client.listTools();
+      const { resources } = await client.listResources();
+      const guide = await client.readResource({ uri: "codewiki://authoring-guide" });
+      const guideTool = await client.callTool({ name: "get_authoring_guide", arguments: {} });
+      return JSON.stringify({ tools, resources, guide, guideTool });
+    }
+    /** Advice an Unattended endpoint would refuse: an update by id. */
+    const UPDATE_ADVICE = /save_page`? (with|and) its `?id/;
+
+    it("sends a direct Agent to the update and Revalidation tools it lists", async () => {
+      // Pins both patterns to real text, so their absence under unattended
+      // authority below is not vacuous.
+      const text = await surfaceText({ authority: "direct" });
+      expect(text).toContain("revalidate_page");
+      expect(text).toMatch(UPDATE_ADVICE);
+    });
+
+    it("never sends an Unattended Agent to revalidate_page or a save_page update", async () => {
+      // ADR-0059: the Unattended endpoint lists no revalidate_page and refuses
+      // every save_page update, so no text may route an Agent to either.
+      for (const readOnly of [false, true]) {
+        const text = await surfaceText({ readOnly, authority: "unattended" });
+        expect(text, `readOnly=${readOnly}`).not.toContain("revalidate_page");
+        expect(text, `readOnly=${readOnly}`).not.toMatch(UPDATE_ADVICE);
+        expect(text, `readOnly=${readOnly}`).toContain("runs Unattended");
+      }
+    });
+
+    it("maps the rewriting repairs to no tool in get_page's description, keeping the remedy rule", async () => {
+      const { client } = await connect({ authority: "unattended" });
+      const getPage = (await client.listTools()).tools.find((tool) => tool.name === "get_page");
+      const description = getPage?.description ?? "";
+      expect(description).toContain("refresh, regenerate and revalidate map to no tool here");
+      expect(description).toContain("report the recommendation");
+      expect(description).toContain("stop and report remedy.instruction instead");
+      expect(description).toContain(CHECKOUT_BEHIND_MEANING);
+    });
+
+    it("names the main checkout in every tool description that sends a human to fetch and confirm", async () => {
+      // The user's decision of 2026-09-25: only the common dir's FETCH_HEAD
+      // validates a confirmation, so an Agent relaying a hand-off that dropped
+      // the main checkout would send the human to a fetch that cannot count.
+      // A description sees no clone, so it also words the fetch through the
+      // common dir, for a clone with no main checkout.
+      for (const authority of ["direct", "unattended"] as const) {
+        const { client } = await connect({ authority });
+        const { tools } = await client.listTools();
+        const handOffs = tools.filter((tool) => /confirm\w* in CodeWiki/.test(tool.description ?? ""));
+        const names = handOffs.map((tool) => tool.name);
+        expect(names, authority).toContain("save_page");
+        if (authority === "direct") expect(names).toContain("revalidate_page");
+        for (const tool of handOffs) {
+          expect(tool.description, `${authority} ${tool.name}`).toContain(
+            "in the code repository's main checkout",
+          );
+          expect(tool.description, `${authority} ${tool.name}`).toContain(NO_MAIN_CHECKOUT_FETCH);
+        }
+      }
+    });
+
+    it("answers a duplicate with a hand-off, not an update, in check_dedup's summary", async () => {
+      const { client } = await connect({ authority: "unattended" });
+      const hit = await client.callTool({ name: "check_dedup", arguments: { concept: "login" } });
+      expect((hit.structuredContent as { duplicate: boolean }).duplicate).toBe(true);
+      const [summary] = hit.content as { type: string; text: string }[];
+      expect(summary.text).not.toContain("update that page");
+      expect(summary.text).toContain("runs Unattended");
+
+      const { client: direct } = await connect({ authority: "direct" });
+      const directHit = await direct.callTool({ name: "check_dedup", arguments: { concept: "login" } });
+      const [directSummary] = directHit.content as { type: string; text: string }[];
+      expect(directSummary.text).toContain("update that page instead of creating a new one");
+    });
   });
 
   it("describes Checkout behind in its one wording, and leaves a remedy's words to remedy.instruction", async () => {
@@ -1159,6 +1329,78 @@ describe("createCodewikiMcpServer", () => {
       }
     });
 
+    it("refuses an update under unattended authority, writing nothing, and still creates", async () => {
+      const { client: direct } = await connect({ authority: "direct" });
+      const created = await direct.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Config loading",
+          type: "module",
+          body: "# Config loading\n\nInitial prose.\n",
+        },
+      });
+      const page = (created.structuredContent as { page: { id: string } }).page;
+      const pagePath = join(cwd, WIKI_DIR, "config-loading.mdx");
+      const indexPath = join(cwd, WIKI_DIR, "index.json");
+      const pageBefore = await readFile(pagePath, "utf8");
+      const indexBefore = await readFile(indexPath, "utf8");
+
+      const { client } = await connect({ authority: "unattended" });
+      const refused = await client.callTool({
+        name: "save_page",
+        arguments: {
+          id: page.id,
+          title: "Config loading",
+          type: "module",
+          body: "# Config loading\n\nRewritten prose.\n",
+        },
+      });
+
+      // A branchable status, not isError: the SDK turns an output-schema enum
+      // miss into isError, so this also proves "forbidden" validates.
+      expect(refused.isError).toBeFalsy();
+      expect(refused.structuredContent).toMatchObject({
+        status: "forbidden",
+        message: expect.stringContaining("never update"),
+      });
+      const [summary] = refused.content as { type: string; text: string }[];
+      expect(summary.text).toContain("an Unattended run may create Pages but never update one");
+      // Names every way the env leaves an endpoint Unattended, not only two.
+      expect(summary.text).toContain('CODEWIKI_MCP_AUTHORITY is not "direct"');
+      expect(await readFile(pagePath, "utf8")).toBe(pageBefore);
+      expect(await readFile(indexPath, "utf8")).toBe(indexBefore);
+
+      // Creates remain (ADR-0059).
+      const fresh = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Queue draining",
+          type: "module",
+          body: "# Queue draining\n\nProse.\n",
+        },
+      });
+      expect(fresh.isError).toBeFalsy();
+      expect(fresh.structuredContent).toMatchObject({ status: "created" });
+      expect(
+        await readFile(join(cwd, WIKI_DIR, "queue-draining.mdx"), "utf8"),
+      ).toContain("title: Queue draining");
+
+      // A duplicate under unattended authority is not steered at the update
+      // this endpoint would refuse.
+      const duplicate = await client.callTool({
+        name: "save_page",
+        arguments: {
+          title: "Config loading",
+          type: "module",
+          body: "# Config loading\n\nAgain.\n",
+        },
+      });
+      expect(duplicate.structuredContent).toMatchObject({ status: "duplicate" });
+      const [advice] = duplicate.content as { type: string; text: string }[];
+      expect(advice.text).not.toContain("update it via save_page");
+      expect(advice.text).toContain("runs Unattended");
+    });
+
     it("returns a branchable invalid status, not isError, for a bad citation", async () => {
       const { client } = await connect();
       const res = await client.callTool({
@@ -1175,6 +1417,145 @@ describe("createCodewikiMcpServer", () => {
       const out = res.structuredContent as { status: string; errors?: string[] };
       expect(out.status).toBe("invalid");
       expect(out.errors?.[0]).toContain("src/nope.ts");
+    });
+
+    it("returns needs-checkout-remedy, not isError, for an update this checkout is behind (ADR-0059)", async () => {
+      // Saved at the trunk's tip, then updated from a checkout one commit
+      // behind it: the stamp would move the Page's anchor backward (I6).
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+      try {
+        const git = (args: string) =>
+          execSync(`git -c user.email=t@t -c user.name=t -c commit.gpgsign=false ${args}`, {
+            cwd,
+            encoding: "utf8",
+          }).trim();
+        git("branch -M main");
+        const first = git("rev-parse HEAD");
+        git('commit -q --allow-empty -m "second"');
+        const second = git("rev-parse HEAD");
+
+        const { client } = await connect();
+        // Listing caches each tool's outputSchema, so the client validates the
+        // refusal's payload as well as the server.
+        await client.listTools();
+        const created = await client.callTool({
+          name: "save_page",
+          arguments: { title: "Config loading", type: "module", body: "# Config loading\n\nInitial prose.\n" },
+        });
+        const page = (created.structuredContent as { page: { id: string; slug: string } }).page;
+        const pagePath = join(cwd, WIKI_DIR, `${page.slug}.mdx`);
+        const before = await readFile(pagePath, "utf8");
+
+        git(`checkout -q --detach ${first}`);
+        const res = await client.callTool({
+          name: "save_page",
+          arguments: {
+            id: page.id,
+            title: "Config loading",
+            type: "module",
+            body: "# Config loading\n\nRewritten prose.\n",
+          },
+        });
+
+        expect(res.isError).toBeFalsy();
+        expect(res.structuredContent).toEqual({
+          status: "needs-checkout-remedy",
+          code: "checkout-behind",
+          remedy: "pull",
+          values: [second.slice(0, 12)],
+          readAt: null,
+          message: expect.stringContaining("Nothing was written."),
+        });
+        const [summary] = res.content as { type: string; text: string }[];
+        expect(summary.text).toBe((res.structuredContent as { message: string }).message);
+        expect(await readFile(pagePath, "utf8")).toBe(before);
+
+        // An attestation at the older commit is refused the same way.
+        const revalidated = await client.callTool({
+          name: "revalidate_page",
+          arguments: { ref: page.id },
+        });
+        expect(revalidated.isError).toBeFalsy();
+        expect(revalidated.structuredContent).toMatchObject({
+          status: "needs-checkout-remedy",
+          slug: page.slug,
+          code: "checkout-behind",
+          remedy: "pull",
+          values: [second.slice(0, 12)],
+          readAt: null,
+        });
+        expect(await readFile(pagePath, "utf8")).toBe(before);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    });
+
+    it("hands evidence a wiki repository's clone lacks to a human, which no call here can confirm (ADR-0059)", async () => {
+      // The wiki dir is ignored by the code repository, so it is a wiki
+      // repository, and an anchor this clone lacks may be newer than its
+      // last fetch: only a human's Missing-evidence confirmation, which no
+      // MCP schema accepts, lets a write replace it.
+      vi.stubEnv(TRUNK_REMOTE_ENV, "");
+      try {
+        execSync("git branch -M main", { cwd });
+        await writeFile(join(cwd, ".gitignore"), [`${WIKI_DIR}/`, ""].join("\n"), "utf8");
+
+        const { client } = await connect();
+        await client.listTools();
+        const body = (prose: string) => ["# Config loading", "", prose, ""].join("\n");
+        const created = await client.callTool({
+          name: "save_page",
+          arguments: { title: "Config loading", type: "module", body: body("Initial prose.") },
+        });
+        const page = (created.structuredContent as { page: { id: string; slug: string } }).page;
+        const pagePath = join(cwd, WIKI_DIR, `${page.slug}.mdx`);
+        const absent = "f00dfeed0000";
+        const held = (await readFile(pagePath, "utf8")).replace(
+          /^generated_at_sha: .*$/m,
+          `generated_at_sha: ${absent}`,
+        );
+        expect(held).toContain(`generated_at_sha: ${absent}`);
+        await writeFile(pagePath, held, "utf8");
+
+        const handOff =
+          "A direct Agent cannot confirm missing evidence; ask a human to run the fetch this " +
+          "refusal names and confirm in CodeWiki.";
+        const saved = await client.callTool({
+          name: "save_page",
+          arguments: { id: page.id, title: "Config loading", type: "module", body: body("Rewritten.") },
+        });
+        expect(saved.isError).toBeFalsy();
+        expect(saved.structuredContent).toEqual({
+          status: "needs-checkout-remedy",
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [absent],
+          readAt: expect.any(Number),
+          message: expect.stringContaining("in the code repository's main checkout"),
+        });
+        const [savedSummary] = saved.content as { type: string; text: string }[];
+        expect(savedSummary.text).toBe(
+          `${(saved.structuredContent as { message: string }).message} ${handOff}`,
+        );
+
+        const revalidated = await client.callTool({ name: "revalidate_page", arguments: { ref: page.id } });
+        expect(revalidated.isError).toBeFalsy();
+        expect(revalidated.structuredContent).toMatchObject({
+          status: "needs-checkout-remedy",
+          code: "evidence-missing",
+          remedy: "fetch-then-confirm",
+          values: [absent],
+        });
+        const [revalidatedSummary] = revalidated.content as { type: string; text: string }[];
+        expect(revalidatedSummary.text.endsWith(handOff)).toBe(true);
+        expect(await readFile(pagePath, "utf8")).toBe(held);
+
+        // No tool takes a confirmation: an Agent has nothing to send one with.
+        const schemas = JSON.stringify((await client.listTools()).tools.map((tool) => tool.inputSchema));
+        expect(schemas).not.toContain("confirmation");
+      } finally {
+        vi.unstubAllEnvs();
+      }
     });
   });
 });

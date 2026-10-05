@@ -28,6 +28,7 @@ import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import { withStructuralChange } from "@/lib/wiki/commit";
 import {
   prepareStructural,
+  StructuralRefusal,
   type PreparedPage,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
@@ -114,10 +115,16 @@ async function prepareChange(
       slug: doc.slug,
       source: joinPage(doc.data, doc.body),
       intent,
+      // A carry judges nothing against it, but every Publication write names
+      // the Page it read (ADR-0059).
+      prior: doc.source,
     })),
-    { cwd, wikiDir },
+    // Consolidation is applied only from the web app, for the person who
+    // chose the ops (ADR-0059). P6 threads a real authority if an unattended
+    // lane ever applies it.
+    { cwd, wikiDir, authority: "human" },
   );
-  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+  if (!prepared.ok) throw new StructuralRefusal(prepared);
   return { write: prepared.pages, delete: [...change.delete] };
 }
 

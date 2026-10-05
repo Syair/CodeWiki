@@ -1,12 +1,14 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { join, relative } from "node:path";
+import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { computeCoverage } from "./coverage";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
 import {
   _setAfterLockAcquireForTests,
   releaseExpandLock,
@@ -39,7 +41,24 @@ export const legacy = {
 };
 `;
 
-const git = createFakeGit({ headSha: "abc1234" });
+/**
+ * An ordinary clone whose HEAD is on origin/main, so the stamp check (ADR-0059,
+ * I2) accepts it: set per test, because its work tree is the test's cwd.
+ */
+let git: GitPort;
+/** What a Page saved against {@link git} is stamped with. */
+let stamp: string;
+
+/** Every file under `dir`, relative path to bytes: what a refused write must leave alone. */
+async function snapshotTree(dir: string): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  for (const entry of await readdir(dir, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue;
+    const path = join(entry.parentPath, entry.name);
+    out[relative(dir, path)] = await readFile(path, "utf8");
+  }
+  return out;
+}
 
 describe("deriveReferences", () => {
   it("derives symbol, lines, and file kinds from Citation tags", () => {
@@ -104,15 +123,25 @@ describe("savePage (create)", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    _resetPlacementMemoForTests();
     cwd = await mkdtemp(join(tmpdir(), "save-page-"));
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), TS_FILE, "utf8");
+    ({ git, stamp } = stampingGit({ cwd }));
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
   });
+
+  /**
+   * The same clone with the cited source committed and clean: an Unattended
+   * write stamps only over cited paths git vouches for (ADR-0059).
+   */
+  const committedGit = () => stampingGit({ cwd, dirtyFiles: [], files: ["src/auth.ts"] }).git;
 
   const input = (over: Partial<Parameters<typeof savePage>[0]> = {}) => ({
     title: "Login handling",
@@ -124,7 +153,7 @@ describe("savePage (create)", () => {
   });
 
   it("creates a page with minted identity, direct provenance, and captured hashes", async () => {
-    const outcome = await savePage(input(), { cwd, wikiDir, git });
+    const outcome = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
     expect(outcome.page.slug).toBe("login-handling");
@@ -139,7 +168,7 @@ describe("savePage (create)", () => {
     const fm = split!.frontmatter;
     expect(fm.id).toBe(outcome.page.id);
     expect(fm.provenance).toBe("direct");
-    expect(fm.generated_at_sha).toBe("abc1234");
+    expect(fm.generated_at_sha).toBe(stamp);
     expect(fm.generated_by?.agent_id).toBe("direct");
     // References derived from the body's citations, hashes captured at write
     // time — born Fresh by construction.
@@ -159,7 +188,7 @@ describe("savePage (create)", () => {
     // two on Linux, where the resolver rightly refuses the ambiguity. This
     // asserts canonicalization (backslashes, `./`, and the tracked spelling),
     // not collision handling, so it needs a name of its own.
-    const sourceGit = createFakeGit({ headSha: "abc1234", files: ["src/Session.ts"] });
+    const sourceGit = stampingGit({ cwd, files: ["src/Session.ts"] }).git;
     await writeFile(
       join(cwd, "src", "Session.ts"),
       "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
@@ -169,7 +198,7 @@ describe("savePage (create)", () => {
       input({
         body: '# Login handling\n\nSee <Citation path=".\\\\src\\\\session.ts" symbol="login" />.\n',
       }),
-      { cwd, wikiDir, git: sourceGit },
+      { cwd, wikiDir, authority: "direct", git: sourceGit },
     );
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
@@ -197,7 +226,7 @@ describe("savePage (create)", () => {
           "role: area\n\n# Login handling\n\nAuth starts at " +
           '<Citation path="src/auth.ts" symbol="login" />.\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("created");
     if (outcome.status !== "created") return;
@@ -219,7 +248,7 @@ describe("savePage (create)", () => {
   it("yields an empty references list for a body with no citations", async () => {
     const outcome = await savePage(
       input({ body: "# Login handling\n\nProse only.\n" }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("created");
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
@@ -229,7 +258,7 @@ describe("savePage (create)", () => {
   it("rejects a backticked citation of a real file, but keeps a syntax example", async () => {
     const wrapped = await savePage(
       input({ body: 'Auth starts at `<Citation path="src/auth.ts" symbol="login" />`.\n' }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(wrapped.status).toBe("invalid");
     if (wrapped.status !== "invalid") return;
@@ -244,7 +273,7 @@ describe("savePage (create)", () => {
           'A citation is written `<Citation path="..." symbol="..." />`, as here: ' +
           '<Citation path="src/auth.ts" symbol="login" />.\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(example.status).toBe("created");
   });
@@ -254,7 +283,7 @@ describe("savePage (create)", () => {
       input({
         body: 'See <Citation path="src/auth.ts" symbol="loginHandlr" />.\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("invalid");
     if (outcome.status !== "invalid") return;
@@ -271,7 +300,7 @@ describe("savePage (create)", () => {
         body:
           '# Login handling\n\nSee <Citation path="src/ambiguous.ts" symbol="handle" />.\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(ambiguous.status).toBe("invalid");
     if (ambiguous.status === "invalid") {
@@ -286,7 +315,7 @@ describe("savePage (create)", () => {
         body:
           '# API handling\n\nSee <Citation path="src/ambiguous.ts" symbol="api.handle" />.\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(qualified.status).toBe("created");
     if (qualified.status !== "created") return;
@@ -298,7 +327,7 @@ describe("savePage (create)", () => {
   it("rejects an out-of-bounds line range and a missing file", async () => {
     const lines = await savePage(
       input({ body: '<Citation path="src/auth.ts" lines={[4, 99]} />\n' }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(lines.status).toBe("invalid");
     if (lines.status === "invalid") {
@@ -307,7 +336,7 @@ describe("savePage (create)", () => {
 
     const missing = await savePage(
       input({ body: '<Citation path="src/nope.ts" symbol="x" />\n' }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(missing.status).toBe("invalid");
     if (missing.status === "invalid") {
@@ -318,7 +347,7 @@ describe("savePage (create)", () => {
   it("rejects a disallowed component", async () => {
     const outcome = await savePage(
       input({ body: "<Marquee>hi</Marquee>\n" }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("invalid");
     if (outcome.status === "invalid") {
@@ -342,7 +371,7 @@ describe("savePage (create)", () => {
           "",
         ].join("\n"),
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
 
     expect(outcome.status).toBe("invalid");
@@ -357,7 +386,7 @@ describe("savePage (create)", () => {
   it("rejects a body that carries its own frontmatter", async () => {
     const outcome = await savePage(
       input({ body: "---\ntitle: Sneaky\nprovenance: outline\n---\n\nHi.\n" }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("invalid");
     if (outcome.status === "invalid") {
@@ -373,7 +402,7 @@ describe("savePage (create)", () => {
           '<Citation path="src/auth.ts" symbol="login" />. ' +
           '<CrossLink page="Imaginary helper" />\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
 
     expect(outcome.status).toBe("invalid");
@@ -391,7 +420,7 @@ describe("savePage (create)", () => {
       "# Login handling\n\n## Empty section\n",
       "# Login handling\n\n## Empty\n\n## Next\n\nComplete.\n",
     ]) {
-      const outcome = await savePage(input({ body }), { cwd, wikiDir, git });
+      const outcome = await savePage(input({ body }), { cwd, wikiDir, authority: "direct", git });
       expect(outcome.status).toBe("invalid");
       if (outcome.status === "invalid") {
         expect(outcome.errors.join("\n")).toMatch(/complete|finish|no content|heading/i);
@@ -406,6 +435,7 @@ describe("savePage (create)", () => {
     const outcome = await savePage(input({ body: `# Login handling\n\n${wall}\n` }), {
       cwd,
       wikiDir,
+      authority: "direct",
       git,
     });
     expect(outcome.status).toBe("invalid");
@@ -418,46 +448,106 @@ describe("savePage (create)", () => {
   it("rejects a runbook-style title", async () => {
     const outcome = await savePage(
       input({ title: "How login works" }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(outcome.status).toBe("invalid");
   });
 
   it("validates parentId against the routing map and stamps a valid one", async () => {
-    const bad = await savePage(input({ parentId: "NOPE" }), { cwd, wikiDir, git });
+    const bad = await savePage(input({ parentId: "NOPE" }), { cwd, wikiDir, authority: "direct", git });
     expect(bad.status).toBe("invalid");
     if (bad.status === "invalid") {
       expect(bad.errors[0]).toContain('parentId "NOPE"');
     }
 
-    const root = await savePage(input(), { cwd, wikiDir, git });
+    const root = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
     expect(root.status).toBe("created");
     if (root.status !== "created") return;
     const child = await savePage(
       input({ title: "Session tokens", parentId: root.page.id.toLowerCase() }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(child.status).toBe("created");
     const source = await readFile(join(wikiDir, "session-tokens.mdx"), "utf8");
     expect(splitPage(source)!.frontmatter.parent).toBe(root.page.id);
   });
 
+  it("records the detected trunk after a direct write, never after an unattended one (ADR-0059)", async () => {
+    const policy = join(wikiDir, "policy.json");
+
+    const unattended = await savePage(input(), {
+      cwd,
+      wikiDir,
+      authority: "unattended",
+      git: committedGit(),
+    });
+    expect(unattended.status).toBe("created");
+    await expect(readFile(policy, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+    const direct = await savePage(
+      input({ title: "Session storage", body: "# Session storage\n\nSessions live in memory.\n" }),
+      { cwd, wikiDir, authority: "direct", git },
+    );
+    expect(direct.status).toBe("created");
+    expect(JSON.parse(await readFile(policy, "utf8"))).toEqual({ trunk: "main" });
+  });
+
+  it("creates under unattended authority: an Unattended run may create Pages (ADR-0059)", async () => {
+    const outcome = await savePage(input(), {
+      cwd,
+      wikiDir,
+      authority: "unattended",
+      git: committedGit(),
+    });
+    expect(outcome.status).toBe("created");
+    const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
+    expect(splitPage(source)!.frontmatter.generated_at_sha).toBe(stamp);
+  });
+
+  it("refuses an unattended create citing uncommitted source, naming the path, and writes nothing (ADR-0059)", async () => {
+    const cases: Array<{ git: GitPort; why: string }> = [
+      {
+        git: stampingGit({ cwd, dirtyFiles: ["src/auth.ts"], files: ["src/auth.ts"] }).git,
+        why: "src/auth.ts has uncommitted changes",
+      },
+      { git: stampingGit({ cwd, dirtyFiles: [], files: [] }).git, why: "src/auth.ts is not committed at all" },
+      // Git could not list either view: nothing vouches for the path.
+      { git: stampingGit({ cwd }).git, why: "cannot confirm that src/auth.ts is committed and clean" },
+    ];
+    for (const { git: unclean, why } of cases) {
+      const outcome = await savePage(input(), { cwd, wikiDir, authority: "unattended", git: unclean });
+      expect(outcome, why).toEqual({ status: "invalid", errors: [expect.stringContaining(why)] });
+      expect(outcome.status === "invalid" && outcome.errors[0], why).toContain("Unattended");
+    }
+    // No Page, and no policy: the refusal persisted nothing.
+    expect((await readdir(wikiDir)).filter((f) => f.endsWith(".mdx") || f === "policy.json")).toEqual([]);
+
+    // A person may: the rule binds only the least-trusted caller.
+    const direct = await savePage(input(), {
+      cwd,
+      wikiDir,
+      authority: "direct",
+      git: stampingGit({ cwd, dirtyFiles: ["src/auth.ts"], files: ["src/auth.ts"] }).git,
+    });
+    expect(direct.status).toBe("created");
+  });
+
   it("throws SavePageError when the source root has no git HEAD", async () => {
     await expect(
-      savePage(input(), { cwd, wikiDir, git: createFakeGit({}) }),
+      savePage(input(), { cwd, wikiDir, authority: "direct", git: createFakeGit({}) }),
     ).rejects.toBeInstanceOf(SavePageError);
     const files = (await readdir(wikiDir)).filter((f) => f.endsWith(".mdx"));
     expect(files).toEqual([]);
   });
 
   it("turns away a duplicate title with the existing page's ref, writing nothing", async () => {
-    const first = await savePage(input(), { cwd, wikiDir, git });
+    const first = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
     expect(first.status).toBe("created");
     if (first.status !== "created") return;
 
     const second = await savePage(
       input({ body: "Different prose, same concept.\n" }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(second.status).toBe("duplicate");
     if (second.status !== "duplicate") return;
@@ -469,8 +559,8 @@ describe("savePage (create)", () => {
 
   it("dedups concurrent creates of the same concept to one page", async () => {
     const [a, b] = await Promise.all([
-      savePage(input(), { cwd, wikiDir, git }),
-      savePage(input(), { cwd, wikiDir, git }),
+      savePage(input(), { cwd, wikiDir, authority: "direct", git }),
+      savePage(input(), { cwd, wikiDir, authority: "direct", git }),
     ]);
     const statuses = [a.status, b.status].sort();
     expect(statuses).toEqual(["created", "duplicate"]);
@@ -487,7 +577,7 @@ describe("savePage (create)", () => {
           '<Citation path="src/auth.ts" symbol="login" /> and ' +
           '<Citation path="src/auth.ts" symbol="logout" />\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(first.status).toBe("created");
 
@@ -498,13 +588,43 @@ describe("savePage (create)", () => {
           '<Citation path="src/auth.ts" symbol="login" /> then ' +
           '<Citation path="src/auth.ts" symbol="logout" />\n',
       }),
-      { cwd, wikiDir, git },
+      { cwd, wikiDir, authority: "direct", git },
     );
     expect(second.status).toBe("created");
     if (second.status !== "created") return;
     expect(second.warnings).toHaveLength(1);
     expect(second.warnings![0]).toContain("Auth module");
     expect(second.warnings![0]).toContain("2 of 2");
+  });
+
+  it("steers an unattended create at a cross-link, never at the update it may not make (ADR-0059)", async () => {
+    const first = await savePage(
+      input({
+        title: "Auth module",
+        type: "module",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> and ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, authority: "direct", git },
+    );
+    expect(first.status).toBe("created");
+
+    const second = await savePage(
+      input({
+        title: "Session lifecycle",
+        body:
+          '<Citation path="src/auth.ts" symbol="login" /> then ' +
+          '<Citation path="src/auth.ts" symbol="logout" />\n',
+      }),
+      { cwd, wikiDir, authority: "unattended", git: committedGit() },
+    );
+    expect(second.status).toBe("created");
+    if (second.status !== "created") return;
+    expect(second.warnings).toHaveLength(1);
+    expect(second.warnings![0]).toContain("Auth module");
+    expect(second.warnings![0]).toContain("consider cross-linking");
+    expect(second.warnings![0]).not.toContain("save_page");
   });
 
   it("narrows overlap checks through reverse indexes on a large map", () => {
@@ -539,6 +659,7 @@ describe("savePage (create)", () => {
         { kind: "symbol", path: "src/shared.ts", symbol: "two" },
       ],
       map,
+      "direct",
     );
     expect(warnings).toHaveLength(1);
     expect(_overlapWarningStatsForTests().candidateChecks).toBe(1);
@@ -559,7 +680,7 @@ describe("savePage (create)", () => {
             },
           ],
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(outcome.status).toBe("created");
 
@@ -591,7 +712,7 @@ describe("savePage (create)", () => {
             },
           ],
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(outcome.status).toBe("invalid");
       if (outcome.status !== "invalid") return;
@@ -612,7 +733,7 @@ describe("savePage (create)", () => {
             },
           ],
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
@@ -620,6 +741,7 @@ describe("savePage (create)", () => {
       const updated = await savePage(input({ id: created.page.id }), {
         cwd,
         wikiDir,
+        authority: "direct",
         git,
       });
       expect(updated.status).toBe("updated");
@@ -629,12 +751,92 @@ describe("savePage (create)", () => {
   });
 
   describe("update path (COD-62)", () => {
+    it("forbids an update under unattended authority and writes nothing (ADR-0059)", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      const pagePath = join(wikiDir, "login-handling.mdx");
+      const pageBefore = await readFile(pagePath, "utf8");
+      const indexBefore = await readFile(join(wikiDir, "index.json"), "utf8");
+      const treeBefore = await snapshotTree(wikiDir);
+
+      const outcome = await savePage(
+        input({
+          id: created.page.id,
+          body: "# Login handling\n\nRewritten " + '<Citation path="src/auth.ts" symbol="logout" />.\n',
+        }),
+        { cwd, wikiDir, authority: "unattended", git: stampingGit({ cwd, extraCommits: 1 }).git },
+      );
+
+      expect(outcome).toEqual({
+        status: "forbidden",
+        message: expect.stringContaining("may create Pages but never update one"),
+      });
+      expect(await readFile(pagePath, "utf8")).toBe(pageBefore);
+      expect(await readFile(join(wikiDir, "index.json"), "utf8")).toBe(indexBefore);
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+    });
+
+    it("refuses an unattended update before the lock or the routing map, so a stale map is not rebuilt", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      // A missing index.json is one any map load rebuilds and writes, and a
+      // held lock turns any refusal taken under it into "busy": a refusal
+      // that came any later than the top would show as one or the other.
+      await rm(join(wikiDir, "index.json"));
+      const treeBefore = await snapshotTree(wikiDir);
+      expect(await tryAcquireExpandLock(wikiDir)).toBe(true);
+      try {
+        const outcome = await savePage(input({ id: created.page.id }), {
+          cwd,
+          wikiDir,
+          authority: "unattended",
+          git,
+          lockWaitMs: 50,
+        });
+        expect(outcome.status).toBe("forbidden");
+      } finally {
+        await releaseExpandLock(wikiDir);
+      }
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+    });
+
+    it("refuses an unattended update before validation, so an invalid body is forbidden, not invalid", async () => {
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      // Invalid on the counts validation checks first: frontmatter in the
+      // body, an unknown type and a citation to a file that does not exist.
+      const invalid = input({
+        id: created.page.id,
+        type: "bogus" as never,
+        body:
+          "---\ntitle: Smuggled\n---\n# Login handling\n\nSee " +
+          '<Citation path="src/missing.ts" symbol="nope" />.\n',
+      });
+      const treeBefore = await snapshotTree(wikiDir);
+      // The same submission is invalid to a caller who may update, so the
+      // unattended outcome below can only come from the refusal at the top.
+      const direct = await savePage(invalid, { cwd, wikiDir, authority: "direct", git });
+      expect(direct.status).toBe("invalid");
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+
+      const outcome = await savePage(invalid, { cwd, wikiDir, authority: "unattended", git });
+      // A resubmission that fixed these errors would still be refused, so
+      // an "invalid" here would send the Agent on a pointless fix loop.
+      expect(outcome.status).toBe("forbidden");
+      expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
+    });
+
     it("fully replaces content, preserves identity, and restamps Fresh", async () => {
-      const created = await savePage(input(), { cwd, wikiDir, git });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
 
-      const later = createFakeGit({ headSha: "def5678" });
+      // The trunk has moved on by one commit, and HEAD with it.
+      const later = stampingGit({ cwd, extraCommits: 1 });
+      expect(later.stamp).not.toBe(stamp);
       const updated = await savePage(
         input({
           id: created.page.id.toLowerCase(),
@@ -643,7 +845,7 @@ describe("savePage (create)", () => {
             "# Login lifecycle\n\nNow also " +
             '<Citation path="src/auth.ts" symbol="logout" />.\n',
         }),
-        { cwd, wikiDir, git: later },
+        { cwd, wikiDir, authority: "direct", git: later.git },
       );
       expect(updated.status).toBe("updated");
       if (updated.status !== "updated") return;
@@ -656,7 +858,7 @@ describe("savePage (create)", () => {
       const fm = splitPage(source)!.frontmatter;
       expect(fm.title).toBe("Login lifecycle");
       expect(fm.provenance).toBe("direct"); // origin, untouched
-      expect(fm.generated_at_sha).toBe("def5678"); // restamped
+      expect(fm.generated_at_sha).toBe(later.stamp); // restamped
       expect(fm.references).toHaveLength(1);
       expect(fm.references[0]).toMatchObject({ kind: "symbol", symbol: "logout" });
       expect(
@@ -687,13 +889,13 @@ describe("savePage (create)", () => {
           title: "Retry policy",
           body: "# Retry policy\n\nRewritten.\n",
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(updated.status).toBe("updated");
       const source = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
       const fm = splitPage(source)!.frontmatter;
       expect(fm.provenance).toBe("outline"); // origin never changes
-      expect(fm.generated_at_sha).toBe("abc1234");
+      expect(fm.generated_at_sha).toBe(stamp);
     });
 
     it("clears prior Revalidation stamps on a full update while preserving structure", async () => {
@@ -724,6 +926,7 @@ describe("savePage (create)", () => {
         "",
       ].join("\n");
       await writeFile(join(wikiDir, "retry-logic.mdx"), stampedPage, "utf8");
+      const later = stampingGit({ cwd, extraCommits: 1 });
 
       const updated = await savePage(
         input({
@@ -734,7 +937,8 @@ describe("savePage (create)", () => {
         {
           cwd,
           wikiDir,
-          git: createFakeGit({ headSha: "new1234" }),
+          authority: "direct",
+          git: later.git,
           now: () => new Date("2026-08-13T00:00:00.000Z"),
         },
       );
@@ -747,7 +951,7 @@ describe("savePage (create)", () => {
       expect(fm.parent).toBe("PARENT");
       expect(fm.provenance).toBe("outline");
       expect(splitPage(source)!.data.custom_field).toBe("keep-me");
-      expect(fm.generated_at_sha).toBe("new1234");
+      expect(fm.generated_at_sha).toBe(later.stamp);
       expect(fm.generated_at).toBe("2026-08-13T00:00:00.000Z");
       expect(fm.generated_by).toEqual({ agent_id: "direct", version: null });
       expect(fm.verified_at_sha).toBeUndefined();
@@ -780,7 +984,7 @@ describe("savePage (create)", () => {
           type: "overview",
           body: "role: category\n\n# Retry area\n\nRewritten area prose.\n",
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(updated.status).toBe("updated");
       const source = await readFile(join(wikiDir, "retry-area.mdx"), "utf8");
@@ -788,10 +992,10 @@ describe("savePage (create)", () => {
     });
 
     it("rejects a parent change, pointing at Consolidation", async () => {
-      const root = await savePage(input(), { cwd, wikiDir, git });
+      const root = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       const other = await savePage(
         input({ title: "Session tokens", body: "Prose.\n" }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(root.status).toBe("created");
       expect(other.status).toBe("created");
@@ -799,7 +1003,7 @@ describe("savePage (create)", () => {
 
       const moved = await savePage(
         input({ id: root.page.id, parentId: other.page.id }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(moved.status).toBe("invalid");
       if (moved.status === "invalid") {
@@ -809,7 +1013,7 @@ describe("savePage (create)", () => {
       // Same (unchanged) parent is accepted — a no-op, not a move.
       const same = await savePage(
         input({ id: root.page.id, parentId: undefined }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(same.status).toBe("updated");
     });
@@ -819,13 +1023,14 @@ describe("savePage (create)", () => {
         savePage(input({ id: "01UNKNOWNUNKNOWNUNKNOWN000" }), {
           cwd,
           wikiDir,
+          authority: "direct",
           git,
         }),
       ).rejects.toThrowError(/01UNKNOWNUNKNOWNUNKNOWN000/);
     });
 
     it("applies strict validation on update and leaves the original intact", async () => {
-      const created = await savePage(input(), { cwd, wikiDir, git });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
       const before = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
@@ -835,15 +1040,50 @@ describe("savePage (create)", () => {
           id: created.page.id,
           body: '<Citation path="src/auth.ts" symbol="gone" />\n',
         }),
-        { cwd, wikiDir, git },
+        { cwd, wikiDir, authority: "direct", git },
       );
       expect(bad.status).toBe("invalid");
       const after = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
       expect(after).toBe(before);
     });
 
+    it("refuses an update over evidence newer than this checkout, with its Checkout remedy, writing nothing (ADR-0059)", async () => {
+      // Saved from a clone at the trunk's tip...
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git: tip.git });
+      expect(created.status).toBe("created");
+      if (created.status !== "created") return;
+      const before = await snapshotTree(wikiDir);
+
+      // ...then rewritten from one a commit behind it. The update rebuilds its
+      // References from the body, so only the Page on disk still holds the
+      // newer stamp: that is what the write is judged against (I6).
+      const behind = stampingGit({ cwd, extraCommits: 1, behind: 1 });
+      const outcome = await savePage(
+        input({ id: created.page.id, body: "# Login handling\n\nRewritten prose.\n" }),
+        { cwd, wikiDir, authority: "direct", git: behind.git },
+      );
+
+      expect(outcome).toEqual({
+        status: "needs-checkout-remedy",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(await snapshotTree(wikiDir)).toEqual(before);
+
+      // Pulled to the tip, the same update lands.
+      const pulled = await savePage(
+        input({ id: created.page.id, body: "# Login handling\n\nRewritten prose.\n" }),
+        { cwd, wikiDir, authority: "direct", git: tip.git },
+      );
+      expect(pulled.status).toBe("updated");
+    });
+
     it("does not dedup against itself or others on update (retitle allowed)", async () => {
-      const created = await savePage(input(), { cwd, wikiDir, git });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
 
@@ -852,13 +1092,14 @@ describe("savePage (create)", () => {
       const same = await savePage(input({ id: created.page.id }), {
         cwd,
         wikiDir,
+        authority: "direct",
         git,
       });
       expect(same.status).toBe("updated");
     });
 
     it("reads the update target under the lock, preserving an intervening write", async () => {
-      const created = await savePage(input(), { cwd, wikiDir, git });
+      const created = await savePage(input(), { cwd, wikiDir, authority: "direct", git });
       expect(created.status).toBe("created");
       if (created.status !== "created") return;
 
@@ -883,6 +1124,7 @@ describe("savePage (create)", () => {
           {
             cwd,
             wikiDir,
+            authority: "direct",
             git,
             now: () => new Date("2026-08-13T00:00:00.000Z"),
           },
@@ -904,6 +1146,7 @@ describe("savePage (create)", () => {
       const outcome = await savePage(input(), {
         cwd,
         wikiDir,
+        authority: "direct",
         git,
         lockWaitMs: 50,
       });

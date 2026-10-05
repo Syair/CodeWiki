@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { AGENT_PREFERENCES_STORAGE_KEY } from "@/lib/agents/preferences";
+import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import {
   GEN_PHASE_LABELS,
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
+  genEventRefusal,
   readGenEvents,
   reduceGenEvent,
   resolveGenerationRequest,
   runGeneration,
   type GenEvent,
 } from "./gen-events";
+
+/** A regeneration Monotone capture refused before its Agent was paid (ADR-0059). */
+const REFUSAL: CheckoutRemedyRefusal = {
+  code: "checkout-behind",
+  remedy: "pull",
+  values: ["c2c2c2c2c2c2"],
+  readAt: null,
+  message: "This Page holds evidence newer than c1c1c1c1c1c1. Pull main. Nothing was written.",
+};
 
 /** A response body delivering the given chunks — chunk boundaries are the
  * whole point, so callers control them explicitly. */
@@ -179,6 +190,23 @@ describe("runGeneration", () => {
     expect(outcome).toEqual({ ok: false, cancelled: false, message: "a; b" });
   });
 
+  it("carries a checkout refusal onto the outcome (ADR-0059)", async () => {
+    const outcome = await runGeneration(
+      { agentId: "claude", topic: "T", overwriteSlug: "t" },
+      {
+        fetchImpl: respond(
+          frame({ kind: "error", phase: "checkout", message: REFUSAL.message, refusal: REFUSAL }),
+        ),
+      },
+    );
+    expect(outcome).toEqual({
+      ok: false,
+      cancelled: false,
+      message: REFUSAL.message,
+      refusal: REFUSAL,
+    });
+  });
+
   it("returns the response text on an HTTP failure", async () => {
     const outcome = await runGeneration(
       { agentId: "claude", topic: "T" },
@@ -264,6 +292,60 @@ describe("reduceGenEvent", () => {
     expect(p.phase).toBe("error");
     expect(p.errorMessage).toBe("x");
     expect(p.validationErrors).toEqual(["x"]);
+    expect(p.refusal).toBeNull();
+  });
+
+  it("keeps a checkout refusal on the progress, and drops one it cannot name", () => {
+    const refused = run([
+      { kind: "error", phase: "checkout", message: REFUSAL.message, refusal: REFUSAL },
+    ]);
+    expect(refused).toMatchObject({ phase: "error", errorMessage: REFUSAL.message, refusal: REFUSAL });
+
+    // Wire data is untrusted: a code no surface can branch on is not carried.
+    const unknown = run([
+      {
+        kind: "error",
+        phase: "checkout",
+        message: "m",
+        refusal: { ...REFUSAL, code: "rewritten-history" } as never,
+      },
+    ]);
+    expect(unknown).toMatchObject({ phase: "error", errorMessage: "m", refusal: null });
+    expect(genEventRefusal({ kind: "error", phase: "checkout", refusal: "pull" as never })).toBeNull();
+  });
+
+  it("carries a wire refusal only when every field has its declared shape", () => {
+    const refusalOf = (refusal: unknown) =>
+      genEventRefusal({ kind: "error", phase: "checkout", refusal: refusal as never });
+    const missing: CheckoutRemedyRefusal = {
+      code: "evidence-missing",
+      remedy: "fetch-then-confirm",
+      values: ["f00df00df00d"],
+      readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+      message: "This Page holds evidence this code clone lacks. Nothing was written.",
+    };
+    expect(refusalOf(missing)).toEqual(missing);
+    // Only the declared fields travel on.
+    expect(refusalOf({ ...REFUSAL, extra: "x" })).toEqual(REFUSAL);
+
+    // A Missing-evidence confirmation answers readAt: one left out, or sent
+    // as anything but a finite number, never reads as "no read time".
+    const noReadAt: Partial<CheckoutRemedyRefusal> = { ...missing };
+    delete noReadAt.readAt;
+    expect(refusalOf(noReadAt)).toBeNull();
+    expect(refusalOf({ ...missing, readAt: "1784865600000" })).toBeNull();
+    expect(refusalOf({ ...missing, readAt: Number.NaN })).toBeNull();
+    // A remedy no surface can name, or none at all: every refusal names one
+    // since the Missing-evidence confirmation shipped with fetch-then-confirm.
+    expect(refusalOf({ ...REFUSAL, remedy: "rebase" })).toBeNull();
+    expect(refusalOf({ ...missing, remedy: null })).toBeNull();
+    const noRemedy: Partial<CheckoutRemedyRefusal> = { ...REFUSAL };
+    delete noRemedy.remedy;
+    expect(refusalOf(noRemedy)).toBeNull();
+    // Values are the Page's stored strings, never anything else.
+    expect(refusalOf({ ...REFUSAL, values: [1] })).toBeNull();
+    expect(refusalOf({ ...REFUSAL, values: "c2c2c2c2c2c2" })).toBeNull();
+    expect(refusalOf({ ...REFUSAL, message: undefined })).toBeNull();
   });
 
   it("resets on cancelled and ignores unknown wire phases", () => {

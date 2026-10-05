@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/lib/projects/registry";
 import type { GenerateOptions } from "@/lib/wiki/generate-page";
+import type { RegenerateOptions } from "@/lib/wiki/regenerate-page";
 
 const REGISTERED: Project = {
   path: "/repo",
@@ -13,7 +14,7 @@ const registry = vi.hoisted(() => ({
   getCurrentProject: vi.fn(),
 }));
 
-const generator = vi.hoisted(() => ({ generatePage: vi.fn() }));
+const generator = vi.hoisted(() => ({ generatePage: vi.fn(), regeneratePage: vi.fn() }));
 const reader = vi.hoisted(() => ({ readPage: vi.fn() }));
 const renderer = vi.hoisted(() => ({ compilePage: vi.fn() }));
 
@@ -24,6 +25,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
 }));
 
 vi.mock("@/lib/wiki/generate-page", () => ({ generatePage: generator.generatePage }));
+vi.mock("@/lib/wiki/regenerate-page", () => ({ regeneratePage: generator.regeneratePage }));
 
 vi.mock("@/lib/wiki/read", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/read")>()),
@@ -103,6 +105,8 @@ describe("POST /api/generate/page — cancellation", () => {
     expect(generator.generatePage).toHaveBeenCalledTimes(1);
     const opts = generator.generatePage.mock.calls[0][0] as GenerateOptions;
     expect(opts.abortSignal!.aborted).toBe(false);
+    // A person in the app, whose accepted write may persist detected policy.
+    expect(opts.authority).toBe("human");
   });
 
   it("forwards an explicit parent, including an explicit root", async () => {
@@ -130,6 +134,55 @@ describe("POST /api/generate/page — cancellation", () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: "Parent must be a Page id or null" });
     expect(generator.generatePage).not.toHaveBeenCalled();
+  });
+});
+
+describe("POST /api/generate/page — Missing-evidence confirmation (ADR-0059)", () => {
+  const confirmation = { shas: ["F00DFEED0000"], readAt: 1_790_000_000_000 };
+
+  it("forwards a regeneration's confirmation, normalised, under human authority", async () => {
+    const res = await POST(post({ agentId: "claude", overwriteSlug: "existing-page", confirmation }));
+    await res.text();
+
+    expect(generator.generatePage).not.toHaveBeenCalled();
+    expect(generator.regeneratePage).toHaveBeenCalledTimes(1);
+    const opts = generator.regeneratePage.mock.calls[0][0] as RegenerateOptions;
+    expect(opts.slug).toBe("existing-page");
+    expect(opts.authority).toBe("human");
+    expect(opts.confirmation).toEqual({ shas: ["f00dfeed0000"], readAt: 1_790_000_000_000 });
+  });
+
+  it("forwards none on a regeneration that sent none", async () => {
+    const res = await POST(post({ agentId: "claude", overwriteSlug: "existing-page" }));
+    await res.text();
+
+    expect(generator.regeneratePage.mock.calls[0][0]).not.toHaveProperty("confirmation");
+  });
+
+  it("400s a confirmation on a create, which replaces no evidence, before any Agent runs", async () => {
+    const res = await POST(post({ agentId: "claude", topic: "auth", confirmation }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: "A Missing-evidence confirmation requires overwriteSlug",
+    });
+    expect(generator.generatePage).not.toHaveBeenCalled();
+    expect(reader.readPage).not.toHaveBeenCalled();
+  });
+
+  it("400s a malformed confirmation on a regeneration before reading the Page", async () => {
+    const res = await POST(
+      post({
+        agentId: "claude",
+        overwriteSlug: "existing-page",
+        confirmation: { shas: ["not-hex"], readAt: 0 },
+      }),
+    );
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/^Invalid Missing-evidence confirmation: /);
+    expect(reader.readPage).not.toHaveBeenCalled();
+    expect(generator.regeneratePage).not.toHaveBeenCalled();
   });
 });
 

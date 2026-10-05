@@ -52,7 +52,12 @@ export type EvidenceValue = {
   value: string;
 };
 
-type EvidenceFrontmatter = Pick<Frontmatter, "generated_at_sha" | "verified_at_sha">;
+/**
+ * The Page-level stamps an evidence value is read from: {@link freshnessAnchor}'s
+ * input, which admits a missing `generated_at_sha`, so Monotone capture can
+ * read what a Page on disk holds from frontmatter the schema would reject.
+ */
+type EvidenceFrontmatter = Parameters<typeof freshnessAnchor>[0];
 
 /**
  * The stored commits one Reference's comparison depends on, in the order a

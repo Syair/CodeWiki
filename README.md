@@ -16,6 +16,7 @@
   <a href="#getting-started">Getting started</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#mcp">MCP</a> ·
+  <a href="#team-setup">Team setup</a> ·
   <a href="#development">Development</a> ·
   <a href="#contributing">Contributing</a>
 </p>
@@ -194,6 +195,50 @@ The calling Agent authors the Page body; CodeWiki validates that References reso
 
 Set `CODEWIKI_MCP_READONLY=1` to expose only the read surface: the write tools are withheld from `tools/list` entirely, and the read operations that would otherwise persist a derived import-graph cache compute it in memory instead, so the wiki directory is left untouched. The variable accepts `1`, `true`, `yes`, or `on` to enable read-only and `0`, `false`, `no`, `off`, or empty to disable it (case-insensitive). Any other value enables read-only and logs a warning on stderr — an unreadable setting of a write gate is resolved by keeping the gate closed.
 
+An endpoint that no person is driving, such as one in a CI job, should also set `CODEWIKI_MCP_AUTHORITY=unattended`; see [Team setup](#team-setup).
+
+## Team setup
+
+A single developer can keep the wiki in the code repository (`<repo>/.codewiki`, the in-repo default). A team keeps it in a **wiki repository** of its own, whose updates arrive by pull request like any other change, and whose protected trunk never touches the code (ADR-0059). CodeWiki tells the two layouts apart from git on every operation; there is nothing to declare, and nothing CodeWiki-specific goes into the code repository.
+
+### Clone the code and the wiki side by side
+
+Clone the code repository and the wiki repository as siblings, then point CodeWiki at both:
+
+```text
+~/src/app/        # the code repository
+~/src/app-wiki/   # the wiki repository: Pages, index.json, policy.json
+```
+
+- In the app, open the project switcher and set the project's **Wiki output location** (its `outputPath`) to the absolute path of `app-wiki`.
+- For `codewiki-mcp` and `codewiki-drift-nudge`, set the pair `CODEWIKI_TARGET` (the absolute path of `app`) and `CODEWIKI_WIKI_DIR` (the absolute path of `app-wiki`), as in the [MCP](#mcp) example.
+
+A wiki cloned inside the code's work tree, held as a submodule, or ignored by the code repository counts as a wiki repository too. If CodeWiki cannot decide where the wiki dir sits relative to the code (a refusal says so), point the wiki dir at a directory of its own before anything else.
+
+### Stamp only from a pushed trunk commit
+
+Every write that records a commit on a Page (generation, refresh, Revalidation, `save_page`, and a repair in a wiki repository) stamps HEAD, and only when HEAD lies exactly on the first-parent line of the trunk's **Tracking ref**: the trunk's configured upstream, else `origin/main` (the local `main`'s line only in a clone with neither). A commit that exists only on your local `main` is refused, because a squash or rebase on the remote could strand it: **push, fetch, retry**. Under a protected trunk that means stamping after the merge, from a checkout at or behind the Tracking ref; a HEAD detached there (`git switch --detach origin/main`) may stamp even when local `main` is stale. A feature branch reads everything and stamps nothing. New stamps are 12 hex characters; existing shorter ones keep working. In a wiki repository, a Reference repaired from the drift panel also records the commit where it now lives (its Location commit), which the repair panel notes, so it needs the trunk as well; in-repo, a repair stamps nothing and works on any branch.
+
+In a fork, set `CODEWIKI_TRUNK_REMOTE` to the remote that holds the canonical trunk (for example `upstream`). It is read before anything else, and that remote's trunk must exist: a missing or malformed remote is a configuration error naming the variable, never a quiet fall-back to `origin`.
+
+### When the reader asks for something first
+
+A Page whose evidence your checkout cannot judge names a **Checkout remedy** instead of an action, and offers no write until it is done:
+
+- **Pull** — the Page's evidence is newer than your checkout. Pull the trunk, or check out `origin/main`, and the Page reads normally again.
+- **Fetch full history** — a shallow clone reads Pages, but cannot judge or stamp over evidence past the history it holds: run `git fetch --unshallow`. In a wiki repository a shallow code clone cannot verify which repository it is either, so every stamp from it waits for full history.
+- **Fetch, then confirm** — in a wiki repository only, the Page holds a commit your code clone does not have, which may simply be newer than your last fetch. Fetch the remote that holds the trunk (`origin`, or the one `CODEWIKI_TRUNK_REMOTE` names) in the code repository's **main checkout** (`git fetch <remote>` there, or `git --git-dir=<git common dir> fetch <remote>` when the repository has no main checkout, such as a bare repository with worktrees). If the commit is still missing afterwards, it was never on the trunk, and a person confirms so in CodeWiki: choose **Confirm missing evidence…** on the Page and try the write. Its refusal lists the missing commits and the one fetch that counts for your clone; run that fetch, then answer with **I ran the fetch above: confirm…**. A confirmation counts only for a fetch recorded after the refusal it answers, in the main checkout's `FETCH_HEAD`: a fetch run from a linked worktree records its own, and `fetch.writeFetchHEAD=false` or `--no-write-fetch-head` records none, so neither can confirm. A code clone with no remote that holds the trunk (no Tracking ref) cannot confirm at all: add that remote and fetch it in the main checkout first. Only a person can confirm, so Agents hand the missing values to you. The repair panel and the reformat view take the same confirmation.
+
+### `code.root`
+
+A wiki repository's `policy.json` records the code repository it documents as `code.root`, the full sha of the first commit on the code trunk's first-parent line. The first interactive stamping write from a full-history clone records it; commit it with the Pages. Until then the Page's freshness strip, the wiki's freshness summary and `get_page` carry the note "code identity not recorded", and a Missing-evidence refusal asks you to check that your clone is the right code repository before confirming, since the confirmed write records its identity. Once recorded, a wiki paired with a clone of the wrong code repository shows one configuration error naming the clone CodeWiki reads and how to re-point it (the project's path or Wiki output location in the app, `CODEWIKI_TARGET` or `CODEWIKI_WIKI_DIR` for `codewiki-mcp`), not every Page missing evidence, and offers no action until the pair is corrected. An in-repo wiki never records it.
+
+### Unattended runs and CI
+
+The MCP endpoint acts for the Agent that launched it (direct authority). It runs **unattended** when `CODEWIKI_MCP_AUTHORITY=unattended`, when `CI` is set and `CODEWIKI_MCP_AUTHORITY` is not, or when the variable holds a value it cannot read, since authority fails closed. Unattended, `save_page` still creates Pages but refuses every update (`status: "forbidden"`), `revalidate_page` is not offered, `repair_crosslink` still fixes links (carrying the Page's evidence unchanged), and nothing it does records a detected trunk or `code.root`. `CODEWIKI_MCP_AUTHORITY=direct` keeps a developer's endpoint direct under `CI`.
+
+Set `CODEWIKI_MCP_AUTHORITY=unattended` explicitly in the server entry's `env` for any pipeline. Do not rely on `CI`: an MCP host need not pass it to the server, and the MCP SDK's stdio client does not.
+
 ## Agent skills
 
 The package includes two portable `SKILL.md` files for Agents that support skills:
@@ -203,7 +248,7 @@ skills/codewiki-wiki/SKILL.md          # Read the wiki and author genuine gaps
 skills/codewiki-drift-repair/SKILL.md  # Repair Pages made stale by code changes
 ```
 
-Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured there (ADR-0040).
+Install them into your coding Agent's skills directory. The drift-repair skill is designed to run at the end of a work session, with the authoritative catch-up happening in the post-merge sweep on trunk, since freshness anchors can only be captured from a pushed commit on the trunk's first-parent line (ADR-0040, ADR-0059).
 
 ### `codewiki-drift-nudge`
 
@@ -219,7 +264,7 @@ CodeWiki writes wiki artifacts into the configured wiki directory. This reposito
 .codewiki/
 ├── *.mdx            # Pages
 ├── index.json       # Derived routing map and reverse index
-├── policy.json      # Shared wiki policy: Trunk and repair thresholds
+├── policy.json      # Shared wiki policy: Trunk, repair thresholds, code.root (wiki repository only)
 ├── .survey.md       # Survey output, when generated
 ├── .clusters.json   # File-to-Area partition from the import graph
 ├── .gitignore       # CodeWiki's block: /.cache/, /.locks/, *.tmp
@@ -227,7 +272,7 @@ CodeWiki writes wiki artifacts into the configured wiki directory. This reposito
 └── .cache/          # Machine-local caches: planning state, scout cache, routing-map trust key
 ```
 
-Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk and the repair-recommendation thresholds (ADR-0040/0041). Commit `.survey.md` and `.clusters.json` too. Both are derived — `.survey.md` is the Survey audit artifact (ADR-0011) and `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022) — but they are committed audit trails, so the wiki dir's hygiene block leaves them tracked. `.cache/` holds rebuildable machine-local state: the handoff frontier, the proposal backlog, run history, the scout, survey, bootstrap, discovery, and import-graph caches, and the Routing map's trust key (`routing-map.key`). It carries its own `.gitignore`, and the hygiene block ignores it as well. This repository's dogfood wiki follows the same rules: its root `.gitignore` repeats only the block's `.cache/`, `.locks/` and `*.tmp` rules, and the hygiene files and survey are committed (ADR-0023 amendment).
+Commit the first three: Pages are the source of truth, `index.json` is the derived routing map every Agent reads, and `policy.json` is the one file a team sharing a wiki should agree on — the Trunk, the repair-recommendation thresholds and, in a wiki repository only, `code.root`, the code repository the wiki documents (ADR-0040/0041/0059). Commit `.survey.md` and `.clusters.json` too. Both are derived — `.survey.md` is the Survey audit artifact (ADR-0011) and `.clusters.json` records the Louvain file-to-Area partition that bootstraps Areas (ADR-0022) — but they are committed audit trails, so the wiki dir's hygiene block leaves them tracked. `.cache/` holds rebuildable machine-local state: the handoff frontier, the proposal backlog, run history, the scout, survey, bootstrap, discovery, and import-graph caches, and the Routing map's trust key (`routing-map.key`). It carries its own `.gitignore`, and the hygiene block ignores it as well. This repository's dogfood wiki follows the same rules: its root `.gitignore` repeats only the block's `.cache/`, `.locks/` and `*.tmp` rules, and the hygiene files and survey are committed (ADR-0023 amendment).
 
 Every write keeps a marked block in the wiki dir's own `.gitignore` and `.gitattributes`, so these rules travel with the wiki whether it lives in the code repository or in a repository of its own; commit both where your repository does not ignore them (ADR-0023). Your own lines in those files are never removed. `index.json` is a deterministic function of the Pages in sorted order, so a wiki PR's diff stays in the neighborhood of the entries it changed. Two PRs still conflict in it when they change the same Page's entry or the reverse-index entry of the same file or symbol, or when their new entries sort into the same place: two new Pages whose slugs fall between the same neighbors or both after the last one, or newly cited files and symbols that land between the same two keys. The conflict stays in `index.json`. Never hand-merge it: resolve the `.mdx` files, and the next CodeWiki write rebuilds the map from them (ADR-0013).
 

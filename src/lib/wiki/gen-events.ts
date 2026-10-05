@@ -29,6 +29,11 @@ import {
 import type { PageType, Provenance } from "@/lib/wiki/schema";
 import type { RunAgentRef } from "@/lib/wiki/run-store";
 
+import {
+  readCheckoutRefusal,
+  type CheckoutRemedyRefusal,
+  type MissingEvidenceConfirmation,
+} from "./checkout-refusal";
 import type { GenerationTiming } from "./generation-timing";
 
 export type GenEvent =
@@ -48,7 +53,18 @@ export type GenEvent =
       /** When auto-filed (ADR-0015), the parent it landed under. */
       autoFiledUnder?: { title: string; slug: string } | null;
     }
-  | { kind: "error"; phase: string; message?: string; errors?: string[]; preserved_source?: string | null };
+  | {
+      kind: "error";
+      phase: string;
+      message?: string;
+      errors?: string[];
+      preserved_source?: string | null;
+      /**
+       * Why the checkout keeps a regeneration from landing (ADR-0059), under
+       * phase `checkout`: the Checkout remedy, the values and its wording.
+       */
+      refusal?: CheckoutRemedyRefusal;
+    };
 
 export type GenPhase =
   | "spawning"
@@ -67,6 +83,17 @@ export function genErrorMessage(ev: Extract<GenEvent, { kind: "error" }>): strin
       ? ev.errors.join("; ")
       : `Failed in phase ${ev.phase}`)
   );
+}
+
+/**
+ * An error event's Checkout refusal, or null. Wire data is untrusted (JSON
+ * off a stream), so it is read by the one validator every surface reading a
+ * refusal off the wire shares ({@link readCheckoutRefusal}).
+ */
+export function genEventRefusal(
+  ev: Extract<GenEvent, { kind: "error" }>,
+): CheckoutRemedyRefusal | null {
+  return readCheckoutRefusal(ev.refusal);
 }
 
 /**
@@ -136,6 +163,12 @@ export type GenRequest = {
   /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
   parent?: string | null;
   cwd?: string;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+   * only: re-sent exactly as a refused regeneration's `refusal` gave its
+   * values and `readAt`. The route refuses one on a create.
+   */
+  confirmation?: MissingEvidenceConfirmation;
 };
 
 export type GenOutcome =
@@ -146,7 +179,13 @@ export type GenOutcome =
       attempts: number;
       autoFiledUnder: { title: string; slug: string } | null;
     }
-  | { ok: false; cancelled: boolean; message: string };
+  | {
+      ok: false;
+      cancelled: boolean;
+      message: string;
+      /** Set when Monotone capture refused a regeneration (ADR-0059). */
+      refusal?: CheckoutRemedyRefusal;
+    };
 
 /** Freeze the selected feature profile into a request before a run starts. The
  * explicit empty string is meaningful: it locks this run to the CLI default
@@ -230,7 +269,13 @@ export async function runGeneration(
           autoFiledUnder: ev.autoFiledUnder ?? null,
         };
       } else if (ev.kind === "error") {
-        outcome = { ok: false, cancelled: false, message: genErrorMessage(ev) };
+        const refusal = genEventRefusal(ev);
+        outcome = {
+          ok: false,
+          cancelled: false,
+          message: genErrorMessage(ev),
+          ...(refusal ? { refusal } : {}),
+        };
       } else if (ev.kind === "cancelled") {
         outcome = { ok: false, cancelled: true, message: "Cancelled" };
       }
@@ -287,6 +332,11 @@ export type GenProgress = {
   attempts: number;
   result: GenResultSummary | null;
   errorMessage: string | null;
+  /**
+   * The Checkout refusal that ended the run (ADR-0059), when Monotone capture
+   * refused a regeneration; null otherwise.
+   */
+  refusal: CheckoutRemedyRefusal | null;
 };
 
 export const INITIAL_GEN_PROGRESS: GenProgress = {
@@ -297,6 +347,7 @@ export const INITIAL_GEN_PROGRESS: GenProgress = {
   attempts: 1,
   result: null,
   errorMessage: null,
+  refusal: null,
 };
 
 const RUN_PHASES: readonly GenPhase[] = [
@@ -360,6 +411,7 @@ export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
         phase: "error",
         errorMessage: genErrorMessage(ev),
         validationErrors: ev.errors ?? p.validationErrors,
+        refusal: genEventRefusal(ev),
       };
     default:
       return p;

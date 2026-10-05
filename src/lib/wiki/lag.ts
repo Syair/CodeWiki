@@ -41,12 +41,13 @@
  * the Page banner both render Lag, and a value import of the GitPort here would
  * pull `node:child_process` into the browser bundle and fail the build. The git
  * pass lives in `lag-trunk.ts`, which only the server reaches; the imports
- * below are types only.
+ * below are types only, apart from one wording from `placement-summary.ts`,
+ * which is pure and client-safe too.
  */
 
 import type { TrunkCommit } from "@/lib/git";
 import type { TrunkBasis } from "./evidence-placement";
-import type { Placement } from "./placement-summary";
+import { NO_MAIN_CHECKOUT_FETCH, type Placement } from "./placement-summary";
 
 export type TrunkOrder = {
   trunk: string;
@@ -63,23 +64,41 @@ export type TrunkOrder = {
   position: ReadonlyMap<string, number>;
   /** True when the walk was cut off, so an unfound anchor may still exist. */
   truncated: boolean;
+  /**
+   * The clone's `code.root` configuration error (ADR-0059:27), which a Lag
+   * of `wrong-repository` quotes; null in a clone of the right repository.
+   */
+  identityError: string | null;
 };
 
 /**
  * Why a Page has no Lag number. Each cause has exactly one wording, built by
- * {@link lagUnknown}, so every surface prints the same bytes. P5.2 adds
- * `fetch-first` for an absent value in a wiki repository; until then that
- * value reads `off-line`, as it always has.
+ * {@link lagUnknown}, so every surface prints the same bytes.
  */
 export type LagUnknownCause =
   /** The Page stores no Freshness anchor. */
   | "no-anchor"
-  /** The anchor is not on the basis line: off-trunk, or absent (ADR-0040:19). */
+  /**
+   * The anchor is not on the basis line: off-trunk, or absent from an in-repo
+   * clone, which proves it off-trunk (ADR-0040:19), or absent in a deployment
+   * shape CodeWiki could not decide, which has no fetch-first path.
+   */
   | "off-line"
+  /**
+   * The anchor is absent from a wiki repository's code clone, where it may
+   * simply be newer than the last fetch (ADR-0059).
+   */
+  | "fetch-first"
   /** The anchor is newer than HEAD on a line the basis does not hold. */
   | "checkout-behind"
   /** The anchor lies past this shallow clone's boundary. */
   | "fetch-full-history"
+  /**
+   * The clone is not the code repository this Wiki repository records
+   * (`code.root`, ADR-0059:27), so no trunk commit it holds counts. Not a
+   * recovery cause: a Revalidation or regeneration there would be refused.
+   */
+  | "wrong-repository"
   /** No Trunk basis: no trunk found, or its configuration is wrong. */
   | "no-trunk"
   /** git is below the floor the walk's `--diff-merges=first-parent` needs. */
@@ -114,8 +133,11 @@ export type LagUnknownContext = {
   "no-anchor": Record<string, never>;
   /** `trunk` is the order's trunk name, never the basis ref: today's wording. */
   "off-line": { anchor: string; trunk: string; truncated: boolean };
+  "fetch-first": { anchor: string; trunk: string };
   "checkout-behind": { anchor: string; trunk: string; basis: string };
   "fetch-full-history": { anchor: string };
+  /** The configuration error, quoted; null when the caller had none to give. */
+  "wrong-repository": { identityError: string | null };
   /** A configuration error is quoted; with none, the trunk was simply not found. */
   "no-trunk": { configError: string | null };
   /** `floor` as `2.31.0`; `version` as `2.30.1`, null when unreadable. */
@@ -150,12 +172,25 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
     `Anchor ${anchor} is not on ${trunk}'s first-parent history` +
     `${truncated ? " within the commits read" : ""}. ` +
     `${OFF_LINE_RECOVERY}${trunk} before trusting a Lag number.`,
+  // Names the main checkout, or the common dir where there is none, as every
+  // text asking for a fetch before a Missing-evidence confirmation does (the
+  // user's decision of 2026-09-25): only the common dir's FETCH_HEAD
+  // validates one. It asks for no stamping action, so the verdict's
+  // withholding of them needs no cut here.
+  "fetch-first": ({ anchor, trunk }) =>
+    `Anchor ${anchor} is not in this clone of the code repository. Fetch first, in the code ` +
+    `repository's main checkout (or ${NO_MAIN_CHECKOUT_FETCH}); if still missing it was ` +
+    `never on ${trunk}.`,
   "checkout-behind": ({ anchor, trunk, basis }) =>
     `Anchor ${anchor} is newer than this checkout and not on ${basis}'s first-parent ` +
     `history. Pull ${trunk} in the code repository before trusting a Lag number.`,
   "fetch-full-history": ({ anchor }) =>
     `Anchor ${anchor} cannot be placed in this shallow clone. Fetch full history ` +
     `(git fetch --unshallow) in the code repository before trusting a Lag number.`,
+  "wrong-repository": ({ identityError }) =>
+    identityError === null
+      ? "This clone is not the code repository this wiki documents, so no Lag can be counted."
+      : `No Lag can be counted here. ${identityError}`,
   "no-trunk": ({ configError }) =>
     configError === null
       ? "No Trunk history is available here — Lag is defined against committed " +
@@ -208,10 +243,11 @@ export function indexTrunkOrder(
   basis: TrunkBasis,
   commits: TrunkCommit[],
   truncated: boolean,
+  identityError: string | null = null,
 ): TrunkOrder {
   const position = new Map<string, number>();
   commits.forEach((commit, index) => position.set(commit.sha, index));
-  return { trunk: basis.trunk, basis, tip: basis.tip, commits, position, truncated };
+  return { trunk: basis.trunk, basis, tip: basis.tip, commits, position, truncated, identityError };
 }
 
 /** Position of a (possibly short) anchor sha in the order, or null. */
@@ -231,19 +267,28 @@ export function positionOf(order: TrunkOrder, anchor: string): number | null {
  * reads it; null when the anchor holds no position there. A value placed on a
  * line (or newer) is looked up by the full sha git printed, exactly; one with
  * no placement, or one placement could not decide, by prefix, as it always
- * was; every other class holds no position on any walk. `lag-trunk` grows its
- * walk on this, so the depth it reads and the projection agree.
+ * was; every other class holds no position on any walk. So does a value of a
+ * clone that is another repository (`wrong-repository`): a prefix of it
+ * matched on that repository's trunk would be a number about unrelated code.
+ * `lag-trunk` grows its walk on this, so the depth it reads and the
+ * projection agree.
  */
 export function anchorPosition(
   order: TrunkOrder,
   anchor: string,
   placement?: Placement,
 ): number | null {
+  if (isWrongRepository(placement)) return null;
   if (placement === undefined || placement.class === "unknown") return positionOf(order, anchor);
   if (placement.class === "line" || placement.class === "newer") {
     return order.position.get(placement.full) ?? null;
   }
   return null;
+}
+
+/** A value placed in a clone that is not the code repository the wiki records. */
+export function isWrongRepository(placement: Placement | undefined): boolean {
+  return placement?.class === "unknown" && placement.cause === "wrong-repository";
 }
 
 /**
@@ -260,7 +305,8 @@ export function anchorPosition(
  * and every other class names its own cause. A newer value on the basis line
  * still has a position and so a number: Lag counts trunk commits, which do not
  * depend on where HEAD is. Without a placement, or with one that could not
- * decide (`unknown`), the anchor is matched by prefix as it always was.
+ * decide (`unknown`), the anchor is matched by prefix as it always was, except
+ * in a clone of another repository (`wrong-repository`), which has no Lag.
  */
 export function projectPageLag(
   order: TrunkOrder,
@@ -269,6 +315,11 @@ export function projectPageLag(
 ): PageLag {
   if (!page.anchor) return lagUnknown("no-anchor", {});
   const anchor = page.anchor;
+  // Before the prefix fallback every other `unknown` gets: a mis-pointed
+  // CODEWIKI_TARGET must never be matched by prefix (ADR-0059:27).
+  if (isWrongRepository(placement)) {
+    return lagUnknown("wrong-repository", { identityError: order.identityError });
+  }
   if (placement?.class === "shallow") return lagUnknown("fetch-full-history", { anchor });
 
   const at = anchorPosition(order, anchor, placement);
@@ -277,9 +328,17 @@ export function projectPageLag(
     // basis. The number exists only after a pull brings the two together.
     return lagUnknown("checkout-behind", { anchor, trunk: order.trunk, basis: order.basis.label });
   }
+  if (at === null && placement?.class === "absent" && placement.proof === "wiki-repository") {
+    // Absent from a wiki repository's code clone: possibly newer than its
+    // last fetch, so not yet ADR-0040:19's recovery (ADR-0059).
+    return lagUnknown("fetch-first", { anchor, trunk: order.trunk });
+  }
   if (at === null) {
-    // Off-line, and absent with either proof: ADR-0040:19's recovery. An
-    // absent value in a wiki repository reads so until P5.2's fetch-first.
+    // Off-line, and absent from an in-repo clone, which proves it off-trunk:
+    // ADR-0040:19's recovery. Absent in a shape CodeWiki could not decide
+    // (`undecided`) reads here too, as every absence did before
+    // fetch-first: no fetch or confirmation is taken there, and the stamping
+    // write this recovery asks for names the layout error when refused.
     return lagUnknown("off-line", { anchor, trunk: order.trunk, truncated: order.truncated });
   }
 

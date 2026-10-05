@@ -5,6 +5,7 @@ import type {
   RevalidatePageResult,
 } from "./page-refresh";
 import type { RefreshRunSnapshot } from "./refresh-run";
+import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 
 export type RefreshTransportError = {
   status: "transport-error";
@@ -42,8 +43,18 @@ async function post<T>(
   }
 }
 
+/**
+ * Refresh one Page. `confirmation` is a human's Missing-evidence confirmation
+ * (ADR-0059), re-sent exactly as an `evidence-missing` refusal gave it.
+ */
 export function runPageRefresh(
-  input: { slug: string; agentId: string; model?: string; effort?: string },
+  input: {
+    slug: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    confirmation?: MissingEvidenceConfirmation;
+  },
   signal?: AbortSignal,
 ) {
   return post<RefreshPageResult>("/api/refresh/page", input, signal);
@@ -67,10 +78,19 @@ export const pageBatchRefreshClient = createRunClient<
   PageBatchRefreshStart
 >("/api/refresh/pages");
 
-export function runPageRevalidation(slug: string, signal?: AbortSignal) {
+/**
+ * Revalidate one Page. `confirmation` is a human's Missing-evidence
+ * confirmation (ADR-0059), re-sent exactly as an `evidence-missing` refusal
+ * gave it.
+ */
+export function runPageRevalidation(
+  slug: string,
+  signal?: AbortSignal,
+  confirmation?: MissingEvidenceConfirmation,
+) {
   return post<RevalidatePageResult>(
     "/api/revalidate/page",
-    { slug },
+    confirmation ? { slug, confirmation } : { slug },
     signal,
   );
 }

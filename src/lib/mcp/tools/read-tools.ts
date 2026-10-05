@@ -21,7 +21,12 @@ import {
 } from "@/lib/mcp/tool-registration";
 import type { CapabilityHit } from "@/lib/wiki/capability-search";
 import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
-import { CHECKOUT_BEHIND_MEANING } from "@/lib/wiki/placement-summary";
+import {
+  CHECKOUT_BEHIND_MEANING,
+  CHECKOUT_REMEDIES,
+  NO_MAIN_CHECKOUT_FETCH,
+} from "@/lib/wiki/placement-summary";
+import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
 const relatedHitShape = {
   id: z.string(),
@@ -40,6 +45,9 @@ const flaggedReferenceShape = z.object({
 
 const repairActionShape = z.enum(["refresh", "regenerate", "revalidate", "investigate"]);
 
+// Additive only: the SDK rejects a result the published schema does not
+// describe, so the remedy kinds come from the one runtime list, and a field
+// is added here in the same change that makes it reachable.
 const freshnessShape = z.object({
   state: z.enum(["fresh", "stale", "broken", "unknown"]),
   tone: z.enum(["none", "note", "warning", "alert"]),
@@ -47,12 +55,16 @@ const freshnessShape = z.object({
   reason: z.string(),
   recommended: repairActionShape.nullable(),
   alternates: z.array(repairActionShape),
+  humanOnly: z.array(repairActionShape),
   remedy: z
-    .object({ kind: z.enum(["pull", "fetch-full-history"]), instruction: z.string() })
+    .object({ kind: z.enum(CHECKOUT_REMEDIES), instruction: z.string() })
     .nullable(),
+  missing: z.array(z.string()),
   lag: z.string(),
   lagCommits: z.number().nullable(),
   basis: z.string().nullable(),
+  basisFacts: z.array(z.string()),
+  identityError: z.string().nullable(),
   references: z.number(),
   role: z.enum(["category", "area", "content"]),
   changed: z.array(flaggedReferenceShape.extend({ status: z.enum(["stale", "broken"]) })),
@@ -79,13 +91,48 @@ const NOTICE_MAX_CHANGED = 5;
  *     check it against a source older than it;
  *   - a Checkout remedy (ADR-0059) is always named, in `remedyInstruction`'s
  *     words: the verdict's reason carries them, and where the notice sets
- *     that reason aside it adds them itself, so nothing can hide a remedy.
+ *     that reason aside it adds them itself, so nothing can hide a remedy;
+ *   - under `fetch-then-confirm` it says the next step is a human's, and
+ *     which values to hand over: only a human may confirm missing evidence,
+ *     after the fetch the remedy's instruction names (in the main checkout,
+ *     or through the common dir where there is none), so no Agent can
+ *     clear it;
+ *   - whatever qualifies the Trunk basis (`basisFacts`, in the strip's
+ *     words) follows the basis label, once there is a notice to qualify;
+ *   - a clone that is not the code repository this wiki records
+ *     (`identityError`, ADR-0059:27) leads with that one configuration
+ *     error in place of the basis label, even over a quiet verdict, followed
+ *     only by the verdict's headline and reason, as the reader's banner shows
+ *     them: every comparison was made against the wrong code, so no citation
+ *     is listed and nothing is to be checked against "the current source",
+ *     which is another repository's (the reader's dialog withholds that
+ *     advice too), and no Page has a remedy of its own to name.
  *
  * It names no tool: Ask's CLI transport reads Pages without `get_source`, so
  * which check to run is left to the tool description and the skills.
  */
 export function freshnessNotice(freshness: PageFreshness): string | null {
-  const remedy = freshness.remedy?.instruction ?? "";
+  if (freshness.identityError) {
+    return freshness.tone === "none"
+      ? freshness.identityError
+      : `${freshness.identityError} ${freshness.headline}. ${freshness.reason}`;
+  }
+  const notice = verdictNotice(freshness);
+  if (!notice || freshness.basisFacts.length === 0) return notice;
+  return `${notice} Trunk basis ${freshness.basis ?? "none"} (${freshness.basisFacts.join(", ")}).`;
+}
+
+/** The notice the verdict alone makes, before anything about the clone is added. */
+function verdictNotice(freshness: PageFreshness): string | null {
+  const instruction = freshness.remedy?.instruction ?? "";
+  const handOff =
+    freshness.remedy?.kind === "fetch-then-confirm"
+      ? // It follows the remedy's instruction, which words the fetch for every
+        // layout (the main checkout, or the common dir where there is none).
+        "A human must run that fetch and confirm in CodeWiki; an Agent cannot. " +
+        `Hand these values to a human: ${freshness.missing.join(", ")}.`
+      : "";
+  const remedy = [instruction, handOff].filter(Boolean).join(" ");
   if (freshness.references === 0) {
     const shelf =
       freshness.role === "category"
@@ -136,8 +183,11 @@ export function freshnessNotice(freshness: PageFreshness): string | null {
   }
   if (freshness.tone === "none" && !remedy) return null;
   // The verdict's reason already names its remedy; this keeps it named
-  // exactly once whatever built the reason.
-  const reason = freshness.reason.includes(remedy) ? freshness.reason : `${freshness.reason} ${remedy}`;
+  // exactly once whatever built the reason. The hand-off is never the
+  // verdict's: the reader's banner speaks to a human, who is the one to act.
+  const named =
+    freshness.reason.includes(instruction) ? freshness.reason : `${freshness.reason} ${instruction}`;
+  const reason = handOff ? `${named} ${handOff}` : named;
   return `${freshness.headline}. ${reason}${facts ? ` ${facts}` : ""}`;
 }
 
@@ -191,9 +241,56 @@ const fileNeighborShape = z.object({
 /** A cycle is its member paths in walk order; `[a, b]` means `a → b → a`. */
 const cycleShape = z.array(z.string());
 
+/**
+ * get_page's description for a server holding `authority`. It maps the
+ * verdict's repair names onto this endpoint's tools (ADR-0041), and ADR-0059
+ * amends that mapping for unattended mode: an Unattended endpoint lists no
+ * `revalidate_page` and refuses every `save_page` update, so there the
+ * rewriting repairs map to no tool and the Agent reports them instead.
+ */
+export function getPageDescription(authority: McpAuthority): string {
+  const repairs =
+    authority === "direct"
+      ? "recommended uses the reader's repair names: on this endpoint refresh " +
+        "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
+        "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
+        "other actions the verdict permits. "
+      : `recommended uses the reader's repair names, and ${UNATTENDED_NO_REWRITE}: refresh, regenerate and ` +
+        "revalidate map to no tool here, and investigate means finding what the missing code became; report the " +
+        "recommendation, and what you found, instead of repairing the Page. alternates lists the other actions the " +
+        "verdict permits. ";
+  return (
+    "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
+    "(state, headline, reason, recommended repair, Lag), the cited References whose code changed or is gone " +
+    "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
+    "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
+    "what rests on them before relying on it. references: 0 means nothing on the Page is " +
+    "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
+    "can read fresh while changed is non-empty. " +
+    repairs +
+    "When freshness.remedy is set, this checkout cannot judge the Page: " +
+    "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
+    "revalidate map to no tool; stop and report remedy.instruction instead. Under remedy fetch-then-confirm the " +
+    "Page holds evidence this code clone lacks (freshness.missing), and humanOnly lists the actions only a human " +
+    "may take: an Agent cannot confirm missing evidence, so they map to no tool on any endpoint; hand the missing " +
+    "values to a human, who fetches in the code repository's main checkout " +
+    `(or ${NO_MAIN_CHECKOUT_FETCH}), as remedy.instruction says, and confirms in CodeWiki. ` +
+    "Each citation in checkoutBehind was " +
+    `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>), and ` +
+    "basisFacts what qualifies it. When identityError is set, the code repository this endpoint reads is " +
+    "not the one the wiki documents: every comparison is against the wrong code, so stop and report it. " +
+    "Errors if no such page exists."
+  );
+}
+
+/**
+ * Register the read tools. `authority` only words the texts that would
+ * otherwise send an Agent to a write tool (ADR-0059); it gates no read.
+ */
 export function registerReadTools(
   server: McpServer,
-  policy: OpsPolicy = {},
+  policy: OpsPolicy,
+  { authority }: { authority: McpAuthority },
 ): void {
   addTool(server, "find_related",
     {
@@ -441,21 +538,7 @@ export function registerReadTools(
   addTool(server, "get_page",
     {
       title: "Get a wiki page",
-      description:
-        "Fetch one page's content by slug or immutable id, with its freshness: the same verdict the reader's banner shows " +
-        "(state, headline, reason, recommended repair, Lag), the cited References whose code changed or is gone " +
-        "(changed), any it could not compare (unchecked, not evidence of change), the Page's citation count and its Role. A Stale or Broken Page may describe code that has moved — " +
-        "check its changed citations against the current source (get_source, where this endpoint exposes it) or qualify " +
-        "what rests on them before relying on it. references: 0 means nothing on the Page is " +
-        "drift-tracked; a Category cites nothing by design (ADR-0032), and an Area's roll-up is coarse (ADR-0048), so it " +
-        "can read fresh while changed is non-empty. recommended uses the reader's repair names: on this endpoint refresh " +
-        "and regenerate both mean rewriting the Page via save_page with its id, revalidate means revalidate_page, and " +
-        "investigate means finding what the missing code became before repairing the citations; alternates lists the " +
-        "other actions the verdict permits. When freshness.remedy is set, this checkout cannot judge the Page: " +
-        "recommended is null (investigate for a Broken Page), alternates is empty, and refresh, regenerate and " +
-        "revalidate map to no tool; stop and report remedy.instruction instead. Each citation in checkoutBehind was " +
-        `${CHECKOUT_BEHIND_MEANING}. basis names the Trunk basis Lag was counted on (<ref>@<sha>). ` +
-        "Errors if no such page exists.",
+      description: getPageDescription(authority),
       inputSchema: { ref: z.string().min(1), cwd: z.string().optional() },
       outputSchema: {
         slug: z.string(),
@@ -577,7 +660,7 @@ export function registerReadTools(
       inputSchema: {},
     },
     async () =>
-      guard(async () => ({ content: text(buildAuthoringGuide()) })),
+      guard(async () => ({ content: text(buildAuthoringGuide(authority)) })),
   );
 
 }

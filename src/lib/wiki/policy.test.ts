@@ -2,14 +2,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { createFakeGit, TRUNK_REMOTE_ENV } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
+import type { CallerAuthority } from "./caller-authority";
+import { _resetPlacementMemoForTests } from "./evidence-placement";
 import {
+  applyPolicyWrites,
   DEFAULT_FRESHNESS_THRESHOLDS,
+  readCodeRoot,
   readWikiPolicy,
   resolveFreshnessThresholds,
   resolveTrunk,
   WIKI_POLICY_FILE,
 } from "./policy";
+import { PageRevisionConflict, prepare, publish, type PageIdentity } from "./publication";
 
 describe("wiki policy", () => {
   let cwd: string;
@@ -27,139 +34,12 @@ describe("wiki policy", () => {
 
   const policyFile = () => join(wikiDir, WIKI_POLICY_FILE);
 
-  describe("resolveTrunk", () => {
-    it("detects origin/HEAD and writes it back so the value is reviewable", async () => {
-      const git = createFakeGit({
-        headSha: "abc1234",
-        trunk: { name: "develop", originDefault: "develop" },
-      });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git, persist: true });
-
-      expect(resolved).toEqual({ ok: true, trunk: "develop", detected: true });
-      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
-        trunk: "develop",
-      });
-    });
-
-    it("probes main then master when origin/HEAD is unset", async () => {
-      const git = createFakeGit({
-        headSha: "abc1234",
-        trunk: { name: "master", originDefault: null, branches: ["master"] },
-      });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git, persist: true });
-
-      expect(resolved).toMatchObject({ ok: true, trunk: "master" });
-    });
-
-    it("prefers a declared trunk over detection, and does not rewrite it", async () => {
-      await writeFile(policyFile(), JSON.stringify({ trunk: "release" }));
-      const git = createFakeGit({
-        headSha: "abc1234",
-        trunk: { name: "release", branches: ["release", "main"], originDefault: "main" },
-      });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git, persist: true });
-
-      expect(resolved).toEqual({ ok: true, trunk: "release", detected: false });
-    });
-
-    it("preserves policy keys CodeWiki does not own", async () => {
-      await writeFile(policyFile(), JSON.stringify({ somethingElse: 42 }));
-      const git = createFakeGit({ headSha: "abc1234" });
-
-      await resolveTrunk({ wikiDir, cwd, git, persist: true });
-
-      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
-        somethingElse: 42,
-        trunk: "main",
-      });
-    });
-
-    it("refuses a declared branch that does not exist locally", async () => {
-      await writeFile(policyFile(), JSON.stringify({ trunk: "gone" }));
-      const git = createFakeGit({ headSha: "abc1234", trunk: { name: "main" } });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git });
-
-      expect(resolved.ok).toBe(false);
-      if (resolved.ok) return;
-      expect(resolved.error).toContain('declares trunk "gone"');
-    });
-
-    it("refuses an unusable declared value instead of passing it to git", async () => {
-      await writeFile(policyFile(), JSON.stringify({ trunk: "--upload-pack=evil" }));
-      const git = createFakeGit({ headSha: "abc1234" });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git });
-
-      expect(resolved.ok).toBe(false);
-      if (resolved.ok) return;
-      expect(resolved.error).toContain("unusable trunk");
-    });
-
-    it("refuses rather than guessing when a policy file cannot be parsed", async () => {
-      await writeFile(policyFile(), "{ not json");
-      const git = createFakeGit({ headSha: "abc1234" });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git });
-
-      expect(resolved.ok).toBe(false);
-      if (resolved.ok) return;
-      expect(resolved.error).toContain("not valid JSON");
-    });
-
-    it("names the probes it tried when no candidate branch exists", async () => {
-      const git = createFakeGit({
-        headSha: "abc1234",
-        trunk: { branches: [], originDefault: null },
-      });
-
-      const resolved = await resolveTrunk({ wikiDir, cwd, git });
-
-      expect(resolved.ok).toBe(false);
-      if (resolved.ok) return;
-      expect(resolved.error).toContain('"main"');
-      expect(resolved.error).toContain('"master"');
-    });
-
-    it("does not conjure a wiki dir to hold a detected value", async () => {
-      // A generation that later fails must not leave a lone policy file behind
-      // in a repo that has no wiki; the next write persists it instead.
-      const absent = join(cwd, "not-generated-yet");
-      const git = createFakeGit({ headSha: "abc1234" });
-
-      const resolved = await resolveTrunk({
-        wikiDir: absent,
-        cwd,
-        git,
-        persist: true,
-      });
-
-      expect(resolved).toMatchObject({ ok: true, trunk: "main" });
-      await expect(readFile(join(absent, WIKI_POLICY_FILE), "utf8")).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-    });
-
-    it("never writes policy when the caller did not claim an anchor-capturing write", async () => {
-      const git = createFakeGit({ headSha: "abc1234" });
-
-      await resolveTrunk({ wikiDir, cwd, git });
-
-      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-    });
-  });
-
   /**
-   * The read-side rule (ADR-0059): a trunk may exist only as its Tracking ref,
-   * the env override is first and never falls through, and nothing persists.
-   * Every case above runs in the default `local` mode, unchanged.
+   * One rule for reads and stamping writes (ADR-0059): a trunk may exist only
+   * as its Tracking ref, the env override is first and never falls through,
+   * and nothing persists.
    */
-  describe("resolveTrunk in basis mode", () => {
+  describe("resolveTrunk", () => {
     beforeEach(() => {
       vi.stubEnv(TRUNK_REMOTE_ENV, "");
     });
@@ -175,18 +55,14 @@ describe("wiki policy", () => {
         trunk: { branches: [], remoteRefs: ["origin/main"] },
       });
 
-      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
         ok: true,
         trunk: "main",
         detected: false,
         localExists: false,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
-      // The write-side rule is today's, untouched until P5.2.
-      const local = await resolveTrunk({ wikiDir, cwd, git });
-      expect(local.ok).toBe(false);
-      if (local.ok) return;
-      expect(local.error).toContain('declares trunk "main", which does not exist');
     });
 
     it("detects a trunk with no local branch through origin/HEAD", async () => {
@@ -195,14 +71,14 @@ describe("wiki policy", () => {
         trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: "main" },
       });
 
-      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
         ok: true,
         trunk: "main",
         detected: true,
         localExists: false,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
-      expect((await resolveTrunk({ wikiDir, cwd, git })).ok).toBe(false);
     });
 
     it("reports both sides of a trunk that has them", async () => {
@@ -211,12 +87,13 @@ describe("wiki policy", () => {
         trunk: { remoteRefs: ["origin/main"] },
       });
 
-      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
         ok: true,
         trunk: "main",
         detected: true,
         localExists: true,
         trackingRef: "origin/main",
+        trackingUnanswered: null,
       });
     });
 
@@ -233,37 +110,33 @@ describe("wiki policy", () => {
         },
       });
 
-      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toEqual({
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
         ok: true,
         trunk: "develop",
         detected: true,
         localExists: false,
         trackingRef: "upstream/develop",
+        trackingUnanswered: null,
       });
     });
 
-    it("makes a stale CODEWIKI_TRUNK_REMOTE an error, where local mode ignores it", async () => {
+    it("makes a stale CODEWIKI_TRUNK_REMOTE an error rather than falling through", async () => {
       vi.stubEnv(TRUNK_REMOTE_ENV, "upstream");
       const git = createFakeGit({
         headSha: "abc1234",
         trunk: { remoteRefs: ["origin/main"] },
       });
 
-      const basis = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
-      expect(basis.ok).toBe(false);
-      if (basis.ok) return;
-      expect(basis.error).toContain(TRUNK_REMOTE_ENV);
-      expect(basis.error).toContain("refs/remotes/upstream/main");
+      const detected = await resolveTrunk({ wikiDir, cwd, git });
+      expect(detected.ok).toBe(false);
+      if (detected.ok) return;
+      expect(detected.error).toContain(TRUNK_REMOTE_ENV);
+      expect(detected.error).toContain("refs/remotes/upstream/main");
       // A configuration error, which Lag quotes rather than calling it no trunk.
-      expect(basis.notFound).toBe(false);
-      expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
-        ok: true,
-        trunk: "main",
-        detected: true,
-      });
+      expect(detected.notFound).toBe(false);
 
       await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
-      const declared = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      const declared = await resolveTrunk({ wikiDir, cwd, git });
       expect(declared).toMatchObject({ ok: false, error: expect.stringContaining(TRUNK_REMOTE_ENV) });
     });
 
@@ -274,7 +147,7 @@ describe("wiki policy", () => {
         headSha: "abc1234",
         trunk: { name: "master", branches: ["master"], remoteRefs: ["upstream/master"], originDefault: null },
       });
-      expect(await resolveTrunk({ wikiDir, cwd, git: found, mode: "basis" })).toMatchObject({
+      expect(await resolveTrunk({ wikiDir, cwd, git: found })).toMatchObject({
         ok: true,
         trunk: "master",
         trackingRef: "upstream/master",
@@ -284,7 +157,7 @@ describe("wiki policy", () => {
         headSha: "abc1234",
         trunk: { branches: [], remoteRefs: ["origin/main"], originDefault: null },
       });
-      const failed = await resolveTrunk({ wikiDir, cwd, git: none, mode: "basis" });
+      const failed = await resolveTrunk({ wikiDir, cwd, git: none });
       expect(failed).toMatchObject({
         ok: false,
         error: expect.stringContaining(TRUNK_REMOTE_ENV),
@@ -298,7 +171,7 @@ describe("wiki policy", () => {
         trunk: { branches: [], originDefault: null },
       });
 
-      const resolved = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      const resolved = await resolveTrunk({ wikiDir, cwd, git });
       expect(resolved.ok).toBe(false);
       if (resolved.ok) return;
       expect(resolved.error).toContain("no origin/HEAD");
@@ -307,11 +180,104 @@ describe("wiki policy", () => {
       expect(resolved.notFound).toBe(true);
 
       await writeFile(policyFile(), JSON.stringify({ trunk: "gone" }));
-      const declared = await resolveTrunk({ wikiDir, cwd, git, mode: "basis" });
+      const declared = await resolveTrunk({ wikiDir, cwd, git });
       expect(declared).toMatchObject({
         ok: false,
         error: expect.stringContaining('declares trunk "gone", which has no local branch or Tracking ref'),
         notFound: false,
+      });
+    });
+
+    it("refuses an unusable declared value instead of passing it to git", async () => {
+      await writeFile(policyFile(), JSON.stringify({ trunk: "--upload-pack=evil" }));
+      const git = createFakeGit({ headSha: "abc1234" });
+
+      const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+      expect(resolved).toMatchObject({ ok: false, notFound: false });
+      if (resolved.ok) return;
+      expect(resolved.error).toContain("unusable trunk");
+    });
+
+    it("refuses rather than guessing when a policy file cannot be parsed", async () => {
+      await writeFile(policyFile(), "{ not json");
+      const git = createFakeGit({ headSha: "abc1234" });
+
+      const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+      expect(resolved).toMatchObject({ ok: false, notFound: false });
+      if (resolved.ok) return;
+      expect(resolved.error).toContain("not valid JSON");
+    });
+
+    /**
+     * A probe git could not answer is never a negative answer: a stamp check
+     * that read it as "no Tracking ref" would verify HEAD against the local
+     * trunk, and detection that read it as "no such branch" would hand the
+     * trunk to the next candidate and persist that (ADR-0059, I2).
+     */
+    describe("keeps 'could not tell' apart from 'none'", () => {
+      const tip = "a".repeat(40);
+      const graphGit = (
+        refs: Record<string, string>,
+        timeouts: ("trackingRef" | "localBranchExists" | "remoteDefaultBranch")[],
+      ) =>
+        createFakeGit({
+          graph: { commits: [{ sha: tip, parents: [] }], refs, head: tip, timeouts },
+        });
+
+      it("finds a trunk whose Tracking ref it could not check, and says so", async () => {
+        await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+        const git = graphGit(
+          { "refs/heads/main": tip, "refs/remotes/origin/main": tip },
+          ["trackingRef"],
+        );
+
+        expect(await resolveTrunk({ wikiDir, cwd, git })).toEqual({
+          ok: true,
+          trunk: "main",
+          detected: false,
+          localExists: true,
+          trackingRef: null,
+          trackingUnanswered: "git-timed-out",
+        });
+      });
+
+      it("fails a declared trunk it could not check as retryable, not as a policy error", async () => {
+        await writeFile(policyFile(), JSON.stringify({ trunk: "main" }));
+        const git = graphGit({ "refs/remotes/origin/main": tip }, ["trackingRef"]);
+
+        const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+        expect(resolved).toMatchObject({ ok: false, notFound: false, unanswered: "git-timed-out" });
+        if (resolved.ok) return;
+        expect(resolved.error).toContain("git timed out");
+        expect(resolved.error).toContain("Retry.");
+        expect(resolved.error).not.toContain("correct the policy");
+      });
+
+      it("stops detection at a candidate it could not check rather than taking the next", async () => {
+        // origin/HEAD names main; main's local probe times out and it has no
+        // Tracking ref, while master exists. master is not the answer.
+        const git = graphGit({ "refs/heads/main": tip, "refs/heads/master": tip }, [
+          "localBranchExists",
+        ]);
+
+        expect(await resolveTrunk({ wikiDir, cwd, git })).toMatchObject({
+          ok: false,
+          notFound: false,
+          unanswered: "git-timed-out",
+        });
+      });
+
+      it("does not detect past an unreadable origin/HEAD", async () => {
+        const git = graphGit({ "refs/heads/main": tip }, ["remoteDefaultBranch"]);
+
+        const resolved = await resolveTrunk({ wikiDir, cwd, git });
+
+        expect(resolved).toMatchObject({ ok: false, unanswered: "git-timed-out" });
+        if (resolved.ok) return;
+        expect(resolved.error).toContain("origin/HEAD");
       });
     });
 
@@ -321,12 +287,239 @@ describe("wiki policy", () => {
         trunk: { name: "develop", originDefault: "develop" },
       });
 
-      expect(await resolveTrunk({ wikiDir, cwd, git, mode: "basis" })).toMatchObject({
+      expect(await resolveTrunk({ wikiDir, cwd, git })).toMatchObject({
         ok: true,
         trunk: "develop",
         detected: true,
       });
       await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+    });
+  });
+
+  /**
+   * The only writer of a detected trunk (ADR-0047:31): it runs after an
+   * accepted Page write, and adds a key only while it is absent.
+   */
+  describe("applyPolicyWrites", () => {
+    it("merges the detected trunk, preserving keys CodeWiki does not own", async () => {
+      await writeFile(policyFile(), JSON.stringify({ somethingElse: 42, freshness: { lag: 5 } }));
+
+      await applyPolicyWrites(wikiDir, { trunk: "develop" });
+
+      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+        somethingElse: 42,
+        freshness: { lag: 5 },
+        trunk: "develop",
+      });
+    });
+
+    it("creates the file when the wiki has no policy yet", async () => {
+      await applyPolicyWrites(wikiDir, { trunk: "main" });
+
+      expect(await readFile(policyFile(), "utf8")).toBe('{\n  "trunk": "main"\n}\n');
+    });
+
+    it("never overwrites a declared trunk, even an unusable one", async () => {
+      for (const declared of ['{"trunk":"release"}', '{"trunk":42}']) {
+        await writeFile(policyFile(), declared);
+
+        await applyPolicyWrites(wikiDir, { trunk: "main" });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(declared);
+      }
+    });
+
+    it("leaves a policy file nobody can parse exactly as it is", async () => {
+      await writeFile(policyFile(), "{ not json");
+
+      await applyPolicyWrites(wikiDir, { trunk: "main" });
+
+      expect(await readFile(policyFile(), "utf8")).toBe("{ not json");
+    });
+
+    it("is idempotent, and writes nothing for empty writes", async () => {
+      await applyPolicyWrites(wikiDir, {});
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+      await applyPolicyWrites(wikiDir, { trunk: "main" });
+      const once = await readFile(policyFile(), "utf8");
+      await applyPolicyWrites(wikiDir, { trunk: "main" });
+      await applyPolicyWrites(wikiDir, { trunk: "develop" });
+
+      expect(await readFile(policyFile(), "utf8")).toBe(once);
+    });
+  });
+
+  /**
+   * A Wiki repository's code identity (ADR-0059:27): read and validated here,
+   * merge-written only after an accepted interactive stamp lands, never by an
+   * Unattended run or a refused write, and never in the in-repo shape.
+   */
+  describe("code.root", () => {
+    const root = "0123456789abcdef0123456789abcdef01234567";
+
+    it("reads a full lowercase sha as valid, and anything else as absent or invalid", () => {
+      expect(readCodeRoot(null)).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ trunk: "main" })).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ code: {} as { root: string } })).toEqual({ kind: "absent" });
+      expect(readCodeRoot({ code: { root } })).toEqual({ kind: "valid", value: root });
+      const sha256 = "ab".repeat(32);
+      expect(readCodeRoot({ code: { root: sha256 } })).toEqual({ kind: "valid", value: sha256 });
+      for (const raw of [root.slice(0, 12), root.toUpperCase(), ` ${root}`, 42, null]) {
+        expect(readCodeRoot({ code: { root: raw as string } }), String(raw)).toEqual({
+          kind: "invalid",
+          raw,
+        });
+      }
+      for (const code of ["main", [], null]) {
+        expect(readCodeRoot({ code: code as unknown as { root: string } })).toEqual({
+          kind: "invalid",
+          raw: code,
+        });
+      }
+    });
+
+    it("merge-writes code.root beside every key it does not own, the trunk with it", async () => {
+      await writeFile(
+        policyFile(),
+        JSON.stringify({ somethingElse: 42, code: { note: "kept" }, freshness: { lag: 5 } }),
+      );
+
+      await applyPolicyWrites(wikiDir, { trunk: "develop", codeRoot: root });
+
+      expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+        somethingElse: 42,
+        code: { note: "kept", root },
+        freshness: { lag: 5 },
+        trunk: "develop",
+      });
+    });
+
+    it("never overwrites a recorded code.root, even an unusable one, nor an unusable code", async () => {
+      for (const recorded of [
+        `{"trunk":"main","code":{"root":"${"f".repeat(40)}"}}`,
+        '{"trunk":"main","code":{"root":"abc1234"}}',
+        '{"trunk":"main","code":"elsewhere"}',
+      ]) {
+        await writeFile(policyFile(), recorded);
+
+        await applyPolicyWrites(wikiDir, { codeRoot: root });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(recorded);
+      }
+    });
+
+    it("is absent from this repository's own in-repo policy.json", async () => {
+      const dogfood = fileURLToPath(new URL("../../../.codewiki/policy.json", import.meta.url));
+      expect(JSON.parse(await readFile(dogfood, "utf8"))).not.toHaveProperty("code");
+    });
+
+    describe("recorded through Publication", () => {
+      const IDENTITY: PageIdentity = {
+        id: "01POLICYCODEROOTTESTPAGE00",
+        provenance: "outline",
+        parent: null,
+        role: null,
+        generatedBy: { agent_id: "fake", version: "1.0" },
+      };
+      const page = (body: string) =>
+        ["---", "title: Login flow", "type: module", "references: []", "---", "", "# Login flow", "",
+          body, ""].join("\n");
+      const POLICY = JSON.stringify({ trunk: "main" });
+
+      beforeEach(async () => {
+        vi.stubEnv(TRUNK_REMOTE_ENV, "");
+        _resetPlacementMemoForTests();
+        await writeFile(policyFile(), POLICY);
+      });
+
+      afterEach(() => {
+        vi.unstubAllEnvs();
+      });
+
+      /**
+       * A create in the wiki dir. `ignored` makes it a Wiki repository beside
+       * the code clone; without it the wiki dir is in-repo. The trunk's root
+       * lies two first-parent commits under HEAD.
+       */
+      const create = async (authority: CallerAuthority, opts: { ignored?: boolean } = {}) => {
+        const clone = stampingGit({
+          cwd,
+          extraCommits: 2,
+          ...(opts.ignored ? { ignored: [".codewiki/"] } : {}),
+        });
+        const result = await prepare({
+          intent: { kind: "generate", identity: IDENTITY },
+          source: page("Prose that is long enough to read as a real page."),
+          prior: null,
+          cwd,
+          wikiDir,
+          authority,
+          git: clone.git,
+        });
+        return { result, clone };
+      };
+
+      it("is recorded once a human's accepted stamp lands in a wiki repository, and not before", async () => {
+        const { result, clone } = await create("human", { ignored: true });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({ codeRoot: clone.line.at(-1) });
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
+          trunk: "main",
+          code: { root: clone.line.at(-1) },
+        });
+      });
+
+      it("is never recorded by an Unattended run, whose create is accepted", async () => {
+        const { result } = await create("unattended", { ignored: true });
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({});
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
+
+      it("is never recorded by a write refused at publication", async () => {
+        const first = await create("unattended", { ignored: true });
+        if (!first.result.ok) throw new Error("fixture");
+        const written = await publish(first.result.page, { wikiDir, context: "test" });
+        const again = await prepare({
+          intent: { kind: "regen-in-place", identity: IDENTITY },
+          source: page("Replacement prose for the very same Page, long enough to read."),
+          prior: await readFile(written.path, "utf8"),
+          slug: written.slug,
+          cwd,
+          wikiDir,
+          authority: "human",
+          git: first.clone.git,
+        });
+        expect(again.ok && again.page.policyWrites.codeRoot).toBe(first.clone.line.at(-1));
+        if (!again.ok) return;
+        await writeFile(written.path, page("Someone else's newer prose, written meanwhile."), "utf8");
+
+        await expect(publish(again.page, { wikiDir, context: "test" })).rejects.toBeInstanceOf(
+          PageRevisionConflict,
+        );
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
+
+      it("is never written by a stamp into an in-repo wiki", async () => {
+        const { result } = await create("human");
+        expect(result.ok).toBe(true);
+        if (!result.ok) return;
+        expect(result.page.policyWrites).toEqual({});
+
+        await publish(result.page, { wikiDir, context: "test" });
+
+        expect(await readFile(policyFile(), "utf8")).toBe(POLICY);
+      });
     });
   });
 

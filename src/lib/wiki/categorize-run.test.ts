@@ -27,7 +27,7 @@ const { runCategorization } = await import("./categorize-run");
 
 const agent = createFakeAgent({ respond: [] });
 const run = (git = createFakeGit({ headSha: "abc1234" })) =>
-  runCategorization({ cwd: "/repo", wikiDir: "/repo/.codewiki", agent, git });
+  runCategorization({ cwd: "/repo", wikiDir: "/repo/.codewiki", agent, authority: "human", git });
 
 beforeEach(() => {
   vi.clearAllMocks();

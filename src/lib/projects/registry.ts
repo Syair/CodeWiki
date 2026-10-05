@@ -36,6 +36,7 @@ import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/wiki/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
+import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
 import { withExpandLocks } from "@/lib/wiki/expand-lock";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
@@ -413,19 +414,12 @@ function assertOwnableOutputPath(outputPath: string, projectPath: string): void 
 }
 
 /**
- * Whether the host filesystem is case-insensitive. Windows and default macOS
- * (APFS/HFS+) treat `…/Wiki` and `…/wiki` as the SAME directory; most Linux
- * filesystems do not. We key off the OS rather than probing, because the paths
- * we compare often don't exist yet (a redirect targets a not-yet-created dir).
- */
-const CASE_INSENSITIVE_FS =
-  process.platform === "win32" || process.platform === "darwin";
-
-/**
  * Canonical form of a path for *equality comparison* (ADR-0023). `resolve()`
  * normalizes separators and `.`/`..` but not case, so on a case-insensitive
  * volume two paths that name the same directory can compare unequal. Fold case
- * there. The fold is conservative — on a case-sensitive volume that happens to
+ * there ({@link CASE_INSENSITIVE_FS}, keyed off the OS rather than probed,
+ * because the paths compared here often don't exist yet: a redirect targets a
+ * not-yet-created dir). The fold is conservative — on a case-sensitive volume that happens to
  * be mounted on macOS it may over-match — but a false collision (we refuse a
  * redirect) is far safer than a missed one (two wikis silently corrupt a dir).
  */

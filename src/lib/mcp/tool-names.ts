@@ -50,8 +50,25 @@ export type McpToolName =
   | (typeof MCP_READ_TOOL_NAMES)[number]
   | (typeof MCP_WRITE_TOOL_NAMES)[number];
 
+/**
+ * Write tools only a direct-authority server registers. An Unattended run
+ * never Revalidates (ADR-0059), so the unattended Live endpoint drops
+ * `revalidate_page`; `save_page` stays, refusing updates and taking creates.
+ */
+export const MCP_DIRECT_ONLY_TOOL_NAMES = [
+  "revalidate_page",
+] as const satisfies readonly (typeof MCP_WRITE_TOOL_NAMES)[number][];
+
 /** Every tool the default (writable) server lists, in `tools/list` sort order. */
 export const MCP_TOOL_NAMES: readonly McpToolName[] = [
   ...MCP_READ_TOOL_NAMES,
   ...MCP_WRITE_TOOL_NAMES,
 ].sort();
+
+/**
+ * Every tool a writable server running Unattended lists (ADR-0059): the same
+ * declarations minus the direct-only tools, in `tools/list` sort order.
+ */
+export const MCP_UNATTENDED_TOOL_NAMES: readonly McpToolName[] = MCP_TOOL_NAMES.filter(
+  (name) => !(MCP_DIRECT_ONLY_TOOL_NAMES as readonly string[]).includes(name),
+).sort();

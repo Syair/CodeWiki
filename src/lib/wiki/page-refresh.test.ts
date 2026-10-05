@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
@@ -7,7 +7,6 @@ import {
   createFakeGit,
   TRUNK_REMOTE_ENV,
   type FakeCommitGraph,
-  type FakeGitFixture,
   type GitPort,
 } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
@@ -23,6 +22,7 @@ import {
   type RefreshPageResult,
   type RefreshPagesOptions,
 } from "./page-refresh";
+import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
 import { fixedPlacement } from "./evidence-placement";
 import type { RefreshRunReport } from "./refresh-timing";
@@ -32,13 +32,22 @@ const TRACKED_SOURCES = ["src/auth.ts", "src/admin.ts", "src/session.ts"];
 
 /**
  * A fake git whose cited sources are committed and clean, so the clean-source
- * refusal (ADR-0039) lets a refresh through unless a test says otherwise.
+ * refusal (ADR-0039) lets a refresh through unless a test says otherwise, and
+ * whose HEAD is on origin/main, so the Run anchor passes the stamp check (I2).
  * `createFakeGit` answers null for both listings by default, which that
  * refusal reads as "cannot tell" and refuses.
  */
-function cleanGit(fixture: FakeGitFixture = {}): GitPort {
-  return createFakeGit({ dirtyFiles: [], files: TRACKED_SOURCES, ...fixture });
+function cleanGit(cwd: string, fixture: Omit<StampingGitOptions, "cwd"> = {}): GitPort {
+  return stampingGit({ cwd, dirtyFiles: [], files: TRACKED_SOURCES, ...fixture }).git;
 }
+
+/**
+ * The stamp every Page refreshed against {@link cleanGit} carries: its history
+ * is the same whatever the cwd, so its HEAD always stamps as this.
+ */
+const STAMP = stampingGit({ cwd: tmpdir() }).stamp;
+/** The Run anchor a refresh against {@link cleanGit} reports. */
+const RUN_ANCHOR = { sha: STAMP, trunk: "main", ref: "origin/main" };
 
 describe("bounded ordered worker pool", () => {
   it("bounds work, preserves input order, and settles every item before the earliest error", async () => {
@@ -231,12 +240,12 @@ describe("incremental Page refresh", () => {
   it("applies an exact localized patch and preserves unaffected Page content", async () => {
     const agent = createFakeAgent({ respond: patch });
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
       }),
@@ -248,7 +257,7 @@ describe("incremental Page refresh", () => {
       attempts: 1,
       editsApplied: 1,
       // The Run anchor comes back with the result, equal to the Page's stamp.
-      anchor: { sha: "new1234", trunk: "main" },
+      anchor: RUN_ANCHOR,
     });
     const written = await readFile(pagePath, "utf8");
     expect(written).toContain("This hand-written nuance must survive");
@@ -260,7 +269,7 @@ describe("incremental Page refresh", () => {
     expect(split?.frontmatter.role).toBe("content");
     expect(split?.frontmatter.parent).toBe("PARENT_AUTH");
     expect(split?.frontmatter.provenance).toBe("outline");
-    expect(split?.frontmatter.generated_at_sha).toBe("new1234");
+    expect(split?.frontmatter.generated_at_sha).toBe(STAMP);
     expect(split?.frontmatter.generated_by?.agent_id).toBe("fake");
     expect(split?.frontmatter.references[0]).toMatchObject({
       kind: "symbol",
@@ -303,12 +312,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -332,12 +341,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -379,12 +388,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -411,12 +420,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -436,6 +445,13 @@ describe("incremental Page refresh", () => {
       vi.unstubAllEnvs();
     });
 
+    /**
+     * What a write would leave in the wiki dir: Pages and policy.json. A
+     * run's timing report under `.cache/` is run state, written refused or not.
+     */
+    const pagesAndPolicy = async () =>
+      (await readdir(wikiDir)).filter((name) => name !== ".cache").sort();
+
     it("refuses a Page whose anchor is newer than HEAD before any Agent call", async () => {
       // The newer commit added the cited file: this checkout simply lacks it,
       // which must read as a pull, not as a Page that needs regenerating.
@@ -445,11 +461,12 @@ describe("incremental Page refresh", () => {
       const agent = createFakeAgent({ respond: [] });
 
       const result = await refreshPage({
+        authority: "human",
         slug: "login-flow",
         agent,
         cwd,
         wikiDir,
-        git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
         placement: fixedPlacement(
           (value) => ({ class: "newer", full: value.padEnd(40, "0"), line: "tracking" }),
           {
@@ -472,6 +489,9 @@ describe("incremental Page refresh", () => {
         remedy: "pull",
         code: "checkout-behind",
         values: ["old0000"],
+        // A pull is advice, not a confirmation to time: only a Missing-evidence
+        // refusal carries a read time.
+        readAt: null,
       });
       const message = result.status === "needs-checkout-remedy" ? result.message : "";
       expect(message).toContain("old0000");
@@ -481,6 +501,312 @@ describe("incremental Page refresh", () => {
       expect(message).toContain("No Agent was called and nothing was written.");
       expect(agent.calls).toHaveLength(0);
       expect(await readFile(pagePath, "utf8")).toBe(before);
+    });
+
+    it("judges the Run anchor against the Page on disk before any Agent call (Monotone capture)", async () => {
+      // The run's placement found the Page on the line, so the drift-level
+      // refusal lets it through; but the Run anchor, read after preparation,
+      // stamps a commit behind the Page's own anchor: HEAD moved back while
+      // the run prepared. Monotone capture (I6) judges that stamp against the
+      // Page on disk once the anchor is minted, so no Agent is paid for a
+      // proposal publication would refuse; the Page needs a pull, and nothing
+      // about its prose needs repairing.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const anchored = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${tip.stamp}`);
+      await writeFile(pagePath, anchored, "utf8");
+      const listing = await pagesAndPolicy();
+      // An empty script throws on any call, so a paid call cannot hide.
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], extraCommits: 1, behind: 1 }),
+        placement: fixedPlacement(),
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(anchored);
+      // A refused write persists nothing: not the Page, not the detected trunk.
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
+    it("refuses evidence a wiki repository's code clone lacks before any Agent call, with its read time", async () => {
+      // The wiki dir is ignored by the code repository, so the Page's anchor,
+      // absent from this clone, may simply be newer than its last fetch. The
+      // drift report compares an absent value rather than holding it back, so
+      // only Monotone capture against the Run anchor refuses it.
+      const missing = "f00d".repeat(10);
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${missing}`);
+      await writeFile(pagePath, held, "utf8");
+      const listing = await pagesAndPolicy();
+      const agent = createFakeAgent({ respond: [] });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], ignored: [".codewiki/"] }),
+        now: () => new Date("2026-07-24T04:00:01.500Z"),
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "evidence-missing",
+        // A human fetches in the main checkout, then confirms (ADR-0059).
+        remedy: "fetch-then-confirm",
+        values: [missing],
+        // Rounded down to the coarsest FETCH_HEAD mtime granularity.
+        readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+        message: expect.stringContaining("Missing-evidence confirmation"),
+      });
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
+    it("reads a shallow wiki repository clone's refused Run anchor as its Checkout remedy, single and batch", async () => {
+      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // Publication refuses every stamp from it as shallow history, whatever
+      // the Page holds. The run's own placement is fixed, so only the Run
+      // anchor, read from the clone itself, can see it.
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+        ignored: [".codewiki/"],
+      });
+      clone.graph.shallow = { boundary: [clone.head] };
+      const second = pageSource("PAGE_TWO", "Login two");
+      await writeFile(join(wikiDir, "login-two.mdx"), second, "utf8");
+      const before = await readFile(pagePath, "utf8");
+      const listing = await pagesAndPolicy();
+      // An empty script throws on any call, so a paid call cannot hide.
+      const agent = createFakeAgent({ respond: [] });
+      const refused = (slug: string) => ({
+        status: "needs-checkout-remedy",
+        slug,
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        // The clone's remedy, not any value of the Page's.
+        values: [],
+        readAt: null,
+        message: expect.stringContaining(
+          "Fetch full history (git fetch --unshallow) in the code repository before any write",
+        ),
+      });
+
+      const single = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+        placement: fixedPlacement(),
+      });
+      expect(single).toEqual(refused("login-flow"));
+
+      const batch = await refreshPages({
+        authority: "human",
+        slugs: ["login-flow", "login-two"],
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+        placement: fixedPlacement(),
+      });
+      expect(batch.pages).toEqual([
+        { slug: "login-flow", result: refused("login-flow") },
+        { slug: "login-two", result: refused("login-two") },
+      ]);
+      expect(batch.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2 });
+
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(pagePath, "utf8")).toBe(before);
+      expect(await readFile(join(wikiDir, "login-two.mdx"), "utf8")).toBe(second);
+      expect(await pagesAndPolicy()).toEqual(listing);
+    });
+
+    it("judges the Page again at publication, after the branch holding its evidence is deleted", async () => {
+      // The Page's anchor sits on a feature branch: off the trunk's line but
+      // in the clone, so the preflight allows replacing it (ADR-0040:19's
+      // recovery). While the Agent works the branch is deleted, and in a
+      // wiki repository a value the clone no longer reaches may be newer than
+      // its last fetch. Publication re-judges the prior with a placement
+      // opened under its lock, and reports the refusal as its Checkout
+      // remedy, never as a repair or an invalid Page.
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+        ignored: [".codewiki/"],
+      });
+      const feature = "fea7".repeat(10);
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${feature}`);
+      await writeFile(pagePath, held, "utf8");
+      const agent = createFakeAgent({
+        respond: () => {
+          delete clone.graph.refs["refs/heads/feature"];
+          return patch;
+        },
+      });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(result).toMatchObject({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "evidence-missing",
+        values: [feature],
+        readAt: expect.any(Number),
+      });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
+    });
+
+    /**
+     * A clone whose HEAD, local main and origin/main are one commit, plus a
+     * feature commit on top of it that only `refs/heads/feature` reaches.
+     * `land()` fast-forwards origin/main onto the feature commit, as a merge
+     * and a fetch during an Agent run would.
+     */
+    const withFeatureBranch = (feature: string) => {
+      const clone = stampingGit({
+        cwd,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+      });
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      return {
+        git: clone.git,
+        land: () => {
+          clone.graph.refs["refs/remotes/origin/main"] = feature;
+        },
+      };
+    };
+
+    it("judges the Page again at publication, after a fetch lands its evidence on origin/main", async () => {
+      // The Page's anchor F is one commit past HEAD on a feature branch: off
+      // the trunk's line, so the preflight lets the Run anchor replace it
+      // (ADR-0040:19's recovery). While the Agent works, the branch is merged
+      // and fetched: F is now on origin/main's first-parent line, newer than
+      // the stamp. The lines the anchor's placement walked before the Agent
+      // ran still say otherwise, so publication judges I6 with a placement
+      // of its own, opened under its lock: a stamp may not move F backward.
+      const feature = "fea8".repeat(10);
+      const clone = withFeatureBranch(feature);
+      const held = pageSource().replace("generated_at_sha: old0000", `generated_at_sha: ${feature}`);
+      await writeFile(pagePath, held, "utf8");
+      const listing = await pagesAndPolicy();
+      const agent = createFakeAgent({
+        respond: () => {
+          clone.land();
+          return patch;
+        },
+      });
+
+      const result = await refreshPage({
+        authority: "human",
+        slug: "login-flow",
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(result).toEqual({
+        status: "needs-checkout-remedy",
+        slug: "login-flow",
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [feature],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(pagePath, "utf8")).toBe(held);
+      // A refused write persists nothing: not the Page, not the detected
+      // trunk. The Routing map the candidate was validated against is a
+      // derived cache, built before publication judged anything.
+      expect((await pagesAndPolicy()).filter((name) => name !== "index.json")).toEqual(listing);
+    });
+
+    it("judges each group again as it lands, after a fetch moves origin/main during its Agent call", async () => {
+      // The batch's form of the case above: two Pages in one group, one of
+      // them holding the feature commit. The group's commit opens its own
+      // placement under the lock, so the fetch is seen there; the sibling,
+      // whose evidence the fetch leaves behind the stamp, still lands.
+      const feature = "fea9".repeat(10);
+      const clone = withFeatureBranch(feature);
+      const held = pageSource("PAGE_FEATURE", "Login feature").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${feature}`,
+      );
+      await writeFile(join(wikiDir, "login-feature.mdx"), held, "utf8");
+      const slugs = ["login-flow", "login-feature"];
+      const agent = createFakeAgent({
+        respond: (prompt) => {
+          clone.land();
+          return answerFor(prompt, slugs);
+        },
+      });
+
+      const result = await refreshPages({
+        authority: "human",
+        slugs,
+        agent,
+        cwd,
+        wikiDir,
+        git: clone.git,
+      });
+
+      expect(agent.calls).toHaveLength(1);
+      expect(result.pages).toEqual([
+        { slug: "login-flow", result: expect.objectContaining({ status: "updated" }) },
+        {
+          slug: "login-feature",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-feature",
+            code: "checkout-behind",
+            remedy: "pull",
+            values: [feature],
+            readAt: null,
+            message: expect.stringContaining("Monotone capture"),
+          },
+        },
+      ]);
+      expect(result.metrics.outcomes).toEqual({ updated: 1, "needs-checkout-remedy": 1 });
+      expect(await readFile(join(wikiDir, "login-feature.mdx"), "utf8")).toBe(held);
     });
 
     it("counts only the citation a newer Location commit holds back", async () => {
@@ -494,11 +820,12 @@ describe("incremental Page refresh", () => {
       const agent = createFakeAgent({ respond: [] });
 
       const result = await refreshPage({
+        authority: "human",
         slug: "login-flow",
         agent,
         cwd,
         wikiDir,
-        git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+        git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
         placement: fixedPlacement((value) =>
           value === c2
             ? { class: "newer", full: c2, line: "tracking" }
@@ -523,13 +850,21 @@ describe("incremental Page refresh", () => {
         "utf8",
       );
       // c1 ─ c2: main holds the Pages' anchor, HEAD is checked out behind it.
+      // HEAD is still on main's line (no Tracking ref), so the Run anchor is
+      // accepted and every refusal below is the Pages' own.
       const graph: FakeCommitGraph = {
         commits: [{ sha: c1 }, { sha: c2, parents: [c1] }],
         refs: { "refs/heads/main": c2 },
         head: c1,
         gitVersion: "git version 2.45.0",
+        workTree: { toplevel: await realpath(cwd) },
       };
-      const fake = cleanGit({ graph, headSha: c1, changedFiles: ["src/auth.ts"] });
+      const fake = createFakeGit({
+        graph,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+      });
       let opens = 0;
       const git: GitPort = {
         ...fake,
@@ -541,6 +876,7 @@ describe("incremental Page refresh", () => {
       const agent = createFakeAgent({ respond: [] });
 
       const result = await refreshPages({
+        authority: "human",
         slugs: ["login-flow", "login-two"],
         agent,
         cwd,
@@ -548,7 +884,9 @@ describe("incremental Page refresh", () => {
         git,
       });
 
-      expect(opens).toBe(1);
+      // One placement for the batch's preparation and one for its Run anchor,
+      // which must read HEAD after preparation: never one per Page.
+      expect(opens).toBe(2);
       expect(agent.calls).toHaveLength(0);
       expect(result.metrics.agentCalls).toBe(0);
       expect(result.pages.map(({ result: page }) => page.status)).toEqual([
@@ -559,6 +897,87 @@ describe("incremental Page refresh", () => {
       // Counted under its own status, never as a Page needing repair.
       expect(result.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2 });
       expect(await readFile(pagePath, "utf8")).toBe(anchored);
+    });
+
+    it("judges each prepared Page against the Run anchor before any group is paid, and refreshes the rest", async () => {
+      // A wiki repository whose checkout is one commit behind origin/main.
+      // The run's placement is fixed, so the drift-level refusal lets every
+      // Page through; only Monotone capture against the Run anchor can tell
+      // the three apart:
+      // - "login-ahead" holds origin/main's tip, newer than the stamp (pull);
+      // - "login-missing" holds a commit this code clone lacks, which may be
+      //   newer than its last fetch (evidence missing);
+      // - "login-flow" holds a malformed stamp, which never was a commit and
+      //   may be replaced.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const missing = "f00d".repeat(10);
+      const ahead = pageSource("PAGE_AHEAD", "Login ahead").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${tip.stamp}`,
+      );
+      const held = pageSource("PAGE_MISSING", "Login missing").replace(
+        "generated_at_sha: old0000",
+        `generated_at_sha: ${missing}`,
+      );
+      await writeFile(join(wikiDir, "login-ahead.mdx"), ahead, "utf8");
+      await writeFile(join(wikiDir, "login-missing.mdx"), held, "utf8");
+      const agent = createFakeAgent({ respond: patch });
+
+      const result = await refreshPages({
+        authority: "human",
+        slugs: ["login-ahead", "login-missing", "login-flow"],
+        agent,
+        cwd,
+        wikiDir,
+        git: cleanGit(cwd, {
+          changedFiles: ["src/auth.ts"],
+          extraCommits: 1,
+          behind: 1,
+          ignored: [".codewiki/"],
+        }),
+        placement: fixedPlacement(),
+        now: () => new Date("2026-07-24T04:00:01.500Z"),
+      });
+
+      expect(result.pages).toEqual([
+        {
+          slug: "login-ahead",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-ahead",
+            code: "checkout-behind",
+            remedy: "pull",
+            values: [tip.stamp],
+            readAt: null,
+            message: expect.stringContaining("Monotone capture"),
+          },
+        },
+        {
+          slug: "login-missing",
+          result: {
+            status: "needs-checkout-remedy",
+            slug: "login-missing",
+            code: "evidence-missing",
+            remedy: "fetch-then-confirm",
+            values: [missing],
+            readAt: Date.parse("2026-07-24T04:00:00.000Z"),
+            message: expect.stringContaining("Missing-evidence confirmation"),
+          },
+        },
+        { slug: "login-flow", result: expect.objectContaining({ status: "updated" }) },
+      ]);
+      // Only the sibling was paid for, alone in its group.
+      expect(agent.calls).toHaveLength(1);
+      expect(agent.calls[0].prompt).toContain("id: PAGE_LOGIN");
+      expect(agent.calls[0].prompt).not.toContain("PAGE_AHEAD");
+      expect(agent.calls[0].prompt).not.toContain("PAGE_MISSING");
+      expect(result.metrics.agentCalls).toBe(1);
+      expect(result.metrics.outcomes).toEqual({ "needs-checkout-remedy": 2, updated: 1 });
+      expect(await readFile(join(wikiDir, "login-ahead.mdx"), "utf8")).toBe(ahead);
+      expect(await readFile(join(wikiDir, "login-missing.mdx"), "utf8")).toBe(held);
+      expect(splitPage(await readFile(pagePath, "utf8"))?.frontmatter.generated_at_sha).toBe(
+        result.anchor?.sha,
+      );
     });
   });
 
@@ -578,12 +997,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -612,11 +1031,12 @@ describe("incremental Page refresh", () => {
     const agent = createFakeAgent({ respond: [ambiguous, ambiguous] });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -643,11 +1063,12 @@ describe("incremental Page refresh", () => {
     const agent = createFakeAgent({ respond: [overlapping, overlapping] });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -669,11 +1090,12 @@ describe("incremental Page refresh", () => {
     const agent = createFakeAgent({ respond: [tooMany, tooMany] });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"] }),
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"] }),
     });
 
     expect(result).toMatchObject({ status: "needs-full-repair", attempts: 2 });
@@ -687,12 +1109,12 @@ describe("incremental Page refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -723,12 +1145,12 @@ describe("incremental Page refresh", () => {
     };
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -752,12 +1174,12 @@ describe("incremental Page refresh", () => {
     };
 
     const result = await refreshPage({
+      authority: "human",
       slug: "login-flow",
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -821,12 +1243,12 @@ describe("grouped incremental Page refresh", () => {
     let commitCalls = 0;
     let mutationCount = 0;
     const result = await refreshPages({
+      authority: "human",
       slugs: ["login-flow", "admin-login-flow"],
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
       }),
@@ -885,12 +1307,12 @@ describe("grouped incremental Page refresh", () => {
     }> = [];
 
     await refreshPages({
+      authority: "human",
       slugs: ["login-flow", "admin-login-flow"],
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
         dirtyFiles: [],
       }),
@@ -923,12 +1345,12 @@ describe("grouped incremental Page refresh", () => {
     });
 
     const result = await refreshPages({
+      authority: "human",
       slugs: ["login-flow", "admin-login-flow"],
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -977,12 +1399,12 @@ describe("grouped incremental Page refresh", () => {
     };
 
     const result = await refreshPages({
+      authority: "human",
       slugs: ["login-flow", "admin-login-flow"],
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
+      git: cleanGit(cwd, {
         changedFiles: ["src/auth.ts"],
       }),
     });
@@ -1091,8 +1513,7 @@ describe("fast batch refresh", () => {
   let cwd: string;
   let wikiDir: string;
   const onTrunk = () =>
-    cleanGit({
-      headSha: "new1234",
+    cleanGit(cwd, {
       changedFiles: ["src/auth.ts"],
       dirtyFiles: [],
     });
@@ -1140,15 +1561,12 @@ describe("fast batch refresh", () => {
     const agent = createFakeAgent({ respond: [] });
 
     const result = await refreshPages({
+      authority: "human",
       slugs,
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
-        changedFiles: ["src/auth.ts"],
-        trunk: { branch: "feature/refresh", headOnTrunk: false },
-      }),
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], branch: "feature/refresh" }),
     });
 
     expect(agent.calls).toHaveLength(0);
@@ -1165,18 +1583,15 @@ describe("fast batch refresh", () => {
     expect(report).toMatchObject({ kind: "batch", status: "refused", agentCalls: 0 });
 
     const single = await refreshPage({
+      authority: "human",
       slug: slugs[0],
       agent,
       cwd,
       wikiDir,
-      git: cleanGit({
-        headSha: "new1234",
-        changedFiles: ["src/auth.ts"],
-        trunk: { branch: "HEAD", headOnTrunk: false },
-      }),
+      git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], detached: true }),
     });
     expect(single.status).toBe("invalid");
-    expect(JSON.stringify(single)).toContain("detached HEAD");
+    expect(JSON.stringify(single)).toContain("HEAD is detached at");
     expect(agent.calls).toHaveLength(0);
   });
 
@@ -1184,19 +1599,27 @@ describe("fast batch refresh", () => {
     "stamps every Page with the one anchor the run resolved, wherever HEAD moves after",
     async () => {
       const slugs = await writePages(4);
-      const headSha = vi
-        .fn<GitPort["headSha"]>()
-        .mockResolvedValueOnce("new1234")
-        .mockResolvedValue("later99");
-      const git: GitPort = {
-        ...onTrunk(),
-        headSha,
-        // Both commits sit on the Trunk, so a Page that resolved its own
-        // anchor would publish too — stamped with the later one.
-        firstParentContains: async () => true,
-      };
+      // origin/main is [later, earlier]. HEAD reads as `earlier` for the
+      // batch's preparation and for its Run anchor, then as `later`. Both sit
+      // on the Tracking ref's line, so a Page that resolved its own anchor
+      // would publish too, stamped with the later one.
+      const history = stampingGit({
+        cwd,
+        extraCommits: 1,
+        dirtyFiles: [],
+        files: TRACKED_SOURCES,
+        changedFiles: ["src/auth.ts"],
+      });
+      const [later, earlier] = history.line;
+      const headFullSha = vi
+        .fn<GitPort["headFullSha"]>()
+        .mockResolvedValueOnce({ ok: true, value: earlier })
+        .mockResolvedValueOnce({ ok: true, value: earlier })
+        .mockResolvedValue({ ok: true, value: later });
+      const git: GitPort = { ...history.git, headFullSha };
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent: createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) }),
         cwd,
@@ -1210,7 +1633,7 @@ describe("fast batch refresh", () => {
       );
       // The result names the anchor the run stamped, not wherever HEAD went:
       // it is what a PR body or commit trailer will cite for these Pages.
-      expect(result.anchor).toEqual({ sha: "new1234", trunk: "main" });
+      expect(result.anchor).toEqual({ sha: earlier.slice(0, 12), trunk: "main", ref: "origin/main" });
       for (const slug of slugs) {
         expect(splitPage(await pageText(slug))?.frontmatter.generated_at_sha).toBe(
           result.anchor?.sha,
@@ -1219,7 +1642,14 @@ describe("fast batch refresh", () => {
       for (const { result: page } of result.pages) {
         expect(page.status === "updated" && page.anchor).toEqual(result.anchor);
       }
-      expect(headSha).toHaveBeenCalledTimes(1);
+      // Preparation and the Run anchor read HEAD once each, and each group's
+      // commit once more (four Pages make groups of three and one): Monotone
+      // capture (ADR-0059) judges the preflight with the Run anchor's own
+      // placement, and publication with one placement per group, opened under
+      // that group's lock, never one per Page. Publication stamps the carried
+      // anchor, never one of its own, so the later HEAD those opens read
+      // never reaches a Page.
+      expect(headFullSha).toHaveBeenCalledTimes(4);
     },
     60_000,
   );
@@ -1243,12 +1673,12 @@ describe("fast batch refresh", () => {
       }));
 
       const result = await refreshPages({
+        authority: "human",
         slugs: all,
         agent,
         cwd,
         wikiDir,
-        git: cleanGit({
-          headSha: "new1234",
+        git: cleanGit(cwd, {
           changedFiles: ["src/auth.ts", "src/admin.ts"],
           // A dirty file no stale citation points into refuses nothing.
           dirtyFiles: ["src/admin.ts", "README.md"],
@@ -1272,7 +1702,7 @@ describe("fast batch refresh", () => {
       expect(result.metrics.outcomes).toMatchObject({ updated: 2, "needs-clean-source": 1 });
 
       // Its clean siblings still publish, each stamped with the run's anchor.
-      expect(result.anchor).toEqual({ sha: "new1234", trunk: "main" });
+      expect(result.anchor).toEqual(RUN_ANCHOR);
       for (const slug of slugs) {
         expect(bySlug.get(slug)).toMatchObject({ status: "updated", anchor: result.anchor });
         expect(splitPage(await pageText(slug))?.frontmatter.generated_at_sha).toBe(
@@ -1283,12 +1713,12 @@ describe("fast batch refresh", () => {
       // A single-Page refresh refuses the same way, with no Agent call at all.
       const single = createFakeAgent({ respond: [] });
       const alone = await refreshPage({
+        authority: "human",
         slug: dirtyPage,
         agent: single,
         cwd,
         wikiDir,
-        git: cleanGit({
-          headSha: "new1234",
+        git: cleanGit(cwd, {
           changedFiles: ["src/admin.ts"],
           dirtyFiles: ["src/admin.ts"],
         }),
@@ -1310,12 +1740,12 @@ describe("fast batch refresh", () => {
       const agent = createFakeAgent({ respond: [] });
 
       const result = await refreshPage({
+        authority: "human",
         slug,
         agent,
         cwd,
         wikiDir,
-        git: cleanGit({
-          headSha: "new1234",
+        git: cleanGit(cwd, {
           changedFiles: ["src/auth.ts"],
           files: ["src/admin.ts"],
         }),
@@ -1341,13 +1771,14 @@ describe("fast batch refresh", () => {
       // leaves cleanliness unproven; neither is needed to resolve the anchor.
       for (const unknown of [{ dirtyFiles: undefined }, { files: undefined }]) {
         const batch = await refreshPages({
+          authority: "human",
           slugs,
           agent,
           cwd,
           wikiDir,
-          git: cleanGit({ headSha: "new1234", changedFiles: ["src/auth.ts"], ...unknown }),
+          git: cleanGit(cwd, { changedFiles: ["src/auth.ts"], ...unknown }),
         });
-        expect(batch.anchor).toEqual({ sha: "new1234", trunk: "main" });
+        expect(batch.anchor).toEqual(RUN_ANCHOR);
         for (const { result } of batch.pages) {
           expect(result).toMatchObject({ status: "needs-clean-source", paths: ["src/auth.ts"] });
           expect(result.status === "needs-clean-source" && result.message).toContain(
@@ -1403,12 +1834,12 @@ describe("fast batch refresh", () => {
       const agent = createFakeAgent({ respond: patch });
 
       const result = await refreshPage({
+        authority: "human",
         slug: "mixed",
         agent,
         cwd,
         wikiDir,
-        git: cleanGit({
-          headSha: "new1234",
+        git: cleanGit(cwd, {
           changedFiles: ["src/auth.ts", "src/session.ts"],
           // Dirty, but only under the Fresh citation: the Agent is shown
           // nothing of it, and its captured hash already vouches for its bytes.
@@ -1416,7 +1847,7 @@ describe("fast batch refresh", () => {
         }),
       });
 
-      expect(result).toMatchObject({ status: "updated", anchor: { sha: "new1234" } });
+      expect(result).toMatchObject({ status: "updated", anchor: { sha: STAMP } });
       expect(agent.calls).toHaveLength(1);
       expect(agent.calls[0].prompt).not.toContain("export function session");
       expect(await pageText("mixed")).toContain(REFRESHED);
@@ -1442,8 +1873,7 @@ describe("fast batch refresh", () => {
         pageSource("PAGE_ADMIN", "Admin flow").replaceAll("src/auth.ts", "src/admin.ts"),
         "utf8",
       );
-      const git = cleanGit({
-        headSha: "new1234",
+      const git = cleanGit(cwd, {
         changedFiles: ["src/auth.ts", "src/admin.ts"],
       });
       const dirtyFiles = vi.fn<GitPort["dirtyFiles"]>(async () => {
@@ -1453,6 +1883,7 @@ describe("fast batch refresh", () => {
       const slugs = [slug, "admin-flow"];
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent: createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) }),
         cwd,
@@ -1480,6 +1911,7 @@ describe("fast batch refresh", () => {
     const agent = createFakeAgent({ respond: [] });
 
     const result = await refreshPage({
+      authority: "human",
       slug: "fresh",
       agent,
       cwd,
@@ -1502,24 +1934,27 @@ describe("fast batch refresh", () => {
       // after the anchor is read. A run that read the anchor before preparing
       // would prepare from the newer bytes, pass publication's revision check,
       // and stamp an anchor older than the evidence the Agent saw.
+      // HEAD is read once when the run's placement opens for preparation and
+      // once more for the Run anchor; the move lands with that second read.
       const headMovesAfterAnchor = (): GitPort => {
         const git = onTrunk();
-        let moved = false;
+        let reads = 0;
         return {
           ...git,
-          async firstParentContains(dir, branch, sha) {
-            const onTrunkNow = await git.firstParentContains(dir, branch, sha);
-            if (!moved) {
-              moved = true;
+          async headFullSha(dir) {
+            const head = await git.headFullSha(dir);
+            reads += 1;
+            if (reads === 2) {
               await writeFile(join(cwd, "src", "auth.ts"), FAST_FORWARDED_SOURCE, "utf8");
             }
-            return onTrunkNow;
+            return head;
           },
         };
       };
       const agent = createFakeAgent({ respond: (prompt) => answerFor(prompt, slugs) });
 
       const batch = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1533,6 +1968,7 @@ describe("fast batch refresh", () => {
 
       await writeFile(join(cwd, "src", "auth.ts"), CHANGED_SOURCE, "utf8");
       const single = await refreshPage({
+        authority: "human",
         slug: slugs[0],
         agent,
         cwd,
@@ -1568,6 +2004,7 @@ describe("fast batch refresh", () => {
 
       let done = false;
       const running = refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1617,6 +2054,7 @@ describe("fast batch refresh", () => {
       });
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1656,6 +2094,7 @@ describe("fast batch refresh", () => {
       });
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1697,6 +2136,7 @@ describe("fast batch refresh", () => {
       });
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1740,6 +2180,7 @@ describe("fast batch refresh", () => {
           : commitWikiBatch(dir, mutations);
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1809,6 +2250,7 @@ describe("fast batch refresh", () => {
       };
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1841,6 +2283,7 @@ describe("fast batch refresh", () => {
       };
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1891,6 +2334,7 @@ describe("fast batch refresh", () => {
       });
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1930,6 +2374,7 @@ describe("fast batch refresh", () => {
       });
 
       const result = await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -1959,6 +2404,7 @@ describe("fast batch refresh", () => {
     });
 
     const result = await refreshPage({
+      authority: "human",
       slug,
       agent,
       cwd,
@@ -1978,6 +2424,7 @@ describe("fast batch refresh", () => {
     });
 
     const result = await refreshPages({
+      authority: "human",
       slugs,
       agent,
       cwd,
@@ -2004,6 +2451,7 @@ describe("fast batch refresh", () => {
     });
 
     const result = await refreshPages({
+      authority: "human",
       slugs,
       agent,
       cwd,
@@ -2037,6 +2485,7 @@ describe("fast batch refresh", () => {
       });
 
       await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -2045,6 +2494,7 @@ describe("fast batch refresh", () => {
         groupConcurrency: 2,
       });
       await refreshPage({
+        authority: "human",
         slug: "page-5",
         agent: createFakeAgent({ respond: patch }),
         cwd,
@@ -2115,6 +2565,7 @@ describe("fast batch refresh", () => {
       };
 
       await refreshPages({
+        authority: "human",
         slugs,
         agent,
         cwd,
@@ -2164,16 +2615,13 @@ describe("explicit Revalidation", () => {
       authority: "human",
       cwd,
       wikiDir,
-      git: createFakeGit({
-        headSha: "new1234",
-        dirtyFiles: [],
-      }),
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
       now: () => new Date("2026-07-24T04:05:00.000Z"),
     });
 
     expect(result).toMatchObject({
       status: "revalidated",
-      verifiedAtSha: "new1234",
+      verifiedAtSha: STAMP,
       sourceClean: true,
     });
     const after = splitPage(await readFile(pagePath, "utf8"))!;
@@ -2189,13 +2637,43 @@ describe("explicit Revalidation", () => {
       status: "internal",
     });
     expect(after.frontmatter.generated_at_sha).toBe("old0000");
-    expect(after.frontmatter.verified_at_sha).toBe("new1234");
+    expect(after.frontmatter.verified_at_sha).toBe(STAMP);
     expect(after.frontmatter.verified_by).toBe("human");
     expect(after.frontmatter.verified_source_clean).toBe(true);
     expect(
       after.frontmatter.references[0].kind === "symbol" &&
         after.frontmatter.references[0].body_hash,
     ).toMatch(/^[0-9a-f]{16}$/);
+  });
+
+  it("refuses to attest at a commit behind the Page's own anchor (ADR-0059, Monotone capture)", async () => {
+    // Revalidated at the trunk's tip, then asked again from a checkout one
+    // commit behind: the new stamp would move the Freshness anchor backward.
+    const tip = stampingGit({ cwd, extraCommits: 1 });
+    const attested = pageSource().replace(
+      "generated_at_sha: old0000",
+      `generated_at_sha: old0000\nverified_at_sha: ${tip.stamp}`,
+    );
+    await writeFile(pagePath, attested, "utf8");
+
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "human",
+      cwd,
+      wikiDir,
+      git: stampingGit({ cwd, dirtyFiles: [], extraCommits: 1, behind: 1 }).git,
+    });
+
+    expect(result).toEqual({
+      status: "needs-checkout-remedy",
+      slug: "login-flow",
+      code: "checkout-behind",
+      remedy: "pull",
+      values: [tip.stamp],
+      readAt: null,
+      message: expect.stringContaining("Nothing was written."),
+    });
+    expect(await readFile(pagePath, "utf8")).toBe(attested);
   });
 
   it("rejects ambiguous symbols during Revalidation with qualification guidance", async () => {
@@ -2211,7 +2689,7 @@ describe("explicit Revalidation", () => {
       authority: "human",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
     });
     expect(result.status).toBe("invalid");
     if (result.status === "invalid") {
@@ -2234,7 +2712,7 @@ describe("explicit Revalidation", () => {
       authority: "human",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
     });
     expect(result.status).toBe("revalidated");
     const after = splitPage(await readFile(pagePath, "utf8"))!;
@@ -2280,10 +2758,28 @@ describe("explicit Revalidation", () => {
       authority: "direct",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
     });
 
     expect(result).toMatchObject({ status: "revalidated" });
+  });
+
+  it("forbids Revalidation under unattended authority and leaves the Page unchanged (ADR-0059)", async () => {
+    const before = await readFile(pagePath, "utf8");
+    const listing = (await readdir(wikiDir)).sort();
+    const result = await revalidatePage({
+      slug: "login-flow",
+      authority: "unattended",
+      cwd,
+      wikiDir,
+      // Inputs a human Revalidation accepts (above): the refusal has to be
+      // the authority's, taken before the lock or the Page is touched.
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
+    });
+
+    expect(result).toEqual({ status: "forbidden" });
+    expect(await readFile(pagePath, "utf8")).toBe(before);
+    expect((await readdir(wikiDir)).sort()).toEqual(listing);
   });
 
   it("rejects a non-authoritative spawned revalidation request", async () => {
@@ -2293,7 +2789,7 @@ describe("explicit Revalidation", () => {
       authority: "spawned" as "human",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "new1234", dirtyFiles: [] }),
+      git: stampingGit({ cwd, dirtyFiles: [] }).git,
     });
 
     expect(result).toMatchObject({ status: "forbidden" });

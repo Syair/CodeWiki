@@ -1,4 +1,5 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 
@@ -57,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const flush = async () => {
@@ -81,6 +83,9 @@ function dialog(open: boolean, remedy: CheckoutRemedyNotice | null = null) {
       recommended={remedy ? null : "refresh"}
       alternates={remedy ? [] : ["regenerate", "revalidate", "investigate"]}
       remedy={remedy}
+      humanOnly={[]}
+      trunk="main"
+      configurationError={null}
       hasStaleRefs
     />
   );
@@ -130,5 +135,89 @@ describe("RegenerateModal and the project's generation run", () => {
     expect(screen.queryByRole("button", { name: /Rebuild/ })).toBeNull();
     expect(screen.queryByText("Full Page rebuild failed.")).toBeNull();
     expect(runs.cancels).toBe(0);
+  });
+});
+
+/**
+ * The Missing-evidence confirmation over the wire (ADR-0059), through the real
+ * page-refresh client: the dialog's answer to an `evidence-missing` refusal
+ * reaches the Revalidation route carrying exactly the refusal's values and
+ * read time, so the server checks the fetch against the read the human was
+ * shown, not one the client made up.
+ */
+describe("RegenerateModal confirming missing evidence through the Revalidation route", () => {
+  it("posts the refusal's values and readAt, byte for byte, to /api/revalidate/page", async () => {
+    const values = ["F00DFEED0000", "c0ffee1"];
+    const readAt = 1_790_000_000_000;
+    const refusal = {
+      status: "needs-checkout-remedy",
+      slug: "auth",
+      code: "evidence-missing",
+      remedy: "fetch-then-confirm",
+      values,
+      readAt,
+      message:
+        "This Page holds evidence the code repository's clone does not have (F00DFEED0000, " +
+        "c0ffee1). Run `git fetch origin` in the code repository's main checkout (/repo). " +
+        "Nothing was written.",
+    };
+    const posts: Array<{ url: string; body: string }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        posts.push({ url, body: String(init?.body) });
+        const answer =
+          posts.length === 1
+            ? refusal
+            : {
+                status: "revalidated",
+                slug: "auth",
+                url: "/wiki/auth",
+                verifiedAtSha: "784ade4f0a1b",
+                sourceClean: true,
+              };
+        return new Response(JSON.stringify(answer), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+    render(
+      <RegenerateModal
+        open
+        onClose={() => {}}
+        slug="auth"
+        title="Auth"
+        anchorSha="aaaa111"
+        revalidated={false}
+        headSha="aaaa111"
+        wikiLocationBase=".codewiki"
+        recommended={null}
+        alternates={[]}
+        remedy={remedyNotice("fetch-then-confirm", "main")}
+        humanOnly={["regenerate", "revalidate"]}
+        trunk="main"
+        configurationError={null}
+        hasStaleRefs={false}
+      />,
+    );
+    await flush();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Content is still accurate" }));
+    const step = await screen.findByRole("region", { name: "Missing-evidence confirmation" });
+    expect(within(step).getByText(refusal.message)).toBeVisible();
+    await user.click(
+      screen.getByRole("button", {
+        name: "I ran the fetch above: confirm these were never on main",
+      }),
+    );
+
+    expect(await screen.findAllByText(/^Revalidated at 784ade4f0a1b/)).not.toHaveLength(0);
+    expect(posts.map((post) => post.url)).toEqual(["/api/revalidate/page", "/api/revalidate/page"]);
+    expect(posts[0].body).toBe(JSON.stringify({ slug: "auth" }));
+    expect(posts[1].body).toBe(
+      JSON.stringify({ slug: "auth", confirmation: { shas: values, readAt } }),
+    );
   });
 });

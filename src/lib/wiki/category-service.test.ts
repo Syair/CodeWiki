@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import type { GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAgent, type Agent } from "@/lib/agents";
 import { joinPage } from "@/lib/drift/frontmatter";
@@ -32,14 +33,18 @@ async function writePageArgs(id: string, title: string, path: string) {
   );
 }
 
-/** These fixtures are plain temp dirs; the fake supplies the anchor. */
-const testGit = createFakeGit({ headSha: "deadbee" });
+/**
+ * These fixtures are plain temp dirs; the fake supplies an anchor on
+ * origin/main (ADR-0059, I2), whose work tree is each test's own root.
+ */
+let testGit: GitPort;
 
 describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-catsvc-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
   });
@@ -57,7 +62,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   it("skips categorization below the size gate", async () => {
     await seedAreas(3);
     const agent = createFakeAgent({ respond: "unused" });
-    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, git: testGit, targetRootCount: 7 });
+    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 7 });
     expect(r).toEqual({ ok: true, status: "skipped-small", pageCount: 3 });
     expect(agent.calls).toHaveLength(0); // never spends an agent call
   });
@@ -71,7 +76,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       ],
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
-    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, git: testGit, targetRootCount: 3 });
+    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
     expect(r.ok).toBe(true);
     if (r.ok && r.status === "applied") {
       expect(r.created).toHaveLength(2);
@@ -100,6 +105,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
         wikiDir,
         agent: createFakeAgent({ respond: fence(JSON.stringify(plan)) }),
         cwd: root,
+        authority: "human",
       git: testGit,
         targetRootCount: 3,
       });
@@ -144,6 +150,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
         wikiDir,
         agent,
         cwd: root,
+        authority: "human",
       git: testGit,
         targetRootCount: 3,
       });
@@ -198,6 +205,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
   let wikiDir: string;
   beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "codewiki-rebal-"));
+    testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     // Existing tier: CAT_COV{area-0,area-1}, CAT_OLD{area-2}; a new unfiled area-3.
@@ -221,7 +229,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       ],
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
-    const r = await rebalanceCategories({ wikiDir, agent, cwd: root, git: testGit, targetRootCount: 3 });
+    const r = await rebalanceCategories({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
 
     expect(r.ok).toBe(true);
     if (r.ok && r.status === "applied") {
@@ -261,6 +269,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       wikiDir,
       agent,
       cwd: root,
+      authority: "human",
       git: testGit,
       targetRootCount: 7,
     });
@@ -310,6 +319,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       wikiDir,
       agent,
       cwd: root,
+      authority: "human",
       git: testGit,
       targetRootCount: 3,
       maxAttempts: 1,

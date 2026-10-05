@@ -1,4 +1,5 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -26,18 +27,28 @@ import {
 import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
 import { writePage } from "./write";
+import * as publication from "./publication";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
-import { createFakeGit } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import { readPlanningRunHistory } from "./planning-throughput-history";
+
+// Called through. A CrossLink reconciliation judges nothing against its prior,
+// so only the prior it hands Publication shows that it names the Page it read
+// (ADR-0059).
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepare: vi.fn(actual.prepare) };
+});
 
 /** Grouped generation returns a Publication-minted anchor; fakes must too. */
 async function mintTestAnchor(): Promise<ResolvedAnchor> {
   const dir = await mkdtemp(join(tmpdir(), "codewiki-anchor-"));
   const minted = await resolveAnchor({
     cwd: dir,
-    wikiDir: dir,
-    git: createFakeGit({ headSha: "abc123" }),
+    wikiDir: join(dir, ".codewiki"),
+    git: stampingGit({ cwd: dir }).git,
+    authority: "human",
     now: () => new Date("2026-07-21T10:00:00.000Z"),
   });
   await rm(dir, { recursive: true, force: true });
@@ -660,6 +671,55 @@ describe("runBatch", () => {
         "<CrossLink",
       );
     } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("reconciles a link against the Page's bytes on disk (ADR-0059)", async () => {
+    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-prior-"));
+    const prepare = vi.mocked(publication.prepare);
+    const original = prepare.getMockImplementation()!;
+    const seen: Array<{ slug: string | null | undefined; prior: string | null; onDisk: string }> = [];
+    prepare.mockImplementation(async (input) => {
+      if (input.intent.kind === "link-rebind") {
+        seen.push({
+          slug: input.slug,
+          prior: input.prior,
+          onDisk: readFileSync(join(wikiDir, `${input.slug}.mdx`), "utf8"),
+        });
+      }
+      return original(input);
+    });
+    try {
+      seedBatch([queued("a"), queued("b")]);
+      const generate: GenerateFn = async (opts) => {
+        if (opts.topic === "topic b") {
+          return { ok: false, phase: "generate", errors: ["agent failed"], attempts: 1 };
+        }
+        return {
+          ok: true,
+          attempts: 1,
+          publish: () =>
+            publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B">the failed page</CrossLink>')),
+        };
+      };
+      await runBatch({
+        projectPath: PROJECT,
+        agent,
+        cwd: process.cwd(),
+        wikiDir,
+        generate,
+        groupedGeneration: false,
+        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+      });
+
+      expect(seen).toHaveLength(1);
+      expect(seen[0].slug).toBe("a");
+      expect(seen[0].onDisk).toContain('<CrossLink page="B">');
+      expect(seen[0].prior).toBe(seen[0].onDisk);
+      expect(await readFile(join(wikiDir, "a.mdx"), "utf8")).not.toContain("<CrossLink");
+    } finally {
+      prepare.mockImplementation(original);
       await rm(wikiDir, { recursive: true, force: true });
     }
   });

@@ -7,12 +7,13 @@
  * that lets a caller opt out.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { stampingGit } from "@/test/stamping-git";
 import * as commit from "./commit";
 import { withStructuralChange } from "./commit";
-import { prepareStructural } from "./publication";
+import { PageRevisionConflict, prepareStructural } from "./publication";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { _setAfterLockAcquireForTests, withWikiWrite } from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
@@ -54,8 +55,15 @@ afterEach(async () => {
 async function rewrite(doc: PageDoc, body: string) {
   doc.body = body;
   const prepared = await prepareStructural(
-    [{ slug: doc.slug, source: joinPage(doc.data, doc.body), intent: { kind: "structural-move" } }],
-    { cwd: root, wikiDir },
+    [
+      {
+        slug: doc.slug,
+        source: joinPage(doc.data, doc.body),
+        intent: { kind: "structural-move" },
+        prior: doc.source,
+      },
+    ],
+    { cwd: root, wikiDir, authority: "human" },
   );
   if (!prepared.ok) throw new Error(prepared.errors.join("; "));
   return prepared.pages;
@@ -141,6 +149,91 @@ describe("withStructuralChange", () => {
     expect(slugs).toEqual([2, 2]);
     expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toContain("One.");
     expect(await readFile(join(wikiDir, "beta.mdx"), "utf8")).toContain("Two.");
+  });
+
+  /**
+   * A new Area at `slug` beside a rewrite of `doc`, judged as one change. The
+   * clone declares no trunk, so a person's change carries the trunk it
+   * detected to persist once its Pages land.
+   */
+  async function createBeside(doc: PageDoc, slug: string) {
+    doc.body = "Rewritten.";
+    const prepared = await prepareStructural(
+      [
+        {
+          slug: doc.slug,
+          source: joinPage(doc.data, doc.body),
+          intent: { kind: "structural-move" },
+          prior: doc.source,
+        },
+        {
+          slug,
+          source: joinPage({ title: "Gamma", type: "overview", references: [] }, "An Area.\n"),
+          intent: {
+            kind: "area-jurisdiction",
+            identity: {
+              id: "ID_G",
+              provenance: "structural",
+              parent: null,
+              role: "area",
+              purpose: "Owns gamma.",
+              generatedBy: { agent_id: "codewiki", version: null },
+            },
+          },
+          prior: null,
+        },
+      ],
+      { cwd: root, wikiDir, authority: "human", git: stampingGit({ cwd: root }).git },
+    );
+    if (!prepared.ok) throw new Error(prepared.errors.join("; "));
+    expect(prepared.pages[1].policyWrites).not.toEqual({});
+    return prepared.pages;
+  }
+
+  it("writes nothing when a Page moved after the corpus was read", async () => {
+    // What a degraded, unlocked section lets happen: another writer lands
+    // Alpha between this change's read and its commit. The change was judged
+    // against the Alpha it read (Monotone capture among the judgments), so
+    // none of it may land, not even the create beside it.
+    const moved = page("ID_A", "Alpha", "Another writer's edit.");
+    await expect(
+      withStructuralChange(wikiDir, async (docs) => {
+        const write = await createBeside(docs.find((doc) => doc.slug === "alpha")!, "gamma");
+        await writeFile(join(wikiDir, "alpha.mdx"), moved, "utf8");
+        return { change: { write, delete: ["beta"] }, result: null };
+      }),
+    ).rejects.toThrow(PageRevisionConflict);
+
+    expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toBe(moved);
+    expect(await readPage("gamma", wikiDir)).toBeNull();
+    expect(await readPage("beta", wikiDir)).not.toBeNull();
+    await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("never lets a create replace a file standing at its slug", async () => {
+    // A Page whose frontmatter fails the schema is no doc, so its slug can
+    // look free; the create must refuse rather than overwrite a human's file.
+    const malformed = [
+      "---",
+      "title: Gamma",
+      "type: not-a-type",
+      "generated_at_sha: 0123456789ab",
+      "---",
+      "",
+      "Mine.",
+      "",
+    ].join("\n");
+    await writeFile(join(wikiDir, "gamma.mdx"), malformed, "utf8");
+    await expect(
+      withStructuralChange(wikiDir, async (docs) => ({
+        change: { write: await createBeside(docs.find((doc) => doc.slug === "alpha")!, "gamma") },
+        result: null,
+      })),
+    ).rejects.toThrow(/A Page already stands at "gamma"/);
+
+    expect(await readFile(join(wikiDir, "gamma.mdx"), "utf8")).toBe(malformed);
+    expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toBe(page("ID_A", "Alpha"));
+    await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
   });
 
   it("exposes no way to commit outside the lock", () => {

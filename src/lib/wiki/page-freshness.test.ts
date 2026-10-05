@@ -8,7 +8,7 @@
  * the Live endpoint may be read-only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort, type TrunkCommit } from "@/lib/git";
@@ -168,17 +168,64 @@ describe("pageFreshness", () => {
   });
 
   it("counts Lag from the Revalidation stamp, so the revalidate advice can clear", async () => {
+    // In-repo, so an anchor this clone lacks is proven off-trunk (ADR-0059).
+    // Real-pathed, as git prints a top level.
+    const inRepo = createFakeGit({
+      graph: { ...graph, workTree: { toplevel: await realpath(cwd) } },
+      files: ["src/auth.ts"],
+    });
+    const read = (frontmatter: Frontmatter) =>
+      pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: inRepo });
+
     // Generated off-trunk: no Lag number, and the verdict says to revalidate.
+    const generated = await authPage(undefined, "f00dfeed");
+    expect(await read(generated)).toMatchObject({
+      state: "fresh",
+      lagCommits: null,
+      recommended: "revalidate",
+      remedy: null,
+      missing: [],
+    });
+
+    // Revalidated on trunk at cccc000: only aaaa000 has touched src/auth.ts since.
+    const revalidated = await read({ ...generated, verified_at_sha: "cccc000" });
+    expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
+  });
+
+  it("reads an anchor a wiki repository's clone lacks as missing, which only a human may clear", async () => {
+    // The code clone ignores the wiki dir: a wiki repository, where an absent
+    // value may simply be newer than the last fetch (ADR-0059).
+    const inW = createFakeGit({
+      graph: { ...graph, workTree: { toplevel: await realpath(cwd), ignored: [".codewiki/"] } },
+      files: ["src/auth.ts"],
+    });
+    const generated = await authPage(undefined, "f00dfeed");
+    expect(
+      await pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter: generated }, { git: inW }),
+    ).toMatchObject({
+      state: "fresh",
+      lagCommits: null,
+      recommended: null,
+      alternates: [],
+      humanOnly: ["regenerate", "revalidate"],
+      remedy: { kind: "fetch-then-confirm", instruction: remedyInstruction("fetch-then-confirm", "main") },
+      missing: ["f00dfeed"],
+    });
+  });
+
+  it("reads an anchor it cannot place in an undecided shape as off-line, naming no remedy no write could complete", async () => {
+    // No work tree modelled: the deployment shape is unknown. Its absence
+    // proves nothing, yet no confirmation or stamp is taken there, so the
+    // verdict names no fetch-then-confirm it could never resolve.
     const generated = await authPage(undefined, "f00dfeed");
     expect(await freshness(generated)).toMatchObject({
       state: "fresh",
       lagCommits: null,
       recommended: "revalidate",
+      humanOnly: [],
+      remedy: null,
+      missing: [],
     });
-
-    // Revalidated on trunk at cccc000: only aaaa000 has touched src/auth.ts since.
-    const revalidated = await freshness({ ...generated, verified_at_sha: "cccc000" });
-    expect(revalidated).toMatchObject({ state: "fresh", lagCommits: 1, recommended: null });
   });
 
   it("keeps a citation it could not compare out of changed", async () => {
@@ -380,5 +427,92 @@ describe("pageFreshness", () => {
     const before = await readdir(wikiDir);
     await freshness(await authPage());
     expect(await readdir(wikiDir)).toEqual(before);
+  });
+
+  /**
+   * Whether this clone is the code repository a wiki repository records
+   * (`code.root`, ADR-0059:27), as basis facts and as the one configuration
+   * error. The wiki dir is ignored by the code clone: a wiki repository.
+   */
+  describe("the code identity a wiki repository records", () => {
+    const tree = async (ignored: boolean) => ({
+      toplevel: await realpath(cwd),
+      ...(ignored ? { ignored: [".codewiki/"] } : {}),
+    });
+    const clone = async (overrides: Partial<FakeCommitGraph>, ignored = true) =>
+      createFakeGit({
+        graph: { ...graph, ...overrides, workTree: await tree(ignored) },
+        files: ["src/auth.ts"],
+      });
+    const read = async (port: GitPort, frontmatter: Frontmatter) =>
+      pageFreshness({ cwd, wikiDir }, { key: "auth", frontmatter }, { git: port });
+    const policy = (value: unknown) =>
+      writeFile(join(wikiDir, "policy.json"), JSON.stringify(value), "utf8");
+
+    it("names a code identity not recorded, and nothing in-repo", async () => {
+      await policy({ trunk: "main" });
+      const page = await authPage();
+
+      const unrecorded = await read(await clone({}), page);
+      expect(unrecorded).toMatchObject({
+        state: "fresh",
+        remedy: null,
+        basis: `main@${history[0].sha.slice(0, 12)}`,
+        basisFacts: ["code identity not recorded"],
+        identityError: null,
+      });
+
+      _resetPlacementMemoForTests();
+      const inRepo = await read(await clone({}, false), page);
+      expect(inRepo).toMatchObject({ basisFacts: [], identityError: null });
+    });
+
+    it("reads a shallow clone as fetch full history for every Page, its code identity unverifiable", async () => {
+      await policy({ trunk: "main", code: { root: history.at(-1)!.sha } });
+      // Shallow at cccc000, which the Page is anchored on: its own evidence
+      // is placed on the line, so only the unverified code.root asks for a fetch.
+      const shallow: Partial<FakeCommitGraph> = { shallow: { boundary: [history[2].sha] } };
+      const page = await authPage(undefined, "cccc000");
+
+      const result = await read(await clone(shallow), page);
+      expect(result).toMatchObject({
+        recommended: null,
+        alternates: [],
+        remedy: {
+          kind: "fetch-full-history",
+          instruction: remedyInstruction("fetch-full-history", "main"),
+        },
+        lagCommits: 1,
+        basisFacts: ["code identity unverifiable (shallow)"],
+        identityError: null,
+      });
+      expect(result.reason).toContain("cannot verify that it is the code repository this wiki records");
+
+      // The same shallow clone in-repo cannot be mis-pointed: nothing to ask.
+      _resetPlacementMemoForTests();
+      _resetTrunkOrderCacheForTests();
+      expect(await read(await clone(shallow, false), page)).toMatchObject({
+        remedy: null,
+        basisFacts: [],
+      });
+    });
+
+    it("reads a clone of another repository as its one configuration error, placing nothing", async () => {
+      const recorded = "9".repeat(40);
+      await policy({ trunk: "main", code: { root: recorded } });
+      // An anchor this clone lacks: in the right repository, missing evidence.
+      const result = await read(await clone({}), await authPage(undefined, "f00dfeed"));
+
+      expect(result.identityError).toContain(`code clone at ${cwd}`);
+      expect(result.identityError).toContain(`records code.root ${recorded}`);
+      expect(result).toMatchObject({
+        remedy: null,
+        humanOnly: [],
+        missing: [],
+        lagCommits: null,
+        lag: lagUnknown("wrong-repository", { identityError: result.identityError }).reason,
+        basisFacts: [],
+      });
+    });
   });
 });

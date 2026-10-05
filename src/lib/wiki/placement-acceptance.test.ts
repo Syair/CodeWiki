@@ -25,17 +25,15 @@
  * two must name the same Checkout remedy.
  */
 
-import { writeFile, mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkDriftForPaths } from "@/lib/drift/affected";
-import { splitPage } from "@/lib/drift/frontmatter";
-import { contentHash } from "@/lib/drift/hash";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { sweepDrift } from "@/lib/drift/sweep";
 import { _clearSweepCache } from "@/lib/drift/sweep-cache";
-import { resolveSymbol } from "@/lib/drift/symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { freshnessNotice } from "@/lib/mcp/tools/read-tools";
 import {
   bareServer,
   cloneVia,
@@ -46,15 +44,20 @@ import {
   type CloneOptions,
   type HermeticScratch,
 } from "@/test/scratch-clones";
+import {
+  dashboard,
+  pageSource,
+  pullReason,
+  readFreshness,
+  readVerdict,
+  sweptLag,
+} from "@/test/placement-surfaces";
 import { capabilitySearchHits } from "./capability-search";
-import { driftDashboardPages } from "./drift-payload";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
-import { summarizeWikiFreshness } from "./freshness-summary";
-import { freshnessAnchor, lagUnknown } from "./lag";
-import { _resetTrunkOrderCacheForTests, measureWikiLag, readTrunkBasis } from "./lag-trunk";
-import { pageFreshness, readPageFreshness } from "./page-freshness";
+import { lagUnknown } from "./lag";
+import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { remedyInstruction } from "./placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS, resolveFreshnessThresholds } from "./policy";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import type { WikiTarget } from "./target";
 
 const T = 1_700_000_000;
@@ -82,62 +85,11 @@ let pr: string;
 let behind: string;
 let dirs = 0;
 
-/** A stamp as Pages store one today: the 7-character abbreviation. */
+/**
+ * A stamp as Pages written before twelve-character stamps store one: the
+ * 7-character abbreviation, which placement still reads.
+ */
 const stamp = (sha: string) => sha.slice(0, 7);
-
-type SymbolRef = { kind: "symbol"; path: string; symbol: string; located_at?: string; hashed?: string };
-type FileRef = { kind: "file"; path: string };
-type Cap = { path: string; symbol: string; purpose: string; hashed: string };
-
-/** The body and signature hashes of `symbol` in `source`, as capture takes them. */
-async function hashes(source: string, symbol: string): Promise<{ body_hash: string; signature_hash: string }> {
-  const resolved = await resolveSymbol(source, "typescript", symbol);
-  if (!resolved) throw new Error(`fixture: ${symbol} does not resolve`);
-  return { body_hash: contentHash(resolved.text), signature_hash: contentHash(resolved.signature) };
-}
-
-/** The YAML lines of one Reference or Capability's hashes, taken from `source`. */
-async function hashLines(source: string | undefined, symbol: string, indent: string): Promise<string[]> {
-  if (source === undefined) return [];
-  const { body_hash, signature_hash } = await hashes(source, symbol);
-  return [`${indent}body_hash: "${body_hash}"`, `${indent}signature_hash: "${signature_hash}"`];
-}
-
-async function pageSource(
-  slug: string,
-  anchor: string,
-  refs: ReadonlyArray<SymbolRef | FileRef>,
-  caps: readonly Cap[] = [],
-): Promise<string> {
-  const lines = [
-    "---",
-    `id: ${slug.toUpperCase().replace(/-/g, "")}`,
-    `title: ${slug}`,
-    "type: module",
-    `generated_at_sha: "${anchor}"`,
-    "references:",
-  ];
-  for (const ref of refs) {
-    lines.push(`  - kind: ${ref.kind}`, `    path: ${ref.path}`);
-    if (ref.kind === "symbol") {
-      lines.push(`    symbol: ${ref.symbol}`);
-      if (ref.located_at) lines.push(`    located_at: "${ref.located_at}"`);
-      lines.push(...(await hashLines(ref.hashed, ref.symbol, "    ")));
-    }
-  }
-  if (caps.length > 0) lines.push("capabilities:");
-  for (const cap of caps) {
-    lines.push(
-      `  - path: ${cap.path}`,
-      `    symbol: ${cap.symbol}`,
-      `    purpose: ${cap.purpose}`,
-      "    status: exported",
-      ...(await hashLines(cap.hashed, cap.symbol, "    ")),
-    );
-  }
-  lines.push("---", "", `# ${slug}`, "");
-  return lines.join("\n");
-}
 
 /** A wiki repository W beside the scratch clones, holding the given Pages. */
 async function wikiRepository(pages: Record<string, string>): Promise<string> {
@@ -183,63 +135,6 @@ function spyingGit(): { git: GitPort; argv: string[]; history: Record<string, st
   return { git, argv, history };
 }
 
-/** Lag for every swept Page, measured as the drift dashboard does: on the sweep's own placement. */
-async function sweptLag(
-  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
-  git?: GitPort,
-) {
-  const measured = await measureWikiLag({
-    placement: swept.placement,
-    pages: swept.pages.map((page) => ({
-      key: page.slug,
-      anchor: freshnessAnchor(page),
-      files: page.refs.map((ref) => ref.ref.path),
-    })),
-    ...(git ? { git } : {}),
-  });
-  const reading = await readTrunkBasis(swept.placement, measured.order, {
-    ...(git ? { git } : {}),
-    now: () => 0,
-  });
-  return { ...measured, reading };
-}
-
-/** A Page's freshness as get_page reads it, from the source a wiki holds. */
-async function readFreshness(target: WikiTarget, slug: string, source: string, git?: GitPort) {
-  const split = splitPage(source);
-  if (!split) throw new Error(`fixture page ${slug} does not parse`);
-  return pageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
-}
-
-/** A Page's verdict as the reader route reads it: the one per-Page composition. */
-async function readVerdict(target: WikiTarget, slug: string, source: string, git?: GitPort) {
-  const split = splitPage(source);
-  if (!split) throw new Error(`fixture page ${slug} does not parse`);
-  return readPageFreshness(target, { key: slug, frontmatter: split.frontmatter }, git ? { git } : {});
-}
-
-/** The drift dashboard's rows and summary strip, composed as its route composes them. */
-async function dashboard(
-  target: WikiTarget,
-  swept: Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>,
-  lag: Awaited<ReturnType<typeof sweptLag>>,
-) {
-  const rows = driftDashboardPages(swept.pages, {
-    lag: lag.lag,
-    thresholds: await resolveFreshnessThresholds(target.wikiDir),
-  });
-  return { rows, summary: summarizeWikiFreshness(rows, { tipAt: lag.reading?.tipAt ?? null }) };
-}
-
-/** The words a Page held back by pull reads, `held` of `total` citations uncompared. */
-function pullReason(held: number, total: number): string {
-  return (
-    `${held} of ${total} citation${total === 1 ? "" : "s"} ${held === 1 ? "was" : "were"} not ` +
-    "compared, because this Page holds evidence newer than this checkout, whose working tree " +
-    `predates the code it describes. ${remedyInstruction("pull", "main")}`
-  );
-}
-
 /** ADR-0040:19's recovery verdict, byte for byte, for a Fresh Page off the trunk. */
 function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
   return {
@@ -254,6 +149,8 @@ function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
       "about how far behind trunk this Page is can be made until its anchor is back on trunk.",
     recommended: "revalidate",
     alternates: ["refresh", "regenerate", "investigate"],
+    humanOnly: [],
+    wrongRepository: false,
   };
 }
 
@@ -325,7 +222,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.state).toBe("unknown");
     expect(row.refs.map((ref) => ref.status)).toEqual(["unknown", "unknown"]);
     for (const ref of row.refs) expect(ref.notCompared).toEqual(notCompared);
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], incomplete: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
 
     // The cached sweep, which the dashboard and the sidebar serve, reads alike.
     const cached = await sweepDrift({ target, selection: { kind: "all" }, cached: true });
@@ -421,7 +318,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     expect(row.refs[0].notCompared).toEqual(located);
     expect(row.refs[1].notCompared).toBeUndefined();
     expect(row.state).toBe("unknown");
-    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], incomplete: false });
+    expect(row.placement).toEqual({ trunk: "main", newer: [stamp(c3)], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
 
     // Listed while any selected Reference was compared; counted once none was.
     const both = await checkDriftForPaths(target, ["src/tokens.ts", "src/auth.ts"]);
@@ -504,7 +401,15 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
         ["unknown", undefined],
         ["broken", undefined],
       ]);
-      expect(bySlug.unfetched.placement).toEqual({ trunk: "main", newer: [], shallow: [], incomplete: false });
+      expect(bySlug.unfetched.placement).toEqual({
+        trunk: "main",
+        newer: [],
+        shallow: [],
+        missing: [absent],
+        incomplete: false,
+        codeRootUnverifiable: false,
+        wrongRepository: false,
+      });
       expect(bySlug.placed.state).toBe("fresh");
 
       const live = await checkDriftForPaths(target, ["src/auth.ts"], { git: spy.git });
@@ -518,27 +423,76 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
       const repairs = await proposeRepairsForPage("unfetched", target, { git: spy.git });
       expect(repairs?.repairs.map((repair) => repair.refIndex)).toEqual([2]);
 
-      // Lag reads the absent anchor as it always has: off-line, in the same
-      // words, with the same revalidate-or-regenerate advice. The
-      // fetch-then-confirm reading is P5.2's.
-      const offLine = lagUnknown("off-line", { anchor: absent, trunk: "main", truncated: false });
-      expect(offLine.reason).toBe(
-        `Anchor ${absent} is not on main's first-parent history. ` +
-          "Revalidate or regenerate on main before trusting a Lag number.",
+      // An anchor a wiki repository's clone lacks may simply be newer than
+      // its last fetch, so it is not ADR-0040:19's off-trunk recovery: Lag
+      // says to fetch first, in the main checkout, and the verdict is
+      // ADR-0059's fetch-then-confirm branch, whose writes are a human's alone.
+      const fetchFirst = lagUnknown("fetch-first", { anchor: absent, trunk: "main" });
+      expect(fetchFirst.reason).toBe(
+        `Anchor ${absent} is not in this clone of the code repository. Fetch first, in the ` +
+          "code repository's main checkout (or git --git-dir=<git common dir> fetch <remote> " +
+          "where it has none); if still missing it was never on main.",
       );
       const lag = await sweptLag(swept, spy.git);
-      expect(lag.lag.get("unfetched")).toEqual(offLine);
-      expect(lag.lag.get("intact")).toEqual(offLine);
+      expect(lag.lag.get("unfetched")).toEqual(fetchFirst);
+      expect(lag.lag.get("intact")).toEqual(fetchFirst);
       expect(lag.lag.get("placed")).toMatchObject({ kind: "known", commits: 0 });
+
+      const instruction = remedyInstruction("fetch-then-confirm", "main");
+      expect(instruction).toContain("in the code repository's main checkout");
+      expect(instruction).toContain("a fetch run from a linked worktree does not count");
+      const missingVerdict = {
+        drift: "fresh",
+        lag: fetchFirst,
+        staleRatio: 0,
+        remedy: "fetch-then-confirm",
+        tone: "note",
+        headline: "Evidence missing from this clone",
+        reason:
+          `This Page holds evidence this clone of the code repository does not have (${absent}). ` +
+          "Nothing shows the wiki is part of this clone, so it may simply be newer than the clone's " +
+          `last fetch, and a write from this checkout could move the Page's evidence backward. ${instruction}`,
+        recommended: null,
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+        wrongRepository: false,
+      };
+      expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(missingVerdict);
+
+      // get_page reads the same verdict, lists the values to hand over, and
+      // maps no tool: an Agent cannot confirm missing evidence.
       const intact = await readFreshness(target, "intact", intactSource, spy.git);
-      expect(intact).toMatchObject({ state: "fresh", lag: offLine.reason, recommended: "revalidate", remedy: null });
-      expect((await readVerdict(target, "intact", intactSource, spy.git)).verdict).toEqual(offTrunkVerdict(offLine));
-      // The dashboard reads it so, and the Broken Page beside it stays loud.
+      expect(intact).toMatchObject({
+        state: "fresh",
+        lag: fetchFirst.reason,
+        recommended: null,
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+        remedy: { kind: "fetch-then-confirm", instruction },
+        missing: [absent],
+      });
+      const notice = freshnessNotice(intact);
+      expect(notice).toContain(instruction);
+      expect(notice).toContain(`Hand these values to a human: ${absent}.`);
+      expect(notice).not.toMatch(/revalidate_page|save_page|get_source/);
+
+      // The dashboard reads it so, and the Broken Page beside it stays loud:
+      // it investigates, offers nothing beside that, and names the fetch.
       const { rows, summary } = await dashboard(target, swept, lag);
       const verdicts = Object.fromEntries(rows.map((row) => [row.slug, row.verdict]));
-      expect(verdicts.intact).toEqual(offTrunkVerdict(offLine));
-      expect(verdicts.unfetched).toMatchObject({ drift: "broken", recommended: "investigate", remedy: null });
-      expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0 });
+      expect(verdicts.intact).toEqual(missingVerdict);
+      expect(verdicts.unfetched).toMatchObject({
+        drift: "broken",
+        recommended: "investigate",
+        alternates: [],
+        humanOnly: ["regenerate", "revalidate"],
+        remedy: "fetch-then-confirm",
+      });
+      expect(verdicts.unfetched.reason.endsWith(instruction)).toBe(true);
+      const unfetchedSource = await readFile(join(wikiDir, "unfetched.mdx"), "utf8");
+      const unfetched = await readFreshness(target, "unfetched", unfetchedSource, spy.git);
+      expect(unfetched).toMatchObject({ state: "broken", recommended: "investigate", missing: [absent] });
+      expect(summary.byRemedy).toEqual({ pull: 0, "fetch-full-history": 0, "fetch-then-confirm": 2 });
 
       // The spy saw the placed anchor's diff, in full, and never the absent one.
       expect(spy.history.changedFilesSince).toContain(c3);
@@ -825,7 +779,7 @@ describe("Evidence placement read side, on real clones (ADR-0059)", { timeout: 6
     const lag = await sweptLag(swept);
     const { rows, summary } = await dashboard(target, swept, lag);
     for (const row of rows) {
-      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], incomplete: false });
+      expect(row.placement, row.slug).toEqual({ trunk: "main", newer: [], shallow: [], missing: [], incomplete: false, codeRootUnverifiable: false, wrongRepository: false });
       expect(row.verdict, row.slug).toMatchObject({
         remedy: null,
         tone: "none",

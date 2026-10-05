@@ -19,6 +19,7 @@
 
 import type { Agent } from "@/lib/agents";
 import { systemGit, type GitPort } from "@/lib/git";
+import type { CallerAuthority } from "./caller-authority";
 import { ensureRoles } from "./routing-map";
 import { rebalanceCategories, type RebalanceResult } from "./category-service";
 import type { Role } from "./schema";
@@ -37,6 +38,12 @@ export async function runCategorization(input: {
   cwd: string;
   wikiDir: string;
   agent: Agent;
+  /**
+   * Who the run acts for (ADR-0059): the web app passes its person's
+   * authority, and `pnpm categorize` a human's only on an interactive
+   * terminal, so a CI or piped run persists no detected policy.
+   */
+  authority: CallerAuthority;
   git?: GitPort;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
@@ -56,6 +63,7 @@ export async function runCategorization(input: {
     wikiDir: input.wikiDir,
     agent: input.agent,
     cwd: input.cwd,
+    authority: input.authority,
     ...(input.git ? { git: input.git } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.onChunk ? { onChunk: input.onChunk } : {}),

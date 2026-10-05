@@ -32,7 +32,7 @@ import {
   type RepairAction,
 } from "./freshness-verdict";
 import { describeLag, freshnessAnchor, lagUnknown, type PageLag } from "./lag";
-import { computeWikiLag } from "./lag-trunk";
+import { basisFacts, computeWikiLag } from "./lag-trunk";
 import { remedyNotice, type CheckoutRemedyNotice } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import { roleOf, type Role } from "./schema";
@@ -80,6 +80,10 @@ export type PageFreshnessReading = {
   remedy: CheckoutRemedyNotice | null;
   /** The label of the placement's Trunk basis, which Lag counts on (`origin/main@<sha>`); null without one. */
   basis: string | null;
+  /** What qualifies that basis, in the strip's words ({@link basisFacts}). */
+  basisFacts: string[];
+  /** The clone's `code.root` configuration error (ADR-0059:27); null in the right repository. */
+  identityError: string | null;
 };
 
 /**
@@ -113,6 +117,8 @@ export async function readPageFreshness(
     verdict,
     remedy: verdict.remedy ? remedyNotice(verdict.remedy, drift.placement.trunk) : null,
     basis: placement.facts.basis?.label ?? null,
+    basisFacts: basisFacts(placement.facts),
+    identityError: placement.facts.identityError,
   };
 }
 
@@ -138,17 +144,43 @@ export type PageFreshness = {
   /** Every other action the verdict permits; empty under a Checkout remedy. */
   alternates: RepairAction[];
   /**
+   * The stamping actions only a human may take, after a fetch in the code
+   * repository's main checkout and a Missing-evidence confirmation (ADR-0059).
+   * Set under the `fetch-then-confirm` remedy alone; an Agent maps none of
+   * them to a tool and hands {@link missing} to a human instead.
+   */
+  humanOnly: RepairAction[];
+  /**
    * What must happen in the code repository before this checkout can judge
    * the Page (ADR-0059), with its one wording; null when nothing. While it is
    * set the verdict recommends no stamping action.
    */
   remedy: CheckoutRemedyNotice | null;
+  /**
+   * The Page's evidence values this wiki repository's code clone does not
+   * hold, exactly as the Page stores them: what a human's Missing-evidence
+   * confirmation would name. Empty where nothing is missing.
+   */
+  missing: string[];
   /** Lag in words ("5 commits over 3 days"), or why it cannot be measured. */
   lag: string;
   /** Trunk commits behind; null when Lag is unknown. */
   lagCommits: number | null;
   /** The Trunk basis Lag counts on, `<ref>@<sha>`; null when the clone has none. */
   basis: string | null;
+  /**
+   * What qualifies {@link basis}, one phrase each, exactly as the drift
+   * dashboard's strip prints them: `no local main`, and in a Wiki repository
+   * `code identity unverifiable (shallow)` or `code identity not recorded`
+   * (ADR-0059:27).
+   */
+  basisFacts: string[];
+  /**
+   * The one configuration error of a clone that is not the code repository
+   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * null otherwise. While set, every comparison is against the wrong code.
+   */
+  identityError: string | null;
   /** How many References the Page cites. 0 means nothing on it is drift-tracked. */
   references: number;
   /**
@@ -207,7 +239,8 @@ export async function pageFreshness(
   const references = page.frontmatter.references.length;
   const role = roleOf(page.frontmatter);
   try {
-    const { drift, lag, verdict, remedy, basis } = await readPageFreshness(target, page, opts);
+    const { drift, lag, verdict, remedy, basis, basisFacts, identityError } =
+      await readPageFreshness(target, page, opts);
     return {
       state: verdict.drift,
       tone: verdict.tone,
@@ -215,12 +248,16 @@ export async function pageFreshness(
       reason: verdict.reason,
       recommended: verdict.recommended,
       alternates: verdict.alternates,
+      humanOnly: verdict.humanOnly,
       remedy,
+      missing: [...drift.placement.missing],
       // Under a remedy no stamping action is offered, so the Lag words never
       // ask for one either: the Agent is told to stop and report the remedy.
       lag: describeLag(lag, { underRemedy: verdict.remedy !== null }),
       lagCommits: lag.kind === "known" ? lag.commits : null,
       basis,
+      basisFacts,
+      identityError,
       references,
       role,
       changed: changedReferences(drift.refs),
@@ -241,10 +278,14 @@ export async function pageFreshness(
       recommended: null,
       // Nothing was judged, so no action is offered on the verdict's behalf.
       alternates: [],
+      humanOnly: [],
       remedy: null,
+      missing: [],
       lag: lagUnknown("failed", { basis: null }).reason,
       lagCommits: null,
       basis: null,
+      basisFacts: [],
+      identityError: null,
       references,
       role,
       changed: [],

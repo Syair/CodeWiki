@@ -1,14 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
 import { regeneratePage } from "./regenerate-page";
 import { generatePage, type GenEvent } from "./generate-page";
+import { confirmationMisuseMessage } from "./monotone-capture";
 import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./read";
@@ -38,8 +40,11 @@ const fenceWithoutMarker = (body: string) => "```mdx\n" + body + "\n```";
 const fence = (body: string) =>
   `${fenceWithoutMarker(body)}\n${CODEWIKI_PAGE_COMPLETE}`;
 
-// The tmp cwd is not a git repo; the fake GitPort supplies the sha stamp.
-const fakeGit = createFakeGit({ headSha: "fake123" });
+// The tmp cwd is not a git repo; the fake GitPort supplies the sha stamp,
+// modelling an ordinary clone whose HEAD is on origin/main (ADR-0059, I2).
+let fakeGit: GitPort;
+/** What a Page generated against {@link fakeGit} is stamped with. */
+let stamp: string;
 
 const validPage = (title: string, extra = "") =>
   fence(
@@ -74,11 +79,14 @@ describe("generatePage (fake agent)", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
     cwd = await mkdtemp(join(tmpdir(), "gen-page-"));
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
+    ({ git: fakeGit, stamp } = stampingGit({ cwd }));
   });
   afterEach(async () => {
+    vi.unstubAllEnvs();
     await rm(cwd, { recursive: true, force: true });
   });
 
@@ -86,7 +94,7 @@ describe("generatePage (fake agent)", () => {
     await writeFile(join(cwd, "entry.ts"), "export const value = 1;\n");
     const agent = createFakeAgent({ respond: validPage("Evidence page") });
     const events: GenEvent[] = [];
-    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "Evidence page", type: "module",
+    const result = await generatePage({ authority: "human", cwd, wikiDir, agent, git: fakeGit, topic: "Evidence page", type: "module",
       candidateReferences: [{ kind: "file", path: "entry.ts" }], deferPublish: true, onEvent: event => events.push(event) });
     expect(agent.calls[0].prompt).toContain("export const value = 1");
     expect(events).toContainEqual(expect.objectContaining({ kind: "timing", stage: "source-evidence" }));
@@ -103,7 +111,7 @@ describe("generatePage (fake agent)", () => {
       await writeFile(join(cwd, "entry.ts"), "export const value = 2;\n");
       return fake.invoke(...args);
     } };
-    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "Changed evidence", type: "module",
+    const result = await generatePage({ authority: "human", cwd, wikiDir, agent, git: fakeGit, topic: "Changed evidence", type: "module",
       targetFiles: ["entry.ts"] });
     expect(result).toMatchObject({ ok: false, phase: "evidence" });
   });
@@ -111,7 +119,7 @@ describe("generatePage (fake agent)", () => {
   it("can disable evidence reuse without removing generation", async () => {
     await writeFile(join(cwd, "entry.ts"), "export const privateMarker = 1;\n");
     const agent = createFakeAgent({ respond: validPage("No evidence") });
-    const result = await generatePage({ cwd, wikiDir, agent, git: fakeGit, topic: "No evidence", type: "module",
+    const result = await generatePage({ authority: "human", cwd, wikiDir, agent, git: fakeGit, topic: "No evidence", type: "module",
       candidateReferences: [{ kind: "file", path: "entry.ts" }], reuseSourceEvidence: false });
     expect(result.ok).toBe(true);
     expect(agent.calls[0].prompt).not.toContain("privateMarker");
@@ -141,7 +149,8 @@ describe("generatePage (fake agent)", () => {
     const minted = await resolveAnchor({
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "deadbee" }),
+      git: fakeGit,
+      authority: "human",
       now: () => new Date("2026-08-12T12:34:56.000Z"),
     });
     expect(minted.ok).toBe(true);
@@ -149,6 +158,7 @@ describe("generatePage (fake agent)", () => {
 
     const events: GenEvent[] = [];
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -166,7 +176,7 @@ describe("generatePage (fake agent)", () => {
     const written = await readFile(join(wikiDir, "retry-logic.mdx"), "utf8");
     expect(written).toContain("title: Retry logic");
     const frontmatter = splitPage(written)!.frontmatter;
-    expect(frontmatter.generated_at_sha).toBe("deadbee");
+    expect(frontmatter.generated_at_sha).toBe(stamp);
     expect(frontmatter.generated_at).toBe("2026-08-12T12:34:56.000Z");
     expect(frontmatter.generated_by).toEqual({
       agent_id: "fake",
@@ -210,6 +220,7 @@ describe("generatePage (fake agent)", () => {
     const agent = createFakeAgent({ respond: malformed });
     const extracted = extractMdx(malformed);
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Broken citation",
       cwd,
@@ -250,6 +261,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Authentication overview",
       type: "overview",
@@ -298,6 +310,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Session handling",
       cwd,
@@ -341,6 +354,7 @@ describe("generatePage (fake agent)", () => {
       ),
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Large subsystem",
       type: "overview",
@@ -391,11 +405,12 @@ describe("generatePage (fake agent)", () => {
       ),
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Authentication",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+      git: stampingGit({ cwd, files: ["src/Auth.ts"] }).git,
     });
     expect(result.ok).toBe(true);
     const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
@@ -437,11 +452,12 @@ describe("generatePage (fake agent)", () => {
       ),
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Authentication",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+      git: stampingGit({ cwd, files: ["src/Auth.ts"] }).git,
     });
 
     expect(result.ok).toBe(true);
@@ -450,7 +466,7 @@ describe("generatePage (fake agent)", () => {
     expect(page.frontmatter.references).toHaveLength(1);
     expect(page.frontmatter.references[0].path).toBe("src/Auth.ts");
     expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
-    expect(page.frontmatter.generated_at_sha).toBe("fake123");
+    expect(page.frontmatter.generated_at_sha).toBe(stamp);
     const map = await loadRoutingMap(wikiDir);
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
     expect(map?.byFile["src/invented.ts"]).toBeUndefined();
@@ -472,11 +488,12 @@ describe("generatePage (fake agent)", () => {
       ],
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Authentication",
       cwd,
       wikiDir,
-      git: createFakeGit({ headSha: "fake123", files: ["src/Auth.ts"] }),
+      git: stampingGit({ cwd, files: ["src/Auth.ts"] }).git,
     });
 
     expect(result.ok).toBe(true);
@@ -509,12 +526,13 @@ describe("generatePage (fake agent)", () => {
         ].join("\n"),
       ),
     });
-    const git = createFakeGit({
-      headSha: "fake123",
+    const { git } = stampingGit({
+      cwd,
       files: ["src/ambiguous.ts"],
       changedFiles: ["src/ambiguous.ts"],
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Ambiguous handles",
       cwd,
@@ -534,6 +552,7 @@ describe("generatePage (fake agent)", () => {
   it("requires an explicit create parent to exist and be structurally valid", async () => {
     const missingAgent = createFakeAgent({ respond: validPage("Child page") });
     const missing = await generatePage({
+      authority: "human",
       agent: missingAgent,
       topic: "Child page",
       cwd,
@@ -553,6 +572,7 @@ describe("generatePage (fake agent)", () => {
     );
     const validAgent = createFakeAgent({ respond: validPage("Child page") });
     const valid = await generatePage({
+      authority: "human",
       agent: validAgent,
       topic: "Child page",
       cwd,
@@ -578,6 +598,7 @@ describe("generatePage (fake agent)", () => {
     await writeRoutingMap(wikiDir);
     const invalidAgent = createFakeAgent({ respond: validPage("Another child") });
     const invalid = await generatePage({
+      authority: "human",
       agent: invalidAgent,
       topic: "Another child",
       cwd,
@@ -604,7 +625,7 @@ describe("generatePage (fake agent)", () => {
 
     const refusal = async (parent: string) => {
       const agent = createFakeAgent({ respond: validPage("Child page") });
-      const result = await generatePage({ agent, topic: "Child page", cwd, wikiDir, parent, git: fakeGit });
+      const result = await generatePage({ authority: "human", agent, topic: "Child page", cwd, wikiDir, parent, git: fakeGit });
       expect(agent.calls).toHaveLength(0);
       return result.ok ? "" : result.errors.join("\n");
     };
@@ -633,6 +654,7 @@ describe("generatePage (fake agent)", () => {
     for (const parent of ["GRANDCHILD", "MISSING_PARENT", null]) {
       const agent = createFakeAgent({ respond: validPage("Child page") });
       const result = await regeneratePage({
+        authority: "human",
         agent,
         topic: "Child page",
         cwd,
@@ -660,6 +682,7 @@ describe("generatePage (fake agent)", () => {
   ])("suffixes the reserved %s static-route slug", async (title, expectedSlug) => {
     const agent = createFakeAgent({ respond: validPage(title) });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: title,
       cwd,
@@ -678,6 +701,7 @@ describe("generatePage (fake agent)", () => {
   it("defers disk publication for an outer batch commit", async () => {
     const agent = createFakeAgent({ respond: validPage("Deferred page") });
     const prepared = await generatePage({
+      authority: "human",
       agent,
       topic: "Deferred page",
       cwd,
@@ -719,6 +743,7 @@ describe("generatePage (fake agent)", () => {
     const agent = createFakeAgent({ respond: fence(body) });
 
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Validation script",
       cwd,
@@ -743,6 +768,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -788,6 +814,7 @@ describe("generatePage (fake agent)", () => {
     );
     const agent = createFakeAgent({ respond: moduleWithCapabilities });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Cart module",
       type: "module",
@@ -845,6 +872,7 @@ describe("generatePage (fake agent)", () => {
     );
     const agent = createFakeAgent({ respond: flowWithCapabilities });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Cart pricing",
       type: "flow",
@@ -876,6 +904,7 @@ describe("generatePage (fake agent)", () => {
     });
     const events: GenEvent[] = [];
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -917,6 +946,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Credential lifecycle",
       cwd,
@@ -941,6 +971,7 @@ describe("generatePage (fake agent)", () => {
     const agent = createFakeAgent({ respond: "should not run" });
     const extracted = extractMdx(validPage("Grouped auth"));
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Grouped auth",
       cwd,
@@ -957,6 +988,7 @@ describe("generatePage (fake agent)", () => {
   it("retries a missing grouped document through the existing single-Page path", async () => {
     const agent = createFakeAgent({ respond: validPage("Recovered auth") });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Recovered auth",
       cwd,
@@ -974,6 +1006,7 @@ describe("generatePage (fake agent)", () => {
   it("stamps the approved purpose and includes the local Planning Brief", async () => {
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       purpose: "Explains how retry ownership and backoff fit together.",
@@ -997,6 +1030,7 @@ describe("generatePage (fake agent)", () => {
       respond: [fenceWithoutMarker(body), fence(body)],
     });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -1014,6 +1048,7 @@ describe("generatePage (fake agent)", () => {
     const agent = createFakeAgent({ respond: fenceWithoutMarker(body) });
     const events: GenEvent[] = [];
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -1036,7 +1071,7 @@ describe("generatePage (fake agent)", () => {
 
   it("returns a validation error after the retry also fails to extract MDX", async () => {
     const agent = createFakeAgent({ respond: "no fenced block here, just prose" });
-    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
+    const result = await generatePage({ authority: "human", agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.phase).toBe("validation");
@@ -1048,6 +1083,7 @@ describe("generatePage (fake agent)", () => {
   it("hard-errors when the target has no git HEAD instead of stamping a fake sha", async () => {
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -1059,9 +1095,45 @@ describe("generatePage (fake agent)", () => {
     expect(agent.calls).toHaveLength(0); // fails before spending an agent run
   });
 
+  it("refuses an off-trunk or misconfigured anchor under the trunk phase, before any Agent run", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+
+    const unpushed = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      authority: "human",
+      git: stampingGit({ cwd, unpushed: true }).git,
+    });
+    expect(unpushed).toMatchObject({ ok: false, phase: "trunk" });
+    if (!unpushed.ok) expect(unpushed.message).toContain("push it, fetch, and retry");
+
+    await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "gone" }), "utf8");
+    const misconfigured = await generatePage({ agent, topic: "Retry logic", cwd, wikiDir, authority: "human", git: fakeGit });
+    expect(misconfigured).toMatchObject({ ok: false, phase: "trunk" });
+    if (!misconfigured.ok) expect(misconfigured.message).toContain('declares trunk "gone"');
+
+    expect(agent.calls).toHaveLength(0);
+  });
+
+  it("reports a git that timed out under the git phase, so the reader retries", async () => {
+    const agent = createFakeAgent({ respond: validPage("Retry logic") });
+    const result = await generatePage({
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      authority: "human",
+      git: stampingGit({ cwd, timeouts: ["firstParentLine"] }).git,
+    });
+    expect(result).toMatchObject({ ok: false, phase: "git" });
+    expect(agent.calls).toHaveLength(0);
+  });
+
   it("surfaces a non-zero agent exit as an agent-phase failure", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", stderr: "kaboom", code: 1 } });
-    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
+    const result = await generatePage({ authority: "human", agent, topic: "Thing", cwd, wikiDir, git: fakeGit });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.phase).toBe("agent");
   });
@@ -1069,7 +1141,7 @@ describe("generatePage (fake agent)", () => {
   it("retries a provider capacity refusal once, then succeeds (ADR-0007)", async () => {
     const refusal = { stdout: "", stderr: "OpenAI Codex v0.156.0\nERROR: Selected model is at capacity. Please try a different model.", code: 1 };
     const agent = createFakeAgent({ respond: [refusal, validPage("Thing")] });
-    const result = await generatePage({ agent, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    const result = await generatePage({ authority: "human", agent, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
     expect(result.ok).toBe(true);
     expect(agent.calls).toHaveLength(2);
   });
@@ -1077,7 +1149,7 @@ describe("generatePage (fake agent)", () => {
   it("does not retry a transient failure twice, nor a non-transient one at all", async () => {
     const refusal = { stdout: "", stderr: "ERROR: Selected model is at capacity. Please try a different model.", code: 1 };
     const twice = createFakeAgent({ respond: [refusal, refusal] });
-    const busy = await generatePage({ agent: twice, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    const busy = await generatePage({ authority: "human", agent: twice, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
     expect(busy.ok).toBe(false);
     if (!busy.ok) {
       expect(busy.phase).toBe("agent");
@@ -1086,7 +1158,7 @@ describe("generatePage (fake agent)", () => {
     expect(twice.calls).toHaveLength(2);
 
     const crashed = createFakeAgent({ respond: { stdout: "", stderr: "kaboom", code: 1 } });
-    await generatePage({ agent: crashed, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
+    await generatePage({ authority: "human", agent: crashed, topic: "Thing", cwd, wikiDir, git: fakeGit, transientRetryDelayMs: 1 });
     expect(crashed.calls).toHaveLength(1);
   });
 
@@ -1119,6 +1191,7 @@ describe("generatePage (fake agent)", () => {
     });
 
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Platform",
       cwd,
@@ -1145,6 +1218,7 @@ describe("generatePage (fake agent)", () => {
 
     const agent = createFakeAgent({ respond: validPage("Retry logic") });
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -1177,6 +1251,7 @@ describe("generatePage (fake agent)", () => {
     );
     const agent = createFakeAgent({ respond: validPage(title) });
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: title,
       cwd,
@@ -1195,6 +1270,7 @@ describe("generatePage (fake agent)", () => {
     // and what is left is the honest failure — a missing target (COD-174).
     const agent = createFakeAgent({ respond: validPage("Thing") });
     const result = await regeneratePage({
+      authority: "human",
       agent,
       topic: "Thing",
       cwd,
@@ -1214,6 +1290,7 @@ describe("generatePage (fake agent)", () => {
     controller.abort();
     const events: GenEvent[] = [];
     const result = await generatePage({
+      authority: "human",
       agent,
       topic: "Retry logic",
       cwd,
@@ -1225,5 +1302,243 @@ describe("generatePage (fake agent)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.phase).toBe("cancelled");
     expect(events.some((e) => e.kind === "cancelled")).toBe(true);
+  });
+
+  describe("regeneration judged before its Agent is paid (ADR-0059)", () => {
+    /** Every event but the timing records, which say nothing about the outcome. */
+    const told = (events: GenEvent[]) => events.filter((event) => event.kind !== "timing");
+
+    it("refuses a stamp that would move the Page's evidence backward, before spawning the Agent", async () => {
+      // The Page was stamped at origin/main's tip, and this checkout is one
+      // commit behind it: regenerating here would move its Freshness anchor
+      // back (Monotone capture), so the Agent is never spawned.
+      const tip = stampingGit({ cwd, extraCommits: 1 });
+      const ahead = storedPage({ id: "01JAHEAD", title: "Retry logic" }).replace(
+        "generated_at_sha: abc123",
+        `generated_at_sha: ${tip.stamp}`,
+      );
+      await writeFile(join(wikiDir, "retry-logic.mdx"), ahead, "utf8");
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, extraCommits: 1, behind: 1 }).git,
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = {
+        code: "checkout-behind",
+        remedy: "pull",
+        values: [tip.stamp],
+        readAt: null,
+        message: expect.stringContaining("Monotone capture"),
+      };
+      expect(result).toEqual({
+        ok: false,
+        phase: "checkout",
+        refusal,
+        errors: [],
+        attempts: 0,
+        message: expect.stringContaining("Pull main in the code repository"),
+      });
+      if (!result.ok) expect(result.message).toBe(result.refusal?.message);
+      // One error event carrying the refusal, and no start: nothing was spawned.
+      expect(told(events)).toEqual([
+        { kind: "error", phase: "checkout", message: expect.any(String), refusal },
+      ]);
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(ahead);
+    });
+
+    it("refuses an Unattended regeneration before git or the Agent is asked", async () => {
+      const stored = storedPage({ id: "01JSTORED", title: "Retry logic" });
+      await writeFile(join(wikiDir, "retry-logic.mdx"), stored, "utf8");
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "unattended",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        // Not a repository: an anchor resolved first would refuse under `git`.
+        git: createFakeGit({}),
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const message =
+        "An Unattended run may create Pages but never rewrite an existing one (ADR-0059). " +
+        "Nothing was written.";
+      expect(result).toEqual({ ok: false, phase: "forbidden", errors: [message], attempts: 0, message });
+      expect(told(events)).toEqual([{ kind: "error", phase: "forbidden", message }]);
+      expect(agent.calls).toHaveLength(0);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(stored);
+    });
+
+    it("leaves a create unjudged: it has no Page on disk to move backward", async () => {
+      // The same Checkout-behind clone, and an Unattended caller: a fresh Page
+      // holds no evidence, and creating is what an Unattended run may do.
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+
+      const result = await generatePage({
+        authority: "unattended",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, extraCommits: 1, behind: 1 }).git,
+      });
+
+      expect(result).toMatchObject({ ok: true, slug: "retry-logic" });
+      expect(agent.calls).toHaveLength(1);
+    });
+
+    it("refuses a create that carries a Missing-evidence confirmation, before git or the Agent is asked", async () => {
+      // A create replaces no evidence, so a confirmation on one is a caller
+      // error: refused in Monotone capture's words, never silently dropped.
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await generatePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        // Not a repository: an anchor resolved first would refuse under `git`.
+        git: createFakeGit({}),
+        confirmation: { shas: ["abc1234"], readAt: 0 },
+        onEvent: (event) => events.push(event),
+      });
+
+      const message = confirmationMisuseMessage("create");
+      expect(message).toContain("A create replaces no evidence");
+      expect(result).toEqual({ ok: false, phase: "validation", errors: [message], attempts: 0, message });
+      expect(told(events)).toEqual([{ kind: "error", phase: "validation", message }]);
+      expect(agent.calls).toHaveLength(0);
+      await expect(readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
+    it("carries a shallow wiki repository clone's refused anchor as its Checkout remedy, before spawning the Agent", async () => {
+      // A shallow clone cannot verify the wiki's code.root (ADR-0059:27), so
+      // even a create, which I6 never judges, is refused as shallow history,
+      // and the refusal reaches the caller as the clone's remedy.
+      const clone = stampingGit({ cwd, ignored: [`${WIKI_DIR}/`] });
+      clone.graph.shallow = { boundary: [clone.head] };
+      const agent = createFakeAgent({ respond: validPage("Retry logic") });
+      const events: GenEvent[] = [];
+
+      const result = await generatePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: clone.git,
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = {
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        values: [],
+        readAt: null,
+        message: expect.stringContaining("code.root"),
+      };
+      expect(result).toEqual({
+        ok: false,
+        phase: "checkout",
+        refusal,
+        errors: [],
+        attempts: 0,
+        message: expect.stringContaining("Fetch full history (git fetch --unshallow)"),
+      });
+      expect(told(events)).toEqual([
+        { kind: "error", phase: "checkout", message: expect.any(String), refusal },
+      ]);
+      expect(agent.calls).toHaveLength(0);
+      await expect(readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+    });
+
+    it("reports a Monotone refusal at publication under the checkout phase, with its refusal", async () => {
+      // The Page's anchor sits on a feature branch the clone still reaches,
+      // so the fail-fast allows replacing it (ADR-0040:19's recovery). The
+      // branch is deleted while the Agent works, and in a wiki repository a
+      // value the clone no longer reaches may be newer than its last fetch:
+      // prepare judges the prior again and refuses, never as the trunk's
+      // story or a validation error.
+      const clone = stampingGit({ cwd, ignored: [`${WIKI_DIR}/`] });
+      const feature = "fea7".repeat(10);
+      clone.graph.commits.push({ sha: feature, parents: [clone.head] });
+      clone.graph.refs["refs/heads/feature"] = feature;
+      const held = storedPage({ id: "01JHELD", title: "Retry logic" }).replace(
+        "generated_at_sha: abc123",
+        `generated_at_sha: ${feature}`,
+      );
+      await writeFile(join(wikiDir, "retry-logic.mdx"), held, "utf8");
+      const agent = createFakeAgent({
+        respond: () => {
+          delete clone.graph.refs["refs/heads/feature"];
+          return validPage("Retry logic");
+        },
+      });
+      const events: GenEvent[] = [];
+
+      const result = await regeneratePage({
+        authority: "human",
+        agent,
+        topic: "Retry logic",
+        cwd,
+        wikiDir,
+        git: clone.git,
+        slug: "retry-logic",
+        onEvent: (event) => events.push(event),
+      });
+
+      const refusal = expect.objectContaining({ code: "evidence-missing", values: [feature] });
+      expect(result).toMatchObject({ ok: false, phase: "checkout", attempts: 1, refusal });
+      expect(told(events).at(-1)).toMatchObject({ kind: "error", phase: "checkout", refusal });
+      expect(agent.calls).toHaveLength(1);
+      expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toBe(held);
+    });
+
+    it("reports an Unattended run's unclean cited path under validation, not the trunk", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(
+        join(cwd, "src", "Auth.ts"),
+        "export function login(user: string): boolean {\n  return user.length > 0;\n}\n",
+        "utf8",
+      );
+      const agent = createFakeAgent({
+        respond: fence(
+          "---\ntitle: Authentication\ntype: flow\n---\n\n# Authentication\n\n" +
+            'See <Citation path="src/Auth.ts" symbol="login" />.\n',
+        ),
+      });
+
+      const result = await generatePage({
+        authority: "unattended",
+        agent,
+        topic: "Authentication",
+        cwd,
+        wikiDir,
+        git: stampingGit({ cwd, files: ["src/Auth.ts"], dirtyFiles: ["src/Auth.ts"] }).git,
+      });
+
+      expect(result).toMatchObject({ ok: false, phase: "validation" });
+      if (!result.ok) expect(result.errors.join(" ")).toContain("src/Auth.ts has uncommitted changes");
+    });
   });
 });

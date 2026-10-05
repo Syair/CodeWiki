@@ -39,7 +39,7 @@ import { execFile as execFileCb } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join, resolve, sep } from "node:path";
+import { join, resolve, sep, win32 } from "node:path";
 import { promisify } from "node:util";
 import { toPosixPath } from "@/lib/util/path";
 
@@ -320,14 +320,22 @@ export function _resetGitVersionMemoForTests(): void {
 /* Tracking ref                                                              */
 /* ------------------------------------------------------------------------- */
 
+/** Why git could not answer a probe: {@link GitAnswer}'s failure causes. */
+export type GitCause = GitUnanswered["cause"];
+
 /**
  * A clone's **Tracking ref** for its trunk, or why it cannot be named. `ref`
  * is `<remote>/<branch>` without `refs/remotes/`, null when the clone has none
- * (local-only, never fetched). `error` is a configuration error the reader
- * must fix, worded for them.
+ * (local-only, never fetched) or git could not say. `unanswered` tells those
+ * two apart: it is set when a probe failed or timed out, so the clone may well
+ * have a Tracking ref. A stamp must lie on the Tracking ref's line whenever
+ * one exists (I2, ADR-0059), so "could not tell" may never be read as "none"
+ * there. `error` is a configuration error the reader must fix, worded for
+ * them.
  */
 export type TrackingRefResolution =
-  | { ok: true; ref: string | null }
+  | { ok: true; ref: string }
+  | { ok: true; ref: null; unanswered?: GitCause }
   | { ok: false; error: string };
 
 /**
@@ -349,14 +357,17 @@ export type TrackingRefResolution =
  * Per clone, never in `policy.json`: which remote holds the canonical trunk is
  * a fact about one checkout's remotes, and two developers sharing a wiki can
  * legitimately name it differently (CONTEXT.md, **Wiki policy**). Whichever
- * wins is named in every label, so falling through never misattributes. Only
- * reads consult it until P5.2 moves stamping onto it.
+ * wins is named in every label, so falling through never misattributes. The
+ * reads project on it, and a stamp must lie on its first-parent line (I2).
  *
  * A probe git could not answer (a timeout, lock contention, no repository)
- * ends the resolution with no ref. It is not a configuration error, because
- * the setting may be right and the reader has nothing to fix; and it is not a
- * reason to fall through, because a candidate that could not be checked might
- * be the one that should have won.
+ * ends the resolution with no ref, carrying the probe's cause in
+ * `unanswered`. It is not a configuration error, because the setting may be
+ * right and the reader has nothing to fix; it is not a reason to fall
+ * through, because a candidate that could not be checked might be the one
+ * that should have won; and it is not "none", because a stamp check that
+ * read it as none would verify HEAD against the local trunk while a Tracking
+ * ref it must lie on may exist (I2).
  */
 async function resolveTrackingRef(
   trunk: string,
@@ -367,8 +378,13 @@ async function resolveTrackingRef(
     exists(ref: string): Promise<GitAnswer<boolean>>;
   },
 ): Promise<TrackingRefResolution> {
-  const unknown: TrackingRefResolution = { ok: true, ref: null };
-  if (!isBranchName(trunk)) return unknown;
+  const none: TrackingRefResolution = { ok: true, ref: null };
+  const unknown = (cause: GitCause): TrackingRefResolution => ({
+    ok: true,
+    ref: null,
+    unanswered: cause,
+  });
+  if (!isBranchName(trunk)) return none;
   const remote = process.env[TRUNK_REMOTE_ENV]?.trim();
   if (remote) {
     const ref = `${remote}/${trunk}`;
@@ -381,7 +397,7 @@ async function resolveTrackingRef(
       };
     }
     const found = await probe.exists(ref);
-    if (!found.ok) return unknown;
+    if (!found.ok) return unknown(found.cause);
     if (found.value) return { ok: true, ref };
     return {
       ok: false,
@@ -391,14 +407,14 @@ async function resolveTrackingRef(
     };
   }
   const upstream = await probe.upstream();
-  if (!upstream.ok) return unknown;
+  if (!upstream.ok) return unknown(upstream.cause);
   for (const candidate of [upstream.value, `origin/${trunk}`]) {
     if (!candidate || !isBranchName(candidate)) continue;
     const found = await probe.exists(candidate);
-    if (!found.ok) return unknown;
+    if (!found.ok) return unknown(found.cause);
     if (found.value) return { ok: true, ref: candidate };
   }
-  return unknown;
+  return none;
 }
 
 /* ------------------------------------------------------------------------- */
@@ -710,8 +726,22 @@ export interface GitPort {
   /**
    * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
    * "what did I just touch" set for drift repair); null on any git failure.
+   *
+   * `--no-renames`, as {@link changedFilesSince}: git's default rename
+   * detection prints a staged rename as its new path alone, which hides the
+   * old one twice over. `check_drift`'s dirty default would miss every Page
+   * still citing the old path, and a source file moved into an in-repo wiki
+   * dir would vanish from the Revalidation's clean check once that check
+   * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
+   * sides are listed, whatever the user's `diff.renames`.
+   *
+   * Paths are against the repository's top level, from wherever `cwd` sits
+   * in it. With `relative`, git's `--relative` instead lists only the paths
+   * below `cwd`, against `cwd`: the vocabulary `ls-files` ({@link listFiles})
+   * and every cited path share, so a source root below the top level
+   * compares like with like (ADR-0059, clean cited paths).
    */
-  dirtyFiles(cwd: string): Promise<string[] | null>;
+  dirtyFiles(cwd: string, opts?: { relative?: boolean }): Promise<string[] | null>;
   /**
    * old-path → new-path renames between `sha` and the working tree; null on
    * failure. Rename detection reads historical blobs, so callers pass only a
@@ -726,8 +756,9 @@ export interface GitPort {
    */
   showFileAtSha(cwd: string, sha: string, path: string): Promise<string | null>;
   /**
-   * Repo file listing (posix, repo-relative): tracked files, plus
-   * untracked-but-not-ignored ones when `untracked` is set. Null on failure.
+   * Repo file listing (posix): tracked files, plus untracked-but-not-ignored
+   * ones when `untracked` is set. As `ls-files` prints them, only the files
+   * below `cwd`, relative to it. Null on failure.
    */
   listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<string[] | null>;
   /**
@@ -746,36 +777,29 @@ export interface GitPort {
    * refused for being off the **Trunk** (ADR-0040).
    */
   currentBranch(cwd: string): Promise<string | null>;
-  /** True when `refs/heads/<branch>` resolves locally. */
-  localBranchExists(cwd: string, branch: string): Promise<boolean>;
   /**
-   * Is `sha` on the **first-parent** line of local `branch`? Null when git
-   * cannot answer (not a repo, missing ref, malformed input) — a null must
-   * never be read as `false`, because "unknown" and "off-trunk" carry
-   * different caller-facing consequences (ADR-0040).
-   *
-   * First-parent, not ancestry: a commit merged in from a side branch *is* an
-   * ancestor of the trunk yet holds no position in the total order Lag counts
-   * against, and squash-merge deletes it outright. Kept for `resolveAnchor`'s
-   * local-trunk check until P5.2 moves stamping onto placement.
+   * Whether `refs/heads/<branch>` resolves locally; unanswered when git could
+   * not say. Trunk resolution tells the two apart: a branch it could not
+   * check might be the trunk, so a failed probe must never read as "no such
+   * branch" and hand detection to the next candidate (ADR-0059).
    */
-  firstParentContains(
-    cwd: string,
-    branch: string,
-    sha: string,
-  ): Promise<boolean | null>;
+  localBranchExists(cwd: string, branch: string): Promise<GitAnswer<boolean>>;
   /**
    * The branch `refs/remotes/<remote>/HEAD` names, without the remote prefix —
    * with `origin`, the first probe when auto-detecting an undeclared Trunk.
-   * Null when the ref is unset (a common state in fresh clones) or unusable.
+   * Null when the ref is unset (a common state in fresh clones), points
+   * outside `refs/remotes/<remote>/`, or is unusable; unanswered when git
+   * could not read it, which detection must not mistake for unset.
    */
-  remoteDefaultBranch(cwd: string, remote: string): Promise<string | null>;
+  remoteDefaultBranch(cwd: string, remote: string): Promise<GitAnswer<string | null>>;
   /**
    * The first-parent commits from `tip`, newest first, each with the files it
    * touched — the one git pass **Lag** counts against (ADR-0041).
    *
-   * First-parent for the same reason {@link firstParentContains} is: only that
-   * line is a total order a Page anchor can hold a position in. `tip` is the
+   * First-parent, not ancestry: a commit merged in from a side branch *is* an
+   * ancestor of the trunk yet holds no position in the total order Lag counts
+   * against, and squash-merge deletes it outright, so only that line is an
+   * order a Page anchor can hold a position in (ADR-0040). `tip` is the
    * full sha the caller already read, so a commit landing between that read
    * and this walk cannot hand back a different line. `limit` bounds the walk,
    * which callers set from the oldest anchor they need to reach rather than
@@ -796,7 +820,8 @@ export interface GitPort {
    * This clone's **Tracking ref** for `trunk`, as `<remote>/<branch>` (without
    * `refs/remotes/`), or the configuration error that prevents naming one (see
    * {@link resolveTrackingRef}). `ref` is null when the clone has none (a
-   * local-only clone, never fetched) or git cannot answer.
+   * local-only clone, never fetched) or git cannot answer, and then
+   * `unanswered` says which.
    */
   trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
   /**
@@ -815,8 +840,50 @@ export interface GitPort {
    * refs are shared by all its worktrees, but git writes `FETCH_HEAD` per
    * worktree, so from a linked worktree the git-path names only the fetches
    * run there and misses every fetch run from the main checkout.
+   *
+   * Linked worktrees count here and never in {@link fetchedSince}. This
+   * answer only labels the Trunk basis ("as of fetch …"), where any fetch
+   * that moved the shared ref dates it truthfully. A Missing-evidence
+   * confirmation is authority, not a label: ADR-0059:88 and the user's
+   * decision of 2026-09-25 validate it against the common dir's FETCH_HEAD
+   * alone.
    */
   lastFetchAt(cwd: string, trackingRef?: string | null): Promise<number | null>;
+  /**
+   * Whether the main checkout fetched `trackingRef` (`<remote>/<branch>`) at
+   * `atSha`, at or after `sinceMs`, epoch ms: the one proof a
+   * **Missing-evidence confirmation** accepts (ADR-0059:88). It reads exactly
+   * one file, `<git-common-dir>/FETCH_HEAD`, and an entry counts only when it
+   * names `branch '<branch>' of <the remote's fetch URL>` at `atSha`, in a
+   * file whose mtime is at or after `sinceMs`, while
+   * `refs/remotes/<trackingRef>` still holds `atSha`.
+   *
+   * `atSha` is the tip the caller's placement judged the values against,
+   * never the ref as it stands when this runs. A fetch landing between that
+   * placement and this check (an IDE's autofetch, or the human's own fetch
+   * racing the confirmation) records the ref's new sha, which the ref then
+   * holds too, so a check against the ref alone would vouch for an absence
+   * that very fetch may have ended. Bound to the tip placement read, the proof
+   * describes the values placement judged, or nothing.
+   *
+   * Never a linked worktree's FETCH_HEAD, by the user's decision of
+   * 2026-09-25: a fetch run there moves the shared refs but proves nothing a
+   * confirmation may rest on, so every instruction to fetch before confirming
+   * names the main checkout ({@link mainCheckoutOf}). No reflog fallback
+   * either: a push moves the ref and logs it without fetching anything. The
+   * sha match narrows ADR-0059's text: an entry at another sha means the ref
+   * moved since, so the file does not describe the value placement read.
+   *
+   * False for a ref that does not exist or no longer holds `atSha`, a remote
+   * git does not know, or no FETCH_HEAD; unanswered only when git or the file
+   * could not be read.
+   */
+  fetchedSince(
+    cwd: string,
+    trackingRef: string,
+    sinceMs: number,
+    opts: { atSha: string },
+  ): Promise<GitAnswer<boolean>>;
   /**
    * Local `refs/heads/<branch>` against this clone's {@link trackingRef},
    * counted along each side's first-parent line — the same line Lag counts
@@ -1011,6 +1078,11 @@ function recordsTrackedFetch(content: string, want: TrackedFetch): boolean {
  * fetch: a narrow `git fetch origin feature`, a fetch of another remote, and
  * even a failed fetch (which leaves it empty) all give it a fresh mtime while
  * the Tracking ref stays exactly as stale as it was.
+ *
+ * The linked worktrees are scanned because this only dates the basis label.
+ * {@link GitPort.fetchedSince}, which validates a Missing-evidence
+ * confirmation, reads the common dir's file alone (ADR-0059:88; the user's
+ * decision of 2026-09-25).
  */
 async function newestTrackedFetch(
   commonDir: string,
@@ -1033,6 +1105,71 @@ async function newestTrackedFetch(
   );
   const known = times.filter((time): time is number => time !== null);
   return known.length > 0 ? Math.max(...known) : null;
+}
+
+/**
+ * What a FETCH_HEAD entry must name to record a fetch of `trackingRef` as it
+ * stands now, and the common dir that holds the clone's FETCH_HEADs: the one
+ * preamble {@link GitPort.lastFetchAt} and {@link GitPort.fetchedSince}
+ * share, so what counts as "a fetch of this ref" cannot drift between the
+ * label and the confirmation.
+ *
+ * `<remote>/<branch>` splits at the first slash: a remote name holds none
+ * (REMOTE_PATTERN), a branch may. Null when nothing could name the ref: it
+ * does not split, git knows no such remote, or the ref does not exist.
+ * Unanswered when git could not say.
+ */
+async function trackedFetchOf(
+  cwd: string,
+  trackingRef: string,
+): Promise<GitAnswer<{ commonDir: string; want: TrackedFetch } | null>> {
+  if (!isBranchName(trackingRef)) return answered(null);
+  const slash = trackingRef.indexOf("/");
+  const remote = trackingRef.slice(0, Math.max(0, slash));
+  const branch = trackingRef.slice(slash + 1);
+  if (!REMOTE_PATTERN.test(remote)) return answered(null);
+  const [facts, url, sha] = await Promise.all([
+    readRepoFacts(cwd),
+    // `get-url`, not `config remote.<name>.url`: it applies `insteadOf`
+    // rewriting, and the rewritten URL is the one a fetch records.
+    runGit(cwd, ["remote", "get-url", remote]),
+    runGit(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${trackingRef}`]),
+  ]);
+  if (!facts.ok) return facts;
+  for (const result of [url, sha]) {
+    if (!result.ok && result.kind === "timeout") return GIT_TIMED_OUT;
+  }
+  // An unknown remote exits 2 and a missing ref 1; the repository itself was
+  // just read, so either means nothing can record a fetch of this ref.
+  if (!url.ok || !sha.ok) return answered(null);
+  const remoteUrl = splitLines(url.stdout)[0]?.trim();
+  const refSha = sha.stdout.trim().toLowerCase();
+  if (!remoteUrl || !isFullSha(refSha)) return answered(null);
+  return answered({
+    commonDir: facts.value.commonDir,
+    want: { branch, url: fetchHeadUrl(remoteUrl), sha: refSha },
+  });
+}
+
+/**
+ * The main checkout of a clone whose git common dir is `commonDir`: the
+ * directory holding it when it is named `.git` (case-folded where the
+ * filesystem folds case), else null. Null covers a bare repository with
+ * linked worktrees and a separate git dir (a submodule's `modules/<name>`,
+ * `clone --separate-git-dir`), which have no main checkout to fetch in; a
+ * caller then words the fetch as `git --git-dir=<commonDir> fetch <remote>`.
+ *
+ * Pure. Parsed with the win32 rules, which accept either separator, so a
+ * posix and a Windows spelling read alike wherever this runs.
+ */
+export function mainCheckoutOf(commonDir: string): string | null {
+  const trimmed = commonDir.replace(/[\\/]+$/, "");
+  if (!trimmed) return null;
+  const name = win32.basename(trimmed);
+  const folds = process.platform === "win32" || process.platform === "darwin";
+  if ((folds ? name.toLowerCase() : name) !== ".git") return null;
+  const parent = win32.dirname(trimmed);
+  return parent === trimmed || parent === "." ? null : parent;
 }
 
 /** The real adapter: spawns `git` in the target codebase. */
@@ -1187,8 +1324,15 @@ export const systemGit: GitPort = {
     return out === null ? null : new Set(splitNul(out).map(toPosixPath));
   },
 
-  async dirtyFiles(cwd) {
-    const out = await run(cwd, ["diff", "--name-only", "-z", "HEAD"]);
+  async dirtyFiles(cwd, opts) {
+    const out = await run(cwd, [
+      "diff",
+      ...(opts?.relative ? ["--relative"] : []),
+      "--name-only",
+      "-z",
+      "--no-renames",
+      "HEAD",
+    ]);
     return out === null ? null : splitNul(out).map(toPosixPath);
   },
 
@@ -1260,34 +1404,18 @@ export const systemGit: GitPort = {
   },
 
   async localBranchExists(cwd, branch) {
-    if (!isBranchName(branch)) return false;
-    const out = await run(cwd, [
+    if (!isBranchName(branch)) return answered(false);
+    // `--verify --quiet` exits 1, silently, for a ref that is not there; 128
+    // (no repository, dubious ownership) and a timeout are git failing.
+    const result = await runGit(cwd, [
       "rev-parse",
       "--verify",
       "--quiet",
       `refs/heads/${branch}`,
     ]);
-    return !!out?.trim();
-  },
-
-  async firstParentContains(cwd, branch, sha) {
-    if (!isBranchName(branch) || !isSha(sha)) return null;
-    // One walk of the first-parent line, membership by prefix so an
-    // abbreviated `headSha` matches the full object names git prints. There is
-    // no cheaper exact answer: `merge-base --is-ancestor` reports ancestry
-    // through merged side branches, which is the very thing this must exclude.
-    const out = await run(cwd, [
-      "rev-list",
-      "--first-parent",
-      `refs/heads/${branch}`,
-    ]);
-    if (out === null) return null;
-    const needle = sha.toLowerCase();
-    for (const line of out.split("\n")) {
-      const commit = line.trim().toLowerCase();
-      if (commit && commit.startsWith(needle)) return true;
-    }
-    return false;
+    if (result.ok) return answered(result.stdout.trim() !== "");
+    if (result.kind === "exit" && result.code === 1) return answered(false);
+    return unanswered(result);
   },
 
   async firstParentHistory(cwd, opts) {
@@ -1363,27 +1491,11 @@ export const systemGit: GitPort = {
 
   async lastFetchAt(cwd, trackingRef) {
     if (!trackingRef || !isBranchName(trackingRef)) return null;
-    // `<remote>/<branch>`, split at the first slash: a remote name holds none
-    // (REMOTE_PATTERN), a branch may. A ref this cannot split, or a remote git
-    // does not know, skips straight to the reflog.
-    const slash = trackingRef.indexOf("/");
-    const remote = trackingRef.slice(0, Math.max(0, slash));
-    const branch = trackingRef.slice(slash + 1);
-    const [facts, url, sha] = await Promise.all([
-      readRepoFacts(cwd),
-      // `get-url`, not `config remote.<name>.url`: it applies `insteadOf`
-      // rewriting, and the rewritten URL is the one a fetch records.
-      REMOTE_PATTERN.test(remote) ? run(cwd, ["remote", "get-url", remote]) : null,
-      run(cwd, ["rev-parse", "--verify", "--quiet", `refs/remotes/${trackingRef}`]),
-    ]);
-    const remoteUrl = url?.split(/\r?\n/)[0]?.trim();
-    const refSha = sha?.trim().toLowerCase();
-    if (facts.ok && remoteUrl && refSha) {
-      const fetchedAt = await newestTrackedFetch(facts.value.commonDir, {
-        branch,
-        url: fetchHeadUrl(remoteUrl),
-        sha: refSha,
-      });
+    // A ref this cannot split, a remote git does not know, or git failing
+    // skips straight to the reflog.
+    const tracked = await trackedFetchOf(cwd, trackingRef);
+    if (tracked.ok && tracked.value) {
+      const fetchedAt = await newestTrackedFetch(tracked.value.commonDir, tracked.value.want);
       if (fetchedAt !== null) return fetchedAt;
     }
     // No FETCH_HEAD records a fetch of this ref at its current value (fetched
@@ -1403,6 +1515,32 @@ export const systemGit: GitPort = {
     ]);
     const seconds = /@\{(\d+)\}\s*$/.exec(out ?? "")?.[1];
     return seconds ? Number.parseInt(seconds, 10) * 1000 : null;
+  },
+
+  async fetchedSince(cwd, trackingRef, sinceMs, { atSha }) {
+    const judged = atSha.trim().toLowerCase();
+    if (!isFullSha(judged)) return answered(false);
+    const tracked = await trackedFetchOf(cwd, trackingRef);
+    if (!tracked.ok) return tracked;
+    // The ref has moved off the tip placement judged: whatever FETCH_HEAD
+    // records now describes other values (see the interface). With the ref
+    // still there, `want.sha` is `judged`, so the entry must record it too.
+    if (!tracked.value || tracked.value.want.sha !== judged) return answered(false);
+    // The common dir's file and no other: a linked worktree's FETCH_HEAD
+    // never validates a confirmation (see the interface).
+    const path = join(tracked.value.commonDir, "FETCH_HEAD");
+    try {
+      const [info, content] = await Promise.all([stat(path), readFile(path, "utf8")]);
+      return answered(
+        info.isFile() &&
+          info.mtimeMs >= sinceMs &&
+          recordsTrackedFetch(content, tracked.value.want),
+      );
+    } catch (error) {
+      // No FETCH_HEAD is an answer: the main checkout never fetched. Any
+      // other read failure (a lock on Windows, a permission) is not one.
+      return (error as NodeJS.ErrnoException).code === "ENOENT" ? answered(false) : GIT_FAILED;
+    }
   },
 
   async compareWithTrackingRef(cwd, branch, opts) {
@@ -1435,18 +1573,24 @@ export const systemGit: GitPort = {
   },
 
   async remoteDefaultBranch(cwd, remote) {
-    if (!REMOTE_PATTERN.test(remote)) return null;
-    const out = await run(cwd, [
-      "symbolic-ref",
-      "--short",
-      `refs/remotes/${remote}/HEAD`,
-    ]);
-    const value = out?.trim();
-    if (!value) return null;
-    const branch = value.startsWith(`${remote}/`)
-      ? value.slice(remote.length + 1)
-      : value;
-    return isBranchName(branch) ? branch : null;
+    if (!REMOTE_PATTERN.test(remote)) return answered(null);
+    // `for-each-ref`, not `symbolic-ref`: an unset `<remote>/HEAD` prints
+    // nothing and exits 0, so only git failing exits non-zero, where
+    // `symbolic-ref` exits 128 for an unset ref and for no repository alike.
+    // A pattern also matches refs beneath it, so only the exact name counts.
+    const own = `refs/remotes/${remote}/HEAD`;
+    const result = await runGit(cwd, ["for-each-ref", "--format=%(refname) %(symref)", own]);
+    if (!result.ok) return unanswered(result);
+    const prefix = `refs/remotes/${remote}/`;
+    for (const line of splitLines(result.stdout)) {
+      const space = line.indexOf(" ");
+      if (space <= 0 || line.slice(0, space) !== own) continue;
+      const target = line.slice(space + 1).trim();
+      if (!target.startsWith(prefix)) return answered(null);
+      const branch = target.slice(prefix.length);
+      return answered(isBranchName(branch) ? branch : null);
+    }
+    return answered(null);
   },
 };
 
@@ -1486,14 +1630,19 @@ export type FakeGitFixture = {
    */
   trunkHistory?: TrunkCommit[];
   /**
-   * Branch topology for the **Trunk** check (ADR-0040).
+   * Branch topology: the trunk's name, the checked-out branch, the remote
+   * refs, `<remote>/HEAD` and the fetch time (ADR-0040, ADR-0059).
    *
-   * Omit it and a fixture that declares a `headSha` models the ordinary repo —
-   * checked out on `main`, HEAD sitting on its first-parent line — which is
-   * what the tests that merely need *a* git repo mean. That default is scoped
-   * to this one field: without a `headSha` there is still no usable git at
-   * all, and every branch answer stays null. Set it to model a feature branch,
-   * a detached HEAD, a differently-named trunk, or a missing ref.
+   * Omit it and a fixture that declares a `headSha` models the ordinary repo,
+   * checked out on `main`, which is what the tests that merely need *a* git
+   * repo mean. That default is scoped to this one field: without a `headSha`
+   * there is still no usable git at all, and every branch answer stays null.
+   * Set it to model a feature branch, a detached HEAD, a differently-named
+   * trunk, or a missing ref.
+   *
+   * No flat fixture can stamp: the stamp check (I2) places HEAD's full sha on
+   * a first-parent line, which only a {@link graph} describes. A test that
+   * writes a Page models its history with `stampingGit` (`src/test`).
    */
   trunk?: FakeTrunkFixture;
   /**
@@ -1526,8 +1675,6 @@ export type FakeTrunkFixture = {
   remoteDefaults?: Record<string, string | null>;
   /** Checked-out branch. Default: the trunk. `"HEAD"` models a detached one. */
   branch?: string;
-  /** Is `headSha` on the trunk's first-parent line? Default true. */
-  headOnTrunk?: boolean;
   /**
    * Remote-tracking refs this clone holds, as `<remote>/<branch>`. Default
    * none: no tracking ref, so a test that declares none gets no annotation.
@@ -1595,6 +1742,16 @@ export type FakeCommitGraph = {
    * answer, because a commit graph alone describes no filesystem.
    */
   workTree?: FakeWorkTree;
+  /**
+   * The fetches this clone recorded, one entry per FETCH_HEAD line: `ref` as
+   * `<remote>/<branch>`, the `sha` that fetch wrote, and the epoch ms `at` it
+   * ran. An entry with `worktree` set models `<common>/worktrees/<name>/
+   * FETCH_HEAD`, a fetch run from that linked worktree, which `fetchedSince`
+   * ignores exactly as the real one does. Git rewrites the main checkout's
+   * file whole on every fetch, so only the entries sharing the newest `at`
+   * are in it. Default none: nothing was ever fetched.
+   */
+  fetchHeads?: Array<{ ref: string; sha: string; at: number; worktree?: string }>;
 };
 
 /** What a {@link FakeCommitGraph}'s clone says about its own files. */
@@ -1631,18 +1788,22 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "isIgnored",
   "gitlinksAmong",
   "refTips",
+  "localBranchExists",
+  "remoteDefaultBranch",
   "firstParentLine",
   "isAncestor",
   "mergeBases",
   "reachableCommits",
   "refsDigest",
   "firstParentHistory",
+  "fetchedSince",
 ]);
 
 function timedOutAnswer(method: keyof GitPort): unknown {
   if (ANSWERING_METHODS.has(method)) return GIT_TIMED_OUT;
-  if (method === "trackingRef") return { ok: true, ref: null } satisfies TrackingRefResolution;
-  if (method === "localBranchExists") return false;
+  if (method === "trackingRef") {
+    return { ok: true, ref: null, unanswered: "git-timed-out" } satisfies TrackingRefResolution;
+  }
   return null;
 }
 
@@ -1762,6 +1923,14 @@ function graphModel(graph: FakeCommitGraph) {
         .sort();
     },
   };
+}
+
+/**
+ * The URL a fake remote's fetches record, through the real {@link fetchHeadUrl}
+ * so a fake FETCH_HEAD line is shaped exactly as git's.
+ */
+function fakeRemoteUrl(remote: string): string {
+  return fetchHeadUrl(`file:///fake/${remote}.git`);
 }
 
 /** The test adapter — the second adapter that makes this seam real. */
@@ -1923,23 +2092,9 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async localBranchExists(_cwd, branch) {
-      if (!topology) return false;
-      if (graph) return isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`);
-      return branches.includes(branch);
-    },
-
-    async firstParentContains(_cwd, branch, sha) {
-      if (!topology) return null;
-      if (graph) {
-        if (!isBranchName(branch) || !isSha(sha)) return null;
-        const tip = graph.refs().get(`refs/heads/${branch}`);
-        if (!tip) return null;
-        const needle = sha.toLowerCase();
-        return graph.line(tip).some((commit) => commit.startsWith(needle));
-      }
-      if (!branches.includes(branch)) return null;
-      if ((topology.headOnTrunk ?? true) === false) return false;
-      return sha.toLowerCase() === (fixture.headSha ?? "").toLowerCase();
+      if (!topology) return answered(false);
+      if (graph) return answered(isBranchName(branch) && graph.refs().has(`refs/heads/${branch}`));
+      return answered(branches.includes(branch));
     },
 
     async firstParentHistory(_cwd, opts) {
@@ -1976,6 +2131,43 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       // none, has no fetch on record, as the real adapter reports.
       if (!topology || !trackingRef || !remoteRefExists(trackingRef)) return null;
       return topology.fetchedAt ?? null;
+    },
+
+    async fetchedSince(_cwd, trackingRef, sinceMs, { atSha }) {
+      if (!graph) return GIT_FAILED;
+      const judged = atSha.trim().toLowerCase();
+      const slash = trackingRef.indexOf("/");
+      const remote = trackingRef.slice(0, Math.max(0, slash));
+      const now = graph.refs().get(`refs/remotes/${trackingRef}`);
+      // Bound to the tip placement judged, as the real adapter is: a ref that
+      // has moved off it since answers false, whatever the file records.
+      if (
+        !isFullSha(judged) ||
+        !isBranchName(trackingRef) ||
+        !REMOTE_PATTERN.test(remote) ||
+        now !== judged
+      ) {
+        return answered(false);
+      }
+      // The main checkout's FETCH_HEAD, as the last fetch run there left it,
+      // judged by the same line test the real adapter applies.
+      const common = (graphFixture?.fetchHeads ?? []).filter((entry) => entry.worktree === undefined);
+      if (common.length === 0) return answered(false);
+      const at = Math.max(...common.map((entry) => entry.at));
+      const content = common
+        .filter((entry) => entry.at === at)
+        .map((entry) => {
+          const cut = entry.ref.indexOf("/");
+          const url = fakeRemoteUrl(entry.ref.slice(0, Math.max(0, cut)));
+          return `${entry.sha}\t\tbranch '${entry.ref.slice(cut + 1)}' of ${url}`;
+        })
+        .join("\n");
+      const want = {
+        branch: trackingRef.slice(slash + 1),
+        url: fakeRemoteUrl(remote),
+        sha: judged,
+      };
+      return answered(at >= sinceMs && recordsTrackedFetch(content, want));
     },
 
     async compareWithTrackingRef(cwd, branch, opts) {
@@ -2015,11 +2207,11 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async remoteDefaultBranch(_cwd, remote) {
-      if (!topology) return null;
-      if (remote !== "origin") return topology.remoteDefaults?.[remote] ?? null;
-      return topology.originDefault === undefined
-        ? trunkName
-        : topology.originDefault;
+      if (!topology) return answered(null);
+      if (remote !== "origin") return answered(topology.remoteDefaults?.[remote] ?? null);
+      return answered(
+        topology.originDefault === undefined ? trunkName : topology.originDefault,
+      );
     },
   };
 

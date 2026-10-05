@@ -31,7 +31,7 @@ import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
   MALFORMED_BADGE,
-  REMEDY_NAME,
+  REMEDY_STEP,
   STATE_BADGE,
   STATE_DOT,
   refLabel,
@@ -83,6 +83,12 @@ type Props = {
    * nothing said why.
    */
   basisFailure?: string | null;
+  /**
+   * The clone's one `code.root` configuration error (ADR-0059:27), for the
+   * header when there is no Trunk basis to carry it: a clone of another
+   * repository whose own trunk has another name has none. Null otherwise.
+   */
+  identityError?: string | null;
   wikiLocationBase?: string;
 };
 
@@ -107,6 +113,7 @@ export function DriftDashboard({
   summary,
   trunk,
   basisFailure = null,
+  identityError = null,
   wikiLocationBase = ".codewiki",
 }: Props) {
   const router = useRouter();
@@ -184,7 +191,7 @@ export function DriftDashboard({
         <div className="mb-2 flex items-center gap-2">
           <Activity className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <span className="font-mono text-xs text-muted-foreground">
-            wiki-wide freshness{measuredAt(headSha, trunk)}
+            wiki-wide freshness{measuredAt(headSha, trunk, identityError)}
           </span>
         </div>
         <h1 className="text-3xl font-semibold tracking-tight">Drift</h1>
@@ -347,6 +354,8 @@ export function DriftDashboard({
           model={model}
           effort={effort}
           disabled={running}
+          // The trunk a reformat's Missing-evidence confirmation names.
+          trunk={trunk?.trunk ?? null}
         />
 
         {pages.length === 0 ? (
@@ -570,9 +579,17 @@ function formatElapsed(elapsedMs: number): string {
  * tree at HEAD; Lag counts the Trunk basis's history up to its tip (ADR-0059).
  * On a feature branch those are different commits, and naming only HEAD would
  * claim Lag was measured somewhere it was not, so both are named when they
- * differ.
+ * differ. In a clone of another repository (`code.root`, ADR-0059:27) the
+ * one configuration error takes the basis label's place, with or without a
+ * basis to name.
  */
-function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): string {
+function measuredAt(
+  headSha: string | null,
+  trunk: TrunkBasisReading | null,
+  identityError: string | null,
+): string {
+  const error = trunk?.identityError ?? identityError;
+  if (error) return `${headSha ? ` at HEAD ${headSha}` : ""} · ${error}`;
   if (!trunk) return headSha ? ` at HEAD ${headSha}` : "";
   // The basis label, `<ref>@<sha>`, exactly as the strip below and every
   // other figure counted on the basis print it, so one commit is never named
@@ -583,13 +600,17 @@ function measuredAt(headSha: string | null, trunk: TrunkBasisReading | null): st
 }
 
 /**
- * Whether a row may be refreshed from here: Stale, and under no Checkout
- * remedy: exactly the Stale set this list always offered, minus remedy Pages.
- * Not "the verdict permits refresh": a Fresh or drift-unknown verdict permits
- * it too, which would widen the set rather than narrow it.
+ * Whether a row may be refreshed from here: Stale, under no Checkout remedy,
+ * and read in a clone that passed the wiki's `code.root` check: exactly the
+ * Stale set this list always offered, minus the Pages whose every stamp
+ * Publication would refuse (ADR-0059; ADR-0059:27). Not "the verdict permits
+ * refresh": a Fresh or drift-unknown verdict permits it too, which would
+ * widen the set rather than narrow it.
  */
 function refreshable(page: DriftDashboardRow): boolean {
-  return page.state === "stale" && page.verdict.remedy === null;
+  return (
+    page.state === "stale" && page.verdict.remedy === null && !page.verdict.wrongRepository
+  );
 }
 
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
@@ -666,13 +687,15 @@ function PageRow({
         {/* Under a Checkout remedy the row names it in place of Refresh. The
             verdict's reason, which ends with the remedy's instruction, is its
             tooltip; the instruction itself is read out with the chip and
-            shown when the row is expanded, so no reader depends on a hover. */}
+            shown when the row is expanded, so no reader depends on a hover.
+            Fetch-then-confirm names where it ends: a human confirms from the
+            Page, since this list sends no Missing-evidence confirmation. */}
         {remedy && (
           <span
-            className="shrink-0 rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
+            className="max-w-full rounded-full border border-border px-2 py-0.5 text-[11px] text-muted-foreground"
             title={page.verdict.reason}
           >
-            {REMEDY_NAME[remedy]} first
+            {REMEDY_STEP[remedy]}
             <span className="sr-only">: {instruction}</span>
           </span>
         )}

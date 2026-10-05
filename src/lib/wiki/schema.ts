@@ -59,13 +59,16 @@ export const PROVENANCE = [
 export type Provenance = (typeof PROVENANCE)[number];
 
 /**
- * A Reference's **Location commit** (ADR-0059): the HEAD a repair re-pointed it
- * at in a wiki repository. Placement-only: a newer one makes the Reference
- * Checkout behind, but it never feeds Lag or a Drift git baseline. CodeWiki
- * stamps it itself (from P5.2) and never takes it from an Agent or caller; the
- * schema keeps it so validated frontmatter still carries it to placement.
- * Same untrusted-stamp contract as `generated_at_sha`: shape is the GitPort's
- * business, not the schema's.
+ * A Reference's **Location commit** (ADR-0059:94): the HEAD a repair re-pointed
+ * it at in a wiki repository, 12 characters as written. Placement-only: a
+ * newer one makes the Reference Checkout behind and joins Monotone capture's
+ * pre-write set, but it never feeds Lag or a Drift git baseline. CodeWiki
+ * stamps it itself, only through Publication's repair-anchor intent after the
+ * same trunk checks as an anchor, and never takes it from an Agent or caller;
+ * an in-repo repair stamps none, and a write that recaptures the Reference
+ * drops it. The schema keeps it so validated frontmatter still carries it to
+ * placement. Same untrusted-stamp contract as `generated_at_sha`: shape is the
+ * GitPort's business, not the schema's.
  */
 const locatedAt = z.string().min(1).optional();
 

@@ -59,6 +59,16 @@ type Props = {
   remedy: CheckoutRemedyNotice | null;
   /** The Trunk basis Lag was counted on, `<ref>@<sha>`; null without one. */
   basis: string | null;
+  /**
+   * The trunk the Page's evidence was judged against, which a
+   * Missing-evidence confirmation names (ADR-0059); null without a basis.
+   */
+  trunk: string | null;
+  /**
+   * The clone's one `code.root` configuration error (ADR-0059:27); null in
+   * the code repository this wiki documents.
+   */
+  identityError: string | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
@@ -75,6 +85,8 @@ export function ReaderShell({
   freshness,
   remedy,
   basis,
+  trunk,
+  identityError,
   related,
   wikiLocationBase,
   children,
@@ -216,6 +228,8 @@ export function ReaderShell({
                   drift={drift}
                   verdict={freshness}
                   basis={basis}
+                  trunk={trunk}
+                  identityError={identityError}
                   stamps={frontmatter}
                   onRegenerate={() => setRegenOpen(true)}
                   onOpenRef={setOpenCitation}
@@ -401,7 +415,8 @@ export function ReaderShell({
                   </p>
                 )}
                 {/* Under a Checkout remedy the dialog this opens is the remedy
-                    view: it names the remedy and offers no write. */}
+                    view: it names the remedy and offers no write, except a
+                    human's under fetch-then-confirm. */}
                 <Button
                   variant="outline"
                   size="sm"
@@ -465,6 +480,15 @@ export function ReaderShell({
           // With no verdict nothing was judged, so nothing is withheld.
           alternates={freshness?.alternates ?? REPAIR_ACTIONS}
           remedy={remedy}
+          // A human's alone under fetch-then-confirm (ADR-0059); this dialog
+          // is the person's, so it offers them and takes the confirmation.
+          humanOnly={freshness?.humanOnly ?? []}
+          trunk={trunk}
+          // A clone that failed the code.root check: the one configuration
+          // error when the placement named it, else the verdict's reason.
+          configurationError={
+            freshness?.wrongRepository ? (identityError ?? freshness.reason) : null
+          }
           // Drift that could not be computed keeps Refresh on offer, as before.
           hasStaleRefs={drift ? drift.refs.some((ref) => ref.status === "stale") : true}
         />

@@ -30,6 +30,10 @@
  *   verdict recommends nothing because this checkout cannot judge it, so it is
  *   not in the attention count unless it is Broken, and the remedy counts say
  *   how many Pages wait on a pull or a fetch.
+ * - **A Page read in a clone that failed the `code.root` check is counted
+ *   apart too** (ADR-0059:27): every figure about it describes code that is
+ *   not known to be its own, so its verdict recommends nothing, Broken
+ *   included, and it joins no attention count.
  * - **Percentiles, never sums.** Lag is file-granular, so one broad refactor
  *   counts toward a hundred Pages at once and a sum is dominated by a handful
  *   of sweeping commits. A nearest-rank percentile is a Lag some Page has.
@@ -76,7 +80,7 @@ export type FreshnessSummaryRow = {
   role?: Role | null;
   generated_at_sha: string | null;
   verified_at_sha?: string | null;
-  verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended" | "remedy">;
+  verdict: Pick<FreshnessVerdict, "drift" | "lag" | "recommended" | "remedy" | "wrongRepository">;
 };
 
 /** The figures one population of citing Pages reports. */
@@ -100,6 +104,12 @@ export type FreshnessFigures = {
    * apart from `needAttention`, which a remedy Page joins only when Broken.
    */
   byRemedy: Record<CheckoutRemedy, number>;
+  /**
+   * Citing Pages read in a clone that failed the Wiki repository's
+   * `code.root` check (ADR-0059:27). Counted apart from `needAttention`,
+   * which none of them joins: the fix is the clone's configuration.
+   */
+  wrongRepository: number;
   lag: {
     /** Citing Pages with a measured Lag: the percentile population. */
     known: number;
@@ -164,8 +174,19 @@ export type TrunkBasisReading = {
    * each side pinned to the tip placement read; null when either is missing.
    */
   tracking: TrackingRefComparison | null;
-  /** What else qualifies the basis, one phrase each: `no local main`. */
+  /**
+   * What else qualifies the basis, one phrase each: `no local main`, and in a
+   * Wiki repository `code identity unverifiable (shallow)` or `code identity
+   * not recorded` (ADR-0059:27).
+   */
   facts: string[];
+  /**
+   * The one configuration error of a clone that is not the code repository
+   * this wiki records (`code.root`, ADR-0059:27), naming `CODEWIKI_TARGET`;
+   * null otherwise. A surface prints it in place of the basis label: every
+   * figure counted here is about another repository's trunk.
+   */
+  identityError: string | null;
 };
 
 /** Every repair action, in the verdict's own order: the summary's display order. */
@@ -213,11 +234,16 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
     investigate: 0,
   };
   const byDrift: Record<RefStatus, number> = { fresh: 0, stale: 0, broken: 0, unknown: 0 };
-  const byRemedy: Record<CheckoutRemedy, number> = { pull: 0, "fetch-full-history": 0 };
+  const byRemedy: Record<CheckoutRemedy, number> = {
+    pull: 0,
+    "fetch-full-history": 0,
+    "fetch-then-confirm": 0,
+  };
   const unknownByCause: Partial<Record<LagUnknownCause, number>> = {};
   const knownLag: number[] = [];
   const knownAnchors: string[] = [];
   let unreadable = 0;
+  let wrongRepository = 0;
   let needAttention = 0;
   let unknown = 0;
   let max: { commits: number; spanMs: number } | null = null;
@@ -233,6 +259,7 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
       byDrift[drift] += 1;
     }
     if (remedy !== null) byRemedy[remedy] += 1;
+    if (row.verdict.wrongRepository) wrongRepository += 1;
 
     if (lag.kind === "unknown") {
       unknown += 1;
@@ -275,6 +302,7 @@ function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): Fr
     byAction,
     byDrift,
     byRemedy,
+    wrongRepository,
     lag: {
       known: knownLag.length,
       unknown,

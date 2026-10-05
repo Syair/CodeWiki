@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { MCP_TOOL_NAMES } from "@/lib/mcp/tool-names";
+import { MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "bin", "codewiki-mcp.mjs");
@@ -34,6 +34,19 @@ const bundle = join(root, "dist", "mcp", "server.mjs");
 const BUILD_TIMEOUT_MS = 180_000;
 
 let cwd: string;
+
+/**
+ * The spawn environment. The authority is set after `...process.env`, so it
+ * overrides whatever the runner exports: GitHub Actions sets CI=true, under
+ * which a bundle left to its default runs Unattended (ADR-0059).
+ */
+function spawnEnv(authority: "direct" | "unattended"): Record<string, string> {
+  return {
+    ...process.env,
+    CODEWIKI_TARGET: cwd,
+    CODEWIKI_MCP_AUTHORITY: authority,
+  } as Record<string, string>;
+}
 
 describe("the packaged codewiki-mcp", () => {
   beforeAll(() => {
@@ -71,7 +84,7 @@ describe("the packaged codewiki-mcp", () => {
       command: process.execPath,
       args: [bin],
       cwd,
-      env: { ...process.env, CODEWIKI_TARGET: cwd } as Record<string, string>,
+      env: spawnEnv("direct"),
     });
 
     try {
@@ -86,6 +99,25 @@ describe("the packaged codewiki-mcp", () => {
     }
   }, 60_000);
 
+  it("drops revalidate_page when spawned Unattended, through the real env parser", async () => {
+    const client = new Client({ name: "bundle-smoke", version: "0.0.0" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [bin],
+      cwd,
+      env: spawnEnv("unattended"),
+    });
+
+    try {
+      await client.connect(transport);
+      const names = (await client.listTools()).tools.map((t) => t.name).sort();
+      expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
+      expect(names).not.toContain("revalidate_page");
+    } finally {
+      await client.close().catch(() => {});
+    }
+  }, 60_000);
+
   it("serves a real page through the bundle, not just a handshake", async () => {
     // tools/list only proves the module loaded. Reading a page proves the
     // inlined lib/wiki subgraph works in the bundled form too.
@@ -94,7 +126,7 @@ describe("the packaged codewiki-mcp", () => {
       command: process.execPath,
       args: [bin],
       cwd,
-      env: { ...process.env, CODEWIKI_TARGET: cwd } as Record<string, string>,
+      env: spawnEnv("direct"),
     });
 
     try {

@@ -13,8 +13,16 @@ export const dynamic = "force-dynamic";
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const { agent, cwd, wikiDir, target } = await resolveGenerationTarget(req);
-    const started = startGenRun({ agent, cwd, wikiDir, target });
+    const { agent, cwd, wikiDir, target, authority, confirmation } =
+      await resolveGenerationTarget(req);
+    const started = startGenRun({
+      agent,
+      cwd,
+      wikiDir,
+      target,
+      authority,
+      ...(confirmation ? { confirmation } : {}),
+    });
     if (!started.ok) {
       throw new HttpError(409, "A page generation run is already in progress");
     }

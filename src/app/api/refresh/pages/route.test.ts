@@ -79,6 +79,8 @@ describe("POST /api/refresh/pages", () => {
     const opts = runs.startRefreshRun.mock.calls[0][0] as StartRefreshRunInput;
     expect(opts.slugs).toEqual(["alpha", "beta"]);
     expect(opts.cwd).toBe(REGISTERED.path);
+    // A person in the app, whose accepted refresh may persist detected policy.
+    expect(opts.authority).toBe("human");
   });
 
   it("rejects a slug that could escape the wiki directory", async () => {

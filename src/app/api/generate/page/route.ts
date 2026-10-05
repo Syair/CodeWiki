@@ -29,7 +29,8 @@ export async function POST(req: Request) {
   else req.signal.addEventListener("abort", onClose, { once: true });
 
   return handle(async () => {
-    const { agent, cwd, wikiDir, target } = await resolveGenerationTarget(req);
+    const { agent, cwd, wikiDir, target, authority, confirmation } =
+      await resolveGenerationTarget(req);
 
     const encoder = new TextEncoder();
     const stream = new ReadableStream<Uint8Array>({
@@ -67,10 +68,15 @@ export async function POST(req: Request) {
             type: target.type,
             cwd,
             wikiDir,
+            authority,
             provenance: target.provenance ?? undefined,
             parent: target.parent,
             abortSignal: abort.signal,
             onEvent: emit,
+            // To both operations: a create refuses a confirmation itself
+            // (ADR-0059), so one past the target's check is refused, never
+            // ignored.
+            ...(confirmation ? { confirmation } : {}),
           };
           // Two operations, chosen here rather than by a flag inside one
           // (COD-174): naming a slug is a request to replace that Page, and

@@ -34,7 +34,8 @@ export async function POST(req: Request) {
   const { cwd, wikiDir } = await resolveAppWikiTarget();
 
   try {
-    const result = await repairCrossLink(body, { cwd, wikiDir });
+    // The web app acts for the person using it (ADR-0059).
+    const result = await repairCrossLink(body, { cwd, wikiDir }, { authority: "human" });
     switch (result.status) {
       case "repaired":
         return NextResponse.json({ ok: true, count: result.count });

@@ -191,6 +191,8 @@ export async function POST(req: Request) {
         selectedNewAreas: body.selectedNewAreas,
       });
       if (!committed.ok) {
+        // A stale proposal and a refused Page both wrote nothing, and each
+        // message says what to do next.
         throw committed.reason === "invalid-names"
           ? new HttpError(400, committed.issues.join("; "))
           : new HttpError(409, committed.message);

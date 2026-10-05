@@ -32,7 +32,7 @@ const metrics = {
   fallbackReasons: {},
 };
 
-const anchor = { sha: "abc1234", trunk: "main" };
+const anchor = { sha: "abc1234abcde", trunk: "main", ref: "origin/main" };
 
 async function waitForPhase(projectPath: string, phase: RefreshRunSnapshot["phase"]): Promise<void> {
   await vi.waitFor(() => expect(getRefreshRun(projectPath)?.phase).toBe(phase));
@@ -80,7 +80,7 @@ describe("server-owned refresh runs", () => {
     );
 
     const started = startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha", "beta"], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha", "beta"], agent, authority: "human" },
       { runner },
     );
 
@@ -95,6 +95,8 @@ describe("server-owned refresh runs", () => {
       },
     });
     expect(getRefreshRun(PROJECT)?.phase).toBe("running");
+    // The run hands its authority to the refresh as given (ADR-0059).
+    expect(runner.mock.calls[0]).toEqual([expect.objectContaining({ authority: "human" })]);
 
     finish({
       pages: [{ slug: "alpha", result: { status: "updated", slug: "alpha", url: "/wiki/a", attempts: 1, editsApplied: 1, anchor } }],
@@ -114,7 +116,7 @@ describe("server-owned refresh runs", () => {
     };
 
     startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent, authority: "human" },
       { runner },
     );
     await vi.waitFor(() => expect(getRefreshRun(PROJECT)?.phase).toBe("complete"));
@@ -135,7 +137,7 @@ describe("server-owned refresh runs", () => {
         });
       });
     startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent, authority: "human" },
       { runner },
     );
 
@@ -148,7 +150,7 @@ describe("server-owned refresh runs", () => {
     vi.setSystemTime(new Date("2026-08-02T00:00:00.000Z"));
     const runner = () => new Promise<RefreshPagesResult>(() => {});
     startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent, authority: "human" },
       { runner, heartbeatMs: 1_000 },
     );
     const before = getRefreshRun(PROJECT)!;
@@ -173,7 +175,7 @@ describe("server-owned refresh runs", () => {
       anchor,
     });
     startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: ["alpha"], agent, authority: "human" },
       { runner },
     );
     await vi.waitFor(() => expect(getRefreshRun(PROJECT)?.phase).toBe("complete"));
@@ -193,7 +195,7 @@ describe("server-owned refresh runs", () => {
       maxTerminalRuns: 10,
     });
     startRefreshRun(
-      { cwd: PROJECT, wikiDir: "/wiki", slugs: [], agent },
+      { cwd: PROJECT, wikiDir: "/wiki", slugs: [], agent, authority: "human" },
       { runner: async () => ({ pages: [], metrics, anchor }) },
     );
     await waitForPhase(PROJECT, "complete");
@@ -230,14 +232,14 @@ describe("server-owned refresh runs", () => {
         opts.abortSignal?.addEventListener("abort", () => resolve({ pages: [], metrics, anchor }));
       });
     startRefreshRun(
-      { cwd: "/cancelled", wikiDir: "/wiki", slugs: [], agent },
+      { cwd: "/cancelled", wikiDir: "/wiki", slugs: [], agent, authority: "human" },
       { runner: cancelledRunner },
     );
     cancelRefreshRun("/cancelled");
     await waitForPhase("/cancelled", "cancelled");
 
     startRefreshRun(
-      { cwd: "/error", wikiDir: "/wiki", slugs: [], agent },
+      { cwd: "/error", wikiDir: "/wiki", slugs: [], agent, authority: "human" },
       { runner: async () => { throw new Error("refresh failed"); } },
     );
     await waitForPhase("/error", "error");
@@ -260,7 +262,7 @@ describe("server-owned refresh runs", () => {
     });
     const done = async (projectPath: string) => {
       startRefreshRun(
-        { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent },
+        { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent, authority: "human" },
         { runner: async () => ({ pages: [], metrics, anchor }) },
       );
       await waitForPhase(projectPath, "complete");
@@ -295,7 +297,7 @@ describe("server-owned refresh runs", () => {
         opts.abortSignal?.addEventListener("abort", () => undefined);
       });
     startRefreshRun(
-      { cwd: "/cancelling", wikiDir: "/wiki", slugs: [], agent },
+      { cwd: "/cancelling", wikiDir: "/wiki", slugs: [], agent, authority: "human" },
       { runner },
     );
     expect(cancelRefreshRun("/cancelling")?.phase).toBe("cancelling");
@@ -320,7 +322,7 @@ describe("server-owned refresh runs", () => {
     }));
     const done = async (projectPath: string) => {
       startRefreshRun(
-        { cwd: projectPath, wikiDir: "/wiki", slugs, agent },
+        { cwd: projectPath, wikiDir: "/wiki", slugs, agent, authority: "human" },
         { runner: async () => ({ pages, metrics, anchor }) },
       );
       await waitForPhase(projectPath, "complete");
@@ -358,12 +360,12 @@ describe("server-owned refresh runs", () => {
         releaseActive = () => resolve({ pages: [], metrics, anchor });
       });
     startRefreshRun(
-      { cwd: "/active", wikiDir: "/wiki", slugs: [], agent },
+      { cwd: "/active", wikiDir: "/wiki", slugs: [], agent, authority: "human" },
       { runner: activeRunner },
     );
     const done = async (projectPath: string) => {
       startRefreshRun(
-        { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent },
+        { cwd: projectPath, wikiDir: "/wiki", slugs: [], agent, authority: "human" },
         { runner: async () => ({ pages: [], metrics, anchor }) },
       );
       await vi.waitFor(() => expect(getRefreshRun(projectPath)?.phase).toBe("complete"));

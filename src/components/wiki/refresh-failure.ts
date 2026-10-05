@@ -1,3 +1,5 @@
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
+import { CONFIRM_FROM_THE_PAGE, type CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
 
@@ -5,6 +7,38 @@ import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
 export type RefreshFailure =
   | Exclude<RefreshPageResult, { status: "updated" | "revalidation-required" }>
   | RefreshTransportError;
+
+// Worded once, beside the refusal it answers, so the structural passes'
+// variant cannot drift from it.
+export { CONFIRM_FROM_THE_PAGE };
+
+/**
+ * A Checkout refusal (ADR-0059) in the words every refresh and Revalidation
+ * surface prints, per code. Its message is the one wording the server built
+ * (`monotone-capture.ts` for Monotone capture, the refresh preflight for a
+ * Checkout-behind Page), and it already ends with the instruction: pull, or
+ * fetch full history, or fetch in the main checkout (through the common dir
+ * where there is none) and have a human confirm.
+ * Only `evidence-missing` needs a word more, where to confirm, and a surface
+ * that can confirm (the reader's dialog) shows its confirm step instead of
+ * this text.
+ *
+ * Exhaustive over the codes, so a new one fails the build here rather than
+ * reading as another's.
+ */
+export function checkoutRefusalMessage(refusal: CheckoutRemedyRefusal): string {
+  switch (refusal.code) {
+    case "checkout-behind":
+    case "shallow-history":
+      return refusal.message;
+    case "evidence-missing":
+      return `${refusal.message} ${CONFIRM_FROM_THE_PAGE}`;
+    default: {
+      const unhandled: never = refusal.code;
+      return `${(refusal as { message: string }).message} (${String(unhandled)})`;
+    }
+  }
+}
 
 /**
  * Why a refresh wrote nothing, in the words both refresh surfaces show: the
@@ -20,8 +54,9 @@ export function refreshFailureMessage(outcome: RefreshFailure): string {
     case "transport-error":
     case "conflict":
     case "needs-clean-source":
-    case "needs-checkout-remedy":
       return outcome.message;
+    case "needs-checkout-remedy":
+      return checkoutRefusalMessage(outcome);
     case "needs-full-repair":
     case "invalid":
       return outcome.errors.join("; ");
@@ -54,12 +89,15 @@ export function revalidationFailureMessage(outcome: RevalidationFailure): string
     case "transport-error":
     case "conflict":
       return outcome.message;
+    case "needs-checkout-remedy":
+      return checkoutRefusalMessage(outcome);
     case "invalid":
       return outcome.errors.join("; ");
     case "busy":
       return "Another wiki write is in progress. Try again shortly.";
     case "forbidden":
-      return "This caller is not authorized to Revalidate.";
+      // The Live endpoint's revalidate_page prints the same bytes.
+      return REVALIDATION_FORBIDDEN;
     case "not-found":
       return `Page "${outcome.slug}" was not found.`;
     default: {

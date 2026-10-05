@@ -280,7 +280,7 @@ describe("loadPageDocs + doc helpers", () => {
 
   /** A doc shaped like `loadPageDocs` returns, without the disk round-trip. */
   const refDoc = (id: string, references: unknown[]) =>
-    ({ id, slug: id, path: `${id}.mdx`, data: { id, references }, body: "" }) as PageDoc;
+    ({ id, slug: id, path: `${id}.mdx`, data: { id, references }, body: "", source: null }) as PageDoc;
 
   it("dedupes by citation unit, not by the drift evidence attached to it", () => {
     // The normal case for a merge: both Pages cite the same symbol, captured at

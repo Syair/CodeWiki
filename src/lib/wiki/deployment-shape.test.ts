@@ -115,6 +115,8 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     expect(failed).toEqual({
       kind: "unknown",
       why: `${c} is not in a git work tree CodeWiki can read (git timed out).`,
+      // A git failure, which a stamping write retries rather than refuses.
+      cause: "git",
     });
   });
 
@@ -173,6 +175,7 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     await cloneVia(wServer.url, join(c, "wiki"));
 
     for (const wikiDir of [join(c, "wiki"), join(c, "wiki", "not-yet")]) {
+      // No gitlinkRel: C's index holds nothing for a plain clone.
       expect(await deriveDeploymentShape({ cwd: c, wikiDir }), wikiDir).toEqual({
         kind: "wiki-repository",
         why: "own-repository",
@@ -184,10 +187,24 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     const c = await repo();
     await scratchGit(c, "submodule", "--quiet", "add", wServer.url, "vendor/wiki");
     await commit(c, {}, "add submodule", 1_700_100_000);
-    // Initialized: the submodule is a work tree of its own.
-    expect(
-      await deriveDeploymentShape({ cwd: c, wikiDir: join(c, "vendor", "wiki", ".codewiki") }),
-    ).toEqual({ kind: "wiki-repository", why: "own-repository" });
+    // Initialized: the submodule is a work tree of its own, and C's index
+    // holds its top level as the gitlink C's diff lists once it moves.
+    const target = { cwd: c, wikiDir: join(c, "vendor", "wiki", ".codewiki") };
+    expect(await deriveDeploymentShape(target)).toEqual({
+      kind: "wiki-repository",
+      why: "own-repository",
+      gitlinkRel: "vendor/wiki",
+    });
+    // That path annotates a shape already decided: a git failure asking for
+    // it leaves it out, and never undecides the shape.
+    const failing: GitPort = {
+      ...systemGit,
+      gitlinksAmong: async () => ({ ok: false, cause: "git-failed" }),
+    };
+    expect(await deriveDeploymentShape(target, { git: failing })).toEqual({
+      kind: "wiki-repository",
+      why: "own-repository",
+    });
 
     // Uninitialized: an empty directory of C's own work tree, so only the
     // index's gitlink says it belongs to another repository.
@@ -205,8 +222,17 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     await mkdir(plain, { recursive: true });
     const shape = await deriveDeploymentShape({ cwd: plain, wikiDir: join(plain, ".codewiki") });
 
-    expect(shape.kind).toBe("unknown");
+    expect(shape).toMatchObject({ kind: "unknown", cause: "git" });
     expect(absenceProvesOffTrunk(shape)).toBe(false);
+  });
+
+  it("reads a wiki dir at C's own top level as unknown for its layout, which no retry changes", async () => {
+    const c = plain;
+    expect(await deriveDeploymentShape({ cwd: c, wikiDir: c })).toEqual({
+      kind: "unknown",
+      why: "The wiki dir is the code repository's own top level.",
+      cause: "layout",
+    });
   });
 
   it.runIf(process.platform === "win32")(

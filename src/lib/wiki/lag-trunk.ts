@@ -28,6 +28,7 @@ import type { TrunkBasisReading } from "./freshness-summary";
 import {
   anchorPosition,
   indexTrunkOrder,
+  isWrongRepository,
   lagUnknown,
   projectPageLag,
   type PageLag,
@@ -74,14 +75,28 @@ function versionText(version: NonNullable<CloneFacts["gitVersion"]>): string {
 /**
  * Why this clone offers no walk at all, decided from its facts with no git
  * call; null when it does. A clone without a basis reads no-trunk, unless the
- * tips could not be read, which is a git failure and never proof of no trunk.
+ * tips or the trunk's refs could not be read, which is a git failure and never
+ * proof of no trunk, or the wiki's `code.root` rules the clone out.
  * An unknown git version counts as too old: the floor guards an option the
  * walk passes, which may be relied on only where it is proven present.
  */
 function unwalkable(facts: CloneFacts): UnknownLag | null {
   if (!facts.basis) {
+    // A clone of another repository says so first, whatever else kept it
+    // from a basis: one whose own trunk has another name has none, and "no
+    // trunk" would send the reader looking for one (ADR-0059:27). With a
+    // basis, each Page reads it from its anchor's placement (projectPageLag).
+    if (facts.identityError) {
+      return lagUnknown("wrong-repository", { identityError: facts.identityError });
+    }
     if (facts.tipsFailure === "git-timed-out") return lagUnknown("git-timed-out", { basis: null });
     if (facts.tipsFailure) return lagUnknown("failed", { basis: null });
+    // A trunk ref git could not settle is not proof of no trunk either.
+    const probe = facts.trunkProbeFailure;
+    if (probe?.kind === "unanswered" && probe.cause === "git-timed-out") {
+      return lagUnknown("git-timed-out", { basis: null });
+    }
+    if (probe) return lagUnknown("failed", { basis: null });
     return lagUnknown("no-trunk", { configError: facts.trunkNotFound ? null : facts.configError });
   }
   if (!gitAtLeast(facts.gitVersion, DIFF_MERGES_FLOOR)) {
@@ -121,7 +136,9 @@ function walkFailure(cause: "git-timed-out" | "git-failed", basis: TrunkBasis): 
  * will place: its Lag reads off-line either way, but "within the commits
  * read" hedges that text on how deep the walk went, and the hedge must fall
  * where it always has, past the third walk, not past the first. P8 drops the
- * retry and settles that wording.
+ * retry and settles that wording. An anchor of a clone that is another
+ * repository (`wrong-repository`) grows nothing: its Lag has no hedge to
+ * word, and no depth of that repository's trunk would ever hold it.
  */
 export async function buildTrunkOrder(input: {
   placement: EvidencePlacement;
@@ -151,9 +168,16 @@ export async function buildTrunkOrder(input: {
   for (let attempt = 0; ; attempt += 1) {
     const read = await readHistory(git, facts, basis, limit);
     if (!read.ok) return { ok: false, failure: walkFailure(read.cause, basis) };
-    const order = indexTrunkOrder(basis, read.value, read.value.length >= limit);
+    const order = indexTrunkOrder(
+      basis,
+      read.value,
+      read.value.length >= limit,
+      facts.identityError,
+    );
     const found = distinct.every(
-      (anchor) => anchorPosition(order, anchor, anchors.get(anchor)) !== null,
+      (anchor) =>
+        isWrongRepository(anchors.get(anchor)) ||
+        anchorPosition(order, anchor, anchors.get(anchor)) !== null,
     );
     if (attempt === 2 || found || !order.truncated) return { ok: true, order, anchors };
     limit *= 4;
@@ -266,6 +290,30 @@ export async function measureWikiLag<T extends LagPage>(
 }
 
 /**
+ * What qualifies the Trunk basis, one phrase each, in the one wording every
+ * surface prints (the strip's "Lag counted at" row, get_page's `basisFacts`):
+ *
+ * - `no local <trunk>`: the basis is the Tracking ref because the clone has
+ *   no local trunk;
+ * - in a Wiki repository only (ADR-0059:27), `code identity unverifiable
+ *   (shallow)` when a shallow clone cannot check `code.root`, and `code
+ *   identity not recorded` when `policy.json` holds none, so a mis-pointed
+ *   `CODEWIKI_TARGET` would go uncaught until an interactive stamp records it.
+ *
+ * An in-repo wiki never names either: it cannot be mis-pointed.
+ */
+export function basisFacts(facts: CloneFacts): string[] {
+  const phrases: string[] = [];
+  if (facts.basis && !facts.local) phrases.push(`no local ${facts.basis.trunk}`);
+  if (facts.codeRoot.state === "unverifiable-shallow") {
+    phrases.push("code identity unverifiable (shallow)");
+  } else if (facts.codeRoot.state === "not-recorded") {
+    phrases.push("code identity not recorded");
+  }
+  return phrases;
+}
+
+/**
  * The basis a {@link WikiLagMeasurement} was counted on, as the wiki
  * freshness summary names it; null without a Trunk order.
  *
@@ -277,7 +325,9 @@ export async function measureWikiLag<T extends LagPage>(
  * behind it), so the sentence compares the two refs as they stood when the
  * Lag figures were counted. A clone with no local trunk has nothing to
  * compare, and says so. `measuredAt` is taken here, once, so the fetch age
- * reads the same in the server render and its hydration.
+ * reads the same in the server render and its hydration. A clone that is not
+ * the code repository the wiki records carries its one configuration error,
+ * which the strip and the dashboard header print in place of the label.
  */
 export async function readTrunkBasis(
   placement: EvidencePlacement,
@@ -307,7 +357,8 @@ export async function readTrunkBasis(
     unpushed: basis.unpushed,
     local: local ? { tip: local.tip } : null,
     tracking: comparison,
-    facts: local ? [] : [`no local ${basis.trunk}`],
+    facts: basisFacts(placement.facts),
+    identityError: placement.facts.identityError,
   };
 }
 

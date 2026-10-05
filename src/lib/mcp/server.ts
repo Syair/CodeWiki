@@ -17,8 +17,14 @@
  * against a declared output schema — the caller's contract) plus a short text
  * summary. `isError` is reserved for "could not complete" (a missing target,
  * a missing git HEAD, an unknown page id); expected outcomes the caller
- * should branch on — `created`, `updated`, `duplicate`, `invalid`, `busy` —
- * are normal results carrying a `status` field.
+ * should branch on — `created`, `updated`, `duplicate`, `invalid`, `busy`,
+ * `forbidden` — are normal results carrying a `status` field.
+ *
+ * Authority (ADR-0059): the server holds direct authority for the Agent that
+ * spawns it, or runs Unattended (`authority.ts`); it never holds human
+ * authority. Unattended, it drops `revalidate_page` and refuses `save_page`
+ * updates; creates remain, and every tool description, summary and the
+ * authoring guide word their advice for it.
  *
  * Constructing the server has no side effects (no stdio, no scans), so it can be
  * driven from an in-memory transport in tests. `main.ts` wires the stdio
@@ -40,6 +46,7 @@ import {
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
+import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
 
 export const SERVER_NAME = "codewiki";
 export const SERVER_VERSION = "0.1.0";
@@ -106,9 +113,21 @@ export function parseReadOnlyEnv(
   return true;
 }
 
-export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpServer {
+export function createCodewikiMcpServer(
+  opts: { readOnly?: boolean; authority?: McpAuthority } = {},
+): McpServer {
   const readOnly =
     opts.readOnly ?? parseReadOnlyEnv(process.env.CODEWIKI_MCP_READONLY);
+  // Fails closed both ways (ADR-0059): an untyped caller's authority that is
+  // not exactly "direct" (`human` included) runs Unattended, and the env
+  // default is Unattended under CI. Every in-process construction outside
+  // main.ts should pass it, since CI=true would otherwise decide it.
+  const authority: McpAuthority =
+    opts.authority === undefined
+      ? parseMcpAuthorityEnv(process.env.CODEWIKI_MCP_AUTHORITY, process.env.CI)
+      : opts.authority === "direct"
+        ? "direct"
+        : "unattended";
 
   const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
 
@@ -199,7 +218,7 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
     },
     async (uri) => ({
       contents: [
-        { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide() },
+        { uri: uri.href, mimeType: "text/markdown", text: buildAuthoringGuide(authority) },
       ],
     }),
   );
@@ -242,9 +261,13 @@ export function createCodewikiMcpServer(opts: { readOnly?: boolean } = {}): McpS
   // `<wikiDir>/.cache/` as a side effect of reading. `persistCache: false`
   // computes the same graph in memory and never writes it (COD read-only gate).
   const policy = { persistCache: !readOnly } as const;
-  registerReadTools(server, policy);
-  registerHealthTools(server, policy);
-  if (!readOnly) registerWriteTools(server);
+  // Every surface that would send an Agent to a write tool words it for this
+  // authority (ADR-0059 amends ADR-0041's tool mapping for unattended mode):
+  // an Unattended Agent is told to report what it would otherwise rewrite or
+  // Revalidate, never pointed at a tool it lacks or that would refuse it.
+  registerReadTools(server, policy, { authority });
+  registerHealthTools(server, policy, { authority });
+  if (!readOnly) registerWriteTools(server, { authority });
 
   return server;
 }

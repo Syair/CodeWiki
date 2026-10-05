@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { parseConfirmation } from "@/app/api/confirmation";
 import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import { isValidSlug } from "@/lib/wiki/read";
 import { refreshPage } from "@/lib/wiki/page-refresh";
@@ -13,6 +14,11 @@ type Body = {
   effort?: string;
   /** Target codebase. Must name a *registered* project (409 otherwise). */
   cwd?: string;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), re-sent exactly as
+   * an `evidence-missing` refusal gave its values and `readAt`.
+   */
+  confirmation?: unknown;
 };
 
 export async function POST(req: Request) {
@@ -24,6 +30,7 @@ export async function POST(req: Request) {
     if (!body.agentId || typeof body.agentId !== "string") {
       throw new HttpError(400, "Missing agentId");
     }
+    const confirmation = parseConfirmation(body.confirmation);
     const agent = await requireAgent(body.agentId, body.model, body.effort);
     const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
     const result = await refreshPage({
@@ -31,6 +38,10 @@ export async function POST(req: Request) {
       agent,
       cwd,
       wikiDir,
+      // The web app acts for the person using it (ADR-0059), the only
+      // authority a Missing-evidence confirmation may come from.
+      authority: "human",
+      ...(confirmation ? { confirmation } : {}),
       abortSignal: req.signal,
     });
     return NextResponse.json(result);

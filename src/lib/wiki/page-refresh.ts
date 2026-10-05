@@ -32,21 +32,26 @@ import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift";
 import type { PageDriftReport } from "@/lib/drift/check";
-import { toPosixPath } from "@/lib/util/path";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
-import {
-  checkoutRemedy,
-  remedyInstruction,
-  type CheckoutRemedy,
-} from "./placement-summary";
+import { checkoutRemedy, remedyInstruction } from "./placement-summary";
+import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
+import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
 import { withExpandLock } from "./expand-lock";
+import { mayRevalidate, type CallerAuthority } from "./caller-authority";
+import {
+  readSourceCleanliness,
+  subject,
+  uncleanSource,
+  type SourceCleanliness,
+} from "./source-cleanliness";
 import {
   prepare,
   preparedAttestation,
   publish as publishPrepared,
   resolveAnchor,
+  type AnchorResult,
   type ResolvedAnchor,
 } from "./publication";
 import { scannableBody } from "./validate";
@@ -116,6 +121,11 @@ export type RunAnchor = {
   sha: string;
   /** The Trunk it was verified on. */
   trunk: string;
+  /**
+   * The line it was verified on (I2, ADR-0059): the Tracking ref
+   * (`origin/main`) when the clone has one, else the local trunk (`main`).
+   */
+  ref: string;
 };
 
 export type RefreshPageResult =
@@ -141,21 +151,20 @@ export type RefreshPageResult =
       attempts: number;
       errors: string[];
     }
-  | {
+  | ({
       /**
-       * Refused before any Agent call: the Page holds evidence newer than this
-       * checkout (**Checkout behind**, ADR-0059), so its citations were not
-       * compared and a refresh could only describe older code. The reader's
-       * own pull resolves it. P5.2 widens `code` and adds the read time.
+       * The checkout has to move before this Page can be refreshed (ADR-0059).
+       * Refused before any Agent call, in one of two ways: the Page is
+       * **Checkout behind**, so its citations were not compared and a refresh
+       * could only describe older code (`readAt` null); or Monotone capture
+       * (I6) would not let the Run anchor move the Page's evidence backward,
+       * judged once the anchor is minted. Publication judges I6 again under
+       * its lock, so a clone that changed while the Agent worked is refused
+       * there with the same shape.
        */
       status: "needs-checkout-remedy";
       slug: string;
-      remedy: CheckoutRemedy;
-      code: "checkout-behind";
-      /** The newer evidence values, as the Page stores them. */
-      values: string[];
-      message: string;
-    }
+    } & CheckoutRemedyRefusal)
   | {
       /**
        * Refused before any Agent call: a stale Reference's file is not
@@ -186,6 +195,11 @@ export type RevalidatePageResult =
       sourceClean: boolean;
     }
   | { status: "forbidden" }
+  /**
+   * Monotone capture (I6, ADR-0059) would not let this attestation's stamp
+   * move the Page's evidence backward; the checkout has to move first.
+   */
+  | ({ status: "needs-checkout-remedy"; slug: string } & CheckoutRemedyRefusal)
   | { status: "not-found"; slug: string }
   | { status: "invalid"; errors: string[] }
   | { status: "conflict"; target: "source"; message: string }
@@ -196,6 +210,19 @@ export type RefreshPageOptions = {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /**
+   * Who the refresh acts for (ADR-0059). Required, so a new entry point
+   * cannot inherit a privileged authority by omission.
+   */
+  authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * `evidence-missing` refusal of this Page. Single refresh only: a batch
+   * takes none ({@link RefreshPagesOptions}), since no batch surface can
+   * send one per Page yet. Judged in the preflight, before the Agent is
+   * paid, and again at publication.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   git?: GitPort;
   now?: () => Date;
   abortSignal?: AbortSignal;
@@ -245,7 +272,7 @@ export type RefreshPageProgress =
 
 export type RefreshPagesOptions = Omit<
   RefreshPageOptions,
-  "slug" | "seededProposal"
+  "slug" | "seededProposal" | "confirmation"
 > & {
   slugs: readonly string[];
   onProgress?: (progress: RefreshPageProgress) => void;
@@ -352,7 +379,14 @@ export async function mapBoundedOrdered<T, R>(
 
 export type RevalidatePageOptions = {
   slug: string;
-  authority: "human" | "direct";
+  /** Only human or direct authority may Revalidate (ADR-0039, ADR-0059). */
+  authority: CallerAuthority;
+  /**
+   * A human's Missing-evidence confirmation (ADR-0059), answering an
+   * `evidence-missing` refusal of this Revalidation. Publication checks it;
+   * only human authority may give one.
+   */
+  confirmation?: MissingEvidenceConfirmation;
   cwd: string;
   wikiDir: string;
   git?: GitPort;
@@ -360,42 +394,12 @@ export type RevalidatePageOptions = {
 };
 
 /**
- * What git vouches for at HEAD: the paths dirty against it (staged adds and
- * deletions included) and the paths it tracks. Null when either listing
- * failed, so cleanliness cannot be established.
- */
-type SourceCleanliness = {
-  dirty: ReadonlySet<string>;
-  tracked: ReadonlySet<string>;
-} | null;
-
-async function readSourceCleanliness(git: GitPort, cwd: string): Promise<SourceCleanliness> {
-  const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd), git.listFiles(cwd)]);
-  if (!dirty || !tracked) return null;
-  return {
-    dirty: new Set(dirty.map(toPosixPath)),
-    tracked: new Set(tracked.map(toPosixPath)),
-  };
-}
-
-/** `a has`, `a, b have`: a path list as a sentence's subject. */
-function subject(paths: readonly string[], singular: string, plural: string): string {
-  return `${paths.join(", ")} ${paths.length === 1 ? singular : plural}`;
-}
-
-/**
  * Refuse a Page whose stale References point into a file that is not
- * committed and clean at HEAD, before its Agent is paid. Refresh stamps the
- * Run anchor, a commit, and captures hashes from the working tree; the Agent
- * would describe bytes that commit does not hold, and the stamp would vouch
- * for them. ADR-0039 accepts a sha as a stand-in for source evidence only
- * when that source was committed and clean.
- *
- * Clean means tracked and not dirty. `git diff HEAD` never lists an untracked
- * or ignored file, yet the drift check resolves hash-carrying References into
- * one (ADR-0028's window), so an edited untracked file reads stale and would
- * otherwise pass as clean while being in no commit at all. A staged add is
- * tracked but already dirty against HEAD.
+ * committed and clean at HEAD ({@link uncleanSource}), before its Agent is
+ * paid. Refresh stamps the Run anchor, a commit, and captures hashes from the
+ * working tree; the Agent would describe bytes that commit does not hold, and
+ * the stamp would vouch for them. ADR-0039 accepts a sha as a stand-in for
+ * source evidence only when that source was committed and clean.
  *
  * Only the stale paths matter: a fresh Reference's cited code matches its
  * captured hash, dirty file or not, and the Agent is shown nothing of it.
@@ -409,33 +413,29 @@ function refuseUncleanStaleSource(
   prepared: PreparedRefresh,
   clean: SourceCleanliness,
 ): RefreshPageResult | null {
-  const paths = [...new Set(prepared.stale.map((ref) => toPosixPath(ref.ref.path)))].sort();
-  if (paths.length === 0) return null;
+  const unclean = uncleanSource(
+    prepared.stale.map((ref) => ref.ref.path),
+    clean,
+  );
+  if (!unclean) return null;
   const outcome = "No Agent was called and nothing was written.";
-  if (clean === null) {
+  if (unclean.kind === "unknown") {
     return {
       status: "needs-clean-source",
       slug,
-      paths,
+      paths: unclean.paths,
       message:
         `Git could not list uncommitted or untracked files, so CodeWiki cannot confirm that ` +
-        `${subject(paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
+        `${subject(unclean.paths, "is", "are")} committed and clean. A refresh stamped with the anchor ` +
         `commit could then describe code that commit does not contain (ADR-0039). ${outcome}`,
     };
   }
-  const dirty = paths.filter((path) => clean.dirty.has(path));
-  const untracked = paths.filter((path) => !clean.tracked.has(path) && !clean.dirty.has(path));
-  if (dirty.length === 0 && untracked.length === 0) return null;
-  const why = [
-    ...(dirty.length > 0 ? [`${subject(dirty, "has", "have")} uncommitted changes`] : []),
-    ...(untracked.length > 0 ? [`${subject(untracked, "is", "are")} not committed at all`] : []),
-  ].join(", and ");
   return {
     status: "needs-clean-source",
     slug,
-    paths: [...dirty, ...untracked].sort(),
+    paths: unclean.paths,
     message:
-      `${why} under a stale citation, so a refresh would describe code the anchor commit ` +
+      `${unclean.why} under a stale citation, so a refresh would describe code the anchor commit ` +
       `does not contain (ADR-0039). Land the change on the Trunk (or stash it), then ` +
       `refresh again. ${outcome}`,
   };
@@ -490,6 +490,12 @@ function openRunPlacement(
  * Reference was not compared because the Page's evidence is newer than HEAD,
  * so the Agent could only be shown code older than what the Page describes,
  * and the stamp would then claim that older commit for it.
+ *
+ * The cheap, drift-level refusal: it reads the drift report preparation
+ * already paid for, against HEAD as the run's placement saw it before any
+ * anchor existed. {@link refuseMonotoneCapture} is the definitive one, judging
+ * the stamp the Page would actually take; both refuse with the same
+ * {@link CheckoutRemedyRefusal} shape.
  */
 function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPageResult | null {
   const held = report.refs.filter((ref) => ref.notCompared?.cause === "checkout-behind").length;
@@ -505,6 +511,9 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
     remedy,
     code: "checkout-behind",
     values,
+    // Only a Missing-evidence confirmation answers a read time, and a newer
+    // value is never one to confirm.
+    readAt: null,
     message:
       `This Page holds evidence newer than this checkout (${values.join(", ")}), so ` +
       `${held} of its ${total} citation${total === 1 ? "" : "s"} cannot be compared, and a ` +
@@ -512,6 +521,54 @@ function refuseCheckoutBehind(slug: string, report: PageDriftReport): RefreshPag
       `${remedyInstruction(remedy, report.placement.trunk)} No Agent was called and nothing ` +
       `was written.`,
   };
+}
+
+/**
+ * Judge a prepared Page against the Run anchor before its Agent is paid
+ * (ADR-0059: the batch runs Monotone capture per Page in its preflight, after
+ * minting the Run anchor and before that Page's Agent call).
+ *
+ * {@link refuseCheckoutBehind} compared the Page's evidence with HEAD as the
+ * run's placement saw it before preparation. The anchor is minted after, and
+ * judging its stamp needs the anchor's own write placement: a HEAD that moved
+ * back while the run prepared, or a value absent from a wiki repository's
+ * code clone (which the drift report compares rather than holds back), shows
+ * up only here. Publication judges the same prior under its lock again; this
+ * spends no Agent on a Page that judgement would refuse.
+ *
+ * A single refresh's Missing-evidence confirmation is judged here too, so a
+ * confirmation that would not hold is refused before the Agent is paid.
+ *
+ * A git that could not place a value, a Page on disk with no readable
+ * frontmatter, or a confirmation this caller may not give or that does not
+ * apply, is `invalid`, as the run's anchor refusals are.
+ */
+async function refuseMonotoneCapture(
+  slug: string,
+  prepared: PreparedRefresh,
+  anchored: { anchor: ResolvedAnchor; placement: EvidencePlacement },
+  opts: Pick<RefreshPageOptions, "authority" | "now" | "git" | "confirmation">,
+): Promise<RefreshPageResult | null> {
+  const now = opts.now;
+  const monotone = await checkMonotoneCapture({
+    prior: prepared.rawSource,
+    stamp: anchored.anchor.full,
+    placement: anchored.placement,
+    authority: opts.authority,
+    ...(opts.git ? { git: opts.git } : {}),
+    ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
+    ...(now ? { now: () => now().getTime() } : {}),
+  });
+  if (monotone.ok) return null;
+  const { refusal } = monotone;
+  if (
+    refusal.code === "invalid" ||
+    refusal.code === "anchor-unavailable" ||
+    refusal.code === "forbidden"
+  ) {
+    return { status: "invalid", errors: [refusal.message] };
+  }
+  return { status: "needs-checkout-remedy", slug, ...refusal };
 }
 
 async function prepareRefresh(
@@ -804,9 +861,39 @@ async function adjudicate(
   }
 }
 
+/**
+ * The write placement publication judges Monotone capture with (ADR-0059,
+ * I6): opened on first use, inside the wiki lock the publication holds, and
+ * shared by every Page that one lock hold publishes.
+ *
+ * Never the Run anchor's. A placement reads the clone's facts (HEAD, the
+ * Tracking and local tips, the shallow boundary) and walks the trunk's lines
+ * once, when it opens; a write placement walks only the reachable set again
+ * per call. Held across an Agent run, it would judge the Page against the
+ * lines as they stood when the anchor was minted, so a fetch that moved
+ * origin/main onto the Page's evidence meanwhile would go unseen, and the
+ * stamp would move that evidence backward.
+ */
+type PublicationPlacement = () => Promise<EvidencePlacement>;
+
+function publicationPlacement(
+  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git">,
+): PublicationPlacement {
+  let opened: Promise<EvidencePlacement> | null = null;
+  return () =>
+    (opened ??= openEvidencePlacement(
+      { cwd: opts.cwd, wikiDir: opts.wikiDir },
+      { git: opts.git ?? systemGit, mode: "write" },
+    ));
+}
+
 type DeferredRefreshPublication = {
   kind: "deferred";
-  publish: WikiBatchMutation<RefreshPageResult>;
+  /**
+   * The Page's locked write, for the batch's group commit to run with the
+   * one {@link PublicationPlacement} that commit's lock hold opens.
+   */
+  publish: (placement: PublicationPlacement) => ReturnType<WikiBatchMutation<RefreshPageResult>>;
 };
 
 function isDeferred(
@@ -874,6 +961,7 @@ async function runRefreshPage(
 
   const publish = async (
     rebuildRoutingMap: boolean,
+    placement: PublicationPlacement,
   ): Promise<RefreshPageResult> => {
       const current = await readPage(opts.slug, opts.wikiDir);
       if (!current || revision(current.source) !== prepared.pageRevision) {
@@ -923,24 +1011,47 @@ async function runRefreshPage(
         };
       }
 
-      // Publication owns the stamps, strict recapture and the gate (ADR-0047).
-      // The anchor is the run's, resolved before the Agent was paid, so the
-      // only refusals left here are ones this Page cannot fix by trying the
-      // same localized edits again.
+      // Publication owns the stamps, strict recapture, Monotone capture and
+      // the gate (ADR-0047, ADR-0059). The anchor is the run's, resolved
+      // before the Agent was paid, and the preflight already judged it
+      // against this prior, so the only refusals left here are ones this
+      // Page cannot fix by trying the same localized edits again. The prior
+      // is the prepared Page, which the revision check above just found on
+      // disk under this lock. Monotone capture judges it again with a
+      // placement opened under this lock ({@link PublicationPlacement}):
+      // the clone may have fetched while the Agent worked.
       const accepted = await prepare({
         intent: {
           kind: "refresh",
           generatedBy: { agent_id: opts.agent.id, version: opts.agent.version },
         },
         source: candidate.source,
+        prior: prepared.rawSource,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
         slug: opts.slug,
         anchor: context.anchor,
+        placement: await placement(),
+        authority: opts.authority,
+        ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
         git: opts.git,
         now: opts.now,
       });
       if (!accepted.ok) {
+        // The checkout, or the source, has to change before this Page can
+        // take a stamp: the same outcomes the preflight reports, never a
+        // content error to repair.
+        if (accepted.refusal) {
+          return { status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal };
+        }
+        if (accepted.code === "unclean-source") {
+          return {
+            status: "needs-clean-source",
+            slug: opts.slug,
+            paths: accepted.paths ?? [],
+            message: accepted.errors.join(" "),
+          };
+        }
         return accepted.code === "invalid"
           ? {
               status: "needs-full-repair",
@@ -974,15 +1085,17 @@ async function runRefreshPage(
   if (context.deferPublish) {
     return {
       kind: "deferred",
-      publish: async () => {
-        const value = await publish(false);
+      publish: async (placement) => {
+        const value = await publish(false, placement);
         return { changed: value.status === "updated", value };
       },
     };
   }
 
   const locked = await clock.measure("publish", () =>
-    withExpandLock<RefreshPageResult>(opts.wikiDir, () => publish(true)),
+    withExpandLock<RefreshPageResult>(opts.wikiDir, () =>
+      publish(true, publicationPlacement(opts)),
+    ),
   );
   return locked.ok ? locked.value : { status: "busy" };
 }
@@ -1002,24 +1115,48 @@ async function runRefreshPage(
  * Resolved after, any such move changes the working tree away from the
  * prepared revision, which publication reports as a conflict. Preparation
  * calls no Agent, so failing fast loses nothing by waiting for it.
+ *
+ * For the same reason the anchor opens a write-mode placement of its own
+ * rather than reusing the run's: that one read the clone before preparation,
+ * and its HEAD may no longer be the one the Pages are stamped with. The result
+ * keeps the anchor's placement, so the run can place more values against the
+ * clone exactly as it was stamped.
  */
 function resolveRunAnchor(
-  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "now">,
+  opts: Pick<RefreshPageOptions, "cwd" | "wikiDir" | "git" | "now" | "authority">,
   timing: RefreshTiming,
-) {
+): Promise<AnchorResult> {
   return timing.measure("prepare", () =>
     resolveAnchor({
       cwd: opts.cwd,
       wikiDir: opts.wikiDir,
       git: opts.git,
       now: opts.now,
+      authority: opts.authority,
     }),
   );
 }
 
+/**
+ * A refused Run anchor as a Page's result: `invalid` with Publication's own
+ * words, except a shallow Wiki repository clone that cannot verify
+ * `code.root` (ADR-0059:27), which is the clone's Checkout remedy (fetch full
+ * history) and reads `needs-checkout-remedy` as I6's refusals do. Either way
+ * no Agent was called.
+ */
+function anchorRefusalResult(
+  slug: string,
+  refused: Extract<AnchorResult, { ok: false }>,
+): RefreshPageResult {
+  if (refused.code === "shallow-history") {
+    return { status: "needs-checkout-remedy", slug, ...refused.refusal };
+  }
+  return { status: "invalid", errors: refused.errors };
+}
+
 /** The Run anchor as results carry it: the stamp, without Publication's brand. */
 function runAnchorOf(anchor: ResolvedAnchor): RunAnchor {
-  return { sha: anchor.sha, trunk: anchor.trunk };
+  return { sha: anchor.sha, trunk: anchor.trunk, ref: anchor.ref };
 }
 
 function runStatus(
@@ -1032,7 +1169,8 @@ function runStatus(
 
 /**
  * Refresh one Stale Page: preparation, then the anchor (see
- * {@link resolveRunAnchor} for why in that order), then the Agent, and
+ * {@link resolveRunAnchor} for why in that order), then Monotone capture
+ * against that anchor ({@link refuseMonotoneCapture}), then the Agent, and
  * publication under the wiki lock. The run leaves a timing report beside the
  * batch ones.
  */
@@ -1063,16 +1201,21 @@ export async function refreshPage(
     const anchored = await resolveRunAnchor(opts, timing);
     if (!anchored.ok) {
       refused = true;
-      result = { status: "invalid", errors: anchored.errors };
+      result = anchorRefusalResult(opts.slug, anchored);
+    } else if (!("rawSource" in prepared)) {
+      result = prepared;
     } else {
       result =
-        "rawSource" in prepared
-          ? ((await runRefreshPage(
-              { ...opts, agent: clock.timeAgent(opts.agent) },
-              prepared,
-              { anchor: anchored.anchor, clock, deferPublish: false },
-            )) as RefreshPageResult)
-          : prepared;
+        (await timing.measure("prepare", () =>
+          clock.measure("prepare", () =>
+            refuseMonotoneCapture(opts.slug, prepared, anchored, opts),
+          ),
+        )) ??
+        ((await runRefreshPage({ ...opts, agent: clock.timeAgent(opts.agent) }, prepared, {
+          anchor: anchored.anchor,
+          clock,
+          deferPublish: false,
+        })) as RefreshPageResult);
     }
     clock.finish([result.status]);
   } catch (error) {
@@ -1145,8 +1288,11 @@ function metricsFor(
  * The same reasoning refuses, once every Page is prepared, a Page whose stale
  * References point into files that are dirty against HEAD or untracked
  * (`needs-clean-source`): those bytes are in no commit, so no anchor could
- * describe them. The anchor comes back on the result, so a PR body or commit
- * trailer can name it.
+ * describe them. Once the anchor is minted, each prepared Page is judged
+ * against it by Monotone capture (ADR-0059), with the anchor's own placement,
+ * and a Page the stamp would move backward is refused `needs-checkout-remedy`
+ * before any group is paid; its siblings go on. The anchor comes back on the
+ * result, so a PR body or commit trailer can name it.
  *
  * **Groups run concurrently.** Groups of at most three Pages (ADR-0039) are
  * adjudicated by a bounded pool that leaves the other lanes a share of the
@@ -1283,18 +1429,38 @@ async function runRefreshBatch(run: {
   // A refusal replaces every preparation result, so each Page reports done once.
   const anchored = await resolveRunAnchor(opts, timing);
   if (!anchored.ok) {
-    for (const slug of slugs) {
-      recordResult(slug, { status: "invalid", errors: anchored.errors });
-    }
+    for (const slug of slugs) recordResult(slug, anchorRefusalResult(slug, anchored));
     return null;
   }
   const { anchor } = anchored;
 
+  // Monotone capture against the Run anchor, per prepared Page, before any
+  // group is paid ({@link refuseMonotoneCapture}), with the placement the
+  // anchor was just verified on; each group's publication judges again with
+  // one of its own. Judged with the bounded pool preparation used, since a
+  // write placement re-walks what the clone reaches for each Page whose
+  // values sit off the trunk's line.
+  // Named field by field: a batch takes no Missing-evidence confirmation, and
+  // one an untyped caller slipped into the options must not reach a Page.
+  const judgedBy = { authority: opts.authority, now: opts.now, git: opts.git };
+  const judged = await timing.measure("prepare", () =>
+    mapBoundedOrdered(
+      preparationResults,
+      prepareConcurrency(opts.prepareConcurrency, slugs.length),
+      async (prepared, index) =>
+        "rawSource" in prepared
+          ? ((await refuseMonotoneCapture(slugs[index], prepared, anchored, judgedBy)) ??
+            prepared)
+          : prepared,
+    ),
+  );
+
   // Flush preparation results in input order so a fast worker cannot reorder
-  // the externally visible completion stream.
+  // the externally visible completion stream. A refused Page stays out of
+  // every group, and the run's metrics count its outcome.
   for (let index = 0; index < slugs.length; index += 1) {
     const slug = slugs[index];
-    const prepared = preparationResults[index];
+    const prepared = judged[index];
     if ("rawSource" in prepared) {
       preparedBySlug.set(slug, prepared);
     } else {
@@ -1320,9 +1486,13 @@ async function runRefreshBatch(run: {
   type DeferredMember = { slug: string; publication: DeferredRefreshPublication };
   const commit = opts.commitBatch ?? commitWikiBatch;
   const commitGroup = async (deferred: readonly DeferredMember[]) => {
+    // One publication placement per commit, opened under its lock by the
+    // first member to reach Monotone capture: this group judges the clone as
+    // it is when the group lands, not as it was when the anchor was minted.
+    const placement = publicationPlacement(opts);
     const committed = await commit(
       opts.wikiDir,
-      deferred.map(({ publication }) => publication.publish),
+      deferred.map(({ publication }) => () => publication.publish(placement)),
     );
     if (!committed.ok) {
       for (const { slug } of deferred) recordResult(slug, { status: "busy" });
@@ -1403,6 +1573,7 @@ async function runRefreshBatch(run: {
         agent: groupAgent,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
+        authority: opts.authority,
         git: opts.git,
         now: opts.now,
         abortSignal: opts.abortSignal,
@@ -1510,9 +1681,11 @@ async function runRefreshBatch(run: {
 export async function revalidatePage(
   opts: RevalidatePageOptions,
 ): Promise<RevalidatePageResult> {
-  if (opts.authority !== "human" && opts.authority !== "direct") {
-    return { status: "forbidden" };
-  }
+  // ADR-0059: an Unattended run never Revalidates. The refusal precedes the
+  // lock and the read, and it fails closed: an authority mayRevalidate does
+  // not name (an untyped caller's "spawned", say) is refused the same way.
+  const authority = opts.authority;
+  if (!mayRevalidate(authority)) return { status: "forbidden" };
   const locked = await withExpandLock<RevalidatePageResult>(
     opts.wikiDir,
     async () => {
@@ -1529,18 +1702,30 @@ export async function revalidatePage(
       if ("errors" in before) return { status: "invalid", errors: before.errors };
 
       // Publication stamps the attestation itself — including the Trunk check
-      // that makes the new Freshness anchor locatable (ADR-0040) — and
-      // recaptures evidence strictly, because this asserts the Page is Fresh.
+      // that makes the new Freshness anchor locatable (ADR-0040) and the
+      // Monotone capture that keeps it from moving the Page's evidence
+      // backward (ADR-0059) — and recaptures evidence strictly, because this
+      // asserts the Page is Fresh. The prior is the Page read above, under
+      // this lock.
       const accepted = await prepare({
-        intent: { kind: "revalidate", authority: opts.authority },
+        intent: { kind: "revalidate", authority },
         source: joinPage(page.data, page.body),
+        prior: current.source,
         cwd: opts.cwd,
         wikiDir: opts.wikiDir,
         slug: opts.slug,
+        authority,
+        ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
         git: opts.git,
         now: opts.now,
       });
-      if (!accepted.ok) return { status: "invalid", errors: accepted.errors };
+      if (!accepted.ok) {
+        if (accepted.refusal) {
+          return { status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal };
+        }
+        if (accepted.code === "forbidden") return { status: "forbidden" };
+        return { status: "invalid", errors: accepted.errors };
+      }
 
       const validation = await validateCandidate(page, page.body, opts.wikiDir);
       if ("errors" in validation) {

@@ -370,6 +370,8 @@ export async function retryOutlineCategorization(
       cwd,
       wikiDir,
       agent: resolved.agent,
+      // The Summary retry a person clicked in the web app (ADR-0059).
+      authority: "human",
       ...(input.signal ? { signal: input.signal } : {}),
     });
   } catch (err) {
