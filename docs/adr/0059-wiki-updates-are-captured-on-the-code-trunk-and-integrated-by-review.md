@@ -1,6 +1,6 @@
 # ADR-0059: Wiki updates are captured on the code trunk and integrated by review
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Builds on [ADR-0040](0040-freshness-anchors-are-trunk-only.md)** and keeps its rule: new evidence is captured only on the trunk. This ADR adds what that rule needs once the trunk is protected and a team's wiki lives in a repository of its own; [ADR-0064](0064-the-integrity-check-guards-wiki-prs.md) holds the check that guards the resulting wiki PRs.
 >

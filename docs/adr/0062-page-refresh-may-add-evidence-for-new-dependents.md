@@ -1,6 +1,6 @@
 # ADR-0062: Page refresh may add evidence for New dependents
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Depends on [ADR-0060](0060-evidence-commits-are-recorded-per-reference.md)** (located claims, the refresh row) and **[ADR-0061](0061-new-dependents-are-an-import-bound-facts-first-signal.md)** (items, Citation resolution, acknowledgement).
 >

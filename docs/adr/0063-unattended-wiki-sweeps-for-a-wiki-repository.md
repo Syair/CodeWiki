@@ -1,6 +1,6 @@
 # ADR-0063: Unattended wiki sweeps for a wiki repository
 
-Status: Proposed (2026-09-23)
+Status: Accepted (2026-10-05; proposed 2026-09-23)
 
 > **Partly decided.** The rules under "Decided" hold whatever a team picks; each "Pending" option has a recommended default and waits for the user's choice at P13, the calibration repository at P14.
 >
