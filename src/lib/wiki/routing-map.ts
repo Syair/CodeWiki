@@ -837,6 +837,30 @@ async function rebuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
   return map;
 }
 
+/**
+ * Whether the committed `index.json` is the map its Pages build, read only:
+ * nothing is written, not even the trust key. `codewiki index --check` asks
+ * it, and so will the Integrity check (ADR-0064), which fails a hand-edited
+ * map. A difference in line endings alone is not a difference, as a rebuild
+ * never rewrites over one either.
+ */
+export type RoutingMapCheck = {
+  state: "current" | "missing" | "differs";
+  /** Pages the rebuilt map holds. */
+  pages: number;
+};
+
+export async function checkRoutingMap(wikiDir: string): Promise<RoutingMapCheck> {
+  const { map } = await buildStableRoutingMap(wikiDir);
+  const onDisk = await readRoutingMapSource(wikiDir);
+  const pages = map.pages.length;
+  if (onDisk === null) return { state: "missing", pages };
+  return {
+    state: normalizeEol(onDisk) === serializeRoutingMap(map) ? "current" : "differs",
+    pages,
+  };
+}
+
 /** Serialize same-map rebuilds within this process. See {@link writeRoutingMap}. */
 async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
   const key = routingMapPath(wikiDir);
