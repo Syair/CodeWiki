@@ -46,6 +46,12 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
+import {
+  IMPACT_POLICY_VERSION,
+  impactTraceSummary,
+  resolveImpactPolicy,
+  type ImpactPolicy,
+} from "@/lib/drift/impact";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
@@ -130,9 +136,27 @@ type Args = {
   evidenceBudget: number | null;
   /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
   retrieval: RetrievalStrategy | null;
+  /** The impact preset a diff case plans its refresh under (COD-210); null for the drift check alone. */
+  impact: ImpactPreset | null;
 };
 
 class UsageError extends Error {}
+
+/**
+ * The impact policies a diff treatment can name (COD-210): the production
+ * default and the policies the replay study compared it with
+ * (`scripts/bench-impact.ts`).
+ */
+const IMPACT_PRESETS = {
+  default: {},
+  file: { mode: "file" },
+  symbol: { mode: "symbol" },
+  "symbol-revalidate": { mode: "symbol", revalidateNoise: true },
+  expanded: { mode: "expanded", propagation: "direct", dependencies: "refresh" },
+  "expanded-closure": { mode: "expanded", propagation: "closure", dependencies: "refresh" },
+} as const satisfies Record<string, Partial<ImpactPolicy>>;
+type ImpactPreset = keyof typeof IMPACT_PRESETS;
+const isImpactPreset = (value: string): value is ImpactPreset => Object.hasOwn(IMPACT_PRESETS, value);
 
 /** The EvidencePack configuration as a treatment records it (COD-204). */
 function evidenceTreatment(
@@ -169,6 +193,7 @@ function parseArgs(argv: readonly string[]): Args {
     tools: "baseline",
     evidenceBudget: null,
     retrieval: null,
+    impact: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -246,6 +271,14 @@ function parseArgs(argv: readonly string[]): Args {
         args.retrieval = v;
         break;
       }
+      case "--impact": {
+        const v = need();
+        if (!isImpactPreset(v)) {
+          throw new UsageError(`--impact must be one of ${Object.keys(IMPACT_PRESETS).join(", ")}, got "${v}"`);
+        }
+        args.impact = v;
+        break;
+      }
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -267,6 +300,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
              [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
              [--retrieval lexical|expanded|hybrid|reranked]
+             [--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
@@ -279,7 +313,10 @@ the symbol-aware tools (COD-211); the treatment records it. --evidence
 pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
 the treatment records its configuration and each trace its selection.
 --retrieval picks the strategy that proposes the pack's candidates
-(COD-207; hybrid by default); it needs --evidence.
+(COD-207; hybrid by default); it needs --evidence. --impact makes each
+diff case refresh the Pages an impact plan selects instead of those the
+drift check calls stale, and flag the Pages it lists for review (COD-210);
+each trace records the plan.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -395,6 +432,15 @@ async function main(): Promise<number> {
     codewikiSha: await systemGit.headSha(repoRoot),
     ...(args.tools === "symbols" ? { repositoryTools: "symbols" as const } : {}),
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
+    ...(args.impact
+      ? {
+          impact: {
+            version: IMPACT_POLICY_VERSION,
+            preset: args.impact,
+            policy: resolveImpactPolicy(IMPACT_PRESETS[args.impact]),
+          },
+        }
+      : {}),
   };
   const environment: BenchFingerprint["environment"] = {
     manifestDigest: digestManifest(manifest),
@@ -527,6 +573,7 @@ async function runTrial(input: {
     runtimePolicy: input.runtimePolicy,
     repositoryTools: treatment.repositoryTools ?? "baseline",
     ...(treatment.evidence ? { evidence: treatment.evidence } : {}),
+    ...(treatment.impact ? { impact: treatment.impact } : {}),
   });
   const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 
@@ -541,6 +588,8 @@ async function runTrial(input: {
         ...(input.evidence ? { evidence: input.evidence } : {}),
         onEvidencePack: (pack) =>
           trace.record({ kind: "evidence-pack", pack: evidencePackSummary(pack) }),
+        ...(treatment.impact ? { impact: treatment.impact.policy } : {}),
+        onImpactPlan: (plan) => trace.record({ kind: "impact-plan", plan: impactTraceSummary(plan) }),
       }),
     );
     verdict = result.verdict;

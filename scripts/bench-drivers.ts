@@ -36,6 +36,8 @@ import type {
   ScorerVerdict,
 } from "@/lib/bench/types";
 import { checkDriftForPaths } from "@/lib/drift/affected";
+import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
+import { planBetween } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { runAskTurn } from "@/lib/wiki/ask";
@@ -271,21 +273,35 @@ async function pageReferences(wikiDir: string, slug: string): Promise<Reference[
  * matcher has already decided they were unaffected, and that decision is part
  * of what the case measures. `unknown` Pages are not refreshed either, since
  * refresh would refuse them; if gold needs one, the miss is the measurement.
+ *
+ * Under an impact treatment (COD-210) the plan picks the Pages instead, and
+ * every Page it lists for review is flagged without a refresh, the same way
+ * a `needs-full-repair` refusal is: the run names it to a person.
  */
-async function driveDiff(agent: Agent, anchor: DiffAnchor): Promise<DiffOutput> {
+async function driveDiff(
+  agent: Agent,
+  anchor: DiffAnchor,
+  shaAfter: string,
+  options: DriveOptions,
+): Promise<DiffOutput> {
   // The anchor's private tracking ref is this run's trunk (see acquireDiffAnchor).
   // Trials run one at a time, so a process-wide override is scoped by the finally.
   const previous = process.env[TRUNK_REMOTE_ENV];
   process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
   try {
-    return await refreshAffected(agent, anchor);
+    return await refreshAffected(agent, anchor, shaAfter, options);
   } finally {
     if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
     else process.env[TRUNK_REMOTE_ENV] = previous;
   }
 }
 
-async function refreshAffected(agent: Agent, anchor: DiffAnchor): Promise<DiffOutput> {
+async function refreshAffected(
+  agent: Agent,
+  anchor: DiffAnchor,
+  shaAfter: string,
+  options: DriveOptions,
+): Promise<DiffOutput> {
   const affected = await checkDriftForPaths(
     { cwd: anchor.root, wikiDir: anchor.wikiDir },
     anchor.changedPaths,
@@ -295,9 +311,26 @@ async function refreshAffected(agent: Agent, anchor: DiffAnchor): Promise<DiffOu
   const slugToPageId = new Map(
     affected.pages.flatMap((page) => (page.id ? [[page.slug, page.id] as const] : [])),
   );
-  const stale = affected.pages
+  let stale = affected.pages
     .filter((page) => page.state === "stale" || page.state === "broken")
     .map((page) => page.slug);
+  let reviewed: string[] = [];
+  if (options.impact) {
+    const plan = await planBetween(
+      { cwd: anchor.root, wikiDir: anchor.wikiDir },
+      anchor.shaBefore,
+      shaAfter,
+      options.impact,
+    );
+    options.onImpactPlan?.(plan);
+    // A Page only the expansion reached cites no changed file, so the drift
+    // check above never saw it: take its id from the plan.
+    for (const page of [...plan.selected, ...plan.review]) {
+      if (page.id) slugToPageId.set(page.slug, page.id);
+    }
+    stale = plan.selected.map((page) => page.slug);
+    reviewed = plan.review.map((page) => page.slug);
+  }
 
   const refreshed = stale.length
     ? (
@@ -316,7 +349,13 @@ async function refreshAffected(agent: Agent, anchor: DiffAnchor): Promise<DiffOu
   const referencesAfter = (
     await Promise.all(refreshed.map(({ slug }) => pageReferences(anchor.wikiDir, slug)))
   ).flat();
-  return diffOutputOf(refreshed, referencesAfter, slugToPageId);
+  const output = diffOutputOf(refreshed, referencesAfter, slugToPageId);
+  const flagged = new Set(output.flaggedPages);
+  for (const slug of reviewed) {
+    const id = slugToPageId.get(slug);
+    if (id && !flagged.has(id)) output.flaggedPages.push(id);
+  }
+  return output;
 }
 
 /** What a treatment changes about how a workflow is driven. */
@@ -324,6 +363,9 @@ export type DriveOptions = {
   /** Pre-select an EvidencePack into the qa prompt (COD-204). */
   evidence?: AskEvidenceOptions;
   onEvidencePack?: (pack: EvidencePack) => void;
+  /** Plan a diff case's refresh under this impact policy (COD-210). */
+  impact?: Partial<ImpactPolicy>;
+  onImpactPlan?: (plan: ImpactPlan) => void;
 };
 
 /** Dispatch one case to its workflow driver. A diff case needs a {@link DiffAnchor}. */
@@ -368,7 +410,7 @@ export async function driveCase(
   if (!("changedPaths" in anchor)) {
     throw new Error(`diff case "${benchCase.id}" needs a diff anchor`);
   }
-  const output = await driveDiff(agent, anchor);
+  const output = await driveDiff(agent, anchor, benchCase.shaAfter, options);
   return { workflow: "diff", output, verdict: scoreDiff(benchCase, output) };
 }
 

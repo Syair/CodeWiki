@@ -535,9 +535,10 @@ export function impactEvidenceId(evidence: readonly ImpactEvidence[]): string {
 }
 
 /**
- * The plan reduced for a trace: slugs, reasons, confidences and counts, no
- * paths beyond the changed files'. Each selected Page keeps its evidence
- * chain's identity; the chain itself stays in the plan, under `planId`.
+ * The plan reduced for the record a person reads (`codewiki sweep --json`):
+ * slugs, reasons, confidences and counts, no paths beyond the changed files'.
+ * Each selected Page keeps its evidence chain's identity; the chain itself
+ * stays in the plan, under `planId`.
  */
 export function impactPlanSummary(plan: ImpactPlan) {
   return {
@@ -563,3 +564,40 @@ export function impactPlanSummary(plan: ImpactPlan) {
     estimate: plan.estimate,
   };
 }
+
+/**
+ * The plan reduced for a benchmark trace (COD-209). It holds Page ids,
+ * never slugs, because a slug is made from a title, and the unsupported
+ * changes as a count, not as paths. Each selected or reviewed Page keeps
+ * the identity of the evidence chain that put it there, so a trace connects
+ * every refresh to the change that caused it.
+ */
+export function impactTraceSummary(plan: ImpactPlan) {
+  const page = (p: SelectedPage) => ({
+    pageId: p.id,
+    reason: p.reason,
+    confidence: p.confidence,
+    evidenceId: impactEvidenceId(p.evidence),
+  });
+  const excluded: Partial<Record<ExcludedPage["reason"], number>> = {};
+  for (const p of plan.excluded) excluded[p.reason] = (excluded[p.reason] ?? 0) + 1;
+  return {
+    version: plan.version,
+    planId: plan.planId,
+    policy: plan.policy,
+    changed: {
+      files: plan.changed.files,
+      withSymbols: plan.changed.withSymbols,
+      unsupported: plan.changed.unsupported.length,
+    },
+    selected: plan.selected.map(page),
+    review: plan.review.map(page),
+    revalidate: plan.revalidate.length,
+    excluded,
+    fallback: plan.fallback,
+    estimate: plan.estimate,
+    uncertain: plan.uncertainty.length,
+  };
+}
+
+export type ImpactTraceSummary = ReturnType<typeof impactTraceSummary>;

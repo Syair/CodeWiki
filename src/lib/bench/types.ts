@@ -18,6 +18,7 @@
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
+import type { ImpactPolicy } from "@/lib/drift/impact";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";
@@ -160,6 +161,20 @@ export type BenchTreatment = {
    * means none, so a baseline treatment's fingerprint is unchanged.
    */
   evidence?: BenchEvidenceTreatment;
+  /**
+   * The impact policy a diff case plans its refresh under (COD-210). Absent
+   * means the drift check alone picks the Pages, so a baseline treatment's
+   * fingerprint is unchanged.
+   */
+  impact?: BenchImpactTreatment;
+};
+
+/** An impact policy, as a treatment records it (COD-210). */
+export type BenchImpactTreatment = {
+  version: number;
+  /** The preset the run named, such as `default` or `symbol`. */
+  preset: string;
+  policy: ImpactPolicy;
 };
 
 /** An EvidencePack configuration, as a treatment records it (COD-204). */

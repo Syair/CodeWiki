@@ -180,6 +180,11 @@ export function renderReport(run: RunAggregate): string {
         ? `\`v${treatment.evidence.version}\` · ${treatment.evidence.budgetTokens} tokens · ${treatment.evidence.retrieval} · ${treatment.evidence.overflow} · ${treatment.evidence.workflows.join(", ")}`
         : "`none`"
     }`,
+    `- diff Page selection: ${
+      treatment.impact
+        ? `impact \`v${treatment.impact.version}\` · ${treatment.impact.preset} · ${treatment.impact.policy.mode} · ${treatment.impact.policy.propagation} · depth ${treatment.impact.policy.depth} · dependencies ${treatment.impact.policy.dependencies}`
+        : "`drift check`"
+    }`,
     `- codewiki: \`${treatment.codewikiSha ?? "—"}\``,
     "",
     "## Environment",
