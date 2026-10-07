@@ -83,6 +83,11 @@ describe("resolveSpecifier", () => {
     expect(resolveSpecifier("src/lib/c.ts", "./a", files)).toBe("src/lib/a.ts");
   });
 
+  it("resolves a relative import from a file at the repository root", () => {
+    expect(resolveSpecifier("next.config.ts", "./src/lib/a", files)).toBe("src/lib/a.ts");
+    expect(resolveSpecifier("next.config.ts", "../src/lib/a", files)).toBeNull();
+  });
+
   it("resolves a directory import to its index file", () => {
     expect(resolveSpecifier("src/lib/c.ts", "./b", files)).toBe("src/lib/b/index.ts");
   });

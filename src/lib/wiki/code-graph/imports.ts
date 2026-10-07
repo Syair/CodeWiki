@@ -607,8 +607,9 @@ export function resolveSpecifier(
   if (kind === "py") return resolvePySpecifier(importer, specifier, files);
 
   if (specifier.startsWith(".")) {
-    // Relative import — resolve against the importer's directory.
-    const base = safeRepoPath(`${dirOf(importer)}/${specifier}`);
+    // Relative import — resolve against the importer's directory. A root-level
+    // importer has no directory: joining "" with "/" would read as absolute.
+    const base = safeJoinRepo(dirOf(importer), specifier);
     if (base === null) return null;
     for (const suffix of CANDIDATE_SUFFIXES.js) {
       const cand = normalizePath(base + suffix);
