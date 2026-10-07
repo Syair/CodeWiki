@@ -3,10 +3,10 @@
 **Verdict:** make `hybrid` the EvidencePack's default retrieval strategy, with `lexical` as its automatic fallback.
 
 - It was the best strategy in the offline study (MRR 0.829 vs 0.798).
-- It was the best arm end to end (7/10 vs 5/10 for lexical), though that gap is inside the noise floor.
+- It was the best arm end to end: 7/10, against 5/10 for `lexical`, 4/10 for `reranked` and 3/10 for `expanded`. Every one of those gaps is inside the noise floor.
 - It costs about 5 ms more per query (p50 7.8 ms vs 3.0 ms) and 156 ms to build an index once per wiki revision. It needs no dependency, no storage and no provider spend.
 
-Do not use `reranked`. `expanded` may help questions that name a code symbol, but this study cannot show it, because its symbol score is true by construction (see "Where expansion seems to win").
+Do not use `reranked`. Offline it trails `hybrid` on ranking at 1.8 times the latency. End to end it scored 4/10, one trial below `lexical`, with the same sections of the gold Page in its pack. `expanded` may help questions that name a code symbol, but this study cannot show it, because its symbol score is true by construction (see "Where expansion seems to win").
 
 ## What was compared
 
@@ -24,7 +24,7 @@ Every strategy implements one versioned candidate interface (`src/lib/evidence/r
 | `hybrid` (`wiki-hybrid`) | 1 | a hashed-subword TF-IDF vector space (words plus character trigrams, 1,024 buckets), fused with lexical by reciprocal rank (k = 60). Adds a `semantic` signal. |
 | `reranked` (`wiki-reranked`) | 2 | the top 96 lexical sections re-scored by BM25 (k1 1.2, b 0.75) plus the share of the question's adjacent term pairs that are adjacent in the section too, with only stop words removed on both sides. Adds a `rerank` signal. |
 
-**`reranked` v1 and v2.** The end-to-end arm ran `wiki-reranked@1`. Before reading adjacency, v1 dropped every non-query term from the section and every repeated term from the question, so two query terms counted as adjacent however much other content stood between them. Review fixed that as v2. The offline study below is v2. The end-to-end `reranked` column is v1, and v2 selects a different pack for that question, so that result is invalidated and a v2 re-run is pending.
+**`reranked` v1 and v2.** Before reading adjacency, v1 dropped every non-query term from the section and every repeated term from the question, so two query terms counted as adjacent however much other content stood between them. Review fixed that as v2. The offline study and the end-to-end `reranked` column below are both v2. The first end-to-end arm ran v1 and selected a different pack; it is kept only as a superseded note under the end-to-end table.
 
 **Dependencies and index lifecycle.** None of the strategies adds a dependency.
 
@@ -86,29 +86,45 @@ It also breaks 3 queries (1 purpose, 2 capability), where a neighbor outranks th
 
 ## End to end: `qa-agent-capacity-pool`, 8k pack, 10 trials per strategy
 
-All four arms ran concurrently at `314ab81`. Each arm selected one byte-identical pack in every trial; `hybrid` did so after the identity fix above, checked by comparing items. The artifacts are under [`cod-207/`](cod-207/).
+The `lexical`, `expanded` and `hybrid` arms ran concurrently at `314ab81`. The `reranked` arm ([`bench-20261007-1052-9d08`](cod-207/bench-20261007-1052-9d08/)) ran alone at `f0467be`, after the v2 fix, about five and a half hours later.
 
-**The `reranked` column is invalidated.** It ran `wiki-reranked@1`, before the adjacency fix, and v2 selects a different pack for this question. Offline, the gold Page's share of the v2 pack is 0.264 (the study's manifest row), where v1's pack had 0.15 (below). The column stays as the record of v1. A v2 re-run is pending, and no conclusion in this report rests on the column.
+- Between those two commits, the only change that reaches a `reranked` trial is the v2 adjacency fix.
+- Apart from the commit and the strategy, the run fingerprint is identical to the other arms': manifest, prompt templates, scorer, model and effort, repository access, budgets and pack configuration. The traces record the same wiki revision (`0d5ad65`, wiki `25142d72a42855b0`).
+- Because it ran at a different time, provider load may have differed. That matters most for its latency row.
+- All four arms were scored by the quote check as it stood before `1d06e70` (COD-204's review fixes, which let a verified quote cross a paragraph break inside one section). Their unverified-quote counts compare with each other, not with runs scored after that change.
 
-| | lexical | expanded | hybrid | reranked (v1, invalidated) |
+Each arm selected one byte-identical pack in every trial; `hybrid` did so after the identity fix above, checked by comparing items. Every `reranked` trace records `wiki-reranked` version 2 in its pack. The artifacts are under [`cod-207/`](cod-207/). The p50s below are the median of the ten trials in `trials.jsonl`. Each run's `aggregate.json` reports the upper of the two middle trials instead, so its p50s can differ.
+
+| | lexical | expanded | hybrid | reranked (v2) |
 | --- | --- | --- | --- | --- |
 | success | 5/10 | 3/10 | **7/10** | 4/10 |
 | strict citation precision | 6/10 | 6/10 | **7/10** | 4/10 |
-| trials with an unverified quote | 2 | 5 | **1** | 2 |
+| trials with an unverified quote | 2 | 5 | **1** | **1** |
 | precision (mean) | 0.80 | 0.80 | 0.85 | 0.70 |
 | page recall | 1 in every trial | 1 | 1 | 1 |
-| rounds (mean) | 3.1 | 3.1 | **2.6** | 2.8 |
-| tool calls (mean) | 2.7 | 3.1 | 2.6 | 2.8 |
-| input tokens (p50 / mean) | 39.8k / 42.4k | 36.5k / 42.9k | **26.7k / 36.1k** | 26.6k / 38.5k |
-| latency (p50 / mean) | 18.0 s / 17.8 s | 14.7 s / 19.1 s | 13.2 s / 16.8 s | 13.8 s / 15.4 s |
-| gold Page share of the pack | 0.26 | 0.15 | 0.15 | 0.15 |
+| rounds (mean) | 3.1 | 3.1 | **2.6** | 2.7 |
+| tool calls (mean) | 2.7 | 3.1 | 2.6 | 2.6 |
+| input tokens (p50 / mean) | 39.8k / 42.4k | 36.5k / 42.9k | **26.7k / 36.1k** | 37.5k / 38.3k |
+| latency (p50 / mean) | 18.0 s / 17.8 s | 14.7 s / 19.1 s | 13.2 s / 16.8 s | 15.9 s / 17.4 s |
+| gold Page share of the pack | 0.26 | 0.15 | 0.15 | 0.26 |
 | failures (runtime or provider) | none | none | none | none |
+
+**Superseded: `wiki-reranked@1`.** The first `reranked` arm, [`bench-20261007-0522-0825`](cod-207/bench-20261007-0522-0825/), ran v1 at `314ab81` alongside the other three. Its pack held 3 of the gold Page's 7 sections (0.15 of the pack; v2 holds all 7, 0.26). It scored 4/10 success, 4/10 strict citation precision and 2 trials with an unverified quote. Its artifacts stay as the record of v1. No conclusion in this report rests on it.
 
 **Replication.** `lexical` at 8k scored 5/10 here and 5/10 in COD-204. The selection was identical; only the pack version changed.
 
-**Noise floor.** COD-204's A/A control split 0/10 against 5/10. Against that floor, hybrid vs lexical at 7/10 vs 5/10 is a direction, not a result.
+**Noise floor.** COD-204's A/A control split 0/10 against 5/10. Against that floor, every gap in the success row is a direction, not a result. Fisher's exact test puts `hybrid`'s 7/10 at p = 0.65 against `lexical`'s 5/10, and at p = 0.37 against `reranked`'s 4/10. For the same test to tell a 0.7 success rate from 0.4 with 80% power at p < 0.05 takes about 50 trials per arm, not 10.
 
-**Agreement.** The direction matches the offline study. `hybrid` ranked first in both, and it also used the fewest rounds and the least input.
+**Agreement.** The top of the order matches the offline study: `hybrid` ranked first in both, and it also used the fewest rounds and the least input. Below it the two disagree. Offline, `reranked` and `expanded` both beat `lexical` on MRR; end to end, both scored below it. At n=10, neither the agreement nor the disagreement is evidence on its own.
+
+**Why `reranked` adds nothing here.** v2 put all seven sections of the gold Page in the pack, the same 2,114 tokens as `lexical`, and only one of its trials had an unverified quote. Each of its six failures cited a Page outside the gold set (precision 0.5 with recall 1); the traces do not record which. Its pack differs from `lexical`'s only in order and in what fills the other 5.9k tokens:
+
+- v2 adds `deepseek-agent-adapter` (two sections, both whole), `project-agent-telemetry-sink`, `lag`, `scout-result-caching` and `server-discovery-record`;
+- `lexical` has `bottom-up-expansion-the-shared-expand-path`, `per-page-generation-lifecycle`, `agent-model-selection-controls` and one truncated `deepseek-agent-adapter` section instead.
+
+Reranking did not raise citation precision on this question. The one-trial gap to `lexical` says nothing either way at n=10.
+
+**Gold share does not track success here.** `hybrid` scored 7/10 with the gold Page at 0.15 of its pack; `lexical` and `reranked` v2 scored 5/10 and 4/10 at 0.26. `reranked` v1 and v2 both scored 4/10 at 0.15 and 0.26. Ten trials per arm on one question cannot tell whether this is real or noise.
 
 **Why `expanded` hurts here.** It was the worst arm on this natural-language question: 3/10, with 5 trials containing an unverified quote. Its neighbors (`direct-authoring-write-path`, `outline-pipeline-plan-phase`, `scout-result-caching`) took the space that lexical gave to more sections of the gold Page. The model then quoted from a neighbor and got the wording wrong. Expansion dilutes the pack when the question does not name code. Whether it helps when the question does name code is still unmeasured (see "Where expansion seems to win").
 
@@ -119,7 +135,7 @@ All four arms ran concurrently at `314ab81`. Each arm selected one byte-identica
 | default strategy | `hybrid` |
 | fallback | `lexical`. This is automatic on embedder failure or empty similarity, and recorded in the pack. |
 | task boundary | A question naming a code symbol (backticks, camelCase, snake_case) is the candidate for `expanded`'s identifier seeding. This study cannot measure it: the 0.97 symbol pack recall is the seeding rule scoring itself. The next experiment folds the seeding into `hybrid` and measures it against symbol gold written by a person. It is not a change made here. |
-| `reranked` | Not worth its latency on this corpus, offline (v2). Its end-to-end result is for v1, and the v2 re-run is pending. |
+| `reranked` | Not worth its latency on this corpus. Offline (v2) it trails `hybrid` on ranking at 1.8 times the latency. End to end (v2) it scored 4/10, against 7/10 for `hybrid` and 5/10 for `lexical`, with the same gold sections in its pack as `lexical`. |
 | a neural embedder | Not justified yet. The subword space already bridges the casing and morphology this wiki needs. A model would add a pinned weight file, storage and invalidation on every digest change. The `Embedder` interface accepts one when a corpus shows synonym failures the trigrams cannot bridge. |
 
 These results are not enough to change Ask's default (COD-204 kept the pack opt-in), so `--evidence` stays opt-in. With `--evidence`, `--retrieval hybrid` is the configuration to carry forward, including into COD-208.
