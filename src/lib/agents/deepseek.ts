@@ -224,9 +224,11 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
         ...(request.tools
           ? { tools: request.tools, tool_choice: request.toolChoice }
           : {}),
-        thinking: { type: "enabled" },
+        // Effort `none` turns thinking mode off; any other effort is a
+        // reasoning depth within it.
+        thinking: { type: spec.effort === "none" ? "disabled" : "enabled" },
         max_tokens: request.maxOutputTokens,
-        ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
+        ...(spec.effort && spec.effort !== "none" ? { reasoning_effort: spec.effort } : {}),
       };
 
       let payload: DeepSeekChatResponse | null;

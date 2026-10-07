@@ -1,0 +1,201 @@
+# COD-208 evaluation set: code questions answered by Ask.
+#
+# The blessed qa case plus the 14 questions annotated for COD-208. They were
+# written against the Pages at the blessed anchor. Two annotators answered
+# each from the code independently, and an adjudicator chose the required and
+# acceptable Pages; the per-case reasons are in
+# bench/experiments/cod-208/qa-gold.json. A separate manifest, so the blessed
+# manifest's digest and its baselines stay as they are.
+#
+# Each case's kind (symbol, behavior or locate) is a comment: the routing
+# policy never reads gold. It classifies the question text on its own.
+
+version: 1
+anchor: 0d5ad65
+scorerVersion: 1
+
+cases:
+  - id: qa-agent-capacity-pool   # kind: behavior (the blessed case, unchanged)
+    workflow: qa
+    sets: [blessed]
+    question: >-
+      How does CodeWiki bound the number of Agent invocations running at once,
+      and what happens to a call that arrives while the pool is full?
+    gold:
+      pages:
+        required:
+          - 01KY3X2XCHH178DZBVGFABW9BJ # agent-capacity-pool
+        acceptable:
+          - 01KY44PY8FWM73B2HB4GT3MG76 # agents-and-models
+  - id: qa-freshness-verdict-broken   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "For a Page whose rolled-up Drift state is `broken`, what does `freshnessVerdict` recommend, which repair action does it forbid (removing it from the alternates in addition to the recommended action itself), and why?"
+    gold:
+      pages:
+        required:
+          - 01M0RVYP73QWQ8T770ZEESBN3H # the-freshness-verdict
+        acceptable:
+          - 01KYHB003TTJ4GDXGDAACGH3GS # page-refresh-and-revalidation
+          - 01KXMSHJRAGH2W6CBJQZMQPT8G # broken-reference-repair
+  - id: qa-ambiguous-symbol-citation   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What happens during hash capture (lenient and strict) and during drift checking when a symbol Reference's bare name matches more than one declaration in the cited file?"
+    gold:
+      pages:
+        required:
+          - 01M0JD3BE53C6DT5D74ZCYXRD2 # symbol-ambiguity
+        acceptable:
+          - 01KWBCJE04AQZGX646JX055AN4 # drift-lifecycle-capture-to-view
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+          - 01KVX5X2Z2TT17DFQ05YT5M5Z7 # digest-computation
+          - 01KX7P4V30NTK9VN6P590NX758 # direct-authoring-write-path
+  - id: qa-refresh-proposal-retry   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "During an incremental Page refresh, what happens if the Agent's proposed patch cannot be parsed, applied to the Page body, or validated?"
+    gold:
+      pages:
+        required:
+          - 01KYHB003TTJ4GDXGDAACGH3GS # page-refresh-and-revalidation
+        acceptable:
+          - 01KYHB7HW2T5ZP4BNGPNGDTAYY # refresh-proposal-contract
+          - 01KXMSHZZGG5GQJE6D3QJYXHSN # wiki-wide-drift-dashboard
+  - id: qa-mcp-readonly-write-tools   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "If the CodeWiki MCP server starts with `CODEWIKI_MCP_READONLY` set, what happens to the `save_page` and `revalidate_page` tools?"
+    gold:
+      pages:
+        required:
+          - 01M0K71N5H1K8J8XTGBPF077M8 # mcp-write-tools
+        acceptable:
+          - 01KX0CSNGJXK8F14YMVJGJ1WHW # mcp-server-request-handling
+          - 01KWBCYTBC6TSZMDKT09NVWG6F # mcp-live-endpoint-src-lib-mcp
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01M0K6MN6WTYMWQAKQ4YSVMY3H # routing-map-mcp-read-surface
+  - id: qa-planning-slice-area-floor   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "How does `selectPlanningSlices` stop a single hub-heavy Area from using up the whole scout-call budget?"
+    gold:
+      pages:
+        required:
+          - 01KXG5JKRW07X1AD5FY6YJV961 # planning-slices-selection-algorithm
+        acceptable:
+          - 01KXGRDZGE2831C4M2ZA7GYSK4 # coverage-driven-planning-batch
+          - 01KXG5VVGYFXZ5Q0BAV0V1C7GJ # scout-result-caching
+  - id: qa-coverage-tier-overview-citations   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "How does live Coverage decide whether a source file is documented, mapped, or unmapped? Does a citation from an Area overview Page make a file documented?"
+    gold:
+      pages:
+        required:
+          - 01KXG5JWPMK74B78PK47CX4SM2 # live-coverage-computation
+        acceptable:
+          - 01KXG61QA0GZBG2JS340YQEJ8B # gap-list-2
+          - 01KXG6CNV8A4C5QAS6A7W25KF9 # coverage-dashboard-2
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+          - 01M0JG50KZGH8KVRHRH00067TW # area-detail-planning
+          - 01KXG64HG00VVK6Z5PQ1HM99AV # refresh-areas
+          - 01KVVYDKKCYH7BVQH2V7XA6S04 # code-graph-area-bootstrap
+          - 01M0JDW1N771R8MQNHQK7B10EB # area-file-reference-ledger
+  - id: qa-find-related-ranking-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "Find related returns existing Pages to both the reader's selection toolbar and the MCP `find_related` tool. Which function does the actual ranking of those Pages for both callers (not the I/O wrapper they share), and what does it compare the query against?"
+    gold:
+      pages:
+        required:
+          - 01KY2SYWS3HW2X7M9QV876EN4N # find-related-retrieval
+        acceptable:
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KWBCZBANEXPN4CHEKSN0NXC0 # page-relatedness-citation-derived-links
+  - id: qa-forest-validation-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "After a structural change to the wiki (such as a merge, re-parent or discard) is committed, where are navigation-forest invariants such as parent cycles and Category-tier violations checked, and does the MCP `get_routing_map` read path re-validate them?"
+    gold:
+      pages:
+        required:
+          - 01M0K6MN6WTYMWQAKQ4YSVMY3H # routing-map-mcp-read-surface
+        acceptable:
+          - 01M0K7H1XXC9460MA1B56JR2BK # navigation-forest-validation
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KWBCRCMDE2QMZME7FGCYFB0D # consolidation-merge-re-parent-discard
+  - id: qa-should-categorize-threshold   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "With default settings, what is the smallest number of top-level candidate Pages for which `shouldCategorize` activates the Category tier, and which Pages count toward that number?"
+    gold:
+      pages:
+        required:
+          - 01M0K7AXZCEAEYX69V0ZSNXF8W # category-tier-size-policy
+        acceptable:
+          - 01KYYE93TFRK779Z21AE6E1PJV # category-rebalance-request
+          - 01KXKQV6VDFEJ4PDWAFHWF7FRH # category-migration-script
+          - 01KXKQRWCCG01NG5XNR3R7Z0QQ # membership-drift
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+  - id: qa-cli-wait-for-ready   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What does `waitForReady` in the `codewiki` CLI launcher (the `bin/codewiki.mjs` shim) treat as a ready server, and how does it report a server that never becomes ready?"
+    gold:
+      pages:
+        required:
+          - 01KYHBG4J7XYM70V9GFY6YDTBK # cli-boot-sequence
+        acceptable:
+          - 01M0JG2QGHZKQJF8FDHPFHWZ22 # explicit-target-selection
+          - 01M0JGWN5T40CCWZJJN2GEYVAK # server-discovery-record
+  - id: qa-area-plan-file-set-source   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "Where does an Area-scoped Planning run get the set of source files that belong to the Area, and is that set read from `.codewiki/.clusters.json`?"
+    gold:
+      pages:
+        required:
+          - 01KWBCRZ4SDTJPMEAMWSX51ECK # area-clustering-louvain-guardrails
+        acceptable:
+          - 01KY8RM2BXK2XE8Y75Q04P1R3A # areafilesfromreferences
+          - 01M0JG50KZGH8KVRHRH00067TW # area-detail-planning
+          - 01KVVYDKKCYH7BVQH2V7XA6S04 # code-graph-area-bootstrap
+          - 01M0JDW1N771R8MQNHQK7B10EB # area-file-reference-ledger
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+          - 01KXG5JWPMK74B78PK47CX4SM2 # live-coverage-computation
+          - 01KXG64HG00VVK6Z5PQ1HM99AV # refresh-areas
+  - id: qa-deepseek-none-policy-tool-call   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What happens when the DeepSeek API Agent is invoked with repository access `none` and the model still returns a tool call?"
+    gold:
+      pages:
+        required:
+          - 01KYY6E14JQ7JCWDMSCCMVZMZN # deepseek-agent-adapter
+        acceptable:
+          - 01M0RVW3Q110HJ2ZXTZKR0DWFE # consolidation-judge
+          - 01KX7PBETBKQ0ZNWTTBDRGR2XP # the-shared-agent-json-loop
+  - id: qa-assert-prepared-trust-boundary   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What does `assertPrepared` check before a Page is published, and why can't a caller copy a `PreparedPage` and swap in its own source?"
+    gold:
+      pages:
+        required:
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+        acceptable:
+          - 01M074G3PESJT52G9RM0RY5YD9 # page-renderability
+          - 01KWBCJE04AQZGX646JX055AN4 # drift-lifecycle-capture-to-view
+  - id: qa-concurrent-create-dedup-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "When an expansion (`expandConcept`) and an MCP `save_page` create race to write a Page for the same concept, where is the duplicate check that actually prevents two Pages from being written?"
+    gold:
+      pages:
+        required:
+          - 01KX7PD0SN8MZES3NAE9PHAPDB # the-global-write-lock
+        acceptable:
+          - 01KWBCV8R9T8SS16NFYF07AHYN # bottom-up-expansion-the-shared-expand-path
+          - 01KX7P4V30NTK9VN6P590NX758 # direct-authoring-write-path
+          - 01M0K71N5H1K8J8XTGBPF077M8 # mcp-write-tools

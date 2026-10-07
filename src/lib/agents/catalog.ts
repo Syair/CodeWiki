@@ -40,7 +40,8 @@ export type AgentModelOption = {
   efforts?: readonly AgentEffortId[];
 };
 
-export type AgentEffortId = "low" | "medium" | "high" | "xhigh" | "max";
+/** `none` turns reasoning off where a provider can (DeepSeek V4 thinking mode). */
+export type AgentEffortId = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export type AgentEffortOption = {
   id: AgentEffortId;
@@ -224,15 +225,17 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
         {
           id: "deepseek-v4-flash",
           label: "DeepSeek-V4-Flash",
-          efforts: ["high", "max"],
+          // V4-Flash's thinking mode can be turned off (`none`); it then
+          // answers directly. Its serving stack has no level below high.
+          efforts: ["none", "high", "max"],
         },
       ],
     },
     effort: {
       spliceAt: 0,
-      options: ["high", "max"].map((id) => ({
+      options: ["none", "high", "max"].map((id) => ({
         id: id as AgentEffortId,
-        label: `${id[0].toUpperCase()}${id.slice(1)}`,
+        label: id === "none" ? "Off (no thinking)" : `${id[0].toUpperCase()}${id.slice(1)}`,
         args: [],
       })),
     },
