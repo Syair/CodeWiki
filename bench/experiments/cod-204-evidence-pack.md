@@ -1,15 +1,18 @@
 # COD-204: EvidencePacks for code questions
 
-**Verdict:** the EvidencePack works as a contract, and a pre-loaded 8k-token pack is the most promising `qa` configuration measured so far. It is **not proven better**, and it costs about 2.3× the input tokens. Keep it opt-in (`--evidence`) and do not make it Ask's default. Re-test it under COD-207 retrieval with more cases.
+**Verdict:** the EvidencePack works as a contract, but no budget is shown to improve Ask. The first run's lead for the 8k pack did not hold up in the re-run: its strict precision, a row the quote check does not touch, fell from 8/10 to 4/10, level with the baseline's 5/20. In this run the 2k pack leads on strict precision, 9/10 against 5/20 (p = 0.001 within the run). It is also the only pack arm that used fewer input tokens than the baseline. But the same 2k configuration scored 5/10 in the first run, and almost every precision miss on this case is the same extra Page. So the 2k result is a direction, not a finding. Keep the pack opt-in (`--evidence`), do not make it Ask's default, and re-test it with more `qa` cases under COD-207.
 
-> **Correction after review: a re-run is pending.** At `fc88c2d`, Ask's quote check could not verify a quote copied across a paragraph break inside one pack passage (see [Failures](#failures-split-between-extra-pages-and-quotes)). The check is fixed now. The bug acts mainly on the three pack arms: the baselines had no pack, and a `search_wiki` passage is a single paragraph. No transcripts were kept, so nobody can tell how many of the pack arms' unverified quotes it caused. The fixed check is also a little looser in every arm (see [ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md)'s amendment). Until all five arms are re-run with `--transcripts`, treat the **success** and **unverified-quote** rows as provisional. Citation precision is scored on the Page set alone, so the precision direction is not affected.
+Two facts about the quote check, both from the re-run's transcripts:
+
+- **The fix changed no verdict in the re-run.** The fix let a quote cross a paragraph break inside a section. All 303 quotes get the same verdict from the old check as from the new one.
+- **One sentence caused 10 of the 18 unverified quotes.** That sentence starts with a `<Citation>` component, which the prose leaves out. Each of the 10 quotes put the symbol name where the component was.
 
 ## The contract, verified in vivo
 
 Each arm ran 10 trials, each in its own fresh worktree. Every trial in an arm selected a byte-identical pack:
 
 - the 10 local traces of each pack arm hold one identical pack summary, so there is one `packId` per arm;
-- every pack recorded revision `0d5ad65` (pack v1 abbreviated the sha) and wiki digest `25142d72a42855b0`.
+- every pack is v2 and records revision `0d5ad65a326afbafcf31724425c3c0608f663ff4` (the full sha) and wiki digest `25142d72a42855b0`.
 
 The traces record ids, scores, forms, digests and reasons. They record no evidence text, no Page titles and no question text. That summary is committed as `evidence-pack.json` in each pack arm's directory, and the table below is read from it.
 
@@ -19,25 +22,20 @@ The traces record ids, scores, forms, digests and reasons. They record no eviden
 | 4,000 | 3,999 | 7 | 1 | 41 |
 | 8,000 | 7,996 | 19 | 1 | 29 |
 
-The gold Page (`agent-capacity-pool`) ranked first at every budget. At 8k, all seven of its sections were included: the lead and its six H2 sections, so the whole Page. The acceptable Page (`agent-execution`) never entered a pack.
+The gold Page (`agent-capacity-pool`) ranked first at every budget. At 8k, all seven of its sections were included: the lead and its six H2 sections, so the whole Page. At 4k, the seventh item is a gold section truncated to its first 65 of 299 tokens. The acceptable Page (`agent-execution`) never entered a pack.
 
-Every pack also carried Pages that are on topic only lexically. The first of these, `page-refresh-and-revalidation`, ranked third at every budget, which makes it the main way selection could mislead.
+Every pack also carried Pages that are on topic only lexically. The first of these, `page-refresh-and-revalidation`, ranked third at every budget.
 
-**These are pack v1.** Review changed two things, and the pack is now v2:
-
-- `minPartialTokens` now bounds the size of the partial item that is included, not the budget left.
-- Ask's revision is now the full commit sha.
-
-Recomputed under v2 against the anchor's wiki (`askEvidencePack` alone, no Agent), all three packs select the same items, forms, text digests and drops. The smallest partial item, 65 tokens at 4k, still clears the 64-token floor. Only the version, the revision and therefore the `packId` change.
+These v2 packs select the same items, forms, text digests and drops as the first run's v1 packs. Only the version, the revision and therefore the `packId` differ, as the v2 recompute predicted.
 
 ## Setup
 
 Common to every arm:
 
-- **Case:** `qa-agent-capacity-pool`, run with `pnpm bench --case qa-agent-capacity-pool --trials 10`.
+- **Case:** `qa-agent-capacity-pool`, run with `pnpm bench --case qa-agent-capacity-pool --trials 10 --transcripts`.
 - **Agent:** `deepseek` · `deepseek-v4-flash` · effort `high`.
-- **Code:** codewiki `fc88c2d`.
-- **Prompt templates:** the same digest in every arm.
+- **Code:** codewiki `1d06e70`.
+- **Prompt templates:** `3dc50b1112623946` in every arm. Each arm's first prompt is byte-identical to the one it sent in the first run (same prompt digest).
 - **Runtime policy:** the COD-205 defaults.
 - **Tools:** Ask's toolset, available in every arm.
 
@@ -45,96 +43,160 @@ All five arms ran concurrently.
 
 | arm | treatment | run |
 | --- | --- | --- |
-| baseline | none | `bench-20261007-0506-c3bf` |
-| symbol tools | `--tools symbols` | `bench-20261007-0506-59a2` |
-| pack 2k | `--evidence 2000` | `bench-20261007-0506-cb18` |
-| pack 4k | `--evidence 4000` | `bench-20261007-0506-94c8` |
-| pack 8k | `--evidence 8000` | `bench-20261007-0506-3ad5` |
+| baseline | none | `bench-20261007-1051-737b` |
+| symbol tools | `--tools symbols` | `bench-20261007-1052-fa83` |
+| pack 2k | `--evidence 2000` | `bench-20261007-1052-4b26` |
+| pack 4k | `--evidence 4000` | `bench-20261007-1052-6d9b` |
+| pack 8k | `--evidence 8000` | `bench-20261007-1052-b8fb` |
 
 Ask injects its own wiki toolset, so **the symbol-tool arm is a second baseline** (see COD-211). Below, the two are pooled as the n = 20 baseline. The gap between them is reported separately, because it is the measured noise floor.
 
-The committed artifacts are under [`cod-204/`](cod-204/). Each run has its `trials.jsonl`, `aggregate.json` and `report.md`. Each pack arm also has its `evidence-pack.json`. The full traces stayed local, and no transcripts were kept.
+The committed artifacts are under [`cod-204/`](cod-204/), one directory per run. Each has its `trials.jsonl`, `aggregate.json` and `report.md`, and each pack arm also has its `evidence-pack.json`. The traces and transcripts stayed local. The transcripts were read only to classify the quotes and the extra Pages below.
 
 ## Results
 
-"Strict precision" means precision = 1: no Page outside the required and acceptable set was cited. A p50 is the median of the trials in `trials.jsonl`; with an even n, that is the mean of the two middle values. A run's `aggregate.json` takes the upper of the two middle values instead, so its p50 can differ slightly.
+Definitions:
+
+- **Strict precision** means precision = 1: no Page outside the required and acceptable set was cited.
+- **A p50** is the median of the trials in `trials.jsonl`; with an even n, that is the mean of the two middle values. A run's `aggregate.json` takes the upper of the two middle values instead, so its p50 can differ slightly.
+- **A validation retry** is a second Ask invocation after the first response was rejected. Every retry here was for returning more than the 8 quotes allowed.
 
 | | baseline (pooled, n=20) | pack 2k | pack 4k | pack 8k |
 | --- | --- | --- | --- | --- |
-| success (provisional) | 5/20 (0.25) | 4/10 | 3/10 | 5/10 |
-| page recall | 1 in every trial | 1 | 1 | 1 |
-| strict precision | 8/20 (0.40) | 5/10 | 5/10 | **8/10** |
-| precision (mean) | 0.68 | 0.75 | 0.75 | 0.90 |
-| trials with an unverified quote (provisional) | 7/20 | 1/10 | 3/10 | 3/10 |
-| tool calls (mean) | 2.7 | 2.6 | 2.8 | 2.6 |
-| rounds (mean) | 2.7 | 2.6 | 3.0 | 2.8 |
-| input tokens (p50 / mean) | 11.8k / 18.5k | 15.5k / 21.7k | 36.3k / 30.4k | 26.9k / 38.9k |
-| cached share of input | 65% | 72% | 77% | 82% |
-| output tokens (p50) | 1.6k | 2.2k | 2.7k | 2.8k |
-| latency (p50 / mean) | 10.2 s / 14.0 s | 15.2 s / 16.1 s | 17.4 s / 19.5 s | 13.7 s / 17.7 s |
-| failure categories | none: every failure is a scored miss | none | none | none |
+| success | 4/20 (0.20) | 5/10 | 2/10 | 4/10 |
+| page recall | 1 in every scored trial | 1 | 1 | 1 |
+| strict precision | 5/20 (0.25) | **9/10** | 4/10 | 4/10 |
+| precision (mean, scored trials) | 0.63 | 0.95 | 0.72 | 0.68 |
+| trials with an unverified quote | 6/20 | 4/10 | 3/9 | 2/10 |
+| unverified quotes / quotes checked | 7/122 | 4/54 | 5/62 | 2/65 |
+| trials with a validation retry | 2/20 | 1/10 | 4/10 | 4/10 |
+| tool calls (mean) | 3.1 | 2.3 | 3.1 | 2.9 |
+| `get_page` calls (mean) | 1.75 | 1.1 | 1.7 | 2.0 |
+| rounds (mean) | 2.9 | 2.2 | 3.2 | 3.2 |
+| trials past two rounds | 10/20 | 1/10 | 6/10 | 6/10 |
+| input tokens (p50 / mean) | 18.1k / 21.0k | 15.5k / 17.1k | 36.2k / 33.2k | 47.2k / 45.6k |
+| cached share of input | 66% | 74% | 79% | 84% |
+| output tokens (p50) | 1.8k | 1.8k | 2.8k | 3.9k |
+| latency (p50 / mean) | 12.9 s / 15.0 s | 11.9 s / 13.6 s | 16.3 s / 17.4 s | 22.5 s / 20.8 s |
+| failure categories | none: every failure is a scored miss | none | `output-unparseable` × 1 | none |
+
+The 4k arm has one unscored trial (trial 0). Its first response had more than 8 quotes, and the retry was invalid JSON, with a raw line break inside a string. Its quality rows count 9 scored trials, and its strict-precision and success rows count it as a miss.
+
+Input tokens move in steps with the number of rounds: about 11.8k for a two-round trial and 24.5k for a three-round one. The median therefore jumps between steps: the two identical baseline arms have p50s of 11.8k and 24.5k. Compare cost by the mean. At the mean, the 2k pack used 0.81× the baseline's input tokens, 4k 1.6× and 8k 2.2×.
 
 ### The noise floor
 
-The two baseline arms ran identical configurations, yet they finished **0/10 and 5/10**. A two-sided Fisher exact test on that pair gives p = 0.033.
+The two baseline arms ran identical configurations. This time they agreed:
 
-So at n = 10 a naive α = 0.05 test reports a "significant" difference between two copies of the same treatment. Trials that run concurrently against one provider are evidently not independent enough for that test.
+| | baseline | symbol tools |
+| --- | --- | --- |
+| success | 2/10 | 2/10 |
+| strict precision | 3/10 | 2/10 |
+| trials with an unverified quote | 3/10 | 3/10 |
 
-Success depends on quote verification, so this floor is provisional too. The pair's strict precision does not depend on it: 2/10 and 6/10 (p = 0.17).
+That agreement does not make n = 10 precise. In the first run, the same pair split 0/10 against 5/10 on success, where a two-sided Fisher exact test gives p = 0.033.
+
+Strict precision gives a second check. The quote check never touches it, and each arm sent the same prompt in both runs. So for that row, the first run is a replicate of this one:
+
+| strict precision | first run | re-run | Fisher p |
+| --- | --- | --- | --- |
+| baseline | 2/10 | 3/10 | 1.0 |
+| symbol tools | 6/10 | 2/10 | 0.17 |
+| pack 2k | 5/10 | 9/10 | 0.14 |
+| pack 4k | 5/10 | 4/10 | 1.0 |
+| pack 8k | 8/10 | 4/10 | 0.17 |
+
+Three of the five configurations moved by 4 in 10 between runs, although nothing that affects this row changed. Trials that run concurrently against one provider are evidently not independent enough for a Fisher test to be read at face value.
 
 Against this floor:
 
-- pack-8k strict precision is 8/10 vs 8/20 (p = 0.058);
-- pack-8k success is 5/10 vs 5/20 (p = 0.23);
-- pack-2k unverified quotes are 1/10 vs 7/20 (p = 0.21).
+- pack-2k strict precision is 9/10 vs 5/20 (p = 0.001). Across both runs it is 14/20 vs 13/40 (p = 0.012). That is below the p = 0.033 the identical pair reached by chance. But this report tests three budgets on several rows, and these p-values understate run-to-run noise, so it does not clear the floor.
+- pack-2k success is 5/10 vs 4/20 (p = 0.12).
+- pack-8k strict precision is 4/10 vs 5/20 (p = 0.43). Across both runs it is 12/20 vs 13/40 (p = 0.055).
+- validation retries at 4k and 8k together are 8/20 vs 2/20 (p = 0.065). The first run's local traces show a similar split, 7/20 against 3/20, though they do not record the reason.
 
-None of these is a finding. They are directions. The last two rest on quote verification, so they wait on the re-run.
+None of these is a finding. The 2k precision gap is the largest direction measured, and it is the one to re-test.
+
+### What n = 10 cannot show
+
+- A rate difference smaller than about 4 in 10. Unchanged configurations moved that much between runs.
+- A trend with budget. Across both runs, strict precision is 14/20 at 2k, 9/20 at 4k and 12/20 at 8k, which is not monotone.
+- Whether any effect belongs to selection or to this case. On this case, strict precision mostly measures one decision (see below).
 
 ### Where selection helps
 
-**Precision.** With the gold Page's sections in front of it, the model cited a Page outside the gold set less often. Strict precision rose with the budget: 0.40 → 0.50 → 0.50 → 0.80. At 8k, the pack holds the whole gold Page, all seven sections, and the model rarely went looking elsewhere.
+**Precision, at 2k only.** Almost every precision miss is the same Page. `scout-ahead-speculation` was cited in 25 of the 27 trials that cited a Page outside the gold set. It describes a caller of the capacity pool, and it is in no pack.
+
+| arm | trials citing `scout-ahead-speculation` | other extra Pages |
+| --- | --- | --- |
+| baseline (pooled) | 15/20 | none |
+| pack 2k | 1/10 | none |
+| pack 4k | 4/9 | `batchprogressview-2` (1) |
+| pack 8k | 5/10 | `agent-and-generation-controls` (1), `per-page-generation-lifecycle` (1) |
+
+The 2k arm also read fewer Pages: 9 of its 10 trials called `get_page` once, against 10 of 20 baseline trials. The traces record which tool was called, not which Page it read, so they cannot say why the 2k trials looked elsewhere less.
 
 ### Where it removes or dilutes evidence
 
-**Tool calls did not fall.** Every pack arm averaged 2.6 to 2.8 tool calls, against the baseline's 2.7:
+**The pack adds to the lookup; it does not replace it.** Every trial in every arm called `get_page`. At 8k, three trials skipped `search_wiki`, but the arm made more `get_page` calls (2.0 per trial) than the baseline did (1.75).
 
-- every trial called `get_page`, including every 8k trial, although the 8k pack already held the whole gold Page;
-- every trial but one (8k trial 6) also ran `search_wiki`.
+Quotes show the same thing. Most verified quotes match only the raw Page body that `get_page` serves: they carry markup such as backticks or bold, or text the prose omits. So they were copied from `get_page`, not from the pack or `search_wiki`:
 
-The trace records which tool was called, not which Page it read. The pack adds to the context rather than replacing the lookup, so its whole cost is extra input tokens. Because the pack sits in the user prompt, it is also resent every round; most of that is served from cache (65% → 82%).
+| | baseline (pooled) | 2k | 4k | 8k |
+| --- | --- | --- | --- | --- |
+| verified quotes that match only the raw body | 101/115 | 45/50 | 57/57 | 44/63 |
+
+**Larger packs cost more without measured gain.** At 4k and 8k, 6 of 10 trials went past two rounds, and 4 of 10 were re-asked for returning more than 8 quotes. A retry is a second Ask invocation, and it resends the whole prompt, pack included. Because the pack sits in the user prompt, it is also resent every round; most of that is served from cache (66% → 84%). At 2k, 9 of 10 trials finished in two rounds (vs 10/20 baseline, p = 0.049).
+
+**The acceptable Page was never selected.** `agent-execution` never entered a pack. Lexical selection at these budgets prefers more sections of the best Page, plus lexically similar Pages, over a structurally related one. COD-207's expanded retrieval targets this gap.
 
 #### Failures split between extra Pages and quotes
 
 A trial passes only if it cites exactly the gold Page set and every quote verifies. Each arm's failures, from `trials.jsonl`:
 
-| arm | failures | extra Page only | unverified quote only | both |
-| --- | --- | --- | --- | --- |
-| baseline (pooled) | 15 | 8 | 3 | 4 |
-| pack 2k | 6 | 5 (trials 1, 4, 5, 8, 9) | 1 (trial 3) | 0 |
-| pack 4k | 7 | 4 (trials 5, 6, 8, 9) | 2 (trials 0, 4) | 1 (trial 7) |
-| pack 8k | 5 | 2 (trials 2, 7) | 3 (trials 0, 5, 8) | 0 |
+| arm | failures | extra Page only | unverified quote only | both | unparseable |
+| --- | --- | --- | --- | --- | --- |
+| baseline (pooled) | 16 | 10 | 1 | 5 | 0 |
+| pack 2k | 5 | 1 (trial 5) | 4 (trials 1, 3, 4, 6) | 0 | 0 |
+| pack 4k | 8 | 4 (trials 3, 4, 6, 8) | 2 (trials 2, 9) | 1 (trial 1) | 1 (trial 0) |
+| pack 8k | 6 | 4 (trials 0, 2, 3, 8) | 0 | 2 (trials 1, 7) | 0 |
 
-Extra Pages cause most failures at 2k and 4k. Quotes are the larger share only at 8k, where the pack held the whole gold Page.
+Extra Pages cause most failures in the baseline, at 4k and at 8k. At 2k, where extra Pages almost vanished, unverified quotes cause most of its failures.
 
-The quote counts are not reliable yet. A pack passage joins the paragraphs of one section, with the markup stripped the way `search_wiki` strips it. At `fc88c2d`, Ask's quote check looked for a quote in two places:
+#### Why the quotes failed
 
-- the stripped prose, one paragraph at a time;
-- the raw Page body, which still has its markup.
+The transcripts hold each final response. The quotes were re-checked against the anchor's wiki (`0d5ad65`), and the result reproduces every trial's recorded count.
 
-A quote copied verbatim from a pack passage across a paragraph break therefore failed both checks whenever the raw body had markup inside the quoted span. The check now reads each section's paragraphs as one passage. No transcripts were kept, so it is unknown how many of the pack arms' quote failures (1, 3 and 3 trials) were such copies.
+| arm | quotes checked | unverified | `<Citation>` filled in | inline markup changed | a word changed | wrong Page |
+| --- | --- | --- | --- | --- | --- | --- |
+| baseline (pooled) | 122 | 7 | 6 | 0 | 0 | 1 |
+| pack 2k | 54 | 4 | 2 | 2 | 0 | 0 |
+| pack 4k | 62 | 5 | 2 | 1 | 2 | 0 |
+| pack 8k | 65 | 2 | 0 | 1 | 1 | 0 |
+| total | 303 | 18 | 10 | 4 | 3 | 1 |
 
-The baselines had no pack to copy from, and each `search_wiki` passage is one paragraph. So the bug could fail a baseline quote only if the model joined two adjacent passages of one section, or stripped the markup itself. The fixed check now lets such a quote verify. It also lets a quote verify across code the stripped prose leaves out ([ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md)'s amendment). That means the 7 baseline trials with an unverified quote can move as well, so the quote and success figures of every arm wait on the re-run.
+What each column means:
 
-**The acceptable Page was never selected.** `agent-execution` never entered a pack. Lexical selection at these budgets prefers more sections of the best Page, plus lexically similar Pages, over a structurally related one. COD-207's expanded retrieval targets this gap.
+- **`<Citation>` filled in (10):** all ten are one sentence on the gold Page. In the raw body, a `<Citation … symbol="configuredAgentCapacity" />` component starts it. The prose leaves the component out. Each of these quotes put `` `configuredAgentCapacity` `` in its place. This is the only way an unverified quote crossed content the prose omits. Neither haystack contains the result, so it cannot verify: ADR-0052's amendment lets a quote skip omitted content, not supply it. On its own, this sentence failed three trials that cited the right Pages: baseline trial 5 and 2k trials 1 and 4.
+- **Inline markup changed (4):** backticks or bold were dropped from part of a quote and kept elsewhere, or bold was turned into code.
+- **A word changed (3):** "Calls" became "Call", and "reads" became "readers". In the third, "pool key" became "Pool key", copied from a component attribute.
+- **Wrong Page (1):** text from a component attribute on `scout-ahead-speculation`, attributed to the gold Page.
 
-**The mid budget is worst on cost.** At 4k, the seventh item is a gold section truncated to its first 65 of 299 tokens. The 4k arm's p50 input is higher than the 8k arm's because more of its trials went past a second round: 6 of 10 at 4k, against 4 of 10 at 8k. It is the least efficient configuration measured.
+No unverified quote crossed a paragraph break or fenced code. No quote in the re-run depended on the fix: the old check, which reads one paragraph at a time, gives all 303 quotes the same verdict.
 
 ## Recommendation
 
-- **Default:** Ask stays as it is, with the EvidencePack off. Nothing here clears the noise floor, and the best arm costs about 2.3× the input tokens at p50.
-- **Keep for experiments:** `--evidence 8000`. It is the strongest direction on citation precision, at an output and latency cost within noise.
+- **Default:** Ask stays as it is, with the EvidencePack off. Nothing here clears the noise floor.
+- **Budget to carry forward:** `--evidence 2000`. In this run it was the cheapest arm and the only one ahead on precision. Across both runs it is level with 8k on strict precision (14/20 vs 12/20), and in this run it used 37% of 8k's mean input tokens.
 - **Next:**
-  - Re-run all five arms with `--transcripts` under the fixed quote check. Settle the success and quote rows before COD-207 builds on them.
-  - Under COD-207, hold the 8k budget and vary only the retriever, comparing `lexical` with `expanded`, `hybrid` and `reranked`.
-  - Add `qa` cases: one case cannot tell a selection effect from a case effect.
+  - Under COD-207, hold the budget and vary only the retriever, comparing `lexical` with `expanded`, `hybrid` and `reranked`. Only three items fit at 2k, which leaves an expanded retriever little room to add a structurally related Page. So run 2k and 8k, and drop 4k.
+  - Add `qa` cases. On this case, strict precision mostly measures whether the answer also cites `scout-ahead-speculation`. One case cannot tell a selection effect from a case effect.
+  - Run each configuration in more than one run, at different times. A single concurrent run of 10 can move by 4 in 10.
+  - Decide under ADR-0052 whether a `<Citation>` should read as its symbol name in the prose haystack. It caused 10 of the 18 unverified quotes, in four of five arms, and it is independent of the pack.
   - Consider an instruction variant that lets the pack replace the first lookup, since that is the only way the pack saves tool calls. It changes the prompt, so it is its own treatment.
+
+## Superseded: the first run
+
+The first run is `bench-20261007-0506-c3bf` (baseline), `-59a2` (symbol tools), `-cb18` (2k), `-94c8` (4k) and `-3ad5` (8k), at codewiki `fc88c2d`, with pack v1. It is superseded because its success and unverified-quote rows were scored by the earlier, stricter quote check. That check read Page prose one paragraph at a time, so a quote copied across a paragraph break inside one pack passage could not verify. `b8a5a16` and `1d06e70` changed the check, and [ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md) was amended to match.
+
+The first run kept no transcripts, so nobody can tell how many of its quote verdicts the stricter check changed. In the re-run the change moved none of them. The first run's artifacts stay under [`cod-204/`](cod-204/). Only its strict-precision row is still used, as a replicate in [the noise floor](#the-noise-floor).
