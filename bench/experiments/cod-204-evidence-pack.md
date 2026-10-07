@@ -1,11 +1,11 @@
 # COD-204: EvidencePacks for code questions
 
-**Verdict:** the EvidencePack works as a contract, but no budget is shown to improve Ask. The first run's lead for the 8k pack did not hold up in the re-run: its strict precision, a row the quote check does not touch, fell from 8/10 to 4/10, level with the baseline's 5/20. In this run the 2k pack leads on strict precision, 9/10 against 5/20 (p = 0.001 within the run). It is also the only pack arm that used fewer input tokens than the baseline. But the same 2k configuration scored 5/10 in the first run, and almost every precision miss on this case is the same extra Page. So the 2k result is a direction, not a finding. Keep the pack opt-in (`--evidence`), do not make it Ask's default, and re-test it with more `qa` cases under COD-207.
+**Verdict:** the EvidencePack works as a contract, but no budget is shown to improve Ask. The first run's lead for the 8k pack did not hold up in the re-run: its strict precision, a row the quote check does not touch, fell from 8/10 to 4/10, not distinguishable from the baseline's 5/20 (p = 0.43). In this run the 2k pack leads on strict precision, 9/10 against 5/20 (p = 0.001 within the run). It is also the only pack arm that used fewer input tokens than the baseline. But the same 2k configuration scored 5/10 in the first run, and almost every precision miss on this case is the same extra Page. So the 2k result is a direction, not a finding. Keep the pack opt-in (`--evidence`), do not make it Ask's default, and re-test it with more `qa` cases under COD-207.
 
 Two facts about the quote check, both from the re-run's transcripts:
 
 - **The fix changed no verdict in the re-run.** The fix let a quote cross a paragraph break inside a section. All 303 quotes get the same verdict from the old check as from the new one.
-- **One sentence caused 10 of the 18 unverified quotes.** That sentence starts with a `<Citation>` component, which the prose leaves out. Each of the 10 quotes put the symbol name where the component was.
+- **One sentence produced 11 of the 18 unverified quotes.** That sentence starts with a `<Citation>` component, which the prose leaves out. In 10 of the 11, the quote filled in the component with the symbol name in backticks. The eleventh changed a word.
 
 ## The contract, verified in vivo
 
@@ -94,7 +94,7 @@ The two baseline arms ran identical configurations. This time they agreed:
 | strict precision | 3/10 | 2/10 |
 | trials with an unverified quote | 3/10 | 3/10 |
 
-That agreement does not make n = 10 precise. In the first run, the same pair split 0/10 against 5/10 on success, where a two-sided Fisher exact test gives p = 0.033.
+That agreement does not make n = 10 precise. In the first run, the same pair split 0/10 against 5/10 on success, where a two-sided Fisher exact test gives p = 0.033. That split was scored by the stricter quote check (see [the first run](#superseded-the-first-run)).
 
 Strict precision gives a second check. The quote check never touches it, and each arm sent the same prompt in both runs. So for that row, the first run is a replicate of this one:
 
@@ -175,28 +175,36 @@ The transcripts hold each final response. The quotes were re-checked against the
 | pack 8k | 65 | 2 | 0 | 1 | 1 | 0 |
 | total | 303 | 18 | 10 | 4 | 3 | 1 |
 
+Each unverified quote is counted once, under its most salient defect. Two of them have a second defect, noted below.
+
 What each column means:
 
-- **`<Citation>` filled in (10):** all ten are one sentence on the gold Page. In the raw body, a `<Citation … symbol="configuredAgentCapacity" />` component starts it. The prose leaves the component out. Each of these quotes put `` `configuredAgentCapacity` `` in its place. This is the only way an unverified quote crossed content the prose omits. Neither haystack contains the result, so it cannot verify: ADR-0052's amendment lets a quote skip omitted content, not supply it. On its own, this sentence failed three trials that cited the right Pages: baseline trial 5 and 2k trials 1 and 4.
+- **`<Citation>` filled in (10):** all ten are one sentence on the gold Page. In the raw body, a `<Citation … symbol="configuredAgentCapacity" />` component starts it. The prose leaves the component out. Each of these quotes put `` `configuredAgentCapacity` `` in its place. This is the only way an unverified quote crossed content the prose omits. Neither haystack contains the result, so it cannot verify: ADR-0052's amendment lets a quote skip omitted content, not supply it. Each quote also keeps other backticks, which the prose strips, so only the raw body could ever match it. With the component replaced by `` `configuredAgentCapacity` `` in the raw body, all ten verify. With it replaced by the plain name, in either haystack, none do. On its own, this sentence failed three trials that cited the right Pages: baseline trial 5 and 2k trials 1 and 4.
 - **Inline markup changed (4):** backticks or bold were dropped from part of a quote and kept elsewhere, or bold was turned into code.
-- **A word changed (3):** "Calls" became "Call", and "reads" became "readers". In the third, "pool key" became "Pool key", copied from a component attribute.
-- **Wrong Page (1):** text from a component attribute on `scout-ahead-speculation`, attributed to the gold Page.
+- **A word changed (3):** "Calls" became "Call"; that quote also dropped the backticks around `release()`. "reads" became "readers"; that quote is the eleventh from the `<Citation>` sentence, and it left the component out. In the third, "pool key" became "Pool key", copied from a component attribute.
+- **Wrong Page (1):** text from a component attribute on `scout-ahead-speculation`, attributed to the gold Page. It also changed "any" to "Any", so it would not verify on its own Page either.
 
 No unverified quote crossed a paragraph break or fenced code. No quote in the re-run depended on the fix: the old check, which reads one paragraph at a time, gives all 303 quotes the same verdict.
 
 ## Recommendation
 
 - **Default:** Ask stays as it is, with the EvidencePack off. Nothing here clears the noise floor.
-- **Budget to carry forward:** `--evidence 2000`. In this run it was the cheapest arm and the only one ahead on precision. Across both runs it is level with 8k on strict precision (14/20 vs 12/20), and in this run it used 37% of 8k's mean input tokens.
+- **Budget to carry forward:** `--evidence 2000`. In this run it was the cheapest arm and had the largest precision lead: 9/10 strict precision, against 4/10 at 4k and at 8k and 5/20 for the baseline. Across both runs its strict precision is not distinguishable from 8k's (14/20 vs 12/20, p = 0.74), and in this run it used 37% of 8k's mean input tokens.
 - **Next:**
   - Under COD-207, hold the budget and vary only the retriever, comparing `lexical` with `expanded`, `hybrid` and `reranked`. Only three items fit at 2k, which leaves an expanded retriever little room to add a structurally related Page. So run 2k and 8k, and drop 4k.
   - Add `qa` cases. On this case, strict precision mostly measures whether the answer also cites `scout-ahead-speculation`. One case cannot tell a selection effect from a case effect.
   - Run each configuration in more than one run, at different times. A single concurrent run of 10 can move by 4 in 10.
-  - Decide under ADR-0052 whether a `<Citation>` should read as its symbol name in the prose haystack. It caused 10 of the 18 unverified quotes, in four of five arms, and it is independent of the pack.
+  - Decide under ADR-0052 whether the raw-body haystack, the one `get_page` serves, should render a self-closing `<Citation … symbol="X" />` as `` `X` ``, or whether the check should compare without markup. Filling in that component caused 10 of the 18 unverified quotes, in four of five arms, and it is independent of the pack. The first option verifies all 10. The second verifies them only if the prose also renders the component as its name. Rendering it into the prose haystack alone verifies none, because each quote keeps other backticks that the prose strips.
   - Consider an instruction variant that lets the pack replace the first lookup, since that is the only way the pack saves tool calls. It changes the prompt, so it is its own treatment.
 
 ## Superseded: the first run
 
-The first run is `bench-20261007-0506-c3bf` (baseline), `-59a2` (symbol tools), `-cb18` (2k), `-94c8` (4k) and `-3ad5` (8k), at codewiki `fc88c2d`, with pack v1. It is superseded because its success and unverified-quote rows were scored by the earlier, stricter quote check. That check read Page prose one paragraph at a time, so a quote copied across a paragraph break inside one pack passage could not verify. `b8a5a16` and `1d06e70` changed the check, and [ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md) was amended to match.
+The first run is `bench-20261007-0506-c3bf` (baseline), `-59a2` (symbol tools), `-cb18` (2k), `-94c8` (4k) and `-3ad5` (8k), at codewiki `fc88c2d`, with pack v1. It is superseded because its success and unverified-quote rows were scored by the earlier, stricter quote check. That check read Page prose one paragraph at a time, so a quote copied across a paragraph break inside one pack passage had to match the raw body instead. It could fail to verify when the raw body had markup inside the quoted span. `b8a5a16` and `1d06e70` changed the check, and [ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md) was amended to match.
 
-The first run kept no transcripts, so nobody can tell how many of its quote verdicts the stricter check changed. In the re-run the change moved none of them. The first run's artifacts stay under [`cod-204/`](cod-204/). Only its strict-precision row is still used, as a replicate in [the noise floor](#the-noise-floor).
+The first run kept no transcripts, so nobody can tell how many of its quote verdicts the stricter check changed. In the re-run the change moved none of them. The first run's artifacts stay under [`cod-204/`](cod-204/). [The noise floor](#the-noise-floor) still uses three things from it:
+
+- its strict-precision row, as a replicate;
+- its baseline pair's success split, 0/10 against 5/10, as the yardstick for chance;
+- its validation-retry counts, 7/20 at 4k and 8k against 3/20 for the baseline pair, read from its local traces.
+
+Of the three, only the success split depends on the quote check. It was scored by the stricter one, which the re-run suggests changes few verdicts or none.
