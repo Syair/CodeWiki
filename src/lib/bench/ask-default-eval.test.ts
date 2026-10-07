@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   ASK_DEFAULT_GATES,
+  coldTrialCost,
   evaluateCompositeGates,
   evaluatePrimaryGates,
   fisherTwoSided,
   median,
   pairedSuccessDifference,
+  sharedPrefixTokens,
   summarizeArm,
   trialCost,
   type QaTrialRecord,
@@ -58,7 +60,7 @@ describe("summarizeArm", () => {
     expect(s.totalCost).toBeCloseTo(3 * trialCost(trial("x", 0, true))!, 12);
   });
 
-  it("reports the lower median, as COD-208 did", () => {
+  it("reports the upper of the two middle values for an even n, as COD-208 did", () => {
     expect(median([4, 1, 3, 2])).toBe(3);
     expect(median([])).toBeNaN();
   });
@@ -149,6 +151,15 @@ describe("evaluatePrimaryGates", () => {
     expect(evaluatePrimaryGates({ base: base20, pack: below, heldOut: new Set(["h1", "h2"]) }).gates[0]!.pass).toBe(false);
   });
 
+  it("passes a rate exactly on a boundary that floating point would put past it", () => {
+    // 4/20 against 3/20 is exactly 5 points below; 7/20 against 8/20 exactly 5 above.
+    const b = [...question("o1", 2, 10), ...question("h1", 2, 10)].map((t, i) => (i < 7 ? { ...t, notes: { unverifiedQuotes: 1 } } : t));
+    const p = [...question("o1", 2, 10), ...question("h1", 1, 10)].map((t, i) => (i < 8 ? { ...t, notes: { unverifiedQuotes: 1 } } : t));
+    const { gates } = evaluatePrimaryGates({ base: b, pack: p, heldOut: new Set(["o1"]) });
+    expect(gates[0]!.pass).toBe(true);
+    expect(gates[2]!.pass).toBe(true);
+  });
+
   it("refuses when the held-out questions regress even if the pooled rate holds", () => {
     const pack = [...question("o1", 5, 5), ...question("o2", 5, 5), ...question("h1", 2, 5), ...question("h2", 2, 5)];
     const { gates, ship } = evaluatePrimaryGates({ base, pack, heldOut });
@@ -191,5 +202,27 @@ describe("evaluateCompositeGates", () => {
       ["composite success floor", false],
       ["composite cost bound", true],
     ]);
+  });
+});
+
+describe("coldTrialCost", () => {
+  const round = (invocation: number, r: number, inputTokens: number, cachedInputTokens: number) => ({
+    invocation,
+    round: r,
+    usage: { inputTokens, outputTokens: 0, cachedInputTokens },
+  });
+
+  it("finds the shared prefix as the smallest warm first-round read", () => {
+    expect(sharedPrefixTokens([[round(1, 1, 5_000, 3_600), round(1, 2, 9_000, 8_000)], [round(1, 1, 12_000, 11_000)]])).toBe(3_600);
+    expect(sharedPrefixTokens([[round(1, 1, 5_000, 0)]])).toBe(0);
+  });
+
+  it("reprices first-round cache hits beyond the prefix as misses, and nothing else", () => {
+    const rounds = [round(1, 1, 11_000, 10_000), round(1, 2, 14_000, 13_000), round(2, 1, 11_000, 3_000)];
+    const warm = (11_000 - 10_000 + 14_000 - 13_000 + 11_000 - 3_000) * 0.3 + (10_000 + 13_000 + 3_000) * 0.006;
+    const extra = (10_000 - 3_600) * (0.3 - 0.006);
+    expect(coldTrialCost(rounds, 3_600)).toBeCloseTo((warm + extra) / 1e6, 12);
+    // With no prefix to keep, a cold trial reads every first-round token as a miss.
+    expect(coldTrialCost([round(1, 1, 1_000, 1_000)], 0)).toBeCloseTo((1_000 * 0.3) / 1e6, 12);
   });
 });

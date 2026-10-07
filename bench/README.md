@@ -151,7 +151,14 @@ baseline's.
   treatment records the pack's configuration: version, retriever, weights,
   limits and overflow policy. Each trace records the pack the trial selected,
   as an `evidence-pack` event that has ids, scores, forms, digests and reasons
-  but no evidence text. `flow` and `diff` are unaffected.
+  but no evidence text. `flow` and `diff` are unaffected. COD-214 found no
+  quality gain from the 8k pack, so it stays opt-in for Ask (ADR-0067).
+  `node --experimental-strip-types scripts/analyze-ask-default.mjs` prints that
+  study's pre-registered gates and, from local traces, a cold-cache cost per
+  question. Repeated trials of one prompt, and concurrent arms that share one,
+  read most of a pack from the provider's cache, so the measured cost
+  understates what a question costs the first time it is asked. See
+  `bench/experiments/cod-214-ask-pack-default.md`.
 - `--retrieval lexical|expanded|hybrid|reranked` (COD-207, with `--evidence`)
   picks the strategy that proposes the pack's candidates. The default is
   `hybrid`. `pnpm bench:retrieval [--budget N]` is the offline half of the

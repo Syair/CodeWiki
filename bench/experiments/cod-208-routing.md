@@ -1,5 +1,11 @@
 # COD-208: routing one Ask task class to a cheaper configuration
 
+> **Re-checked by COD-214 (2026-10-07, `cod-214-ask-pack-default.md`).**
+>
+> - **The pack's lift did not replicate.** `high-pack`'s 80% against 64% did not hold up: with 45 questions, the pack scored 1.8 points below no pack.
+> - **The cost figures below are cache-warm.** Repeated trials and concurrent arms read most of each pack from the provider's cache, so they understate what a question costs the first time it is asked.
+> - **On held-out questions, routing held its floor but showed no lift.**
+
 **Verdict:**
 
 - **Route code-location questions** ("where is…", "which function…") to `deepseek-v4-flash` with thinking off and a hybrid 8k-token EvidencePack. Every other question, and every routed answer that fails Ask's grounding checks, stays on the frozen configuration (`deepseek-v4-flash`/high). This is ADR-0069, on by default in the app.

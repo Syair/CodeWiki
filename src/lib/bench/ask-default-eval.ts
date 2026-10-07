@@ -59,7 +59,10 @@ export type ArmSummary = {
 
 const mean = (xs: readonly number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 
-/** The lower median: the value at index ⌊n/2⌋ of the sorted sample, as COD-208 reported it. */
+/**
+ * The value at index ⌊n/2⌋ of the sorted sample: the upper of the two middle
+ * values for an even n, as COD-208's `quantile(xs, 0.5)` reported it.
+ */
 export function median(xs: readonly number[]): number {
   if (!xs.length) return NaN;
   const sorted = [...xs].sort((a, b) => a - b);
@@ -204,13 +207,19 @@ export const ASK_DEFAULT_GATES = Object.freeze({
 
 export type Gate = { name: string; pass: boolean; detail: string };
 
+/**
+ * A rate exactly on a declared boundary passes ("no more than 5 points
+ * below"), but 0.2 − 0.05 is 0.15000000000000002 in floating point.
+ */
+const EPSILON = 1e-9;
+
 const pts = (x: number) => `${(100 * x).toFixed(1)}%`;
 
 function floorGate(name: string, base: ArmSummary, treatment: ArmSummary, floorPts: number): Gate {
   const floor = base.success - floorPts / 100;
   return {
     name,
-    pass: treatment.success >= floor,
+    pass: treatment.success - base.success >= -floorPts / 100 - EPSILON,
     detail: `${pts(treatment.success)} against ${pts(base.success)} (floor ${pts(floor)})`,
   };
 }
@@ -219,7 +228,7 @@ function costGate(name: string, base: ArmSummary, treatment: ArmSummary, ratio: 
   const bound = base.meanCost * ratio;
   return {
     name,
-    pass: treatment.meanCost <= bound,
+    pass: treatment.meanCost <= bound + EPSILON,
     detail: `$${treatment.meanCost.toFixed(5)} against $${base.meanCost.toFixed(5)} (bound $${bound.toFixed(5)})`,
   };
 }
@@ -241,12 +250,12 @@ export function evaluatePrimaryGates(input: {
     floorGate("success floor, held-out questions", heldBase, heldPack, g.heldOutFloorPts),
     {
       name: "unverified quotes",
-      pass: pack.unverified <= base.unverified + g.unverifiedMarginPts / 100,
+      pass: pack.unverified - base.unverified <= g.unverifiedMarginPts / 100 + EPSILON,
       detail: `${pts(pack.unverified)} against ${pts(base.unverified)} (margin ${g.unverifiedMarginPts} points)`,
     },
     {
       name: "failed trials",
-      pass: pack.failed / pack.n <= base.failed / base.n + g.failedMarginPts / 100,
+      pass: pack.failed / pack.n - base.failed / base.n <= g.failedMarginPts / 100 + EPSILON,
       detail: `${pack.failed}/${pack.n} against ${base.failed}/${base.n} (margin ${g.failedMarginPts} points)`,
     },
     costGate("cost bound", base, pack, g.costRatio),
@@ -277,4 +286,48 @@ export function evaluateCompositeGates(input: {
     costGate("composite cost bound", routing, routingPack, g.costRatio),
   ];
   return { gates, pass: gates.every((gate) => gate.pass) };
+}
+
+/** One provider round as a trace records it (COD-209). */
+export type TraceRound = {
+  invocation: number;
+  round: number;
+  usage: { inputTokens: number; outputTokens: number; cachedInputTokens?: number };
+};
+
+/**
+ * The prompt prefix every question shares (instructions and Page catalog):
+ * the fewest cached input tokens any invocation's first round read, across
+ * an arm's trials. A first round reads that much from the provider's cache
+ * however new the question is.
+ */
+export function sharedPrefixTokens(trials: readonly (readonly TraceRound[])[]): number {
+  const cached = trials.flatMap((rounds) =>
+    rounds.filter((r) => r.round === 1).map((r) => r.usage.cachedInputTokens ?? 0),
+  );
+  const warm = cached.filter((c) => c > 0);
+  return warm.length ? Math.min(...warm) : 0;
+}
+
+/**
+ * A trial's cost had its question never been asked before. The benchmark
+ * sends each question's prompt once per trial, and concurrent arms send the
+ * same pack, so a first round reads most of a question-specific prompt from
+ * the provider's cache, which a question asked once in the app would not.
+ * This prices every first round's cached tokens beyond the shared prefix as
+ * misses. Later rounds re-send what the first round sent, and stay cached.
+ */
+export function coldTrialCost(rounds: readonly TraceRound[], prefixTokens: number): number {
+  const price = DEEPSEEK_V4_FLASH_PRICE;
+  let cost = 0;
+  for (const { round, usage } of rounds) {
+    const cached = usage.cachedInputTokens ?? 0;
+    const asMisses = round === 1 ? Math.max(0, cached - prefixTokens) : 0;
+    cost +=
+      ((usage.inputTokens - cached + asMisses) * price.cacheMiss +
+        (cached - asMisses) * price.cacheHit +
+        usage.outputTokens * price.output) /
+      1e6;
+  }
+  return cost;
 }

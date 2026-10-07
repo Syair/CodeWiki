@@ -8,15 +8,17 @@
 //
 // The held-out questions are the cases in bench/experiments/cod-214/qa-gold.json;
 // the others are COD-208's.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const {
+  coldTrialCost,
   evaluateCompositeGates,
   evaluatePrimaryGates,
   fisherTwoSided,
   pairedSuccessDifference,
+  sharedPrefixTokens,
   summarizeArm,
 } = await import(pathToFileURL(join(process.cwd(), "src/lib/bench/ask-default-eval.ts")).href);
 
@@ -26,8 +28,10 @@ const flag = (name) => {
   return at === -1 ? null : args[at + 1];
 };
 const runs = { base: flag("--base"), pack: flag("--pack"), routing: flag("--routing"), "routing-pack": flag("--routing-pack") };
-if (!runs.base || !runs.pack) {
-  console.error("usage: analyze-ask-default.mjs --base <runId> --pack <runId> [--routing <runId> --routing-pack <runId>]");
+if (!runs.base || !runs.pack || Boolean(runs.routing) !== Boolean(runs["routing-pack"])) {
+  console.error(
+    "usage: analyze-ask-default.mjs --base <runId> --pack <runId> [--routing <runId> --routing-pack <runId>] (the composite arms come together)",
+  );
   process.exit(2);
 }
 
@@ -113,7 +117,59 @@ if (arms.has("routing") && arms.has("routing-pack")) {
   show(composite.gates);
 }
 
-console.log(
-  `\ndecision: ${primary.ship && (composite?.pass ?? true) ? "SHIP the pack as the frozen configuration's default" : "DO NOT SHIP"}` +
-    (composite ? "" : " (composite arms not given)"),
-);
+// The pre-registered rule needs every gate; with no composite arms it cannot ship.
+const decision =
+  !primary.ship || composite?.pass === false
+    ? "DO NOT SHIP"
+    : composite
+      ? "SHIP the pack as the frozen configuration's default"
+      : "INCOMPLETE: the composite gates were not evaluated (pass --routing and --routing-pack)";
+console.log(`\npre-registered decision: ${decision}`);
+
+// Not pre-registered (COD-214's review): what a question costs the first
+// time it is asked. Each trial re-sends its question's prompt, and concurrent
+// arms send the same pack, so the measured cost reads most of a pack from the
+// provider's cache. Needs the runs' local traces.
+function traceTrials(run) {
+  const dir = join("bench/traces", run);
+  if (!existsSync(dir)) return null;
+  return readdirSync(dir).map((file) => {
+    const events = readFileSync(join(dir, file), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    return {
+      trialIndex: events.find((e) => e.kind === "trial-start")?.trialIndex,
+      rounds: events.filter((e) => e.kind === "round"),
+    };
+  });
+}
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const costs = new Map();
+for (const [name, run] of Object.entries(runs)) {
+  const trialsOf = run ? traceTrials(run) : null;
+  if (!trialsOf) continue;
+  const prefix = sharedPrefixTokens(trialsOf.map((t) => t.rounds));
+  const measured = (t) => coldTrialCost(t.rounds, Infinity);
+  costs.set(name, {
+    prefix,
+    measured: mean(trialsOf.map(measured)),
+    first: mean(trialsOf.filter((t) => t.trialIndex === 0).map(measured)),
+    cold: mean(trialsOf.map((t) => coldTrialCost(t.rounds, prefix))),
+  });
+}
+if (costs.size) {
+  console.log(
+    "\ncost per question from the traces (not pre-registered): as measured, trial 0 only, and cold (first-round cache hits beyond the shared prefix priced as misses)",
+  );
+  console.log("arm | shared prefix | measured | trial 0 | cold");
+  console.log("--- | --- | --- | --- | ---");
+  const usd = (x) => "$" + x.toFixed(5);
+  for (const [name, c] of costs) {
+    console.log([name, c.prefix, usd(c.measured), usd(c.first), usd(c.cold)].join(" | "));
+  }
+  for (const [treatment, base] of [["pack", "base"], ["routing-pack", "routing"]]) {
+    const t = costs.get(treatment);
+    const b = costs.get(base);
+    if (!t || !b) continue;
+    const ratio = (key) => (t[key] / b[key]).toFixed(2) + "x";
+    console.log(`${treatment} against ${base}: measured ${ratio("measured")}, trial 0 ${ratio("first")}, cold ${ratio("cold")}`);
+  }
+}
