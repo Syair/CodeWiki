@@ -25,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { proseBlocks } from "@/lib/wiki/body-search";
+import { proseBlocks, proseSections } from "@/lib/wiki/body-search";
 import { foldCase } from "@/lib/wiki/text-fold";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import type { EvidenceCandidate, EvidenceRetrieval } from "./pack";
@@ -115,26 +115,20 @@ export function pageSections(page: LoadedPage): WikiSection[] {
   const referenceSymbols = [
     ...new Set(references.flatMap((ref) => (ref.kind === "symbol" ? [ref.symbol] : []))),
   ].sort();
-  const sections: WikiSection[] = [];
-  for (const block of proseBlocks(page.body ?? "")) {
-    const last = sections[sections.length - 1];
-    if (last && last.heading === block.heading) {
-      last.text = `${last.text}\n\n${block.text}`;
-      continue;
-    }
-    sections.push({
-      slug: page.slug,
-      pageId: page.id,
-      title: page.frontmatter.title,
-      purpose: page.frontmatter.purpose ?? "",
-      heading: block.heading,
-      index: sections.length,
-      text: block.text,
-      referencePaths,
-      referenceSymbols,
-    });
-  }
-  return sections;
+  const { title, purpose } = page.frontmatter;
+  return proseSections(proseBlocks(page.body ?? "")).map((section, index) => ({
+    slug: page.slug,
+    pageId: page.id,
+    title,
+    purpose: purpose ?? "",
+    heading: section.heading,
+    index,
+    // Ask's quote check folds this paragraph break to a space, so a quote that
+    // spans two paragraphs of the section still verifies.
+    text: section.blocks.map((block) => block.text).join("\n\n"),
+    referencePaths,
+    referenceSymbols,
+  }));
 }
 
 function jaccard(a: readonly string[], b: readonly string[]): number {

@@ -22,7 +22,13 @@ export async function askEvidencePack(
 ): Promise<EvidencePack> {
   const [{ sections, wikiDigest }, sha] = await Promise.all([
     loadWikiSections(target.wikiDir),
-    git.headSha(target.cwd).catch(() => null),
+    // The full sha, never an abbreviation: `--short` lengthens with the
+    // clone's object count and `core.abbrev`, and the revision is hashed into
+    // the packId, so one commit must name itself the same way in every clone.
+    git.headFullSha(target.cwd).then(
+      (answer) => (answer.ok ? answer.value : null),
+      () => null,
+    ),
   ]);
   const { candidates, retrieval } = wikiCandidates(sections, question, {
     ...(options.candidateCap !== undefined ? { cap: options.candidateCap } : {}),
@@ -40,15 +46,26 @@ export async function askEvidencePack(
  * The pack as a prompt section: each item under its Page slug, title and
  * heading, verbatim, best first. The header states the budget and that a
  * truncated item is cut, so the model knows to read the Page for the rest.
+ *
+ * `tools: false` is Ask's degraded form (no tool channel, ADR-0052). Its
+ * prompt forbids tool use, so the header must not ask for any.
  */
-export function renderAskEvidence(pack: EvidencePack): string {
+export function renderAskEvidence(pack: EvidencePack, opts: { tools: boolean }): string {
   if (!pack.items.length) return "";
-  const lines = [
-    "## Evidence pack",
-    "",
-    `CodeWiki pre-selected these wiki passages for the question: verbatim Page prose, best match first, within a ${pack.budgetTokens}-token budget. Answer from them when they suffice, and quote them verbatim. Use the tools for anything they lack. A passage marked (truncated) continues on its Page.`,
-    "",
-  ];
+  const intro = `CodeWiki pre-selected these wiki passages for the question: verbatim Page prose, best match first, within a ${pack.budgetTokens}-token budget.`;
+  // The tool form's header is the one the COD-204 experiment ran with, kept
+  // byte for byte; a summary note is added only when a summary is present.
+  const guidance = opts.tools
+    ? "Answer from them when they suffice, and quote them verbatim. Use the tools for anything they lack. A passage marked (truncated) continues on its Page."
+    : "Answer from them and the retrieved passages, and quote them verbatim. A passage marked (truncated) continues on its Page, which you cannot read here: quote only what is shown.";
+  // A summary is the candidate's stand-in, not Page prose, so a quote of it
+  // cannot verify.
+  const summaryNote = pack.items.some((item) => item.form === "summary")
+    ? opts.tools
+      ? " A passage marked (summary) is a stand-in, not Page prose: read its Page before quoting from it."
+      : " A passage marked (summary) is a stand-in, not Page prose: do not quote it."
+    : "";
+  const lines = ["## Evidence pack", "", `${intro} ${guidance}${summaryNote}`, ""];
   for (const item of pack.items) {
     const { slug, title, heading } = item.location;
     lines.push(

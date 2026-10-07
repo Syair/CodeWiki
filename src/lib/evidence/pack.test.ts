@@ -117,7 +117,8 @@ describe("selectEvidencePack", () => {
         candidate("long#0", 0.9, words(400), { summary: "A short summary of the long section." }),
         candidate("bare#0", 0.8, words(400)),
       ],
-      config: { budgetTokens: 100, overflow: "summary" },
+      // The 9-token summary clears this floor; the default 64 would drop it.
+      config: { budgetTokens: 100, overflow: "summary", minPartialTokens: 8 },
     });
     expect(pack.items).toEqual([
       expect.objectContaining({ id: "long#0", form: "summary", text: "A short summary of the long section." }),
@@ -134,6 +135,50 @@ describe("selectEvidencePack", () => {
     });
     expect(pack.items.map((item) => item.id)).toEqual(["a#0"]);
     expect(pack.dropped[0]).toMatchObject({ id: "b#0", reason: "over-budget" });
+  });
+
+  it("measures minPartialTokens against the truncated item, not the budget left", () => {
+    // 70 tokens remain after a#0, but the cut lands at the paragraph break
+    // 38 tokens in, the last line break in the second half of the room.
+    const paragraphs = `${"abc ".repeat(37)}abc\n\n${words(200)}`;
+    const config = { budgetTokens: 120, minPartialTokens: 64 };
+    expect(estimateTokens(truncateToTokens(paragraphs, 70, 4), 4)).toBe(38);
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidate("a#0", 0.9, words(50)), candidate("b#0", 0.8, paragraphs)],
+      config,
+    });
+    expect(pack.items.map((item) => [item.id, item.form])).toEqual([["a#0", "full"]]);
+    expect(pack.dropped).toEqual([expect.objectContaining({ id: "b#0", reason: "over-budget" })]);
+
+    // The same room with no early break keeps a truncated item above the floor.
+    const flowing = selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidate("a#0", 0.9, words(50)), candidate("b#0", 0.8, words(200))],
+      config,
+    });
+    expect(flowing.items[1]).toMatchObject({ id: "b#0", form: "truncated" });
+    expect(flowing.items[1].tokens).toBeGreaterThanOrEqual(64);
+  });
+
+  it("measures minPartialTokens against the summary, not the budget left", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("a#0", 0.9, words(50)),
+        candidate("tiny#0", 0.8, words(400), { summary: "Tiny." }),
+        candidate("ample#0", 0.7, words(400), { summary: words(66).trim() }),
+      ],
+      config: { budgetTokens: 120, minPartialTokens: 64, overflow: "summary" },
+    });
+    expect(pack.items.map((item) => [item.id, item.form])).toEqual([
+      ["a#0", "full"],
+      ["ample#0", "summary"],
+    ]);
+    expect(pack.dropped).toEqual([expect.objectContaining({ id: "tiny#0", reason: "over-budget" })]);
   });
 
   it("records every exclusion reason", () => {

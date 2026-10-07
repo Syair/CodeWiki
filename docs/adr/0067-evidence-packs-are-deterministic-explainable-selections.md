@@ -26,12 +26,15 @@ Several of CodeWiki's workflows assemble context for a model in their own way: t
   - `summary`: the candidate's own stand-in;
   - `drop`.
 
-  A partial item below `minPartialTokens` is not worth including. A smaller candidate further down may still take the space a larger one could not use.
+  A partial item below `minPartialTokens` is not worth including. The floor applies to the truncated or summarized item as included, not to the budget left. A smaller candidate further down may still take the space a larger one could not use.
 - **Exclusions** are recorded with one reason each: `duplicate`, `empty`, `below-min-score`, `max-items` or `over-budget`.
-- **Identity**: `packId` is a sha256 over the whole pack. Each item carries a digest of its included text. The revision is the source commit plus a content digest of the wiki, never file mtimes, so the same wiki checked out twice gives the same pack.
+- **Identity**: `packId` is a sha256 over the whole pack. Each item carries a digest of its included text. The revision is the source commit's full sha plus a content digest of the wiki, so the same wiki checked out twice gives the same pack. It is never an abbreviated sha, whose length depends on the clone, and never file mtimes.
 - **Privacy**: `evidencePackSummary` is what a benchmark trace records. It keeps ids, scores, forms, digests and reasons. It drops the evidence text, Page titles and headings, and it reduces the query to a digest.
 - **Retrieval is a seam.** A retriever turns a task into candidates and states its own strategy, how many units it scanned, and its cap. The first retriever, `wiki-lexical` (`wiki-candidates.ts`), scores Page sections by IDF-weighted term coverage. COD-207's strategies replace the retriever and leave selection alone.
-- **Ask** takes it as an option (`runAskTurn({ evidence })`), off by default. The rendered section lists verbatim Page prose under each slug, which the existing quote verification already accepts. The tools stay available. With the option off, the prompt is the baseline's, byte for byte.
+- **Ask** takes it as an option (`runAskTurn({ evidence })`), off by default. With the option off, the prompt is the baseline's, byte for byte.
+  - The rendered section lists each Page section's prose under its slug, with the markup stripped as `search_wiki` serves it. A section's paragraphs stay together in one passage.
+  - Ask's quote check reads a section's paragraphs as one passage too, so a quote copied from the pack verifies even across a paragraph break. It never verifies across sections.
+  - The tools stay available. In the degraded form, which has no tool channel, the section instead tells the model to answer from the pack and the retrieved passages.
 
 ## Considered and rejected
 
