@@ -190,7 +190,7 @@ The cost on routed turns includes the fallbacks' second call. A fallback turn co
 
 The same configuration on the same questions moved a lot between runs:
 
-- **The cheaper configuration.** On the four locate questions, `none-pack` scored 6/12 in the study and 15/17 as kept routed answers in the evaluation. The routed attempts read the same packs as the study's `none-pack` arm. The evaluation predates the pack id in the routing record, so the packs were recomputed at the anchor, and all four `packId`s match the study's traces byte for byte.
+- **The cheaper configuration.** On the four locate questions, `none-pack` scored 6/12 in the study and 15/17 as kept routed answers in the evaluation. The routed attempts read the same packs as the study's `none-pack` arm. The evaluation predates the pack id in the routing record, so the packs were recomputed at the anchor, and all four `packId`s match the study's traces byte for byte. Merging COD-204's review fixes made the pack v3, which changes every `packId`. So the decisions were recomputed again under v3: every one of the 15 questions has the same decision, reasons, confidence, top score and margin.
 - **The frozen configuration.** On the same questions it scored 4/12 in the study and 11/20 in the evaluation.
 - **One question.** `qa-area-plan-file-set-source` went from 0/3 to 4/5 with an identical pack. All three study failures cited one extra Page.
 

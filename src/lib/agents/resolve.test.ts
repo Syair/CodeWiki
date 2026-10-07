@@ -174,7 +174,7 @@ describe("resolveAgent", () => {
     // Ask routing's one request per round reaches the native runtime (ADR-0069).
     const routed = await resolveAgent({
       agentId: "deepseek",
-      detected: [deepseek],
+      detected: [DEEPSEEK],
       policy: POLICY,
       runtimePolicy: { roundAttempts: 1 },
     });
