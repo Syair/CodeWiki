@@ -336,3 +336,55 @@ describe("changedFiles under a nested source root", { timeout: 30_000 }, () => {
     await expect(resolveRevision(dir, "no-such-branch")).rejects.toThrow("names no commit");
   });
 });
+
+describe("changedFiles attributes a change inside a function to the function", { timeout: 30_000 }, () => {
+  const BEFORE = [
+    "export function budgeted(limit: number) {",
+    "  return {",
+    "    invoke(n: number) {",
+    "      return n >= limit;",
+    "    },",
+    "  };",
+    "}",
+    "export function outer(x: number): number {",
+    "  return x + 1;",
+    "}",
+    "export class Box {",
+    "  open(): number {",
+    "    return 1;",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+  const AFTER = BEFORE.replace("n >= limit", "n > limit")
+    .replace("  return x + 1;", "  function helper(y: number): number {\n    return y;\n  }\n  return helper(x) + 1;")
+    .replace("return 1;", "return 2;");
+  let dir: string;
+  let before: string;
+  let after: string;
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-factory-")));
+    await git(dir, "init -q -b main");
+    await writeFile(join(dir, "factory.ts"), BEFORE, "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "one"');
+    before = await git(dir, "rev-parse HEAD");
+    await writeFile(join(dir, "factory.ts"), AFTER, "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "two"');
+    after = await git(dir, "rev-parse HEAD");
+  }, 30_000);
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("keeps a factory and a function beside what their bodies declare, and drops only a class", async () => {
+    const [factory] = await changedFiles(dir, before, after);
+    // `invoke` lives in the object `budgeted` returns and `helper` in
+    // `outer`'s body: both functions' behavior changed. `open` is a member,
+    // so it alone explains `Box`.
+    expect(factory.symbols).toEqual({ changed: ["budgeted", "invoke", "open", "outer"], added: ["helper"], removed: [] });
+  });
+});

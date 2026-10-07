@@ -92,7 +92,9 @@ async function declarations(source: string | null, path: string): Promise<Map<st
         name,
         {
           hash: contentHash(entries.map((e) => withoutComments(e.text, lang)).join("\n")),
-          containers: new Set(entries.flatMap((e) => (e.container ? [e.container] : []))),
+          // Only a member explains its container; a declaration inside a
+          // function's body is part of that function's behavior.
+          containers: new Set(entries.flatMap((e) => (e.container && !e.inBody ? [e.container] : []))),
         },
       ]),
     );
@@ -106,7 +108,8 @@ async function declarations(source: string | null, path: string): Promise<Map<st
  * literal or class whose text changed only because one member did is not
  * itself the change: `systemGit` holds dozens of methods, and naming it would
  * reach every importer of the git port. A container stays when nothing inside
- * it explains the change.
+ * it explains the change, and a function is never explained by what its body
+ * declares: `budgetedAgent` changed when the `invoke` it returns did.
  */
 export function mostSpecific(
   names: { changed: string[]; added: string[]; removed: string[] },
@@ -329,16 +332,23 @@ export async function gatherImpactInput(input: {
     // importer is searched for the names its hop-one file was searched for,
     // plus that file's declarations the change reached.
     let frontier = new Map<string, string[]>();
+    // The names each path's importers were described with. A changed file
+    // reached again at the next hop is searched for the union, so the names
+    // the upstream change reached are found in its importers too.
+    const searchedFor = new Map<string, string[]>();
     for (const change of changes) {
       const changed = change.symbols ? [...change.symbols.changed, ...change.symbols.removed] : [];
       if (changed.length) frontier.set(change.path, [...new Set(changed)].sort());
     }
     for (let hop = 0; hop < 2; hop += 1) {
       const next = new Map<string, string[]>();
-      for (const [path, searched] of frontier) {
-        if (importers.has(path)) continue;
+      for (const [path, wanted] of frontier) {
+        const prior = searchedFor.get(path);
+        if (prior && wanted.every((name) => prior.includes(name))) continue;
+        const searched = prior ? [...new Set([...prior, ...wanted])].sort() : wanted;
         const list = await Promise.all((reverse.get(path) ?? []).sort().map((from) => describe(from, searched)));
         importers.set(path, list);
+        searchedFor.set(path, searched);
         for (const importer of list) {
           if (!importer.mentions.length) continue;
           const carried = new Set([...(next.get(importer.path) ?? []), ...importer.mentions, ...(importer.affected ?? [])]);

@@ -65,7 +65,7 @@ const DECLARATION_TYPES = new Set([
  * Reference anchors. Named declarations (functions/classes/methods) still
  * pass through, so a genuinely nested named declaration remains citable.
  */
-const FUNCTION_SCOPE_TYPES = new Set([
+export const FUNCTION_SCOPE_TYPES = new Set([
   // TypeScript / JavaScript
   "function_declaration",
   "generator_function_declaration",

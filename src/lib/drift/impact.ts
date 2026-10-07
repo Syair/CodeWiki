@@ -459,8 +459,10 @@ export function planImpact(input: {
     for (let depth = 1; depth <= policy.depth && frontier.length; depth += 1) {
       const next: typeof frontier = [];
       for (const node of frontier) {
+        // A changed importer is followed like any other: a Page citing one of
+        // its unchanged declarations is direct-fresh, and only this reach
+        // can show that the declaration uses the change.
         for (const importer of importers.get(node.path) ?? []) {
-          if (changedPaths.has(importer.path)) continue;
           const used = importer.mentions.filter((name) => node.names.includes(name));
           // One hop further, a name is the importer's own: its uses are unknown.
           const hop = depth === 1 ? 1 : 0.5;
@@ -516,11 +518,19 @@ export function planImpact(input: {
       });
     }
   }
+  // The ceiling bounds Agent work. Dependents listed for review cost none,
+  // and broadening would only hide them, so it binds only when they would be
+  // refreshed.
   if (expanded.length > policy.maxExpandedPages) {
+    if (policy.dependencies === "refresh") {
+      uncertainty.push(
+        `${expanded.length} dependent Pages exceed the ${policy.maxExpandedPages}-Page expansion ceiling; refreshing every Page citing a changed file instead.`,
+      );
+      return broaden("over-expansion-ceiling");
+    }
     uncertainty.push(
-      `${expanded.length} dependent Pages exceed the ${policy.maxExpandedPages}-Page expansion ceiling; refreshing every Page citing a changed file instead.`,
+      `${expanded.length} dependent Pages exceed the ${policy.maxExpandedPages}-Page expansion ceiling: the change reaches widely, so the review list is long.`,
     );
-    return broaden("over-expansion-ceiling");
   }
   for (const page of expanded) {
     if (policy.dependencies === "review" && !refreshable.has(page.slug)) review.push(page);

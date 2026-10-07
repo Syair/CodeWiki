@@ -135,10 +135,32 @@ describe("planImpact: the three policies", () => {
     expect(result.review).toEqual([]);
   });
 
-  it("empties the review list when it falls back to broad", () => {
+  it("keeps every dependent listed for review past the expansion ceiling, and says so", () => {
     const result = plan({ mode: "expanded", dependencies: "review", maxExpandedPages: 1 });
+    expect(result.fallback).toBeNull();
+    expect(slugs(result.selected)).toEqual(["pool"]);
+    expect(slugs(result.review)).toEqual(["resolver", "resolver-file"]);
+    expect(result.uncertainty.join(" ")).toContain("2 dependent Pages exceed the 1-Page expansion ceiling");
+  });
+
+  it("falls back to broad past the ceiling only when dependents would be refreshed, and clears what it planned", () => {
+    const result = plan({ mode: "expanded", dependencies: "refresh", maxExpandedPages: 1, revalidateNoise: true });
     expect(result.fallback).toBe("over-expansion-ceiling");
+    expect(slugs(result.selected)).toEqual(["pool", "pool-types"]);
+    expect(result.selected.every((p) => p.reason === "fallback-broad")).toBe(true);
     expect(result.review).toEqual([]);
+    expect(result.revalidate).toEqual([]);
+  });
+
+  it("follows an importer that changed too, so a Page citing its unchanged declaration is reached", () => {
+    const both = [pool, change("src/resolve.ts", { changed: ["unrelated"], added: [], removed: [] })];
+    const resolver = page("resolver", [{ path: "src/resolve.ts", symbol: "bounded" }], "fresh");
+    const result = plan(undefined, { changes: both, pages: [pages[0], resolver] });
+    expect(slugs(result.review)).toEqual(["resolver"]);
+    expect(result.excluded.find((p) => p.slug === "resolver")).toBeUndefined();
+    // Comment-only: the importer's path changed and none of its symbols did.
+    const quiet = [pool, change("src/resolve.ts", { changed: [], added: [], removed: [] })];
+    expect(slugs(plan(undefined, { changes: quiet, pages: [pages[0], resolver] }).review)).toEqual(["resolver"]);
   });
 
   it("excludes a cited declaration that does not use the changed names as below confidence", () => {
@@ -218,7 +240,7 @@ describe("planImpact: conservative fallback", () => {
   });
 
   it("falls back to file when the expansion exceeds its ceiling", () => {
-    const result = plan({ mode: "expanded", maxExpandedPages: 1 });
+    const result = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES, maxExpandedPages: 1 });
     expect(result.fallback).toBe("over-expansion-ceiling");
     expect(result.uncertainty[0]).toContain("exceed the 1-Page expansion ceiling");
   });
