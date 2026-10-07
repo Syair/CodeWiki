@@ -583,16 +583,16 @@ async function runGenerationEngine(
       emit({ kind: "phase", phase: "agent-exited", code: result.code });
       return result;
     };
-    let { stdout, stderr, code } = await invokeOnce();
+    let { stdout, stderr, code, invocation } = await invokeOnce();
     // ADR-0007: a busy provider or dropped transport gets one more attempt
     // after a pause, separate from the validation retry. Anything else (a
     // crashed Agent, an exhausted quota) is final.
-    if (code !== 0 && !abortSignal?.aborted && isTransientAgentFailure({ stdout, stderr, code })) {
+    if (code !== 0 && !abortSignal?.aborted && isTransientAgentFailure({ stdout, stderr, code, invocation })) {
       const delayMs = opts.transientRetryDelayMs ?? TRANSIENT_RETRY_DELAY_MS;
       emit({ kind: "agent-stderr", data: `CodeWiki: transient Agent failure (${agentFailureDetail({ stdout, stderr }) ?? `exit ${code}`}); retrying once in ${Math.round(delayMs / 1000)}s.\n` });
       await sleepUnlessAborted(delayMs, abortSignal);
       if (abortSignal?.aborted) throw new CancelledError();
-      ({ stdout, stderr, code } = await invokeOnce());
+      ({ stdout, stderr, code, invocation } = await invokeOnce());
     }
     if (code !== 0) {
       // Exit 143 (= 128 + SIGTERM) is the signal we send when we cancel.
