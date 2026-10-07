@@ -24,6 +24,8 @@
  * rate limiting must never be mistaken for a rate-limited invocation.
  */
 
+import type { AgentInvocationTelemetry } from "./agent";
+
 /** Reported detail is a diagnostic, not a payload — keep it loggable. */
 export const AGENT_FAILURE_DETAIL_CHARS = 400;
 
@@ -103,15 +105,24 @@ export function agentFailureDetail(res: {
  * A clean exit is never transient, and neither is a cancellation — `code === 143`
  * is our own SIGTERM, and `code === null` means some signal killed the child
  * before it could exit, which retrying would only repeat.
+ *
+ * An API adapter reports its verdict structurally (COD-213): an invocation
+ * that ended on an `AgentTransientCause` its own retries could not clear
+ * carries `transientCause`, and that field alone decides. Its stderr is
+ * CodeWiki's curated English, which none of the CLI patterns were written for,
+ * so reading it as prose would make this layer silently inert for the API
+ * transport.
  */
 export function isTransientAgentFailure(res: {
   stdout?: string;
   stderr?: string;
   code: number | null;
+  invocation?: Pick<AgentInvocationTelemetry, "transport" | "transientCause">;
 }): boolean {
   if (res.code === 0 || res.code === null || res.code === CANCELLED_EXIT_CODE) {
     return false;
   }
+  if (res.invocation?.transport === "api") return res.invocation.transientCause !== undefined;
   const haystack = `${res.stderr ?? ""}\n${clampTail(res.stdout ?? "", TRANSIENT_PROBE_CHARS)}`;
   return TRANSIENT_PATTERNS.some((pattern) => pattern.test(haystack));
 }

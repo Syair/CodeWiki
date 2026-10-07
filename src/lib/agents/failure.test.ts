@@ -134,4 +134,46 @@ describe("isTransientAgentFailure", () => {
     ].join("\n");
     expect(isTransientAgentFailure({ stdout: page, stderr: "", code: 1 })).toBe(false);
   });
+
+  it("decides an API invocation by its transient cause, not its prose (COD-213)", () => {
+    // DeepSeek's curated English matches none of the CLI patterns.
+    const busy = {
+      stdout: "",
+      stderr: "DeepSeek rate or concurrency limit was reached.",
+      code: 1,
+      invocation: { transport: "api" as const, transientCause: "rate-limit" as const },
+    };
+    expect(isTransientAgentFailure(busy)).toBe(true);
+    expect(
+      isTransientAgentFailure({
+        stdout: "",
+        stderr: "DeepSeek returned invalid JSON.",
+        code: 1,
+        invocation: { transport: "api", transientCause: "malformed-body" },
+      }),
+    ).toBe(true);
+
+    // Without a cause it is final, even when its text would match a pattern.
+    expect(
+      isTransientAgentFailure({
+        stdout: "",
+        stderr: "Service Unavailable",
+        code: 1,
+        invocation: { transport: "api" },
+      }),
+    ).toBe(false);
+    // Cancellation stays final whatever the telemetry says.
+    expect(isTransientAgentFailure({ ...busy, code: 143 })).toBe(false);
+  });
+
+  it("still reads a CLI invocation's text", () => {
+    expect(
+      isTransientAgentFailure({
+        stdout: "",
+        stderr: "API Error: 529",
+        code: 1,
+        invocation: { transport: "cli" },
+      }),
+    ).toBe(true);
+  });
 });

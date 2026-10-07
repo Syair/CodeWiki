@@ -186,6 +186,30 @@ export type AgentToolObservation = {
 };
 
 /**
+ * A provider condition that another attempt can clear (COD-213). The one
+ * vocabulary both retry layers share: an API adapter retries a round on these,
+ * and when one outlasts those retries it reports it as
+ * {@link AgentInvocationTelemetry.transientCause}, which is what the pipeline's
+ * own single retry reads (`isTransientAgentFailure`). Anything else is final.
+ *
+ * - `rate-limit`: HTTP 429.
+ * - `unavailable`: HTTP 500 or 503.
+ * - `network`: the request never got a response.
+ * - `capacity`: a 200 whose finish reason says the provider lacked capacity.
+ * - `malformed-body`: a 200 whose body could not be read as JSON — a truncated
+ *   or corrupted transfer. The round may already have been billed, but
+ *   repeating one round costs a bounded fraction of the invocation that ending
+ *   here would throw away; the COD-205 baseline lost two flow trials, 913 s and
+ *   980 s of work, to exactly this.
+ */
+export type AgentTransientCause =
+  | "rate-limit"
+  | "unavailable"
+  | "network"
+  | "capacity"
+  | "malformed-body";
+
+/**
  * One step of an invocation's orchestration (COD-209), as an API adapter's
  * loop observes it. Counts, timings and bounded categories only, like
  * {@link AgentInvocationTelemetry}, which still carries the totals and the
@@ -209,7 +233,7 @@ export type AgentTraceEvent =
       round: number;
       /** 1-based attempt that failed and is being retried. */
       attempt: number;
-      cause: "rate-limit" | "unavailable" | "network";
+      cause: AgentTransientCause;
     }
   | {
       kind: "tool";
@@ -262,6 +286,13 @@ export type AgentInvocationTelemetry = {
   toolCalls?: Record<string, number>;
   /** Transient retry attempts beyond each round's first request. */
   retries?: number;
+  /**
+   * Set when the invocation ended because a transient condition outlasted the
+   * adapter's own retries (COD-213). An API adapter's verdict on transience is
+   * this field, never its prose. Absent for CLI transports, whose failures are
+   * still read from their text.
+   */
+  transientCause?: AgentTransientCause;
   /** Size evidence only, in characters — never the content itself. */
   requestChars?: number;
   responseChars?: number;

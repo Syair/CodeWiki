@@ -4,6 +4,7 @@ import type {
   AgentResult,
   AgentTerminalReason,
   AgentToolObservation,
+  AgentTransientCause,
   AgentTraceEvent,
   AgentUsage,
 } from "./agent";
@@ -27,6 +28,8 @@ const DEFAULT_BASE_URL = "https://api.deepseek.com";
 export const MAX_TOOL_ROUNDS = 24;
 const MAX_OUTPUT_TOKENS = 64_000;
 const TRANSIENT_STATUSES = new Set([429, 500, 503]);
+/** Requests one round may make: the first plus two transient retries. */
+const ROUND_ATTEMPTS = 3;
 
 type DeepSeekToolCall = {
   id?: unknown;
@@ -120,6 +123,20 @@ function providerError(status: number, detail?: string): string {
   return detail ? `${base} ${detail.slice(0, 500)}` : base;
 }
 
+/**
+ * A successful response's body, or null when it could not be read as JSON — a
+ * truncated or corrupted transfer, which is transient (COD-213). An abort while
+ * reading is rethrown so cancellation stays cancellation.
+ */
+async function readPayload(response: Response): Promise<DeepSeekChatResponse | null> {
+  try {
+    return (await response.json()) as DeepSeekChatResponse;
+  } catch (error) {
+    if ((error as Error).name === "AbortError") throw error;
+    return null;
+  }
+}
+
 async function errorDetail(response: Response): Promise<string | undefined> {
   try {
     const body = (await response.json()) as Record<string, unknown>;
@@ -168,12 +185,14 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
       const toolCallCounts: Record<string, number> = {};
       const invocation = (
         terminalReason: AgentTerminalReason,
+        transientCause?: AgentTransientCause,
       ): AgentInvocationTelemetry => ({
         transport: "api",
         terminalReason,
         apiRounds,
         toolCalls: { ...toolCallCounts },
         retries,
+        ...(transientCause ? { transientCause } : {}),
         requestChars: prompt.length,
         responseChars,
         toolResultChars,
@@ -230,12 +249,13 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         stderr: string,
         reason: AgentTerminalReason,
         code = 1,
+        transientCause?: AgentTransientCause,
       ): AgentResult => ({
         stdout: "",
         stderr,
         code,
         ...(hasMeasuredUsage ? { usage } : {}),
-        invocation: invocation(reason),
+        invocation: invocation(reason, transientCause),
       });
 
       // After MAX_TOOL_ROUNDS tool rounds, one final round runs with
@@ -270,11 +290,16 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         apiRounds += 1;
         const roundNumber = apiRounds;
         const roundStartedAt = Date.now();
-        let response: Response | null = null;
+        // One round, retried in place on any AgentTransientCause (COD-213).
+        // A retry repeats the identical request: nothing about it was wrong.
+        let payload: DeepSeekChatResponse | null = null;
+        let cause: AgentTransientCause | null = null;
+        let failedResponse: Response | null = null;
         let networkError: unknown = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
+        for (let attempt = 0; attempt < ROUND_ATTEMPTS; attempt++) {
+          cause = null;
           try {
-            response = await fetchImpl(endpoint, {
+            const response = await fetchImpl(endpoint, {
               method: "POST",
               headers: {
                 "Content-Type": "application/json",
@@ -283,54 +308,82 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
               body: JSON.stringify(body),
               signal: opts.signal,
             });
-            if (!TRANSIENT_STATUSES.has(response.status) || response.ok || attempt === 2) {
-              break;
+            if (!response.ok) {
+              if (!TRANSIENT_STATUSES.has(response.status)) {
+                return failure(
+                  providerError(response.status, await errorDetail(response)),
+                  "provider-error",
+                );
+              }
+              failedResponse = response;
+              cause = response.status === 429 ? "rate-limit" : "unavailable";
+            } else {
+              const parsed = await readPayload(response);
+              if (parsed === null) {
+                cause = "malformed-body";
+              } else {
+                // Usage is counted whether or not the round is kept: a
+                // response the provider reported is a response it billed.
+                if (parsed.usage) {
+                  addUsage(usage, parsed.usage);
+                  hasMeasuredUsage = true;
+                }
+                if (parsed.choices?.[0]?.finish_reason === "insufficient_system_resource") {
+                  cause = "capacity";
+                } else {
+                  payload = parsed;
+                }
+              }
             }
-            const status = response.status;
-            emit(() => ({
-              kind: "retry",
-              round: roundNumber,
-              attempt: attempt + 1,
-              cause: status === 429 ? "rate-limit" : "unavailable",
-            }));
-            retries += 1;
-            await sleep(attempt === 0 ? 250 : 750);
           } catch (error) {
             if (opts.signal?.aborted || (error as Error).name === "AbortError") {
               return failure("", "cancelled", 143);
             }
             networkError = error;
-            if (attempt === 2) break;
-            emit(() => ({ kind: "retry", round: roundNumber, attempt: attempt + 1, cause: "network" }));
-            retries += 1;
-            await sleep(attempt === 0 ? 250 : 750);
+            cause = "network";
           }
+          if (cause === null || attempt === ROUND_ATTEMPTS - 1) break;
+          const retrying = cause;
+          emit(() => ({ kind: "retry", round: roundNumber, attempt: attempt + 1, cause: retrying }));
+          retries += 1;
+          await sleep(attempt === 0 ? 250 : 750);
         }
 
-        if (!response) {
-          const message =
-            networkError instanceof Error ? networkError.message : String(networkError);
+        if (payload === null) {
+          // Retries ran out on a transient cause. The terminal reasons are the
+          // ones these failures always had; `transientCause` is what tells the
+          // pipeline that one more attempt, later, is worth making.
+          const last = cause ?? "network";
+          if (last === "network") {
+            const message =
+              networkError instanceof Error ? networkError.message : String(networkError);
+            return failure(
+              `DeepSeek request could not be completed: ${message}`,
+              "network-error",
+              1,
+              last,
+            );
+          }
+          if (last === "malformed-body") {
+            return failure("DeepSeek returned invalid JSON.", "malformed-response", 1, last);
+          }
+          if (last === "capacity") {
+            return failure(
+              "DeepSeek had insufficient inference capacity.",
+              "provider-capacity",
+              1,
+              last,
+            );
+          }
           return failure(
-            `DeepSeek request could not be completed: ${message}`,
-            "network-error",
-          );
-        }
-        if (!response.ok) {
-          return failure(
-            providerError(response.status, await errorDetail(response)),
+            providerError(
+              failedResponse?.status ?? 503,
+              failedResponse ? await errorDetail(failedResponse) : undefined,
+            ),
             "provider-error",
+            1,
+            last,
           );
-        }
-
-        let payload: DeepSeekChatResponse;
-        try {
-          payload = (await response.json()) as DeepSeekChatResponse;
-        } catch {
-          return failure("DeepSeek returned invalid JSON.", "malformed-response");
-        }
-        if (payload.usage) {
-          addUsage(usage, payload.usage);
-          hasMeasuredUsage = true;
         }
         emit(() => {
           const choice = payload.choices?.[0];
@@ -364,12 +417,6 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         }
         if (choice.finish_reason === "content_filter") {
           return failure("DeepSeek filtered the response content.", "content-filter");
-        }
-        if (choice.finish_reason === "insufficient_system_resource") {
-          return failure(
-            "DeepSeek had insufficient inference capacity.",
-            "provider-capacity",
-          );
         }
 
         const calls = toolCalls(message);

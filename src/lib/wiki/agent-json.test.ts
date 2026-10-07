@@ -247,6 +247,45 @@ describe("generateValidatedJson", () => {
     expect(agent.calls.map((c) => c.prompt)).toEqual(["first", "first"]);
   });
 
+  it("retries an API invocation the adapter marked transient, and nothing else (COD-213)", async () => {
+    const malformed = {
+      stdout: "",
+      stderr: "DeepSeek returned invalid JSON.",
+      code: 1,
+      invocation: {
+        transport: "api" as const,
+        terminalReason: "malformed-response" as const,
+        transientCause: "malformed-body" as const,
+      },
+    };
+    const run = (respond: Parameters<typeof createFakeAgent>[0]["respond"]) => {
+      const agent = createFakeAgent({ respond });
+      return {
+        agent,
+        result: generateValidatedJson<S, number>({
+          agent,
+          label: "Categorizing",
+          buildPrompt: () => "first",
+          extract,
+          schema: Schema,
+          transform: (d) => ({ value: d.n }),
+          transientBackoffMs: 1,
+          sleep: async () => {},
+        }),
+      };
+    };
+
+    const retried = run([malformed, '{"n":7}']);
+    expect(await retried.result).toEqual({ ok: true, value: 7 });
+    expect(retried.agent.calls).toHaveLength(2);
+
+    const { invocation: _cause, ...final } = malformed;
+    void _cause;
+    const terminal = run([{ ...final, invocation: { transport: "api", terminalReason: "malformed-response" } }]);
+    expect((await terminal.result).ok).toBe(false);
+    expect(terminal.agent.calls).toHaveLength(1);
+  });
+
   it("does not spend the validation budget on transient retries", async () => {
     const agent = createFakeAgent({
       respond: [OVERLOADED, "no json here", OVERLOADED, '{"n":1}'],

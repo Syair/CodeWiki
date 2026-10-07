@@ -177,6 +177,95 @@ describe("createDeepSeekAgent", () => {
     expect(response.invocation).toMatchObject({ retries: 2, apiRounds: 1 });
   });
 
+  it("retries a 2xx body that is not JSON, and completes (COD-213)", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      return request === 1
+        ? new Response('{"choices":[{"message":{"content":"trunc', { status: 200 })
+        : completion("ok");
+    }) as typeof fetch;
+    const events: AgentTraceEvent[] = [];
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+
+    const response = await agent.invoke("p", { onTraceEvent: (e) => events.push(e) });
+
+    expect(response).toMatchObject({ code: 0, stdout: "ok" });
+    expect(response.invocation).toMatchObject({ retries: 1, apiRounds: 1 });
+    expect(response.invocation?.transientCause).toBeUndefined();
+    expect(events).toContainEqual({ kind: "retry", round: 1, attempt: 1, cause: "malformed-body" });
+  });
+
+  it("reports an unreadable body that outlasts its retries as transient", async () => {
+    const fetchImpl = vi.fn(async () => new Response("<html>gateway</html>", { status: 200 })) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+
+    const response = await agent.invoke("p");
+
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(response).toMatchObject({ code: 1, stderr: "DeepSeek returned invalid JSON." });
+    expect(response.invocation).toMatchObject({
+      terminalReason: "malformed-response",
+      transientCause: "malformed-body",
+      retries: 2,
+    });
+  });
+
+  it("retries an insufficient-capacity finish, counting the billed usage", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      return request === 1
+        ? json({
+            choices: [{ finish_reason: "insufficient_system_resource", message: { content: "" } }],
+            usage: { prompt_tokens: 7, completion_tokens: 0 },
+          })
+        : completion("ok", { prompt_tokens: 10, completion_tokens: 2 });
+    }) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+
+    const response = await agent.invoke("p");
+
+    expect(response).toMatchObject({ code: 0, stdout: "ok" });
+    expect(response.usage).toMatchObject({ inputTokens: 17, outputTokens: 2 });
+  });
+
+  it("marks only transient exhaustion as transient", async () => {
+    const exhausted = await createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl: vi.fn(async () => json({ error: { message: "busy" } }, 429)) as typeof fetch,
+      sleep: async () => {},
+    }).invoke("p");
+    expect(exhausted.invocation).toMatchObject({
+      terminalReason: "provider-error",
+      transientCause: "rate-limit",
+    });
+    expect(exhausted.stderr).toMatch(/rate or concurrency limit/);
+
+    const offline = await createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl: vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch,
+      sleep: async () => {},
+    }).invoke("p");
+    expect(offline.invocation).toMatchObject({ terminalReason: "network-error", transientCause: "network" });
+
+    const auth = await createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl: vi.fn(async () => json({ error: { message: "no" } }, 401)) as typeof fetch,
+    }).invoke("p");
+    expect(auth.invocation?.transientCause).toBeUndefined();
+
+    // A readable 200 with no choice is the response being wrong, not the
+    // transfer: final, and not retried.
+    const noChoice = vi.fn(async () => json({ choices: [] })) as typeof fetch;
+    const empty = await createDeepSeekAgent({ apiKey: "key", fetchImpl: noChoice }).invoke("p");
+    expect(noChoice).toHaveBeenCalledTimes(1);
+    expect(empty.invocation).toMatchObject({ terminalReason: "malformed-response" });
+    expect(empty.invocation?.transientCause).toBeUndefined();
+  });
+
   it("rejects truncated output instead of passing partial generated content", async () => {
     const fetchImpl = vi.fn(async () =>
       json({
