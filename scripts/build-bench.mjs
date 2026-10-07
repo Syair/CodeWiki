@@ -39,6 +39,7 @@ await build({
     join(root, "scripts", "bench-seed.ts"),
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
+    join(root, "scripts", "bench-impact.ts"),
   ],
   outdir: join(root, ".bench"),
   outExtension: { ".js": ".mjs" },

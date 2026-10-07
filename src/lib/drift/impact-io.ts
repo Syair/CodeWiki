@@ -1,0 +1,256 @@
+/**
+ * The I/O half of impact analysis (COD-210). It gathers, for one revision
+ * pair, what `planImpact` decides over:
+ *
+ * - what changed, symbol by symbol (tree-sitter at both revisions);
+ * - which Pages cite what;
+ * - the per-symbol drift verdict of every Page citing a changed file;
+ * - who imports each changed file, and which changed names they use.
+ *
+ * The working tree at `root` must be checked out at `after`, with the wiki as
+ * it stood at `before`. That is exactly what the benchmark's diff anchor
+ * provides.
+ */
+
+import { execFile as execFileCb } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { promisify } from "node:util";
+import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
+import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { checkDriftForPaths } from "./affected";
+import { contentHash } from "./hash";
+import { indexSymbols } from "./symbol-index";
+import { langForPath } from "./treesitter";
+import type { ChangedFile, DirectState, ImpactPage, Importer } from "./impact";
+
+const execFile = promisify(execFileCb);
+const SHA = /^[0-9a-f]{4,64}$/i;
+const WIKI_DIR = ".codewiki";
+
+async function git(cwd: string, args: string[]): Promise<string> {
+  const { stdout } = await execFile("git", args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
+  return stdout;
+}
+
+async function showAt(root: string, sha: string, path: string): Promise<string | null> {
+  try {
+    return await git(root, ["show", `${sha}:${path}`]);
+  } catch {
+    return null;
+  }
+}
+
+type Declaration = { hash: string; containers: Set<string> };
+
+/**
+ * A declaration's text without comments, for comparison only. A comment-only
+ * edit changes no behavior: rewording `GitPort`'s doc comments must not count
+ * as a change to every caller of the git port. The cut is lexical and errs
+ * toward keeping text: a `//` inside a string is left alone when it follows a
+ * quote or a colon (URLs).
+ */
+export function withoutComments(text: string, lang: string): string {
+  if (lang === "python") return text.replace(/(^|\s)#.*$/gm, "$1");
+  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+}
+
+/** Every declaration's text hash under its name, joined where a name repeats, and what encloses it. */
+async function declarations(source: string | null, path: string): Promise<Map<string, Declaration> | null> {
+  const lang = langForPath(path);
+  if (!lang) return null;
+  if (source === null) return new Map();
+  try {
+    const index = await indexSymbols(source, lang);
+    return new Map(
+      [...index].map(([name, entries]) => [
+        name,
+        {
+          hash: contentHash(entries.map((e) => withoutComments(e.text, lang)).join("\n")),
+          containers: new Set(entries.flatMap((e) => (e.container ? [e.container] : []))),
+        },
+      ]),
+    );
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Attribute a change to the most specific declarations it touched. An object
+ * literal or class whose text changed only because one member did is not
+ * itself the change: `systemGit` holds dozens of methods, and naming it would
+ * reach every importer of the git port. A container stays when nothing inside
+ * it explains the change.
+ */
+export function mostSpecific(
+  names: { changed: string[]; added: string[]; removed: string[] },
+  containerOf: (name: string) => ReadonlySet<string>,
+): { changed: string[]; added: string[]; removed: string[] } {
+  const touched = [...names.changed, ...names.added, ...names.removed];
+  const explained = new Set<string>();
+  for (const name of touched) for (const container of containerOf(name)) explained.add(container);
+  return {
+    changed: names.changed.filter((name) => !explained.has(name)),
+    added: names.added,
+    removed: names.removed,
+  };
+}
+
+/** `git diff --name-status -M` between two revisions, outside the wiki. */
+export async function changedFiles(root: string, before: string, after: string): Promise<ChangedFile[]> {
+  if (!SHA.test(before) || !SHA.test(after)) throw new Error("impact analysis needs two hex revisions");
+  const fields = (await git(root, ["diff", "--name-status", "-z", "-M", before, after])).split("\0");
+  const out: ChangedFile[] = [];
+  for (let i = 0; i < fields.length; ) {
+    const code = fields[i];
+    if (!code) {
+      i += 1;
+      continue;
+    }
+    const renamed = code.startsWith("R") || code.startsWith("C");
+    const oldPath = renamed ? fields[i + 1] : undefined;
+    const path = renamed ? fields[i + 2] : fields[i + 1];
+    i += renamed ? 3 : 2;
+    if (!path || path === WIKI_DIR || path.startsWith(`${WIKI_DIR}/`)) continue;
+    const status: ChangedFile["status"] = renamed
+      ? "renamed"
+      : code === "A"
+        ? "added"
+        : code === "D"
+          ? "deleted"
+          : "modified";
+    const [then, now] = await Promise.all([
+      declarations(status === "added" ? null : await showAt(root, before, oldPath ?? path), oldPath ?? path),
+      declarations(status === "deleted" ? null : await showAt(root, after, path), path),
+    ]);
+    let symbols: ChangedFile["symbols"] = null;
+    if (then && now) {
+      const changed: string[] = [];
+      const added: string[] = [];
+      const removed: string[] = [];
+      for (const name of new Set([...then.keys(), ...now.keys()])) {
+        const a = then.get(name);
+        const b = now.get(name);
+        if (a === undefined) added.push(name);
+        else if (b === undefined) removed.push(name);
+        else if (a.hash !== b.hash) changed.push(name);
+      }
+      symbols = mostSpecific(
+        { changed: changed.sort(), added: added.sort(), removed: removed.sort() },
+        (name) => new Set([...(then.get(name)?.containers ?? []), ...(now.get(name)?.containers ?? [])]),
+      );
+    }
+    out.push({ path, status, ...(oldPath ? { oldPath } : {}), symbols });
+  }
+  return out;
+}
+
+function mentions(text: string, names: readonly string[]): string[] {
+  return names.filter((name) => new RegExp(`(?<![\\w$])${name.replace(/[$]/g, "\\$")}(?![\\w$])`).test(text));
+}
+
+/**
+ * Everything `planImpact` needs. `importers` is null when the import graph
+ * could not be built, which the plan treats as an incomplete analysis.
+ */
+export async function gatherImpactInput(input: {
+  root: string;
+  wikiDir: string;
+  before: string;
+  after: string;
+}): Promise<{ changes: ChangedFile[]; pages: ImpactPage[]; importers: Map<string, Importer[]> | null }> {
+  const { root, wikiDir } = input;
+  const changes = await changedFiles(root, input.before, input.after);
+  const changedPaths = [...new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])))];
+
+  const loaded = await loadWikiPages(wikiDir);
+  const drift = changedPaths.length ? await checkDriftForPaths({ cwd: root, wikiDir }, changedPaths) : null;
+  const directBySlug = new Map<string, DirectState>(
+    drift?.ok ? drift.pages.map((page) => [page.slug, page.state]) : [],
+  );
+  const staleBySlug = new Map(
+    drift?.ok
+      ? drift.pages.map((page) => [
+          page.slug,
+          page.refs
+            .filter((r) => r.status === "stale" || r.status === "broken")
+            .map((r) => (r.ref.kind === "symbol" ? { path: r.ref.path, symbol: r.ref.symbol } : { path: r.ref.path })),
+        ])
+      : [],
+  );
+  const touchedNames = [
+    ...new Set(changes.flatMap((c) => (c.symbols ? [...c.symbols.changed, ...c.symbols.removed, ...c.symbols.added] : []))),
+  ];
+  const pages: ImpactPage[] = loaded.flatMap((page) =>
+    page.frontmatter
+      ? [
+          {
+            slug: page.slug,
+            id: page.id,
+            refs: page.frontmatter.references.map((ref) =>
+              ref.kind === "symbol" ? { path: ref.path, symbol: ref.symbol } : { path: ref.path },
+            ),
+            direct: directBySlug.get(page.slug) ?? (drift && !drift.ok ? "unknown" : null),
+            ...(staleBySlug.has(page.slug)
+              ? { staleRefs: staleBySlug.get(page.slug)!, mentions: mentions(page.body ?? "", touchedNames) }
+              : {}),
+          },
+        ]
+      : [],
+  );
+
+  const names = [...new Set(changes.flatMap((c) => (c.symbols ? [...c.symbols.changed, ...c.symbols.removed] : [])))];
+  let importers: Map<string, Importer[]> | null;
+  try {
+    const graph = await loadImportGraph({ cwd: root, wikiDir: null });
+    const reverse = new Map<string, string[]>();
+    for (const edge of graph.edges) {
+      const list = reverse.get(edge.to) ?? [];
+      list.push(edge.from);
+      reverse.set(edge.to, list);
+    }
+    importers = new Map();
+    const cited = new Map<string, Set<string>>();
+    for (const page of pages) {
+      for (const ref of page.refs) {
+        if (!ref.symbol) continue;
+        const set = cited.get(ref.path) ?? new Set<string>();
+        set.add(ref.symbol);
+        cited.set(ref.path, set);
+      }
+    }
+    const describe = async (path: string): Promise<Importer> => {
+      const text = await readFile(join(root, path), "utf8").catch(() => "");
+      const used = mentions(text, names);
+      const symbolMentions: Record<string, string[]> = {};
+      const lang = langForPath(path);
+      const symbols = cited.get(path);
+      if (lang && symbols && used.length) {
+        const index = await indexSymbols(text, lang).catch(() => null);
+        for (const symbol of symbols) {
+          const bare = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
+          const entries = index?.get(bare);
+          if (entries) symbolMentions[symbol] = mentions(entries.map((e) => e.text).join("\n"), used);
+        }
+      }
+      return { path, mentions: used, symbolMentions };
+    };
+    // Two hops at most: the importers of changed files, and theirs.
+    const frontier = new Set(changes.filter((c) => c.symbols && (c.symbols.changed.length || c.symbols.removed.length)).map((c) => c.path));
+    for (let hop = 0; hop < 2; hop += 1) {
+      const next = new Set<string>();
+      for (const path of frontier) {
+        if (importers.has(path)) continue;
+        const list = await Promise.all((reverse.get(path) ?? []).sort().map(describe));
+        importers.set(path, list);
+        for (const importer of list) next.add(importer.path);
+      }
+      frontier.clear();
+      for (const path of next) frontier.add(path);
+    }
+  } catch {
+    importers = null;
+  }
+  return { changes, pages, importers };
+}
