@@ -39,6 +39,8 @@ import { checkDriftForPaths } from "@/lib/drift/affected";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { runAskTurn } from "@/lib/wiki/ask";
+import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import type { EvidencePack } from "@/lib/evidence/pack";
 import { generatePage } from "@/lib/wiki/generate-page";
 import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
 import { refreshPages } from "@/lib/wiki/page-refresh";
@@ -317,11 +319,19 @@ async function refreshAffected(agent: Agent, anchor: DiffAnchor): Promise<DiffOu
   return diffOutputOf(refreshed, referencesAfter, slugToPageId);
 }
 
+/** What a treatment changes about how a workflow is driven. */
+export type DriveOptions = {
+  /** Pre-select an EvidencePack into the qa prompt (COD-204). */
+  evidence?: AskEvidenceOptions;
+  onEvidencePack?: (pack: EvidencePack) => void;
+};
+
 /** Dispatch one case to its workflow driver. A diff case needs a {@link DiffAnchor}. */
 export async function driveCase(
   benchCase: BenchCase,
   agent: Agent,
   anchor: Anchor | DiffAnchor,
+  options: DriveOptions = {},
 ): Promise<DriveResult> {
   if (benchCase.workflow === "qa") {
     const result = await runAskTurn({
@@ -329,6 +339,9 @@ export async function driveCase(
       cwd: anchor.root,
       wikiDir: anchor.wikiDir,
       question: benchCase.question,
+      ...(options.evidence
+        ? { evidence: { ...options.evidence, onPack: options.onEvidencePack } }
+        : {}),
     });
     const output = qaOutputOf(result);
     return {

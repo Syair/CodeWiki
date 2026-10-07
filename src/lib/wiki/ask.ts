@@ -23,6 +23,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents";
+import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import type { EvidencePack } from "@/lib/evidence/pack";
 import { loadPageBodyCorpus, pageBodyHits } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
@@ -458,6 +460,8 @@ export function buildAskPrompt(input: {
   map: RoutingMap | null;
   /** Pre-retrieved passages for the degraded (no tool channel) form. */
   passages?: { slug: string; pageTitle: string; heading: string | null; passage: string }[];
+  /** Pre-selected evidence (COD-204); absent, the prompt is the baseline's. */
+  evidence?: EvidencePack;
   validationErrors?: readonly string[];
 }): string {
   const sections = [
@@ -481,6 +485,8 @@ export function buildAskPrompt(input: {
           ),
         ].join("\n")
       : "",
+    "",
+    input.evidence ? renderAskEvidence(input.evidence) : "",
     "",
     RESPONSE_CONTRACT,
     "",
@@ -579,6 +585,11 @@ export type RunAskTurnInput = {
   /** The CodeWiki app root for the CLI MCP attachment; defaults to cwd of
    * the server process. Injectable for tests. */
   appRoot?: string;
+  /**
+   * Pre-select an EvidencePack into the prompt (COD-204). Off by default: the
+   * baseline's prompt is unchanged byte for byte. The tools stay available.
+   */
+  evidence?: AskEvidenceOptions & { onPack?: (pack: EvidencePack) => void };
 };
 
 /**
@@ -617,6 +628,12 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
       });
     }
 
+    let evidence: EvidencePack | undefined;
+    if (input.evidence) {
+      evidence = await askEvidencePack(target, question, input.evidence);
+      input.evidence.onPack?.(evidence);
+    }
+
     const outcome = await generateValidatedJson({
       agent,
       label: "Ask",
@@ -626,6 +643,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
           window,
           map,
           ...(degraded ? { passages } : {}),
+          ...(evidence ? { evidence } : {}),
           validationErrors: errors,
         }),
       extract: (stdout) => extractJson(stdout, { requiredKey: "answer" }),

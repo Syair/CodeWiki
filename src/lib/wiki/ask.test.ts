@@ -3,6 +3,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents/agent";
+import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
+import { answer, callTools, createScriptedModel } from "@/lib/agents/runtime/scripted-model";
+import type { EvidencePack } from "@/lib/evidence/pack";
 import { captureReferenceHashes } from "@/lib/drift";
 import { _clearPageBodyCorpusCache } from "./body-search";
 import {
@@ -380,5 +383,72 @@ describe("observeAskTool (COD-209)", () => {
     expect(observeAskTool(JSON.stringify({ error: 'No page matches "x"' })).outcome).toBe("not-found");
     expect(observeAskTool(JSON.stringify({ error: 'Unknown tool "y"' })).outcome).toBe("unknown-tool");
     expect(observeAskTool("not json").outcome).toBe("error");
+  });
+});
+
+describe("runAskTurn with an EvidencePack (COD-204)", () => {
+  const answered = JSON.stringify({
+    answer: "A stale page is refreshed.",
+    pages: [{ slug: "drift-detection" }],
+    quotes: [{ slug: "drift-detection", quote: "A stale page is refreshed in place" }],
+  });
+
+  it("leaves the prompt as the baseline's when evidence is off", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "api" });
+    await runAskTurn({ agent, cwd, wikiDir, question: "how is a stale page repaired?" });
+    expect(agent.calls[0].prompt).not.toContain("## Evidence pack");
+  });
+
+  it("pre-selects verbatim Page prose into the prompt and reports the pack", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "api" });
+    const packs: EvidencePack[] = [];
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: "how is a stale page repaired?",
+      evidence: { config: { budgetTokens: 2000 }, onPack: (pack) => packs.push(pack) },
+    });
+    expect(result.status).toBe("answered");
+    expect(packs).toHaveLength(1);
+    const [pack] = packs;
+    expect(pack.items[0]).toMatchObject({ id: "wiki:drift-detection#1", form: "full" });
+    expect(pack.usedTokens).toBeLessThanOrEqual(2000);
+    // The worktree is no repository, so the revision is the wiki's alone.
+    expect(pack.revision.sha).toBeNull();
+    const prompt = agent.calls[0].prompt;
+    expect(prompt).toContain("## Evidence pack");
+    expect(prompt).toContain("### [drift-detection] Drift detection › Repair");
+    expect(prompt).toContain("A stale page is refreshed in place; a broken one asks for investigation.");
+    // The tools stay available: the pack narrows the search, it does not replace it.
+    expect(agent.calls[0].opts.toolset).toBeDefined();
+  });
+
+  it("drives the native runtime with the pack in its first request", async () => {
+    const model = createScriptedModel([
+      callTools({ id: "c1", name: "get_page", arguments: JSON.stringify({ ref: "drift-detection" }) }),
+      answer(answered),
+    ]);
+    const agent = createNativeAgent({
+      id: "scripted",
+      adapter: model,
+      repositoryTools: [],
+      createTools: () => {
+        throw new Error("Ask injects its own toolset");
+      },
+    });
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: "how is a stale page repaired?",
+      evidence: { config: { budgetTokens: 2000 } },
+    });
+    expect(result.status).toBe("answered");
+    if (result.status !== "answered") return;
+    expect(result.quotes[0]?.verified).toBe(true);
+    const user = model.requests[0].messages.find((message) => message.role === "user");
+    expect(user && "content" in user ? user.content : "").toContain("## Evidence pack");
+    expect(model.requests[0].tools?.map((tool) => tool.function.name)).toContain("get_page");
   });
 });

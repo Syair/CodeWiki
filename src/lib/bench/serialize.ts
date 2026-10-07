@@ -175,6 +175,11 @@ export function renderReport(run: RunAggregate): string {
     `- agent: \`${treatment.agent.id}\` · model \`${treatment.agent.model ?? "—"}\` · effort \`${treatment.agent.effort ?? "—"}\` · transport \`${treatment.agent.transport}\``,
     `- prompt templates: \`${treatment.promptTemplateDigest}\``,
     `- repository tools: \`${treatment.repositoryTools ?? "baseline"}\``,
+    `- evidence pack: ${
+      treatment.evidence
+        ? `\`v${treatment.evidence.version}\` · ${treatment.evidence.budgetTokens} tokens · ${treatment.evidence.retrieval} · ${treatment.evidence.overflow} · ${treatment.evidence.workflows.join(", ")}`
+        : "`none`"
+    }`,
     `- codewiki: \`${treatment.codewikiSha ?? "—"}\``,
     "",
     "## Environment",

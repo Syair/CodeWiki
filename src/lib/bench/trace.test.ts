@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentToolObservation } from "@/lib/agents/agent";
+import { evidencePackSummary, selectEvidencePack } from "@/lib/evidence/pack";
 
 import {
   MAX_TRACE_EVENTS,
@@ -303,6 +304,29 @@ describe("summarizeTrial", () => {
       validationAttempts: 1,
       truncated: false,
     });
+  });
+
+  it("reduces an EvidencePack event to its size, and survives a parse round trip", () => {
+    const pack = evidencePackSummary(
+      selectEvidencePack({
+        task: { workflow: "qa", query: "q" },
+        revision: { sha: null },
+        candidates: [
+          { id: "p#0", kind: "page-section", location: { slug: "p" }, provenance: "t", signals: { query: 1 }, text: "abcd" },
+        ],
+        config: { budgetTokens: 100 },
+      }),
+    );
+    const events: TraceEvent[] = [start(), { kind: "evidence-pack", pack }, end()];
+    const parsed = parseTrace(traceToJsonl(events));
+    expect(parsed.problems).toEqual([]);
+    expect(summarizeTrial(parsed.events).evidence).toEqual({
+      packId: pack.packId,
+      budgetTokens: 100,
+      usedTokens: 1,
+      items: 1,
+    });
+    expect(summarizeTrial([start(), end()]).evidence).toBeNull();
   });
 
   it("marks a crashed trial incomplete rather than failed", () => {

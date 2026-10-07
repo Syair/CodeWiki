@@ -1,0 +1,240 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_EVIDENCE_CONFIG,
+  compareCandidates,
+  estimateTokens,
+  evidencePackSummary,
+  resolveEvidenceConfig,
+  scoreCandidate,
+  selectEvidencePack,
+  truncateToTokens,
+  type EvidenceCandidate,
+} from "./pack";
+
+const task = { workflow: "qa", query: "how is the pool bounded?" };
+const revision = { sha: "a".repeat(40), wiki: "w1" };
+
+function candidate(
+  id: string,
+  query: number,
+  text: string,
+  extra: Partial<EvidenceCandidate> = {},
+): EvidenceCandidate {
+  return {
+    id,
+    kind: "page-section",
+    location: { slug: id.split("#")[0], title: `Title ${id}`, heading: `Heading ${id}` },
+    provenance: "test",
+    signals: { query },
+    text,
+    ...extra,
+  };
+}
+
+/** `tokens` tokens of words at the default 4 characters per token. */
+function words(tokens: number): string {
+  return "abc ".repeat(tokens);
+}
+
+describe("selectEvidencePack", () => {
+  it("is byte-stable for identical inputs, whatever the candidate order", () => {
+    const candidates = [
+      candidate("b#0", 0.8, words(50)),
+      candidate("a#0", 0.9, words(50)),
+      candidate("c#0", 0.4, words(50)),
+    ];
+    const one = selectEvidencePack({ task, revision, candidates, config: { budgetTokens: 120 } });
+    const two = selectEvidencePack({ task, revision, candidates, config: { budgetTokens: 120 } });
+    const shuffled = selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidates[2], candidates[0], candidates[1]],
+      config: { budgetTokens: 120 },
+    });
+    expect(JSON.stringify(two)).toBe(JSON.stringify(one));
+    expect(shuffled.items.map((item) => item.id)).toEqual(one.items.map((item) => item.id));
+    expect(shuffled.packId).toBe(one.packId);
+  });
+
+  it("orders by score, then kind specificity, then id in code-unit order", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("b#0", 0.5, "tie b"),
+        candidate("B#0", 0.5, "tie upper B"),
+        candidate("a#0", 0.5, "tie a"),
+        candidate("sym", 0.5, "tie symbol", { kind: "symbol-window", location: { path: "x.ts", symbol: "f" } }),
+        candidate("top", 0.9, "top"),
+      ],
+    });
+    expect(pack.items.map((item) => item.id)).toEqual(["top", "sym", "B#0", "a#0", "b#0"]);
+    expect(pack.items.map((item) => item.rank)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("never exceeds the budget, and lets a smaller candidate fill the space a large one could not", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("first#0", 0.9, words(60)),
+        candidate("huge#0", 0.8, words(500)),
+        candidate("small#0", 0.7, words(30)),
+      ],
+      config: { budgetTokens: 100, overflow: "drop" },
+    });
+    expect(pack.usedTokens).toBeLessThanOrEqual(100);
+    expect(pack.items.map((item) => item.id)).toEqual(["first#0", "small#0"]);
+    expect(pack.dropped).toEqual([
+      expect.objectContaining({ id: "huge#0", reason: "over-budget", fullTokens: 500 }),
+    ]);
+  });
+
+  it("truncates one large symbol to the remaining budget at a line break", () => {
+    const body = Array.from({ length: 200 }, (_, i) => `const line${i} = ${i};`).join("\n");
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("big", 0.9, body, { kind: "symbol-window", location: { path: "big.ts", symbol: "big" } }),
+      ],
+      config: { budgetTokens: 200 },
+    });
+    const [item] = pack.items;
+    expect(item.form).toBe("truncated");
+    expect(item.tokens).toBeLessThanOrEqual(200);
+    expect(item.fullTokens).toBe(estimateTokens(body, 4));
+    expect(body.startsWith(item.text)).toBe(true);
+    expect(body[item.text.length]).toBe("\n");
+    expect(item.reason).toMatch(/truncated \d+→\d+ tokens/);
+  });
+
+  it("summarizes under the summary policy, and drops a candidate with no summary", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("long#0", 0.9, words(400), { summary: "A short summary of the long section." }),
+        candidate("bare#0", 0.8, words(400)),
+      ],
+      config: { budgetTokens: 100, overflow: "summary" },
+    });
+    expect(pack.items).toEqual([
+      expect.objectContaining({ id: "long#0", form: "summary", text: "A short summary of the long section." }),
+    ]);
+    expect(pack.dropped).toEqual([expect.objectContaining({ id: "bare#0", reason: "over-budget" })]);
+  });
+
+  it("does not include a partial item smaller than minPartialTokens", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidate("a#0", 0.9, words(90)), candidate("b#0", 0.8, words(90))],
+      config: { budgetTokens: 120, minPartialTokens: 64 },
+    });
+    expect(pack.items.map((item) => item.id)).toEqual(["a#0"]);
+    expect(pack.dropped[0]).toMatchObject({ id: "b#0", reason: "over-budget" });
+  });
+
+  it("records every exclusion reason", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [
+        candidate("a#0", 0.9, "kept"),
+        candidate("a#0", 0.9, "a second a#0"),
+        candidate("blank#0", 0.9, "   "),
+        candidate("weak#0", 0.01, "too weak"),
+        candidate("extra#0", 0.5, "past the item cap"),
+      ],
+      config: { maxItems: 1 },
+    });
+    expect(pack.items.map((item) => item.id)).toEqual(["a#0"]);
+    expect(Object.fromEntries(pack.dropped.map((d) => [d.id, d.reason]))).toEqual({
+      "a#0": "duplicate",
+      "blank#0": "empty",
+      "weak#0": "below-min-score",
+      "extra#0": "max-items",
+    });
+    expect(pack.candidateCount).toBe(5);
+  });
+
+  it("changes its id when the repository revision changes, and only its revision", () => {
+    const candidates = [candidate("a#0", 0.9, "same text")];
+    const before = selectEvidencePack({ task, revision, candidates });
+    const after = selectEvidencePack({ task, revision: { ...revision, sha: "b".repeat(40) }, candidates });
+    expect(after.packId).not.toBe(before.packId);
+    expect(after.items).toEqual(before.items);
+  });
+
+  it("explains each item by its strongest weighted signals", () => {
+    const pack = selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidate("a#0", 0.6, "text", { signals: { query: 0.6, title: 1, test: 1 } })],
+    });
+    // test carries no weight by default, so it does not explain the choice.
+    expect(pack.items[0].reason).toBe("score 0.41 (query 0.6, title 1); fits whole");
+    expect(pack.items[0].signals).toEqual({ query: 0.6, title: 1, test: 1 });
+  });
+
+  it("records the configuration it ran with", () => {
+    const pack = selectEvidencePack({ task, revision, candidates: [], config: { budgetTokens: 2000 } });
+    expect(pack.config).toEqual({ ...DEFAULT_EVIDENCE_CONFIG, budgetTokens: 2000 });
+    expect(pack.items).toEqual([]);
+    expect(pack.retrieval).toBeNull();
+  });
+});
+
+describe("scoring", () => {
+  it("clamps signals to [0, 1] and ignores non-finite ones", () => {
+    const weights = resolveEvidenceConfig().weights;
+    expect(scoreCandidate({ query: 2, title: Number.NaN }, weights)).toBe(weights.query);
+    expect(scoreCandidate({ query: -1 }, weights)).toBe(0);
+  });
+
+  it("takes weight overrides signal by signal", () => {
+    const config = resolveEvidenceConfig({ weights: { test: 0.3 } as never });
+    expect(config.weights.test).toBe(0.3);
+    expect(config.weights.query).toBe(DEFAULT_EVIDENCE_CONFIG.weights.query);
+  });
+
+  it("compares with a total order", () => {
+    const a = { score: 0.5, kind: "page" as const, id: "a" };
+    expect(compareCandidates(a, { ...a })).toBe(0);
+    expect(compareCandidates(a, { ...a, score: 0.6 })).toBeGreaterThan(0);
+  });
+});
+
+describe("truncateToTokens", () => {
+  it("returns text that fits unchanged", () => {
+    expect(truncateToTokens("short", 10, 4)).toBe("short");
+  });
+
+  it("cuts at a word when no line break is near", () => {
+    expect(truncateToTokens("alpha beta gamma delta", 3, 4)).toBe("alpha beta");
+  });
+
+  it("hard-cuts text with no break in its second half", () => {
+    expect(truncateToTokens("x".repeat(100), 5, 4)).toBe("x".repeat(20));
+  });
+});
+
+describe("evidencePackSummary", () => {
+  it("keeps decisions and identifiers but no evidence text, prose label or query", () => {
+    const pack = selectEvidencePack({
+      task: { workflow: "qa", query: "secret question text" },
+      revision,
+      candidates: [candidate("page#0", 0.9, "SOURCE CONTENT"), candidate("page#1", 0.01, "WEAK CONTENT")],
+    });
+    const summary = JSON.stringify(evidencePackSummary(pack));
+    expect(summary).not.toContain("SOURCE CONTENT");
+    expect(summary).not.toContain("WEAK CONTENT");
+    expect(summary).not.toContain("secret question text");
+    expect(summary).not.toContain("Title page");
+    expect(summary).not.toContain("Heading page");
+    expect(summary).toContain(pack.packId);
+    expect(summary).toContain('"slug":"page"');
+    expect(summary).toContain("below-min-score");
+  });
+});
