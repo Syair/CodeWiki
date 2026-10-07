@@ -152,6 +152,12 @@ baseline's.
   limits and overflow policy. Each trace records the pack the trial selected,
   as an `evidence-pack` event that has ids, scores, forms, digests and reasons
   but no evidence text. `flow` and `diff` are unaffected.
+- `--retrieval lexical|expanded|hybrid|reranked` (COD-207, with `--evidence`)
+  picks the strategy that proposes the pack's candidates. The default is
+  `hybrid`. `pnpm bench:retrieval [--budget N]` is the offline half of the
+  study. It derives known-answer queries from the anchored wiki and reports
+  Recall@K, MRR, pack recall, evidence precision and latency per strategy and
+  query type, with no Agent call. See `bench/experiments/cod-207-retrieval.md`.
 
 ## Results
 

@@ -54,6 +54,13 @@ export const STRATEGY_IDENTITY: Record<RetrievalStrategy, { name: string; versio
   reranked: { name: "wiki-reranked", version: 1 },
 };
 
+/**
+ * The strategy an EvidencePack uses unless told otherwise: `hybrid`, which led
+ * the COD-207 study offline (MRR 0.829 vs 0.798 for lexical) and end to end.
+ * Its own fallback is `lexical`.
+ */
+export const DEFAULT_RETRIEVAL_STRATEGY: RetrievalStrategy = "hybrid";
+
 export function isRetrievalStrategy(value: string): value is RetrievalStrategy {
   return (RETRIEVAL_STRATEGIES as readonly string[]).includes(value);
 }
@@ -64,6 +71,12 @@ export type WikiCorpus = { sections: readonly WikiSection[]; digest: string };
 export type RetrievalOutcome = {
   candidates: EvidenceCandidate[];
   retrieval: EvidenceRetrieval;
+  /**
+   * Whether this call built its index rather than reusing a cached one. Kept
+   * out of `retrieval`, which is part of the pack's identity: whether a cache
+   * was warm says nothing about what was selected.
+   */
+  indexBuilt?: boolean;
 };
 
 export type RetrieveOptions = {
@@ -350,11 +363,12 @@ function hybridCandidates(corpus: WikiCorpus, question: string, options: Retriev
         provenance: STRATEGY_IDENTITY.hybrid.name,
       })),
       retrieval: { ...identity("hybrid", corpus, cap), ...(index ? { index } : {}), fallback },
+      ...(built !== undefined ? { indexBuilt: built } : {}),
     };
   };
 
   let index: SemanticIndex;
-  let built: boolean;
+  let built: boolean | undefined;
   let query: Float64Array;
   try {
     ({ index, built } = semanticIndex(corpus, options.embedder, options.indexCache));
@@ -366,7 +380,6 @@ function hybridCandidates(corpus: WikiCorpus, question: string, options: Retriev
     model: index.model,
     modelVersion: index.modelVersion,
     digest: index.digest,
-    built,
   };
 
   const similarity = index.vectors.map((vector) => cosine(vector, query));
@@ -396,6 +409,7 @@ function hybridCandidates(corpus: WikiCorpus, question: string, options: Retriev
       }),
     ),
     retrieval: { ...identity("hybrid", corpus, cap), index: indexRecord },
+    indexBuilt: built,
   };
 }
 

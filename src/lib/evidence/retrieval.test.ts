@@ -133,10 +133,21 @@ describe("hybrid", () => {
     expect(semanticIndex(corpus, { ...HASHED_SUBWORD_EMBEDDER, version: 2 }, cache).built).toBe(true);
   });
 
-  it("records the index it used", () => {
-    const { retrieval } = retrieveWikiCandidates("hybrid", corpus, question, { indexCache: new Map() });
-    expect(retrieval.index).toEqual({ model: "hashed-subword", modelVersion: 1, digest: "d1", built: true });
-    expect(retrieval.fallback).toBeUndefined();
+  it("records the index it used, and keeps cache warmth out of the pack's identity", () => {
+    const cache: SemanticIndexCache = new Map();
+    const cold = retrieveWikiCandidates("hybrid", corpus, question, { indexCache: cache });
+    const warm = retrieveWikiCandidates("hybrid", corpus, question, { indexCache: cache });
+    expect(cold.retrieval.index).toEqual({ model: "hashed-subword", modelVersion: 1, digest: "d1" });
+    expect(cold.retrieval.fallback).toBeUndefined();
+    expect([cold.indexBuilt, warm.indexBuilt]).toEqual([true, false]);
+    const pack = (outcome: typeof cold) =>
+      selectEvidencePack({
+        task: { workflow: "qa", query: question },
+        revision: { sha: null },
+        retrieval: outcome.retrieval,
+        candidates: outcome.candidates,
+      }).packId;
+    expect(pack(warm)).toBe(pack(cold));
   });
 
   it("falls back to lexical when the embedder fails", () => {

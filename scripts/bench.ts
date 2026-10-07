@@ -39,6 +39,7 @@ import {
   resolveEvidenceConfig,
 } from "@/lib/evidence/pack";
 import {
+  DEFAULT_RETRIEVAL_STRATEGY,
   RETRIEVAL_STRATEGIES,
   STRATEGY_IDENTITY,
   isRetrievalStrategy,
@@ -127,8 +128,8 @@ type Args = {
   tools: RepositoryToolSet;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
-  /** The EvidencePack's retrieval strategy (COD-207). */
-  retrieval: RetrievalStrategy;
+  /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
+  retrieval: RetrievalStrategy | null;
 };
 
 class UsageError extends Error {}
@@ -138,7 +139,7 @@ function evidenceTreatment(
   options: AskEvidenceOptions,
 ): NonNullable<BenchFingerprint["treatment"]["evidence"]> {
   const config = resolveEvidenceConfig(options.config);
-  const strategy = STRATEGY_IDENTITY[options.strategy ?? "lexical"];
+  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
   return {
     version: EVIDENCE_PACK_VERSION,
     workflows: ["qa"],
@@ -167,7 +168,7 @@ function parseArgs(argv: readonly string[]): Args {
     cases: [],
     tools: "baseline",
     evidenceBudget: null,
-    retrieval: "lexical",
+    retrieval: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -253,7 +254,7 @@ function parseArgs(argv: readonly string[]): Args {
     }
   }
 
-  if (args.retrieval !== "lexical" && args.evidenceBudget === null) {
+  if (args.retrieval !== null && args.evidenceBudget === null) {
     throw new UsageError("--retrieval needs --evidence: retrieval only feeds an EvidencePack");
   }
   return args;
@@ -278,7 +279,7 @@ the symbol-aware tools (COD-211); the treatment records it. --evidence
 pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
 the treatment records its configuration and each trace its selection.
 --retrieval picks the strategy that proposes the pack's candidates
-(COD-207); it needs --evidence.
+(COD-207; hybrid by default); it needs --evidence.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -365,7 +366,7 @@ async function main(): Promise<number> {
       ? {
           config: resolveEvidenceConfig({ budgetTokens: args.evidenceBudget }),
           candidateCap: DEFAULT_WIKI_CANDIDATE_CAP,
-          strategy: args.retrieval,
+          strategy: args.retrieval ?? DEFAULT_RETRIEVAL_STRATEGY,
         }
       : null;
   const treatment: BenchFingerprint["treatment"] = {

@@ -116,8 +116,6 @@ export type EvidenceIndex = {
   modelVersion: number;
   /** The content the index was built from; a different digest is a stale index. */
   digest: string;
-  /** False when a cached index was reused. */
-  built: boolean;
 };
 
 /** How the candidates were produced: the seam COD-207's strategies vary. */
@@ -295,7 +293,6 @@ function canonicalRetrieval(retrieval: EvidenceRetrieval): EvidenceRetrieval {
             model: retrieval.index.model,
             modelVersion: retrieval.index.modelVersion,
             digest: retrieval.index.digest,
-            built: retrieval.index.built,
           },
         }
       : {}),
