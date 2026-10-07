@@ -48,7 +48,7 @@ export type ImpactPolicy = {
    * is reached only when its own body names a changed symbol, and the next
    * hop looks for those same names. `closure`: also when it reaches one
    * through the importer's other declarations (`buildCoverageReport` calls
-   * `buildCoverageGraph`, which calls the changed `importGraphContentIdentity`),
+   * `loadImportGraph`, which calls the changed `importGraphContentIdentity`),
    * and the next hop looks for the importer's declarations the change reached.
    */
   propagation: ImpactPropagation;
@@ -65,7 +65,11 @@ export type ImpactPolicy = {
    * to `file`.
    */
   maxChangedFiles: number;
-  /** Past this many dependency-expanded Pages, the plan falls back to `file`. */
+  /**
+   * Past this many dependency-expanded Pages, a plan that would refresh them
+   * falls back to `file`. Listed for review they cost no Agent call, so under
+   * `review` they stay listed and the plan notes that the list is long.
+   */
   maxExpandedPages: number;
   /** Planning estimate of input tokens one Page refresh costs. */
   tokensPerPage: number;
@@ -79,9 +83,10 @@ export type ImpactPolicy = {
   revalidateNoise: boolean;
   /**
    * What happens to a Page only the expansion reached. `refresh` selects it.
-   * `review` lists it for a person instead: its own citations still hash the
-   * same, so a Refresh would be shown no changed evidence and refuse it
-   * (`prepareRefresh`), and the replay study found such Pages mostly
+   * `review` lists it for a person instead: a Refresh is shown only a Page's
+   * own stale citations, never the change that reached it (`prepareRefresh`),
+   * so it would refuse a dependent with none and edit one with older drift
+   * from unrelated evidence. The replay study found such Pages mostly
    * unaffected. Reviewing costs no Agent call and still surfaces the rare
    * Page a dependency did change.
    */
@@ -90,10 +95,11 @@ export type ImpactPolicy = {
 
 /**
  * The production default, chosen by the 21-case replay study (ADR-0068): it
- * refreshes about what `symbol` does and lists for review the one affected
- * Page every refresh policy missed. Depth 2 doubled the review list and
- * caught nothing more. `tokensPerPage` is the COD-211 baseline diff run's
- * mean input, 94.8k tokens over 2 refreshed Pages.
+ * selects what `symbol` does and lists for review the one affected Page that
+ * every refresh policy without closure missed. Depth 2 grew the review list
+ * from 101 to 145 and caught nothing more. `tokensPerPage` is the COD-211
+ * baseline diff run's mean input, 94.8k tokens over 2 refreshed Pages
+ * (47.4k each, rounded here).
  */
 export const DEFAULT_IMPACT_POLICY: Readonly<ImpactPolicy> = Object.freeze({
   mode: "expanded",
@@ -169,8 +175,9 @@ export type ImpactPage = {
    * Whether a Refresh would hand the Page to an Agent: `prepareRefresh` calls
    * one only for a Page with a stale citation and no broken or unknown one,
    * judged per Reference, never by the Role's rolled-up state. False for a
-   * Page citing no changed file, whose citations this change left as they
-   * were. Absent when unknown, and then counted as a call.
+   * Page citing no changed file: the planner reads no drift for one, so a
+   * dependent with older, unrelated drift is counted as turned away although
+   * a Refresh would take it. Absent when unknown, and then counted as a call.
    */
   refreshable?: boolean;
 };

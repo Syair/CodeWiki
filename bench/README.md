@@ -175,8 +175,10 @@ under every policy, and scores the plans against gold:
 - refresh recall, and the false negatives behind it;
 - surfaced recall, which also counts the review list;
 - precision and false positives, plus unlabeled Pages;
-- Pages refreshed, revalidated and listed for review;
-- estimated tokens and time, from a measured refresh.
+- Pages selected for refresh, revalidated and listed for review;
+- estimated Agent calls (selected Pages a Refresh would not turn away);
+- estimated tokens and time, which scale with the estimated Agent calls at
+  the mean cost per Page of one measured diff case.
 
 `--repeat N` plans each case N times and fails if the plan's identity moves.
 `--case ID` runs one case. Gold provenance is in the YAML header and in
