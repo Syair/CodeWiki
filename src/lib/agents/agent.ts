@@ -160,15 +160,19 @@ export type AgentInvokeOptions = {
  * What a tool call came to, in a bounded vocabulary (COD-209). `rejected` is
  * a path outside the invocation's file universe; the budget and output
  * outcomes are the repository tools' own limits. `not-found` is a well-formed
- * request for something that does not exist (a Page, a symbol), and
- * `unsupported` a request the tool cannot answer precisely for this input,
- * such as a symbol in a language with no grammar (COD-211).
+ * request for something that does not exist (a Page, a symbol), established by
+ * a search that covered everything it was asked to; `incomplete` is the same
+ * empty answer from a search a bound or an unreadable file cut short, so the
+ * absence is not established. `unsupported` is a request the tool cannot
+ * answer precisely for this input, such as a symbol in a language with no
+ * grammar (COD-211).
  */
 export type AgentToolOutcome =
   | "ok"
   | "rejected"
   | "invalid-arguments"
   | "not-found"
+  | "incomplete"
   | "unsupported"
   | "output-limit"
   | "budget-exhausted"

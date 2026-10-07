@@ -25,7 +25,7 @@ import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
-import { loadPageBodyCorpus, pageBodyHits } from "./body-search";
+import { loadPageBodyCorpus, pageBodyHits, proseSections } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
@@ -468,7 +468,9 @@ export function buildAskPrompt(input: {
     "Answer a reader's question about this codebase's wiki.",
     "",
     input.passages
-      ? "You have NO tools. Answer in one round from the passages and catalog below — nothing else."
+      ? input.evidence?.items.length
+        ? "You have NO tools. Answer in one round from the evidence pack, passages and catalog below — nothing else."
+        : "You have NO tools. Answer in one round from the passages and catalog below — nothing else."
       : "Use the provided read-only wiki tools (search_wiki, get_page, find_related, get_routing_map, capability_search) to find the pages that answer the question. Read pages before quoting them. Do not read repository source; the wiki is the only ground truth here.",
     "",
     catalogSection(input.map),
@@ -486,7 +488,8 @@ export function buildAskPrompt(input: {
         ].join("\n")
       : "",
     "",
-    input.evidence ? renderAskEvidence(input.evidence) : "",
+    // Passages travel only in the degraded form, which has no tool channel.
+    input.evidence ? renderAskEvidence(input.evidence, { tools: !input.passages }) : "",
     "",
     RESPONSE_CONTRACT,
     "",
@@ -545,8 +548,23 @@ export async function validateAskResponse(
   const quotes: AskQuote[] = [];
   if (response.quotes?.length) {
     const corpus = await loadPageBodyCorpus(target.wikiDir);
+    // One line per Page section, its paragraphs run together: the EvidencePack
+    // shows a section's paragraphs as one passage (ADR-0067), so a quote may
+    // span a paragraph break, which whitespace folding turns into a space. A
+    // quote may never span sections, since a heading separates them.
+    //
+    // The prose omits fenced code, charts and component markup and leaves no
+    // trace of them, and the pack shows them the same way. So a quote may also
+    // span one of them, which is the looser "verbatim" in ADR-0052's
+    // amendment. Tightening that needs an omission marker in the pack text and
+    // a matching break here. Both change together, under a new pack version.
     const proseBySlug = new Map(
-      corpus.map((doc) => [doc.slug, doc.blocks.map((b) => foldWhitespace(b.text)).join("\n")]),
+      corpus.map((doc) => [
+        doc.slug,
+        proseSections(doc.blocks)
+          .map((section) => foldWhitespace(section.blocks.map((b) => b.text).join(" ")))
+          .join("\n"),
+      ]),
     );
     const { readPage } = await import("./read");
     const { splitPage } = await import("@/lib/drift/frontmatter");
@@ -554,9 +572,10 @@ export async function validateAskResponse(
       const ref = bySlug.get(q.slug);
       if (!ref) continue; // A quote on an invalid page is dropped with it.
       const folded = foldWhitespace(q.quote);
-      // Two legitimate quote sources, two haystacks: `search_wiki` serves the
-      // markup-stripped corpus text, `get_page` serves the raw MDX body — a
-      // quote copied faithfully from either counts as verbatim.
+      // Two legitimate quote sources, two haystacks: `search_wiki` and the
+      // EvidencePack serve the markup-stripped corpus text, `get_page` serves
+      // the raw MDX body — a quote copied faithfully from either counts as
+      // verbatim.
       let verified =
         folded.length > 0 && (proseBySlug.get(q.slug) ?? "").includes(folded);
       if (!verified && folded.length > 0) {

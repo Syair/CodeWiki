@@ -25,7 +25,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { proseBlocks } from "@/lib/wiki/body-search";
+import { proseBlocks, proseSections } from "@/lib/wiki/body-search";
 import { foldCase } from "@/lib/wiki/text-fold";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import type { EvidenceCandidate, EvidenceRetrieval, EvidenceSignals } from "./pack";
@@ -124,30 +124,24 @@ export function pageSections(page: LoadedPage): WikiSection[] {
   const referenceSymbols = [
     ...new Set(references.flatMap((ref) => (ref.kind === "symbol" ? [ref.symbol] : []))),
   ].sort();
+  const { title, purpose } = page.frontmatter;
   const parentId = page.frontmatter.parent ?? null;
   const links = crossLinkIds(page.body ?? "");
-  const sections: WikiSection[] = [];
-  for (const block of proseBlocks(page.body ?? "")) {
-    const last = sections[sections.length - 1];
-    if (last && last.heading === block.heading) {
-      last.text = `${last.text}\n\n${block.text}`;
-      continue;
-    }
-    sections.push({
-      slug: page.slug,
-      pageId: page.id,
-      title: page.frontmatter.title,
-      purpose: page.frontmatter.purpose ?? "",
-      heading: block.heading,
-      index: sections.length,
-      text: block.text,
-      referencePaths,
-      referenceSymbols,
-      parentId,
-      links,
-    });
-  }
-  return sections;
+  return proseSections(proseBlocks(page.body ?? "")).map((section, index) => ({
+    slug: page.slug,
+    pageId: page.id,
+    title,
+    purpose: purpose ?? "",
+    heading: section.heading,
+    index,
+    // Ask's quote check folds this paragraph break to a space, so a quote that
+    // spans two paragraphs of the section still verifies.
+    text: section.blocks.map((block) => block.text).join("\n\n"),
+    referencePaths,
+    referenceSymbols,
+    parentId,
+    links,
+  }));
 }
 
 /** The target ids of a body's bound `<CrossLink id="…">` tags (ADR-0013). */
@@ -355,9 +349,18 @@ export function wikiCandidates(
 export async function loadWikiSections(
   wikiDir: string,
 ): Promise<{ sections: WikiSection[]; wikiDigest: string }> {
-  const pages = [...(await loadWikiPages(wikiDir))].sort((a, b) =>
-    a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0,
-  );
+  return wikiSections(await loadWikiPages(wikiDir));
+}
+
+/**
+ * {@link loadWikiSections} over Pages already loaded. Pages are taken in slug
+ * code-unit order, never in the order given: a directory listing's order
+ * depends on the filesystem, and the digest is part of the pack's revision.
+ */
+export function wikiSections(
+  loaded: readonly LoadedPage[],
+): { sections: WikiSection[]; wikiDigest: string } {
+  const pages = [...loaded].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   const hash = createHash("sha256");
   for (const page of pages) hash.update(`${page.slug}\0${page.source.replace(/\r\n/g, "\n")}\0`);
   return { sections: pages.flatMap(pageSections), wikiDigest: hash.digest("hex").slice(0, 16) };

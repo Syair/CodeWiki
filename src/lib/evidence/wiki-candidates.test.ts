@@ -1,13 +1,19 @@
-import { describe, expect, it } from "vitest";
+import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   contentTerms,
   crossLinkIds,
   lexicalTerms,
+  loadWikiSections,
   pageSections,
   queryTerms,
   questionIdentifiers,
+  sectionId,
   wikiCandidates,
+  wikiSections,
   type WikiSection,
 } from "./wiki-candidates";
 
@@ -181,18 +187,145 @@ describe("wikiCandidates", () => {
     const neighbour = candidates.find((c) => c.id === "wiki:resolve#0")!;
     expect(top.signals.symbol).toBe(1);
     expect(top.signals.proximity).toBe(1);
-    // A sibling section shares its Page's terms and Reference neighborhood.
+    // Terms poolfor, bound and pool appear in 0, 1 and 3 of the 4 sections.
+    const [poolFor, bound, pool] = [5, 3, 2].map(Math.log);
+    const total = poolFor + bound + pool;
+    // The sibling's own prose matches nothing and its labels only "pool", but
+    // its Page covers "bound" too: `page` is the share over the whole Page.
+    expect(sibling.signals.query).toBe(0);
+    expect(sibling.signals.title).toBeCloseTo(pool / total, 9);
+    expect(sibling.signals.page).toBeCloseTo((bound + pool) / total, 9);
     expect(sibling.signals.page).toBe(top.signals.page);
     expect(sibling.signals.proximity).toBe(1);
+    expect(neighbour.signals.page).toBeCloseTo(pool / total, 9);
     expect(neighbour.signals.proximity).toBe(0.5);
     expect(neighbour.signals.change).toBe(0.5);
     expect(top.signals.test).toBe(0);
     expect(top.summary).toBe("Agent capacity pool");
   });
 
+  it("counts test files among a Page's cited files, under either separator", () => {
+    const { candidates } = wikiCandidates(
+      [
+        section("tested", "The pool is covered.", {
+          referencePaths: ["src/a.test.ts", "e2e\\x.spec.ts", "src\\__tests__\\helper.ts", "src/contest.ts"],
+        }),
+      ],
+      "pool",
+    );
+    // contest.ts names no test: neither a test directory nor a .test/.spec suffix.
+    expect(candidates[0].signals.test).toBe(0.75);
+  });
+
+  it("weights each term by its rarity across sections", () => {
+    const rarity = [
+      section("a-common", "The widget renders.", { title: "Alpha" }),
+      section("b-rare", "The sprocket turns.", { title: "Beta" }),
+      section("c-common", "Another widget.", { title: "Gamma" }),
+      section("d-common", "A widget again.", { title: "Delta" }),
+    ];
+    const { candidates } = wikiCandidates(rarity, "widget sprocket");
+    // Unweighted, a-common and b-rare would tie at 0.5 and the id would put
+    // a-common first. "widget" is in three of four sections, "sprocket" in one.
+    const [common, rare] = [Math.log(1 + 4 / 4), Math.log(1 + 4 / 2)];
+    expect(candidates.map((c) => c.id)).toEqual([
+      "wiki:b-rare#0",
+      "wiki:a-common#0",
+      "wiki:c-common#0",
+      "wiki:d-common#0",
+    ]);
+    expect(candidates[0].signals.query).toBeCloseTo(rare / (common + rare), 9);
+    expect(candidates[1].signals.query).toBeCloseTo(common / (common + rare), 9);
+  });
+
   it("caps what it returns", () => {
     const { candidates, retrieval } = wikiCandidates(sections, "pool", { cap: 1 });
     expect(candidates).toHaveLength(1);
     expect(retrieval.cap).toBe(1);
+  });
+});
+
+describe("loadWikiSections", () => {
+  let root: string;
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), "wiki-sections-"));
+  });
+
+  afterEach(async () => {
+    await rm(root, { recursive: true, force: true });
+  });
+
+  function pageSource(id: string, title: string, lead: string): string {
+    return [
+      "---",
+      `id: ${id}`,
+      `title: ${title}`,
+      "type: flow",
+      `generated_at_sha: ${"0".repeat(40)}`,
+      "references: []",
+      "---",
+      "",
+      lead,
+      "",
+      "## Limits",
+      "",
+      "A bound.",
+      "",
+    ].join("\n");
+  }
+
+  const PAGES: [string, string][] = [
+    ["alpha", pageSource("pg_alpha", "Alpha", "Alpha queues waiters.")],
+    ["beta", pageSource("pg_beta", "Beta", "Beta releases slots.")],
+  ];
+
+  /** Write `pages` in the given order, optionally CRLF, with the given mtime. */
+  async function writeWiki(
+    name: string,
+    pages: readonly [string, string][],
+    opts: { crlf?: boolean; mtime?: Date } = {},
+  ): Promise<string> {
+    const dir = join(root, name);
+    await mkdir(dir, { recursive: true });
+    for (const [slug, source] of pages) {
+      const file = join(dir, `${slug}.mdx`);
+      await writeFile(file, opts.crlf ? source.replace(/\n/g, "\r\n") : source, "utf8");
+      if (opts.mtime) await utimes(file, opts.mtime, opts.mtime);
+    }
+    return dir;
+  }
+
+  it("digests content alone: line endings and mtimes do not move it", async () => {
+    const linux = await loadWikiSections(await writeWiki("linux", PAGES));
+    const windows = await loadWikiSections(
+      await writeWiki("windows", PAGES, { crlf: true, mtime: new Date("2001-02-03T04:05:06Z") }),
+    );
+    expect(linux.sections.map((s) => sectionId(s))).toEqual([
+      "wiki:alpha#0",
+      "wiki:alpha#1",
+      "wiki:beta#0",
+      "wiki:beta#1",
+    ]);
+    expect(windows.wikiDigest).toBe(linux.wikiDigest);
+    expect(windows.sections).toEqual(linux.sections);
+  });
+
+  it("takes Pages in slug order, whatever order the listing returns them in", () => {
+    // Write order cannot test this: NTFS and ext4 list a directory in their
+    // own order. The Pages are reversed here instead.
+    const loaded = PAGES.map(([slug, source]) => page(slug, source));
+    const listed = wikiSections(loaded);
+    const reversed = wikiSections([...loaded].reverse());
+    expect(reversed.sections.map((s) => sectionId(s))).toEqual(listed.sections.map((s) => sectionId(s)));
+    expect(reversed.wikiDigest).toBe(listed.wikiDigest);
+  });
+
+  it("moves the digest when any Page's prose changes", async () => {
+    const before = await loadWikiSections(await writeWiki("before", PAGES));
+    const after = await loadWikiSections(
+      await writeWiki("after", [PAGES[0], ["beta", PAGES[1][1].replace("releases", "frees")]]),
+    );
+    expect(after.wikiDigest).not.toBe(before.wikiDigest);
   });
 });
