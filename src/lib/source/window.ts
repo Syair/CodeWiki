@@ -31,7 +31,7 @@
  */
 
 import { createReadStream } from "node:fs";
-import { readFile, realpath } from "node:fs/promises";
+import { open, readFile, realpath, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resolveContainedPath } from "@/lib/repository-path";
 import { StringDecoder } from "node:string_decoder";
@@ -45,6 +45,8 @@ export const MAX_LINES = 600;
 export const SYMBOL_WINDOW = 60;
 /** Symbols longer than this are declined (degrade to whole-file), not errors. */
 export const MAX_SYMBOL_LENGTH = 256;
+/** Characters {@link scanSourceFile} keeps of each matching line; the rest is never retained. */
+export const SCAN_LINE_CHARS = 500;
 
 /** Extensions a Source window may open. Informational export — not config. */
 export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([
@@ -290,10 +292,45 @@ export async function readCappedSourceFile(
   return { ok: true, file: { ext: resolved.ext, raw, lines, byteCapped } };
 }
 
+export type ReadSourceTextResult =
+  | { ok: true; text: string }
+  /** Larger than `maxBytes`, so never loaded: stream it with {@link scanSourceFile}. */
+  | { ok: true; text: null; bytes: number }
+  | { ok: false; code: SourceWindowErrorCode; message: string };
+
 /**
- * Stream one source file line-by-line with bounded memory. The first 500
- * characters are retained for each result, while a rolling query-sized tail
- * detects literals split across stream chunks without retaining a long line.
+ * One gated whole-file read for a high-volume caller that needs the text
+ * itself (to parse it), not a window. The containment gate is
+ * {@link readCappedSourceFile}'s; the size is then taken from the open handle,
+ * so a file past `maxBytes` costs one `fstat`, never its bytes, and a
+ * non-regular file (a FIFO swapped in for a tracked path) is never read.
+ */
+export async function readSourceText(
+  path: string,
+  opts: ReadCappedSourceFileOptions & { maxBytes: number },
+): Promise<ReadSourceTextResult> {
+  const resolved = await resolveSourcePath(path, opts);
+  if (!resolved.ok) return resolved;
+  let handle: FileHandle | undefined;
+  try {
+    handle = await open(resolved.path, "r");
+    const stats = await handle.stat();
+    if (stats.isDirectory()) return fail("is-directory", "Path is a directory");
+    if (!stats.isFile()) return fail("not-readable", "File is not readable");
+    if (stats.size > opts.maxBytes) return { ok: true, text: null, bytes: stats.size };
+    return { ok: true, text: await handle.readFile("utf8") };
+  } catch (err) {
+    return failForErrno(err);
+  } finally {
+    await handle?.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Stream one source file line-by-line with bounded memory. The first
+ * {@link SCAN_LINE_CHARS} characters are retained for each result, while a
+ * rolling query-sized tail detects literals split across stream chunks
+ * without retaining a long line.
  */
 export async function scanSourceFile(
   path: string,
@@ -330,7 +367,7 @@ export async function scanSourceFile(
       const newline = chunk.indexOf("\n", start);
       const end = newline === -1 ? chunk.length : newline;
       const segment = chunk.slice(start, end);
-      if (text.length < 500) text += segment.slice(0, 500 - text.length);
+      if (text.length < SCAN_LINE_CHARS) text += segment.slice(0, SCAN_LINE_CHARS - text.length);
       if (!matched && needle.length > 0) {
         const normalized = caseSensitive ? segment : segment.toLowerCase();
         const candidate = tail + normalized;
