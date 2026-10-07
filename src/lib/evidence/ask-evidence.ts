@@ -6,12 +6,15 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { selectEvidencePack, type EvidencePack, type EvidenceSelectionConfig } from "./pack";
-import { loadWikiSections, wikiCandidates } from "./wiki-candidates";
+import { retrieveWikiCandidates, type RetrievalStrategy } from "./retrieval";
+import { loadWikiSections } from "./wiki-candidates";
 
 export type AskEvidenceOptions = {
   config?: Partial<EvidenceSelectionConfig>;
   /** Candidates the retriever may return; its own default otherwise. */
   candidateCap?: number;
+  /** The retrieval strategy (COD-207); `lexical` by default. */
+  strategy?: RetrievalStrategy;
 };
 
 export async function askEvidencePack(
@@ -24,9 +27,12 @@ export async function askEvidencePack(
     loadWikiSections(target.wikiDir),
     git.headSha(target.cwd).catch(() => null),
   ]);
-  const { candidates, retrieval } = wikiCandidates(sections, question, {
-    ...(options.candidateCap !== undefined ? { cap: options.candidateCap } : {}),
-  });
+  const { candidates, retrieval } = retrieveWikiCandidates(
+    options.strategy ?? "lexical",
+    { sections, digest: wikiDigest },
+    question,
+    options.candidateCap !== undefined ? { cap: options.candidateCap } : {},
+  );
   return selectEvidencePack({
     task: { workflow: "qa", query: question },
     revision: { sha, wiki: wikiDigest },

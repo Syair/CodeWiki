@@ -37,6 +37,8 @@ function section(slug: string, text: string, extra: Partial<WikiSection> = {}): 
     text,
     referencePaths: [],
     referenceSymbols: [],
+    parentId: null,
+    links: [],
     ...extra,
   };
 }

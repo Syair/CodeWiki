@@ -28,7 +28,7 @@ import { createHash } from "node:crypto";
 import { proseBlocks } from "@/lib/wiki/body-search";
 import { foldCase } from "@/lib/wiki/text-fold";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
-import type { EvidenceCandidate, EvidenceRetrieval } from "./pack";
+import type { EvidenceCandidate, EvidenceRetrieval, EvidenceSignals } from "./pack";
 
 export const WIKI_LEXICAL_STRATEGY = "wiki-lexical";
 /** Candidates the lexical retriever returns before selection. */
@@ -59,6 +59,10 @@ export type WikiSection = {
   text: string;
   referencePaths: string[];
   referenceSymbols: string[];
+  /** The forest parent's Page id, when the Page has one (ADR-0013). */
+  parentId: string | null;
+  /** Page ids this Page's bound CrossLinks point at, sorted. */
+  links: string[];
 };
 
 /** Fold and split on anything that is not a letter, digit or underscore. */
@@ -115,6 +119,8 @@ export function pageSections(page: LoadedPage): WikiSection[] {
   const referenceSymbols = [
     ...new Set(references.flatMap((ref) => (ref.kind === "symbol" ? [ref.symbol] : []))),
   ].sort();
+  const parentId = page.frontmatter.parent ?? null;
+  const links = crossLinkIds(page.body ?? "");
   const sections: WikiSection[] = [];
   for (const block of proseBlocks(page.body ?? "")) {
     const last = sections[sections.length - 1];
@@ -132,12 +138,25 @@ export function pageSections(page: LoadedPage): WikiSection[] {
       text: block.text,
       referencePaths,
       referenceSymbols,
+      parentId,
+      links,
     });
   }
   return sections;
 }
 
-function jaccard(a: readonly string[], b: readonly string[]): number {
+/** The target ids of a body's bound `<CrossLink id="…">` tags (ADR-0013). */
+export function crossLinkIds(body: string): string[] {
+  const ids = new Set<string>();
+  for (const tag of body.matchAll(/<CrossLink\b[^>]*?>/g)) {
+    const match = /\bid=(?:"([^"]+)"|'([^']+)'|\{\s*["']([^"']+)["']\s*\})/.exec(tag[0]);
+    const id = match ? (match[1] ?? match[2] ?? match[3]).trim() : "";
+    if (id) ids.add(id);
+  }
+  return [...ids].sort();
+}
+
+export function jaccard(a: readonly string[], b: readonly string[]): number {
   if (!a.length || !b.length) return 0;
   const left = new Set(a);
   let shared = 0;
@@ -164,20 +183,29 @@ export function sectionId(section: Pick<WikiSection, "slug" | "index">): string 
   return `wiki:${section.slug}#${section.index}`;
 }
 
-/**
- * Score and cap a section list for one question. Pure, so tests and COD-207's
- * alternatives can drive it without a wiki on disk.
- */
-export function wikiCandidates(
-  sections: readonly WikiSection[],
-  question: string,
-  opts: { cap?: number; changedPaths?: readonly string[] } = {},
-): { candidates: EvidenceCandidate[]; retrieval: EvidenceRetrieval } {
-  const cap = opts.cap ?? DEFAULT_WIKI_CANDIDATE_CAP;
-  const terms = queryTerms(question);
-  const identifiers = questionIdentifiers(question);
-  const changed = new Set(opts.changedPaths ?? []);
+/** Code-unit order on section ids, the tie-break every retriever shares. */
+export function compareSectionIds(a: WikiSection, b: WikiSection): number {
+  const left = sectionId(a);
+  const right = sectionId(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
+type TermIndex = {
+  bodies: ReadonlySet<string>[];
+  labels: ReadonlySet<string>[];
+  pageTerms: ReadonlyMap<string, ReadonlySet<string>>;
+};
+
+/**
+ * Each section's term sets, computed once per section list. Tokenizing the
+ * whole wiki dominated a query's cost, and a section list is immutable once
+ * loaded, so it is keyed by identity and collected with it.
+ */
+const termIndexes = new WeakMap<readonly WikiSection[], TermIndex>();
+
+function termIndex(sections: readonly WikiSection[]): TermIndex {
+  const hit = termIndexes.get(sections);
+  if (hit) return hit;
   const bodies = sections.map((section) => new Set(lexicalTerms(section.text)));
   const labels = sections.map(
     (section) => new Set(lexicalTerms(`${section.title} ${section.heading ?? ""}`)),
@@ -189,6 +217,21 @@ export function wikiCandidates(
     for (const term of labels[i]) terms.add(term);
     pageTerms.set(section.slug, terms);
   });
+  const index = { bodies, labels, pageTerms };
+  termIndexes.set(sections, index);
+  return index;
+}
+
+/** One section's lexical relevance to a question, each part in [0, 1]. */
+export type LexicalScore = { query: number; page: number; title: number; base: number };
+
+/**
+ * The lexical signals of every section for one question, index-aligned with
+ * `sections`. Rarity is inverse document frequency over all sections.
+ */
+export function scoreLexical(sections: readonly WikiSection[], question: string): LexicalScore[] {
+  const terms = queryTerms(question);
+  const { bodies, labels, pageTerms } = termIndex(sections);
   const idf = new Map<string, number>();
   for (const term of terms) {
     let df = 0;
@@ -197,62 +240,108 @@ export function wikiCandidates(
     }
     idf.set(term, Math.log(1 + sections.length / (1 + df)));
   }
-
-  const lexical = sections.map((section, i) => {
+  return sections.map((section, i) => {
     const query = weightedCoverage(terms, idf, bodies[i]);
     const title = weightedCoverage(terms, idf, labels[i]);
     const page = weightedCoverage(terms, idf, pageTerms.get(section.slug) ?? new Set());
-    return { section, query, page, title, base: query + title };
+    return { query, page, title, base: query + title };
   });
-  const relevant = lexical
-    .filter((entry) => entry.base > 0)
-    .sort(
-      (a, b) =>
-        b.base - a.base ||
-        (sectionId(a.section) < sectionId(b.section) ? -1 : sectionId(a.section) > sectionId(b.section) ? 1 : 0),
-    );
-  const anchorPaths = relevant[0]?.section.referencePaths ?? [];
+}
 
-  const candidates = relevant.slice(0, cap).map(({ section, query, page, title }): EvidenceCandidate => {
-    const foldedText = foldCase(section.text);
-    const symbol = identifiers.length
-      ? identifiers.filter(
-          (name) =>
-            section.referenceSymbols.includes(name) || foldedText.includes(foldCase(name)),
-        ).length / identifiers.length
-      : 0;
-    const paths = section.referencePaths;
-    return {
-      id: sectionId(section),
-      kind: "page-section",
-      location: {
-        slug: section.slug,
-        ...(section.pageId ? { pageId: section.pageId } : {}),
-        title: section.title,
-        ...(section.heading ? { heading: section.heading } : {}),
-      },
-      provenance: WIKI_LEXICAL_STRATEGY,
-      signals: {
-        query,
-        page,
-        title,
-        symbol,
-        proximity: jaccard(paths, anchorPaths),
-        test: paths.length ? paths.filter(isTestPath).length / paths.length : 0,
-        change: paths.length && changed.size ? paths.filter((p) => changed.has(p)).length / paths.length : 0,
-      },
-      text: section.text,
-      summary: [
-        `${section.title}${section.heading ? ` › ${section.heading}` : ""}`,
-        section.purpose,
-      ]
-        .filter(Boolean)
-        .join(": "),
-    };
-  });
+/** What every candidate built for one question shares. */
+export type CandidateContext = {
+  identifiers: readonly string[];
+  /** The cited files proximity is measured against. */
+  anchorPaths: readonly string[];
+  changed: ReadonlySet<string>;
+  provenance: string;
+};
 
+export function candidateContext(
+  question: string,
+  anchorPaths: readonly string[],
+  provenance: string,
+  changedPaths: readonly string[] = [],
+): CandidateContext {
   return {
-    candidates,
+    identifiers: questionIdentifiers(question),
+    anchorPaths,
+    changed: new Set(changedPaths),
+    provenance,
+  };
+}
+
+/**
+ * A section as an EvidencePack candidate: its lexical signals plus the
+ * symbol, proximity, test and change signals, and any strategy-specific ones
+ * in `extra`, which may override `proximity`.
+ */
+export function sectionCandidate(
+  section: WikiSection,
+  lexical: LexicalScore,
+  context: CandidateContext,
+  extra: EvidenceSignals = {},
+): EvidenceCandidate {
+  const foldedText = foldCase(section.text);
+  const { identifiers, anchorPaths, changed } = context;
+  const symbol = identifiers.length
+    ? identifiers.filter(
+        (name) => section.referenceSymbols.includes(name) || foldedText.includes(foldCase(name)),
+      ).length / identifiers.length
+    : 0;
+  const paths = section.referencePaths;
+  return {
+    id: sectionId(section),
+    kind: "page-section",
+    location: {
+      slug: section.slug,
+      ...(section.pageId ? { pageId: section.pageId } : {}),
+      title: section.title,
+      ...(section.heading ? { heading: section.heading } : {}),
+    },
+    provenance: context.provenance,
+    signals: {
+      query: lexical.query,
+      page: lexical.page,
+      title: lexical.title,
+      symbol,
+      proximity: jaccard(paths, anchorPaths),
+      test: paths.length ? paths.filter(isTestPath).length / paths.length : 0,
+      change: paths.length && changed.size ? paths.filter((p) => changed.has(p)).length / paths.length : 0,
+      ...extra,
+    },
+    text: section.text,
+    summary: [`${section.title}${section.heading ? ` › ${section.heading}` : ""}`, section.purpose]
+      .filter(Boolean)
+      .join(": "),
+  };
+}
+
+/**
+ * Score and cap a section list for one question. Pure, so tests and COD-207's
+ * alternatives can drive it without a wiki on disk.
+ */
+export function wikiCandidates(
+  sections: readonly WikiSection[],
+  question: string,
+  opts: { cap?: number; changedPaths?: readonly string[] } = {},
+): { candidates: EvidenceCandidate[]; retrieval: EvidenceRetrieval } {
+  const cap = opts.cap ?? DEFAULT_WIKI_CANDIDATE_CAP;
+  const scores = scoreLexical(sections, question);
+  const relevant = sections
+    .map((section, i) => ({ section, lexical: scores[i] }))
+    .filter((entry) => entry.lexical.base > 0)
+    .sort((a, b) => b.lexical.base - a.lexical.base || compareSectionIds(a.section, b.section));
+  const context = candidateContext(
+    question,
+    relevant[0]?.section.referencePaths ?? [],
+    WIKI_LEXICAL_STRATEGY,
+    opts.changedPaths,
+  );
+  return {
+    candidates: relevant
+      .slice(0, cap)
+      .map(({ section, lexical }) => sectionCandidate(section, lexical, context)),
     retrieval: { strategy: WIKI_LEXICAL_STRATEGY, scanned: sections.length, cap },
   };
 }

@@ -168,6 +168,8 @@ export type BenchEvidenceTreatment = {
   /** The workflows the pack is built for; the others run as the baseline. */
   workflows: BenchWorkflow[];
   retrieval: string;
+  /** The retrieval strategy's own version (COD-207). */
+  retrievalVersion?: number;
   candidateCap: number;
   budgetTokens: number;
   weights: Record<string, number>;
