@@ -16,10 +16,11 @@
  *   moved underneath them. Depth, edge kinds, confidence and ceilings are
  *   explicit configuration.
  *
- * The default favors missing nothing: `expanded`, and whenever the analysis
- * is incomplete (an unsupported language, no import graph, too many changes,
- * too many candidates), the plan falls back to `file` for everything it
- * cannot judge and says why. Optimization is only worth having once false
+ * The default favors missing nothing: `expanded`, with dependents listed for
+ * review (ADR-0068). Whenever the analysis cannot see, it falls back to
+ * `file` and says why: no import graph, more than `maxChangedFiles` changed
+ * files, or more dependents than `maxExpandedPages` when they would be
+ * refreshed. A file with no grammar selects the Pages citing it, unjudged. Optimization is only worth having once false
  * negatives are visible, and the evaluation (`scripts/bench-impact.ts`)
  * measures exactly that.
  *
@@ -35,6 +36,9 @@ export type ImpactMode = "file" | "symbol" | "expanded";
 export type ImpactEdgeKind = "import";
 export type ImpactPropagation = "direct" | "closure";
 
+/** The dependency edges the expansion knows how to follow. */
+const EDGE_KINDS: ReadonlySet<string> = new Set<ImpactEdgeKind>(["import"]);
+
 export type ImpactPolicy = {
   mode: ImpactMode;
   /** Import hops followed from a changed file in `expanded` mode: 1 or 2. */
@@ -48,10 +52,18 @@ export type ImpactPolicy = {
    * and the next hop looks for the importer's declarations the change reached.
    */
   propagation: ImpactPropagation;
+  /**
+   * The dependency edges `expanded` follows. Without `import` there is
+   * nothing to follow, and the plan stops at `symbol`'s selection and says so.
+   */
   edgeKinds: ImpactEdgeKind[];
   /** Dependency candidates below this confidence are excluded, not selected. */
   minConfidence: number;
-  /** Past this many changed files, the analysis is not attempted. */
+  /**
+   * Past this many changed files, the analysis is not attempted: `planBetween`
+   * reads no symbol, drift verdict or import edge, and the plan falls back
+   * to `file`.
+   */
   maxChangedFiles: number;
   /** Past this many dependency-expanded Pages, the plan falls back to `file`. */
   maxExpandedPages: number;
@@ -96,15 +108,24 @@ export const DEFAULT_IMPACT_POLICY: Readonly<ImpactPolicy> = Object.freeze({
   dependencies: "review",
 });
 
+/**
+ * The policy a plan runs under, every field present and bounded. An edge kind
+ * the expansion cannot follow is refused rather than recorded, so a plan
+ * never names a policy it did not apply.
+ */
 export function resolveImpactPolicy(overrides: Partial<ImpactPolicy> = {}): ImpactPolicy {
   const base = DEFAULT_IMPACT_POLICY;
   const whole = (value: number | undefined, fallback: number, min: number, max = Infinity) =>
     value !== undefined && Number.isFinite(value) ? Math.min(max, Math.max(min, Math.floor(value))) : fallback;
+  const unknownKinds = (overrides.edgeKinds ?? []).filter((kind) => !EDGE_KINDS.has(kind));
+  if (unknownKinds.length) {
+    throw new Error(`Unknown impact edge kind(s): ${unknownKinds.join(", ")}. Known: ${[...EDGE_KINDS].join(", ")}.`);
+  }
   return {
     mode: overrides.mode ?? base.mode,
     depth: whole(overrides.depth, base.depth, 1, 2),
     propagation: overrides.propagation ?? base.propagation,
-    edgeKinds: overrides.edgeKinds ? [...overrides.edgeKinds] : [...base.edgeKinds],
+    edgeKinds: [...new Set(overrides.edgeKinds ?? base.edgeKinds)].sort(),
     minConfidence:
       overrides.minConfidence !== undefined && Number.isFinite(overrides.minConfidence)
         ? Math.min(1, Math.max(0, overrides.minConfidence))
@@ -125,7 +146,8 @@ export type ChangedFile = {
   oldPath?: string;
   /**
    * Declarations whose text changed, appeared, or disappeared; null when the
-   * file's language has no grammar, so the change cannot be judged per symbol.
+   * file's language has no grammar, so the change cannot be judged per symbol,
+   * or when the change set passed `maxChangedFiles` and no file was read.
    */
   symbols: { changed: string[]; added: string[]; removed: string[] } | null;
 };
@@ -143,6 +165,14 @@ export type ImpactPage = {
   staleRefs?: { path: string; symbol?: string }[];
   /** Changed, removed or added names that the Page's body mentions in prose. */
   mentions?: string[];
+  /**
+   * Whether a Refresh would hand the Page to an Agent: `prepareRefresh` calls
+   * one only for a Page with a stale citation and no broken or unknown one,
+   * judged per Reference, never by the Role's rolled-up state. False for a
+   * Page citing no changed file, whose citations this change left as they
+   * were. Absent when unknown, and then counted as a call.
+   */
+  refreshable?: boolean;
 };
 
 /**
@@ -217,6 +247,7 @@ export type ImpactPlan = {
   planId: string;
   policy: ImpactPolicy;
   revision: { before: string; after: string };
+  /** Past `maxChangedFiles` no file is judged per symbol: `withSymbols` is 0 and `unsupported` empty. */
   changed: { files: number; withSymbols: number; unsupported: string[] };
   selected: SelectedPage[];
   excluded: ExcludedPage[];
@@ -225,12 +256,15 @@ export type ImpactPlan = {
   /** Pages for a person to review: reached only through a dependency, under `dependencies: "review"`. */
   review: SelectedPage[];
   fallback: ImpactFallback | null;
+  /** A planning figure, not a bill: it counts only the selected Pages a Refresh would hand to an Agent. */
   estimate: {
     agentCalls: number;
     inputTokens: number;
     /** Against `file`, the broadest selection; negative when expansion costs more. */
     agentCallsAvoided: number;
     inputTokensAvoided: number;
+    /** Selected Pages a Refresh turns away before any Agent call (see {@link ImpactPage.refreshable}). */
+    turnedAway: number;
   };
   /** What the plan could not see, in words a reviewer can check. */
   uncertainty: string[];
@@ -238,6 +272,10 @@ export type ImpactPlan = {
 
 function compareSlugs(a: { slug: string }, b: { slug: string }): number {
   return a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0;
+}
+
+function comparePaths(a: { path: string }, b: { path: string }): number {
+  return a.path < b.path ? -1 : a.path > b.path ? 1 : 0;
 }
 
 function citedPaths(page: ImpactPage): Set<string> {
@@ -313,16 +351,30 @@ export function planImpact(input: {
   changes: readonly ChangedFile[];
   pages: readonly ImpactPage[];
   importers: ImporterMap;
+  /**
+   * Changed files the import graph holds no edges into: a language whose
+   * imports it does not resolve, a file it leaves out (ADR-0022), or a file
+   * the change deleted. Nothing can say who depends on them.
+   */
+  outsideGraph?: readonly string[];
   policy?: Partial<ImpactPolicy>;
 }): ImpactPlan {
   const policy = resolveImpactPolicy(input.policy);
-  const changes = [...input.changes].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  // Every list the plan walks is put in one order first, so the order the
+  // caller built its inputs in never reaches the plan or its identity.
+  const changes = [...input.changes].sort(comparePaths);
+  // Past the ceiling nothing is judged per symbol, whether or not the I/O
+  // half read any symbols, so the plan is the same either way.
+  const overCeiling = changes.length > policy.maxChangedFiles;
   const changedPaths = new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])));
-  const unsupported = changes.filter((c) => c.symbols === null).map((c) => c.path);
+  const unsupported = overCeiling ? [] : changes.filter((c) => c.symbols === null).map((c) => c.path);
   const unsupportedPaths = new Set(
     changes.filter((c) => c.symbols === null).flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])),
   );
   const uncertainty: string[] = [];
+  const pageBySlug = new Map(input.pages.map((page) => [page.slug, page]));
+  // Past the ceiling no drift verdict is read either: every Page may cost a call.
+  const callable = (page: { slug: string }) => overCeiling || pageBySlug.get(page.slug)?.refreshable !== false;
 
   const direct = citing(input.pages, changedPaths).sort(compareSlugs);
   const evidenceFor = (page: ImpactPage): ImpactEvidence[] => {
@@ -331,7 +383,7 @@ export function planImpact(input: {
       .filter((c) => cited.has(c.path) || (c.oldPath !== undefined && cited.has(c.oldPath)))
       .map((c) => ({
         changedPath: c.path,
-        ...(c.symbols ? { symbols: changedNames(c) } : {}),
+        ...(c.symbols && !overCeiling ? { symbols: changedNames(c) } : {}),
         depth: 0,
       }));
   };
@@ -356,14 +408,24 @@ export function planImpact(input: {
         `${review.length} Page(s) use the change only through an import and cite no changed code: a Refresh would see no changed evidence, so review them, and Revalidate or regenerate each one that no longer holds.`,
       );
     }
-    const broad = direct.length;
+    // Only a Page a Refresh hands to an Agent costs a call. The rest are
+    // turned away by `prepareRefresh` first: a dependency whose citations
+    // this change left alone, or a Page citing broken code.
+    const calls = selected.filter(callable).length;
+    const turnedAway = selected.length - calls;
+    if (turnedAway) {
+      uncertainty.push(
+        `${turnedAway} selected Page(s) carry no stale citation, or carry a broken or unknown one: a Refresh turns them away before any Agent call, so the estimate counts no call for them.`,
+      );
+    }
+    const broad = direct.filter(callable).length;
     const body = {
       version: IMPACT_POLICY_VERSION as typeof IMPACT_POLICY_VERSION,
       policy,
       revision: { before: input.revision.before, after: input.revision.after },
       changed: {
         files: changes.length,
-        withSymbols: changes.length - unsupported.length,
+        withSymbols: overCeiling ? 0 : changes.length - unsupported.length,
         unsupported,
       },
       selected,
@@ -372,10 +434,11 @@ export function planImpact(input: {
       review,
       fallback,
       estimate: {
-        agentCalls: selected.length,
-        inputTokens: selected.length * policy.tokensPerPage,
-        agentCallsAvoided: broad - selected.length,
-        inputTokensAvoided: (broad - selected.length) * policy.tokensPerPage,
+        agentCalls: calls,
+        inputTokens: calls * policy.tokensPerPage,
+        agentCallsAvoided: broad - calls,
+        inputTokensAvoided: (broad - calls) * policy.tokensPerPage,
+        turnedAway,
       },
       uncertainty,
     };
@@ -390,7 +453,7 @@ export function planImpact(input: {
     return finish(fileSelection("fallback-broad"), [], fallback);
   };
 
-  if (changes.length > policy.maxChangedFiles) {
+  if (overCeiling) {
     uncertainty.push(`${changes.length} changed files exceed the ${policy.maxChangedFiles}-file analysis ceiling.`);
     return broaden("too-many-changes");
   }
@@ -429,6 +492,10 @@ export function planImpact(input: {
     uncertainty.push(`No grammar for ${unsupported.join(", ")}: Pages citing them are refreshed without a per-symbol check.`);
   }
   if (policy.mode === "symbol") return finish([...selected.values()], [...excluded.values()], null);
+  if (!policy.edgeKinds.includes("import")) {
+    uncertainty.push("No dependency edge kind is enabled, so dependents of the change were not followed.");
+    return finish([...selected.values()], [...excluded.values()], null);
+  }
 
   // Expanded: follow imports from every changed file with changed or removed symbols.
   if (input.importers === null) {
@@ -436,6 +503,15 @@ export function planImpact(input: {
     return broaden("graph-unavailable");
   }
   const importers = input.importers;
+  // The selection needs no fallback here (`file` would add no Page citing
+  // these files), but the review list is silent about their dependents.
+  const outside = new Set(input.outsideGraph ?? []);
+  const unsearched = changes.filter((c) => outside.has(c.path) && changedNames(c).length).map((c) => c.path);
+  if (unsearched.length) {
+    uncertainty.push(
+      `The import graph holds no edges into ${unsearched.join(", ")} (a language whose imports it does not resolve, a file it leaves out, or a deleted file), so their dependents were not searched and none are listed for review.`,
+    );
+  }
   type Reach = { confidence: number; evidence: ImpactEvidence[] };
   const reached = new Map<string, Reach>();
   // A Page keeps its strongest reach, and only the chains that achieve it:
@@ -452,9 +528,11 @@ export function planImpact(input: {
     let frontier: { path: string; names: string[]; confidence: number }[] = [
       { path: change.path, names, confidence: 1 },
     ];
-    // A file is expanded at most once, which bounds a cycle. One that only
-    // imported the changed file at the first hop may still use what the
-    // change reached at the second, so being seen is not being expanded.
+    // The depth cap (two hops at most) is what bounds a cycle; a back edge
+    // within it is followed like any other edge. A file enters the next
+    // frontier at most once. One that only imported the changed file at the
+    // first hop may still use what the change reached at the second, so
+    // being seen is not being expanded.
     const expandedFrom = new Set<string>([change.path]);
     for (let depth = 1; depth <= policy.depth && frontier.length; depth += 1) {
       const next: typeof frontier = [];
@@ -462,8 +540,8 @@ export function planImpact(input: {
         // A changed importer is followed like any other: a Page citing one of
         // its unchanged declarations is direct-fresh, and only this reach
         // can show that the declaration uses the change.
-        for (const importer of importers.get(node.path) ?? []) {
-          const used = importer.mentions.filter((name) => node.names.includes(name));
+        for (const importer of [...(importers.get(node.path) ?? [])].sort(comparePaths)) {
+          const used = importer.mentions.filter((name) => node.names.includes(name)).sort();
           // One hop further, a name is the importer's own: its uses are unknown.
           const hop = depth === 1 ? 1 : 0.5;
           for (const page of input.pages) {
@@ -494,7 +572,7 @@ export function planImpact(input: {
 
   const expanded: SelectedPage[] = [];
   /** Dependency Pages a Refresh can act on: stale through noise, so they carry changed evidence. */
-  const refreshable = new Set<string>();
+  const noisyDependents = new Set<string>();
   const revalidating = new Set(revalidate.map((page) => page.slug));
   for (const [slug, reach] of [...reached.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     if (selected.has(slug)) continue;
@@ -502,7 +580,7 @@ export function planImpact(input: {
       if (reach.confidence < policy.minConfidence) continue;
       // A real dependency outranks noise: the Page is refreshed after all.
       revalidate.splice(revalidate.findIndex((page) => page.slug === slug), 1);
-      refreshable.add(slug);
+      noisyDependents.add(slug);
     }
     const page = input.pages.find((p) => p.slug === slug)!;
     if (reach.confidence >= policy.minConfidence) {
@@ -533,7 +611,7 @@ export function planImpact(input: {
     );
   }
   for (const page of expanded) {
-    if (policy.dependencies === "review" && !refreshable.has(page.slug)) review.push(page);
+    if (policy.dependencies === "review" && !noisyDependents.has(page.slug)) review.push(page);
     else selected.set(page.slug, page);
   }
   return finish([...selected.values()], [...excluded.values()], null);

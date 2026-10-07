@@ -7,10 +7,14 @@
  *   pnpm bench:impact --repeat N      plan every case N times; plan identity must hold
  *
  * Each case checks out `after` with the wiki as it stood at `before`, which is
- * the benchmark's diff anchor. It then plans the refresh under each policy
- * (`file`, `symbol`, `expanded`) and scores the selection against the case's
- * hand-annotated gold: Pages that must be refreshed, and Pages that cite a
- * changed file but stay true. Output goes to stdout and bench/local/.
+ * the benchmark's diff anchor. It then plans the refresh under every policy in
+ * VARIANTS (`file`, `symbol`, `symbol+revalidate`, `expanded`,
+ * `expanded-closure`, `expanded-closure-2`, `closure-review`,
+ * `closure-2-review`) and scores the selection against the case's gold, which
+ * an Agent panel annotated (provenance in bench/impact-cases.yaml): Pages that
+ * must be refreshed, and Pages that cite a changed file but stay true. A gold
+ * slug naming no Page at `before` stops the run. Output goes to stdout and
+ * bench/local/.
  */
 
 import { execFile as execFileCb } from "node:child_process";
@@ -22,6 +26,7 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { withDiffAnchor } from "@/lib/bench/anchor";
+import { missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
 import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
@@ -56,61 +61,15 @@ const caseSchema = z.object({
   }),
 });
 const fileSchema = z.object({ version: z.literal(1), cases: z.array(caseSchema) });
-type ImpactCase = z.infer<typeof caseSchema>;
 
 type Labeled = { label: string; plan: ImpactPlan };
 
-type Scored = {
-  policy: string;
-  selected: string[];
-  falseNegatives: string[];
-  falsePositives: string[];
-  unlabeled: string[];
-  revalidated: string[];
-  /** Pages listed for review, and the gold-affected Pages neither refreshed nor listed. */
-  reviewed: string[];
-  unsurfaced: string[];
-  recall: number;
-  precision: number | null;
-  agentCalls: number;
-  inputTokens: number;
-  fallback: string | null;
-};
-
-/**
- * Score one plan against gold. Only a refreshed Page counts toward recall:
- * a revalidated or reviewed Page that gold says is affected is a false
- * negative. `unsurfaced` is the stricter miss, a Page the plan did not even
- * put in front of a person.
- */
-export function scorePlan(label: string, plan: ImpactPlan, gold: ImpactCase["gold"]): Scored {
-  const selected = plan.selected.map((page) => page.slug);
-  const reviewed = plan.review.map((page) => page.slug);
-  const chosen = new Set(selected);
-  const surfaced = new Set([...selected, ...reviewed]);
-  const affected = new Set(gold.affected);
-  const unaffected = new Set(gold.unaffected);
-  const truePositives = selected.filter((slug) => affected.has(slug));
-  const falsePositives = selected.filter((slug) => unaffected.has(slug));
-  const labeled = truePositives.length + falsePositives.length;
-  return {
-    policy: label,
-    selected,
-    falseNegatives: gold.affected.filter((slug) => !chosen.has(slug)),
-    falsePositives,
-    unlabeled: [...selected, ...reviewed].filter((slug) => !affected.has(slug) && !unaffected.has(slug)),
-    revalidated: plan.revalidate.map((page) => page.slug),
-    reviewed,
-    unsurfaced: gold.affected.filter((slug) => !surfaced.has(slug)),
-    recall: gold.affected.length ? truePositives.length / gold.affected.length : 1,
-    precision: labeled ? truePositives.length / labeled : null,
-    agentCalls: plan.estimate.agentCalls,
-    inputTokens: plan.estimate.inputTokens,
-    fallback: plan.fallback,
-  };
-}
-
-async function plans(repoRoot: string, before: string, after: string): Promise<{ plans: Labeled[]; ms: number }> {
+/** Every policy's plan for one pair, and the slugs of the Pages the wiki held at `before`. */
+async function plans(
+  repoRoot: string,
+  before: string,
+  after: string,
+): Promise<{ plans: Labeled[]; ms: number; slugs: Set<string> }> {
   return withDiffAnchor(repoRoot, before, after, async (anchor) => {
     const previous = process.env[TRUNK_REMOTE_ENV];
     process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
@@ -121,7 +80,7 @@ async function plans(repoRoot: string, before: string, after: string): Promise<{
         label,
         plan: planImpact({ revision: { before, after }, ...input, policy }),
       }));
-      return { plans: out, ms: performance.now() - started };
+      return { plans: out, ms: performance.now() - started, slugs: new Set(input.pages.map((page) => page.slug)) };
     } finally {
       if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
       else process.env[TRUNK_REMOTE_ENV] = previous;
@@ -272,7 +231,8 @@ async function explore(repoRoot: string, count: number): Promise<void> {
  * (bench-20261007-0450-cda0) refreshed 2 Pages in each of its 5 diff trials.
  * Per Page, that is 47.4k input tokens (43.9k of them cached), 8.1k output
  * tokens and 33.7 s. The policies differ only in which Pages they hand to
- * the same refresh, so cost scales with the Pages selected.
+ * the same refresh, so cost scales with the Agent calls the plan estimates:
+ * the selected Pages a Refresh would not turn away.
  */
 const MEASURED_PER_PAGE = { inputTokens: 47_400, cachedInputTokens: 43_853, outputTokens: 8_142, ms: 33_743 };
 
@@ -290,11 +250,16 @@ function quantile(values: readonly number[], q: number): number {
 async function evaluate(repoRoot: string, only: string[], repeat: number): Promise<number> {
   const parsed = fileSchema.parse(parseYaml(await readFile(join(repoRoot, CASES_FILE), "utf8")));
   const cases = only.length ? parsed.cases.filter((c) => only.includes(c.id)) : parsed.cases;
-  const results: { id: string; covers: string[]; ms: number[]; scored: Scored[]; plans: Labeled[] }[] = [];
+  const results: { id: string; covers: string[]; ms: number[]; scored: ImpactScore[]; plans: Labeled[] }[] = [];
   let unstable = 0;
   for (const benchCase of cases) {
-    const runs: { plans: Labeled[]; ms: number }[] = [];
+    const runs: Awaited<ReturnType<typeof plans>>[] = [];
     for (let i = 0; i < repeat; i += 1) runs.push(await plans(repoRoot, benchCase.before, benchCase.after));
+    // A mistyped slug would score as a miss under every policy, and read as one.
+    const missing = missingGold(benchCase.gold, runs[0].slugs);
+    if (missing.length) {
+      throw new Error(`${benchCase.id}: gold names no Page at ${benchCase.before}: ${missing.join(", ")}`);
+    }
     const out = runs[0].plans;
     const ids = (labeled: Labeled[]) => labeled.map(({ plan }) => plan.planId).join(",");
     if (runs.some((run) => ids(run.plans) !== ids(out))) {
@@ -331,24 +296,19 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
   );
   console.log(
     "\npolicy | refresh recall | false negatives | surfaced recall | precision (pooled) | false positives | unlabeled | " +
-      "Pages refreshed | revalidated | to review | est. input tokens | est. output tokens | est. refresh time | fallbacks",
+      "Pages selected | est. Agent calls | revalidated | to review | est. input tokens | est. output tokens | est. refresh time | fallbacks",
   );
-  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
+  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
   for (const { label } of VARIANTS) {
-    const rows = results.map((r) => r.scored.find((s) => s.policy === label)!);
-    const sum = (f: (s: Scored) => number) => rows.reduce((total, s) => total + f(s), 0);
-    const negatives = sum((s) => s.falseNegatives.length);
-    const positives = sum((s) => s.falsePositives.length);
-    const refreshed = sum((s) => s.selected.length);
-    const truePositives = affectedTotal - negatives;
-    const ratio = (n: number, d: number) => (d ? (n / d).toFixed(3) : "—");
+    const pooled = poolScores(results.map((r) => r.scored.find((s) => s.policy === label)!));
+    const ratio = (value: number | null) => (value === null ? "—" : value.toFixed(3));
+    const calls = pooled.agentCalls;
     console.log(
-      `${label} | ${ratio(truePositives, affectedTotal)} | ${negatives} | ` +
-        `${ratio(affectedTotal - sum((s) => s.unsurfaced.length), affectedTotal)} | ` +
-        `${ratio(truePositives, truePositives + positives)} | ${positives} | ` +
-        `${sum((s) => s.unlabeled.length)} | ${refreshed} | ${sum((s) => s.revalidated.length)} | ${sum((s) => s.reviewed.length)} | ` +
-        `${((refreshed * MEASURED_PER_PAGE.inputTokens) / 1000).toFixed(0)}k | ${((refreshed * MEASURED_PER_PAGE.outputTokens) / 1000).toFixed(0)}k | ` +
-        `${((refreshed * MEASURED_PER_PAGE.ms) / 60_000).toFixed(1)} min | ${rows.filter((s) => s.fallback).length}`,
+      `${label} | ${ratio(pooled.refreshRecall)} | ${pooled.falseNegatives} | ${ratio(pooled.surfacedRecall)} | ` +
+        `${ratio(pooled.precision)} | ${pooled.falsePositives} | ${pooled.unlabeled} | ${pooled.refreshed} | ${calls} | ` +
+        `${pooled.revalidated} | ${pooled.reviewed} | ` +
+        `${((calls * MEASURED_PER_PAGE.inputTokens) / 1000).toFixed(0)}k | ${((calls * MEASURED_PER_PAGE.outputTokens) / 1000).toFixed(0)}k | ` +
+        `${((calls * MEASURED_PER_PAGE.ms) / 60_000).toFixed(1)} min | ${pooled.fallbacks}`,
     );
   }
   const latencies = results.flatMap((r) => r.ms);

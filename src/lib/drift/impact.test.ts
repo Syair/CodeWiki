@@ -163,6 +163,58 @@ describe("planImpact: the three policies", () => {
     expect(slugs(plan(undefined, { changes: quiet, pages: [pages[0], resolver] }).review)).toEqual(["resolver"]);
   });
 
+  it("counts an Agent call only for a selected Page a Refresh would act on", () => {
+    // `pool` has a stale citation; `pool-types` is drift-fresh, and the
+    // resolver Pages are dependents whose own citations did not change.
+    const known = pages.map((p) => ({ ...p, refreshable: p.slug === "pool" }));
+    const file = plan({ mode: "file" }, { pages: known });
+    expect(file.estimate).toEqual({ agentCalls: 1, inputTokens: 47_000, agentCallsAvoided: 0, inputTokensAvoided: 0, turnedAway: 1 });
+    expect(file.uncertainty.join(" ")).toContain("1 selected Page(s) carry no stale citation");
+
+    const expanded = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES }, { pages: known });
+    expect(slugs(expanded.selected)).toEqual(["pool", "resolver", "resolver-file"]);
+    expect(expanded.estimate).toMatchObject({ agentCalls: 1, turnedAway: 2, agentCallsAvoided: 0 });
+
+    // An Area Page rolls its stale citation up to fresh: `symbol` excludes
+    // it, yet a Refresh would act on it, so leaving it out does save a call.
+    const area = [known[0], { ...known[1], refreshable: true }];
+    expect(plan({ mode: "file" }, { pages: area }).estimate).toMatchObject({ agentCalls: 2, turnedAway: 0 });
+    expect(plan({ mode: "symbol" }, { pages: area }).estimate).toMatchObject({ agentCalls: 1, agentCallsAvoided: 1 });
+  });
+
+  it("follows no dependency when no edge kind is enabled, and refuses a kind it cannot follow", () => {
+    const result = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES, edgeKinds: [] });
+    expect(slugs(result.selected)).toEqual(["pool"]);
+    expect(result.review).toEqual([]);
+    expect(result.fallback).toBeNull();
+    expect(result.policy.edgeKinds).toEqual([]);
+    expect(result.uncertainty.join(" ")).toContain("No dependency edge kind is enabled");
+    // Nothing was to be followed, so a missing graph broadens nothing.
+    expect(plan({ mode: "expanded", edgeKinds: [] }, { importers: null }).fallback).toBeNull();
+    expect(() => resolveImpactPolicy({ edgeKinds: ["call" as never] })).toThrow("Unknown impact edge kind(s): call");
+  });
+
+  it("says when a changed file's dependents could not be searched, naming only files whose change reaches out", () => {
+    const go = change("pkg/foo.go", { changed: ["Foo"], added: [], removed: [] });
+    const addedOnly = change("pkg/bar.go", { changed: [], added: ["Bar"], removed: [] });
+    const input = {
+      revision,
+      changes: [go, addedOnly],
+      pages: [page("foo", [{ path: "pkg/foo.go", symbol: "Foo" }], "stale"), page("user", [{ path: "pkg/user.go" }], null)],
+      importers: new Map<string, Importer[]>(),
+      outsideGraph: ["pkg/bar.go", "pkg/foo.go"],
+    };
+    const result = planImpact(input);
+    expect(slugs(result.selected)).toEqual(["foo"]);
+    expect(result.review).toEqual([]);
+    expect(result.fallback).toBeNull();
+    expect(result.uncertainty).toEqual([
+      expect.stringContaining("The import graph holds no edges into pkg/foo.go (a language whose imports it does not resolve"),
+    ]);
+    // `symbol` never searches dependents, so there is no gap to report.
+    expect(planImpact({ ...input, policy: { mode: "symbol" } }).uncertainty).toEqual([]);
+  });
+
   it("excludes a cited declaration that does not use the changed names as below confidence", () => {
     const untouched = new Map<string, Importer[]>([
       ["src/pool.ts", [{ path: "src/resolve.ts", mentions: ["acquire"], symbolMentions: { bounded: [] } }]],
@@ -183,11 +235,44 @@ describe("planImpact: change kinds", () => {
     expect(slugs(result.selected)).toContain("resolver");
   });
 
+  it("follows a renamed symbol's old name to its importers, and keeps the Page citing it", () => {
+    const renamed = change("src/pool.ts", { changed: [], added: ["take"], removed: ["acquire"] });
+    const result = plan({ mode: "expanded" }, {
+      changes: [renamed],
+      pages: [page("pool", [{ path: "src/pool.ts", symbol: "acquire" }], "broken"), ...pages.slice(1)],
+    });
+    expect(result.selected).toEqual([expect.objectContaining({ slug: "pool", reason: "direct-broken" })]);
+    // An importer still naming `acquire` is reached; the new name reaches nothing yet.
+    expect(result.review.find((p) => p.slug === "resolver")?.evidence).toEqual([
+      { changedPath: "src/pool.ts", symbols: ["acquire"], importer: "src/resolve.ts", depth: 1 },
+    ]);
+  });
+
   it("matches a Page citing a renamed file by its old path", () => {
     const renamed = change("src/pool-v2.ts", { changed: ["acquire"], added: [], removed: [] }, { status: "renamed", oldPath: "src/pool.ts" });
     const result = plan({ mode: "file" }, { changes: [renamed] });
     expect(slugs(result.selected)).toEqual(["pool", "pool-types"]);
     expect(result.selected[0].evidence[0].changedPath).toBe("src/pool-v2.ts");
+  });
+
+  it("judges a renamed file by its old path per symbol, and follows its importers from the new one", () => {
+    const renamed = change("src/pool-v2.ts", { changed: ["acquire"], added: [], removed: [] }, { status: "renamed", oldPath: "src/pool.ts" });
+    // A container whose change belongs to a member it does not cite: noise, found through the old path.
+    const container = page("pool-class", [{ path: "src/pool.ts", symbol: "Pool" }], "stale", {
+      staleRefs: [{ path: "src/pool.ts", symbol: "Pool" }],
+      mentions: [],
+    });
+    const moved = new Map([["src/pool-v2.ts", importers.get("src/pool.ts")!]]);
+    for (const mode of ["symbol", "expanded"] as const) {
+      const result = plan({ mode }, { changes: [renamed], pages: [...pages, container], importers: moved });
+      expect(result.selected.find((p) => p.slug === "pool")).toMatchObject({
+        reason: "direct-stale",
+        evidence: [{ changedPath: "src/pool-v2.ts", symbols: ["acquire"], depth: 0 }],
+      });
+      expect(result.selected.find((p) => p.slug === "pool-class")).toMatchObject({ reason: "direct-stale", noise: true });
+      expect(result.excluded.find((p) => p.slug === "pool-types")).toMatchObject({ reason: "direct-fresh" });
+      expect(slugs(result.review)).toEqual(mode === "expanded" ? ["resolver", "resolver-file"] : []);
+    }
   });
 
   it("selects nothing for a tests-only change no Page cites", () => {
@@ -208,35 +293,88 @@ describe("planImpact: change kinds", () => {
     expect(result.uncertainty.join(" ")).toContain("No grammar for next.config.json");
   });
 
-  it("terminates on an import cycle and visits each file once", () => {
+  it("follows an import cycle's back edge within the depth cap, and stops at the cap", () => {
+    // pool.ts and a.ts import each other. The second hop reads a.ts's
+    // importers, so the change comes back to its own file: `PoolOptions`
+    // did not change, but it uses `wrap`, which uses the changed `acquire`.
     const cycle = new Map<string, Importer[]>([
-      ["src/pool.ts", [{ path: "src/a.ts", mentions: ["acquire"] }]],
-      ["src/a.ts", [{ path: "src/b.ts", mentions: ["acquire"] }]],
-      ["src/b.ts", [{ path: "src/a.ts", mentions: ["acquire"] }, { path: "src/pool.ts", mentions: ["acquire"] }]],
+      [
+        "src/pool.ts",
+        [{ path: "src/a.ts", mentions: ["acquire"], symbolMentions: { wrap: ["acquire"] }, symbolReach: { wrap: ["acquire"] }, affected: ["wrap"] }],
+      ],
+      [
+        "src/a.ts",
+        [
+          {
+            path: "src/pool.ts",
+            mentions: ["acquire", "wrap"],
+            symbolMentions: { PoolOptions: ["wrap"] },
+            symbolReach: { PoolOptions: ["wrap"] },
+            affected: ["PoolOptions", "acquire"],
+          },
+        ],
+      ],
     ]);
-    const result = plan({ mode: "expanded", depth: 2, ...REFRESH_DEPENDENCIES }, {
-      importers: cycle,
-      pages: [page("a", [{ path: "src/a.ts" }], null), page("b", [{ path: "src/b.ts" }], null)],
-    });
-    expect(result.selected.find((p) => p.slug === "a")).toMatchObject({ confidence: 0.75 });
-    // Two hops away, the confidence halves: 0.375 is below the 0.5 bar.
-    expect(result.excluded.find((p) => p.slug === "b")).toMatchObject({ reason: "below-confidence", confidence: 0.375 });
+    const input = { importers: cycle, pages: [pages[0], pages[1], page("a", [{ path: "src/a.ts", symbol: "wrap" }], null)] };
+    const result = plan({ mode: "expanded", depth: 2 }, input);
+    expect(slugs(result.selected)).toEqual(["pool"]);
+    expect(result.review).toEqual([
+      expect.objectContaining({
+        slug: "a",
+        confidence: 1,
+        evidence: [{ changedPath: "src/pool.ts", symbols: ["acquire"], importer: "src/a.ts", depth: 1 }],
+      }),
+      expect.objectContaining({
+        slug: "pool-types",
+        confidence: 0.5,
+        evidence: [{ changedPath: "src/pool.ts", symbols: ["acquire", "wrap"], importer: "src/pool.ts", depth: 2 }],
+      }),
+    ]);
+    expect(result.excluded).toEqual([]);
+
+    // At one hop the back edge is past the cap: the Page stays direct-fresh.
+    const oneHop = plan({ mode: "expanded", depth: 1 }, input);
+    expect(slugs(oneHop.review)).toEqual(["a"]);
+    expect(oneHop.excluded).toEqual([expect.objectContaining({ slug: "pool-types", reason: "direct-fresh" })]);
   });
 });
 
 describe("planImpact: conservative fallback", () => {
-  it("falls back to file when the import graph is unavailable", () => {
-    const result = plan({ mode: "expanded" }, { importers: null });
-    expect(result.fallback).toBe("graph-unavailable");
-    expect(slugs(result.selected)).toEqual(["pool", "pool-types"]);
-    expect(result.selected.every((p) => p.reason === "fallback-broad")).toBe(true);
+  // Stale only through noise, so `revalidateNoise` would revalidate it had the plan not broadened.
+  const noisyPool = page("pool-class", [{ path: "src/pool.ts", symbol: "Pool" }], "stale", {
+    staleRefs: [{ path: "src/pool.ts", symbol: "Pool" }],
+    mentions: [],
   });
 
-  it("falls back to file past the changed-file ceiling", () => {
-    const result = plan({ mode: "expanded", maxChangedFiles: 1 }, {
-      changes: [pool, change("src/other.ts", { changed: ["x"], added: [], removed: [] })],
-    });
+  it("falls back to file when the import graph is unavailable, and keeps nothing else it planned", () => {
+    const result = plan({ mode: "expanded", revalidateNoise: true }, { importers: null, pages: [...pages, noisyPool] });
+    expect(result.fallback).toBe("graph-unavailable");
+    expect(slugs(result.selected)).toEqual(["pool", "pool-class", "pool-types"]);
+    expect(result.selected.every((p) => p.reason === "fallback-broad")).toBe(true);
+    expect(result.revalidate).toEqual([]);
+    expect(result.review).toEqual([]);
+    expect(result.excluded).toEqual([]);
+  });
+
+  it("falls back to file past the changed-file ceiling, judging no symbol whether or not they were read", () => {
+    const other = change("src/other.ts", { changed: ["x"], added: [], removed: [] });
+    const policy = { mode: "expanded", maxChangedFiles: 1, revalidateNoise: true } as const;
+    const known = [...pages, noisyPool].map((p) => ({ ...p, refreshable: p.slug === "pool" }));
+    const result = plan(policy, { changes: [pool, other], pages: known });
     expect(result.fallback).toBe("too-many-changes");
+    expect(slugs(result.selected)).toEqual(["pool", "pool-class", "pool-types"]);
+    expect(result.selected.every((p) => p.reason === "fallback-broad")).toBe(true);
+    expect(result.revalidate).toEqual([]);
+    expect(result.review).toEqual([]);
+    expect(result.changed).toEqual({ files: 2, withSymbols: 0, unsupported: [] });
+    expect(result.estimate).toMatchObject({ agentCalls: 3, turnedAway: 0 });
+    // What `planBetween` hands it past the ceiling: no symbols, no verdicts, no graph.
+    const unread = plan(policy, {
+      changes: [pool, other].map((c) => ({ ...c, symbols: null })),
+      pages: known.map((p) => ({ slug: p.slug, id: p.id, refs: p.refs, direct: null })),
+      importers: null,
+    });
+    expect(unread.planId).toBe(result.planId);
   });
 
   it("falls back to file when the expansion exceeds its ceiling", () => {
@@ -292,11 +430,37 @@ describe("noise", () => {
 });
 
 describe("identity and configuration", () => {
-  it("is deterministic whatever the input order", () => {
-    const one = plan({ mode: "expanded" });
-    const two = planImpact({ revision, changes: [pool], pages: [...pages].reverse(), importers, policy: { mode: "expanded" } });
+  it("is deterministic whatever the order of changes, Pages, importer lists and the names they mention", () => {
+    const twoNames = change("src/pool.ts", { changed: ["acquire", "release"], added: [], removed: [] });
+    const other = change("src/other.ts", { changed: ["helper"], added: [], removed: [] });
+    const reach = new Map<string, Importer[]>([
+      [
+        "src/pool.ts",
+        [
+          { path: "src/resolve.ts", mentions: ["acquire"], symbolMentions: { bounded: ["acquire"] } },
+          { path: "src/x.ts", mentions: ["acquire", "release"] },
+        ],
+      ],
+      ["src/other.ts", [{ path: "src/x.ts", mentions: ["helper"] }]],
+    ]);
+    // Reached through three chains of equal confidence, so their order is the plan's to fix.
+    const both = [...pages, page("both", [{ path: "src/resolve.ts" }, { path: "src/x.ts" }], null)];
+    const policy = { mode: "expanded", ...REFRESH_DEPENDENCIES } as const;
+    const one = planImpact({ revision, changes: [twoNames, other], pages: both, importers: reach, policy });
+    const reversed = new Map(
+      [...reach].reverse().map(([path, list]) => [
+        path,
+        [...list].reverse().map((importer) => ({ ...importer, mentions: [...importer.mentions].reverse() })),
+      ]),
+    );
+    const two = planImpact({ revision, changes: [other, twoNames], pages: [...both].reverse(), importers: reversed, policy });
     expect(two.planId).toBe(one.planId);
     expect(JSON.stringify(two)).toBe(JSON.stringify(one));
+    expect(one.selected.find((p) => p.slug === "both")?.evidence).toEqual([
+      { changedPath: "src/other.ts", symbols: ["helper"], importer: "src/x.ts", depth: 1 },
+      { changedPath: "src/pool.ts", symbols: ["acquire"], importer: "src/resolve.ts", depth: 1 },
+      { changedPath: "src/pool.ts", symbols: ["acquire", "release"], importer: "src/x.ts", depth: 1 },
+    ]);
   });
 
   it("records the policy, versioned, with bounded values", () => {

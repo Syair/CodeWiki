@@ -12,7 +12,7 @@ import { booleanFlag, parseArgs, stringFlag, type ParsedArgs } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { basisBlock } from "./status";
-import { SWEEP_SCHEMA_VERSION, type SweepReport } from "./sweep-schema";
+import { boundedList, SWEEP_SCHEMA_VERSION, type SweepReport } from "./sweep-schema";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
 
 export const SWEEP_USAGE = `Usage: codewiki sweep [--json] [--pages <slug,…> | --since <rev>] [--max-pages N]
@@ -30,9 +30,11 @@ never refreshed by a sweep, even when named. Without --refresh, or with
   --dry-run             with --refresh, report the run without making it
   --pages <slug,…>      only these Pages (each still needs a refresh verdict)
   --since <rev>         only the Pages the commits since <rev> reach (impact
-                        analysis): report which it would refresh and why,
-                        which to review by hand, which it excluded, and what
-                        it could not see, then sweep the refresh set
+                        analysis, from <rev>'s merge base with HEAD): report
+                        which it would refresh and why, which to review by
+                        hand, which it excluded, what it could not see and
+                        the Agent calls it estimates, then sweep the refresh
+                        set
   --max-pages N         refresh at most N Pages; the rest are reported deferred
   --max-agent-calls N   start no Agent call past the Nth
   --max-est-tokens N    start no Agent call that would pass N estimated tokens
@@ -137,12 +139,41 @@ export async function sweepCommand(
 
   // A revision that names no commit is a usage error, found before any reading.
   let revisions: [string, string] | null = null;
+  let sinceRecord: NonNullable<SweepReport["impact"]>["since"] | null = null;
   if (since !== undefined) {
+    let commit: string;
+    let head: string;
     try {
-      revisions = await Promise.all([resolveRevision(target.cwd, since), resolveRevision(target.cwd, "HEAD")]);
+      [commit, head] = await Promise.all([resolveRevision(target.cwd, since), resolveRevision(target.cwd, "HEAD")]);
     } catch (err) {
       throw new CliError(`--since: ${err instanceof Error ? err.message : String(err)}`, EXIT.usage);
     }
+    // "The commits since <rev>" are those `git log <rev>..HEAD` lists. A tree
+    // diff from <rev> itself would also count, reversed, every change <rev>
+    // made after it diverged from HEAD (`--since origin/main` on a branch
+    // main has moved past), and widen the scope with Pages this branch never
+    // touched. So the plan runs from the merge base, as `git diff <rev>...HEAD`.
+    const bases = await deps.git.mergeBases(target.cwd, commit, head);
+    if (!bases.ok) {
+      io.stderr(`codewiki sweep: --since: git could not find where ${since} and HEAD diverge (${bases.cause})\n`);
+      return EXIT.refused;
+    }
+    const [base, ...others] = bases.value;
+    if (base === undefined) {
+      throw new CliError(
+        `--since: ${since} shares no history with HEAD in this clone (a shallow clone may need more history fetched)`,
+        EXIT.usage,
+      );
+    }
+    if (others.length > 0) {
+      throw new CliError(
+        `--since: ${since} and HEAD have ${bases.value.length} merge bases ` +
+          `(${bases.value.map((sha) => sha.slice(0, 12)).join(", ")}); name one of them instead`,
+        EXIT.usage,
+      );
+    }
+    revisions = [base, head];
+    sinceRecord = { revision: since, commit, ancestor: base === commit };
   }
 
   const reading = await readWikiFreshness(target, { git: deps.git });
@@ -183,7 +214,9 @@ export async function sweepCommand(
       ),
       deferred: selection.deferred,
     },
-    ...(impact ? { impact: { ...impactPlanSummary(impact), uncertainty: impact.uncertainty } } : {}),
+    ...(impact && sinceRecord
+      ? { impact: { ...impactPlanSummary(impact), since: sinceRecord, uncertainty: impact.uncertainty } }
+      : {}),
     caps,
     run: null,
   };
@@ -302,6 +335,17 @@ export function sweepText(report: SweepReport): string {
         : `${report.mode === "dry-run" ? "Would refresh" : "Refreshing"} ${count(selection.selected.length)}:`,
       ...selection.selected.map(describe),
     );
+    // The plan estimates before the Freshness verdicts and --max-pages, both
+    // applied here; say what this sweep itself hands on when the two differ.
+    if (report.impact && selection.selected.length !== report.impact.estimate.agentCalls) {
+      const handed = selection.selected.length;
+      lines.push(
+        `This sweep hands ${count(handed)} to an Agent` +
+          (handed < report.impact.estimate.agentCalls
+            ? "; the plan's other selections were skipped by their verdicts or deferred."
+            : ", more than the plan estimates."),
+      );
+    }
   } else {
     const { run } = report;
     const updated = run.pages.filter((page) => page.status === "updated").length;
@@ -329,21 +373,73 @@ export function sweepText(report: SweepReport): string {
  * refresh are then filtered by their Freshness verdicts as with `--pages`.
  */
 function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: number) => string): string[] {
+  const rest = (n: number) => `  … and ${n} more (see --json)`;
   const lines = [
     `Impact of ${impact.revision.before.slice(0, 12)}..${impact.revision.after.slice(0, 12)} ` +
       `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, 12)}): ` +
       `${count(impact.selected.length)} to refresh, ${count(impact.review.length)} to review, ` +
       `${count(impact.excluded.length)} excluded.`,
   ];
+  if (!impact.since.ancestor) lines.push(divergedNote(impact));
   if (impact.fallback) lines.push(`Fell back to every Page that cites a changed file: ${impact.fallback}.`);
+  if (impact.selected.length > 0) {
+    lines.push(
+      "Selected by the plan:",
+      ...boundedList(impact.selected, (page) => `  ${page.slug} (${page.reason}, confidence ${confidence(page.confidence)})`, rest),
+    );
+  }
   if (impact.review.length > 0) {
     lines.push(
       "Review by hand (reached only through an import):",
-      ...impact.review.map((page) => `  ${page.slug} (confidence ${page.confidence})`),
+      ...boundedList(impact.review, (page) => `  ${page.slug} (confidence ${confidence(page.confidence)})`, rest),
     );
   }
+  if (impact.revalidate.length > 0) {
+    lines.push(
+      "Revalidate without an Agent (stale only through noise):",
+      ...boundedList(impact.revalidate, (slug) => `  ${slug}`, rest),
+    );
+  }
+  if (impact.excluded.length > 0) {
+    const byReason = new Map<string, number>();
+    for (const page of impact.excluded) byReason.set(page.reason, (byReason.get(page.reason) ?? 0) + 1);
+    lines.push(
+      `Excluded: ${[...byReason].sort(([a], [b]) => (a < b ? -1 : 1)).map(([reason, n]) => `${n} ${reason}`).join(", ")}.`,
+      ...boundedList(impact.excluded, (page) => `  ${page.slug} (${page.reason})`, rest),
+    );
+  }
+  lines.push(estimateText(impact.estimate));
   for (const note of impact.uncertainty) lines.push(`Note: ${note}`);
   return lines;
+}
+
+/** Where a diverged `--since` was planned from, which the range alone does not say. */
+function divergedNote(impact: NonNullable<SweepReport["impact"]>): string {
+  return (
+    `${impact.since.revision} (${impact.since.commit.slice(0, 12)}) is not an ancestor of HEAD: ` +
+    `planned from their merge base ${impact.revision.before.slice(0, 12)}, so only HEAD's commits since then count.`
+  );
+}
+
+function estimateText(estimate: NonNullable<SweepReport["impact"]>["estimate"]): string {
+  const calls = (n: number) => `${n} Agent call${n === 1 ? "" : "s"}`;
+  const avoided = estimate.agentCallsAvoided;
+  const against =
+    avoided === 0
+      ? "as many as"
+      : `${calls(Math.abs(avoided))} (~${Math.abs(estimate.inputTokensAvoided)} tokens) ${avoided > 0 ? "fewer" : "more"} than`;
+  const turnedAway = estimate.turnedAway
+    ? ` ${estimate.turnedAway} selected Page${estimate.turnedAway === 1 ? "" : "s"} a Refresh would turn away before any Agent call.`
+    : "";
+  return (
+    `Plan estimate, before Freshness verdicts and caps: ${calls(estimate.agentCalls)}, ~${estimate.inputTokens} input tokens; ` +
+    `${against} refreshing every Page that cites a changed file.${turnedAway}`
+  );
+}
+
+/** A confidence as the policy states them: two places at most. */
+function confidence(value: number): string {
+  return String(Number(value.toFixed(2)));
 }
 
 function slugList(args: ParsedArgs): string[] | undefined {
