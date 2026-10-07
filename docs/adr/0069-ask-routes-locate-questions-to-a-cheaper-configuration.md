@@ -98,5 +98,9 @@ The lift is not established: p = 0.08 on routed turns, and 0.35 overall. What th
 ## Consequences
 
 - The Model Setup picker offers DeepSeek's thinking-off effort as "Off (no thinking)".
+- COD-214 re-ran this ADR's floor check with 30 held-out questions (`bench/experiments/cod-214-ask-pack-default.md`).
+  - **The floor held:** overall success was 63% against 64%, and routed turns had fewer unverified quotes, on the held-out questions too.
+  - **The lift did not carry over.** On the 4 held-out questions routing took, routed success matched always-fallback (11/20 against 11/20) and cost 24% more as measured. The lift and the saving came from the 4 questions the thresholds were calibrated on.
+  - **The cost claim is in doubt too.** Its −46% was measured the way COD-214 found overstates a pack's cache hits, so it needs a cold-cache re-measure before it stands.
 - The thresholds are calibrated on 15 questions from one repository, and the study says so. Widening the routed class, or moving a threshold, takes a new study.
 - Traces of turns routing keeps for a retrieval-free reason carry no retrieval features, since no pack is built for them. Calibrating a threshold on such questions needs a pack run (`--evidence`), as the study did.

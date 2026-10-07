@@ -1,0 +1,561 @@
+[
+  {
+    "id": "qa-agent-telemetry-bucket-and-stale-run",
+    "kind": "locate",
+    "question": "Which module decides whether an Agent invocation's token usage is counted under generation or planning, and what happens to a call from a cancelled run that only finishes after a new plan has started?",
+    "required": [
+      {
+        "slug": "project-agent-telemetry-sink",
+        "id": "01M0S2JHY80D2C0H7CDECD81F6"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "token-usage-estimation",
+        "id": "01KXG5Z8MXKP5C73ZDP4061BE7"
+      },
+      {
+        "slug": "agent-capacity-pool",
+        "id": "01KY3X2XCHH178DZBVGFABW9BJ"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer and proposed the same tiers, and the answer matches the code at 0d5ad65. In src/lib/wiki/agent-telemetry.ts, createProjectAgentTelemetry returns { onCall, ownedBy }. onCall is passed as the resolution policy's onCall. It reads call.attribution?.stage and calls recordCall(stage === \"generation\" ? state.tokenUsage.generation : state.tokenUsage.planning, call), so every other stage, or no stage, goes to planning. It then records one kind \"invocation\" throughput event. Its first line is `if (owner !== undefined && currentRunId(input.projectPath) !== owner) return;`. When the pipeline claimed the run with ownedBy(runId) and the user cancels and then starts a new plan, the new plan mints a new runId. A SIGTERMed child that resolves after that is dropped entirely: no bucket increment and no throughput event. The ownedBy doc comment describes exactly this sequence and adds that an unset owner bills every call. The Page project-agent-telemetry-sink (id 01M0S2JHY80D2C0H7CDECD81F6, checked against its frontmatter) is where the answer lives. Its intro names agent-telemetry.ts as the single place invocations are billed. \"The contract\" covers onCall and ownedBy. \"The ownership guard\" section, with its \"Late child of a superseded run\" sequence diagram, says the late call is dropped entirely. The Note \"Unset owner means bill always\" covers the default. \"The cost split\" quotes the binary stage ternary. That makes it the only required Page. token-usage-estimation (01KXG5Z8MXKP5C73ZDP4061BE7, checked) is acceptable. It describes the planning and generation TokenBuckets and what recordCall does inside a bucket, and the required Page links to it for that. However, it was generated at 8c2f17f, before COD-172, and its section \"How a call reaches a bucket\" still says runOutlinePipeline and runBatch each route their own sink into a bucket. That is stale against the anchor, so on its own it names the wrong deciding module and cannot be required. agent-capacity-pool (01KY3X2XCHH178DZBVGFABW9BJ, checked) is acceptable. Its line 184 says in passing that current-run calls record metrics while \"a superseded planning run can skip its telemetry callback\", which is part of the second half of the answer. It does not name the sink module or the stage-based split. Annotator 2 noted one edge case: a run cancelled before its pipeline reaches ownedBy still bills. An answer does not need it, because the Page's general rule (\"Unset owner means bill always\") already implies it. Pages both annotators considered and left out stay out of gold. outline-pipeline-plan-phase guards state writes by run id, not token billing. planning-throughput-state and planning-throughput-persistence only read the usage afterwards. scout-ahead-speculation repeats the stale direct-to-planning claim. The plan UI Pages only show the badge, and page-refresh-and-revalidation covers a separate refresh bucket. The question is unambiguous and its premise holds at the anchor, so it is kept unchanged."
+  },
+  {
+    "id": "qa-api-dns-rebinding-guard-location",
+    "kind": "locate",
+    "question": "Where does CodeWiki protect its local `/api` routes against DNS rebinding, and does that check also run for GET requests and for ordinary page navigations outside `/api`?",
+    "required": [
+      {
+        "slug": "api-request-hardening",
+        "id": "01KXKQ50QJ0R6FTZTTWCW83P6S"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "explicit-target-selection",
+        "id": "01M0JG2QGHZKQJF8FDHPFHWZ22"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. src/proxy.ts exports proxy(request), which returns rejectUnsafeCrossOriginRequest(request) ?? NextResponse.next(), with config.matcher \"/api/:path*\". In src/lib/http/request-origin.ts, rejectUnsafeCrossOriginRequest first reads the raw Host header and returns forbidden() (a 403 JSON response, \"Cross-origin request rejected\") when it is missing or isLoopbackHost fails. isLoopbackHost parses `http://${host}` and accepts only localhost, 127.0.0.1 or [::1], and returns false if parsing throws. Only after that does the SAFE_METHODS (GET/HEAD/OPTIONS) early return run, so GET is checked too. The matcher limits the proxy to /api, so page navigations are never checked. The Page api-request-hardening (id 01KXKQ50QJ0R6FTZTTWCW83P6S, checked against its frontmatter) is where the whole answer lives. Its intro names src/proxy.ts and the Next.js 16 proxy convention. Its AtAGlance guarantee reads \"All methods get a loopback Host check\". Its flowchart sends every method through the Host check first. The section \"Loopback-only Host check (DNS-rebinding protection)\" lists the three accepted hosts and says a DNS name that only resolves to 127.0.0.1 is rejected. \"Same-origin checks on state-changing methods\" says GET/HEAD/OPTIONS pass immediately after the Host check. \"Where this sits in the request path\" says the /api/:path* matcher means proxy \"does not run for page navigations\". That makes it the only required Page. explicit-target-selection (01M0JG2QGHZKQJF8FDHPFHWZ22, checked) has a \"Proxy admission boundary\" section. It says every /api/* request is matched by src/proxy.ts, which delegates to rejectUnsafeCrossOriginRequest, and that the guard first requires a loopback Host (localhost, 127.0.0.1, [::1]) before the unsafe-method checks. That states the location and part of the policy, but it never names DNS rebinding or page navigations, and it defers to API request hardening, so it is acceptable, not required. Both annotators considered and left out four other Pages. security-header-contract (01KYY8EMACQ13T0KKTRAYN1P85) covers response headers and says request-origin checks are a separate concern. cli-boot-sequence and server-discovery-record cover the token from the CLI side. plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025) only lists the files in its references. None of the four states the answer. One minor inaccuracy: the required Page's AtAGlance lists Sec-Fetch-Site among its inputs, but the code at the anchor never reads it. This does not affect the answer, and the question's premise holds."
+  },
+  {
+    "id": "qa-bin-crlf-pack-guard-location",
+    "kind": "locate",
+    "question": "Where is the check that stops `npm pack` from shipping a `bin/` script with Windows CRLF line endings, and at what point in packaging does it run?",
+    "required": [
+      {
+        "slug": "binary-script-line-ending-guard",
+        "id": "01KYP80Q46RT927JK7TCV3GZCV"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "standalone-output-file-tracing-config",
+        "id": "01KVX83HFS3J9AFBHYNANP0YET"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. scripts/check-bin-eol.mjs loops over readdirSync(binDir), checks only names ending in .mjs or .js, records \"no shebang\" when !text.startsWith(\"#!\") and \"CRLF line endings\" when text.includes(\"\\r\\n\") (CRLF anywhere, not only on the shebang line). If anything is recorded it prints the offenders and the `git add --renormalize .` / `git checkout -- bin` fix to stderr and calls process.exit(1). Its header comment says it \"runs in `prepack`, on the same bytes npm is about to archive\". package.json line 53 is `\"prepack\": \"node scripts/check-bin-eol.mjs && pnpm build:dist\"`, so it is the first step of packing and runs before the dist build, and line 54 exposes it as `check:bin-eol`. The question's premise holds. The Page binary-script-line-ending-guard (id 01KYP80Q46RT927JK7TCV3GZCV, checked against its frontmatter) is where the answer lives. Its lead names scripts/check-bin-eol.mjs as the guard that refuses to let `npm pack` build a tarball. \"Why this is a gate\" explains that npm pack archives the working tree, not the index, and covers the `node\\r` failure. \"Scan and result contract\" gives the .mjs/.js scan, the no-shebang and any-CRLF rules, and the exit-1 diagnostic with remediation. \"Package wiring\" quotes both the check:bin-eol script and the prepack hook, and says the check runs before the distribution build as a hard precondition for what npm pack publishes. That makes it the only required Page. standalone-output-file-tracing-config (01KVX83HFS3J9AFBHYNANP0YET, checked) says in passing that \"The `prepack` script runs `check-bin-eol` and then `pnpm build:dist`\". That states the \"at what point\" half but not what the check does, so it is acceptable, not required. Both annotators proposed it in that tier. Both annotators left out the same Pages, and I agree. plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025) lists scripts/check-bin-eol.mjs only in its frontmatter references, and its body never mentions the check. The parent Area build-packaging-and-test-infrastructure is a short overview that does not describe the check. The other CRLF hits are about normalizing line endings for drift hashing, not packaging. I left the question unchanged."
+  },
+  {
+    "id": "qa-cli-agent-spawn-prompt-stdin",
+    "kind": "locate",
+    "question": "Where does CodeWiki actually spawn a local `claude` or `codex` CLI for an Agent call, and how does the prompt reach that process? Is the prompt ever put on the command line?",
+    "required": [
+      {
+        "slug": "cli-invocation-boundary",
+        "id": "01M0JN6G4JET70M1GE4XPV197E"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "agent-output-collection",
+        "id": "01M0JDESCY6E0K19J5MXSDME20"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/agents/invoke.ts, invokeAgent (lines 99-128) throws unless the AgentStatus has transport \"cli\", is available, and has a path. It then calls spawnSpecFor(agent.path, buildInvokeArgs(agent, model, effort, mcp)) and spawn(spec.file, spec.args, {cwd: options.cwd ?? process.cwd(), shell: spec.shell, stdio: [\"pipe\",\"pipe\",\"pipe\"]}). It attaches a no-op stdin error handler, calls child.stdin.write(prompt, \"utf8\") and then child.stdin.end(). Its doc comment says \"The prompt never touches argv or a shell\". The Agent call reaches it through createCliAgent in agent.ts, which hands the child to collectAgentOutput. The other spawn site, probeText in detect.ts, is a version and model probe with stdin ignored, not an Agent call, so the question is not ambiguous. The Page cli-invocation-boundary (id 01M0JN6G4JET70M1GE4XPV197E, checked against its frontmatter) is where the answer lives. The opening paragraph and sequence diagram name invokeAgent as the spawn site: spawn with cwd and three pipes, then write the prompt to stdin and close it. \"Status validation and argument assembly\" covers the three pre-spawn checks and how buildInvokeArgs splices in modelArgsFor/effortArgsFor; its Codex worked example ends with the prompt written separately to stdin. \"Prompt transport and process configuration\" gives the catalog tails (claude [\"-p\"], codex [\"exec\",\"-\"]) and says the prompt is never appended to argv, giving shell escaping and command-line length as the reasons. \"Windows shell selection\" covers spawnSpecFor's quoted .cmd/.bat path with shell:true, where prompt text still never goes through the shell. \"Failure and ownership boundaries\" covers the EPIPE handler and the handoff from createCliAgent to collectAgentOutput. That makes it the only required Page. Both annotators flagged one point of drift: the Page was generated at 8c2f17f and does not mention the ADR-0052 MCP attachment (--mcp-config path, --strict-mcp-config, --allowedTools) that buildInvokeArgs now splices into argv. This leaves the claim \"every argv value comes from the catalog\" slightly incomplete. It does not affect the answer, because those values are still validated by CodeWiki and the prompt still travels only over stdin. agent-output-collection (01M0JDESCY6E0K19J5MXSDME20, checked) is acceptable, as both annotators proposed. Its sequence diagram shows the CLI adapter doing \"spawn and pipe stdin\" and then passing the child to collectAgentOutput. That states part of how the prompt reaches the process, but the Page does not name invokeAgent or answer the argv question. agent-model-compatibility (01KYY74C0H768G42C9Z747NKJN) cites invokeAgent but only discusses the argv-safe model allowlist and never says how the prompt is transported. runtime-model-compatibility is in the same position. Annotator 2 rightly left both out, and they are not acceptable."
+  },
+  {
+    "id": "qa-command-palette-match-ranking",
+    "kind": "locate",
+    "question": "Which function ranks the title/heading/code-reference matches in the Cmd/Ctrl+K command palette, and how does it score a token that matches at the very start of the text compared with one in the middle of a word? How are ties broken?",
+    "required": [
+      {
+        "slug": "search-index-and-command-palette",
+        "id": "01KY3W0MQ3AHT9690ES01CPEYA"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-body-prose-search",
+        "id": "01M0RW0Y682TDS5V4ZX965STVX"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/components/wiki/command-palette.tsx, matchScore(e, tokens) builds a lowercased haystack `${searchText(e)} ${contextText(e)}`. It returns null as soon as any token's indexOf is -1, which drops the entry. Otherwise each token adds `i === 0 ? 0 : /[^a-z0-9]/.test(haystack[i - 1]) ? 1 : 2`, so a token at index 0 costs 0, one after a word boundary costs 1, and one in the middle of a word costs 2. Lower totals rank first. The results memo in CommandPalette sorts by `a.score - b.score || KIND_ORDER[a.entry.kind] - KIND_ORDER[b.entry.kind] || searchText(a.entry).localeCompare(searchText(b.entry))`, with KIND_ORDER = { page: 0, heading: 1, reference: 2 }, and then slices to MAX_RESULTS (8). The answer lives on search-index-and-command-palette (id 01KY3W0MQ3AHT9690ES01CPEYA, checked against its frontmatter). Its section \"### Ranking: matchScore\" names the function and the haystack. It gives the 0/1/2 scores and the AND-ed tokens, says lower totals rank higher, and gives the tie-breaks: score, then KIND_ORDER page=0/heading=1/reference=2, then alphabetically by searchText. The 'cov' and 'cov dash' WorkedExamples follow it. It is the only Page whose frontmatter references the matchScore symbol, so it is the only required Page. page-body-prose-search (01M0RW0Y682TDS5V4ZX965STVX, checked) was proposed by Annotator 2. It states part of the answer in passing: the palette applies an every-token-must-match rule, and mid-word matches count \"exactly as in the palette\" but rank lower. It does not name matchScore or give the scores or the tie-breaks, so it is acceptable, not required. wire-format-compaction-pair, wikilayout and wiki-header-actions only mention the palette or SearchEntry and say nothing about ranking, so they stay out of gold. The stale details both annotators flagged on the required Page do not touch the ranking answer: browse mode is labelled MAX_RESULTS (12) where the code uses BROWSE_LIMIT, the diagram says cache no-store where the code uses no-cache, and the 8-result cap is never stated. Annotator 2 also noted that \"very start of the text\" means index 0 of the whole haystack. That matches the Page's \"true prefix match on the haystack\", so the question is not ambiguous and stays as written."
+  },
+  {
+    "id": "qa-dialog-tab-wrap-location",
+    "kind": "locate",
+    "question": "Where is the rule that wraps Tab / Shift+Tab focus inside the reader's modal dialogs implemented, and what gets focused when the open dialog has no focusable controls at all?",
+    "required": [
+      {
+        "slug": "modal-shell-and-focus-management",
+        "id": "01M0JCY43Q985F8HESA7Y3NTGC"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/components/wiki/modal-shell.tsx the pure function trapTabTarget (lines 44-53) returns null when `items.length === 0`. When the current element is not in the list it enters at the first item, or the last for Shift+Tab. Otherwise it wraps with `(i + (backwards ? -1 : 1) + items.length) % items.length`. The keydown listener that useDialogPanel adds to the document (lines 106-127) collects the visible focusable descendants with focusableIn and FOCUSABLE_SELECTOR. It calls `trapTabTarget(items, active, e.shiftKey)`, always calls `e.preventDefault()`, and runs `(target ?? panel).focus()`. dialogProps (line 131) give the panel `tabIndex: -1`, so the panel can take that focus. The Page modal-shell-and-focus-management (id 01M0JCY43Q985F8HESA7Y3NTGC, checked against its frontmatter) is where the answer lives. Its \"Tab trapping\" section names the document-level Tab/Shift+Tab listener and the visible-descendant collection. It also says trapTabTarget \"wraps at both ends\", enters at the near end from outside the list, and for an empty list \"returns `null`, so the hook focuses the panel instead\". The section says the handler prevents the browser's default focus move. The dialog attributes table says `tabIndex` `-1` \"allows programmatic focus\". That makes it the only required Page. No Page is acceptable. Both annotators considered wikisidebar (01KY3VYSTGXNTGV4BRTSQSSHWD, checked), and it is the only other Page that mentions useDialogPanel. It says only that the mobile sidebar passes the open state, close callback and initial-focus ref to the hook. It says nothing about the wrap rule or the empty-list case. page-generation-controls has modal-shell.tsx among its references, but its body has no focus or Tab content. search-index-and-command-palette covers only focusing the input on open. None of them states any part of the answer. The premise holds: every useDialogPanel overlay uses the rule, and the AskOverlay opt-out does not affect the question. The phrase \"no focusable controls\" in the question means none that are visible and enabled under FOCUSABLE_SELECTOR. The fallback to the panel is the same either way."
+  },
+  {
+    "id": "qa-frontmatter-sha-sci-notation-guard",
+    "kind": "locate",
+    "question": "Where does CodeWiki stop an unquoted git short-sha such as `generated_at_sha: 9e55896` from being parsed as a YAML number, which would make the Page fail schema validation and drop out of drift sweeps? Which frontmatter keys does that guard cover?",
+    "required": [
+      {
+        "slug": "frontmatter-split-join",
+        "id": "01KY2TZ2EWRWPDAZ9CDTW2FFEW"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/drift/frontmatter.ts, `requoteStringScalars` (lines 54-67) only looks at top-level `key: value` lines. It wraps the value in double quotes when the key is in `STRING_SCALAR_KEYS`, the value is not already quoted, and the value matches `YAML_COERCIBLE` (numbers, sci-notation, true/false/null/yes/no/on/off, ~, .inf, .nan). `splitPageRaw` calls it before `yaml.parse` at line 97 (`parse(requoteStringScalars(rawYaml.replace(/\\r/g, \"\")))`). `splitPage` builds on `splitPageRaw` and returns null when `FrontmatterSchema.safeParse` fails. `STRING_SCALAR_KEYS` (lines 30-40) holds nine keys: id, title, type, parent, provenance, generated_at_sha, generated_at, verified_at_sha and verified_at. Its doc comment states the premise: 9e55896 coerces to Infinity, fails z.string(), and the Page silently drops out of drift, the sidebar and the routing map. So the premise holds at the anchor.\n\nThe Page frontmatter-split-join (id 01KY2TZ2EWRWPDAZ9CDTW2FFEW, checked against its frontmatter) is where the answer lives. Its section \"The sci-notation git-sha hazard\" names requoteStringScalars and lists all nine STRING_SCALAR_KEYS in order. It describes YAML_COERCIBLE and says that only unindented, unquoted top-level lines are touched, so `references:` entries and `lines: [1, 9]` are left alone. The worked example \"A short-sha survives requoting\" traces `generated_at_sha: 9e55896` to `\"9e55896\"` before `parse`, and shows the counterfactual: Infinity, then safeParse fails, then splitPage returns null. It also cites requoteStringScalars as a Reference. That makes it the only required Page.\n\nA grep of every .mdx file for requoteStringScalars, STRING_SCALAR_KEYS, YAML_COERCIBLE, 9e55896, sci-notation and Infinity finds no other Page that discusses the guard. The single other hit, planning-throughput-state, mentions Infinity in an unrelated pagesPerHour context. The annotators also considered in-place-page-regeneration, repository-path-identity, page-generation-growth-indexing and refresh-evidence, which mention splitPage or frontmatter.ts. None of them states the guard or its key set, so they stay out of gold and acceptable is empty.\n\nAnnotator 1 also noted that the write side relies on `joinPage`'s yaml.stringify quoting, which the Page does not spell out. The question asks only about the parse-side guard, so the gold is unaffected and the wording needs no change."
+  },
+  {
+    "id": "qa-graph-state-query-serializer",
+    "kind": "locate",
+    "question": "Which function turns the knowledge graph view's current filters and overlays back into the shareable query string, and in what order does it write the selected page types?",
+    "required": [
+      {
+        "slug": "graph-url-state",
+        "id": "01KYYDR9FMA4E5AEMG23P9QN8G"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/components/wiki/graph/graph-url-state.ts, graphStateToQuery(state, allTypes) writes focus, file, q, types, drift, overlap and hulls, in that order. It leaves out every default. It writes `types` only when the list is non-null and shorter than allTypes, using `allTypes.filter((type) => state.types!.includes(type)).join(\",\")`. That puts the types in allTypes order, not click order, and the doc comment says so (\"the same view produces the same URL\"). It finishes with `.replace(/%2C/g, \",\")`. GraphView (graph-view.tsx) passes TYPE_ORDER from graph-theme.ts, which is [\"overview\", \"flow\", \"module\", \"glossary\"], and applies the result with window.history.replaceState. So the effective order is overview, flow, module, glossary.\n\ngraph-url-state (id 01KYYDR9FMA4E5AEMG23P9QN8G, checked against its frontmatter) is where the answer lives, so it is the only required Page. Its \"Canonical serialization\" section names graphStateToQuery and gives the fixed parameter order. It says partial types are \"written in `allTypes` order, regardless of click order\" and covers the %2C-to-comma step. The \"Server parsing\" section spells out TYPE_ORDER as overview, flow, module, glossary. The \"Canonical graph link\" worked example turns [\"module\",\"flow\"] into types=flow,module \"ordered by `TYPE_ORDER`\". The closing paragraph says GraphView calls graphStateToQuery and uses history.replaceState.\n\nNo other Page answers either half of the question, so none is acceptable:\n- graph-route-entry (01KY402BA2KVY86F05JHWSQPFX) covers only the parse side (parseGraphState with TYPE_ORDER).\n- graphcanvas (01KY2SNBDJEQ1X4M4QK71B2YV3) lists TYPE_ORDER only as the legend and filter display order.\n- the-knowledge-graph-view (01KX7PFNH95EF42Y5ZBTCSN8FF) lists the file only as a reference.\n- wikisidebar's TYPE_ORDER and the plan Pages' PAGE_TYPE_ORDER (flow, overview, ...) are different orderings for different features. An answer built on them would be wrong.\n\nTwo small wording points do not justify rejecting the question:\n- \"In what order\" can mean the rule (allTypes/TYPE_ORDER, not click order) or the concrete sequence. The required Page states both.\n- \"Filters and overlays\" leaves out focus, file and q, which the function also writes. The premise is still true at the anchor."
+  },
+  {
+    "id": "qa-import-graph-cache-location-fail-closed",
+    "kind": "locate",
+    "question": "Where does CodeWiki persist the import graph that Coverage builds, so it can be reused across runs? What happens on read if that file is still the old v1 format, or is a v2 file whose per-file extraction entries are missing their `policy` field?",
+    "required": [
+      {
+        "slug": "import-graph-persistence",
+        "id": "01M0JGMSYA3K52VY6XYEH5RV9J"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "live-coverage-computation",
+        "id": "01KXG5JWPMK74B78PK47CX4SM2"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In layout.ts, importGraphCachePath returns join(cacheDir(wikiDir), \"import-graph.json\") and cacheDir is join(wikiDir, \".cache\"), so the file lives at <wikiDir>/.cache/import-graph.json. In import-graph-cache.ts, ImportGraphCacheSchema has version: z.literal(IMPORT_GRAPH_CACHE_VERSION = 2), and each extraction entry requires identity, policy: z.string(), kind and specifiers. readImportGraphArtifact returns null when safeParse fails and from its catch block. writeImportGraphArtifact runs a recursive mkdir and then atomicReplace. So a v1 file, or a v2 file with any entry missing `policy`, fails validation and the whole artifact reads as null, nothing partly reused. The caller, loadImportGraph in code-graph/graph-source.ts, then rebuilds with no memo. The Page import-graph-persistence (id 01M0JGMSYA3K52VY6XYEH5RV9J, checked against its frontmatter) is where the answer lives. \"Fail-closed reads\" says the version literal rejects the former graph-only v1 shape and the extraction schema rejects interim v2 entries without `policy`, both returning null. Its \"Advisory cache miss\" Note says the obsolete artifact is discarded as a whole and the caller rebuilds from source. \"Cache location and publication\" gives `<wikiDir>/.cache/import-graph.json` and the mkdir/atomicReplace publication. That makes it the only required Page. live-coverage-computation (01KXG5JWPMK74B78PK47CX4SM2, checked) says the import graph is the only persisted coverage artifact. It describes reuse from a machine-local graph cache and a per-file extraction memo, which supports the reuse-across-runs half, but it gives no path and nothing on v1 or a missing `policy`, so it is acceptable only. Both annotators left out repository-content-identity (cache key construction only) and code-graph-area-bootstrap (.clusters.json, a different artifact), and so do I. Two shared notes. First, the Page attributes loadImportGraph to coverage.ts, but at the anchor it is defined in graph-source.ts; this drift does not affect the answer. Second, the test title \"discards memo entries…\" could tempt an answer that says only the bad entries are dropped, which would be wrong: the whole artifact reads as null. The question is unambiguous and its premise holds, so no rewording was needed."
+  },
+  {
+    "id": "qa-security-headers-csp-dev-vs-prod",
+    "kind": "locate",
+    "question": "Where are the Content-Security-Policy and the other response security headers for CodeWiki's pages, API routes and static assets defined, and what does the dev server allow that a production build does not?",
+    "required": [
+      {
+        "slug": "security-header-contract",
+        "id": "01KYY8EMACQ13T0KKTRAYN1P85"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. The headers are defined in src/lib/http/security-headers.ts. cspDirectives(dev) builds 11 directives, and the dev flag adds only `...(dev ? [\"'unsafe-eval'\"] : [])` to script-src and `...(dev ? [\"ws:\", \"wss:\"] : [])` to connect-src. The doc comment says the flag widens exactly those two things, for Turbopack's HMR client. contentSecurityPolicy joins the directives. securityHeaders returns six headers: CSP, nosniff, no-referrer, X-Frame-Options DENY, Permissions-Policy and COOP same-origin. next.config.ts applies them with one async headers() rule, `{ source: \"/:path*\", headers: securityHeaders(process.env.NODE_ENV !== \"production\") }`, under the comment \"One declaration so pages, API routes, and static assets are all covered\". It also sets poweredByHeader: false. The Page security-header-contract (id 01KYY8EMACQ13T0KKTRAYN1P85, checked against its frontmatter) states the whole answer. \"Exported contract\" names the module and its exports. \"Content-Security-Policy\" has a dev/production table of all eleven directives, both serialized strings, and the line \"Development and production are identical except for HMR support\". \"Non-CSP protections\" lists the five other headers and poweredByHeader: false. \"Development and production\" explains that dev means NODE_ENV !== \"production\" and has a mode table naming 'unsafe-eval' and ws:/wss:. \"Next.js integration\" shows the /:path* rule and walks through pages, /api/* routes and static assets. That makes it the only required Page. No acceptable Page is warranted. A grep of every .mdx for CSP, unsafe-eval, nosniff, frame-ancestors and \"security header\" finds only this Page. The only other Page that mentions security-headers.ts is plan-and-review-screens (01KVVYE87WH82JZ5H6F9FZ3025, checked). It lists the file only as a frontmatter Reference, and its body says nothing about headers. api-request-hardening (01KXKQ50QJ0R6FTZTTWCW83P6S, checked) covers request-side origin and Host checks, not response headers. standalone-output-file-tracing-config only says nextConfig carries security settings. All three stay out of gold. One thing to note: the Page has a CrossLink labelled \"HTTP security headers\" that points at 01KVVYE87WH82JZ5H6F9FZ3025, which is actually Plan and review screens. An Ask run that follows that link and cites the target fails under the scoring rule, but that is a wiki defect, not ambiguity in the question. The phrase \"dev server\" really means any non-production NODE_ENV. The Page says so explicitly, so it does not change the gold."
+  },
+  {
+    "id": "qa-atomicreplace-fsync-ordering",
+    "kind": "symbol",
+    "question": "Why does `atomicReplace` fsync the staged temp file before renaming it over the target, and why doesn't it also fsync the containing directory afterward?",
+    "required": [
+      {
+        "slug": "atomic-file-replacement",
+        "id": "01KYHDHB20VQXZ38C3VKD1NYG5"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, it matches the code at 0d5ad65, and both chose the same single required Page with no acceptable Pages. In src/lib/wiki/atomic-file.ts, atomicReplace writes `<path>.<randomId>.tmp`, calls ops.sync(tmp) (by default syncFile, which reopens the file \"r+\" and calls handle.sync()), then renameWithRetry(tmp, path), and unlinks tmp in a finally block. The doc comment on atomicReplace gives both reasons. First, rename is atomic with respect to other processes but is not a durability barrier: without the sync, the directory entry can reach stable storage before the data blocks, so a power loss publishes a torn or zero-length page. Second, the containing directory is deliberately not fsynced, because that only decides whether the rename itself survives, and losing the rename leaves the previous good file in place, which is the safe outcome. The premise is correct.\n\nThe Page atomic-file-replacement (id 01KYHDHB20VQXZ38C3VKD1NYG5, checked against its frontmatter) is where the answer lives. Its section \"Why fsync before the rename, not after\" (under the write-sync-rename steps) explains that atomicity is not durability: the renamed directory entry can be persisted before the inode's data, leaving a torn or zero-length file after a power loss. Its Note \"Why the containing directory is not fsynced afterwards\" explains that a directory fsync only governs whether the rename entry survives, and a lost rename leaves the previous good file. That makes it the only required Page. The Note adds \"not worth its cost on every write\", which goes slightly beyond the code comment but does not contradict it.\n\nBoth annotators considered outline-proposal-reuse and left it out, and I agree. It is the only other Page that mentions fsync, and only in passing: atomicReplace \"flushes it with fsync\" before the rename. It gives no reason for the sync and says nothing about the directory. Its line that a failed replacement leaves the previous complete file is about rename failure, not crash durability. A reader citing it would gain no part of either \"why\", so it is not acceptable. page-write-primitives never mentions fsync. catch-up-project-registry and import-graph-persistence only say that writes go through atomicReplace. All three are left out."
+  },
+  {
+    "id": "qa-collectagentoutput-overflow-handling",
+    "kind": "symbol",
+    "question": "What does `collectAgentOutput` do when a spawned CLI agent's stdout grows past its cap, and how is that different from what happens when stderr passes its cap?",
+    "required": [
+      {
+        "slug": "agent-output-collection",
+        "id": "01M0JDESCY6E0K19J5MXSDME20"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/lib/agents/collect.ts, MAX_STDOUT_CHARS is 10 * 1024 * 1024 (\"stdout is the product\") and MAX_STDERR_CHARS is 1024 * 1024 (\"stderr is diagnostics only — keep the head, drop the rest\"). The stdout 'data' handler appends the chunk, calls onChunk, and only then checks stdout.length > maxStdoutChars. When the check fails it calls settle(), kill() (SIGTERM) and reject(new AgentOutputLimitError(maxStdoutChars)), so later events become no-ops and the caller never gets a CollectResult. The stderr handler returns early once settled or stderrTruncated is set. Past the cap it keeps stderr.slice(0, maxStderrChars), appends \"\\n…[stderr truncated]\" and sets stderrTruncated. It does not kill, reject or settle, so 'close' still resolves { stdout, stderr, code }. The question's premise is correct.\n\nThe Page agent-output-collection (id 01M0JDESCY6E0K19J5MXSDME20, checked against its frontmatter) holds the whole answer, which makes it the only required Page:\n- the \"Stream caps\" section gives the 10 MiB / 1 MiB defaults and a per-stream contract table;\n- \"Stdout product and live chunks\" says the crossing chunk is delivered once, then the collector settles, sends SIGTERM and rejects with AgentOutputLimitError;\n- \"Stderr diagnostic head\" gives the slice, the truncation marker and the stderrTruncated flag that drops later chunks, and says stderr overflow still lets 'close' resolve;\n- \"Cancellation and terminal events\" adds that a stdout overflow settles before rejecting, so a later close cannot resolve.\nThe Page was generated at 8c2f17f, but its content still matches collect.ts at the anchor.\n\nTwo other Pages were considered and left out:\n- cli-invocation-boundary (01M0JN6G4JET70M1GE4XPV197E, checked) only says in passing that collectAgentOutput \"owns bounded output capture\" and cross-links to the collector Page. It never separates the stdout behaviour from the stderr behaviour, so it is not acceptable.\n- agent-model-compatibility (01KYY74C0H768G42C9Z747NKJN, checked) cites collectAgentOutput only in its frontmatter references and says nothing about the caps.\nNeither annotator proposed either Page, so the acceptable tier is empty."
+  },
+  {
+    "id": "qa-contenthash-normalization",
+    "kind": "symbol",
+    "question": "What does `contentHash` return for a cited piece of code, and what is done to the text before it is hashed so that a CRLF checkout doesn't make a citation look stale?",
+    "required": [
+      {
+        "slug": "digest-computation",
+        "id": "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "drift-detection-the-reader-shell",
+        "id": "01KVVYD46Z0A7WJ5WEDWNKY9S4"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer and the same tiers, and both match the code at 0d5ad65. In src/lib/drift/hash.ts, contentHash(text) returns createHash(\"sha256\").update(normalizeForHash(text), \"utf8\").digest(\"hex\").slice(0, 16), which is 16 hex characters (8 bytes) of SHA-256. normalizeForHash first replaces \\r\\n with \\n, then splits the text into lines, strips trailing spaces and tabs from each line (/[ \\t]+$/), joins the lines with \\n and trims the whole string. The module header comment says the same normalization runs at capture time and at check time, so a mismatch must mean the code changed. The question's premise is correct, and both halves of the answer are on one Page.\n\ndigest-computation (id 01KVX5X2Z2TT17DFQ05YT5M5Z7, checked against its frontmatter) is where the answer lives, so it is the only required Page. Its section \"The hash primitive\" embeds contentHash and says it is \"SHA-256, truncated to 16 hex characters\" (8 bytes). The same section embeds normalizeForHash, and its info Note says the same normalization runs at capture (generation) and check (view) time. The Note names the CRLF-checkout case and the trailing-whitespace strip directly.\n\ndrift-detection-the-reader-shell (id 01KVVYD46Z0A7WJ5WEDWNKY9S4, checked) is acceptable. This Area overview says both sides normalize identically through contentHash, so a mismatch means the code changed and never that line endings differed. Its contentHash capability purpose also mentions line-ending and whitespace invariance. It does not give the 16-hex SHA-256 output or the normalization steps, so it covers only part of the answer.\n\nBoth annotators left out several Pages, and those exclusions are correct:\n- drift-lifecycle-capture-to-view defers the normalization details to Digest Computation.\n- scout-result-caching only says that contentHash is called per file.\n- broken-reference-repair's CRLF handling belongs to proposeForLines block matching, a different mechanism.\n- frontmatter-split-join's CRLF fix is about Page frontmatter.\n- binary-script-line-ending-guard is about bin/ line endings at publish time.\n- The other sha256 Pages describe different digests."
+  },
+  {
+    "id": "qa-derive-page-purpose-fallback",
+    "kind": "symbol",
+    "question": "When a Page has no `purpose` in its frontmatter, what does `derivePagePurpose` fall back to, in what order, and is there a length limit on what it returns?",
+    "required": [
+      {
+        "slug": "page-purpose-derivation",
+        "id": "01KY8R5HTKRM98ZEEN7WGY4PF4"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/page-purpose.ts, derivePagePurpose trims the explicit purpose and returns it only if it is non-empty after trimming. Otherwise it returns normalizePagePurpose(atAGlancePurpose(body) ?? firstProseSentence(body) ?? input.title), so the order is: the AtAGlance purpose attribute, then the first prose sentence (code fences, tags, heading lines, list markers, images, link URLs, emphasis marks and import/export lines removed, then text up to the first . ! or ?), then the title. Every result, explicit purpose included, goes through normalizePagePurpose. It collapses whitespace to one line and caps the result at MAX_PAGE_PURPOSE_LENGTH = 280 by cutting to 279 characters, trimming trailing whitespace and appending an ellipsis (lines 10-55). Both annotators add one caveat: only pageInputsFromDisk passes a body. buildRoutingMap and the v4-to-v5 loadRoutingMap migration pass only { purpose, title }, so on those paths a missing purpose goes straight to the title. This qualifies the premise but does not break it. The full answer is on one Page, page-purpose-derivation (id 01KY8R5HTKRM98ZEEN7WGY4PF4, checked against frontmatter at 0d5ad65). 'The fallback chain' gives the four-step StepList. 'How firstProseSentence isolates a sentence' describes the stripping. 'Normalization: the 280-character contract' gives the whitespace collapse and the 279 + ellipsis cut, for at most 280 characters. 'Purity and where it's called from' says which callers pass a body. No other Page states any part of the answer, so there are no acceptable Pages. A grep of every .mdx for derivePagePurpose, normalizePagePurpose and MAX_PAGE_PURPOSE_LENGTH matches only this Page. page-generation-growth-indexing lists page-purpose.ts only as a frontmatter Reference. callout-section-components documents AtAGlance but not its role in purpose derivation. page-relatedness-citation-derived-links (the target of this Page's 'routing map' CrossLink at this anchor) does not discuss purpose. The question has one clear answer, it needs prose from the wiki rather than code, and the Page title names the topic without giving the answer away."
+  },
+  {
+    "id": "qa-headingslug-empty-duplicate",
+    "kind": "symbol",
+    "question": "What does `headingSlug` return for an H2 made only of punctuation, and what happens to the fragment ids when two H2 headings on one Page have the same text?",
+    "required": [
+      {
+        "slug": "h2-heading-anchors",
+        "id": "01KYY8DGA3R40458NFMCBX41B5"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/heading-anchor.ts, headingSlug runs plainHeadingText, lowercases, replaces each run of /[^\\p{L}\\p{N}]+/u with \"-\" and trims hyphens. It then returns `slug === \"\" ? \"section\" : slug`. The comment says punctuation-only text would otherwise give an invalid, unlinkable `id=\"\"`, and heading-anchor.test.ts lines 37-38 check that headingSlug(\"???\") and headingSlug(\"\") both equal \"section\". The doc comment says headings with the same words get the same id and the anchor \"lands on the first\". There is no counter: H2 in Heading.tsx renders id={headingSlug(textOf(children))}. ReaderShell's scrollToHeading uses ownerDocument.getElementById (line 101), which returns the first match. The active-heading map keeps only the first entry per id (line 131). The Page h2-heading-anchors (id 01KYY8DGA3R40458NFMCBX41B5, checked against its frontmatter) is where the answer lives. Its section \"Empty and duplicate headings\" says headingSlug returns `section` when normalization leaves no letters or numbers, to avoid `id=\"\"`. It also says there is no occurrence counter or deduplication pass, that repeated text gives repeated ids resolving to the first heading, and that duplicate rail entries share one fragment target. The warning Note \"IDs are deterministic, not occurrence-unique\" repeats the duplicate half. That makes it the only required Page. Both annotators noticed one small inaccuracy: the Page says ReaderShell resolves via `querySelector`, but the code uses getElementById, and querySelectorAll(\"h2\") appears only in the observer. Both return the first match, so the answer does not change and nothing a reader would quote is wrong. No Page is acceptable. mdx-ui-component-library (01KVVYB5YCRAYNZ3NWGD795F5R, checked) lists heading-anchor.ts only as a frontmatter reference, and its body states neither half of the answer. page-compile-pipeline only mentions the h2 override. slugify documents a different function, the Page-title slugify with its own empty fallback, so it is a distractor rather than support. The question is clear, its premise holds at the anchor, and one Page answers both halves."
+  },
+  {
+    "id": "qa-page-completeness-trailing-colon",
+    "kind": "symbol",
+    "question": "What does `validatePageCompleteness` reject? If a draft's last real sentence ends with a colon and is followed only by a closing `</Note>` tag, does it still fail? Can a heading inside a fenced code example cause a false failure?",
+    "required": [
+      {
+        "slug": "page-completeness-checks",
+        "id": "01KY5427MA5HQ3DYVV3QVJAVBJ"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators and the writer gave the same answer and the same single required Page, and the code at 0d5ad65 confirms it. In src/lib/wiki/page-completeness.ts, validatePageCompleteness (l.31-75) first calls completionView (l.15-19). completionView runs stripFrontmatter, replaces /```[\\s\\S]*?```/ with \"\\n[code block]\\n\" and replaces inline code spans with \"inline code\". It then runs three checks: (1) the empty-section loop: a heading whose next non-blank line is another heading or EOF; (2) the last non-blank line is a heading; (3) a walk-back over lines matching /^<\\/[A-Z][A-Za-z0-9]*>\\s*$/, skipping blank lines between them, followed by /[:：]$/ on the first line that is not a closing tag. A colon-ending sentence followed by `</Note>` on its own line is therefore still rejected. A heading inside a triple-backtick fence is never scanned, so it cannot cause a false failure. The Page page-completeness-checks (id 01KY5427MA5HQ3DYVV3QVJAVBJ, checked against its frontmatter) states all three parts. Its section \"completionView: what gets scanned\" says fenced code becomes `[code block]`, so a heading inside example code \"is illustrative, not a real gap\". Its section \"The three structural checks\" lists the empty-section, ends-on-heading and trailing-colon checks with their error messages. The WorkedExample \"Looking past a closing wrapper tag\" is exactly the question's scenario: a sentence ending in \"such as:\" followed by `</Note>` is rejected after the walk-back. That makes it the only required Page. page-compile-pipeline (01KXKQG9NYZMYFR8BXY97PVZBV), per-page-generation-lifecycle (01KWBCFNGSTZC2VHQZ77Z1T5WE), page-refresh-and-revalidation (01KYHB003TTJ4GDXGDAACGH3GS), direct-authoring-write-path (01KX7P4V30NTK9VN6P590NX758) and page-renderability were proposed and dropped by the annotators. I checked them: each mentions validatePageCompleteness only as one gate among several. None says what it rejects, nothing about the closing-tag walk-back, nothing about code-fence scrubbing. They state no part of the answer, so they are not acceptable. Edge cases the annotators raised are in the code but not needed for the gold answer: only triple-backtick fences are scrubbed (~~~, indented and unclosed fences are not), and the walk-back needs `</Note>` on its own line with a capitalized tag name. The question says \"a closing `</Note>` tag\" and \"fenced code example\", which matches the Page's layout and the ``` fence it describes, so the question is not ambiguous. The Page claims the replacement \"keeps line counts\" intact, which is wrong (\"\\n[code block]\\n\" changes the line count), but this does not affect the answer. The question is kept verbatim."
+  },
+  {
+    "id": "qa-project-page-lag-unknown-and-span",
+    "kind": "symbol",
+    "question": "What does `projectPageLag` return for a Page whose Freshness anchor commit can't be found on trunk's first-parent history? And when it does count commits, what time window does `spanMs` actually measure?",
+    "required": [
+      {
+        "slug": "lag",
+        "id": "01M0RVRHHH7548MG9W9SKYR5KD"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "the-freshness-verdict",
+        "id": "01M0RVYP73QWQ8T770ZEESBN3H"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/lag.ts, projectPageLag first returns { kind: \"unknown\", reason: \"This Page carries no Freshness anchor.\" } when there is no anchor. When positionOf (exact match, then prefix match) returns null, it returns { kind: \"unknown\", reason } and no number. That reason reads \"Anchor <anchor> is not on <trunk>'s first-parent history\", adds \" within the commits read\" when order.truncated is set, and ends \"Revalidate or regenerate on <trunk> before trusting a Lag number.\" When the anchor is placed, the loop walks indices 0..at-1 of the newest-first order and counts only commits that touched a cited file, after normalising backslashes in the cited paths. `oldest` is overwritten on each counted commit, so it ends as the earliest counted commit. spanMs = commits === 0 || oldest === null ? 0 : max(0, newest - oldest), where newest = order.commits[0].committedAt, the trunk tip. So spanMs is the time from the oldest counted commit up to the tip. It is not the wall-clock time since the anchor, which is returned separately as anchoredAt.\n\nThe Page lag (id 01M0RVRHHH7548MG9W9SKYR5KD, checked against its frontmatter) is where the whole answer lives, so it is the only required Page. Its section \"The two Unknown paths\" covers the unplaceable anchor: the reason names the trunk, appends \" within the commits read\" when truncated, and says to revalidate or regenerate on trunk. Its Note explains why there is never a fallback to zero. The spanMs half is answered by the PageLag DataShape row, by the line \"spanMs is measured from the newest commit down to the oldest counted commit, not as wall-clock since generation\", and by the WorkedExample in \"The projection\", which gives 17 days rather than 21.\n\nthe-freshness-verdict (id 01M0RVYP73QWQ8T770ZEESBN3H, checked) is acceptable only. Its section \"2. Unknown Lag\" says that an anchor which cannot be placed on trunk arrives as { kind: \"unknown\", reason } and that the verdict shows that reason verbatim. That covers part of the first half, from the consumer's side, but it says nothing about spanMs. No other Page mentions spanMs.\n\nBoth annotators raised the same nuance. The code comment and the DataShape row describe spanMs as the span the counted commits cover, but its newest end is always the trunk tip, even when the tip touched no cited file. The Page's \"from the newest commit\" wording matches the code. Its worked example has a counted commit at the tip, so it cannot tell the two readings apart. Grading should accept \"oldest counted commit to trunk tip\". This is a matter of grading precision, not a wrong premise, so the question is kept."
+  },
+  {
+    "id": "qa-repository-path-resolver-ambiguity-fallback",
+    "kind": "symbol",
+    "question": "For a citation path, what does the resolver built by `createRepositoryPathResolver` return when Git lists both `src/Auth.ts` and `src/auth.ts`, and what does it return for a path that neither Git nor the filesystem can see?",
+    "required": [
+      {
+        "slug": "repository-path-identity",
+        "id": "01M0JDB5Q8Q0J3CC121GMAD7F5"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/lib/repository-path.ts, createRepositoryPathResolver (lines 124-201) builds byFolded, a Map from a case-folded key to the set of distinct spellings, using the tracked Git listing and the visible Git listing. When the set has more than one spelling (lines 164-171), the returned closure gives { ok: false, error: 'Path \"...\" is ambiguous — case-insensitive repository matches: src/Auth.ts, src/auth.ts.' }. It does not pick one. When neither Git nor the filesystem walk sees the path (the walk returns unavailable on no match, ENOENT or ENOTDIR), the closure falls through to line 199, `return { ok: true, path };`. That path is the lexically normalized spelling, and the comment there says the existence check happens later, in strict Direct validation or best-effort generation. The Page repository-path-identity (id 01M0JDB5Q8Q0J3CC121GMAD7F5, checked against its frontmatter) is where the answer lives. In its \"Repository spelling resolution\" section, line 147 says a folded key with several repository spellings is ambiguous and rejected. Line 153 says that if neither source can see the path, the resolver returns the normalized spelling with ok: true and leaves existence to later validation. The \"Spelling reconciliation\" WorkedExample covers both halves of the question exactly: Git listing both src/Auth.ts and src/auth.ts with input src/AUTH.ts gives an ambiguity error, and an unseen ./generated/schema.ts gives { ok: true, path: \"generated/schema.ts\" }. That makes it the only required Page. No Page qualifies as acceptable. drift-sweep-page-selection names createRepositoryPathResolver only as a caller and says the sweep silently drops unresolvable paths. That describes how the sweep uses the result, not what the resolver returns, and read loosely it could suggest that an unseen path fails. direct-authoring-write-path only says savePage canonicalizes paths. repository-integration (the parent Area) only lists the file as a Reference. Neither annotator proposed any of these. The premise is correct at the anchor, and both annotators' nuances agree with the Page. First, the filesystem collision check runs before the Git ambiguity check, so on a case-sensitive host with both files on disk the error wording differs but the result is still ok: false. Second, the ok: true fallback applies only to lexically safe input; unsafe paths are rejected first. Neither nuance makes the question ambiguous."
+  },
+  {
+    "id": "qa-runcategorization-preconditions",
+    "kind": "symbol",
+    "question": "What does `runCategorization` do when the target repository has no commits yet, and in what order does it run the legacy role migration relative to the Agent's Category grouping?",
+    "required": [
+      {
+        "slug": "categorization-operation",
+        "id": "01M0S32ZMWDJ6YB226G3ZBHBK4"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "category-rebalance-request",
+        "id": "01KYYE93TFRK779Z21AE6E1PJV"
+      },
+      {
+        "slug": "category-migration-script",
+        "id": "01KXKQV6VDFEJ4PDWAFHWF7FRH"
+      },
+      {
+        "slug": "wiki-categorization-control",
+        "id": "01KYYEX1MDYJMHRFA2Q4W18TZK"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and the code at 0d5ad65 confirms it. In src/lib/wiki/categorize-run.ts (lines 35-64), runCategorization first calls `git.headSha(input.cwd)`, using the injected GitPort or systemGit by default. On a null SHA it does not throw. It returns the typed refusal { ok: false, reason: \"no-git\", message: \"Categorization requires a git repository with a HEAD commit (<cwd> has none).\" } before it writes any Page or invokes the Agent. When a HEAD exists, it awaits `ensureRoles(input.wikiDir)` and then calls `rebalanceCategories(...)`, and returns { ok: true, stamped, rebalance }. In routing-map.ts (lines 853-877), ensureRoles runs under withWikiWrite, stamps role \"area\" on every type: overview Page that has no role, and calls writeRoutingMap if it stamped anything. The module header comment gives the reason for each precondition: the Freshness anchor needs a commit, and the Agent must see the complete top-level candidate set. The premise is correct, the question is unambiguous, and a single Page answers it, so the case is kept.\n\ncategorization-operation (id 01M0S32ZMWDJ6YB226G3ZBHBK4, checked against its frontmatter) is the dedicated Page for runCategorization and holds the whole answer:\n- \"Precondition 1 — a git HEAD to anchor to\" quotes the exact no-git return and explains it in the Note \"Why a result and not a throw\".\n- \"Precondition 2 — the role migration, and why it runs first\" says ensureRoles stamps role \"area\" on overview Pages that lack a role, republishes the Routing map, and acts as a gate before the Agent.\n- The AtAGlance guarantee and the Mermaid caption say a missing HEAD returns before ensureRoles, and ensureRoles completes before the Agent is invoked.\nIt is the only required Page.\n\nThree Pages are acceptable:\n- category-rebalance-request (01KYYE93TFRK779Z21AE6E1PJV, checked) gives the same recipe from the POST /api/categorize side. It covers the headSha null refusal with the \"requires a git repository with a HEAD commit\" message, and the Note \"Role migration is not rolled back\" says ensureRoles runs before the size gate and the Agent plan. It states both parts of the answer, but as route behavior, and it never names runCategorization.\n- category-migration-script (01KXKQV6VDFEJ4PDWAFHWF7FRH, checked) says a missing HEAD aborts the script before any file is touched. Its Step 2 \"Stamp explicit roles\" comes before grouping, and its flowchart reads \"ensureRoles, then rebalanceCategories\". That is the same ordering, seen through one caller.\n- wiki-categorization-control (01KYYEX1MDYJMHRFA2Q4W18TZK, checked) says in passing that the endpoint owns the Git HEAD precondition and calls ensureRoles before the categorization Agent runs. It confirms the order but does not describe the no-commit outcome. It is borderline but defensible to cite.\n\nBoth annotators flagged staleness, and I confirmed it at the anchor. The categorization-operation HTTP tab and category-rebalance-request describe the route as calling runCategorization synchronously and returning 409 on no-git. At 0d5ad65, route.ts starts a process-owned run via startCategorizeRun (categorize-run-store.ts) and returns 202. Its only 409 is \"A categorization run is already in progress\", and a no-git refusal now appears as a failed run snapshot. This does not change the answer about runCategorization itself, which is what the question asks. Graders should not reward an answer that adds \"the route returns 409\"."
+  },
+  {
+    "id": "qa-validate-scout-evidence-rejections",
+    "kind": "symbol",
+    "question": "What does `validateScoutEvidence` reject in the planning merge's scout evidence, and what does `planMerge` do when it reports any errors?",
+    "required": [
+      {
+        "slug": "deterministic-merge-plan",
+        "id": "01KYY6TRGDWKX64M41SMTRDM0Z"
+      }
+    ],
+    "acceptable": [],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/merge-plan.ts, `validateScoutEvidence(scouts, slices?)` (lines 160-210) collects error strings and repairs nothing. It rejects: an empty or whitespace-only scout sliceId, then `continue`s past that scout; a duplicate slice id; an unknown slice id, checked only when `slices` is supplied; an empty candidateId, then `continue`s past that candidate; a duplicate candidate id across all scouts; a candidate reference whose path is not in the known slice's `seedGaps` plus `contextFiles`; and a handoff whose key is empty after trimming. `planMerge` calls it first with `const errors = validateScoutEvidence(input.scouts, input.slices); if (errors.length) return { ok: false, errors };`. That return comes before the findDuplicate filter, the grouping and the union-find, so no partial MergePlan is built. The Page deterministic-merge-plan (id 01KYY6TRGDWKX64M41SMTRDM0Z, checked against its frontmatter; title \"Deterministic merge plan\") is where the answer lives. Its 'Evidence validation' section says validateScoutEvidence \"accumulates identity errors instead of silently repairing them\" and that planMerge returns `{ ok: false, errors }` before filtering or grouping. The section's five-bullet list covers every rejection: empty or duplicate slice id, unknown slice id when slice definitions are supplied, empty or duplicate candidate id, a reference path outside seedGaps plus contextFiles, and an empty or whitespace-only Handoff key. The 'Fail-closed evidence' Note says the whole evidence set is rejected, and the 'Pre-merge partition' Mermaid chart shows the edge validateScoutEvidence -->|errors| \"ok: false\". That makes it the only required Page. The Page leaves out two details. One is the `continue` skips after an empty slice id or candidate id. The other is that the merge-run.ts caller wraps the errors as \"Merge evidence failed validation: ...\". The question asks for neither, so the gap does not matter. No acceptable Pages. ambiguity-components (01KYY67KX6TQVYC9AP026WZGQE, checked) mentions \"evidence validation\" only in a capability purpose string and in buildMergePrompt's retry errors; it never says what validateScoutEvidence rejects or what planMerge returns. scout-handoffs (01M0JNFGGQZHE7GRA6XDXR920G, checked) covers the schema-level ScoutHandoffSchema validation in proposeSliceScout, which is a different check. The other Pages that link to this id (planning-brief, scout-ahead-speculation, proposal-evidence, coverage-driven-planning-batch) mention the merge only in passing, and no annotator proposed any of them. Note: some of those CrossLinks label the target \"Merge synthesis\" instead of the current title, so grading has to match the citation by id."
+  },
+  {
+    "id": "qa-app-view-render-crash-recovery",
+    "kind": "behavior",
+    "question": "If a view inside the main app layout, such as the graph or coverage screen, throws while rendering, what does the user see? Do they lose the header and project switcher, and what recovery options do they get?",
+    "required": [
+      {
+        "slug": "app-route-error-boundary",
+        "id": "01KYP80SHRCX9SM6BQVS82PMWK"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "wiki-page-render-boundary",
+        "id": "01KYP814H849TDHKDYT6KS2RZK"
+      },
+      {
+        "slug": "app-shell-and-project-switcher",
+        "id": "01KVX7VWB4F86C0BWZD2EKVRKK"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. The only error.tsx files under src/app are (app)/error.tsx, (app)/wiki/[slug]/error.tsx, error.tsx and global-error.tsx. wiki/, wiki/graph and wiki/coverage have none, so a render throw in graph or coverage goes up to AppError in src/app/(app)/error.tsx. Its doc comment names \"the graph canvas, the coverage map, the plan and drift views\" and says the boundary sits inside the (app) layout so the header, project switcher and theme toggle stay on screen. Its body has a useEffect that calls console.error(\"[app] View render failed:\", error), the heading \"This view couldn't be drawn\", the \"Nothing was written\" text, error.message with the digest appended when there is one, a \"Try again\" button with onClick={reset}, and a Link to \"/\" labelled \"Back to the wiki\". The Page app-route-error-boundary (id 01KYP80SHRCX9SM6BQVS82PMWK, checked against its frontmatter) is where the answer lives. The opening paragraphs say the failed view is replaced inside AppLayout's <main> slot while the logo, project switcher and theme control stay reachable. \"Diagnostics and user message\" covers the console prefix, the message and digest, and the nothing-written guarantee. \"Recovery choices\" covers Try again → reset() and Back to the wiki → Link to /. That makes it the only required Page. wiki-page-render-boundary (01KYP814H849TDHKDYT6KS2RZK, checked) documents the sibling WikiPageError for /wiki/[slug]. A reader page is also a view inside the main layout, and this Page states that the header stays mounted and gives that boundary's recovery actions (Try again, /wiki/drift, /), so it is acceptable as the contrast case. Both annotators proposed it. app-shell-and-project-switcher (01KVX7VWB4F86C0BWZD2EKVRKK, checked) is the Page that AppError's Page cross-links for the header chrome that survives: logo, project switcher, theme toggle and header actions. It says nothing about errors, but it states what the surviving header contains, so citing it is defensible and it is acceptable (proposed by annotator 1). Pages left out: plan-and-review-screens, which lists the error.tsx files only in its frontmatter references and never discusses them in its body; root-route-error-recovery and root-layout-failure-recovery, which cover boundaries outside (app); and not-found-boundary, wikilayout and graph-route-entry, which do not discuss render failures. Both annotators flagged one gap that does not change the gold. AppError sits above WikiLayout, so for graph, coverage and the other /wiki/* views the wiki sidebar, CommandPalette and AskOverlay are replaced along with the view, and only the top header survives. The required Page does not say this, but the question asks only about the header and project switcher, and those do survive. The premise is sound, so the question stays as written."
+  },
+  {
+    "id": "qa-batch-publication-partial-failure",
+    "kind": "behavior",
+    "question": "If one Page write in a batch publication throws partway through the batch, do the later writes still run, and does the routing map still get rebuilt?",
+    "required": [
+      {
+        "slug": "wiki-batch-publication",
+        "id": "01M0JND7HY9YBZ067EX7M8RNPG"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-refresh-and-revalidation",
+        "id": "01KYHB003TTJ4GDXGDAACGH3GS"
+      },
+      {
+        "slug": "page-publication",
+        "id": "01M073F3YHJZ576XREGNEEDWB9"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same conditional answer, and it matches the code at 0d5ad65. In batch-commit.ts, commitWikiBatch holds one withExpandLock and awaits each mutation in caller order inside its own try/catch. A throw is pushed as { ok: false, error } at that position and the loop continues, so later writes still run. The aggregate `changed` flag is updated only on success. `if (!changed) return { ok: true, results }` skips both the hook and the rebuild. A throwing afterMutations hook returns { ok: false, reason: \"hook-error\", error } before any rebuild. Otherwise writeRoutingMap(wikiDir) runs once, and its failure is only passed to reportRoutingMapRebuildFailure(\"batch commit\", ...), so the call still returns { ok: true, results }. The doc comment says each mutation is isolated so one failed Page does not stop valid siblings from publishing.\n\nwiki-batch-publication (id 01M0JND7HY9YBZ067EX7M8RNPG, checked against its frontmatter) is where the answer lives, and it is the only required Page. It says a thrown exception becomes { ok: false, error } and does not stop later mutations. Its \"Ordered partial-failure isolation\" section has the worked example \"A failed middle mutation\" (A ok, B throws, C ok), which ends with writeRoutingMap called once. The same section says there is no reconciliation or rebuild when no successful mutation changed anything. \"After-hook behavior\" says the map is not rebuilt after a hook-error. The outcome table and the diagram caption describe the one rebuild as best-effort.\n\npage-refresh-and-revalidation (01KYHB003TTJ4GDXGDAACGH3GS, checked) is acceptable. Both annotators proposed it. Its refreshPages section describes the per-Page isolation from the caller side: deferred publications are committed together through commitWikiBatch, a failure in one commit gives only that Page needs-full-repair, and a failed batch commit gives every deferred Page busy. This matches page-refresh.ts lines 787-801. It never mentions the routing-map rebuild.\n\npage-publication (01M073F3YHJZ576XREGNEEDWB9, checked) is also acceptable, as Annotator 1 proposed. Annotator 2 left it out because it does not cover the throw case, which is true. It does state one part of the rebuild half: publish skips writeRoutingMap when rebuildRoutingMap is false for an outer batch commit, which leaves the single rebuild to the batch. It also describes the best-effort versus awaited policy. publication.ts PublishOptions.rebuildRoutingMap confirms this.\n\nBoth annotators raised and set aside one reading: Consolidation's structural commit (commitChange / prepareStructural in commit.ts), where a throw fails the whole commit and the awaited rebuild never runs. The wording \"later writes\" in a \"batch publication\" points to commitWikiBatch and the Page titled \"Wiki batch publication\". The structural Pages (the-global-write-lock, consolidation) therefore stay out of gold, and the question is not ambiguous enough to reject. The premise holds at the anchor."
+  },
+  {
+    "id": "qa-consolidation-merge-survivor-choice",
+    "kind": "behavior",
+    "question": "When consolidation finds two overlapping Pages to merge, how does CodeWiki decide which Page survives and which one gets deleted?",
+    "required": [
+      {
+        "slug": "dissolve",
+        "id": "01KX0BCKHTK190XXT58G5H045G"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "consolidation-merge-re-parent-discard",
+        "id": "01KWBCRCMDE2QMZME7FGCYFB0D"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators reached the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/consolidate.ts, proposeConsolidation pairs only content Pages (`roleOf(r.entry) === \"content\"`). A pair qualifies when the Jaccard overlap of its cited references is at least mergeThreshold (default 0.5). Pairs are taken greedily, highest score first, and a `consumed` set keeps each Page to one merge. Under the comment \"Keep the more comprehensive page (more references); ties → smaller id.\", the code sets `keepA = a.refs.size > b.refs.size || (a.refs.size === b.refs.size && a.entry.id <= b.entry.id)`, and the other Page becomes `dissolve`. The pair travels as MergeOp `{ keep, dissolve }`. The applyMerge path in consolidate-apply.ts then folds references into the survivor, rewrites inbound cross-links to the keep id, re-parents children and deletes the dissolved Page last, after all writes. The premise is correct.\n\nThe answer lives on dissolve (id 01KX0BCKHTK190XXT58G5H045G, checked against its frontmatter). Its \"Keep vs. dissolve\" section states the rule word for word: \"keep the more comprehensive page (more references); ties break toward the smaller id\". It embeds the keepA snippet in a CodeEmbed and names MergeOp as the `{ keep, dissolve }` shape. Its Steps section, ending \"Delete last\", covers the deletion half. No other Page states the survivor rule; a grep for \"comprehensive\" and \"smaller id\" across .codewiki finds only dissolve.mdx. That makes dissolve the single REQUIRED Page.\n\nconsolidation-merge-re-parent-discard (id 01KWBCRCMDE2QMZME7FGCYFB0D, verified) is ACCEPTABLE. Both annotators proposed it. It states part of the answer: the greedy highest-score-first resolution, and applyMerge's crash-safe order (fold references, rewrite links, re-parent children, then commit and delete last). It does not state the keep/dissolve tie-break, and its own text says \"The Dissolve glossary covers the keep-vs-dissolve choice in depth\". So it cannot be required, but citing it for the deletion half is defensible.\n\nExcluded Pages:\n- refresh-areas (id 01KXG64HG00VVK6Z5PQ1HM99AV) says that in an Areas merge \"the larger-overlap overview keeps its id\". That is a separate Refresh Areas mechanism. proposeConsolidation excludes Areas, so citing that Page brings in an off-target rule. Both annotators omitted it.\n- consolidation-judge, consolidate-review-screen, the-immutable-page-id and page-graph-cross-link-repair mention keep or dissolve only in passing. None of them says how the sides are chosen.\n\nMinor caveats, none of which change the gold:\n- The rule sets the proposal default. The judge only annotates, the user approves, and the organize modal lets the user pick the target by hand.\n- \"References\" means distinct cited files (refs.size).\n- dissolve.mdx attaches its CodeEmbed to symbol MergeCandidate, but the snippet text comes from proposeConsolidation.\n- dissolve.mdx cites MergeResult, which at the anchor is named PageMergeResult. This is small Reference drift and does not affect the stated rule."
+  },
+  {
+    "id": "qa-graph-health-group-repoint-failure",
+    "kind": "behavior",
+    "question": "On the drift dashboard's page-graph section, a missing CrossLink target is linked from several Pages and I click re-point. How are those repairs sent, what happens if one source Page's repair fails partway through, and which targets does the bulk \"re-point exact matches\" button include?",
+    "required": [
+      {
+        "slug": "graphhealthsection",
+        "id": "01KY3W4NWFT9NSM33KS3N05MF2"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-graph-cross-link-repair",
+        "id": "01M073JHQ9J6V63TWGYFPBSHSP"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer and the same tiers, and it matches the code at 0d5ad65. In src/components/wiki/graph-health.tsx, GraphHealthSection groups dangling links by d.target in a byTarget Map and sets confidentGroups = groups.filter(g => g.suggestion?.confident). applyGroup is a sequential for...of over g.sources. Each iteration awaits one POST to /api/repair/crosslink with {slug: s.fromSlug, from: g.target, to}. On the first !result.ok, or on a thrown error, it sets errors[g.target] and returns false, so the remaining sources are never sent. A finally block clears busy[g.target]. repoint and remove call router.refresh() only when applyGroup returns true. repointAllConfident loops over confidentGroups under its own bulkBusy flag, so a failed group does not stop the next one, and it refreshes once if any group succeeded. The button \"Re-point N exact match(es)\" renders only when confidentGroups.length > 0. In src/lib/wiki/page-graph.ts, suggestRepoint returns confident:true only for a normalized-exact token match, and confident:false when the score is at least REPOINT_CLOSE_BAR. The question's premise therefore holds.\n\ngraphhealthsection (id 01KY3W4NWFT9NSM33KS3N05MF2, checked against its frontmatter) is where the answer lives, so it is the only required Page:\n- \"Grouping by missing target\" covers byTarget and confidentGroups.\n- \"Per-group actions and busy/error state\" quotes the full applyGroup code, says it \"stops at the first failure\", keys busy and error state by target, and says repoint/remove refresh only on success.\n- \"Suggestion confidence drives the action set\" explains confident as normalized-exact and fuzzy as \"· review\".\n- \"Bulk re-point\" says repointAllConfident covers only confidentGroups under bulkBusy and never touches fuzzy or unmatched groups.\n\npage-graph-cross-link-repair (01M073JHQ9J6V63TWGYFPBSHSP, checked) covers what each POST does on the server: repairCrossLink, then prepare(link-rebind) and publish, with the 200/400/404/409/500 mapping. It also says prepare writes nothing when it refuses. That explains why a failing source Page is left untouched and why each earlier repair is its own published write. Because it states part of the answer, it is acceptable. It says nothing about the client loop or the bulk button, so it is not required.\n\nwiki-wide-drift-dashboard (01KXMSHZZGG5GQJE6D3QJYXHSN) and drift-detection-the-reader-shell mention GraphHealthSection only in passing and contain none of the answer, so neither is gold.\n\nBoth annotators noted one small gap: neither Page states in words that earlier repairs are not rolled back. This follows directly from the applyGroup code shown on the required Page, so it is not a reason to reject the question."
+  },
+  {
+    "id": "qa-import-cycle-budget-exhaustion",
+    "kind": "behavior",
+    "question": "What happens when circular-import detection runs out of its DFS expansion budget on a large, hub-heavy import graph? Does it return the cycles it found so far in the unfinished pass?",
+    "required": [
+      {
+        "slug": "import-cycle-detection",
+        "id": "01KY2WF3CXJCXXTRPYJZ0SRHGB"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "import-graph-insight-miners-graphify-borrows",
+        "id": "01KWBCVHEZAJFWGD4V9XQKK929"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. The answer is No. In src/lib/wiki/code-graph/cycles.ts, findImportCycles sets up one `budget = opts.maxExpansions ?? 25_000_000` that every iterative-deepening pass shares (depth 2 up to maxLength, default 5). The DFS checks `if (budget-- <= 0) { exhausted = true; return; }`, and when that fires, enumerateUpTo returns null instead of the cycles the pass had collected. The driver loop runs `if (pass === null) break; // out of budget — keep the last complete depth`, so `found` keeps the last pass that finished. That result is sorted by length, then by path, and cut to `limit` (default 20). The CycleOptions.maxExpansions doc comment names exactly the case in the question: a hub-heavy graph with no short cycles, where the partial pass is discarded. The question's premise therefore holds at the anchor.\n\nimport-cycle-detection (id 01KY2WF3CXJCXXTRPYJZ0SRHGB, checked against its frontmatter) is where the answer lives. Under \"Bounds and their defaults\" it says maxExpansions (default 25_000_000) is a global DFS edge-expansion budget, and that if it runs out in a pass, that partial pass is discarded and the last complete depth is returned. The \"Bounded, not exhaustive\" warning Note says the same thing again. It is the only Page in the wiki that mentions maxExpansions, so it is the only required Page.\n\nimport-graph-insight-miners-graphify-borrows (01KWBCVHEZAJFWGD4V9XQKK929, checked) is the parent overview. Annotator 1 proposed it as acceptable and Annotator 2 left it out. Its \"Import cycles\" section covers the shortest-first enumeration bounded by maxLength and limit. That gives context for iterative deepening and the final ordering, but it never mentions the expansion budget. It is acceptable, not required: citing it for context is defensible, and leaving it out misleads no one. Other Pages that mention cycles (area-naming-2, fresh-wiki-bootstrap-validation, area-clustering-louvain-guardrails, import-graph-persistence, and the coverage Pages) treat cycles only as a signal or a payload field, so they stay out.\n\nBoth annotators noted one gap: the Page does not say that running out of budget during the first pass (depth 2) returns an empty list, because `found` still holds its starting `[]`. That detail is not needed for the yes/no answer, so grading should not require it. The Page's generated_at_sha (8c2f17f) is older than the anchor, but its maxExpansions text matches the code at 0d5ad65, so drift does not affect this case."
+  },
+  {
+    "id": "qa-mermaid-parse-failure-isolation",
+    "kind": "behavior",
+    "question": "During server-side Page acceptance, if one Mermaid chart fails to parse, what happens to the remaining charts on that Page and to other Pages being validated at the same time, and how is the reported parser error bounded?",
+    "required": [
+      {
+        "slug": "mermaid-validation-runtime",
+        "id": "01M073ZJM4X7E4EY41V17YHE1Y"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-renderability",
+        "id": "01M074G3PESJT52G9RM0RY5YD9"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/renderability.ts, checkPageRenderability (lines 201-246) loops over every captured chart. Each parseMermaid(item.chart.trim()) call has its own try/catch that pushes `${label}: ${errorMessage(error)}` and lets the loop continue, so later charts on the same Page are still parsed. Any error rejects the whole Page with { ok: false, errors }. parseMermaid (167-182) chains each parse onto the module-level `parseTail` promise, because Mermaid keeps mutable module state. It returns `run`, so the caller still gets its own chart's rejection, and it sets `parseTail = run.catch(() => {})`, so a failed chart does not block parses queued by other Pages being checked at the same time. Only the Mermaid.parse calls are serialized; compilation and chart capture still run in parallel. mermaidLabel labels each error `Mermaid \"<title>\"` or `Mermaid diagram #N`. errorMessage takes error.message (or String(error)) and caps it at 4,000 characters plus a trailing \"…\". The label is added after the cap.\n\nmermaid-validation-runtime (id 01M073ZJM4X7E4EY41V17YHE1Y, checked against its frontmatter) is where the answer lives, so it is the only required Page. Its section \"Serialized parser access\" describes the parseTail queue, `run` still reporting the chart's rejection, and `parseTail = run.catch(() => {})` settling the queue instead of poisoning it. Its section \"Bounded chart-specific errors\" says failures are caught per chart and appended rather than aborting the loop, gives the title or `Mermaid diagram #N` labels, and states the 4,000-character cap with a trailing ellipsis. The section's last line says later charts in the same Page and later queued checks continue.\n\npage-renderability (01M074G3PESJT52G9RM0RY5YD9, checked) is acceptable. Both annotators proposed it, and it states part of the answer: in \"Mermaid capture and parsing\" it gives the titled and indexed labels and says a module-level promise tail serializes parse calls, and in \"Diagnostics and result metadata\" it says exception messages are bounded. It does not say that the loop continues past a failure, that the queue survives a rejection, or what the 4,000-character limit is, so it cannot answer the question on its own.\n\nBoth annotators left out page-publication (01M073F3YHJZ576XREGNEEDWB9, checked) and page-compile-pipeline (01KXKQG9NYZMYFR8BXY97PVZBV, checked). page-publication says only that \"Mermaid parsing is serialized behind a shared parser promise\" (line 321). page-compile-pipeline says only that charts are parsed and errors are returned. Neither covers failure isolation or the bound on the error, so neither is acceptable. The premise holds at the anchor, and one Page answers every part of the question, so the question is kept."
+  },
+  {
+    "id": "qa-server-json-owner-token-cleanup",
+    "kind": "behavior",
+    "question": "If I start a second `codewiki` server while an older one is still running, what happens to `~/.codewiki/server.json` when the older process later exits?",
+    "required": [
+      {
+        "slug": "server-discovery-record",
+        "id": "01M0JGWN5T40CCWZJJN2GEYVAK"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "cli-boot-sequence",
+        "id": "01KYHBG4J7XYM70V9GFY6YDTBK"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators gave the same answer, and it matches the code at 0d5ad65: the file keeps the newer server's record, because the older process does not delete it. In bin/codewiki.mjs each run creates its own `serverInfoOwner = randomBytes(16).toString(\"base64url\")`. After `await waitForReady()` it writes a single global `~/.codewiki/server.json` that includes `ownerToken: serverInfoOwner`. `clearServerInfo()` is called from `child.on(\"exit\")` and is also registered with `process.on(\"exit\", clearServerInfo)`. In bin/server-info.mjs, `clearOwnedServerInfoFile` reads the file synchronously and returns false on `record?.ownerToken !== ownerToken`. It calls rmSync only when the token matches, and every error is caught and returns false. Its doc comment states the scenario directly: an older instance \"leaves that newer record untouched when it exits.\" The premise holds.\n\nserver-discovery-record (id 01M0JGWN5T40CCWZJJN2GEYVAK, checked against its frontmatter) is where the answer lives. Its \"Owner-safe deletion\" section says almost word for word that each CLI invocation has its own random owner token, that a newer invocation can safely replace the global record, and that when an older process exits its token no longer matches and the newer record stays untouched. The same section covers the token comparison, the errors being swallowed and the two exit-path calls to clearServerInfo, and the ServerInfoRecord table lists `ownerToken` as the per-process cleanup identity. That makes it the only required Page.\n\ncli-boot-sequence (01KYHBG4J7XYM70V9GFY6YDTBK, checked) states part of the answer: the shim writes ~/.codewiki/server.json after readiness, calls clearServerInfo when the child exits, and its diagram shows \"Owner-checked cleanup\". It never covers the two-server case and links to Server discovery record for the ownership rules, so it is acceptable but not required.\n\nA grep of every .mdx file at the anchor finds server.json or ownerToken only on these two Pages. Both annotators noted edge cases: the older process exiting before the newer one has written its record, and a failed best-effort write. Neither changes the main answer, so the question is not ambiguous."
+  },
+  {
+    "id": "qa-source-window-env-and-symlink-escape",
+    "kind": "behavior",
+    "question": "When a citation's source view (the `/api/source` route or the MCP `get_source` tool) is asked for a file like `.env` inside the repo, or for a path that is a committed symlink pointing outside the repo, what happens, and is the file ever read from disk?",
+    "required": [
+      {
+        "slug": "source-window-primitive",
+        "id": "01KX7P7BH0MM7NP7BXM9SYFNJA"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "mcp-read-tools",
+        "id": "01M0K7ZDFV096FVD6FHJY4QCWK"
+      },
+      {
+        "slug": "project-apis",
+        "id": "01KVX7S6KA3MNBGNRK2X2CTZJ1"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. Both requests are refused by the shared gate, and in neither case are the file's contents read. In src/lib/source/window.ts, `resolveSourcePath` runs its checks in this order: an absolute or NUL path fails as escapes-root; then `extOf(path)` (lastIndexOf('.'), so \".env\" gives \".env\") must be in `ALLOWED_SOURCE_EXTENSIONS`, otherwise extension-not-allowed. This happens before any resolve, realpath or readFile, so `.env` costs no filesystem access at all. Next comes the lexical check `abs.startsWith(root + sep)`. Last, `realpath(root)` and `realpath(abs)` are compared and a canonical path outside the root fails as escapes-root. `readCappedSourceFile` calls `readFile(resolved.path)` only after the gate passes, and it reads the canonical path. Both adapters call the same `openSourceWindow`: route.ts line 153, which maps both codes to 400, and `getSourceOp` in operations.ts line 198. So the premise holds. The Page source-window-primitive (id 01KX7P7BH0MM7NP7BXM9SYFNJA, checked against its frontmatter) is where the whole answer lives. StepList step 2 \"Extension allowlist\" says the extension check runs \"before any read\". Step 3 \"Containment, parts 2 and 3 — lexical and real paths\" says it realpaths both root and candidate and rejects symlinks or junctions that point outside. Under \"What the checks defend against\", the Note \"Allowlist — file-type exfiltration\" names `.env` and says it \"fails without a disk hit\". The Note \"Containment — path traversal\" names \"a link committed inside the repo\" and says canonicalization happens \"before reading\". The section \"One primitive, two adapters\" and the line \"no adapter can skip them\" cover both /api/source and get_source. That makes it the only required Page. mcp-read-tools (01M0K7ZDFV096FVD6FHJY4QCWK, checked) is acceptable: its `get_source` section lists extension-not-allowed and escapes-root and says a failed source result becomes an isError response, which is the MCP half of \"what happens\". It defers the invariants to the primitive Page. project-apis (01KVX7S6KA3MNBGNRK2X2CTZJ1, checked) is a borderline acceptable: it says in passing that GET /api/source has \"a containment check so requests can't escape the project root\". That is part of the symlink answer, with no allowlist or read-timing detail. Both annotators proposed both of these Pages as acceptable. sourcewireresponse-type (01KY8R35BT8375C7H2RGRDBXA4) only notes that editorUri is built after containment succeeds and defers to the primitive, so it stays out. refresh-evidence and drift-detection-the-reader-shell describe symlink rejection in drift's `readProjectFile`, a different reader, so they also stay out. One nuance, which both annotators noted: the symlink case does make `realpath` metadata calls, but `readFile` never runs. The Page's wording (\"before reading\") matches that, and the question asks whether the file is read, so the wording is unchanged. HTTP 400 and the post-check symlink-swap (TOCTOU) detail are not on any Page, and the question does not need them."
+  },
+  {
+    "id": "qa-stale-agent-model-preference-fallback",
+    "kind": "behavior",
+    "question": "What happens to my saved agent and model choice if the agent I last picked is no longer installed, or the model I saved for an agent isn't one it offers anymore? Does CodeWiki error out or send the old model id to the server?",
+    "required": [
+      {
+        "slug": "agent-model-preference-store",
+        "id": "01KY53ZTH3CF6JXJB9RA0NDF43"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "agent-model-selection-controls",
+        "id": "01KY3W7ERDJ41J7TE05HR656M9"
+      },
+      {
+        "slug": "runtime-model-compatibility",
+        "id": "01M0JGPMEZRZ7HZXCNJ0SPAS9Z"
+      },
+      {
+        "slug": "agent-model-compatibility",
+        "id": "01KYY74C0H768G42C9Z747NKJN"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65: CodeWiki neither errors nor sends the stale id. In src/lib/agents/preferences.ts, resolveAgentSelection takes agents.find(a => a.available && a.id === saved.agentId) ?? agents.find(a => a.available), and returns { agentId: \"\", model: \"\", effort: \"\" } when no agent is available instead of throwing. It keeps saved.models[selected.id] only if selected.model.options contains it, and otherwise returns \"\" (the CLI default, so no --model is pinned). Its doc comment says \"Stale values degrade to the first available Agent and CLI defaults.\" preferredModelForAgent applies the same allowlist check against the AGENTS catalog for picker-less paths. The Page agent-model-preference-store (id 01KY53ZTH3CF6JXJB9RA0NDF43, checked against its frontmatter) is where the answer lives. Its section \"resolveAgentSelection — degrade, never error\" states both fallbacks: the agent falls back to the first available agent, or to empty ids if none is available. The model falls back to \"\" \"rather than being passed through to the server, where it would be rejected as an unknown --model value\". The WorkedExample \"A stale agent id and a retired model id both degrade\" walks through exactly the question's case, and the \"preferredModelForAgent — the picker-less lookup\" section covers the paths without a picker. No other Page mentions resolveAgentSelection, so this is the only required Page. The Page is partly out of date (generated_at_sha 7f8ada2). It describes a version-1 shape with no migration and an AgentSelection of { agentId, model }. The code is version 3, with per-feature profiles, per-model effort that degrades the same way, and v1/v2 migration. Both annotators noted this, but the fallback behaviour the question asks about is still described correctly, so the premise holds and the Page still answers it. Three Pages are acceptable, and both annotators proposed all three. agent-model-selection-controls (01KY3W7ERDJ41J7TE05HR656M9, checked) says in passing that useAgents resolves the feature-scoped selection \"with a fallback to an available agent\". It also says an empty model reads as \"CLI default · not pinned\" and that no --model is passed. runtime-model-compatibility (01M0JGPMEZRZ7HZXCNJ0SPAS9Z, checked) explains how an agent stops offering a model: runtime discovery narrows or empties the options. It also says downstream selection \"leaves model selection unset\" so the CLI default decides, which is the model half of the answer. agent-model-compatibility (01KYY74C0H768G42C9Z747NKJN, checked) states in \"Failure is a non-pin, not a guess\" that the model flag is omitted rather than a stale pinned id being sent. That is the same model-side fact, from the catalog side. None of these three covers the saved preference or the agent fallback, so each is acceptable but not required."
+  },
+  {
+    "id": "qa-writepage-no-hardlink-fallback",
+    "kind": "behavior",
+    "question": "How does CodeWiki stop two concurrent writers from overwriting each other when they both create a new Page under the same slug, and what happens on a filesystem that doesn't support hard links?",
+    "required": [
+      {
+        "slug": "page-write-primitives",
+        "id": "01KY402KXATNCYQ2HZXBJW7Z5J"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-publication",
+        "id": "01M073F3YHJZ576XREGNEEDWB9"
+      },
+      {
+        "slug": "per-page-generation-lifecycle",
+        "id": "01KWBCFNGSTZC2VHQZ77Z1T5WE"
+      },
+      {
+        "slug": "atomic-file-replacement",
+        "id": "01KYHDHB20VQXZ38C3VKD1NYG5"
+      },
+      {
+        "slug": "the-global-write-lock",
+        "id": "01KX7PD0SN8MZES3NAE9PHAPDB"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In src/lib/wiki/write.ts, writePage validates the slug and runs writePageUnlocked inside withWikiWrite. For a non-overwrite write, writePageUnlocked stages the bytes through atomicReplace onto a sibling named `${path}.${randomUUID()}.tmp`, which is unique per call, and then publishes with link(staged, path). EEXIST throws PageExistsError. EPERM, ENOSYS or EXDEV fall back to `if (await exists(path)) throw new PageExistsError; await rename(staged, path)`, which the code comment says \"Loses the atomic claim but keeps working\". Any other error is rethrown, and the finally block always runs unlink(staged). The loser retries in publication.ts claimSlug, which re-runs resolveSlug on each PageExistsError, up to SLUG_CLAIM_ATTEMPTS = 5.\n\npage-write-primitives (id 01KY402KXATNCYQ2HZXBJW7Z5J, checked against its frontmatter) is where the whole answer lives, so it is the only required Page. In the section \"writePage: atomic write-then-publish\", the \"Default (overwrite: false)\" tab calls link(tmp, path) an atomic collision claim that withWikiWrite serializes. It lists EEXIST leading to PageExistsError, then the EPERM / ENOSYS / EXDEV check-then-rename fallback that \"loses the atomic claim\", then the finally unlink. The sequence diagram shows the same branches, and the Note \"PageExistsError is the contract, not an edge case\" says callers must catch the error and re-resolve.\n\npage-publication (01M073F3YHJZ576XREGNEEDWB9, checked) states the caller side, which matches the code: publish claims a null slug with a non-overwriting write under the wiki lock, and a lost atomic claim makes the resolver retry, up to five attempts. It is acceptable. per-page-generation-lifecycle (01KWBCFNGSTZC2VHQZ77Z1T5WE, checked) says in passing that resolveSlug then writePage is check-then-act and that a PageExistsError on the atomic claim re-resolves and retries up to 5 times, so it is also acceptable. atomic-file-replacement (01KYHDHB20VQXZ38C3VKD1NYG5, checked) has one line saying write.ts stages page bytes with atomicReplace onto a throwaway sibling and hardlinks it to publish a non-overwrite claim. That covers the staging half, so it is acceptable.\n\nthe-global-write-lock (01KX7PD0SN8MZES3NAE9PHAPDB, checked) was proposed only by Annotator 2. It describes the cross-process mkdir directory lock. At the anchor, withWikiWrite takes that same expandLockDir lock (expand-lock.ts, line 373), so the Page explains the serialization layer and is defensible as acceptable. It frames the lock only around withExpandLock and dedup and never mentions the slug claim or hard links, so it cannot be required.\n\nThe premise holds and the question is not ambiguous. The Page has some minor drift against the code, none of which changes the answer:\n- Its Note says generatePage and savePage each run their own retry loop. At the anchor the only loop is claimSlug in publication.ts.\n- Its diagram shows writeFile(tmp) where the code calls atomicReplace, which also fsyncs.\n- No Page says that withWikiWrite waits only 250 ms (DEFAULT_WRITE_WAIT_MS) before continuing without the lock. That is why the hard-link claim, not the lock, is what actually prevents clobbering."
+  }
+]

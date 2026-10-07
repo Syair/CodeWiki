@@ -1,0 +1,491 @@
+# COD-214 evaluation set: is the hybrid 8k EvidencePack good enough to be
+# Ask's default for the frozen configuration?
+#
+# The 15 COD-208 cases, unchanged, plus 30 held-out cases written for
+# COD-214 before any run and never used to calibrate anything. Two annotators
+# answered each held-out question from the code at the anchor independently,
+# and an adjudicator chose the required and acceptable Pages; the per-case
+# reasons are in bench/experiments/cod-214/qa-gold.json. A separate manifest,
+# so the blessed manifest's digest and its baselines stay as they are.
+#
+# Each case's kind (symbol, behavior or locate) is a comment, as in COD-208,
+# and so is "held-out": nothing in a run reads either.
+
+version: 1
+anchor: 0d5ad65
+scorerVersion: 1
+
+cases:
+  - id: qa-agent-capacity-pool   # kind: behavior (the blessed case, unchanged)
+    workflow: qa
+    sets: [blessed]
+    question: >-
+      How does CodeWiki bound the number of Agent invocations running at once,
+      and what happens to a call that arrives while the pool is full?
+    gold:
+      pages:
+        required:
+          - 01KY3X2XCHH178DZBVGFABW9BJ # agent-capacity-pool
+        acceptable:
+          - 01KY44PY8FWM73B2HB4GT3MG76 # agents-and-models
+  - id: qa-freshness-verdict-broken   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "For a Page whose rolled-up Drift state is `broken`, what does `freshnessVerdict` recommend, which repair action does it forbid (removing it from the alternates in addition to the recommended action itself), and why?"
+    gold:
+      pages:
+        required:
+          - 01M0RVYP73QWQ8T770ZEESBN3H # the-freshness-verdict
+        acceptable:
+          - 01KYHB003TTJ4GDXGDAACGH3GS # page-refresh-and-revalidation
+          - 01KXMSHJRAGH2W6CBJQZMQPT8G # broken-reference-repair
+  - id: qa-ambiguous-symbol-citation   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What happens during hash capture (lenient and strict) and during drift checking when a symbol Reference's bare name matches more than one declaration in the cited file?"
+    gold:
+      pages:
+        required:
+          - 01M0JD3BE53C6DT5D74ZCYXRD2 # symbol-ambiguity
+        acceptable:
+          - 01KWBCJE04AQZGX646JX055AN4 # drift-lifecycle-capture-to-view
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+          - 01KVX5X2Z2TT17DFQ05YT5M5Z7 # digest-computation
+          - 01KX7P4V30NTK9VN6P590NX758 # direct-authoring-write-path
+  - id: qa-refresh-proposal-retry   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "During an incremental Page refresh, what happens if the Agent's proposed patch cannot be parsed, applied to the Page body, or validated?"
+    gold:
+      pages:
+        required:
+          - 01KYHB003TTJ4GDXGDAACGH3GS # page-refresh-and-revalidation
+        acceptable:
+          - 01KYHB7HW2T5ZP4BNGPNGDTAYY # refresh-proposal-contract
+          - 01KXMSHZZGG5GQJE6D3QJYXHSN # wiki-wide-drift-dashboard
+  - id: qa-mcp-readonly-write-tools   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "If the CodeWiki MCP server starts with `CODEWIKI_MCP_READONLY` set, what happens to the `save_page` and `revalidate_page` tools?"
+    gold:
+      pages:
+        required:
+          - 01M0K71N5H1K8J8XTGBPF077M8 # mcp-write-tools
+        acceptable:
+          - 01KX0CSNGJXK8F14YMVJGJ1WHW # mcp-server-request-handling
+          - 01KWBCYTBC6TSZMDKT09NVWG6F # mcp-live-endpoint-src-lib-mcp
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01M0K6MN6WTYMWQAKQ4YSVMY3H # routing-map-mcp-read-surface
+  - id: qa-planning-slice-area-floor   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "How does `selectPlanningSlices` stop a single hub-heavy Area from using up the whole scout-call budget?"
+    gold:
+      pages:
+        required:
+          - 01KXG5JKRW07X1AD5FY6YJV961 # planning-slices-selection-algorithm
+        acceptable:
+          - 01KXGRDZGE2831C4M2ZA7GYSK4 # coverage-driven-planning-batch
+          - 01KXG5VVGYFXZ5Q0BAV0V1C7GJ # scout-result-caching
+  - id: qa-coverage-tier-overview-citations   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "How does live Coverage decide whether a source file is documented, mapped, or unmapped? Does a citation from an Area overview Page make a file documented?"
+    gold:
+      pages:
+        required:
+          - 01KXG5JWPMK74B78PK47CX4SM2 # live-coverage-computation
+        acceptable:
+          - 01KXG61QA0GZBG2JS340YQEJ8B # gap-list-2
+          - 01KXG6CNV8A4C5QAS6A7W25KF9 # coverage-dashboard-2
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+          - 01M0JG50KZGH8KVRHRH00067TW # area-detail-planning
+          - 01KXG64HG00VVK6Z5PQ1HM99AV # refresh-areas
+          - 01KVVYDKKCYH7BVQH2V7XA6S04 # code-graph-area-bootstrap
+          - 01M0JDW1N771R8MQNHQK7B10EB # area-file-reference-ledger
+  - id: qa-find-related-ranking-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "Find related returns existing Pages to both the reader's selection toolbar and the MCP `find_related` tool. Which function does the actual ranking of those Pages for both callers (not the I/O wrapper they share), and what does it compare the query against?"
+    gold:
+      pages:
+        required:
+          - 01KY2SYWS3HW2X7M9QV876EN4N # find-related-retrieval
+        acceptable:
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KWBCZBANEXPN4CHEKSN0NXC0 # page-relatedness-citation-derived-links
+  - id: qa-forest-validation-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "After a structural change to the wiki (such as a merge, re-parent or discard) is committed, where are navigation-forest invariants such as parent cycles and Category-tier violations checked, and does the MCP `get_routing_map` read path re-validate them?"
+    gold:
+      pages:
+        required:
+          - 01M0K6MN6WTYMWQAKQ4YSVMY3H # routing-map-mcp-read-surface
+        acceptable:
+          - 01M0K7H1XXC9460MA1B56JR2BK # navigation-forest-validation
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KWBCRCMDE2QMZME7FGCYFB0D # consolidation-merge-re-parent-discard
+  - id: qa-should-categorize-threshold   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "With default settings, what is the smallest number of top-level candidate Pages for which `shouldCategorize` activates the Category tier, and which Pages count toward that number?"
+    gold:
+      pages:
+        required:
+          - 01M0K7AXZCEAEYX69V0ZSNXF8W # category-tier-size-policy
+        acceptable:
+          - 01KYYE93TFRK779Z21AE6E1PJV # category-rebalance-request
+          - 01KXKQV6VDFEJ4PDWAFHWF7FRH # category-migration-script
+          - 01KXKQRWCCG01NG5XNR3R7Z0QQ # membership-drift
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+  - id: qa-cli-wait-for-ready   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What does `waitForReady` in the `codewiki` CLI launcher (the `bin/codewiki.mjs` shim) treat as a ready server, and how does it report a server that never becomes ready?"
+    gold:
+      pages:
+        required:
+          - 01KYHBG4J7XYM70V9GFY6YDTBK # cli-boot-sequence
+        acceptable:
+          - 01M0JG2QGHZKQJF8FDHPFHWZ22 # explicit-target-selection
+          - 01M0JGWN5T40CCWZJJN2GEYVAK # server-discovery-record
+  - id: qa-area-plan-file-set-source   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "Where does an Area-scoped Planning run get the set of source files that belong to the Area, and is that set read from `.codewiki/.clusters.json`?"
+    gold:
+      pages:
+        required:
+          - 01KWBCRZ4SDTJPMEAMWSX51ECK # area-clustering-louvain-guardrails
+        acceptable:
+          - 01KY8RM2BXK2XE8Y75Q04P1R3A # areafilesfromreferences
+          - 01M0JG50KZGH8KVRHRH00067TW # area-detail-planning
+          - 01KVVYDKKCYH7BVQH2V7XA6S04 # code-graph-area-bootstrap
+          - 01M0JDW1N771R8MQNHQK7B10EB # area-file-reference-ledger
+          - 01KXKQA7NBYE51F3R847PF27KR # role-vs-type-the-adr-0032-split
+          - 01KXG5JWPMK74B78PK47CX4SM2 # live-coverage-computation
+          - 01KXG64HG00VVK6Z5PQ1HM99AV # refresh-areas
+  - id: qa-deepseek-none-policy-tool-call   # kind: behavior, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What happens when the DeepSeek API Agent is invoked with repository access `none` and the model still returns a tool call?"
+    gold:
+      pages:
+        required:
+          - 01KYY6E14JQ7JCWDMSCCMVZMZN # deepseek-agent-adapter
+        acceptable:
+          - 01M0RVW3Q110HJ2ZXTZKR0DWFE # consolidation-judge
+          - 01KX7PBETBKQ0ZNWTTBDRGR2XP # the-shared-agent-json-loop
+  - id: qa-assert-prepared-trust-boundary   # kind: symbol, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "What does `assertPrepared` check before a Page is published, and why can't a caller copy a `PreparedPage` and swap in its own source?"
+    gold:
+      pages:
+        required:
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+        acceptable:
+          - 01M074G3PESJT52G9RM0RY5YD9 # page-renderability
+          - 01KWBCJE04AQZGX646JX055AN4 # drift-lifecycle-capture-to-view
+  - id: qa-concurrent-create-dedup-locus   # kind: locate, difficulty: single-page
+    workflow: qa
+    sets: [blessed]
+    question: "When an expansion (`expandConcept`) and an MCP `save_page` create race to write a Page for the same concept, where is the duplicate check that actually prevents two Pages from being written?"
+    gold:
+      pages:
+        required:
+          - 01KX7PD0SN8MZES3NAE9PHAPDB # the-global-write-lock
+        acceptable:
+          - 01KWBCV8R9T8SS16NFYF07AHYN # bottom-up-expansion-the-shared-expand-path
+          - 01KX7P4V30NTK9VN6P590NX758 # direct-authoring-write-path
+          - 01M0K71N5H1K8J8XTGBPF077M8 # mcp-write-tools
+  - id: qa-agent-telemetry-bucket-and-stale-run   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Which module decides whether an Agent invocation's token usage is counted under generation or planning, and what happens to a call from a cancelled run that only finishes after a new plan has started?"
+    gold:
+      pages:
+        required:
+          - 01M0S2JHY80D2C0H7CDECD81F6 # project-agent-telemetry-sink
+        acceptable:
+          - 01KXG5Z8MXKP5C73ZDP4061BE7 # token-usage-estimation
+          - 01KY3X2XCHH178DZBVGFABW9BJ # agent-capacity-pool
+  - id: qa-api-dns-rebinding-guard-location   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where does CodeWiki protect its local `/api` routes against DNS rebinding, and does that check also run for GET requests and for ordinary page navigations outside `/api`?"
+    gold:
+      pages:
+        required:
+          - 01KXKQ50QJ0R6FTZTTWCW83P6S # api-request-hardening
+        acceptable:
+          - 01M0JG2QGHZKQJF8FDHPFHWZ22 # explicit-target-selection
+  - id: qa-bin-crlf-pack-guard-location   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where is the check that stops `npm pack` from shipping a `bin/` script with Windows CRLF line endings, and at what point in packaging does it run?"
+    gold:
+      pages:
+        required:
+          - 01KYP80Q46RT927JK7TCV3GZCV # binary-script-line-ending-guard
+        acceptable:
+          - 01KVX83HFS3J9AFBHYNANP0YET # standalone-output-file-tracing-config
+  - id: qa-cli-agent-spawn-prompt-stdin   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where does CodeWiki actually spawn a local `claude` or `codex` CLI for an Agent call, and how does the prompt reach that process? Is the prompt ever put on the command line?"
+    gold:
+      pages:
+        required:
+          - 01M0JN6G4JET70M1GE4XPV197E # cli-invocation-boundary
+        acceptable:
+          - 01M0JDESCY6E0K19J5MXSDME20 # agent-output-collection
+  - id: qa-command-palette-match-ranking   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Which function ranks the title/heading/code-reference matches in the Cmd/Ctrl+K command palette, and how does it score a token that matches at the very start of the text compared with one in the middle of a word? How are ties broken?"
+    gold:
+      pages:
+        required:
+          - 01KY3W0MQ3AHT9690ES01CPEYA # search-index-and-command-palette
+        acceptable:
+          - 01M0RW0Y682TDS5V4ZX965STVX # page-body-prose-search
+  - id: qa-dialog-tab-wrap-location   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where is the rule that wraps Tab / Shift+Tab focus inside the reader's modal dialogs implemented, and what gets focused when the open dialog has no focusable controls at all?"
+    gold:
+      pages:
+        required:
+          - 01M0JCY43Q985F8HESA7Y3NTGC # modal-shell-and-focus-management
+  - id: qa-frontmatter-sha-sci-notation-guard   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where does CodeWiki stop an unquoted git short-sha such as `generated_at_sha: 9e55896` from being parsed as a YAML number, which would make the Page fail schema validation and drop out of drift sweeps? Which frontmatter keys does that guard cover?"
+    gold:
+      pages:
+        required:
+          - 01KY2TZ2EWRWPDAZ9CDTW2FFEW # frontmatter-split-join
+  - id: qa-graph-state-query-serializer   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Which function turns the knowledge graph view's current filters and overlays back into the shareable query string, and in what order does it write the selected page types?"
+    gold:
+      pages:
+        required:
+          - 01KYYDR9FMA4E5AEMG23P9QN8G # graph-url-state
+  - id: qa-import-graph-cache-location-fail-closed   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where does CodeWiki persist the import graph that Coverage builds, so it can be reused across runs? What happens on read if that file is still the old v1 format, or is a v2 file whose per-file extraction entries are missing their `policy` field?"
+    gold:
+      pages:
+        required:
+          - 01M0JGMSYA3K52VY6XYEH5RV9J # import-graph-persistence
+        acceptable:
+          - 01KXG5JWPMK74B78PK47CX4SM2 # live-coverage-computation
+  - id: qa-security-headers-csp-dev-vs-prod   # kind: locate, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Where are the Content-Security-Policy and the other response security headers for CodeWiki's pages, API routes and static assets defined, and what does the dev server allow that a production build does not?"
+    gold:
+      pages:
+        required:
+          - 01KYY8EMACQ13T0KKTRAYN1P85 # security-header-contract
+  - id: qa-atomicreplace-fsync-ordering   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "Why does `atomicReplace` fsync the staged temp file before renaming it over the target, and why doesn't it also fsync the containing directory afterward?"
+    gold:
+      pages:
+        required:
+          - 01KYHDHB20VQXZ38C3VKD1NYG5 # atomic-file-replacement
+  - id: qa-collectagentoutput-overflow-handling   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `collectAgentOutput` do when a spawned CLI agent's stdout grows past its cap, and how is that different from what happens when stderr passes its cap?"
+    gold:
+      pages:
+        required:
+          - 01M0JDESCY6E0K19J5MXSDME20 # agent-output-collection
+  - id: qa-contenthash-normalization   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `contentHash` return for a cited piece of code, and what is done to the text before it is hashed so that a CRLF checkout doesn't make a citation look stale?"
+    gold:
+      pages:
+        required:
+          - 01KVX5X2Z2TT17DFQ05YT5M5Z7 # digest-computation
+        acceptable:
+          - 01KVVYD46Z0A7WJ5WEDWNKY9S4 # drift-detection-the-reader-shell
+  - id: qa-derive-page-purpose-fallback   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "When a Page has no `purpose` in its frontmatter, what does `derivePagePurpose` fall back to, in what order, and is there a length limit on what it returns?"
+    gold:
+      pages:
+        required:
+          - 01KY8R5HTKRM98ZEEN7WGY4PF4 # page-purpose-derivation
+  - id: qa-headingslug-empty-duplicate   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `headingSlug` return for an H2 made only of punctuation, and what happens to the fragment ids when two H2 headings on one Page have the same text?"
+    gold:
+      pages:
+        required:
+          - 01KYY8DGA3R40458NFMCBX41B5 # h2-heading-anchors
+  - id: qa-page-completeness-trailing-colon   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `validatePageCompleteness` reject? If a draft's last real sentence ends with a colon and is followed only by a closing `</Note>` tag, does it still fail? Can a heading inside a fenced code example cause a false failure?"
+    gold:
+      pages:
+        required:
+          - 01KY5427MA5HQ3DYVV3QVJAVBJ # page-completeness-checks
+  - id: qa-project-page-lag-unknown-and-span   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `projectPageLag` return for a Page whose Freshness anchor commit can't be found on trunk's first-parent history? And when it does count commits, what time window does `spanMs` actually measure?"
+    gold:
+      pages:
+        required:
+          - 01M0RVRHHH7548MG9W9SKYR5KD # lag
+        acceptable:
+          - 01M0RVYP73QWQ8T770ZEESBN3H # the-freshness-verdict
+  - id: qa-repository-path-resolver-ambiguity-fallback   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "For a citation path, what does the resolver built by `createRepositoryPathResolver` return when Git lists both `src/Auth.ts` and `src/auth.ts`, and what does it return for a path that neither Git nor the filesystem can see?"
+    gold:
+      pages:
+        required:
+          - 01M0JDB5Q8Q0J3CC121GMAD7F5 # repository-path-identity
+  - id: qa-runcategorization-preconditions   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `runCategorization` do when the target repository has no commits yet, and in what order does it run the legacy role migration relative to the Agent's Category grouping?"
+    gold:
+      pages:
+        required:
+          - 01M0S32ZMWDJ6YB226G3ZBHBK4 # categorization-operation
+        acceptable:
+          - 01KYYE93TFRK779Z21AE6E1PJV # category-rebalance-request
+          - 01KXKQV6VDFEJ4PDWAFHWF7FRH # category-migration-script
+          - 01KYYEX1MDYJMHRFA2Q4W18TZK # wiki-categorization-control
+  - id: qa-validate-scout-evidence-rejections   # kind: symbol, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What does `validateScoutEvidence` reject in the planning merge's scout evidence, and what does `planMerge` do when it reports any errors?"
+    gold:
+      pages:
+        required:
+          - 01KYY6TRGDWKX64M41SMTRDM0Z # deterministic-merge-plan
+  - id: qa-app-view-render-crash-recovery   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "If a view inside the main app layout, such as the graph or coverage screen, throws while rendering, what does the user see? Do they lose the header and project switcher, and what recovery options do they get?"
+    gold:
+      pages:
+        required:
+          - 01KYP80SHRCX9SM6BQVS82PMWK # app-route-error-boundary
+        acceptable:
+          - 01KYP814H849TDHKDYT6KS2RZK # wiki-page-render-boundary
+          - 01KVX7VWB4F86C0BWZD2EKVRKK # app-shell-and-project-switcher
+  - id: qa-batch-publication-partial-failure   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "If one Page write in a batch publication throws partway through the batch, do the later writes still run, and does the routing map still get rebuilt?"
+    gold:
+      pages:
+        required:
+          - 01M0JND7HY9YBZ067EX7M8RNPG # wiki-batch-publication
+        acceptable:
+          - 01KYHB003TTJ4GDXGDAACGH3GS # page-refresh-and-revalidation
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+  - id: qa-consolidation-merge-survivor-choice   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "When consolidation finds two overlapping Pages to merge, how does CodeWiki decide which Page survives and which one gets deleted?"
+    gold:
+      pages:
+        required:
+          - 01KX0BCKHTK190XXT58G5H045G # dissolve
+        acceptable:
+          - 01KWBCRCMDE2QMZME7FGCYFB0D # consolidation-merge-re-parent-discard
+  - id: qa-graph-health-group-repoint-failure   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "On the drift dashboard's page-graph section, a missing CrossLink target is linked from several Pages and I click re-point. How are those repairs sent, what happens if one source Page's repair fails partway through, and which targets does the bulk \"re-point exact matches\" button include?"
+    gold:
+      pages:
+        required:
+          - 01KY3W4NWFT9NSM33KS3N05MF2 # graphhealthsection
+        acceptable:
+          - 01M073JHQ9J6V63TWGYFPBSHSP # page-graph-cross-link-repair
+  - id: qa-import-cycle-budget-exhaustion   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What happens when circular-import detection runs out of its DFS expansion budget on a large, hub-heavy import graph? Does it return the cycles it found so far in the unfinished pass?"
+    gold:
+      pages:
+        required:
+          - 01KY2WF3CXJCXXTRPYJZ0SRHGB # import-cycle-detection
+        acceptable:
+          - 01KWBCVHEZAJFWGD4V9XQKK929 # import-graph-insight-miners-graphify-borrows
+  - id: qa-mermaid-parse-failure-isolation   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "During server-side Page acceptance, if one Mermaid chart fails to parse, what happens to the remaining charts on that Page and to other Pages being validated at the same time, and how is the reported parser error bounded?"
+    gold:
+      pages:
+        required:
+          - 01M073ZJM4X7E4EY41V17YHE1Y # mermaid-validation-runtime
+        acceptable:
+          - 01M074G3PESJT52G9RM0RY5YD9 # page-renderability
+  - id: qa-server-json-owner-token-cleanup   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "If I start a second `codewiki` server while an older one is still running, what happens to `~/.codewiki/server.json` when the older process later exits?"
+    gold:
+      pages:
+        required:
+          - 01M0JGWN5T40CCWZJJN2GEYVAK # server-discovery-record
+        acceptable:
+          - 01KYHBG4J7XYM70V9GFY6YDTBK # cli-boot-sequence
+  - id: qa-source-window-env-and-symlink-escape   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "When a citation's source view (the `/api/source` route or the MCP `get_source` tool) is asked for a file like `.env` inside the repo, or for a path that is a committed symlink pointing outside the repo, what happens, and is the file ever read from disk?"
+    gold:
+      pages:
+        required:
+          - 01KX7P7BH0MM7NP7BXM9SYFNJA # source-window-primitive
+        acceptable:
+          - 01M0K7ZDFV096FVD6FHJY4QCWK # mcp-read-tools
+          - 01KVX7S6KA3MNBGNRK2X2CTZJ1 # project-apis
+  - id: qa-stale-agent-model-preference-fallback   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "What happens to my saved agent and model choice if the agent I last picked is no longer installed, or the model I saved for an agent isn't one it offers anymore? Does CodeWiki error out or send the old model id to the server?"
+    gold:
+      pages:
+        required:
+          - 01KY53ZTH3CF6JXJB9RA0NDF43 # agent-model-preference-store
+        acceptable:
+          - 01KY3W7ERDJ41J7TE05HR656M9 # agent-model-selection-controls
+          - 01M0JGPMEZRZ7HZXCNJ0SPAS9Z # runtime-model-compatibility
+          - 01KYY74C0H768G42C9Z747NKJN # agent-model-compatibility
+  - id: qa-writepage-no-hardlink-fallback   # kind: behavior, held-out
+    workflow: qa
+    sets: [blessed]
+    question: "How does CodeWiki stop two concurrent writers from overwriting each other when they both create a new Page under the same slug, and what happens on a filesystem that doesn't support hard links?"
+    gold:
+      pages:
+        required:
+          - 01KY402KXATNCYQ2HZXBJW7Z5J # page-write-primitives
+        acceptable:
+          - 01M073F3YHJZ576XREGNEEDWB9 # page-publication
+          - 01KWBCFNGSTZC2VHQZ77Z1T5WE # per-page-generation-lifecycle
+          - 01KYHDHB20VQXZ38C3VKD1NYG5 # atomic-file-replacement
+          - 01KX7PD0SN8MZES3NAE9PHAPDB # the-global-write-lock

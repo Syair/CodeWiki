@@ -1,0 +1,2874 @@
+{
+  "runId": "bench-20261007-1852-ac21",
+  "fingerprint": {
+    "environment": {
+      "manifestDigest": "f0fa7ced32157763",
+      "caseSet": "blessed",
+      "scorerVersion": 1,
+      "trials": 5
+    },
+    "treatment": {
+      "agent": {
+        "id": "deepseek",
+        "model": "deepseek-v4-flash",
+        "effort": "high",
+        "transport": "api",
+        "version": null
+      },
+      "repositoryAccess": {
+        "qa": "full",
+        "flow": "full",
+        "diff": "full"
+      },
+      "budgets": {
+        "maxToolRounds": 24,
+        "maxToolResultChars": 80000,
+        "maxInvocationToolChars": 1000000,
+        "maxOutputTokens": 64000
+      },
+      "promptTemplateDigest": "3dc50b1112623946",
+      "codewikiSha": "cadc984"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "qa-agent-capacity-pool",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.7
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.8
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 14486,
+          "p95": 21189,
+          "mean": 13940
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 6,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11794,
+            "p95": 47124,
+            "mean": 21488.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1784,
+            "p95": 3691,
+            "mean": 2195.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-freshness-verdict-broken",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 8562,
+          "p95": 13372,
+          "mean": 9158.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 2,
+            "mean": 2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11752,
+            "p95": 11826,
+            "mean": 11763.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 973,
+            "p95": 1059,
+            "mean": 894.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-ambiguous-symbol-citation",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 14756,
+          "p95": 25535,
+          "mean": 18308.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 7,
+            "mean": 4.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 29582,
+            "p95": 62257,
+            "mean": 38603
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2815,
+            "p95": 5405,
+            "mean": 3385.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-refresh-proposal-retry",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.7
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.8
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11323,
+          "p95": 11804,
+          "mean": 10840.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 24868,
+            "p95": 29724,
+            "mean": 26429.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1865,
+            "p95": 2179,
+            "mean": 1844.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-mcp-readonly-write-tools",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 7945,
+          "p95": 11952,
+          "mean": 8819.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 21271,
+            "p95": 22016,
+            "mean": 20879.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1072,
+            "p95": 1322,
+            "mean": 1112.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-planning-slice-area-floor",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10284,
+          "p95": 12223,
+          "mean": 9797.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 5,
+            "mean": 3.4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19635,
+            "p95": 30314,
+            "mean": 21496.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1197,
+            "p95": 1770,
+            "mean": 1291.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-coverage-tier-overview-citations",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10569,
+          "p95": 24334,
+          "mean": 13504.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 23672,
+            "p95": 32856,
+            "mean": 24907.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1662,
+            "p95": 2499,
+            "mean": 1825.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-find-related-ranking-locus",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11987,
+          "p95": 13920,
+          "mean": 10885.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 13327,
+            "p95": 22716,
+            "mean": 15227
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 854,
+            "p95": 2077,
+            "mean": 1153.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-forest-validation-locus",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8666666666666666
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 16117,
+          "p95": 17184,
+          "mean": 14932.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 25649,
+            "p95": 34441,
+            "mean": 26687.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2145,
+            "p95": 2667,
+            "mean": 2119.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-should-categorize-threshold",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 8652,
+          "p95": 18192,
+          "mean": 10069.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 7,
+            "mean": 3.8
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 18560,
+            "p95": 44262,
+            "mean": 22811.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 919,
+            "p95": 2377,
+            "mean": 1165.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-cli-wait-for-ready",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 7879,
+          "p95": 10504,
+          "mean": 8490.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 20932,
+            "p95": 29724,
+            "mean": 22234.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 894,
+            "p95": 968,
+            "mean": 846.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-area-plan-file-set-source",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10241,
+          "p95": 21593,
+          "mean": 12433.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 6,
+            "mean": 3.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 23053,
+            "p95": 52968,
+            "mean": 28847.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1678,
+            "p95": 3688,
+            "mean": 1980.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-deepseek-none-policy-tool-call",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9753,
+          "p95": 17053,
+          "mean": 10963.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 2.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 17873,
+            "p95": 25981,
+            "mean": 18006.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 796,
+            "p95": 867,
+            "mean": 783.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-assert-prepared-trust-boundary",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9542,
+          "p95": 17026,
+          "mean": 12192.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19569,
+            "p95": 22146,
+            "mean": 19992
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1073,
+            "p95": 1238,
+            "mean": 1035.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-concurrent-create-dedup-locus",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 13388,
+          "p95": 25096,
+          "mean": 17339.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 7,
+            "mean": 4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 30549,
+            "p95": 72516,
+            "mean": 39064.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2249,
+            "p95": 4672,
+            "mean": 2811.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-agent-telemetry-bucket-and-stale-run",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.7666666666666666
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 19036,
+          "p95": 24772,
+          "mean": 17403.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 21662,
+            "p95": 32962,
+            "mean": 23124.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2546,
+            "p95": 2926,
+            "mean": 2209.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-api-dns-rebinding-guard-location",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8666666666666666
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9023,
+          "p95": 11656,
+          "mean": 9227.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 2.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 15885,
+            "p95": 18900,
+            "mean": 15466
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1105,
+            "p95": 1594,
+            "mean": 1181
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-bin-crlf-pack-guard-location",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 7372,
+          "p95": 15490,
+          "mean": 9851
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 2.8
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 13678,
+            "p95": 23177,
+            "mean": 14017.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 959,
+            "p95": 1309,
+            "mean": 1047.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-cli-agent-spawn-prompt-stdin",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.6
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.7333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 13781,
+          "p95": 14223,
+          "mean": 13340.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 4,
+            "p95": 5,
+            "mean": 4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 36449,
+            "p95": 271605,
+            "mean": 80953.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1862,
+            "p95": 2522,
+            "mean": 1965.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-command-palette-match-ranking",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9660,
+          "p95": 14249,
+          "mean": 10528.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 12603,
+            "p95": 21701,
+            "mean": 14495.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1139,
+            "p95": 1438,
+            "mean": 1113.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-dialog-tab-wrap-location",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 8030,
+          "p95": 11810,
+          "mean": 8170.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 4,
+            "mean": 2.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 10092,
+            "p95": 24076,
+            "mean": 13872.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 887,
+            "p95": 1263,
+            "mean": 918
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-frontmatter-sha-sci-notation-guard",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9534,
+          "p95": 13792,
+          "mean": 9915.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 18366,
+            "p95": 18519,
+            "mean": 17976
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1460,
+            "p95": 1993,
+            "mean": 1543.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-graph-state-query-serializer",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.3333333333333333,
+          "p95": 1,
+          "mean": 0.5
+        },
+        "f1": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.6333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 7504,
+          "p95": 11694,
+          "mean": 8695
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 10604,
+            "p95": 19302,
+            "mean": 12349
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 800,
+            "p95": 937,
+            "mean": 804
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-import-graph-cache-location-fail-closed",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.7666666666666666
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9499,
+          "p95": 14967,
+          "mean": 10447.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 2.8
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 20914,
+            "p95": 22142,
+            "mean": 19307.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1530,
+            "p95": 1612,
+            "mean": 1524
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-security-headers-csp-dev-vs-prod",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.625
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.75
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 14217,
+          "p95": 21306,
+          "mean": 15568.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 4,
+            "p95": 6,
+            "mean": 4.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 28549,
+            "p95": 42426,
+            "mean": 28231.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2127,
+            "p95": 4151,
+            "mean": 2662.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {
+        "output-unparseable": 1
+      }
+    },
+    {
+      "caseId": "qa-atomicreplace-fsync-ordering",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8666666666666666
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 8258,
+          "p95": 11103,
+          "mean": 8330.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 2,
+            "mean": 2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11834,
+            "p95": 11867,
+            "mean": 11748.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1080,
+            "p95": 1125,
+            "mean": 1067.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-collectagentoutput-overflow-handling",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.6
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.7333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10662,
+          "p95": 12503,
+          "mean": 10118.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 2.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 15996,
+            "p95": 16316,
+            "mean": 13935.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 966,
+            "p95": 1138,
+            "mean": 991.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-contenthash-normalization",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9299,
+          "p95": 11614,
+          "mean": 9416.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19072,
+            "p95": 28963,
+            "mean": 21163
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 972,
+            "p95": 1812,
+            "mean": 1216.6
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-derive-page-purpose-fallback",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 9919,
+          "p95": 11758,
+          "mean": 9857.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11259,
+            "p95": 16160,
+            "mean": 13204.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1603,
+            "p95": 2033,
+            "mean": 1467.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-headingslug-empty-duplicate",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 8387,
+          "p95": 14857,
+          "mean": 10339.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 2,
+            "mean": 2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 10203,
+            "p95": 10804,
+            "mean": 10322.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 852,
+            "p95": 969,
+            "mean": 880.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-page-completeness-trailing-colon",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.7
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.8
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 12474,
+          "p95": 25281,
+          "mean": 15429.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 5,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 15396,
+            "p95": 30821,
+            "mean": 16851
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1900,
+            "p95": 3413,
+            "mean": 2146
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-project-page-lag-unknown-and-span",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10980,
+          "p95": 13441,
+          "mean": 10979.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19494,
+            "p95": 21507,
+            "mean": 19389.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1217,
+            "p95": 1303,
+            "mean": 1155.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-repository-path-resolver-ambiguity-fallback",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.7666666666666666
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 12594,
+          "p95": 14662,
+          "mean": 11256.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 16513,
+            "p95": 27228,
+            "mean": 17542.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 880,
+            "p95": 1280,
+            "mean": 933.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-runcategorization-preconditions",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 17205,
+          "p95": 18188,
+          "mean": 15752.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 5,
+            "mean": 3.4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 20648,
+            "p95": 31722,
+            "mean": 22899.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1621,
+            "p95": 2794,
+            "mean": 1780.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {
+        "output-unparseable": 1
+      }
+    },
+    {
+      "caseId": "qa-validate-scout-evidence-rejections",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8666666666666666
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 13870,
+          "p95": 25852,
+          "mean": 15239.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 6,
+            "p95": 7,
+            "mean": 5
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 35315,
+            "p95": 42586,
+            "mean": 30601.6
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2071,
+            "p95": 3402,
+            "mean": 2131.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-app-view-render-crash-recovery",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.6333333333333333
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.7333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 14551,
+          "p95": 20442,
+          "mean": 14698.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 5,
+            "mean": 3.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 39073,
+            "p95": 173401,
+            "mean": 62926.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1847,
+            "p95": 2474,
+            "mean": 1819.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-batch-publication-partial-failure",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 12961,
+          "p95": 18425,
+          "mean": 12564
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11065,
+            "p95": 31837,
+            "mean": 15209.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1171,
+            "p95": 1459,
+            "mean": 1222
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-consolidation-merge-survivor-choice",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.7
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.8
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11494,
+          "p95": 14375,
+          "mean": 11559
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 23160,
+            "p95": 39024,
+            "mean": 24701.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1519,
+            "p95": 2095,
+            "mean": 1516.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-graph-health-group-repoint-failure",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.9333333333333332
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 13993,
+          "p95": 33014,
+          "mean": 17121.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 8,
+            "mean": 4
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 22793,
+            "p95": 70621,
+            "mean": 31741.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2050,
+            "p95": 5449,
+            "mean": 2745.8
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-import-cycle-budget-exhaustion",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 10574,
+          "p95": 18659,
+          "mean": 11090.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 3,
+            "mean": 2.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11147,
+            "p95": 20337,
+            "mean": 12977
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 895,
+            "p95": 1225,
+            "mean": 962.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-mermaid-parse-failure-isolation",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11019,
+          "p95": 15411,
+          "mean": 11376.4
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19065,
+            "p95": 25150,
+            "mean": 20874.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1219,
+            "p95": 1473,
+            "mean": 1272.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-server-json-owner-token-cleanup",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.8,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11269,
+          "p95": 15234,
+          "mean": 10195.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 3,
+            "mean": 2.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 19630,
+            "p95": 19924,
+            "mean": 16565.2
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 862,
+            "p95": 1228,
+            "mean": 950
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-source-window-env-and-symlink-escape",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.4,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.7
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.8
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 13718,
+          "p95": 14660,
+          "mean": 13015.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 3.2
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 22050,
+            "p95": 33350,
+            "mean": 23076.4
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2050,
+            "p95": 2550,
+            "mean": 2135
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-stale-agent-model-preference-fallback",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 1,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 12915,
+          "p95": 14391,
+          "mean": 12107.2
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 4,
+            "mean": 2.8
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 20947,
+            "p95": 34560,
+            "mean": 23665
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1761,
+            "p95": 2075,
+            "mean": 1742.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    },
+    {
+      "caseId": "qa-writepage-no-hardlink-fallback",
+      "workflow": "qa",
+      "n": 5,
+      "successRate": 0.6,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.8666666666666666
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 17566,
+          "p95": 29113,
+          "mean": 19538.6
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 4,
+            "p95": 7,
+            "mean": 4.6
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 38642,
+            "p95": 81246,
+            "mean": 47416.8
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 2478,
+            "p95": 5368,
+            "mean": 3480.2
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    }
+  ]
+}

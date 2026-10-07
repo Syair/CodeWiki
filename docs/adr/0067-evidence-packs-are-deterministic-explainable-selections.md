@@ -2,6 +2,8 @@
 
 Status: Accepted (2026-10-07)
 
+> **Amended (2026-10-07, COD-214):** the pack stays opt-in for Ask. A pre-registered re-test found no quality gain, and the pack costs more for a question asked once. See the last amendment below.
+
 > **Builds on** [ADR-0066](0066-a-provider-neutral-native-agent-runtime.md): an EvidencePack changes what goes into a prompt, not the runtime that sends it. **Amends** [ADR-0052](0052-ask-is-a-grounded-synthesis-surface.md)**'s quote check** so that it accepts what the pack shows (see Ask below). Ask still answers from Pages through its read-only toolset.
 
 Several of CodeWiki's workflows assemble context for a model in their own way: the planning slices, the generation evidence and the refresh evidence. Each one has its own character caps, and none of them records what it left out or why. COD-204 asks whether choosing evidence *before* the model runs helps, and by how much at which budget. That question can only be answered if the choice can be seen, repeated and compared.
@@ -52,6 +54,19 @@ The retrieval seam now carries four strategies: `lexical`, `expanded`, `hybrid` 
 - **Cache warmth stays out of the pack.** Whether an index was built or reused is reported beside the pack, never in it.
 - **Default.** `hybrid` is the default (`DEFAULT_RETRIEVAL_STRATEGY`), and it falls back to `lexical` automatically. Its embedder, `hashed-subword@1`, is dependency-free code. Its index is in memory, keyed by the wiki's content digest and the embedder version, so it cannot be stale.
 - **Evidence.** `bench/experiments/cod-207-retrieval.md` holds the study behind the default, and `pnpm bench:retrieval` reproduces its offline half.
+
+## Amendment 2026-10-07: the pack stays opt-in for Ask (COD-214)
+
+COD-208's study found the frozen configuration with the hybrid 8k pack to be its best arm, at 80% against 64%, and cheaper per question. COD-214 re-tested it under a pre-registered rule, with 30 held-out questions beside COD-208's 15 at 5 trials each (`bench/experiments/cod-214-ask-pack-default.md`). The pack stays an option, `runAskTurn({ evidence })`. It does not become Ask's default.
+
+- **No quality gain.** The pack scored −1.8 points against no pack (95% CI [−8.9, +4.9], question-clustered). On COD-208's own questions it scored −1.3. COD-208's lift was the best of four arms at 3 trials, a winner's curse.
+- **It costs more for a question asked once.**
+  - **The artifact.** The benchmark sends each question's prompt once per trial, and concurrent arms send the same pack. So almost every pack token after the first was a provider cache hit. Measured that way, the pack looked 6% cheaper and passed the pre-registered 1.10× cost bound.
+  - **Priced as a first ask,** with first-round cache hits beyond the shared prompt prefix counted as misses, it costs 1.49× no pack, and 1.19× on each question's first trial.
+  - **Where COD-208's figure came from.** Its "cheaper" was the same artifact.
+- **This departs from the letter of the pre-registered rule.** Every gate passed as measured. But the cost gate's measurement did not bound what it was declared to bound. With no quality gain to weigh against the cost, the default is declined, and Ask stays as it was.
+- **ADR-0069 still reads the pack for its routed attempt.** COD-214's re-check found its floor holds on held-out questions, but its lift and saving come from the 4 questions its thresholds were calibrated on. That is a follow-up for ADR-0069.
+- **Benchmarks that claim cost need cold trials.** A cost figure from repeated trials of one prompt, or from concurrent arms that share a prompt, overstates cache hits. `coldTrialCost` (`src/lib/bench/ask-default-eval.ts`) estimates what a question costs the first time it is asked.
 
 ## Consequences
 
