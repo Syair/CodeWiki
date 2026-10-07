@@ -184,6 +184,49 @@ describe("selectEvidencePack", () => {
     expect(pack.items).toEqual([]);
     expect(pack.retrieval).toBeNull();
   });
+
+  describe("retrieval record", () => {
+    const retrieval = {
+      strategy: "s",
+      version: 2,
+      scanned: 3,
+      cap: 1,
+      index: { model: "m", modelVersion: 1, digest: "d" },
+      fallback: "semantic-empty",
+    };
+    const candidates = [candidate("a#0", 0.9, "same text")];
+    const select = (record: typeof retrieval) => selectEvidencePack({ task, revision, retrieval: record, candidates });
+
+    it("carries the strategy's version, index and fallback into the pack and its trace summary", () => {
+      const pack = select(retrieval);
+      expect(pack.retrieval).toEqual(retrieval);
+      expect(evidencePackSummary(pack).retrieval).toEqual(retrieval);
+    });
+
+    it("keeps only the recorded fields, so cache warmth beside them cannot split a pack", () => {
+      const warm = select({ ...retrieval, indexBuilt: false } as typeof retrieval);
+      const cold = select({ ...retrieval, index: { ...retrieval.index, built: true } } as typeof retrieval);
+      expect(warm.retrieval).toEqual(retrieval);
+      expect(cold.retrieval).toEqual(retrieval);
+      expect(cold.packId).toBe(warm.packId);
+      expect(warm.packId).toBe(select(retrieval).packId);
+    });
+
+    it("changes the pack's id when any recorded field changes, and nothing else", () => {
+      const base = select(retrieval);
+      const variants = [
+        { ...retrieval, version: 3 },
+        { ...retrieval, fallback: "semantic-failed" },
+        { ...retrieval, index: { ...retrieval.index, digest: "e" } },
+        { ...retrieval, index: { ...retrieval.index, modelVersion: 2 } },
+      ];
+      for (const variant of variants) {
+        const pack = select(variant);
+        expect(pack.packId).not.toBe(base.packId);
+        expect(pack.items).toEqual(base.items);
+      }
+    });
+  });
 });
 
 describe("scoring", () => {

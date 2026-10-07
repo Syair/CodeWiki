@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
+import {
+  HASHED_SUBWORD_EMBEDDER,
+  RETRIEVAL_STRATEGIES,
+  retrieveWikiCandidates,
+  type Embedder,
+} from "@/lib/evidence/retrieval";
 import type { WikiSection } from "@/lib/evidence/wiki-candidates";
 import {
   deriveRetrievalQueries,
   evaluateQuery,
   renderRetrievalStudy,
   retrievalMetrics,
+  runRetrievalStudy,
   studyConfig,
   type QueryResult,
 } from "./retrieval-eval";
@@ -23,6 +30,20 @@ function section(slug: string, text: string, extra: Partial<WikiSection> = {}): 
     parentId: null,
     links: [],
     ...extra,
+  };
+}
+
+/** Similarity to every question fixed per section, keyed by its title (the text's first word). */
+function fixedSimilarity(byTitle: Record<string, number>): Embedder {
+  const unit = (similarity: number) => Float64Array.of(similarity, Math.sqrt(1 - similarity * similarity));
+  return {
+    model: "fixed",
+    version: 1,
+    dims: 2,
+    fit: (texts) => ({
+      vectors: texts.map((text) => unit(byTitle[text.split(" ")[0]] ?? 0)),
+      embed: () => unit(1),
+    }),
   };
 }
 
@@ -74,10 +95,65 @@ describe("evaluateQuery", () => {
     expect(result.fallback).toBeNull();
   });
 
+  it("ranks Pages by the shared selection's scores, not by the retriever's own order", () => {
+    const disagreeing = {
+      digest: "disagree",
+      sections: [
+        section("pool", "The pool bounds invocations and queues waiters."),
+        section("other", "Invocations are mentioned here too."),
+        section("middle", "Nothing lexical here."),
+      ],
+    };
+    // Lexical ranks pool 1, other 2; semantic ranks other 1, middle 2, pool 3.
+    const retrieve = { embedder: fixedSimilarity({ other: 0.9, middle: 0.5, pool: 0.2 }), indexCache: new Map() };
+    const fused = retrieveWikiCandidates("hybrid", disagreeing, query.question, retrieve);
+    expect(fused.candidates.map((c) => c.location.slug)).toEqual(["other", "pool", "middle"]);
+
+    const config = studyConfig(1000);
+    const result = evaluateQuery("hybrid", disagreeing, query, { config, retrieve });
+    expect(result.pages).toEqual(["pool", "other", "middle"]);
+    expect(result.firstGoldRank).toBe(1);
+    expect(evaluateQuery("hybrid", disagreeing, { ...query, gold: ["other"] }, { config, retrieve }).firstGoldRank).toBe(2);
+  });
+
   it("reports a miss as no rank", () => {
     const result = evaluateQuery("lexical", corpus, { ...query, gold: ["absent"] }, { config: studyConfig(1000) });
     expect(result.firstGoldRank).toBeNull();
     expect(result.inPack).toBe(false);
+  });
+});
+
+describe("runRetrievalStudy", () => {
+  it("times the index build on its own and never inside a query, whatever the strategy order", () => {
+    const corpus = { digest: "d", sections: [section("pool", "The pool bounds invocations and queues waiters.")] };
+    const queries = [
+      { type: "purpose" as const, id: "q1", question: "How does the pool bound invocations?", gold: ["pool"] },
+      { type: "purpose" as const, id: "q2", question: "What queues waiters?", gold: ["pool"] },
+    ];
+    let clock = 0;
+    let fits = 0;
+    // A build that costs 1000 ms on the fake clock, so a rebuild inside a timed query would show.
+    const slow: Embedder = {
+      ...HASHED_SUBWORD_EMBEDDER,
+      fit: (texts) => {
+        fits += 1;
+        clock += 1000;
+        return HASHED_SUBWORD_EMBEDDER.fit(texts);
+      },
+    };
+    const { results, indexBuildMs } = runRetrievalStudy(corpus, queries, [...RETRIEVAL_STRATEGIES].reverse(), {
+      config: studyConfig(1000),
+      embedder: slow,
+      now: () => (clock += 5),
+    });
+    expect(fits).toBe(1);
+    expect(indexBuildMs).toBe(1005);
+    for (const strategy of RETRIEVAL_STRATEGIES) {
+      expect(results[strategy].map((r) => [r.query.id, r.latencyMs])).toEqual([
+        ["q1", 5],
+        ["q2", 5],
+      ]);
+    }
   });
 });
 

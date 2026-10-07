@@ -85,15 +85,20 @@ function stem(word: string): string {
   return word;
 }
 
-/** The question's distinct content terms, in first-occurrence order. Stop words go before stemming. */
+/**
+ * A text's content terms in reading order, repeats kept. Stop words go before
+ * stemming. Term adjacency is read from this sequence, so two terms are
+ * adjacent exactly when nothing but stop words separates them.
+ */
+export function contentTerms(text: string): string[] {
+  return words(text)
+    .filter((word) => !STOP_WORDS.has(word))
+    .map(stem);
+}
+
+/** The question's distinct content terms, in first-occurrence order. */
 export function queryTerms(question: string): string[] {
-  const out: string[] = [];
-  for (const word of words(question)) {
-    if (STOP_WORDS.has(word)) continue;
-    const term = stem(word);
-    if (!out.includes(term)) out.push(term);
-  }
-  return out;
+  return [...new Set(contentTerms(question))];
 }
 
 /** Identifiers the question names: backticked, camelCase, PascalCase-with-a-hump, or snake_case. */

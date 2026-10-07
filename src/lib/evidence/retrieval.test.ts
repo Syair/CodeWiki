@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { selectEvidencePack } from "./pack";
 import {
   HASHED_SUBWORD_EMBEDDER,
+  INDEX_CACHE_MAX,
   RETRIEVAL_STRATEGIES,
+  SEMANTIC_FLOOR,
   STRATEGY_IDENTITY,
   isRetrievalStrategy,
   pageEdge,
@@ -48,6 +50,23 @@ const sections: WikiSection[] = [
 ];
 const corpus: WikiCorpus = { sections, digest: "d1" };
 const question = "How is the pool bounded when it is full?";
+
+/**
+ * An embedder whose similarity to every question is fixed per section, keyed
+ * by the first word of the section's text (its title, by `section` above).
+ */
+function fixedSimilarity(byTitle: Record<string, number>): Embedder {
+  const unit = (similarity: number) => Float64Array.of(similarity, Math.sqrt(1 - similarity * similarity));
+  return {
+    model: "fixed",
+    version: 1,
+    dims: 2,
+    fit: (texts) => ({
+      vectors: texts.map((text) => unit(byTitle[text.split(" ")[0]] ?? 0)),
+      embed: () => unit(1),
+    }),
+  };
+}
 
 describe("strategy selection", () => {
   it("knows exactly the four strategies", () => {
@@ -110,6 +129,57 @@ describe("expanded", () => {
 });
 
 describe("hybrid", () => {
+  describe("fusion", () => {
+    // Four equal lexical matches, ranked alphabetically by the id tie-break,
+    // and three sections that share no term with the question.
+    const fused: WikiCorpus = {
+      digest: "fused",
+      sections: [
+        section("alpha", "the pool"),
+        section("bravo", "the pool"),
+        section("charlie", "the pool"),
+        section("delta", "the pool"),
+        section("echo", "unrelated prose"),
+        section("foxtrot", "unrelated prose"),
+        section("golf", "unrelated prose"),
+      ],
+    };
+    const embedder = fixedSimilarity({
+      alpha: 0.6,
+      bravo: 0.3,
+      charlie: 0.2,
+      delta: 0.9,
+      echo: SEMANTIC_FLOOR / 2,
+      foxtrot: 0.5,
+      golf: SEMANTIC_FLOOR,
+    });
+    const ids = (strategy: "lexical" | "hybrid", cap?: number) =>
+      retrieveWikiCandidates(strategy, fused, "pool", { cap, embedder, indexCache: new Map() }).candidates.map(
+        (c) => c.id.replace(/^wiki:|#0$/g, ""),
+      );
+
+    it("orders the pool by reciprocal-rank fusion of the lexical and semantic ranks", () => {
+      // delta: lexical rank 4, semantic rank 1, so 1/64 + 1/61 beats bravo's 1/62 + 1/64.
+      expect(ids("hybrid")).toEqual(["alpha", "delta", "bravo", "charlie", "foxtrot", "golf"]);
+    });
+
+    it("lets strong similarity carry a weak lexical match over the cap, where lexical alone cuts it", () => {
+      expect(ids("lexical", 2)).toEqual(["alpha", "bravo"]);
+      expect(ids("hybrid", 2)).toEqual(["alpha", "delta"]);
+    });
+
+    it("admits a section with no lexical match only at or above the similarity floor", () => {
+      const hybrid = ids("hybrid");
+      expect(hybrid).toContain("golf");
+      expect(hybrid).not.toContain("echo");
+    });
+  });
+
+  it("keeps an unrelated section out of the pool under the shipped embedder", () => {
+    const ids = retrieveWikiCandidates("hybrid", corpus, question, { indexCache: new Map() }).candidates.map((c) => c.id);
+    expect(ids).not.toContain("wiki:mermaid#0");
+  });
+
   it("normalizes semantic similarity so the best section scores 1", () => {
     const { candidates } = retrieveWikiCandidates("hybrid", corpus, question, { indexCache: new Map() });
     const semantic = candidates.map((c) => c.signals.semantic ?? 0);
@@ -131,6 +201,19 @@ describe("hybrid", () => {
     // A changed wiki is a different digest: the stale index is never read.
     expect(semanticIndex({ ...corpus, digest: "d2" }, HASHED_SUBWORD_EMBEDDER, cache).built).toBe(true);
     expect(semanticIndex(corpus, { ...HASHED_SUBWORD_EMBEDDER, version: 2 }, cache).built).toBe(true);
+  });
+
+  it("keeps at most INDEX_CACHE_MAX indexes, evicting the least recently used", () => {
+    const cache: SemanticIndexCache = new Map();
+    const at = (digest: string) => semanticIndex({ ...corpus, digest }, HASHED_SUBWORD_EMBEDDER, cache).built;
+    for (let i = 1; i <= INDEX_CACHE_MAX; i += 1) expect(at(`d${i}`)).toBe(true);
+    // Reusing d1 makes d2 the least recently used, so a new digest evicts d2.
+    expect(at("d1")).toBe(false);
+    expect(at("new")).toBe(true);
+    expect(cache.size).toBe(INDEX_CACHE_MAX);
+    expect(at("d1")).toBe(false);
+    expect(at("d2")).toBe(true);
+    expect(cache.size).toBe(INDEX_CACHE_MAX);
   });
 
   it("records the index it used, and keeps cache warmth out of the pack's identity", () => {
@@ -187,10 +270,36 @@ describe("reranked", () => {
     expect(scores.every((value) => value >= 0 && value <= 1)).toBe(true);
   });
 
+  // Every section of each pool below has the same length and the same counts
+  // and document frequencies of query terms, so BM25 ties and only term
+  // adjacency can separate the scores.
   it("rewards adjacent query terms", () => {
     const pool = [section("a", "pool full of waiters"), section("b", "full waiters in a pool")];
     const [adjacent, apart] = rerankScores(pool, pool, "pool full");
     expect(adjacent).toBeGreaterThan(apart);
+  });
+
+  it("counts a pair as adjacent across stop words, but not across other content", () => {
+    const apartPool = [
+      section("adjacent", "evidence pack gathered modules"),
+      section("apart", "evidence gathered modules pack"),
+      section("reversed", "pack gathered modules evidence"),
+    ];
+    const [adjacent, apart, reversed] = rerankScores(apartPool, apartPool, "evidence pack");
+    expect(adjacent).toBeGreaterThan(apart);
+    expect(apart).toBe(reversed);
+
+    const stopPool = [section("of-the", "evidence of the pack"), section("swapped", "pack of the evidence")];
+    const [ofThe, swapped] = rerankScores(stopPool, stopPool, "evidence pack");
+    expect(ofThe).toBeGreaterThan(swapped);
+  });
+
+  it("pairs the question's terms in its own order, repeats included", () => {
+    // Content terms: evidence pack budget evidence selection. "budget
+    // selection" is not a pair of the question; "evidence selection" is.
+    const pool = [section("budget", "the budget selection step"), section("evidence", "the evidence selection step")];
+    const [budget, evidence] = rerankScores(pool, pool, "evidence pack budget and evidence selection");
+    expect(evidence).toBeGreaterThan(budget);
   });
 });
 
