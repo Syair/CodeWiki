@@ -538,14 +538,14 @@ describe("why no number may be claimed, one cause at a time", () => {
     expect(walk.lag).toEqual({
       kind: "unknown",
       cause: "git-timed-out",
-      reason: `Git timed out reading the Trunk history on main@${sha("aaaa").slice(0, 12)}, so no Lag can be counted this time.`,
+      reason: `Git timed out reading the Trunk history on main@${sha("aaaa").slice(0, 12)}, so no Lag can be counted this time. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.`,
     });
 
     const tips = await lagOf(graphOf(history, { timeouts: ["refTips"] }), "eeee000");
     expect(tips.lag).toEqual({
       kind: "unknown",
       cause: "git-timed-out",
-      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.",
     });
   });
 
@@ -565,7 +565,7 @@ describe("why no number may be claimed, one cause at a time", () => {
     expect(unsettled.lag).toEqual({
       kind: "unknown",
       cause: "git-timed-out",
-      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.",
     });
   });
 
@@ -581,7 +581,7 @@ describe("why no number may be claimed, one cause at a time", () => {
     expect(timed.lag.get("page")).toEqual({
       kind: "unknown",
       cause: "git-timed-out",
-      reason: "Git timed out reading the Trunk, so no Lag can be counted this time.",
+      reason: "Git timed out reading the Trunk, so no Lag can be counted this time. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.",
     });
     // The walk stays closed: an unlisted filter may be a treeless one.
     expect(walks).not.toHaveBeenCalled();

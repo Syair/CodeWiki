@@ -38,6 +38,7 @@ import type { WikiTarget } from "@/lib/wiki/target";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import {
   baselineChangedSet,
+  changedEntry,
   driftBaselineSha,
   gitBaselineFor,
   gitFileListings,
@@ -255,6 +256,7 @@ async function checkReferenceWithMetadata(
   resolver: SymbolResolver,
   files?: FileCache,
   known?: Set<string> | null,
+  baselineTimedOut = false,
 ): Promise<CheckedReference> {
   // Before any read: the working tree predates what the Page describes, so no
   // file, symbol or git answer about it could be evidence (ADR-0059). Not an
@@ -302,7 +304,7 @@ async function checkReferenceWithMetadata(
   }
 
   return {
-    drift: classifyReference(ref, { file: "ok", fileChanged, detail }),
+    drift: classifyReference(ref, { file: "ok", fileChanged, detail, baselineTimedOut }),
     infrastructureFailure: isResolverInfrastructureFailure(detail),
   };
 }
@@ -316,12 +318,22 @@ async function checkReferencesBounded(
   placementOf: (ref: Reference) => RefPlacement,
   changed: Set<string> | null,
   known: Set<string> | null,
+  baselineTimedOut: boolean,
   cwd: string,
   resolver: SymbolResolver,
   files: FileCache,
 ): Promise<CheckedReferences> {
   const checked = await mapBounded(references, REFERENCE_CONCURRENCY, (ref) =>
-    checkReferenceWithMetadata(ref, placementOf(ref), changed, cwd, resolver, files, known),
+    checkReferenceWithMetadata(
+      ref,
+      placementOf(ref),
+      changed,
+      cwd,
+      resolver,
+      files,
+      known,
+      baselineTimedOut,
+    ),
   );
   return {
     refs: checked.map((entry) => entry.drift),
@@ -420,6 +432,7 @@ async function checkPageDriftWithMetadata(
     placementOf,
     baseline.changed,
     baseline.known,
+    baseline.timedOut === true,
     cwd,
     resolver,
     files,
@@ -727,8 +740,8 @@ async function sweepAllPages(
   const needsUntracked = shas.size > 0;
   await Promise.all([
     ...[...shas].map(async (sha) => {
-      const changed = await git.changedFilesSince(cwd, sha);
-      if (changed === null) deterministic = false;
+      const changed = changedEntry(await git.changedFilesSince(cwd, sha));
+      if (!(changed instanceof Set)) deterministic = false;
       changedCache.set(sha, changed);
     }),
     ...(needsUntracked

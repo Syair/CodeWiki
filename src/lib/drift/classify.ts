@@ -83,7 +83,23 @@ export type Probe =
   | { file: "unsafe-path" }
   | { file: "missing" }
   | { file: "oversized"; bytes: number; limit: number }
-  | { file: "ok"; fileChanged: boolean | null; detail: Detail };
+  | {
+      file: "ok";
+      fileChanged: boolean | null;
+      detail: Detail;
+      /** `fileChanged` is null because the baseline diff timed out (design P7). */
+      baselineTimedOut?: boolean;
+    };
+
+/**
+ * The reason a hashless Reference reads Unknown when git ran out of time
+ * diffing its baseline. Worded apart from "no git baseline" because the remedy
+ * differs: retry, or raise the history timeout (`GIT_HISTORY_TIMEOUT_ENV` in
+ * lib/git, named literally here so this pure module stays client-safe).
+ */
+export const BASELINE_TIMED_OUT_REASON =
+  "Git timed out diffing this file against the Page's git baseline, and the Reference has " +
+  "no captured hash to compare instead. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.";
 
 function drift(ref: Reference, status: RefStatus, reason: string): RefDrift {
   return { ref, status, reason };
@@ -141,6 +157,9 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
   }
 
   const { fileChanged, detail } = probe;
+  // Unknown for want of git evidence: worded as a timeout when that is why.
+  const noBaseline = (reason: string) =>
+    drift(ref, "unknown", probe.baselineTimedOut ? BASELINE_TIMED_OUT_REASON : reason);
 
   // Git optimization (ADR-0002), for hash-less references only: an untouched
   // file can't have drifted, and nothing else could have answered this one.
@@ -157,11 +176,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
       }
       return fileChanged
         ? drift(ref, "stale", "File changed since generation.")
-        : drift(
-            ref,
-            "unknown",
-            "File-level reference with no git baseline to compare against.",
-          );
+        : noBaseline("File-level reference with no git baseline to compare against.");
 
     case "lines": {
       const slice = detail.kind === "lines" ? detail.slice : null;
@@ -183,7 +198,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
             "stale",
             "File changed since generation; no captured hash for the cited lines.",
           )
-        : drift(ref, "unknown", "No captured hash and no git baseline.");
+        : noBaseline("No captured hash and no git baseline.");
     }
 
     case "symbol": {
@@ -199,11 +214,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
               "stale",
               "File changed since generation (language not supported for symbol-level check).",
             )
-          : drift(
-              ref,
-              "unknown",
-              "Language not supported for symbol-level check and no git baseline.",
-            );
+          : noBaseline("Language not supported for symbol-level check and no git baseline.");
       }
       switch (detail.resolution.status) {
         case "failed":
@@ -257,11 +268,7 @@ export function classifyReference(ref: Reference, probe: Probe): RefDrift {
                 "stale",
                 "File changed since generation; no captured hash for this symbol.",
               )
-            : drift(
-                ref,
-                "unknown",
-                "Symbol resolves, but there is no captured hash and no git baseline.",
-              );
+            : noBaseline("Symbol resolves, but there is no captured hash and no git baseline.");
         }
       }
     }

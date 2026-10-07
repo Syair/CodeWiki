@@ -205,7 +205,7 @@ const LAG_UNKNOWN_WORDING: { [C in LagUnknownCause]: (ctx: LagUnknownContext[C])
     `CodeWiki never does. Re-clone blobless (--filter=blob:none) or full to measure Lag.`,
   "git-timed-out": ({ basis }) =>
     `Git timed out reading ${basis === null ? "the Trunk" : `the Trunk history on ${basis}`}, ` +
-    `so no Lag can be counted this time.`,
+    `so no Lag can be counted this time. Retry, or raise CODEWIKI_GIT_HISTORY_TIMEOUT_MS.`,
   failed: ({ basis }) =>
     basis === null
       ? "Lag could not be computed for this Page."

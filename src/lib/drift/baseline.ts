@@ -15,7 +15,7 @@
  * lacks would be fetched lazily by a partial clone.
  */
 
-import type { GitPort } from "@/lib/git";
+import type { GitAnswer, GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import type { CloneFacts } from "@/lib/wiki/evidence-placement";
 import { freshnessAnchor } from "@/lib/wiki/lag";
@@ -129,7 +129,26 @@ export const KNOWN_KEY = "\0codewiki-known";
  * Caller-visible: the sweep pre-warms it so one `git diff` serves every Page on
  * that baseline instead of one per Page.
  */
-export type ChangedCache = Map<string, Set<string> | null>;
+export type ChangedCache = Map<string, Set<string> | null | typeof DIFF_TIMED_OUT>;
+
+/**
+ * A baseline diff that ran out of time (design P7), cached like any other
+ * answer so a sweep asks once. It is no evidence, exactly as a null is, but
+ * Drift words it as a timeout rather than as a missing baseline, since raising
+ * the history timeout is what fixes it.
+ */
+export const DIFF_TIMED_OUT = "git-timed-out";
+
+/** A listing slot's entry: only diffs are ever cached as timed out. */
+function listingEntry(entry: Set<string> | null | typeof DIFF_TIMED_OUT | undefined): Set<string> | null {
+  return entry instanceof Set ? entry : null;
+}
+
+/** {@link GitPort.changedFilesSince}'s answer as a cache entry. */
+export function changedEntry(answer: GitAnswer<Set<string>>): Set<string> | null | typeof DIFF_TIMED_OUT {
+  if (answer.ok) return answer.value;
+  return answer.cause === "git-timed-out" ? DIFF_TIMED_OUT : null;
+}
 
 export type GitFileListings = {
   untracked: Set<string>;
@@ -161,6 +180,8 @@ export type BaselineResult = {
   changed: Set<string> | null;
   /** null means Git could not establish tracked/visible membership. */
   known: Set<string> | null;
+  /** `changed` is null because the diff ran out of time, not for want of a baseline. */
+  timedOut?: boolean;
 };
 
 /**
@@ -209,13 +230,15 @@ export async function baselineChangedSet(
   changedCache?: ChangedCache,
 ): Promise<BaselineResult> {
   if (sha === null) return { changed: null, known: null };
-  let changed: Set<string> | null;
+  let entry: Set<string> | null | typeof DIFF_TIMED_OUT;
   if (changedCache?.has(sha)) {
-    changed = changedCache.get(sha)!;
+    entry = changedCache.get(sha)!;
   } else {
-    changed = await git.changedFilesSince(cwd, sha);
-    changedCache?.set(sha, changed);
+    entry = changedEntry(await git.changedFilesSince(cwd, sha));
+    changedCache?.set(sha, entry);
   }
+  if (entry === DIFF_TIMED_OUT) return { changed: null, known: null, timedOut: true };
+  const changed = entry;
   if (!needsUntracked || changed === null) {
     return { changed, known: null };
   }
@@ -223,8 +246,8 @@ export async function baselineChangedSet(
   let untracked: Set<string> | null;
   let known: Set<string> | null;
   if (changedCache?.has(UNTRACKED_KEY) && changedCache.has(KNOWN_KEY)) {
-    untracked = changedCache.get(UNTRACKED_KEY)!;
-    known = changedCache.get(KNOWN_KEY)!;
+    untracked = listingEntry(changedCache.get(UNTRACKED_KEY));
+    known = listingEntry(changedCache.get(KNOWN_KEY));
   } else {
     const listings = await gitFileListings(git, cwd);
     untracked = listings?.untracked ?? null;

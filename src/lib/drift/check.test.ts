@@ -9,10 +9,17 @@ import {
   checkPageDrift,
   type FileCache,
 } from "./check";
+import { BASELINE_TIMED_OUT_REASON } from "./classify";
 import { contentHash } from "./hash";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 import { resolveSymbol } from "./symbol-index";
-import { createFakeGit, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import {
+  createFakeGit,
+  GIT_HISTORY_TIMEOUT_ENV,
+  systemGit,
+  TRUNK_REMOTE_ENV,
+  type GitPort,
+} from "@/lib/git";
 import { fixedPlacement, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement-summary";
 import type { Reference } from "@/lib/wiki/schema";
@@ -393,6 +400,31 @@ describe("checkPageDrift", GIT_REPO, () => {
     );
     expect(report.state).toBe("unknown");
     expect(report.refs.every((r) => r.status === "unknown")).toBe(true);
+  });
+
+  it("words a baseline diff that timed out as a timeout, not as a missing baseline", async () => {
+    const git: GitPort = {
+      ...systemGit,
+      async changedFilesSince() {
+        return { ok: false, cause: "git-timed-out" };
+      },
+    };
+    const report = await checkPageDrift(
+      frontmatter([
+        { kind: "symbol", path: "login.ts", symbol: "login" },
+        { kind: "file", path: "login.ts" },
+        { kind: "lines", path: "login.ts", lines: [1, 3] },
+      ]),
+      scope(dir),
+      { git },
+    );
+    expect(report.state).toBe("unknown");
+    expect(report.refs.map((r) => [r.status, r.reason])).toEqual([
+      ["unknown", BASELINE_TIMED_OUT_REASON],
+      ["unknown", BASELINE_TIMED_OUT_REASON],
+      ["unknown", BASELINE_TIMED_OUT_REASON],
+    ]);
+    expect(BASELINE_TIMED_OUT_REASON).toContain(GIT_HISTORY_TIMEOUT_ENV);
   });
 
   it("degrades hashless refs to the git answer when the file changed", async () => {

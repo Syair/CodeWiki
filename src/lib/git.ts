@@ -49,6 +49,35 @@ const TIMEOUT_MS = 30_000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 /**
+ * The env var that sets {@link historyTimeoutMs}, in milliseconds. A repository
+ * whose history walks outgrow the default raises it here rather than reading
+ * every Lag and hashless Drift as "git timed out".
+ */
+export const GIT_HISTORY_TIMEOUT_ENV = "CODEWIKI_GIT_HISTORY_TIMEOUT_MS";
+const HISTORY_TIMEOUT_MS = 120_000;
+
+/**
+ * The deadline for reads whose cost grows with history rather than with the
+ * work tree: the first-parent and reachable-set walks, the trunk log Lag
+ * counts on, and the diffs and blob reads against a historical commit (design
+ * P7). Probes keep {@link TIMEOUT_MS}: a ref lookup that takes 30 s is a hung
+ * git, while a full walk of a large repository can honestly need longer. Read
+ * per call, so a changed variable is honoured; an unusable value falls back to
+ * the default.
+ */
+export function historyTimeoutMs(): number {
+  const raw = process.env[GIT_HISTORY_TIMEOUT_ENV]?.trim();
+  if (!raw || !/^\d+$/.test(raw)) return HISTORY_TIMEOUT_MS;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 1_000 ? value : HISTORY_TIMEOUT_MS;
+}
+
+/** {@link runGit} under {@link historyTimeoutMs}. */
+function runHistoryGit(cwd: string, args: readonly string[]): Promise<GitRun> {
+  return runGit(cwd, args, { timeoutMs: historyTimeoutMs() });
+}
+
+/**
  * An abbreviated-or-full git object name — the only shape allowed onto a git
  * argv. Shas arrive from `.codewiki/*.mdx` frontmatter, i.e. from whatever
  * repo the user pointed CodeWiki at, and an argv element beginning with `-` is
@@ -715,14 +744,15 @@ export interface GitPort {
   gitVersion(): Promise<GitVersion | null>;
   /**
    * Repo-relative posix paths changed between `sha` and the working tree
-   * (committed + staged + unstaged all count); null = no usable baseline.
+   * (committed + staged + unstaged all count). Unanswered when git refused
+   * the baseline or ran out of time, which Drift words apart (design P7).
    *
    * `--no-renames`: rename detection compares blob contents, which a blobless
    * clone would have to fetch, and a rename then lists its old path as well
    * as its new one, which is the Reference a Page most likely still cites.
    * `sha` must come from placement (`placedSha`), never a stored value.
    */
-  changedFilesSince(cwd: string, sha: string): Promise<Set<string> | null>;
+  changedFilesSince(cwd: string, sha: string): Promise<GitAnswer<Set<string>>>;
   /**
    * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
    * "what did I just touch" set for drift repair); null on any git failure.
@@ -1274,7 +1304,7 @@ export const systemGit: GitPort = {
 
   async firstParentLine(cwd, tip) {
     if (!isFullSha(tip)) return GIT_FAILED;
-    const result = await runGit(cwd, ["rev-list", "--first-parent", tip, "--"]);
+    const result = await runHistoryGit(cwd, ["rev-list", "--first-parent", tip, "--"]);
     if (!result.ok) return unanswered(result);
     const commits = parseShaLines(result.stdout);
     return commits ? answered(indexFirstParentLine(commits)) : GIT_FAILED;
@@ -1302,7 +1332,7 @@ export const systemGit: GitPort = {
   },
 
   async reachableCommits(cwd) {
-    const result = await runGit(cwd, ["rev-list", "--all", "--reflog"]);
+    const result = await runHistoryGit(cwd, ["rev-list", "--all", "--reflog"]);
     if (!result.ok) return unanswered(result);
     const commits = parseShaLines(result.stdout);
     return commits ? answered(new Set(commits)) : GIT_FAILED;
@@ -1319,9 +1349,10 @@ export const systemGit: GitPort = {
   },
 
   async changedFilesSince(cwd, sha) {
-    if (!isSha(sha)) return null;
-    const out = await run(cwd, ["diff", "--name-only", "-z", "--no-renames", sha]);
-    return out === null ? null : new Set(splitNul(out).map(toPosixPath));
+    if (!isSha(sha)) return GIT_FAILED;
+    const result = await runHistoryGit(cwd, ["diff", "--name-only", "-z", "--no-renames", sha]);
+    if (!result.ok) return unanswered(result);
+    return answered(new Set(splitNul(result.stdout).map(toPosixPath)));
   },
 
   async dirtyFiles(cwd, opts) {
@@ -1338,14 +1369,15 @@ export const systemGit: GitPort = {
 
   async renamedFilesSince(cwd, sha) {
     if (!isSha(sha)) return null;
-    const out = await run(cwd, [
+    const renamed = await runHistoryGit(cwd, [
       "diff",
       "--name-status",
       "-z",
       "--find-renames",
       sha,
     ]);
-    if (out === null) return null;
+    if (!renamed.ok) return null;
+    const out = renamed.stdout;
     // Under `-z` the status and each path are separate NUL-terminated records:
     // `M\0path\0` for one-path statuses, `R<score>\0old\0new\0` for renames
     // (and `C` copies), so the stream is walked by status rather than by line.
@@ -1364,7 +1396,8 @@ export const systemGit: GitPort = {
 
   async showFileAtSha(cwd, sha, path) {
     if (!isSha(sha)) return null;
-    return run(cwd, ["show", `${sha}:${toPosixPath(path)}`]);
+    const blob = await runHistoryGit(cwd, ["show", `${sha}:${toPosixPath(path)}`]);
+    return blob.ok ? blob.stdout : null;
   },
 
   async listFiles(cwd, opts) {
@@ -1437,7 +1470,7 @@ export const systemGit: GitPort = {
       opts.tip,
       "--",
     ];
-    const result = await runGit(cwd, args);
+    const result = await runHistoryGit(cwd, args);
     if (!result.ok) return unanswered(result);
     const commits: TrunkCommit[] = [];
     for (const record of result.stdout.split("\u0000")) {
@@ -1604,7 +1637,7 @@ export const systemGit: GitPort = {
  */
 export type FakeGitFixture = {
   headSha?: string;
-  /** Paths changed since any sha. Omit ⇒ no baseline (null). */
+  /** Paths changed since any sha. Omit ⇒ no baseline (`git-failed`). */
   changedFiles?: string[];
   /** Paths dirty against HEAD. Omit ⇒ no usable git (null). */
   dirtyFiles?: string[];
@@ -1797,6 +1830,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "refsDigest",
   "firstParentHistory",
   "fetchedSince",
+  "changedFilesSince",
 ]);
 
 function timedOutAnswer(method: keyof GitPort): unknown {
@@ -2053,7 +2087,7 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
     },
     async changedFilesSince() {
-      return fixture.changedFiles ? new Set(fixture.changedFiles.map(toPosixPath)) : null;
+      return fixture.changedFiles ? answered(new Set(fixture.changedFiles.map(toPosixPath))) : GIT_FAILED;
     },
     async dirtyFiles() {
       return fixture.dirtyFiles ? fixture.dirtyFiles.map(toPosixPath) : null;

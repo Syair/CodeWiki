@@ -14,6 +14,8 @@ import {
   entryPathspec,
   fetchHeadUrl,
   gitAtLeast,
+  GIT_HISTORY_TIMEOUT_ENV,
+  historyTimeoutMs,
   indexFirstParentLine,
   isBranchName,
   LAZY_FETCH_GUARD_FLOOR,
@@ -249,8 +251,9 @@ describe("systemGit", () => {
   });
 
   it("changedFilesSince sees committed and uncommitted changes as posix paths", async () => {
-    const changed = await systemGit.changedFilesSince(dir, baseSha);
-    expect(changed).not.toBeNull();
+    const answer = await systemGit.changedFilesSince(dir, baseSha);
+    if (!answer.ok) throw new Error(`changedFilesSince: ${answer.cause}`);
+    const changed = answer.value;
     expect(changed).toContain("src/login.ts");
     expect(changed).toContain("src/helpers.ts");
     expect(changed).toContain("README.md"); // uncommitted working-tree edit
@@ -259,8 +262,8 @@ describe("systemGit", () => {
     expect(changed).toContain("src/util.ts");
   });
 
-  it("changedFilesSince returns null for an unknown baseline", async () => {
-    expect(await systemGit.changedFilesSince(dir, "deadbeef")).toBeNull();
+  it("changedFilesSince answers git-failed for an unknown baseline", async () => {
+    expect(await systemGit.changedFilesSince(dir, "deadbeef")).toEqual({ ok: false, cause: "git-failed" });
   });
 
   it("renamedFilesSince maps old → new path", async () => {
@@ -276,9 +279,12 @@ describe("systemGit", () => {
   });
 
   it("accepts a full-length sha, not just the abbreviation", async () => {
-    expect(await systemGit.changedFilesSince(dir, baseFullSha)).toContain(
-      "src/login.ts",
-    );
+    expect(await systemGit.changedFilesSince(dir, baseFullSha)).toMatchObject({
+      ok: true,
+      value: expect.any(Set),
+    });
+    const answer = await systemGit.changedFilesSince(dir, baseFullSha);
+    expect(answer.ok && answer.value.has("src/login.ts")).toBe(true);
   });
 
   it("rejects a sha that is not a sha before it becomes argv", async () => {
@@ -288,14 +294,14 @@ describe("systemGit", () => {
     const victim = join(dir, "INJECTED.txt");
     const payload = `--output=${victim}`;
 
-    expect(await systemGit.changedFilesSince(dir, payload)).toBeNull();
+    expect(await systemGit.changedFilesSince(dir, payload)).toEqual({ ok: false, cause: "git-failed" });
     expect(await systemGit.renamedFilesSince(dir, payload)).toBeNull();
     expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toBeNull();
     expect(existsSync(victim)).toBe(false);
 
     // Neighbouring shapes: an upstream-ref, a pathspec, and an empty value.
     for (const bad of ["HEAD", "-", "", "../etc", "abc", "dead beef", "abcdefg;"]) {
-      expect(await systemGit.changedFilesSince(dir, bad)).toBeNull();
+      expect(await systemGit.changedFilesSince(dir, bad)).toEqual({ ok: false, cause: "git-failed" });
     }
   });
 
@@ -2193,7 +2199,7 @@ describe("systemGit path fidelity", () => {
     // `--no-renames` reports the rename as its old path deleted and its new
     // path added, both raw.
     const changed = await systemGit.changedFilesSince(repo, baseSha);
-    expect(changed).toEqual(new Set([cjk, cjkRenamed, spaced]));
+    expect(changed).toEqual({ ok: true, value: new Set([cjk, cjkRenamed, spaced]) });
     expect(await systemGit.dirtyFiles(repo)).toEqual([cjkRenamed]);
   });
 
@@ -2263,5 +2269,28 @@ describe("fetchHeadUrl", () => {
     expect(fetchHeadUrl("/home/me@host/app.git")).toBe("/home/me@host/app");
     expect(fetchHeadUrl("C:\\me@host\\app.git")).toBe("C:\\me@host\\app");
     expect(fetchHeadUrl("https://host/a@b/app.git")).toBe("https://host/a@b/app");
+  });
+});
+
+describe("historyTimeoutMs", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("gives history reads two minutes by default", () => {
+    vi.stubEnv(GIT_HISTORY_TIMEOUT_ENV, undefined);
+    expect(historyTimeoutMs()).toBe(120_000);
+  });
+
+  it("takes a whole number of milliseconds from the env, read per call", () => {
+    vi.stubEnv(GIT_HISTORY_TIMEOUT_ENV, "600000");
+    expect(historyTimeoutMs()).toBe(600_000);
+    vi.stubEnv(GIT_HISTORY_TIMEOUT_ENV, " 5000 ");
+    expect(historyTimeoutMs()).toBe(5_000);
+  });
+
+  it.each(["", "fast", "-1", "1.5", "999", "1e9"])("falls back to the default for %j", (raw) => {
+    vi.stubEnv(GIT_HISTORY_TIMEOUT_ENV, raw);
+    expect(historyTimeoutMs()).toBe(120_000);
   });
 });
