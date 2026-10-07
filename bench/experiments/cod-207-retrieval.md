@@ -91,7 +91,7 @@ The `lexical`, `expanded` and `hybrid` arms ran concurrently at `314ab81`. The `
 - Between those two commits, the only change that reaches a `reranked` trial is the v2 adjacency fix.
 - Apart from the commit and the strategy, the run fingerprint is identical to the other arms': manifest, prompt templates, scorer, model and effort, repository access, budgets and pack configuration. The traces record the same wiki revision (`0d5ad65`, wiki `25142d72a42855b0`).
 - Because it ran at a different time, provider load may have differed. That matters most for its latency row.
-- All four arms were scored by the quote check as it stood before `1d06e70` (COD-204's review fixes, which let a verified quote cross a paragraph break inside one section). Their unverified-quote counts compare with each other, not with runs scored after that change.
+- All four arms were scored by the quote check as it stood before `b8a5a16`, COD-204's review fix that lets a verified quote cross a paragraph break inside one section. `1d06e70` later documented that rule and extended its wording to omitted code and markup, without changing the check. Neither commit is on this branch. The four arms' unverified-quote counts compare with each other, not with runs scored after `b8a5a16`.
 
 Each arm selected one byte-identical pack in every trial; `hybrid` did so after the identity fix above, checked by comparing items. Every `reranked` trace records `wiki-reranked` version 2 in its pack. The artifacts are under [`cod-207/`](cod-207/). The p50s below are the median of the ten trials in `trials.jsonl`. Each run's `aggregate.json` reports the upper of the two middle trials instead, so its p50s can differ.
 
@@ -117,10 +117,10 @@ Each arm selected one byte-identical pack in every trial; `hybrid` did so after 
 
 **Agreement.** The top of the order matches the offline study: `hybrid` ranked first in both, and it also used the fewest rounds and the least input. Below it the two disagree. Offline, `reranked` and `expanded` both beat `lexical` on MRR; end to end, both scored below it. At n=10, neither the agreement nor the disagreement is evidence on its own.
 
-**Why `reranked` adds nothing here.** v2 put all seven sections of the gold Page in the pack, the same 2,114 tokens as `lexical`, and only one of its trials had an unverified quote. Each of its six failures cited a Page outside the gold set (precision 0.5 with recall 1); the traces do not record which. Its pack differs from `lexical`'s only in order and in what fills the other 5.9k tokens:
+**Why `reranked` adds nothing here.** v2 put all seven sections of the gold Page in the pack, the same 2,114 tokens as `lexical`, and only one of its trials had an unverified quote. Each of its six failures cited a Page outside the gold set (precision 0.5 with recall 1); the traces do not record which. Its pack differs from `lexical`'s only in order and in about 1.25k of the other 5.9k tokens. The remaining 4,631 tokens are the same text in both packs: eight sections whole, plus the 232-token prefix of `deepseek-agent-adapter#4` that `lexical` kept when it truncated that section. The difference:
 
-- v2 adds `deepseek-agent-adapter` (two sections, both whole), `project-agent-telemetry-sink`, `lag`, `scout-result-caching` and `server-discovery-record`;
-- `lexical` has `bottom-up-expansion-the-shared-expand-path`, `per-page-generation-lifecycle`, `agent-model-selection-controls` and one truncated `deepseek-agent-adapter` section instead.
+- v2 adds 1,255 tokens: `deepseek-agent-adapter#2`, the 104 tokens of `#4` that `lexical` cut, `project-agent-telemetry-sink`, `lag`, and two truncated sections, `scout-result-caching` (226 of 574 tokens) and `server-discovery-record` (70 of 256);
+- `lexical` has 1,251 tokens instead: `bottom-up-expansion-the-shared-expand-path`, `per-page-generation-lifecycle` and `agent-model-selection-controls`, all whole.
 
 Reranking did not raise citation precision on this question. The one-trial gap to `lexical` says nothing either way at n=10.
 
