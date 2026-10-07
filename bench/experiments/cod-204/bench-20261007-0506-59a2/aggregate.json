@@ -1,0 +1,102 @@
+{
+  "runId": "bench-20261007-0506-59a2",
+  "fingerprint": {
+    "environment": {
+      "manifestDigest": "03b2c69038eca995",
+      "caseSet": "smoke",
+      "scorerVersion": 1,
+      "trials": 10,
+      "caseIds": [
+        "qa-agent-capacity-pool"
+      ]
+    },
+    "treatment": {
+      "agent": {
+        "id": "deepseek",
+        "model": "deepseek-v4-flash",
+        "effort": "high",
+        "transport": "api",
+        "version": null
+      },
+      "repositoryAccess": {
+        "qa": "full",
+        "flow": "full",
+        "diff": "full"
+      },
+      "budgets": {
+        "maxToolRounds": 24,
+        "maxToolResultChars": 80000,
+        "maxInvocationToolChars": 1000000,
+        "maxOutputTokens": 64000
+      },
+      "promptTemplateDigest": "3dc50b1112623946",
+      "codewikiSha": "fc88c2d",
+      "repositoryTools": "symbols"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "qa-agent-capacity-pool",
+      "workflow": "qa",
+      "n": 10,
+      "successRate": 0.5,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.7833333333333333
+        },
+        "f1": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 0.85
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 11394,
+          "p95": 25313,
+          "mean": 13178.8
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 2,
+            "p95": 5,
+            "mean": 2.5
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 11808,
+            "p95": 36706,
+            "mean": 16371.3
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1827,
+            "p95": 3762,
+            "mean": 1971.1
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    }
+  ]
+}

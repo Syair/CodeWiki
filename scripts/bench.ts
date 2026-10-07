@@ -32,6 +32,13 @@ import {
   MAX_TOOL_RESULT_CHARS,
 } from "@/lib/agents/repository-tools";
 import { systemGit } from "@/lib/git";
+import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import {
+  EVIDENCE_PACK_VERSION,
+  evidencePackSummary,
+  resolveEvidenceConfig,
+} from "@/lib/evidence/pack";
+import { DEFAULT_WIKI_CANDIDATE_CAP, WIKI_LEXICAL_STRATEGY } from "@/lib/evidence/wiki-candidates";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
@@ -113,9 +120,31 @@ type Args = {
   cases: string[];
   /** The repository tools a native Agent declares (COD-211). */
   tools: RepositoryToolSet;
+  /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
+  evidenceBudget: number | null;
 };
 
 class UsageError extends Error {}
+
+/** The EvidencePack configuration as a treatment records it (COD-204). */
+function evidenceTreatment(
+  options: AskEvidenceOptions,
+): NonNullable<BenchFingerprint["treatment"]["evidence"]> {
+  const config = resolveEvidenceConfig(options.config);
+  return {
+    version: EVIDENCE_PACK_VERSION,
+    workflows: ["qa"],
+    retrieval: WIKI_LEXICAL_STRATEGY,
+    candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
+    budgetTokens: config.budgetTokens,
+    weights: { ...config.weights },
+    minScore: config.minScore,
+    maxItems: config.maxItems,
+    overflow: config.overflow,
+    minPartialTokens: config.minPartialTokens,
+    charsPerToken: config.charsPerToken,
+  };
+}
 
 function parseArgs(argv: readonly string[]): Args {
   const args: Args = {
@@ -128,6 +157,7 @@ function parseArgs(argv: readonly string[]): Args {
     transcripts: false,
     cases: [],
     tools: "baseline",
+    evidenceBudget: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -189,6 +219,14 @@ function parseArgs(argv: readonly string[]): Args {
         args.tools = v;
         break;
       }
+      case "--evidence": {
+        const n = Number(need());
+        if (!Number.isInteger(n) || n < 1) {
+          throw new UsageError("--evidence must be a positive token budget");
+        }
+        args.evidenceBudget = n;
+        break;
+      }
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -205,7 +243,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
 
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
-             [--case ID]... [--tools baseline|symbols]
+             [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
@@ -215,7 +253,9 @@ and is never a baseline. Only a blessed run writes into bench/results/.
 --case runs just the named cases, from any set; the result is local and
 is not comparable with a full run. --tools symbols gives a native API Agent
 the symbol-aware tools (COD-211); the treatment records it. A CLI Agent
-declares its own tools, so --tools symbols is refused for one.
+declares its own tools, so --tools symbols is refused for one. --evidence
+pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
+the treatment records its configuration and each trace its selection.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -305,6 +345,13 @@ async function main(): Promise<number> {
     flow: "full",
     diff: "full",
   };
+  const evidence: AskEvidenceOptions | null =
+    args.evidenceBudget !== null
+      ? {
+          config: resolveEvidenceConfig({ budgetTokens: args.evidenceBudget }),
+          candidateCap: DEFAULT_WIKI_CANDIDATE_CAP,
+        }
+      : null;
   const treatment: BenchFingerprint["treatment"] = {
     agent: {
       id: agent.id,
@@ -330,6 +377,7 @@ async function main(): Promise<number> {
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
     codewikiSha: await systemGit.headSha(repoRoot),
     ...tools.treatment,
+    ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
   };
   const environment: BenchFingerprint["environment"] = {
     manifestDigest: digestManifest(manifest),
@@ -385,6 +433,7 @@ async function main(): Promise<number> {
         anchorSha: manifest.anchor,
         treatment,
         runtimePolicy,
+        evidence,
         secrets,
       });
       trials.push(trial);
@@ -440,6 +489,7 @@ async function runTrial(input: {
   anchorSha: string;
   treatment: BenchFingerprint["treatment"];
   runtimePolicy: NativeRuntimePolicy | null;
+  evidence: AskEvidenceOptions | null;
   secrets: readonly string[] | null;
 }): Promise<BenchTrial> {
   const { runId, benchCase, trialIndex, repoRoot, anchorSha, treatment } = input;
@@ -461,6 +511,7 @@ async function runTrial(input: {
     // Only an Agent the native runtime drives declares CodeWiki's repository
     // tools; a CLI Agent's are its own, so it records no set at all.
     ...(input.runtimePolicy ? { repositoryTools: treatment.repositoryTools ?? "baseline" } : {}),
+    ...(treatment.evidence ? { evidence: treatment.evidence } : {}),
   });
   const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 
@@ -471,7 +522,11 @@ async function runTrial(input: {
 
   try {
     const result = await withCaseAnchor(repoRoot, benchCase, anchorSha, (anchor) =>
-      driveCase(benchCase, agent, anchor),
+      driveCase(benchCase, agent, anchor, {
+        ...(input.evidence ? { evidence: input.evidence } : {}),
+        onEvidencePack: (pack) =>
+          trace.record({ kind: "evidence-pack", pack: evidencePackSummary(pack) }),
+      }),
     );
     verdict = result.verdict;
     // A Page that never validated is a failed trial, not one that scored zero:

@@ -3,6 +3,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents/agent";
+import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
+import { answer, callTools, createScriptedModel } from "@/lib/agents/runtime/scripted-model";
+import { askEvidencePack } from "@/lib/evidence/ask-evidence";
+import type { EvidencePack } from "@/lib/evidence/pack";
 import { captureReferenceHashes } from "@/lib/drift";
 import { _clearPageBodyCorpusCache } from "./body-search";
 import {
@@ -297,7 +301,74 @@ describe("validateAskResponse", () => {
     expect(quotes[1].verified).toBe(false);
     expect(quotes[2].verified).toBe(true);
   });
+
+  it("verifies a stripped quote across two paragraphs of a section, never across sections", async () => {
+    await writePoolPage();
+    const { quotes } = await validateAskResponse(
+      {
+        answer: "a",
+        pages: [{ slug: "capacity-pool" }],
+        quotes: [
+          // Markup-stripped, as search_wiki and the EvidencePack serve it, and
+          // across a paragraph break: the raw body has the backticks and bold.
+          { slug: "capacity-pool", quote: "when done with the slot. If signal.aborted is already true" },
+          // The same seam across the "## Limits" heading is not one passage.
+          { slug: "capacity-pool", quote: "the call rejects at once. The pool is bounded" },
+        ],
+      },
+      { cwd, wikiDir },
+      poolMap(),
+    );
+    expect(quotes.map((q) => q.verified)).toEqual([true, false]);
+  });
 });
+
+/**
+ * A Page whose second section spans two paragraphs with markup in each, and
+ * whose third has fenced code between its paragraphs.
+ */
+const POOL_PAGE = `---
+id: pg_cccc3333
+title: Capacity pool
+type: flow
+generated_at_sha: 0000000000000000000000000000000000000000
+references: []
+---
+
+The pool bounds concurrent Agent invocations.
+
+## Queue
+
+A waiter calls \`release()\` when done with the slot.
+
+If **signal.aborted** is already true, the call rejects at once.
+
+## Limits
+
+The pool is bounded by the configured limit.
+
+\`\`\`ts
+pool.grow(10);
+\`\`\`
+
+It shrinks when idle.
+`;
+
+async function writePoolPage(): Promise<void> {
+  await writeFile(join(wikiDir, "capacity-pool.mdx"), POOL_PAGE, "utf8");
+  _clearPageBodyCorpusCache();
+}
+
+function poolMap() {
+  const map = routingMap() as { version: number; pages: unknown[] };
+  return {
+    ...map,
+    pages: [
+      ...map.pages,
+      { id: "pg_cccc3333", slug: "capacity-pool", title: "Capacity pool", url: "/wiki/capacity-pool--pg_cccc3333" },
+    ],
+  } as Parameters<typeof validateAskResponse>[2];
+}
 
 describe("runAskTurn", () => {
   const answered = JSON.stringify({
@@ -380,5 +451,136 @@ describe("observeAskTool (COD-209)", () => {
     expect(observeAskTool(JSON.stringify({ error: 'No page matches "x"' })).outcome).toBe("not-found");
     expect(observeAskTool(JSON.stringify({ error: 'Unknown tool "y"' })).outcome).toBe("unknown-tool");
     expect(observeAskTool("not json").outcome).toBe("error");
+  });
+});
+
+describe("runAskTurn with an EvidencePack (COD-204)", () => {
+  const answered = JSON.stringify({
+    answer: "A stale page is refreshed.",
+    pages: [{ slug: "drift-detection" }],
+    quotes: [{ slug: "drift-detection", quote: "A stale page is refreshed in place" }],
+  });
+
+  it("leaves the prompt as the baseline's when evidence is off", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "api" });
+    await runAskTurn({ agent, cwd, wikiDir, question: "how is a stale page repaired?" });
+    expect(agent.calls[0].prompt).not.toContain("## Evidence pack");
+  });
+
+  it("pre-selects verbatim Page prose into the prompt and reports the pack", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: "api" });
+    const packs: EvidencePack[] = [];
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: "how is a stale page repaired?",
+      evidence: { config: { budgetTokens: 2000 }, onPack: (pack) => packs.push(pack) },
+    });
+    expect(result.status).toBe("answered");
+    expect(packs).toHaveLength(1);
+    const [pack] = packs;
+    expect(pack.items[0]).toMatchObject({ id: "wiki:drift-detection#1", form: "full" });
+    expect(pack.usedTokens).toBeLessThanOrEqual(2000);
+    // The worktree is no repository, so the revision is the wiki's alone.
+    expect(pack.revision.sha).toBeNull();
+    const prompt = agent.calls[0].prompt;
+    expect(prompt).toContain("## Evidence pack");
+    expect(prompt).toContain("### [drift-detection] Drift detection › Repair");
+    expect(prompt).toContain("A stale page is refreshed in place; a broken one asks for investigation.");
+    // The tools stay available: the pack narrows the search, it does not replace it.
+    expect(prompt).toContain("Use the tools for anything they lack.");
+    expect(agent.calls[0].opts.toolset).toBeDefined();
+  });
+
+  it("verifies a quote copied from a pack section across its paragraph break", async () => {
+    await writePoolPage();
+    const pack = await askEvidencePack({ cwd, wikiDir }, "when is the slot released?", {
+      config: { budgetTokens: 2000 },
+    });
+    const item = pack.items.find((candidate) => candidate.id === "wiki:capacity-pool#1");
+    expect(item?.form).toBe("full");
+    const [first, second] = item!.text.split("\n\n");
+    expect(second).toBeDefined();
+    // The tail of one paragraph and the head of the next, exactly as rendered.
+    const quote = `${first.slice(-24)}\n\n${second.slice(0, 32)}`;
+    const { quotes } = await validateAskResponse(
+      { answer: "a", pages: [{ slug: "capacity-pool" }], quotes: [{ slug: "capacity-pool", quote }] },
+      { cwd, wikiDir },
+      poolMap(),
+    );
+    expect(quotes[0]?.verified).toBe(true);
+  });
+
+  it("verifies a quote across code the pack passage omits, as ADR-0052's amendment allows", async () => {
+    await writePoolPage();
+    const pack = await askEvidencePack({ cwd, wikiDir }, "how is the pool bounded?", {
+      config: { budgetTokens: 2000 },
+    });
+    const item = pack.items.find((candidate) => candidate.id === "wiki:capacity-pool#2");
+    // The fenced code leaves no trace in the passage, so the model sees these
+    // two sentences as adjacent and the check has to agree.
+    expect(item?.text).toBe("The pool is bounded by the configured limit.\n\nIt shrinks when idle.");
+    const { quotes } = await validateAskResponse(
+      {
+        answer: "a",
+        pages: [{ slug: "capacity-pool" }],
+        quotes: [
+          { slug: "capacity-pool", quote: "the configured limit. It shrinks when idle." },
+          // The code itself is never prose, so it cannot be quoted into the seam.
+          { slug: "capacity-pool", quote: "the configured limit. pool.grow(10); It shrinks" },
+        ],
+      },
+      { cwd, wikiDir },
+      poolMap(),
+    );
+    expect(quotes.map((q) => q.verified)).toEqual([true, false]);
+  });
+
+  it("does not ask for tools in the degraded form, which has none", async () => {
+    const agent = createFakeAgent({ respond: answered, toolChannel: null });
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: "how is a stale page repaired?",
+      evidence: { config: { budgetTokens: 2000 } },
+    });
+    expect(result.status).toBe("answered");
+    const prompt = agent.calls[0].prompt;
+    expect(agent.calls[0].opts.toolset).toBeUndefined();
+    expect(prompt).toContain(
+      "You have NO tools. Answer in one round from the evidence pack, passages and catalog below — nothing else.",
+    );
+    expect(prompt).toContain("## Evidence pack");
+    expect(prompt).not.toContain("Use the tools");
+  });
+
+  it("drives the native runtime with the pack in its first request", async () => {
+    const model = createScriptedModel([
+      callTools({ id: "c1", name: "get_page", arguments: JSON.stringify({ ref: "drift-detection" }) }),
+      answer(answered),
+    ]);
+    const agent = createNativeAgent({
+      id: "scripted",
+      adapter: model,
+      repositoryTools: [],
+      createTools: () => {
+        throw new Error("Ask injects its own toolset");
+      },
+    });
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: "how is a stale page repaired?",
+      evidence: { config: { budgetTokens: 2000 } },
+    });
+    expect(result.status).toBe("answered");
+    if (result.status !== "answered") return;
+    expect(result.quotes[0]?.verified).toBe(true);
+    const user = model.requests[0].messages.find((message) => message.role === "user");
+    expect(user && "content" in user ? user.content : "").toContain("## Evidence pack");
+    expect(model.requests[0].tools?.map((tool) => tool.function.name)).toContain("get_page");
   });
 });

@@ -155,6 +155,27 @@ export type BenchTreatment = {
    * frozen baseline set, so a baseline treatment's fingerprint is unchanged.
    */
   repositoryTools?: "symbols";
+  /**
+   * The EvidencePack selection pre-loaded into the qa prompt (COD-204). Absent
+   * means none, so a baseline treatment's fingerprint is unchanged.
+   */
+  evidence?: BenchEvidenceTreatment;
+};
+
+/** An EvidencePack configuration, as a treatment records it (COD-204). */
+export type BenchEvidenceTreatment = {
+  version: number;
+  /** The workflows the pack is built for; the others run as the baseline. */
+  workflows: BenchWorkflow[];
+  retrieval: string;
+  candidateCap: number;
+  budgetTokens: number;
+  weights: Record<string, number>;
+  minScore: number;
+  maxItems: number;
+  overflow: string;
+  minPartialTokens: number;
+  charsPerToken: number;
 };
 
 export type BenchFingerprint = {

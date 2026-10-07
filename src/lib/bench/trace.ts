@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
+import type { EvidencePackSummary } from "@/lib/evidence/pack";
 
 import { scoreToolRetrieval } from "./scorers";
 import type {
@@ -63,7 +64,14 @@ export type TraceEvent =
        * Agent, whose tools are its own.
        */
       repositoryTools?: "baseline" | "symbols";
+      /** The EvidencePack configuration (COD-204), when the treatment has one. */
+      evidence?: BenchTreatment["evidence"];
     }
+  /**
+   * The EvidencePack a workflow selected before invoking the Agent (COD-204):
+   * identifiers, scores, forms, digests and reasons, never the evidence text.
+   */
+  | { kind: "evidence-pack"; pack: EvidencePackSummary }
   | {
       kind: "invocation-start";
       /** 1-based within the trial. */
@@ -100,6 +108,7 @@ export type TraceEvent =
 /** Kinds that frame the trial and are kept past the cap, so a capped trace still says how it ended. */
 const FRAME_KINDS = new Set<TraceEvent["kind"]>([
   "trial-start",
+  "evidence-pack",
   "invocation-end",
   "validation",
   "trial-end",
@@ -215,6 +224,7 @@ export type ParsedTrace = {
 
 const KNOWN_KINDS = new Set<string>([
   "trial-start",
+  "evidence-pack",
   "invocation-start",
   "round",
   "retry",
@@ -293,6 +303,8 @@ export type TrialTraceSummary = {
   validationAttempts: number;
   toolRetrieval: Observed<ToolRetrieval> | null;
   truncated: boolean;
+  /** The EvidencePack the trial selected (COD-204), reduced to its size. */
+  evidence: { packId: string; budgetTokens: number; usedTokens: number; items: number } | null;
 };
 
 function bump(counts: Record<string, number>, key: string): void {
@@ -345,7 +357,15 @@ export function summarizeTrial(events: readonly TraceEvent[]): TrialTraceSummary
     validationAttempts: events.filter((event) => event.kind === "validation").length,
     toolRetrieval: end?.toolRetrieval ?? null,
     truncated: events.some((event) => event.kind === "truncated"),
+    evidence: evidenceOf(events),
   };
+}
+
+function evidenceOf(events: readonly TraceEvent[]): TrialTraceSummary["evidence"] {
+  const event = events.find((e) => e.kind === "evidence-pack");
+  if (!event) return null;
+  const { packId, budgetTokens, usedTokens, items } = event.pack;
+  return { packId, budgetTokens, usedTokens, items: items.length };
 }
 
 /**
@@ -464,6 +484,11 @@ export function renderRunTrace(runId: string, trials: readonly TrialTraceSummary
       `  ended ${t.terminalReasons.join(", ") || "—"} · validation attempts ${t.validationAttempts}`,
       `  read retrieval ${retrieval}`,
       `  read path (${t.filesRead.length}) ${t.filesRead.slice(0, 8).join(", ")}${t.filesRead.length > 8 ? ", …" : ""}`,
+      ...(t.evidence
+        ? [
+            `  evidence ${t.evidence.packId.slice(0, 12)} · ${t.evidence.items} items · ${t.evidence.usedTokens}/${t.evidence.budgetTokens} tokens`,
+          ]
+        : []),
       "",
     );
   }

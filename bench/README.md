@@ -135,6 +135,24 @@ absent — that step is the entire reason this is not automated.
 repeated. The run writes under `bench/local/` whatever `--set` says, and its
 fingerprint carries `caseIds`, so it never lines up with a full run.
 
+## Treatments
+
+An experiment changes one treatment variable, and the fingerprint records it.
+A run without the flag carries no field, so its fingerprint matches the
+baseline's.
+
+- `--tools symbols` (COD-211) declares `find_symbol`, `read_symbol` and
+  `find_references` next to the baseline repository tools. It reaches only
+  workflows that use repository tools: Ask injects its own wiki toolset
+  (ADR-0052), so a `qa` case under `--tools symbols` runs exactly as the
+  baseline and works as an A/A control.
+- `--evidence TOKENS` (COD-204) pre-selects an EvidencePack of at most `TOKENS`
+  into each `qa` prompt (`src/lib/evidence/`). The Ask tools stay available. The
+  treatment records the pack's configuration: version, retriever, weights,
+  limits and overflow policy. Each trace records the pack the trial selected,
+  as an `evidence-pack` event that has ids, scores, forms, digests and reasons
+  but no evidence text. `flow` and `diff` are unaffected.
+
 ## Results
 
 | artifact | location | committed | free text |
