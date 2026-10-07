@@ -2,7 +2,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
+import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents/agent";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { answer, callTools, createScriptedModel } from "@/lib/agents/runtime/scripted-model";
 import type { EvidencePack } from "@/lib/evidence/pack";
@@ -11,6 +11,7 @@ import { _clearPageBodyCorpusCache } from "./body-search";
 import {
   ASK_ALLOWED_MCP_TOOLS,
   ASK_TRANSCRIPT_WINDOW,
+  ROUTED_RUNTIME_POLICY,
   askWindow,
   buildAskPrompt,
   buildAskToolset,
@@ -94,7 +95,8 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
-  await rm(cwd, { recursive: true, force: true });
+  // Retries: on Windows a read the test abandoned (a failed pack) can hold the dir briefly.
+  await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** The map shape validateAskResponse consumes; cast keeps the fixture honest
@@ -490,12 +492,17 @@ describe("runAskTurn with routing (COD-208)", () => {
 
   async function routed(input: {
     question?: string;
-    routedAgent: ReturnType<typeof createFakeAgent> | null;
-    fallbackAgent: ReturnType<typeof frozen>;
+    routedAgent: Agent | null;
+    fallbackAgent: Agent;
     signal?: AbortSignal;
+    transcript?: AskTurn[];
+    attemptTimeoutMs?: number;
+    now?: () => number;
   }) {
     const records: AskRoutingRecord[] = [];
     const built: AskConfiguration[] = [];
+    const runtimePolicies: unknown[] = [];
+    const packs: string[] = [];
     let clock = 0;
     const result = await runAskTurn({
       agent: input.fallbackAgent,
@@ -503,26 +510,59 @@ describe("runAskTurn with routing (COD-208)", () => {
       wikiDir,
       question: input.question ?? LOCATE,
       ...(input.signal ? { signal: input.signal } : {}),
+      ...(input.transcript ? { transcript: input.transcript } : {}),
       routing: {
         enabled: true,
         policy: POLICY,
-        createAgent: async (configuration) => {
+        createAgent: async (configuration, runtimePolicy) => {
           built.push(configuration);
+          runtimePolicies.push(runtimePolicy);
           return input.routedAgent;
         },
         onRecord: (record) => records.push(record),
-        now: () => (clock += 10),
+        onPack: (pack) => packs.push(pack.packId),
+        now: input.now ?? (() => (clock += 10)),
+        ...(input.attemptTimeoutMs ? { attemptTimeoutMs: input.attemptTimeoutMs } : {}),
       },
     });
     expect(records).toHaveLength(1);
-    return { result, record: records[0], built };
+    return { result, record: records[0], built, runtimePolicies, packs };
+  }
+
+  /** An API-transport failure, as the native runtime reports one. */
+  function apiFailure(invocation: AgentResult["invocation"]) {
+    return { stdout: "", stderr: "DeepSeek failed.", code: 1, invocation };
+  }
+
+  /** A routed Agent that answers only once its signal aborts, as a hung request does. */
+  function hanging(): Agent & { calls: number } {
+    const agent = {
+      id: "deepseek",
+      version: null,
+      model: ROUTED_ASK_CONFIGURATION.model,
+      effort: ROUTED_ASK_CONFIGURATION.effort,
+      toolChannel: "api" as const,
+      calls: 0,
+      invoke: (_prompt: string, opts: { signal?: AbortSignal } = {}) => {
+        agent.calls += 1;
+        return new Promise<AgentResult>((resolve) => {
+          const done = () => resolve({ stdout: "", stderr: "", code: 143 });
+          if (opts.signal?.aborted) done();
+          else opts.signal?.addEventListener("abort", done, { once: true });
+        });
+      },
+    };
+    return agent;
   }
 
   it("answers on the routed configuration when its answer passes the gate", async () => {
     const routedAgent = createFakeAgent({ respond: grounded, toolChannel: "api" });
     const fallbackAgent = frozen(grounded);
-    const { result, record, built } = await routed({ routedAgent, fallbackAgent });
+    const { result, record, built, runtimePolicies, packs } = await routed({ routedAgent, fallbackAgent });
     expect(built).toEqual([ROUTED_ASK_CONFIGURATION]);
+    // One request per provider round: the routed attempt's one try is one request.
+    expect(runtimePolicies).toEqual([ROUTED_RUNTIME_POLICY]);
+    expect(ROUTED_RUNTIME_POLICY).toEqual({ roundAttempts: 1 });
     expect(result).toMatchObject({ status: "answered", configuration: ROUTED_ASK_CONFIGURATION });
     expect(record.decision).toMatchObject({ route: "routed", reasons: ["eligible"] });
     expect(record.attempts).toEqual([
@@ -531,8 +571,16 @@ describe("runAskTurn with routing (COD-208)", () => {
     expect(record.fallback).toBeNull();
     // The record names the pack the decision and the routed attempt read.
     expect(record.packId).toMatch(/^[0-9a-f]{64}$/);
+    // The pack the routed prompt read is reported once, for the trace.
+    expect(packs).toEqual([record.packId]);
     expect(routedAgent.calls).toHaveLength(1);
     expect(fallbackAgent.calls).toHaveLength(0);
+    // The routed prompt carries the pack the decision read: the 8k hybrid
+    // EvidencePack the evaluation measured (ADR-0069).
+    const prompt = routedAgent.calls[0].prompt;
+    expect(prompt).toContain("## Evidence pack");
+    expect(prompt).toContain("A stale page is refreshed in place");
+    expect(prompt).toContain("within a 8000-token budget");
   });
 
   it.each([
@@ -553,6 +601,133 @@ describe("runAskTurn with routing (COD-208)", () => {
     // No transient retry and no validation retry on the routed path.
     expect(routedAgent.calls).toHaveLength(1);
     expect(fallbackAgent.calls).toHaveLength(1);
+    // The fallback is the pre-routing turn: no pack unless the caller asked.
+    expect(routedAgent.calls[0].prompt).toContain("## Evidence pack");
+    expect(fallbackAgent.calls[0].prompt).not.toContain("## Evidence pack");
+  });
+
+  it.each([
+    ["capacity", { transport: "api", terminalReason: "provider-error", transientCause: "rate-limit" }],
+    ["capacity", { transport: "api", terminalReason: "provider-capacity", transientCause: "capacity" }],
+    ["provider-error", { transport: "api", terminalReason: "network-error", transientCause: "network" }],
+    ["provider-error", { transport: "api", terminalReason: "provider-error", transientCause: "unavailable" }],
+    ["malformed", { transport: "api", terminalReason: "malformed-response", transientCause: "malformed-body" }],
+    ["malformed", { transport: "api", terminalReason: "malformed-response" }],
+    ["provider-error", { transport: "api", terminalReason: "tool-budget-exhausted" }],
+  ] as const)("names an API failure %s by what it was (%j)", async (cause, invocation) => {
+    const routedAgent = createFakeAgent({ respond: apiFailure({ ...invocation }), toolChannel: "api" });
+    const { record } = await routed({ routedAgent, fallbackAgent: frozen(grounded) });
+    expect(record.fallback).toBe(cause);
+    expect(record.attempts.map((a) => a.cause)).toEqual([cause, null]);
+  });
+
+  it("falls back on its own deadline, and the fallback still answers", async () => {
+    const routedAgent = hanging();
+    const fallbackAgent = frozen(grounded);
+    const { result, record } = await routed({ routedAgent, fallbackAgent, attemptTimeoutMs: 20 });
+    expect(result).toMatchObject({ status: "answered", configuration: FROZEN_ASK_CONFIGURATION });
+    expect(record.fallback).toBe("timeout");
+    expect(record.attempts.map((a) => [a.outcome, a.cause])).toEqual([
+      ["failed", "timeout"],
+      ["answered", null],
+    ]);
+    expect(routedAgent.calls).toBe(1);
+    expect(fallbackAgent.calls).toHaveLength(1);
+  });
+
+  it("never falls back when the caller cancels during the routed attempt", async () => {
+    const controller = new AbortController();
+    const routedAgent = hanging();
+    const fallbackAgent = frozen(grounded);
+    setTimeout(() => controller.abort(), 20);
+    const { result, record } = await routed({
+      routedAgent,
+      fallbackAgent,
+      signal: controller.signal,
+      attemptTimeoutMs: 60_000,
+    });
+    expect(result).toEqual({ status: "failed", message: "Cancelled" });
+    expect(record.attempts.map((a) => a.outcome)).toEqual(["cancelled"]);
+    expect(record.fallback).toBeNull();
+    expect(fallbackAgent.calls).toHaveLength(0);
+  });
+
+  it("records a cancellation during the fallback as cancelled, not as a failure", async () => {
+    const controller = new AbortController();
+    const routedAgent = createFakeAgent({ respond: { stdout: "", stderr: "boom", code: 1 }, toolChannel: "api" });
+    const fallbackAgent = frozen(() => {
+      controller.abort();
+      return grounded;
+    });
+    const { result, record } = await routed({ routedAgent, fallbackAgent, signal: controller.signal });
+    expect(result).toEqual({ status: "failed", message: "Cancelled" });
+    expect(record.attempts.map((a) => [a.outcome, a.cause])).toEqual([
+      ["failed", "provider-error"],
+      ["cancelled", null],
+    ]);
+    expect(record.fallback).toBe("provider-error");
+  });
+
+  it("starts no fallback when the caller cancels between the attempts", async () => {
+    const controller = new AbortController();
+    const routedAgent = createFakeAgent({ respond: paraphrased, toolChannel: "api" });
+    const fallbackAgent = frozen(grounded);
+    let ticks = 0;
+    // The second tick is read just after the routed attempt returns.
+    const now = () => {
+      ticks += 1;
+      if (ticks === 2) controller.abort();
+      return ticks * 10;
+    };
+    const { result, record } = await routed({ routedAgent, fallbackAgent, signal: controller.signal, now });
+    expect(result).toEqual({ status: "failed", message: "Cancelled" });
+    expect(record.fallback).toBeNull();
+    expect(record.attempts.map((a) => [a.outcome, a.cause])).toEqual([["answered", "quality-gate"]]);
+    expect(fallbackAgent.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["another Agent", { ...createFakeAgent({ respond: grounded, toolChannel: "api" }), id: "claude", model: "opus" }],
+    ["the frozen model at another effort", { ...frozen(grounded), effort: "max" }],
+  ] as const)("keeps %s on the caller's Agent, and builds no pack for it", async (_label, agent) => {
+    const { result, record, built, packs } = await routed({ routedAgent: null, fallbackAgent: agent });
+    expect(result.status).toBe("answered");
+    expect(built).toEqual([]);
+    expect(packs).toEqual([]);
+    expect(record.decision.reasons).toEqual(["agent-not-frozen"]);
+    expect(record.decision.configuration).toMatchObject({ agentId: agent.id, effort: agent.effort });
+    expect(record.packId).toBeNull();
+  });
+
+  it("keeps a follow-up on the caller's Agent", async () => {
+    const { record, built } = await routed({
+      routedAgent: null,
+      fallbackAgent: frozen(grounded),
+      transcript: [{ question: "What is drift?", answer: "A hash mismatch.", pageSlugs: ["drift-detection"] }],
+    });
+    expect(built).toEqual([]);
+    expect(record.decision.reasons).toEqual(["follow-up"]);
+    expect(record.packId).toBeNull();
+  });
+
+  it("answers a kept question even when the wiki cannot be read for a pack", async () => {
+    // A directory where a Page file should be makes every full-wiki read
+    // throw. Quote checks read the wiki too, so these answers quote nothing.
+    await mkdir(join(wikiDir, "broken.mdx"));
+    const unquoted = JSON.stringify({ answer: "In place.", pages: [{ slug: "drift-detection" }], quotes: [] });
+    const kept = await routed({
+      routedAgent: null,
+      fallbackAgent: { ...createFakeAgent({ respond: unquoted, toolChannel: "api" }), id: "claude" },
+    });
+    expect(kept.result.status).toBe("answered");
+    expect(kept.record.decision.reasons).toEqual(["agent-not-frozen"]);
+    // A routable question whose pack fails falls back for lack of retrieval.
+    const routedAgent = createFakeAgent({ respond: unquoted, toolChannel: "api" });
+    const unread = await routed({ routedAgent, fallbackAgent: frozen(unquoted) });
+    expect(unread.result.status).toBe("answered");
+    expect(unread.record.decision.reasons).toEqual(["no-retrieval"]);
+    expect(unread.record.packId).toBeNull();
+    expect(routedAgent.calls).toHaveLength(0);
   });
 
   it("falls back when the routed Agent cannot be built", async () => {
@@ -583,10 +758,12 @@ describe("runAskTurn with routing (COD-208)", () => {
     // One routed call, then the fallback's two validation attempts, and no more.
     expect(routedAgent.calls).toHaveLength(1);
     expect(fallbackAgent.calls).toHaveLength(2);
-    expect(record.attempts.map((a) => [a.outcome, a.durationMs])).toEqual([
-      ["failed", 10],
-      ["failed", 10],
+    expect(record.attempts.map((a) => [a.outcome, a.cause, a.durationMs])).toEqual([
+      ["failed", "malformed", 10],
+      ["failed", "malformed", 10],
     ]);
+    // The cause that started the fallback, not the fallback's own.
+    expect(record.fallback).toBe("malformed");
   });
 
   it("runs a question outside the routed class on the caller's Agent, as before routing", async () => {

@@ -2,8 +2,14 @@
 // policy offline over their trials. Reads committed run records and local
 // traces; makes no Agent call.
 //
-//   node scripts/analyze-routing.mjs --arm high=<runId> --arm none=<runId> ...
+//   node --experimental-strip-types scripts/analyze-routing.mjs
+//        --arm high=<runId> --arm none=<runId> ...
 //        [--routed none-pack] [--fallback high] [--pack-run <runId>]
+//        [--compare <always-fallback runId> <routed runId>]
+//
+// The replay imports src/lib/wiki/ask-routing.ts, so Node needs type
+// stripping: on by default only from 22.18 / 23.6, and the flag is harmless
+// where it is.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -161,6 +167,21 @@ if (compareAt !== -1) {
       `${s.label} | ${s.n} | ${pct(s.success)} | ${pct(s.strictPrecision)} | ${pct(s.unverified)} | ${s.failed} | ${(s.p50ms / 1000).toFixed(1)} | ${(s.meanMs / 1000).toFixed(1)} | ${(s.input / 1000).toFixed(1)}k | ${(s.cached / 1000).toFixed(1)}k | ${(s.output / 1000).toFixed(2)}k | $${s.cost.toFixed(5)} | $${s.totalCost.toFixed(4)}`,
     );
   }
+  // The quality floor ADR-0069 declared before the evaluation ran.
+  const [fallbackAll, routedAll, fallbackSame, routedTurns] = rows;
+  const successFloor = fallbackAll.success - 0.05;
+  const successHolds = routedAll.success >= successFloor;
+  const quotesHold = routedTurns.unverified <= fallbackSame.unverified;
+  console.log("\nquality floor (ADR-0069)");
+  console.log(
+    `${successHolds ? "PASS" : "FAIL"} overall success ${pct(routedAll.success)} against always-fallback ${pct(fallbackAll.success)}: ` +
+      `may be no more than 5 points below (floor ${(100 * successFloor).toFixed(1)}%)`,
+  );
+  console.log(
+    `${quotesHold ? "PASS" : "FAIL"} unverified-quote trials on routed turns ${pct(routedTurns.unverified)} ` +
+      `against always-fallback's ${pct(fallbackSame.unverified)} on the same questions: may be no more frequent`,
+  );
+
   const records = [...routing.values()];
   const routedN = records.filter((r) => r.decision.route === "routed").length;
   const fellBack = records.filter((r) => r.fallback !== null);

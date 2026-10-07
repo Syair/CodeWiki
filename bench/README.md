@@ -167,12 +167,16 @@ baseline's.
   confidence and evidence-chain digest.
 - `--routing` (COD-208) routes each `qa` trial under the Ask routing policy
   (ADR-0069): a locate question goes to `deepseek-v4-flash` with thinking off
-  and an 8k EvidencePack, and falls back once to the run's Agent. The treatment
-  records the policy. Each trace records an `ask-routing` event with the
-  decision, its features, the pack id and every attempt, but no question text.
-  Both attempts' usage counts toward the trial. `scripts/analyze-routing.mjs`
-  compares arms by question kind and a routed run against always-fallback. See
-  `bench/experiments/cod-208-routing.md`.
+  and an 8k EvidencePack, and falls back once to the run's Agent. It needs the
+  frozen Agent (the default; `--effort high` or unset), and refuses any other,
+  on which nothing would route. The routed Agent is built with the run's own
+  options, `--tools` included. The treatment records the policy and the routed
+  Agent's runtime overrides. Each trace records an `ask-routing` event with the
+  decision, its features, the pack id (null when no pack was built) and every
+  attempt, but no question text. Both attempts' usage counts toward the trial.
+  `node --experimental-strip-types scripts/analyze-routing.mjs` compares arms
+  by question kind and, with `--compare`, a routed run against always-fallback,
+  checking the declared quality floor. See `bench/experiments/cod-208-routing.md`.
 
 ### Impact replay (COD-210)
 

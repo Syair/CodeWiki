@@ -1,15 +1,28 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Agent, AgentInvokeOptions, AgentResult, AgentTraceEvent } from "@/lib/agents/agent";
+import { createFakeAgent } from "@/lib/agents/agent";
+import type { ResolveAgentInput } from "@/lib/agents/resolve";
 import { TRACES_DIR } from "@/lib/bench/serialize";
 import { createTraceRecorder, parseTrace } from "@/lib/bench/trace";
+import { observeCalls } from "@/lib/bench/trial";
+import { ROUTED_RUNTIME_POLICY, runAskTurn } from "@/lib/wiki/ask";
+import { FROZEN_ASK_CONFIGURATION, ROUTED_ASK_CONFIGURATION, type AskRoutingRecord } from "@/lib/wiki/ask-routing";
+import { _clearPageBodyCorpusCache } from "@/lib/wiki/body-search";
 
 import type { Invocation } from "./bench-drivers";
-import { recordingAgent, writeTrace } from "./bench-drivers";
+import {
+  invocationCounter,
+  recordingAgent,
+  routedAgentBuilder,
+  routingRefusal,
+  toCall,
+  writeTrace,
+} from "./bench-drivers";
 
 const toolEvent: AgentTraceEvent = {
   kind: "tool",
@@ -131,5 +144,123 @@ describe("writeTrace", () => {
     // A file where the traces directory should be makes mkdir fail.
     await writeFile(join(root, "bench"), "not a directory");
     await expect(writeTrace(root, "run-1", "case-1", [])).resolves.toBeUndefined();
+  });
+});
+
+describe("routingRefusal", () => {
+  it("accepts only the frozen configuration, with its effort high or unset", () => {
+    const { agentId, model } = FROZEN_ASK_CONFIGURATION;
+    expect(routingRefusal({ agentId, model: model!, effort: "high" })).toBeNull();
+    expect(routingRefusal({ agentId, model: model!, effort: undefined })).toBeNull();
+    expect(routingRefusal({ agentId, model: model!, effort: "max" })).toMatch(/every turn would fall back/);
+    expect(routingRefusal({ agentId: "claude", model: undefined, effort: undefined })).toMatch(/frozen configuration/);
+  });
+});
+
+describe("routedAgentBuilder", () => {
+  const PAGE = `---
+id: pg_aaaa1111
+title: Drift detection
+type: flow
+generated_at_sha: 0000000000000000000000000000000000000000
+references: []
+---
+
+A stale page is refreshed in place; a broken one asks for investigation.
+`;
+  const grounded = JSON.stringify({
+    answer: "In place.",
+    pages: [{ slug: "drift-detection" }],
+    quotes: [{ slug: "drift-detection", quote: "A stale page is refreshed in place" }],
+  });
+  let cwd: string;
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "bench-routing-"));
+    await mkdir(join(cwd, ".codewiki"), { recursive: true });
+    await writeFile(join(cwd, ".codewiki", "drift-detection.mdx"), PAGE, "utf8");
+    _clearPageBodyCorpusCache();
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  it("resolves with the run's options, changing only model, effort and the runtime overrides", async () => {
+    const asked: ResolveAgentInput[] = [];
+    const build = routedAgentBuilder({
+      capacityKey: "/repo",
+      repositoryTools: "symbols",
+      record: () => {},
+      trace: createTraceRecorder(),
+      nextInvocation: invocationCounter(),
+      resolve: async (input) => {
+        asked.push(input);
+        return { ok: true, agent: fakeAgent() };
+      },
+    });
+    expect(await build({ ...ROUTED_ASK_CONFIGURATION }, ROUTED_RUNTIME_POLICY)).not.toBeNull();
+    expect(asked).toEqual([
+      {
+        agentId: "deepseek",
+        model: "deepseek-v4-flash",
+        effort: "none",
+        policy: { capacityKey: "/repo" },
+        repositoryTools: "symbols",
+        runtimePolicy: { roundAttempts: 1 },
+      },
+    ]);
+    const unbuilt = routedAgentBuilder({
+      capacityKey: "/repo",
+      repositoryTools: "baseline",
+      record: () => {},
+      trace: createTraceRecorder(),
+      nextInvocation: invocationCounter(),
+      resolve: async () => ({ ok: false, reason: "unavailable", message: "no key" }),
+    });
+    expect(await unbuilt({ ...ROUTED_ASK_CONFIGURATION }, ROUTED_RUNTIME_POLICY)).toBeNull();
+  });
+
+  it("counts a routed attempt and its fallback as one invocation sequence, and sums their usage", async () => {
+    const trace = createTraceRecorder();
+    const sink: Invocation[] = [];
+    const record = (invocation: Invocation) => sink.push(invocation);
+    const nextInvocation = invocationCounter();
+    const usage = { inputTokens: 10, outputTokens: 2 };
+    // The routed attempt answers badly, so the fallback runs too.
+    const routed = createFakeAgent({ respond: { stdout: "not json", usage }, toolChannel: "api" });
+    const fallback = {
+      ...createFakeAgent({ respond: { stdout: grounded, usage: { inputTokens: 30, outputTokens: 5 } }, toolChannel: "api" }),
+      ...FROZEN_ASK_CONFIGURATION,
+      id: "deepseek",
+    };
+    const records: AskRoutingRecord[] = [];
+    const result = await runAskTurn({
+      agent: recordingAgent(fallback, record, trace, nextInvocation),
+      cwd,
+      wikiDir: join(cwd, ".codewiki"),
+      question: "Where is a stale page repaired?",
+      routing: {
+        enabled: true,
+        policy: { routedKinds: ["locate"], maxQuestionChars: 400, maxTranscriptTurns: 0, minTopScore: 0, minMargin: 0, minConfidence: 0 },
+        createAgent: routedAgentBuilder({
+          capacityKey: cwd,
+          repositoryTools: "baseline",
+          record,
+          trace,
+          nextInvocation,
+          resolve: async () => ({ ok: true, agent: routed }),
+        }),
+        onRecord: (r) => records.push(r),
+      },
+    });
+
+    expect(result.status).toBe("answered");
+    expect(records[0].fallback).toBe("malformed");
+    expect(sink.map((invocation) => invocation.result.stdout)).toEqual(["not json", grounded]);
+    const starts = trace.events().filter((event) => event.kind === "invocation-start");
+    expect(starts.map((event) => (event as { invocation: number }).invocation)).toEqual([1, 2]);
+    expect(observeCalls(sink.map(toCall)).usage).toEqual({
+      source: "provider",
+      value: { inputTokens: 40, outputTokens: 7 },
+    });
   });
 });

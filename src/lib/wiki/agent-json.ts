@@ -20,10 +20,13 @@ import type { ZodType } from "zod";
 import {
   agentFailureDetail,
   isTransientAgentFailure,
+  transientAgentCause,
   type Agent,
   type AgentAttribution,
   type AgentResult,
+  type AgentTerminalReason,
   type AgentToolset,
+  type AgentTransientCause,
   type RepositoryAccessPolicy,
 } from "@/lib/agents";
 
@@ -63,6 +66,18 @@ export type AgentJsonOutcome<T> =
        * A caller that falls back (Ask routing, COD-208) decides by it.
        */
       cause: AgentJsonFailureCause;
+      /**
+       * On a `transient` failure, which condition it was (rate limit,
+       * overload, network, …), so a caller can tell a busy provider from a
+       * broken transport. Absent on every other cause.
+       */
+      transientCause?: AgentTransientCause;
+      /**
+       * On a `transient` or `exit` failure, the invocation's own bounded
+       * terminal reason when its adapter reported one (an API Agent always
+       * does), such as `malformed-response`.
+       */
+      terminalReason?: AgentTerminalReason;
       /**
        * The last attempt's validation errors — present only when the loop spent
        * its whole attempt budget, so a caller can tell "the agent kept answering
@@ -184,10 +199,14 @@ export async function generateValidatedJson<S, T>(
     if (input.signal?.aborted) return { ok: false, error: "Cancelled", cause: "cancelled" };
     if (res.code !== 0) {
       const detail = agentFailureDetail(res);
+      const transientCause = transientAgentCause(res);
+      const terminalReason = res.invocation?.terminalReason;
       return {
         ok: false,
         error: `${input.label} agent exited with code ${res.code}${detail ? `: ${detail}` : ""}`,
-        cause: isTransientAgentFailure(res) ? "transient" : "exit",
+        cause: transientCause ? "transient" : "exit",
+        ...(transientCause ? { transientCause } : {}),
+        ...(terminalReason ? { terminalReason } : {}),
       };
     }
 

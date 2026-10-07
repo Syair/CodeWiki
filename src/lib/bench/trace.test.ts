@@ -349,17 +349,18 @@ describe("summarizeTrial", () => {
         decision,
         packId: "a".repeat(64),
         attempts: [
-          { configuration: decision.configuration, outcome: "failed", cause: "malformed", durationMs: 5 },
-          { configuration: { ...FROZEN_ASK_CONFIGURATION }, outcome: "answered", cause: null, durationMs: 9 },
+          { configuration: decision.configuration, outcome: "failed", cause: "timeout", durationMs: 5 },
+          { configuration: { ...FROZEN_ASK_CONFIGURATION }, outcome: "failed", cause: "capacity", durationMs: 9 },
         ],
-        fallback: "malformed",
+        fallback: "timeout",
       },
     });
     recorder.record(end());
     const jsonl = traceToJsonl(recorder.events());
     const parsed = parseTrace(jsonl);
     expect(parsed.problems).toEqual([]);
-    expect(summarizeTrial(parsed.events).routing).toEqual({ route: decision.route, attempts: 2, fallback: "malformed" });
+    // The cause that started the fallback, not the fallback's own.
+    expect(summarizeTrial(parsed.events).routing).toEqual({ route: decision.route, attempts: 2, fallback: "timeout" });
     expect(jsonl).not.toContain("parent-cycle");
     expect(summarizeTrial([start(), end()]).routing).toBeNull();
   });

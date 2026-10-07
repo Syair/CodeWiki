@@ -326,8 +326,41 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(4);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/exited with code 1: API Error: 529/);
-    // Still busy past the transient retries: a fallback can tell it from a crash.
+    // Still busy past the transient retries: a fallback can tell it from a
+    // crash, and an overloaded provider from a broken transport.
     if (!r.ok) expect(r.cause).toBe("transient");
+    if (!r.ok) expect(r.transientCause).toBe("capacity");
+  });
+
+  it("passes an API invocation's transient cause and terminal reason through", async () => {
+    const respond = {
+      stdout: "",
+      stderr: "DeepSeek failed.",
+      code: 1,
+      invocation: { transport: "api" as const, terminalReason: "network-error" as const, transientCause: "network" as const },
+    };
+    const r = await generateValidatedJson<S, number>({
+      agent: createFakeAgent({ respond }),
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+      maxTransientRetries: 0,
+    });
+    expect(r).toMatchObject({ ok: false, cause: "transient", transientCause: "network", terminalReason: "network-error" });
+    const exit = await generateValidatedJson<S, number>({
+      agent: createFakeAgent({
+        respond: { ...respond, invocation: { transport: "api" as const, terminalReason: "malformed-response" as const } },
+      }),
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(exit).toMatchObject({ ok: false, cause: "exit", terminalReason: "malformed-response" });
+    expect(exit).not.toHaveProperty("transientCause");
   });
 
   it("stops retrying the moment the run is cancelled", async () => {

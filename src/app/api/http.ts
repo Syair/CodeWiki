@@ -24,7 +24,7 @@ import {
   getProjectByPath,
   type Project,
 } from "@/lib/projects/registry";
-import { resolveAgent, type Agent } from "@/lib/agents";
+import { resolveAgent, type Agent, type ResolveAgentInput } from "@/lib/agents";
 import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
 import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 
@@ -153,6 +153,7 @@ export async function requireAgent(
   agentId?: string,
   model?: string,
   effort?: string,
+  options: Pick<ResolveAgentInput, "runtimePolicy"> = {},
 ): Promise<Agent> {
   const { cwd } = await resolveAppWikiTarget();
   const resolved = await resolveAgent({
@@ -160,6 +161,7 @@ export async function requireAgent(
     model: model || undefined,
     effort: effort || undefined,
     policy: { capacityKey: cwd },
+    ...(options.runtimePolicy ? { runtimePolicy: options.runtimePolicy } : {}),
   });
   if (!resolved.ok) {
     const status =

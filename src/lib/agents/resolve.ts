@@ -8,6 +8,7 @@ import { effortArgsFor, modelArgsFor } from "./catalog";
 import { getDeepSeekCredential } from "./credentials";
 import { createDeepSeekAgent } from "./deepseek";
 import type { RepositoryToolSet } from "./repository-tools";
+import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
@@ -93,6 +94,12 @@ export type ResolveAgentInput = {
    * frozen baseline set. Ignored by CLI Agents, whose tools are their own.
    */
   repositoryTools?: RepositoryToolSet;
+  /**
+   * Overrides of the native runtime's limits for this Agent, such as Ask
+   * routing's one request per round (ADR-0069). Omitted, the frozen
+   * defaults. Ignored by CLI Agents, which run their own loop.
+   */
+  runtimePolicy?: Partial<NativeRuntimePolicy>;
   /** Injectable for tests; omitted, detection runs (and is memoized). */
   detected?: AgentStatus[];
 };
@@ -113,7 +120,7 @@ export async function resolveAgent(
         message: "No configured Agent is available",
       };
     }
-    return wrap(await bind(first, model, effort, input.repositoryTools));
+    return wrap(await bind(first, model, effort, input.repositoryTools, input.runtimePolicy));
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -129,7 +136,7 @@ export async function resolveAgent(
           : `Agent "${status.id}" not on PATH`,
     };
   }
-  return wrap(await bind(status, model, effort, input.repositoryTools));
+  return wrap(await bind(status, model, effort, input.repositoryTools, input.runtimePolicy));
 }
 
 /** Validate the requested model and effort against the allowlist, then wrap it. */
@@ -138,6 +145,7 @@ async function bind(
   model?: string,
   effort?: string,
   repositoryTools?: RepositoryToolSet,
+  runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
     const selectedModel = model || status.api?.defaultModel;
@@ -178,6 +186,7 @@ async function bind(
         model: selectedModel,
         effort,
         ...(repositoryTools ? { repositoryTools } : {}),
+        ...(runtimePolicy ? { policy: runtimePolicy } : {}),
       }),
     };
   }

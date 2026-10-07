@@ -29,9 +29,11 @@ import { loadPageBodyCorpus, pageBodyHits } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
-import { generateValidatedJson, type AgentJsonFailureCause } from "./agent-json";
+import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
+import { generateValidatedJson, type AgentJsonOutcome } from "./agent-json";
 import {
   askQualityGate,
+  awaitsRetrieval,
   decideAskRoute,
   type AskAttemptRecord,
   type AskConfiguration,
@@ -613,27 +615,84 @@ export type RunAskTurnInput = {
 export type AskRoutingOptions = {
   enabled: boolean;
   policy?: AskRoutingPolicy;
-  /** Build an Agent for a configuration; null when it cannot be built. */
-  createAgent: (configuration: AskConfiguration) => Promise<Agent | null>;
+  /**
+   * Build an Agent for a configuration under the given native-runtime
+   * overrides (always {@link ROUTED_RUNTIME_POLICY}); null when it cannot be
+   * built. The overrides are what hold the routed attempt to one request per
+   * provider round, so a builder must pass them on.
+   */
+  createAgent: (
+    configuration: AskConfiguration,
+    runtimePolicy: Readonly<Partial<NativeRuntimePolicy>>,
+  ) => Promise<Agent | null>;
   /** Called once per turn with the decision and every attempt. */
   onRecord?: (record: AskRoutingRecord) => void;
+  /**
+   * Called with the EvidencePack routing built itself, when the routed
+   * attempt reads it. A pack the caller asked for is reported through
+   * `evidence.onPack` instead, so it is never reported twice.
+   */
+  onPack?: (pack: EvidencePack) => void;
   /** Injectable clock for attempt durations. */
   now?: () => number;
+  /** The routed attempt's deadline; {@link ROUTED_ATTEMPT_TIMEOUT_MS} unless a test shortens it. */
+  attemptTimeoutMs?: number;
 };
+
+/**
+ * The routed attempt's own deadline. The evaluation's longest routed attempt
+ * took 10.4 s (p50 5.7 s, ADR-0069). An attempt still running after a minute
+ * is not going to be the cheap answer, and the deadline leaves the fallback
+ * at least about two of `/api/ask`'s three minutes.
+ */
+export const ROUTED_ATTEMPT_TIMEOUT_MS = 60_000;
+
+/**
+ * The native runtime's limits for the routed Agent: one request per provider
+ * round, so a busy or unreachable provider hands over to the fallback at once
+ * instead of retrying in place (COD-213's round retries). The fallback runs
+ * on the caller's Agent, with the frozen defaults and its own retries.
+ */
+export const ROUTED_RUNTIME_POLICY: Readonly<Partial<NativeRuntimePolicy>> = Object.freeze({
+  roundAttempts: 1,
+});
 
 /**
  * The routed configuration reads an EvidencePack before it answers: the pack
  * that measured the question's retrieval concentration for the decision. The
  * fallback attempt never gets one unless the caller asked, so it is the
- * pre-routing turn byte for byte.
+ * pre-routing turn byte for byte. Exported so a benchmark treatment records
+ * the pack configuration a routed prompt was built under.
  */
-const ROUTED_EVIDENCE: AskEvidenceOptions = {};
+export const ROUTED_EVIDENCE: AskEvidenceOptions = {};
 
 const configurationOf = (agent: Agent): AskConfiguration => ({
   agentId: agent.id,
   model: agent.model ?? null,
   effort: agent.effort ?? null,
 });
+
+/** What a failed attempt's validate/retry loop said about why. */
+type AttemptFailure = Pick<
+  Extract<AgentJsonOutcome<unknown>, { ok: false }>,
+  "cause" | "transientCause" | "terminalReason"
+>;
+
+/**
+ * A failed attempt's cause in routing's vocabulary (ADR-0069). Only an
+ * overloaded or rate-limited provider is `capacity`; a provider body or an
+ * output that never parsed or validated is `malformed`; anything else, a
+ * network failure included, is `provider-error`. Never asked about a
+ * cancellation.
+ */
+function failureCause(failure: AttemptFailure): AskFallbackCause {
+  if (failure.cause === "invalid") return "malformed";
+  if (failure.transientCause === "malformed-body" || failure.terminalReason === "malformed-response") {
+    return "malformed";
+  }
+  if (failure.transientCause === "rate-limit" || failure.transientCause === "capacity") return "capacity";
+  return "provider-error";
+}
 
 /** The EvidencePack's Pages, best first, each at its best item's score. */
 function rankedPages(pack: EvidencePack): { page: string; score: number }[] {
@@ -671,8 +730,8 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
     /** One attempt on one Agent, with its own tool channel. */
     const attempt = async (
       attemptAgent: Agent,
-      options: { evidence: EvidencePack | undefined; routed: boolean },
-    ): Promise<AskResult & { cause?: AgentJsonFailureCause }> => {
+      options: { evidence: EvidencePack | undefined; routed: boolean; signal?: AbortSignal },
+    ): Promise<{ result: AskResult; failure?: AttemptFailure }> => {
       const toolset = buildAskToolset(target);
       let degraded = false;
       let passages: NonNullable<Parameters<typeof buildAskPrompt>[0]["passages"]> = [];
@@ -711,73 +770,103 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
         schema: askResponseSchema,
         transform: (data) => ({ value: data }),
         cwd,
-        signal: input.signal,
+        signal: options.signal ?? input.signal,
         ...(degraded ? {} : { toolset }),
         attribution: { stage: "ask" },
-        // A routed attempt gets one try and no transient retry: any failure
-        // hands over to the fallback, which keeps its own bounded retries.
+        // A routed attempt is one Agent invocation: no validation retry and
+        // no pipeline transient retry, and its Agent makes one request per
+        // provider round (ROUTED_RUNTIME_POLICY). Any failure hands over to
+        // the fallback, which keeps its own bounded retries.
         ...(options.routed ? { maxAttempts: 1, maxTransientRetries: 0 } : {}),
       });
 
-      if (!outcome.ok) return { status: "failed", message: outcome.error, cause: outcome.cause };
+      if (!outcome.ok) {
+        const { cause, transientCause, terminalReason } = outcome;
+        return {
+          result: { status: "failed", message: outcome.error },
+          failure: {
+            cause,
+            ...(transientCause ? { transientCause } : {}),
+            ...(terminalReason ? { terminalReason } : {}),
+          },
+        };
+      }
 
       const { pages, quotes } = await validateAskResponse(outcome.value, target, map);
       return {
-        status: "answered",
-        answer: outcome.value.answer,
-        pages,
-        quotes,
-        degraded,
+        result: {
+          status: "answered",
+          answer: outcome.value.answer,
+          pages,
+          quotes,
+          degraded,
+        },
       };
     };
 
-    if (!routing) {
-      const { cause: _cause, ...result } = await attempt(agent, { evidence, routed: false });
-      void _cause;
-      return result;
-    }
+    if (!routing) return (await attempt(agent, { evidence, routed: false })).result;
 
-    // Routing reads the retrieval the routed attempt would answer from.
-    const routedEvidence = evidence ?? (await askEvidencePack(target, question, ROUTED_EVIDENCE));
-    const decision = decideAskRoute(
-      {
-        question,
-        transcriptTurns: window.length,
-        agent: configurationOf(agent),
-        retrieval: rankedPages(routedEvidence),
-        enabled: true,
-      },
-      routing.policy,
-    );
+    // The retrieval-free rules first: a turn one of them keeps (another
+    // Agent, a follow-up, a question outside the routed class) never reads
+    // the whole wiki for a pack it would not use. A pack that cannot be built
+    // is no retrieval, and the turn falls back rather than failing.
+    const routeInput = {
+      question,
+      transcriptTurns: window.length,
+      agent: configurationOf(agent),
+      enabled: true,
+    };
+    let decision = decideAskRoute({ ...routeInput, retrieval: null }, routing.policy);
+    let routedEvidence: EvidencePack | null = null;
+    if (awaitsRetrieval(decision)) {
+      routedEvidence =
+        evidence ?? (await askEvidencePack(target, question, ROUTED_EVIDENCE).catch(() => null));
+      if (routedEvidence) {
+        decision = decideAskRoute({ ...routeInput, retrieval: rankedPages(routedEvidence) }, routing.policy);
+      }
+    }
     const attempts: AskAttemptRecord[] = [];
     const record = (fallback: AskFallbackCause | null) =>
-      routing.onRecord?.({ decision, packId: routedEvidence.packId, attempts, fallback });
+      routing.onRecord?.({ decision, packId: routedEvidence?.packId ?? null, attempts, fallback });
 
     let fallback: AskFallbackCause | null = null;
-    if (decision.route === "routed") {
+    if (decision.route === "routed" && routedEvidence) {
       const started = now();
-      const routedAgent = await routing.createAgent(decision.configuration).catch(() => null);
+      const routedAgent = await routing
+        .createAgent(decision.configuration, ROUTED_RUNTIME_POLICY)
+        .catch(() => null);
       if (!routedAgent) {
         fallback = "unavailable";
         attempts.push({ configuration: decision.configuration, outcome: "failed", cause: fallback, durationMs: now() - started });
       } else {
-        const { cause, ...result } = await attempt(routedAgent, { evidence: routedEvidence, routed: true });
+        if (!evidence) routing.onPack?.(routedEvidence);
+        // The routed attempt's own deadline, so a slow attempt cannot spend
+        // the fallback's time. Only the caller's signal is a cancellation.
+        const deadline = new AbortController();
+        const timer = setTimeout(() => deadline.abort(), routing.attemptTimeoutMs ?? ROUTED_ATTEMPT_TIMEOUT_MS);
+        const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
+        let routedOutcome: Awaited<ReturnType<typeof attempt>>;
+        try {
+          routedOutcome = await attempt(routedAgent, { evidence: routedEvidence, routed: true, signal });
+        } finally {
+          clearTimeout(timer);
+        }
+        const { result, failure } = routedOutcome;
         const durationMs = now() - started;
-        if (result.status === "failed" && cause === "cancelled") {
+        const cancelled = failure?.cause === "cancelled";
+        const timedOut = cancelled && !input.signal?.aborted && deadline.signal.aborted;
+        if (cancelled && !timedOut) {
           attempts.push({ configuration: decision.configuration, outcome: "cancelled", cause: null, durationMs });
           record(null);
           return result;
         }
-        fallback =
-          result.status === "failed"
-            ? cause === "transient"
-              ? "capacity"
-              : cause === "invalid"
-                ? "malformed"
-                : "provider-error"
-            : askQualityGate(result)
-              ? "quality-gate"
-              : null;
+        fallback = failure
+          ? timedOut
+            ? "timeout"
+            : failureCause(failure)
+          : result.status === "answered" && askQualityGate(result)
+            ? "quality-gate"
+            : null;
         attempts.push({
           configuration: decision.configuration,
           outcome: result.status === "answered" ? "answered" : "failed",
@@ -791,14 +880,22 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
       }
     }
 
+    // A cancellation that lands between the attempts still never falls back.
+    // No fallback ran, so the record names none; the routed attempt's own
+    // cause still says why it would have handed over.
+    if (attempts.length > 0 && input.signal?.aborted) {
+      record(null);
+      return { status: "failed", message: "Cancelled" };
+    }
+
     // The fallback, or the only attempt for a question routing kept: the
     // caller's own Agent, as the turn ran before routing. Never retried here.
     const started = now();
-    const { cause, ...result } = await attempt(agent, { evidence, routed: false });
+    const { result, failure } = await attempt(agent, { evidence, routed: false });
     attempts.push({
       configuration: configurationOf(agent),
-      outcome: result.status === "answered" ? "answered" : cause === "cancelled" ? "cancelled" : "failed",
-      cause: null,
+      outcome: result.status === "answered" ? "answered" : failure?.cause === "cancelled" ? "cancelled" : "failed",
+      cause: failure && failure.cause !== "cancelled" ? failureCause(failure) : null,
       durationMs: now() - started,
     });
     record(fallback);

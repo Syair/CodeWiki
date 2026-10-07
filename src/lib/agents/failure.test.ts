@@ -3,6 +3,7 @@ import {
   AGENT_FAILURE_DETAIL_CHARS,
   agentFailureDetail,
   isTransientAgentFailure,
+  transientAgentCause,
 } from "./failure";
 
 /**
@@ -175,5 +176,37 @@ describe("isTransientAgentFailure", () => {
         invocation: { transport: "cli" },
       }),
     ).toBe(true);
+  });
+});
+
+describe("transientAgentCause", () => {
+  // Ask routing (COD-208) reads these to tell an overloaded provider from a broken transport.
+  it.each([
+    [OVERLOADED_529, "capacity"],
+    ['{"type":"error","error":{"type":"overloaded_error"}}', "capacity"],
+    [CODEX_AT_CAPACITY, "capacity"],
+    ["API Error: 429 rate limited", "rate-limit"],
+    ["Too Many Requests", "rate-limit"],
+    ["upstream returned status 503", "unavailable"],
+    ["API Error: 500 Internal Server Error", "unavailable"],
+    ["Service Unavailable", "unavailable"],
+    ["Error: socket hang up", "network"],
+    ["request failed: ECONNRESET", "network"],
+    ["API Error: 408 Request Timeout", "network"],
+  ] as const)("reads %j from a CLI's text as %s", (text, cause) => {
+    expect(transientAgentCause({ stdout: "", stderr: text, code: 1 })).toBe(cause);
+  });
+
+  it("takes an API invocation's own cause, and is null whenever the failure is not transient", () => {
+    expect(
+      transientAgentCause({
+        stderr: "DeepSeek failed.",
+        code: 1,
+        invocation: { transport: "api", transientCause: "malformed-body" },
+      }),
+    ).toBe("malformed-body");
+    expect(transientAgentCause({ stderr: "DeepSeek failed.", code: 1, invocation: { transport: "api" } })).toBeNull();
+    expect(transientAgentCause({ stdout: "", stderr: "Error: prompt is too long", code: 1 })).toBeNull();
+    expect(transientAgentCause({ stdout: OVERLOADED_529, stderr: "", code: 143 })).toBeNull();
   });
 });

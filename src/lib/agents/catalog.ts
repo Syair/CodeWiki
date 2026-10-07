@@ -225,8 +225,12 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
         {
           id: "deepseek-v4-flash",
           label: "DeepSeek-V4-Flash",
-          // V4-Flash's thinking mode can be turned off (`none`); it then
-          // answers directly. Its serving stack has no level below high.
+          // V4-Flash's thinking mode can be turned off (`none`, sent as
+          // `thinking: {type: "disabled"}`); it then answers directly. With
+          // thinking on, DeepSeek's thinking-mode guide (read 2026-10-07)
+          // accepts `reasoning_effort` low, high and max, folding medium and
+          // xhigh into high. `low` is a real level no study here has
+          // measured, so it is not offered yet.
           efforts: ["none", "high", "max"],
         },
       ],

@@ -98,11 +98,12 @@ export async function POST(req: Request) {
       // runs first with thinking off and an EvidencePack, and falls back once.
       routing: {
         enabled: askRoutingEnabled(),
-        async createAgent(configuration) {
+        async createAgent(configuration, runtimePolicy) {
           return requireAgent(
             configuration.agentId,
             configuration.model ?? undefined,
             configuration.effort ?? undefined,
+            { runtimePolicy },
           ).catch(() => null);
         },
       },

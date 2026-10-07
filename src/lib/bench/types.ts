@@ -18,6 +18,7 @@
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
+import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/drift/impact";
 import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
 
@@ -182,6 +183,18 @@ export type BenchRoutingTreatment = {
   policy: AskRoutingPolicy;
   routed: AskConfiguration;
   fallback: AskConfiguration;
+  /**
+   * The native-runtime overrides the routed Agent runs under (one request
+   * per provider round). Absent from runs that predate it, whose routed
+   * Agent retried each round in place under the frozen defaults.
+   */
+  routedRuntimePolicy?: Partial<NativeRuntimePolicy>;
+  /**
+   * The EvidencePack configuration the routed prompt is built under: the
+   * `--evidence` treatment when the run names one, else routing's own
+   * default. Absent from runs that predate it.
+   */
+  evidence?: BenchEvidenceTreatment;
 };
 
 /** An impact policy, as a treatment records it (COD-210). */

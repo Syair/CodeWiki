@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   askQualityGate,
   askRoutingEnabled,
+  awaitsRetrieval,
   classifyQuestion,
   decideAskRoute,
   DEFAULT_ASK_ROUTING_POLICY,
@@ -50,6 +51,29 @@ describe("classifyQuestion", () => {
   it("reports every kind a compound question carries", () => {
     expect(classifyQuestion("What does `freshnessVerdict` recommend, and why?").kinds).toEqual(["behavior", "symbol"]);
     expect(classifyQuestion("Tell me about the wiki.").kinds).toEqual([]);
+    expect(classifyQuestion("Where is `refreshPage` defined, and what does it return?").kinds).toEqual([
+      "locate",
+      "symbol",
+    ]);
+    expect(
+      classifyQuestion(
+        "Which function calls `planImpact`, and what does `selectEvidencePack` return when the budget is zero?",
+      ).kinds,
+    ).toEqual(["locate", "symbol"]);
+  });
+
+  it("keeps a locate question that only names the code it looks for as locate", () => {
+    expect(classifyQuestion("Where is the check in `save_page`?")).toEqual({ kinds: ["locate"], identifiers: 1 });
+    // The study's locate questions, which name code and ask what it compares,
+    // not what it does or returns.
+    for (const question of [
+      "Find related returns existing Pages to both the reader's selection toolbar and the MCP `find_related` tool. Which function does the actual ranking of those Pages for both callers (not the I/O wrapper they share), and what does it compare the query against?",
+      "After a structural change to the wiki (such as a merge, re-parent or discard) is committed, where are navigation-forest invariants such as parent cycles and Category-tier violations checked, and does the MCP `get_routing_map` read path re-validate them?",
+      "Where does an Area-scoped Planning run get the set of source files that belong to the Area, and is that set read from `.codewiki/.clusters.json`?",
+      "When an expansion (`expandConcept`) and an MCP `save_page` create race to write a Page for the same concept, where is the duplicate check that actually prevents two Pages from being written?",
+    ]) {
+      expect(classifyQuestion(question).kinds).toEqual(["locate"]);
+    }
   });
 
   it("counts identifiers once each, backticked or shaped like code", () => {
@@ -63,7 +87,7 @@ describe("decideAskRoute", () => {
   it("routes a single-kind question in a routed class with concentrated retrieval", () => {
     const decision = decideAskRoute(input(), POLICY);
     expect(decision).toMatchObject({
-      version: 1,
+      version: 2,
       route: "routed",
       configuration: ROUTED_ASK_CONFIGURATION,
       reasons: ["eligible"],
@@ -86,13 +110,26 @@ describe("decideAskRoute", () => {
     );
     expect(decision.route).toBe("fallback");
     expect(decision.configuration).toEqual(FROZEN_ASK_CONFIGURATION);
-    expect(decision.reasons).toEqual(["follow-up", "long-question", "kind-not-routed", "no-retrieval"]);
+    // No pack is built once another rule keeps the question, so its absence is not a reason.
+    expect(decision.reasons).toEqual(["follow-up", "long-question", "kind-not-routed"]);
     expect(decision.confidence).toBe(0);
+    expect(awaitsRetrieval(decision)).toBe(false);
+  });
+
+  it("names a missing retrieval only when it is the rule that decides", () => {
+    const decision = decideAskRoute(input({ retrieval: null }), POLICY);
+    expect(decision.reasons).toEqual(["no-retrieval"]);
+    expect(awaitsRetrieval(decision)).toBe(true);
+    expect(awaitsRetrieval(decideAskRoute(input({ retrieval: null, transcriptTurns: 1 }), POLICY))).toBe(false);
+    expect(awaitsRetrieval(decideAskRoute(input(), POLICY))).toBe(false);
   });
 
   it("sends ambiguous and unclassified questions to the fallback", () => {
     expect(decideAskRoute(input({ question: "Where is `x` checked, and why?" }), POLICY).reasons).toEqual(["mixed-kinds"]);
     expect(decideAskRoute(input({ question: "Tell me about the forest." }), POLICY).reasons).toEqual(["no-kind"]);
+    expect(
+      decideAskRoute(input({ question: "Where is `refreshPage` defined, and what does it return?" }), POLICY).reasons,
+    ).toEqual(["mixed-kinds"]);
   });
 
   it("routes only the frozen configuration, with its effort left to the provider default", () => {
@@ -116,11 +153,29 @@ describe("decideAskRoute", () => {
     expect(close.reasons).toEqual(["weak-retrieval"]);
   });
 
-  it("falls back on low confidence when every rule holds", () => {
-    const decision = decideAskRoute(input(), { ...POLICY, minConfidence: 0.99 });
-    expect(decision.reasons).toEqual(["low-confidence"]);
-    expect(decision.confidence).toBeLessThan(0.99);
-    expect(decideAskRoute(input(), { ...POLICY, minConfidence: decision.confidence }).route).toBe("routed");
+  it("falls back on low confidence under the default policy, even when both retrieval floors hold", () => {
+    const at = (top: number, next: number) =>
+      decideAskRoute(input({ retrieval: [{ page: "a", score: top }, { page: "b", score: next }] }));
+    // Both floors clear (0.75 >= 0.7, lead 0.11 >= 0.1), but only just.
+    const barely = at(0.75, 0.64);
+    expect(barely.reasons).toEqual(["low-confidence"]);
+    expect(barely.confidence).toBeCloseTo(0.703, 3);
+    // The floors themselves give the lowest confidence any routable question can have.
+    expect(at(0.7, 0.6)).toMatchObject({ reasons: ["low-confidence"], confidence: 0.6875 });
+    // At the 0.72 floor and above, it routes.
+    expect(at(0.84, 0.728)).toMatchObject({ route: "routed", confidence: 0.72 });
+    expect(at(0.84, 0.72)).toMatchObject({ route: "routed", confidence: 0.725 });
+    expect(DEFAULT_ASK_ROUTING_POLICY.minConfidence).toBe(0.72);
+  });
+
+  it("keeps confidence finite under zero thresholds", () => {
+    const decision = decideAskRoute(
+      input({ retrieval: [{ page: "a", score: 0 }] }),
+      { ...POLICY, minTopScore: 0, minMargin: 0, minConfidence: 0 },
+    );
+    expect(Number.isFinite(decision.confidence)).toBe(true);
+    expect(decision.confidence).toBeGreaterThanOrEqual(0);
+    expect(decision.confidence).toBeLessThanOrEqual(1);
   });
 
   it("does nothing when disabled", () => {

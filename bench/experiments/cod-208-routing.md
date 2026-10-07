@@ -87,8 +87,8 @@ By kind, success over trials:
 
 What the study showed:
 
-- **Thinking off alone is worse and dearer.** It lost 6 points and cost 28% more. Ask made more provider rounds and tool calls (4.0 and 5.6 per question, against 3.4 and 5.0), so its input grew to 47.0k tokens.
-- **Thinking off with a pack is the cheapest and fastest arm,** at 42% below the frozen cost and a p50 of 7.2 s. It cost 6 points overall, so it cannot take every question.
+- **Thinking off alone is worse and dearer.** It lost about 7 points (26/45 against 29/45) and cost 28% more. Ask made more provider rounds and tool calls (4.0 and 5.6 per question, against 3.4 and 5.0), so its input grew to 47.0k tokens.
+- **Thinking off with a pack is the cheapest and fastest arm,** at 42% below the frozen cost and a p50 of 7.2 s. It also lost about 7 points overall (26/45 against 29/45), so it cannot take every question.
 - **By kind, only locate questions held up.** The pack arm scored 6/12 against the frozen 4/12, with fewer unverified-quote trials (8% against 17%), at $0.00292 against $0.00607. Symbol and behavior questions regressed.
 
 Locate questions were therefore the one candidate class. The study's per-kind estimates are noisy, though; see *Variance* below. The decision rests on the evaluation, not on these point estimates.
@@ -103,11 +103,15 @@ Locate questions were therefore the one candidate class. The study's per-kind es
 - its kind cues ("where is", "which function"; "how does", "what happens", "why"; code identifiers);
 - how concentrated the EvidencePack's retrieval is.
 
+A named identifier makes a question `symbol`, except under a locate cue: a locate question names the code it looks for, and all four in the study do. A locate question that also asks what named code does, returns or requires ("where is X, and what does `foo` return?") is mixed. The pack is built last, only when every other rule held, so a question kept for another reason costs no wiki read.
+
 A question is routed only if all of these hold:
 
 - it is single-kind `locate`;
 - the pack's best Page scores at least 0.7 and leads the next by at least 0.1;
-- confidence is at least 0.6.
+- confidence is at least 0.72.
+
+Confidence measures how far retrieval clears those two floors. Clearing both already guarantees 0.6875, so a floor at or below that could never fire; at 0.72 a question that barely clears them (0.75, lead 0.11: 0.703) falls back, and the four locate questions (0.737 to 0.861) still route.
 
 Its decisions over the 15 questions were the same in every trial:
 
@@ -125,16 +129,22 @@ The classifier read four symbol questions as behavior + symbol, because they als
 
 The four locate questions retrieved their best Page at 0.755 to 0.959, with leads of 0.140 to 0.318. The thresholds sit just below that, so they were calibrated on the very questions evaluated below.
 
+The runs here predate the review fixes: the 0.72 confidence floor (it was 0.6), the lazy pack, the symbol-asking cue, the split fallback causes, and the routed attempt's one request per round and own deadline. Those runs record routing v1 (a 0.6 floor, no symbol-asking cue, an eagerly built pack); the current decision function is v2. Replaying the current policy over the study's packs (`node --experimental-strip-types scripts/analyze-routing.mjs … --pack-run bench-20261007-1040-18df`) gives every question the same decision, reasons and confidence as before: the four locate questions route, and no other question does. Traces from runs after the fixes carry no retrieval features for a question kept on kind, since no pack is built for it.
+
 ### The bounded fallback
 
-A routed attempt gets one try, with no validation retry and no transient retry. It hands over to the frozen configuration exactly once when:
+A routed attempt is one Agent invocation, with no validation retry and no pipeline transient retry. Its Agent makes one request per provider round, and the attempt has its own 60-second deadline. It hands over to the frozen configuration exactly once when:
 
-- the provider errs or stays busy;
-- the answer is malformed;
-- the routed Agent cannot be built;
-- the answer fails the quality gate: it must name a Page that resolves, and every quote must verify verbatim.
+- the provider is overloaded or rate-limited (`capacity`);
+- the provider fails any other way, a network failure included (`provider-error`);
+- the provider's body or the answer never parses or validates (`malformed`);
+- the attempt outlives its deadline (`timeout`);
+- the routed Agent cannot be built (`unavailable`);
+- the answer fails the quality gate (`quality-gate`): it must name a Page that resolves, and every quote must verify verbatim.
 
-A cancellation never falls back. The unit tests cover each cause and the bound. The evaluation below exercised only the quality gate.
+A cancellation by the caller never falls back. A failed fallback attempt records its own cause. The unit tests cover each cause and the bound. The evaluation below exercised only the quality gate.
+
+The evaluation ran before the one-request-per-round limit and the deadline existed. Its routed traces hold no retried round, and the longest routed attempt took 10.4 s, so neither would have changed a turn.
 
 ## The evaluation: routed policy against always-fallback
 
@@ -150,7 +160,7 @@ Both runs used codewiki `d878c21`, the same 15 questions and 5 trials each:
 | always-fallback · the 4 locate questions | 20 | 55% (11) | 80% | 30% | 11.5 s | 12.0 s | 27.0k (17.3k) | 1.80k | $0.00518 | $0.104 |
 | routed policy · routed turns | 20 | **85%** (17) | 85% | **5%** | 8.3 s | 9.1 s | 25.8k (21.4k) | 1.15k | **$0.00281** | $0.056 |
 
-The quality floor held on both counts:
+The quality floor held on both counts (`--compare` prints this check as PASS/FAIL):
 
 - overall success was 79%, well above the floor of 71% − 5;
 - unverified-quote trials on routed turns were 5%, against 30% on the same questions under always-fallback.
@@ -204,5 +214,5 @@ Routing cannot take it, because it would change the configuration of every Ask t
 - **One repository, 15 questions, 4 of them routed.** The routed class's evidence is 4 questions × 5 trials.
 - **In-sample thresholds.** The retrieval thresholds were set from the four routed questions, and no held-out questions exist. A new locate question whose retrieval is weaker falls back, which is the conservative direction. A locate question whose concentrated retrieval points at the wrong Page would be routed. None of these four did.
 - **The gold came from an Agent panel,** independent and adjudicated, but not a person.
-- **Untested fallback causes.** The live run exercised only the quality-gate fallback. Provider errors, capacity, malformed output and an unbuildable Agent are covered by unit tests, not by a live run.
+- **Untested fallback causes.** The live run exercised only the quality-gate fallback. Provider errors, capacity, malformed output, a timeout and an unbuildable Agent are covered by unit tests, not by a live run.
 - **Pricing changes.** Prices are DeepSeek's peak list prices on one day. The cache-hit share drives most of the difference, and it depends on the provider's cache.

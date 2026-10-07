@@ -46,7 +46,7 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
-import type { AskRoutingOptions } from "@/lib/wiki/ask";
+import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask";
 import {
   ASK_ROUTING_VERSION,
   DEFAULT_ASK_ROUTING_POLICY,
@@ -97,6 +97,8 @@ import {
   knownSecrets,
   pruneRuns,
   recordingAgent,
+  routedAgentBuilder,
+  routingRefusal,
   toCall,
   withCaseAnchor,
   writeTrace,
@@ -304,6 +306,8 @@ function parseArgs(argv: readonly string[]): Args {
   if (args.retrieval !== null && args.evidenceBudget === null) {
     throw new UsageError("--retrieval needs --evidence: retrieval only feeds an EvidencePack");
   }
+  const refusal = args.routing ? routingRefusal(args) : null;
+  if (refusal) throw new UsageError(refusal);
   return args;
 }
 
@@ -334,7 +338,8 @@ drift check calls stale, and flag the Pages it lists for review (COD-210);
 each trace records the plan. --routing routes each qa turn under the Ask
 routing policy (COD-208): a question in the routed class runs first on the
 cheaper configuration and falls back once to the treatment's Agent; each
-trace records the decision and the attempts.
+trace records the decision and the attempts. It needs the frozen Agent (the
+default one), the only configuration routing replaces.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -457,6 +462,9 @@ async function main(): Promise<number> {
             policy: DEFAULT_ASK_ROUTING_POLICY,
             routed: { ...ROUTED_ASK_CONFIGURATION },
             fallback: { ...FROZEN_ASK_CONFIGURATION },
+            routedRuntimePolicy: { ...ROUTED_RUNTIME_POLICY },
+            // A routed attempt reads the caller's pack when there is one.
+            evidence: evidenceTreatment(evidence ?? ROUTED_EVIDENCE),
           },
         }
       : {}),
@@ -613,16 +621,15 @@ async function runTrial(input: {
     ? {
         enabled: true,
         policy: treatment.routing.policy,
-        async createAgent(configuration) {
-          const routed = await resolveAgent({
-            agentId: configuration.agentId,
-            ...(configuration.model ? { model: configuration.model } : {}),
-            ...(configuration.effort ? { effort: configuration.effort } : {}),
-            policy: { capacityKey: repoRoot },
-          });
-          return routed.ok ? recordingAgent(routed.agent, record, trace, nextInvocation) : null;
-        },
+        createAgent: routedAgentBuilder({
+          capacityKey: repoRoot,
+          repositoryTools: treatment.repositoryTools ?? "baseline",
+          record,
+          trace,
+          nextInvocation,
+        }),
         onRecord: (routingRecord) => trace.record({ kind: "ask-routing", routing: routingRecord }),
+        onPack: (pack) => trace.record({ kind: "evidence-pack", pack: evidencePackSummary(pack) }),
       }
     : null;
 
