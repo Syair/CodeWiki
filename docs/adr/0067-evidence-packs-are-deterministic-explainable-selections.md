@@ -46,5 +46,5 @@ Several of CodeWiki's workflows assemble context for a model in their own way: t
 ## Consequences
 
 - `pnpm bench --evidence TOKENS` is a recorded treatment, and the trace carries one `evidence-pack` event per trial.
-- Making the quote check strict again needs an omission marker in the pack's text and a matching break in the check, changed together. The marker changes item text and token counts, so it is a new pack version. It waits until the COD-204 re-run, because that re-run must measure the pack the experiment ran with.
+- Making the quote check strict again needs an omission marker in the pack's text and a matching break in the check, changed together. The marker changes item text and token counts, so it is a new pack version. The COD-204 re-run measured the pack as it stands, and the looser check changed no verdict there: all 303 of its quotes get the same verdict under the old check. So nothing yet calls for the marker; it stays a later, versioned change.
 - The existing per-workflow evidence assemblers keep working. Moving one of them onto the pack is a later decision, made one at a time and backed by a benchmark.
