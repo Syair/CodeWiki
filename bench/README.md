@@ -158,6 +158,31 @@ baseline's.
   study. It derives known-answer queries from the anchored wiki and reports
   Recall@K, MRR, pack recall, evidence precision and latency per strategy and
   query type, with no Agent call. See `bench/experiments/cod-207-retrieval.md`.
+- `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure`
+  (COD-210) makes each `diff` case refresh the Pages an impact plan selects
+  (ADR-0068), not those the drift check calls stale. It also flags the Pages
+  the plan lists for review, as a `needs-full-repair` refusal is flagged. The
+  treatment records the resolved policy. Each trace records the plan as an
+  `impact-plan` event, which names Pages by id and carries each Page's reason,
+  confidence and evidence-chain digest.
+
+### Impact replay (COD-210)
+
+`pnpm bench:impact` replays `bench/impact-cases.yaml` with no Agent call. For
+each case it checks out `after`, puts the wiki from `before` over it, plans
+under every policy, and scores the plans against gold:
+
+- refresh recall, and the false negatives behind it;
+- surfaced recall, which also counts the review list;
+- precision and false positives, plus unlabeled Pages;
+- Pages refreshed, revalidated and listed for review;
+- estimated tokens and time, from a measured refresh.
+
+`--repeat N` plans each case N times and fails if the plan's identity moves.
+`--case ID` runs one case. Gold provenance is in the YAML header and in
+`bench/experiments/cod-210/gold.json`. The same cases, as Agent-run diff cases,
+are in `bench/experiments/cod-210/impact-manifest.yaml`. See
+`bench/experiments/cod-210-impact.md`.
 
 ## Results
 
@@ -205,7 +230,8 @@ keep the newest 20 runs.
 
 ## Known gaps
 
-- **One diff case.** The `diff` driver (COD-212) checks out `shaAfter`,
+- **One blessed diff case.** The impact replay and its manifest (COD-210)
+  add 21 and 16 more, outside the blessed set. The `diff` driver (COD-212) checks out `shaAfter`,
   restores `.codewiki/` from `shaBefore`, and commits that on the temporary
   worktree, so the old wiki sits over the new code in a clean tree. It points
   a private tracking ref (`refs/remotes/codewiki-bench-<hex>/<trunk>`, deleted
