@@ -33,7 +33,7 @@ export type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
  *
  * `invocation` is absent on legacy and fake results; the code is the only other
  * evidence, and 143 is the shared cancellation code both transports converge on
- * (`deepseek.ts:164`, `collect.ts:57`).
+ * (`runtime/native-agent.ts`, `collect.ts:57`).
  */
 export function terminalReasonOf(
   call: Pick<AgentCall, "code" | "invocation">,

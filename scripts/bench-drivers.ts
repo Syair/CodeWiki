@@ -15,7 +15,7 @@ import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import type { Agent, AgentInvokeOptions, AgentResult } from "@/lib/agents/agent";
+import { agentIdentity, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { getDeepSeekCredential } from "@/lib/agents/credentials";
 import type { AgentCall } from "@/lib/agents/metered";
@@ -81,11 +81,7 @@ export function recordingAgent(
 ): Agent {
   let invocations = 0;
   return {
-    id: agent.id,
-    version: agent.version,
-    model: agent.model,
-    effort: agent.effort,
-    toolChannel: agent.toolChannel,
+    ...agentIdentity(agent),
     async invoke(prompt, opts) {
       if (!trace) {
         const result = await agent.invoke(prompt, opts);

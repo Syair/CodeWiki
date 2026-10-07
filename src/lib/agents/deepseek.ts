@@ -1,35 +1,28 @@
-import type {
-  Agent,
-  AgentInvocationTelemetry,
-  AgentResult,
-  AgentTerminalReason,
-  AgentToolObservation,
-  AgentTransientCause,
-  AgentTraceEvent,
-  AgentUsage,
-} from "./agent";
+import type { AgentUsage } from "./agent";
 import {
   createRepositoryToolExecutor,
   DEEPSEEK_REPOSITORY_TOOLS,
-  observeRepositoryToolCall,
-  observeToolResult,
   type RepositoryToolExecutor,
 } from "./repository-tools";
-
-/** Telemetry buckets repository-tool calls by these names; anything else —
- * e.g. a hallucinated tool name in a provider response — counts as "other"
- * so unbounded provider strings never enter persisted telemetry (COD-106). */
-const KNOWN_TOOL_NAMES = new Set<string>(
-  DEEPSEEK_REPOSITORY_TOOLS.map((tool) => tool.function.name),
-);
+import type {
+  ModelAdapter,
+  ModelFinish,
+  ModelTurnOutcome,
+  ModelTurnRequest,
+  RuntimeMessage,
+  RuntimeToolCall,
+} from "./runtime/contract";
+import { createNativeAgent, type NativeAgent } from "./runtime/native-agent";
+import { DEFAULT_RUNTIME_POLICY, type NativeRuntimePolicy } from "./runtime/policy";
 
 const DEFAULT_BASE_URL = "https://api.deepseek.com";
-/** Exported for tests that exercise the exhaustion path (ADR-0042/0043). */
-export const MAX_TOOL_ROUNDS = 24;
-const MAX_OUTPUT_TOKENS = 64_000;
+/**
+ * The frozen baseline's tool-round budget, kept as an export for tests that
+ * exercise the exhaustion path (ADR-0042/0043). The runtime reads it from
+ * {@link DEFAULT_RUNTIME_POLICY}, which is where to change it.
+ */
+export const MAX_TOOL_ROUNDS = DEFAULT_RUNTIME_POLICY.maxToolRounds;
 const TRANSIENT_STATUSES = new Set([429, 500, 503]);
-/** Requests one round may make: the first plus two transient retries. */
-const ROUND_ATTEMPTS = 3;
 
 type DeepSeekToolCall = {
   id?: unknown;
@@ -60,6 +53,16 @@ type DeepSeekChatResponse = {
   };
 };
 
+/**
+ * What a DeepSeek assistant turn must replay verbatim on the next request:
+ * thinking mode requires `reasoning_content` back, and the tool calls go back
+ * exactly as the provider sent them.
+ */
+type DeepSeekTurnState = {
+  reasoning_content?: string;
+  tool_calls: DeepSeekToolCall[];
+};
+
 export type DeepSeekAgentSpec = {
   apiKey: string;
   model?: string;
@@ -68,24 +71,15 @@ export type DeepSeekAgentSpec = {
   fetchImpl?: typeof fetch;
   createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
+  /** Runtime limits; omitted fields keep the frozen baseline's (COD-206). */
+  policy?: Partial<NativeRuntimePolicy>;
 };
 
 function number(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
 }
 
-function addUsage(total: AgentUsage, usage: DeepSeekChatResponse["usage"]): void {
-  total.inputTokens += number(usage?.prompt_tokens);
-  total.outputTokens += number(usage?.completion_tokens);
-  total.cachedInputTokens =
-    (total.cachedInputTokens ?? 0) + number(usage?.prompt_cache_hit_tokens);
-  total.reasoningTokens =
-    (total.reasoningTokens ?? 0) +
-    number(usage?.completion_tokens_details?.reasoning_tokens);
-}
-
-/** One response's usage on its own, for the round's trace event. */
-function roundUsage(usage: NonNullable<DeepSeekChatResponse["usage"]>): AgentUsage {
+function usageOf(usage: NonNullable<DeepSeekChatResponse["usage"]>): AgentUsage {
   return {
     inputTokens: number(usage.prompt_tokens),
     outputTokens: number(usage.completion_tokens),
@@ -94,15 +88,39 @@ function roundUsage(usage: NonNullable<DeepSeekChatResponse["usage"]>): AgentUsa
   };
 }
 
-/** Finish reasons that end the invocation in a failure, whatever the message holds. */
-const FAILED_FINISH = new Set(["length", "content_filter", "insufficient_system_resource"]);
+function finishOf(reason: unknown): ModelFinish {
+  switch (reason) {
+    case "stop":
+      return "stop";
+    case "tool_calls":
+      return "tool-calls";
+    case "length":
+      return "length";
+    case "content_filter":
+      return "content-filter";
+    default:
+      return "other";
+  }
+}
 
-function toolCalls(message: DeepSeekAssistantMessage): DeepSeekToolCall[] {
+function functionCalls(message: DeepSeekAssistantMessage): DeepSeekToolCall[] {
   if (!Array.isArray(message.tool_calls)) return [];
   return message.tool_calls.filter(
     (item): item is DeepSeekToolCall =>
       Boolean(item) && typeof item === "object" && (item as DeepSeekToolCall).type === "function",
   );
+}
+
+/** A provider call the runtime can dispatch, or null when its shape is unusable. */
+function runtimeCall(call: DeepSeekToolCall): RuntimeToolCall | null {
+  if (
+    typeof call.id !== "string" ||
+    typeof call.function?.name !== "string" ||
+    typeof call.function.arguments !== "string"
+  ) {
+    return null;
+  }
+  return { id: call.id, name: call.function.name, arguments: call.function.arguments };
 }
 
 function providerError(status: number, detail?: string): string {
@@ -151,378 +169,168 @@ async function errorDetail(response: Response): Promise<string | undefined> {
   return undefined;
 }
 
+/** The runtime's conversation in DeepSeek's Chat Completions shape. */
+function wireMessages(messages: readonly RuntimeMessage[]): unknown[] {
+  return messages.map((message) => {
+    switch (message.role) {
+      case "system":
+      case "user":
+        return { role: message.role, content: message.content };
+      case "tool":
+        return { role: "tool", tool_call_id: message.callId, content: message.content };
+      case "assistant": {
+        const state = message.providerState as DeepSeekTurnState | undefined;
+        return {
+          role: "assistant",
+          content: message.content,
+          ...(state?.reasoning_content !== undefined
+            ? { reasoning_content: state.reasoning_content }
+            : {}),
+          tool_calls:
+            state?.tool_calls ??
+            message.toolCalls.map((call) => ({
+              id: call.id,
+              type: "function",
+              function: { name: call.name, arguments: call.arguments },
+            })),
+        };
+      }
+    }
+  });
+}
+
 /**
- * Native DeepSeek Chat Completions adapter. It preserves the Agent port's
- * one-shot text result while internally running a bounded, read-only repository
- * function loop. Thinking-mode assistant messages are replayed intact between
- * tool rounds, as required by DeepSeek's documented protocol.
+ * DeepSeek Chat Completions as a {@link ModelAdapter} (COD-206): one request
+ * per turn, classified. Authentication, the wire format, thinking mode and the
+ * effort parameter live here; the tool loop, budgets and retries live in the
+ * native runtime.
  */
-export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
+export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
   if (!spec.apiKey.trim()) throw new Error("DEEPSEEK_API_KEY is not configured");
   const model = spec.model ?? "deepseek-v4-flash";
   const fetchImpl = spec.fetchImpl ?? fetch;
-  const makeTools =
-    spec.createTools ??
-    ((cwd: string, scope?: readonly string[]) =>
-      createRepositoryToolExecutor(cwd, undefined, scope));
-  const sleep =
-    spec.sleep ??
-    ((milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds)));
   const endpoint = `${(spec.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "")}/chat/completions`;
 
   return {
-    id: "deepseek",
-    version: null,
+    label: "DeepSeek",
     model,
-    effort: spec.effort ?? null,
-    toolChannel: "api",
-    async invoke(prompt, opts = {}): Promise<AgentResult> {
-      // Counts and sizes only — never content (COD-106).
-      let apiRounds = 0;
-      let retries = 0;
-      let responseChars = 0;
-      let toolResultChars = 0;
-      const toolCallCounts: Record<string, number> = {};
-      const invocation = (
-        terminalReason: AgentTerminalReason,
-        transientCause?: AgentTransientCause,
-      ): AgentInvocationTelemetry => ({
-        transport: "api",
-        terminalReason,
-        apiRounds,
-        toolCalls: { ...toolCallCounts },
-        retries,
-        ...(transientCause ? { transientCause } : {}),
-        requestChars: prompt.length,
-        responseChars,
-        toolResultChars,
-      });
-      // Trace events are observation (COD-209): a receiver that throws must
-      // not end the invocation it is watching.
-      const traced = opts.onTraceEvent;
-      const emit = (event: () => AgentTraceEvent): void => {
-        if (!traced) return;
-        try {
-          traced(event());
-        } catch {
-          // ignored — see above
-        }
+    async turn(request: ModelTurnRequest): Promise<ModelTurnOutcome> {
+      const body = {
+        model,
+        messages: wireMessages(request.messages),
+        ...(request.tools
+          ? { tools: request.tools, tool_choice: request.toolChoice }
+          : {}),
+        thinking: { type: "enabled" },
+        max_tokens: request.maxOutputTokens,
+        ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
       };
-      if (opts.signal?.aborted) {
-        return { stdout: "", stderr: "", code: 143, invocation: invocation("cancelled") };
-      }
-      const cwd = opts.cwd ?? process.cwd();
-      const policy = opts.repositoryAccess ?? { mode: "full" as const };
-      // An injected toolset replaces the repository tools wholesale
-      // (ADR-0052): its definitions are declared instead of the repository
-      // set, its executor runs the calls, and `repositoryAccess` is not
-      // consulted — the toolset is the access decision.
-      const toolset = opts.toolset ?? null;
-      const withRepository = !toolset && policy.mode !== "none";
-      const withTools = Boolean(toolset) || withRepository;
-      const definitions = toolset ? toolset.definitions : DEEPSEEK_REPOSITORY_TOOLS;
-      const knownToolNames = toolset
-        ? new Set(toolset.definitions.map((tool) => tool.function.name))
-        : KNOWN_TOOL_NAMES;
-      // Under `none` the executor is never constructed — a policy violation
-      // would have nothing to execute against even if a tool call slipped in.
-      const tools = toolset
-        ? toolset
-        : withRepository
-          ? makeTools(cwd, policy.mode === "scoped" ? policy.paths : undefined)
-          : null;
-      const messages: unknown[] = [
-        {
-          role: "system",
-          content: toolset
-            ? (toolset.systemInstruction ??
-              "You are CodeWiki's Agent. Use only the provided tools. Return only the output requested by the user prompt.")
-            : withRepository
-              ? "You are CodeWiki's repository-reading Agent. Use the provided read-only repository tools to verify every code claim and citation. Never invent a path or symbol. Return only the output requested by the user prompt."
-              : "You are CodeWiki's Agent. The user prompt is self-contained; work only from its content. Return only the output requested by the user prompt.",
-        },
-        { role: "user", content: prompt },
-      ];
-      const usage: AgentUsage = { inputTokens: 0, outputTokens: 0 };
-      let hasMeasuredUsage = false;
-      const failure = (
-        stderr: string,
-        reason: AgentTerminalReason,
-        code = 1,
-        transientCause?: AgentTransientCause,
-      ): AgentResult => ({
-        stdout: "",
-        stderr,
-        code,
-        ...(hasMeasuredUsage ? { usage } : {}),
-        invocation: invocation(reason, transientCause),
-      });
 
-      // After MAX_TOOL_ROUNDS tool rounds, one final round runs with
-      // `tool_choice: "none"` (tools stay declared — the transcript references
-      // them) so the budget ends in a real answer or an explicit failure,
-      // never another repository call. Under `none` there is exactly one
-      // round and no tools field at all.
-      const lastRound = withTools ? MAX_TOOL_ROUNDS : 0;
-      for (let round = 0; round <= lastRound; round++) {
-        const finalNoToolsRound = withTools && round === MAX_TOOL_ROUNDS;
-        if (finalNoToolsRound) {
-          messages.push({
-            role: "user",
-            content:
-              "The repository tool budget is exhausted. Provide your final answer now, using only the evidence already collected.",
-          });
+      let payload: DeepSeekChatResponse | null;
+      try {
+        const response = await fetchImpl(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${spec.apiKey}`,
+          },
+          body: JSON.stringify(body),
+          signal: request.signal,
+        });
+        if (!response.ok) {
+          const message = providerError(response.status, await errorDetail(response));
+          if (!TRANSIENT_STATUSES.has(response.status)) {
+            return { kind: "failure", reason: "provider-error", message };
+          }
+          return {
+            kind: "transient",
+            cause: response.status === 429 ? "rate-limit" : "unavailable",
+            message,
+          };
         }
-        const body = {
-          model,
-          messages,
-          ...(withTools
-            ? {
-                tools: definitions,
-                tool_choice: finalNoToolsRound ? "none" : "auto",
-              }
-            : {}),
-          thinking: { type: "enabled" },
-          max_tokens: MAX_OUTPUT_TOKENS,
-          ...(spec.effort ? { reasoning_effort: spec.effort } : {}),
+        payload = await readPayload(response);
+      } catch (error) {
+        if (request.signal?.aborted || (error as Error).name === "AbortError") {
+          return { kind: "cancelled" };
+        }
+        const message = error instanceof Error ? error.message : String(error);
+        return {
+          kind: "transient",
+          cause: "network",
+          message: `DeepSeek request could not be completed: ${message}`,
         };
-
-        apiRounds += 1;
-        const roundNumber = apiRounds;
-        const roundStartedAt = Date.now();
-        // One round, retried in place on any AgentTransientCause (COD-213).
-        // A retry repeats the identical request: nothing about it was wrong.
-        let payload: DeepSeekChatResponse | null = null;
-        let cause: AgentTransientCause | null = null;
-        let failedResponse: Response | null = null;
-        let networkError: unknown = null;
-        for (let attempt = 0; attempt < ROUND_ATTEMPTS; attempt++) {
-          cause = null;
-          try {
-            const response = await fetchImpl(endpoint, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${spec.apiKey}`,
-              },
-              body: JSON.stringify(body),
-              signal: opts.signal,
-            });
-            if (!response.ok) {
-              if (!TRANSIENT_STATUSES.has(response.status)) {
-                return failure(
-                  providerError(response.status, await errorDetail(response)),
-                  "provider-error",
-                );
-              }
-              failedResponse = response;
-              cause = response.status === 429 ? "rate-limit" : "unavailable";
-            } else {
-              const parsed = await readPayload(response);
-              if (parsed === null) {
-                cause = "malformed-body";
-              } else {
-                // Usage is counted whether or not the round is kept: a
-                // response the provider reported is a response it billed.
-                if (parsed.usage) {
-                  addUsage(usage, parsed.usage);
-                  hasMeasuredUsage = true;
-                }
-                if (parsed.choices?.[0]?.finish_reason === "insufficient_system_resource") {
-                  cause = "capacity";
-                } else {
-                  payload = parsed;
-                }
-              }
-            }
-          } catch (error) {
-            if (opts.signal?.aborted || (error as Error).name === "AbortError") {
-              return failure("", "cancelled", 143);
-            }
-            networkError = error;
-            cause = "network";
-          }
-          if (cause === null || attempt === ROUND_ATTEMPTS - 1) break;
-          const retrying = cause;
-          emit(() => ({ kind: "retry", round: roundNumber, attempt: attempt + 1, cause: retrying }));
-          retries += 1;
-          await sleep(attempt === 0 ? 250 : 750);
-        }
-
-        if (payload === null) {
-          // Retries ran out on a transient cause. The terminal reasons are the
-          // ones these failures always had; `transientCause` is what tells the
-          // pipeline that one more attempt, later, is worth making.
-          const last = cause ?? "network";
-          if (last === "network") {
-            const message =
-              networkError instanceof Error ? networkError.message : String(networkError);
-            return failure(
-              `DeepSeek request could not be completed: ${message}`,
-              "network-error",
-              1,
-              last,
-            );
-          }
-          if (last === "malformed-body") {
-            return failure("DeepSeek returned invalid JSON.", "malformed-response", 1, last);
-          }
-          if (last === "capacity") {
-            return failure(
-              "DeepSeek had insufficient inference capacity.",
-              "provider-capacity",
-              1,
-              last,
-            );
-          }
-          return failure(
-            providerError(
-              failedResponse?.status ?? 503,
-              failedResponse ? await errorDetail(failedResponse) : undefined,
-            ),
-            "provider-error",
-            1,
-            last,
-          );
-        }
-        emit(() => {
-          const choice = payload.choices?.[0];
-          const calls = choice?.message ? toolCalls(choice.message) : [];
-          const answered =
-            calls.length === 0 &&
-            !payload.error &&
-            !FAILED_FINISH.has(String(choice?.finish_reason)) &&
-            typeof choice?.message?.content === "string" &&
-            choice.message.content !== "";
-          return {
-            kind: "round",
-            round: roundNumber,
-            latencyMs: Math.max(0, Date.now() - roundStartedAt),
-            finish: calls.length > 0 ? "tool-calls" : answered ? "answer" : "other",
-            toolCalls: calls.length,
-            ...(payload.usage ? { usage: roundUsage(payload.usage) } : {}),
-          };
-        });
-        if (payload.error) {
-          return failure("DeepSeek returned a failed response.", "provider-error");
-        }
-
-        const choice = payload.choices?.[0];
-        const message = choice?.message;
-        if (!choice || !message) {
-          return failure("DeepSeek returned no response choice.", "malformed-response");
-        }
-        if (choice.finish_reason === "length") {
-          return failure("DeepSeek reached its output-token limit.", "output-limit");
-        }
-        if (choice.finish_reason === "content_filter") {
-          return failure("DeepSeek filtered the response content.", "content-filter");
-        }
-
-        const calls = toolCalls(message);
-        if (calls.length === 0) {
-          if (typeof message.content !== "string" || !message.content) {
-            return failure(
-              finalNoToolsRound
-                ? `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`
-                : "DeepSeek completed without a final text response.",
-              finalNoToolsRound ? "tool-budget-exhausted" : "no-final-answer",
-            );
-          }
-          opts.onChunk?.(message.content);
-          responseChars = message.content.length;
-          return {
-            stdout: message.content,
-            stderr: "",
-            code: 0,
-            ...(hasMeasuredUsage ? { usage } : {}),
-            invocation: invocation("completed"),
-          };
-        }
-        if (!withTools) {
-          return failure(
-            "DeepSeek attempted a tool call in an invocation with no tools.",
-            "policy-violation",
-          );
-        }
-        if (finalNoToolsRound) {
-          return failure(
-            `DeepSeek exhausted the ${MAX_TOOL_ROUNDS}-round repository tool budget without a final answer.`,
-            "tool-budget-exhausted",
-          );
-        }
-
-        messages.push({
-          role: "assistant",
-          content: typeof message.content === "string" ? message.content : null,
-          ...(typeof message.reasoning_content === "string"
-            ? { reasoning_content: message.reasoning_content }
-            : {}),
-          tool_calls: calls,
-        });
-        for (const call of calls) {
-          if (
-            typeof call.id !== "string" ||
-            typeof call.function?.name !== "string" ||
-            typeof call.function.arguments !== "string"
-          ) {
-            return failure("DeepSeek returned a malformed function call.", "malformed-response");
-          }
-          const bucket = knownToolNames.has(call.function.name)
-            ? call.function.name
-            : "other";
-          toolCallCounts[bucket] = (toolCallCounts[bucket] ?? 0) + 1;
-          const toolStartedAt = Date.now();
-          const name = call.function.name;
-          const rawArguments = call.function.arguments;
-          let content: string;
-          try {
-            // Non-null: `none` invocations returned above before any execution.
-            content = await tools!.execute(name, rawArguments);
-          } catch {
-            emit(() => ({
-              kind: "tool",
-              round: roundNumber,
-              tool: bucket,
-              observation: { outcome: "error" },
-              resultChars: 0,
-              latencyMs: Math.max(0, Date.now() - toolStartedAt),
-            }));
-            return failure(
-              "CodeWiki could not execute a DeepSeek repository tool.",
-              "tool-error",
-            );
-          }
-          toolResultChars += content.length;
-          const result = content;
-          emit(() => {
-            let observation: AgentToolObservation;
-            try {
-              observation = toolset
-                ? (toolset.observe?.(name, rawArguments, result) ?? observeToolResult(result))
-                : observeRepositoryToolCall(name, result);
-            } catch {
-              observation = { outcome: "error" };
-            }
-            return {
-              kind: "tool",
-              round: roundNumber,
-              tool: bucket,
-              observation,
-              resultChars: result.length,
-              latencyMs: Math.max(0, Date.now() - toolStartedAt),
-            };
-          });
-          messages.push({ role: "tool", tool_call_id: call.id, content });
-        }
       }
 
-      // Unreachable: every round returns a result or a failure above. Kept as
-      // the typed fallthrough for the loop.
-      return failure(
-        `DeepSeek exceeded the ${MAX_TOOL_ROUNDS}-round repository tool limit.`,
-        "tool-budget-exhausted",
-      );
+      if (payload === null) {
+        return { kind: "transient", cause: "malformed-body", message: "DeepSeek returned invalid JSON." };
+      }
+      const usage = payload.usage ? usageOf(payload.usage) : undefined;
+      const measured = usage ? { usage } : {};
+      if (payload.error) {
+        return {
+          kind: "failure",
+          reason: "provider-error",
+          message: "DeepSeek returned a failed response.",
+          responded: true,
+          ...measured,
+        };
+      }
+      const choice = payload.choices?.[0];
+      const message = choice?.message;
+      if (!choice || !message) {
+        return {
+          kind: "failure",
+          reason: "malformed-response",
+          message: "DeepSeek returned no response choice.",
+          responded: true,
+          ...measured,
+        };
+      }
+      if (choice.finish_reason === "insufficient_system_resource") {
+        return {
+          kind: "transient",
+          cause: "capacity",
+          message: "DeepSeek had insufficient inference capacity.",
+          ...measured,
+        };
+      }
+
+      const calls = functionCalls(message);
+      const state: DeepSeekTurnState = {
+        ...(typeof message.reasoning_content === "string"
+          ? { reasoning_content: message.reasoning_content }
+          : {}),
+        tool_calls: calls,
+      };
+      return {
+        kind: "response",
+        content: typeof message.content === "string" ? message.content : null,
+        toolCalls: calls.map(runtimeCall),
+        finish: finishOf(choice.finish_reason),
+        ...measured,
+        providerState: state,
+      };
     },
   };
+}
+
+/**
+ * The native DeepSeek Agent: the DeepSeek model adapter driven by CodeWiki's
+ * native runtime over the bounded, read-only repository tools (ADR-0042). It
+ * preserves the Agent port's one-shot text result. Thinking-mode assistant
+ * turns are replayed intact between tool rounds, as DeepSeek's protocol
+ * requires.
+ */
+export function createDeepSeekAgent(spec: DeepSeekAgentSpec): NativeAgent {
+  return createNativeAgent({
+    id: "deepseek",
+    adapter: createDeepSeekModel(spec),
+    effort: spec.effort ?? null,
+    ...(spec.policy ? { policy: spec.policy } : {}),
+    repositoryTools: DEEPSEEK_REPOSITORY_TOOLS,
+    createTools:
+      spec.createTools ??
+      ((cwd: string, scope?: readonly string[]) => createRepositoryToolExecutor(cwd, undefined, scope)),
+    ...(spec.sleep ? { sleep: spec.sleep } : {}),
+  });
 }

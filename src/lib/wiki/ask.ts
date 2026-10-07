@@ -22,7 +22,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Agent, AgentToolset } from "@/lib/agents";
+import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents";
 import { loadPageBodyCorpus, pageBodyHits } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
@@ -134,6 +134,35 @@ function limitArg(value: unknown, fallback: number): number {
 }
 
 /**
+ * The bounded trace record of one Ask tool result (COD-209). Ask's tools
+ * answer with their payload on success and `{ error }` otherwise, not the
+ * repository tools' `{ ok }`, so they say for themselves which is which.
+ * Counts only: never a hit, a query, or Page text.
+ */
+export function observeAskTool(content: string): AgentToolObservation {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(content);
+  } catch {
+    return { outcome: "error" };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { outcome: "error" };
+  const record = parsed as Record<string, unknown>;
+  if (typeof record.error === "string") {
+    if (record.error.startsWith("Unknown tool")) return { outcome: "unknown-tool" };
+    if (record.error.includes(" requires ")) return { outcome: "invalid-arguments" };
+    if (record.error.startsWith("No page matches") || record.error.includes("no routing map")) {
+      return { outcome: "not-found" };
+    }
+    return { outcome: "error" };
+  }
+  for (const key of ["hits", "related", "capabilities"]) {
+    if (Array.isArray(record[key])) return { outcome: "ok", items: (record[key] as unknown[]).length };
+  }
+  return { outcome: "ok" };
+}
+
+/**
  * The API-transport binding of the Ask toolset: the same operations the MCP
  * server exposes, executed in-process against an explicitly resolved
  * WikiTarget (the app adapter's resolution, not the agent adapter's — this
@@ -219,6 +248,7 @@ export function buildAskToolset(target: { cwd: string; wikiDir: string }): Agent
   return {
     definitions,
     systemInstruction: ASK_SYSTEM_INSTRUCTION,
+    observe: (_name, _rawArguments, content) => observeAskTool(content),
     async execute(name, rawArguments) {
       const args = parseArgs(rawArguments);
       switch (name) {

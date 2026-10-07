@@ -11,11 +11,12 @@
  * — or a future switch to exact CLI `usage` — out of this layer entirely.
  */
 
-import type {
-  Agent,
-  AgentAttribution,
-  AgentInvocationTelemetry,
-  AgentUsage,
+import {
+  agentIdentity,
+  type Agent,
+  type AgentAttribution,
+  type AgentInvocationTelemetry,
+  type AgentUsage,
 } from "./agent";
 
 /** One observed invocation: the prompt sent and the response received. */
@@ -45,11 +46,7 @@ export function meteredAgent(
   onCall: (call: AgentCall) => void,
 ): Agent {
   return {
-    id: agent.id,
-    version: agent.version,
-    model: agent.model,
-    effort: agent.effort,
-    toolChannel: agent.toolChannel,
+    ...agentIdentity(agent),
     async invoke(prompt, opts) {
       const startedAt = Date.now();
       const res = await agent.invoke(prompt, opts);
