@@ -117,7 +117,7 @@ The **Live endpoint**'s read-only "does something already do X?" query — an Ag
 _Avoid_: Method search, symbol search, code search (it searches authored intent, not raw code — that is what grep is for)
 
 **Ask**:
-The read-only conversational overlay that answers questions no single **Page** answers — an **Agent** retrieves through the shared read operations (`search_wiki`, `get_page`, *find related*), quotes Page bodies verbatim, and lands every answer on **Page id**-validated links; when the wiki cannot answer, Ask says so and offers the miss to the **Gap list** instead of reading source. Strictly synthesis: recall belongs to body search. Grounding is checked server-side (slugs against the **Routing map**, quotes against the body), never trusted from the Agent (ADR-0052).
+The read-only conversational overlay that answers questions no single **Page** answers — an **Agent** retrieves through the shared read operations (`search_wiki`, `get_page`, *find related*), quotes Page bodies verbatim, and lands every answer on **Page id**-validated links; when the wiki cannot answer, Ask says so and offers the miss to the **Gap list** instead of reading source. Strictly synthesis: recall belongs to body search. Grounding is checked server-side (slugs against the **Routing map**, quotes against the body), never trusted from the Agent (ADR-0052). A locate question asked of the frozen DeepSeek configuration may first be answered by a cheaper configuration, and falls back once to the asked-for one when that answer fails the same grounding checks (ADR-0069).
 _Avoid_: Chat, chatbot, wiki chat (too generic beside Agent conversations at large), assistant, Q&A
 
 ### Targeting

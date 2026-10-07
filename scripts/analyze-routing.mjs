@@ -119,3 +119,64 @@ if (routedArm && fallbackArm && retrieval.size) {
     console.log(`${id} | ${kindOf.get(id)} | ${d.route} | ${d.reasons.join(",")} | conf ${d.confidence} | top ${d.features.topScore} margin ${d.features.margin} | kinds ${d.features.kinds.join("+")}`);
   }
 }
+
+// --compare: the routed run against always-fallback, with the routing
+// decisions and fallbacks each routed trial's trace recorded.
+const compareAt = args.indexOf("--compare");
+if (compareAt !== -1) {
+  const [fallbackRun, routedRun] = [args[compareAt + 1], args[compareAt + 2]];
+  // DeepSeek list prices for deepseek-v4-flash, peak, USD per million tokens
+  // (api-docs.deepseek.com/quick_start/pricing, read 2026-10-07).
+  const PRICE = { cacheHit: 0.006, cacheMiss: 0.3, output: 1.2 };
+  const cost = (u) =>
+    ((u.inputTokens - (u.cachedInputTokens ?? 0)) * PRICE.cacheMiss + (u.cachedInputTokens ?? 0) * PRICE.cacheHit + u.outputTokens * PRICE.output) / 1e6;
+  const routing = new Map();
+  const dir = join("bench/traces", routedRun);
+  for (const file of readdirSync(dir)) {
+    const events = readFileSync(join(dir, file), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const start = events.find((e) => e.kind === "trial-start");
+    const event = events.find((e) => e.kind === "ask-routing");
+    if (start && event) routing.set(`${start.caseId}#${start.trialIndex}`, event.routing);
+  }
+  const fb = trials(fallbackRun);
+  const rt = trials(routedRun);
+  const summarize = (rows, label) => {
+    const s = stats(rows);
+    const usage = rows.map((r) => r.usage?.value).filter(Boolean);
+    const dollars = usage.map(cost);
+    return { label, ...s, cost: mean(dollars), totalCost: dollars.reduce((a, b) => a + b, 0) };
+  };
+  const routedRows = rt.filter((r) => routing.get(`${r.caseId}#${r.trialIndex}`)?.decision.route === "routed");
+  const routedKeys = new Set(routedRows.map((r) => r.caseId));
+  const rows = [
+    summarize(fb, "always-fallback · all"),
+    summarize(rt, "routed policy · all"),
+    summarize(fb.filter((r) => routedKeys.has(r.caseId)), "always-fallback · routed questions"),
+    summarize(routedRows, "routed policy · routed turns"),
+  ];
+  console.log("\nrun | n | success | strict precision | unverified-quote trials | failed | p50 s | mean s | in | cached | out | mean cost | total cost");
+  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
+  for (const s of rows) {
+    console.log(
+      `${s.label} | ${s.n} | ${pct(s.success)} | ${pct(s.strictPrecision)} | ${pct(s.unverified)} | ${s.failed} | ${(s.p50ms / 1000).toFixed(1)} | ${(s.meanMs / 1000).toFixed(1)} | ${(s.input / 1000).toFixed(1)}k | ${(s.cached / 1000).toFixed(1)}k | ${(s.output / 1000).toFixed(2)}k | $${s.cost.toFixed(5)} | $${s.totalCost.toFixed(4)}`,
+    );
+  }
+  const records = [...routing.values()];
+  const routedN = records.filter((r) => r.decision.route === "routed").length;
+  const fellBack = records.filter((r) => r.fallback !== null);
+  const causes = {};
+  for (const r of fellBack) causes[r.fallback] = (causes[r.fallback] ?? 0) + 1;
+  const reasons = {};
+  for (const r of records) for (const reason of r.decision.reasons) reasons[reason] = (reasons[reason] ?? 0) + 1;
+  console.log(`\nrouted ${routedN}/${records.length} turns (${pct(routedN / records.length)}); fell back ${fellBack.length} (${pct(fellBack.length / Math.max(1, routedN))} of routed)`);
+  console.log("fallback causes:", JSON.stringify(causes));
+  console.log("decision reasons:", JSON.stringify(reasons));
+  console.log("max attempts in one turn:", Math.max(...records.map((r) => r.attempts.length)));
+  console.log("\nper routed question: fallback success / routed success");
+  for (const id of [...routedKeys].sort()) {
+    const f = fb.filter((r) => r.caseId === id);
+    const t = rt.filter((r) => r.caseId === id);
+    const fbk = t.filter((r) => routing.get(`${r.caseId}#${r.trialIndex}`)?.fallback).length;
+    console.log(`${id} | ${f.filter((r) => r.success).length}/${f.length} | ${t.filter((r) => r.success).length}/${t.length} | fell back ${fbk}`);
+  }
+}

@@ -529,6 +529,8 @@ describe("runAskTurn with routing (COD-208)", () => {
       { configuration: ROUTED_ASK_CONFIGURATION, outcome: "answered", cause: null, durationMs: 10 },
     ]);
     expect(record.fallback).toBeNull();
+    // The record names the pack the decision and the routed attempt read.
+    expect(record.packId).toMatch(/^[0-9a-f]{64}$/);
     expect(routedAgent.calls).toHaveLength(1);
     expect(fallbackAgent.calls).toHaveLength(0);
   });

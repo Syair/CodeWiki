@@ -347,6 +347,7 @@ describe("summarizeTrial", () => {
       kind: "ask-routing",
       routing: {
         decision,
+        packId: "a".repeat(64),
         attempts: [
           { configuration: decision.configuration, outcome: "failed", cause: "malformed", durationMs: 5 },
           { configuration: { ...FROZEN_ASK_CONFIGURATION }, outcome: "answered", cause: null, durationMs: 9 },

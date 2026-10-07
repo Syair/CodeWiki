@@ -238,6 +238,11 @@ export type AskAttemptRecord = {
 /** What a trace keeps of one routed Ask turn: no question text, no answer. */
 export type AskRoutingRecord = {
   decision: AskRouteDecision;
+  /**
+   * The EvidencePack the decision read its retrieval from, and the routed
+   * attempt answered from: its id, never its evidence.
+   */
+  packId: string;
   attempts: AskAttemptRecord[];
   /** The cause that started the fallback attempt, or null when none ran. */
   fallback: AskFallbackCause | null;

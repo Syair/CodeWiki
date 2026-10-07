@@ -751,7 +751,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
     );
     const attempts: AskAttemptRecord[] = [];
     const record = (fallback: AskFallbackCause | null) =>
-      routing.onRecord?.({ decision, attempts, fallback });
+      routing.onRecord?.({ decision, packId: routedEvidence.packId, attempts, fallback });
 
     let fallback: AskFallbackCause | null = null;
     if (decision.route === "routed") {

@@ -165,6 +165,14 @@ baseline's.
   treatment records the resolved policy. Each trace records the plan as an
   `impact-plan` event, which names Pages by id and carries each Page's reason,
   confidence and evidence-chain digest.
+- `--routing` (COD-208) routes each `qa` trial under the Ask routing policy
+  (ADR-0069): a locate question goes to `deepseek-v4-flash` with thinking off
+  and an 8k EvidencePack, and falls back once to the run's Agent. The treatment
+  records the policy. Each trace records an `ask-routing` event with the
+  decision, its features, the pack id and every attempt, but no question text.
+  Both attempts' usage counts toward the trial. `scripts/analyze-routing.mjs`
+  compares arms by question kind and a routed run against always-fallback. See
+  `bench/experiments/cod-208-routing.md`.
 
 ### Impact replay (COD-210)
 
