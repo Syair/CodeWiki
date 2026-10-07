@@ -67,6 +67,7 @@ import {
   pruneRuns,
   recordingAgent,
   toCall,
+  withCaseAnchor,
   writeTrace,
   writeTranscript,
 } from "./bench-drivers";
@@ -104,6 +105,8 @@ type Args = {
   manifest: string;
   /** Keep each trial's full, redacted exchange (COD-209). Off by default. */
   transcripts: boolean;
+  /** Run only these case ids, from any set. Such a run is never a baseline. */
+  cases: string[];
 };
 
 class UsageError extends Error {}
@@ -117,6 +120,7 @@ function parseArgs(argv: readonly string[]): Args {
     effort: DEFAULT_EFFORT,
     manifest: DEFAULT_MANIFEST,
     transcripts: false,
+    cases: [],
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -167,6 +171,9 @@ function parseArgs(argv: readonly string[]): Args {
       case "--transcripts":
         args.transcripts = true;
         break;
+      case "--case":
+        args.cases.push(need());
+        break;
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -183,12 +190,15 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
 
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
+             [--case ID]...
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
 
 A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
+--case runs just the named cases, from any set; the result is local and
+is not comparable with a full run.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -226,7 +236,15 @@ async function main(): Promise<number> {
       throw err instanceof ManifestError ? err : err;
     },
   );
-  const cases = selectCases(manifest, args.set);
+  let cases = selectCases(manifest, args.set);
+  if (args.cases.length) {
+    const unknown = args.cases.filter((id) => !manifest.cases.some((c) => c.id === id));
+    if (unknown.length) {
+      console.error(`error: no case with id ${unknown.map((id) => `"${id}"`).join(", ")}`);
+      return 2;
+    }
+    cases = manifest.cases.filter((c) => args.cases.includes(c.id));
+  }
   if (!cases.length) {
     console.error(`error: no cases in set "${args.set}"`);
     return 1;
@@ -288,6 +306,8 @@ async function main(): Promise<number> {
     caseSet: args.set,
     scorerVersion: manifest.scorerVersion,
     trials: args.trials,
+    // Present only when filtered, so a partial run never lines up with a full one.
+    ...(args.cases.length ? { caseIds: cases.map((c) => c.id) } : {}),
   };
 
   console.log(
@@ -320,23 +340,11 @@ async function main(): Promise<number> {
       [...casesByAnchor(manifest, cases).keys()].join(", "),
   );
 
-  // `diff` has no driver yet. Skipping it loudly beats recording fabricated
-  // failures that would enter the distributions as if they were measurements.
-  const runnable = cases.filter((c) => c.workflow !== "diff");
-  const skipped = cases.length - runnable.length;
-  if (skipped > 0) {
-    console.warn(`skipped    ${skipped} diff case(s) — no driver yet (COD-205)`);
-  }
-  if (runnable.length === 0) {
-    console.error("error: every case in this set needs a driver that does not exist yet");
-    return 1;
-  }
-
   const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
   const trials: BenchTrial[] = [];
   const secrets = args.transcripts ? await knownSecrets() : null;
 
-  for (const benchCase of runnable) {
+  for (const benchCase of cases) {
     for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {
       const trial = await runTrial({
         runId,
@@ -358,7 +366,9 @@ async function main(): Promise<number> {
   }
 
   const run = aggregateRun(runId, { environment, treatment }, trials);
-  const written = await writeRunArtifacts(repoRoot, run, trials);
+  const written = await writeRunArtifacts(repoRoot, run, trials, {
+    local: args.cases.length > 0,
+  });
   await pruneRuns(repoRoot, TRACES_DIR, DEFAULT_RETAINED_RUNS);
   if (args.transcripts) await pruneRuns(repoRoot, TRANSCRIPTS_DIR, DEFAULT_RETAINED_RUNS);
 
@@ -423,7 +433,7 @@ async function runTrial(input: {
   let thrown = false;
 
   try {
-    const result = await withAnchor(repoRoot, anchorSha, (anchor) =>
+    const result = await withCaseAnchor(repoRoot, benchCase, anchorSha, (anchor) =>
       driveCase(benchCase, agent, anchor),
     );
     verdict = result.verdict;

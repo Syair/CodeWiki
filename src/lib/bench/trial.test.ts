@@ -154,6 +154,32 @@ describe("observeCalls", () => {
   });
 });
 
+describe("buildTrial without an Agent call (COD-212)", () => {
+  const verdict = { success: true, scores: { recall: 1, precision: 1, f1: 1 }, notes: {} };
+  const base = {
+    runId: "r",
+    caseId: "diff-a",
+    workflow: "diff" as const,
+    trialIndex: 0,
+    durationMs: 10,
+    calls: [],
+  };
+
+  it("records a scored trial that needed no Agent as a completed zero", () => {
+    const t = buildTrial({ ...base, verdict, thrown: false });
+    expect(t.failure).toBeNull();
+    expect(t.telemetry.terminalReason).toBe("completed");
+    expect(t.telemetry.apiRounds).toEqual({ source: "provider", value: 0 });
+    expect(t.usage).toEqual({ source: "provider", value: { inputTokens: 0, outputTokens: 0 } });
+  });
+
+  it("still records a trial that threw before any call as an error", () => {
+    const t = buildTrial({ ...base, verdict: null, thrown: true });
+    expect(t.failure).toBe("error");
+    expect(t.usage).toEqual({ source: "unavailable" });
+  });
+});
+
 describe("classifyFailure", () => {
   it("returns null for a clean trial that produced an output", () => {
     expect(

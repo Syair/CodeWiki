@@ -220,8 +220,11 @@ export async function writeRunArtifacts(
   repoRoot: string,
   run: RunAggregate,
   trials: readonly BenchTrial[],
+  /** `local`: a partial run, which is never a baseline whatever its set. */
+  opts: { local?: boolean } = {},
 ): Promise<WrittenRun> {
-  const dir = join(repoRoot, resultsDir(run.fingerprint.environment.caseSet), run.runId);
+  const base = opts.local ? LOCAL_RESULTS_DIR : resultsDir(run.fingerprint.environment.caseSet);
+  const dir = join(repoRoot, base, run.runId);
   await mkdir(dir, { recursive: true });
 
   const trialsPath = join(dir, "trials.jsonl");

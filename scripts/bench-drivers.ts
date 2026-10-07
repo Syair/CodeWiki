@@ -19,9 +19,10 @@ import type { Agent, AgentInvokeOptions, AgentResult } from "@/lib/agents/agent"
 import { AGENTS } from "@/lib/agents/catalog";
 import { getDeepSeekCredential } from "@/lib/agents/credentials";
 import type { AgentCall } from "@/lib/agents/metered";
-import type { Anchor } from "@/lib/bench/anchor";
-import { flowOutputOf, qaOutputOf } from "@/lib/bench/outputs";
-import { scoreFlow, scoreQa } from "@/lib/bench/scorers";
+import type { Anchor, DiffAnchor } from "@/lib/bench/anchor";
+import { withAnchor, withDiffAnchor } from "@/lib/bench/anchor";
+import { diffOutputOf, flowOutputOf, qaOutputOf } from "@/lib/bench/outputs";
+import { scoreDiff, scoreFlow, scoreQa } from "@/lib/bench/scorers";
 import { TRACES_DIR, TRANSCRIPTS_DIR } from "@/lib/bench/serialize";
 import type { TraceEvent, TraceRecorder } from "@/lib/bench/trace";
 import { digestText, traceToJsonl } from "@/lib/bench/trace";
@@ -29,14 +30,18 @@ import { renderTranscript, runsToPrune } from "@/lib/bench/transcript";
 import { terminalReasonOf } from "@/lib/bench/trial";
 import type {
   BenchCase,
+  DiffOutput,
   FlowOutput,
   QaOutput,
   ScorerVerdict,
 } from "@/lib/bench/types";
+import { checkDriftForPaths } from "@/lib/drift/affected";
+import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { runAskTurn } from "@/lib/wiki/ask";
 import { generatePage } from "@/lib/wiki/generate-page";
 import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
+import { refreshPages } from "@/lib/wiki/page-refresh";
 import { readPage } from "@/lib/wiki/read";
 import type { Reference } from "@/lib/wiki/schema";
 
@@ -52,7 +57,8 @@ export type Invocation = { prompt: string; result: AgentResult };
  */
 export type DriveResult =
   | { workflow: "qa"; output: QaOutput | null; verdict: ScorerVerdict | null }
-  | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict };
+  | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict }
+  | { workflow: "diff"; output: DiffOutput; verdict: ScorerVerdict };
 
 /**
  * Wrap an Agent so every invocation is captured in full.
@@ -251,11 +257,75 @@ async function publishedReferences(
   return splitPage(page.source)?.frontmatter.references ?? [];
 }
 
-/** Dispatch one case to its workflow driver. */
+/** The References a Page carries on disk now, or none when it is gone. */
+async function pageReferences(wikiDir: string, slug: string): Promise<Reference[]> {
+  const page = await readPage(slug, wikiDir);
+  if (!page) return [];
+  return splitPage(page.source)?.frontmatter.references ?? [];
+}
+
+/**
+ * Diff refresh (COD-212), the way CodeWiki does it: find the Pages citing a
+ * changed file, refresh the ones the drift check calls stale or broken, and
+ * read the wiki back afterwards.
+ *
+ * Fresh Pages are not refreshed: their citations still hash the same, so the
+ * matcher has already decided they were unaffected, and that decision is part
+ * of what the case measures. `unknown` Pages are not refreshed either, since
+ * refresh would refuse them; if gold needs one, the miss is the measurement.
+ */
+async function driveDiff(agent: Agent, anchor: DiffAnchor): Promise<DiffOutput> {
+  // The anchor's private tracking ref is this run's trunk (see acquireDiffAnchor).
+  // Trials run one at a time, so a process-wide override is scoped by the finally.
+  const previous = process.env[TRUNK_REMOTE_ENV];
+  process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
+  try {
+    return await refreshAffected(agent, anchor);
+  } finally {
+    if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
+    else process.env[TRUNK_REMOTE_ENV] = previous;
+  }
+}
+
+async function refreshAffected(agent: Agent, anchor: DiffAnchor): Promise<DiffOutput> {
+  const affected = await checkDriftForPaths(
+    { cwd: anchor.root, wikiDir: anchor.wikiDir },
+    anchor.changedPaths,
+  );
+  if (!affected.ok) throw new Error(`drift check failed: ${affected.message}`);
+
+  const slugToPageId = new Map(
+    affected.pages.flatMap((page) => (page.id ? [[page.slug, page.id] as const] : [])),
+  );
+  const stale = affected.pages
+    .filter((page) => page.state === "stale" || page.state === "broken")
+    .map((page) => page.slug);
+
+  const refreshed = stale.length
+    ? (
+        await refreshPages({
+          agent,
+          cwd: anchor.root,
+          wikiDir: anchor.wikiDir,
+          slugs: stale,
+          // A throwaway wiki in a temporary worktree: nothing here acts for a
+          // human, so it runs as the Unattended run it is (ADR-0059).
+          authority: "unattended",
+        })
+      ).pages
+    : [];
+
+  const referencesAfter = (
+    await Promise.all(refreshed.map(({ slug }) => pageReferences(anchor.wikiDir, slug)))
+  ).flat();
+  return diffOutputOf(refreshed, referencesAfter, slugToPageId);
+}
+
+/** Dispatch one case to its workflow driver. A diff case needs a {@link DiffAnchor}. */
 export async function driveCase(
   benchCase: BenchCase,
   agent: Agent,
-  anchor: Anchor,
+  anchor: Anchor | DiffAnchor,
 ): Promise<DriveResult> {
   if (benchCase.workflow === "qa") {
     const result = await runAskTurn({
@@ -286,5 +356,21 @@ export async function driveCase(
     return { workflow: "flow", output, verdict: scoreFlow(benchCase, output) };
   }
 
-  throw new Error(`no driver for workflow "${benchCase.workflow}"`);
+  if (!("changedPaths" in anchor)) {
+    throw new Error(`diff case "${benchCase.id}" needs a diff anchor`);
+  }
+  const output = await driveDiff(agent, anchor);
+  return { workflow: "diff", output, verdict: scoreDiff(benchCase, output) };
+}
+
+/** Check out the right anchor for a case, run `fn`, and release it. */
+export function withCaseAnchor<T>(
+  repoRoot: string,
+  benchCase: BenchCase,
+  manifestAnchor: string,
+  fn: (anchor: Anchor | DiffAnchor) => Promise<T>,
+): Promise<T> {
+  return benchCase.workflow === "diff"
+    ? withDiffAnchor(repoRoot, benchCase.shaBefore, benchCase.shaAfter, fn)
+    : withAnchor(repoRoot, manifestAnchor, fn);
 }

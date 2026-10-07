@@ -129,6 +129,12 @@ contain what every seeding Agent missed**, and those omissions are the ones that
 permanently inflate recall. So finish by reading the code and asking what is
 absent — that step is the entire reason this is not automated.
 
+## Running one case
+
+`pnpm bench --case <id>` runs only the named cases, from any set, and may be
+repeated. The run writes under `bench/local/` whatever `--set` says, and its
+fingerprint carries `caseIds`, so it never lines up with a full run.
+
 ## Results
 
 | artifact | location | committed | free text |
@@ -175,12 +181,15 @@ keep the newest 20 runs.
 
 ## Known gaps
 
-- **No `diff` driver.** `qa` and `flow` run end to end; `diff` cases are skipped
-  with a warning rather than recorded as failures, so nothing fabricated enters
-  the distributions. Wiring it needs `checkDriftForPaths`
-  (`src/lib/drift/affected.ts:35`) to identify affected Pages, and an anchor
-  that checks out `shaAfter` then restores `.codewiki/` from `shaBefore` — the
-  wiki describes the old code, which is the whole point of the workflow.
+- **One diff case.** The `diff` driver (COD-212) checks out `shaAfter`,
+  restores `.codewiki/` from `shaBefore`, and commits that on the temporary
+  worktree, so the old wiki sits over the new code in a clean tree. It points
+  a private tracking ref (`refs/remotes/codewiki-bench-<hex>/<trunk>`, deleted
+  on release) at that commit and names it in `CODEWIKI_TRUNK_REMOTE`, because
+  refresh stamps only from the trunk's first-parent line (ADR-0040) and a gold
+  `shaAfter` is usually a branch commit. It then refreshes the Pages the drift
+  check calls stale or broken. The one annotated case covers neither a deleted
+  symbol nor a Page the matcher misses; see its note in `manifest.yaml`.
 - **Read-path retrieval needs the API transport.** A CLI Agent's reads are
   internal to its process, so reference configs report `toolRetrieval:
   unavailable`. COD-207 and COD-211 move the read path; compare their runs

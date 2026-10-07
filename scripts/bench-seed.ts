@@ -209,6 +209,8 @@ function candidateKeys(result: Awaited<ReturnType<typeof driveCase>>): string[] 
   if (result.workflow === "qa") {
     return result.output ? [...new Set(result.output.pages)] : [];
   }
+  // Diff gold is hand-annotated (the seeder refuses diff cases above).
+  if (result.workflow === "diff") return [];
   return [...new Set(result.output.references.map((r) => `${r.path}::${r.symbol}`))];
 }
 
