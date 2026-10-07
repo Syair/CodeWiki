@@ -17,15 +17,21 @@
  * An empty answer is only ever `not-found` when the scan covered every
  * candidate. A scan a bound or an unreadable file cut short says `incomplete`
  * instead, because "not in the files I got to" is not "not in the repository".
+ *
+ * A call reads many files, so it never holds more of them than it must: a
+ * file keeps only its matching lines past its own read, a file the parser
+ * needs is read again when parsed, and a file over the parse limit is
+ * streamed, never loaded.
  */
 
 import type { Node } from "web-tree-sitter";
 
+import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
 import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/drift/symbol-index";
 import type { ResolvedSymbol } from "@/lib/drift/symbol";
 import { declarationNameNode } from "@/lib/drift/languages";
 import { langForPath, withTree, type LangId } from "@/lib/drift/treesitter";
-import { MAX_LINES } from "@/lib/source/window";
+import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
 
@@ -134,6 +140,17 @@ export const SYMBOL_TOOL_NAMES: ReadonlySet<string> = new Set(
   SYMBOL_TOOL_DEFINITIONS.map((tool) => tool.function.name),
 );
 
+/** A file larger than the read allowed, left unread. */
+export type OversizedSource = { oversized: true };
+
+/** Lines of one file containing a literal, as a streamed scan keeps them. */
+export type StreamedLines = {
+  /** At most the requested number, each cut to its first SCAN_LINE_CHARS characters. */
+  matches: { line: number; text: string }[];
+  /** Matching lines, counted to one past the requested number. */
+  found: number;
+};
+
 /** What the executor lends a symbol call. */
 export type SymbolToolContext = {
   /** The invocation's file universe, sorted. */
@@ -141,8 +158,17 @@ export type SymbolToolContext = {
   allowed: ReadonlySet<string>;
   /** The executor's own error for a path outside the universe. */
   pathError: string;
-  /** The file's text through the executor's containment and scope gates, or null. */
-  readSource(path: string): Promise<string | null>;
+  /**
+   * The file's text through the executor's containment and scope gates; a
+   * file over `maxBytes` is left unread. Null when it cannot be read.
+   */
+  readSource(path: string, maxBytes: number): Promise<string | OversizedSource | null>;
+  /**
+   * The lines containing `query` (case-sensitive), streamed through the same
+   * gates with bounded memory whatever the file's size. Null when it cannot
+   * be read.
+   */
+  scanSource(path: string, query: string, maxMatches: number): Promise<StreamedLines | null>;
 };
 
 type Args = Record<string, unknown>;
@@ -171,10 +197,16 @@ function wordPattern(bare: string): RegExp {
   return new RegExp(`(?<![\\w$])${bare.replace(/\$/g, "\\$")}(?![\\w$])`);
 }
 
-function lineMatches(path: string, text: string, word: RegExp): LineMatch[] {
-  return text
-    .split("\n")
-    .flatMap((line, i) => (word.test(line) ? [{ path, line: i + 1, text: clip(line, MAX_LINE_CHARS) }] : []));
+/** The first `max` lines of `text` where `word` occurs, and whether there are more. */
+function lineMatches(path: string, text: string, word: RegExp, max: number): { lines: LineMatch[]; cut: boolean } {
+  const lines: LineMatch[] = [];
+  const all = text.split("\n");
+  for (let i = 0; i < all.length; i++) {
+    if (!word.test(all[i])) continue;
+    if (lines.length === max) return { lines, cut: true };
+    lines.push({ path, line: i + 1, text: clip(all[i], MAX_LINE_CHARS) });
+  }
+  return { lines, cut: false };
 }
 
 /** `.`, `./`, `/` and the like: a spelling of the root, which narrows nothing. */
@@ -202,7 +234,21 @@ function candidatesOf(
   return within.length > 0 ? within : null;
 }
 
-type ContainingFile = { path: string; text: string; lang: LangId | null };
+/** A candidate that contains the name: at most its matching lines, never its text. */
+type ContainingFile = {
+  path: string;
+  lang: LangId | null;
+  /**
+   * Lines where the name occurs as a word, at most the scan's per-file count,
+   * for a file that can only answer by line: no grammar covers it, or it is
+   * oversized. Empty for a file the parse pass reads again anyway.
+   */
+  lines: LineMatch[];
+  /** The file has more matching lines than `lines` holds. */
+  cut: boolean;
+  /** Over MAX_CITED_FILE_BYTES: streamed for its lines, and never parseable. */
+  oversized: boolean;
+};
 
 type Scan = {
   /** Files whose text contains the name, in scan order. */
@@ -214,29 +260,73 @@ type Scan = {
 
 /**
  * Read the candidates and keep those whose text contains `bare`, the cheap
- * filter that decides what is worth parsing.
+ * filter that decides what is worth parsing. A file that can only answer by
+ * line keeps up to `linesPerFile` of its matching lines. No text outlives its
+ * own file's turn, so however many files contain the name a call holds at
+ * most SCAN_CONCURRENCY texts at once.
  *
  * Files a grammar covers go first, each group in path order: past the read
  * budget it is the docs that go unread rather than the code, and a result
  * limit keeps syntax answers ahead of line matches.
  */
-async function scanFor(ctx: SymbolToolContext, candidates: readonly string[], bare: string): Promise<Scan> {
+async function scanFor(
+  ctx: SymbolToolContext,
+  candidates: readonly string[],
+  bare: string,
+  linesPerFile: number,
+): Promise<Scan> {
   const ordered = [
     ...candidates.filter((path) => langForPath(path) !== null),
     ...candidates.filter((path) => langForPath(path) === null),
   ];
   const read = ordered.slice(0, MAX_SYMBOL_READ_FILES);
+  const word = wordPattern(bare);
   let unreadable = 0;
-  const texts = await mapBounded(read, SCAN_CONCURRENCY, async (path) => {
-    const text = await ctx.readSource(path);
-    if (text === null) unreadable += 1;
-    return text !== null && text.includes(bare) ? text : null;
+  const scanned = await mapBounded(read, SCAN_CONCURRENCY, async (path): Promise<ContainingFile | null> => {
+    const lang = langForPath(path);
+    const source = await ctx.readSource(path, MAX_CITED_FILE_BYTES);
+    if (source === null) {
+      unreadable += 1;
+      return null;
+    }
+    if (typeof source === "string") {
+      if (!source.includes(bare)) return null;
+      if (lang !== null) return { path, lang, lines: [], cut: false, oversized: false };
+      return { path, lang, ...lineMatches(path, source, word, linesPerFile), oversized: false };
+    }
+    // Too large to parse, so only its lines can answer; a multi-megabyte
+    // lockfile or data file is streamed for them rather than loaded.
+    const streamed = await ctx.scanSource(path, bare, linesPerFile);
+    if (streamed === null) {
+      unreadable += 1;
+      return null;
+    }
+    if (streamed.found === 0) return null;
+    // Only a line's first SCAN_LINE_CHARS characters come back. Where those
+    // show the name only inside a longer word, a line that long may still
+    // hold it as one further on, so it stays: a lexical match, less precise,
+    // never missing.
+    const lines = streamed.matches
+      .filter((match) => word.test(match.text) || match.text.length >= SCAN_LINE_CHARS)
+      .map((match) => ({ path, line: match.line, text: clip(match.text, MAX_LINE_CHARS) }));
+    return { path, lang, lines, cut: streamed.found > streamed.matches.length, oversized: true };
   });
-  const containing = read.flatMap((path, index) => {
-    const text = texts[index];
-    return text === null ? [] : [{ path, text, lang: langForPath(path) }];
-  });
-  return { containing, filesScanned: read.length, missed: ordered.length - read.length + unreadable };
+  return {
+    containing: scanned.filter((file): file is ContainingFile => file !== null),
+    filesScanned: read.length,
+    missed: ordered.length - read.length + unreadable,
+  };
+}
+
+/**
+ * A containing file's text again, for the parse pass. Null when it has grown
+ * past the limit or gone out of reach since the scan, which the caller counts
+ * against completeness.
+ */
+async function textToParse(ctx: SymbolToolContext, file: ContainingFile): Promise<string | null> {
+  if (file.oversized) return null;
+  const source = await ctx.readSource(file.path, MAX_CITED_FILE_BYTES);
+  return typeof source === "string" ? source : null;
 }
 
 /**
@@ -261,16 +351,23 @@ export async function findSymbol(
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare, container } = splitSymbol(symbol);
 
-  const scan = await scanFor(ctx, candidates, bare);
-  const parseable = scan.containing.filter(
+  const scan = await scanFor(ctx, candidates, bare, LEXICAL_MATCHES_PER_FILE);
+  const grammar = scan.containing.filter(
     (file): file is ContainingFile & { lang: LangId } => file.lang !== null,
   );
-  const parsed = parseable.slice(0, MAX_SYMBOL_PARSE_FILES);
-  let unanalyzed = parseable.length - parsed.length;
-  const found = await mapBounded(parsed, SCAN_CONCURRENCY, async ({ path, text, lang }) => {
+  // An oversized file would only fail the parse, so it spends none of the
+  // budget; it goes unanalyzed, like every file past the budget.
+  const parsed = grammar.filter((file) => !file.oversized).slice(0, MAX_SYMBOL_PARSE_FILES);
+  let unanalyzed = grammar.length - parsed.length;
+  const found = await mapBounded(parsed, SCAN_CONCURRENCY, async (file) => {
+    const text = await textToParse(ctx, file);
+    if (text === null) {
+      unanalyzed += 1;
+      return [];
+    }
     try {
-      const index = await indexSymbols(text, lang);
-      return (index.get(bare) ?? []).map((entry) => ({ path, entry }));
+      const index = await indexSymbols(text, file.lang);
+      return (index.get(bare) ?? []).map((entry) => ({ path: file.path, entry }));
     } catch {
       // Oversized, or a tree the walk could not finish (a grammar that failed
       // to load, nesting deeper than the stack): this file goes unanalyzed and
@@ -280,12 +377,10 @@ export async function findSymbol(
     }
   });
 
-  const word = wordPattern(bare);
   const lexical: LineMatch[] = [];
   for (const file of scan.containing) {
     if (lexical.length >= MAX_LEXICAL_MATCHES) break;
-    if (file.lang !== null) continue;
-    lexical.push(...lineMatches(file.path, file.text, word).slice(0, LEXICAL_MATCHES_PER_FILE));
+    if (file.lang === null) lexical.push(...file.lines);
   }
 
   const all = found.flat();
@@ -338,8 +433,9 @@ export async function readSymbol(
   if (path === null || !ctx.allowed.has(path)) return { ok: false, error: ctx.pathError };
   const lang = langForPath(path);
   if (!lang) return { ok: false, error: SYMBOL_ERRORS.unsupported };
-  const text = await ctx.readSource(path);
+  const text = await ctx.readSource(path, MAX_CITED_FILE_BYTES);
   if (text === null) return { ok: false, error: ctx.pathError };
+  if (typeof text !== "string") return { ok: false, error: SYMBOL_ERRORS.oversized };
 
   let resolved: ResolvedSymbol | null;
   try {
@@ -411,6 +507,12 @@ function identifierOccurrences(root: Node, bare: string): { line: number; declar
   return out;
 }
 
+type FileReferences = {
+  references: (LineMatch & { kind: "declaration" | "use" | "match"; support: "syntax" | "lexical" })[];
+  /** Answered by line, with lines past the scan's per-file count left out. */
+  cut: boolean;
+};
+
 export async function findReferences(
   ctx: SymbolToolContext,
   args: Args,
@@ -422,39 +524,62 @@ export async function findReferences(
   const candidates = candidatesOf(ctx, args.path_prefix, normalize);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare } = splitSymbol(symbol);
-  const word = wordPattern(bare);
 
-  const scan = await scanFor(ctx, candidates, bare);
+  // One file's lines can fill any answer on their own, so a file keeps one
+  // more than an answer can show and counts the rest as a cut.
+  const linesPerFile = MAX_REFERENCE_RESULTS + 1;
+  const word = wordPattern(bare);
+  const scan = await scanFor(ctx, candidates, bare, linesPerFile);
   const parseable = new Set(
     scan.containing
-      .filter((file) => file.lang !== null)
+      .filter((file) => file.lang !== null && !file.oversized)
       .slice(0, MAX_SYMBOL_PARSE_FILES)
       .map((file) => file.path),
   );
-  const perFile = await mapBounded(scan.containing, SCAN_CONCURRENCY, async ({ path, text, lang }) => {
-    const lines = text.split("\n");
-    // A file past the parse budget, or one the parser could not finish, still
-    // answers, by line and marked lexical: less precise, never missing.
-    const occurrences =
-      lang && parseable.has(path)
-        ? await withTree(text, lang, (root) => identifierOccurrences(root, bare)).catch(() => null)
-        : null;
-    if (occurrences) {
-      const seen = new Set<string>();
-      return occurrences.flatMap(({ line, declaration }) => {
-        const key = `${line}:${declaration}`;
-        if (seen.has(key)) return [];
-        seen.add(key);
-        return [{ path, line, text: clip(lines[line - 1] ?? "", MAX_LINE_CHARS), kind: declaration ? "declaration" : "use", support: "syntax" as const }];
-      });
+  let unreadable = 0;
+  const perFile = await mapBounded(scan.containing, SCAN_CONCURRENCY, async (file): Promise<FileReferences> => {
+    // A file past the parse budget, too large to parse, or one the parser
+    // could not finish still answers, by line and marked lexical: less
+    // precise, never missing.
+    const byLine = ({ lines, cut }: { lines: LineMatch[]; cut: boolean }): FileReferences => ({
+      references: lines.map((match) => ({ ...match, kind: "match" as const, support: "lexical" as const })),
+      cut,
+    });
+    if (file.lang === null || file.oversized) return byLine(file);
+    const lang = file.lang;
+    const text = await textToParse(ctx, file);
+    if (text === null) {
+      unreadable += 1;
+      return { references: [], cut: false };
     }
-    return lineMatches(path, text, word).map((match) => ({ ...match, kind: "match", support: "lexical" as const }));
+    const occurrences = parseable.has(file.path)
+      ? await withTree(text, lang, (root) => identifierOccurrences(root, bare)).catch(() => null)
+      : null;
+    if (occurrences === null) return byLine(lineMatches(file.path, text, word, linesPerFile));
+    const lines = text.split("\n");
+    const seen = new Set<string>();
+    const references = occurrences.flatMap(({ line, declaration }) => {
+      const key = `${line}:${declaration}`;
+      if (seen.has(key)) return [];
+      seen.add(key);
+      return [{ path: file.path, line, text: clip(lines[line - 1] ?? "", MAX_LINE_CHARS), kind: declaration ? ("declaration" as const) : ("use" as const), support: "syntax" as const }];
+    });
+    return { references, cut: false };
   });
 
-  const references = perFile.flat();
-  const scanComplete = scan.missed === 0;
+  const references = perFile.flatMap((file) => file.references);
+  const scanComplete = scan.missed === 0 && unreadable === 0;
+  // A file that answered by line with some lines cut makes `total` a floor,
+  // and the answer says it is partial. A streamed file's kept lines can all
+  // be longer words, so with nothing kept its cut lines are no absence either.
+  const linesCut = perFile.some((file) => file.cut);
   if (references.length === 0) {
-    return { ok: false, error: scanComplete ? SYMBOL_ERRORS.notFound : SYMBOL_ERRORS.incomplete, scanComplete };
+    const established = scanComplete && !linesCut;
+    return {
+      ok: false,
+      error: established ? SYMBOL_ERRORS.notFound : SYMBOL_ERRORS.incomplete,
+      scanComplete: established,
+    };
   }
   return {
     ok: true,
@@ -462,6 +587,6 @@ export async function findReferences(
     total: references.length,
     filesScanned: scan.filesScanned,
     scanComplete,
-    truncated: references.length > limit || !scanComplete,
+    truncated: references.length > limit || !scanComplete || linesCut,
   };
 }

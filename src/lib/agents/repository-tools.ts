@@ -7,7 +7,7 @@ import {
   ALLOWED_SOURCE_EXTENSIONS,
   MAX_LINES,
   openSourceWindow,
-  readCappedSourceFile,
+  readSourceText,
   scanSourceFile,
   resolveRealRoot,
 } from "@/lib/source/window";
@@ -445,18 +445,36 @@ export function createRepositoryToolExecutor(
 
       if (toolSet === "symbols" && SYMBOL_TOOL_NAMES.has(name)) {
         const realRoot = await resolveRealRoot(cwd).catch(() => undefined);
+        // The same two gates read_file applies: the scoped allowlist's
+        // canonical path, then the source seam's containment check.
+        const gatedPath = async (path: string): Promise<string | null> =>
+          allowed.has(path) ? canonicalScopedPath(path) : null;
+        // A symbol call reads thousands of files. An errno the seam does not
+        // map (ELOOP from a link cycle) makes that one file unreadable, which
+        // the answer reports as an incomplete scan, rather than ending the
+        // Agent's whole invocation.
         const context: SymbolToolContext = {
           files,
           allowed,
           pathError: TOOL_ERRORS.path,
-          // The same two gates read_file applies: the scoped allowlist's
-          // canonical path, then the source seam's containment check.
-          readSource: async (path) => {
-            if (!allowed.has(path)) return null;
-            const readPath = await canonicalScopedPath(path);
+          readSource: async (path, maxBytes) => {
+            const readPath = await gatedPath(path);
             if (readPath === null) return null;
-            const read = await readCappedSourceFile(readPath, { cwd, realRoot });
-            return read.ok ? read.file.raw : null;
+            const read = await readSourceText(readPath, { cwd, realRoot, maxBytes }).catch(() => null);
+            if (!read?.ok) return null;
+            return read.text ?? { oversized: true };
+          },
+          scanSource: async (path, query, maxMatches) => {
+            const scanPath = await gatedPath(path);
+            if (scanPath === null) return null;
+            const scanned = await scanSourceFile(scanPath, {
+              cwd,
+              realRoot,
+              query,
+              caseSensitive: true,
+              maxMatches,
+            }).catch(() => null);
+            return scanned?.ok ? { matches: scanned.matches, found: scanned.found } : null;
           },
         };
         const answer =

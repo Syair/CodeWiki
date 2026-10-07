@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
 import { createFakeGit } from "@/lib/git";
 import { normalizeRepositoryPath } from "@/lib/repository-path";
-import { MAX_LINES } from "@/lib/source/window";
+import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 
 import {
   createRepositoryToolExecutor,
@@ -17,6 +17,7 @@ import {
 import {
   findReferences,
   findSymbol,
+  MAX_REFERENCE_RESULTS,
   MAX_SYMBOL_PARSE_FILES,
   MAX_SYMBOL_READ_FILES,
   SYMBOL_ERRORS,
@@ -43,6 +44,21 @@ vi.mock("@/lib/drift/symbol-index", async (importOriginal) => {
     resolveSymbol: async (source: string, lang: Parameters<typeof actual.resolveSymbol>[1], symbol: string) => {
       guard(source);
       return actual.resolveSymbol(source, lang, symbol);
+    },
+  };
+});
+
+// A tracked path the filesystem answers with an errno the source seam does not
+// map (a symlink cycle's ELOOP), which the seam rethrows. Mocked, because a
+// file symlink needs elevation on Windows.
+const { LOOPING } = vi.hoisted(() => ({ LOOPING: "src/loop.ts" }));
+vi.mock("@/lib/source/window", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/source/window")>();
+  return {
+    ...actual,
+    readSourceText: async (path: string, opts: Parameters<typeof actual.readSourceText>[1]) => {
+      if (path === LOOPING) throw Object.assign(new Error("ELOOP: too many symbolic links"), { code: "ELOOP" });
+      return actual.readSourceText(path, opts);
     },
   };
 });
@@ -296,6 +312,31 @@ describe("symbol-aware repository tools (COD-211)", () => {
     expect(outcomeOf("read_symbol", read)).toBe("unsupported");
   });
 
+  it("answers around a file the filesystem cannot read instead of failing the invocation", async () => {
+    const executor = tools(undefined, "symbols", [...FILES, LOOPING]);
+
+    for (const name of ["find_symbol", "find_references"]) {
+      const output = await call(executor, name, { symbol: "check" });
+      expect(output).toMatchObject({ ok: true, scanComplete: false, truncated: true });
+    }
+    const read = await call(executor, "read_symbol", { path: LOOPING, symbol: "check" });
+    expect(outcomeOf("read_symbol", read)).toBe("rejected");
+  });
+
+  it("streams a tracked file too large to parse, through the same gates", async () => {
+    const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
+    await writeFile(join(cwd, "lib", "lock.json"), `{\n"check": "1.0.0",\n${filler}}\n`, "utf8");
+    const executor = tools(undefined, "symbols", [...FILES, "lib/lock.json"]);
+
+    const found = await call(executor, "find_symbol", { symbol: "check" });
+    expect(found).toMatchObject({ ok: true, scanComplete: true, truncated: false });
+    expect(found.symbols.map((s: { id: string }) => s.id)).toEqual(["src/auth.ts#check"]);
+    expect(found.lexicalMatches).toEqual([{ path: "lib/lock.json", line: 2, text: '"check": "1.0.0",' }]);
+
+    const refs = await call(executor, "find_references", { symbol: "check" });
+    expect(refs.references.at(-1)).toMatchObject({ path: "lib/lock.json", line: 2, support: "lexical" });
+  });
+
   it("answers around a file the analysis cannot finish instead of failing the invocation", async () => {
     await writeFile(join(cwd, "src", "deep.ts"), `${UNANALYZABLE}\nexport function login() {}\n`, "utf8");
     const executor = tools(undefined, "symbols", [...FILES, "src/deep.ts"]);
@@ -391,16 +432,28 @@ describe("symbol tool scan bounds (COD-211)", () => {
   const context = (sources: Record<string, string | null>) => {
     const files = Object.keys(sources).sort();
     const reads: string[] = [];
+    const streams: string[] = [];
     const ctx: SymbolToolContext = {
       files,
       allowed: new Set(files),
       pathError: "outside",
-      async readSource(path) {
+      async readSource(path, maxBytes) {
         reads.push(path);
-        return sources[path] ?? null;
+        const text = sources[path] ?? null;
+        return text !== null && Buffer.byteLength(text, "utf8") > maxBytes ? { oversized: true } : text;
+      },
+      // scanSourceFile's contract: literal, by line, each kept line cut short.
+      async scanSource(path, query, maxMatches) {
+        streams.push(path);
+        const text = sources[path] ?? null;
+        if (text === null) return null;
+        const matches = text
+          .split("\n")
+          .flatMap((line, i) => (line.includes(query) ? [{ line: i + 1, text: line.slice(0, SCAN_LINE_CHARS) }] : []));
+        return { matches: matches.slice(0, maxMatches), found: Math.min(matches.length, maxMatches + 1) };
       },
     };
-    return { ctx, reads };
+    return { ctx, reads, streams };
   };
   const pad = (i: number) => String(i).padStart(5, "0");
 
@@ -461,5 +514,78 @@ describe("symbol tool scan bounds (COD-211)", () => {
     delete sources[`src/b${pad(MAX_SYMBOL_PARSE_FILES)}.ts`];
     const atBudget = await findSymbol(context(sources).ctx, { symbol: "login" }, normalizeRepositoryPath);
     expect(atBudget).toEqual({ ok: false, error: SYMBOL_ERRORS.notFound, scanComplete: true });
+  });
+
+  it("streams a file too large to parse instead of loading it, and never parses it", async () => {
+    const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
+    const sources: Record<string, string> = {
+      "src/lib/limits.ts": "export const DEFAULT_LIMIT = 5;\n",
+      // A lockfile-sized data file: one line names the constant, one only a longer word.
+      "data/huge.json": `{\n"DEFAULT_LIMITS": 1,\n"DEFAULT_LIMIT": 5,\n${filler}}\n`,
+      // Generated code past the parse limit that declares the name too.
+      "src/generated.ts": `export const DEFAULT_LIMIT = 9;\n${filler}`,
+    };
+    const { ctx, reads, streams } = context(sources);
+
+    const found = (await findSymbol(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    expect(found.symbols).toEqual([expect.objectContaining({ id: "src/lib/limits.ts#DEFAULT_LIMIT" })]);
+    expect(found.lexicalMatches).toEqual([{ path: "data/huge.json", line: 3, text: '"DEFAULT_LIMIT": 5,' }]);
+    // The generated file was never analyzed, so the answer cannot be the whole story.
+    expect(found).toMatchObject({ scanComplete: false, truncated: true });
+    expect(new Set(streams)).toEqual(new Set(["data/huge.json", "src/generated.ts"]));
+    // Read once to size it, never again to parse it; the file that is parsed
+    // is read again then, because the scan keeps no text.
+    expect(reads.filter((path) => path === "src/generated.ts")).toHaveLength(1);
+    expect(reads.filter((path) => path === "src/lib/limits.ts")).toHaveLength(2);
+
+    // find_references answers both large files by line, so it stays complete.
+    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    expect(refs).toMatchObject({ ok: true, scanComplete: true, truncated: false, total: 3 });
+    expect(refs.references).toEqual([
+      expect.objectContaining({ path: "src/generated.ts", line: 1, support: "lexical" }),
+      expect.objectContaining({ path: "src/lib/limits.ts", line: 1, kind: "declaration", support: "syntax" }),
+      expect.objectContaining({ path: "data/huge.json", line: 3, support: "lexical" }),
+    ]);
+  });
+
+  it("counts a file gone before its parse against completeness, never as an absence", async () => {
+    // The scan keeps no text, so a file is read again to be parsed.
+    const { ctx } = context({ "src/gone.ts": "// login is only mentioned here\n" });
+    let reads = 0;
+    const vanishing: SymbolToolContext = {
+      ...ctx,
+      readSource: async (path, maxBytes) => (++reads > 1 ? null : ctx.readSource(path, maxBytes)),
+    };
+    for (const tool of [findSymbol, findReferences]) {
+      reads = 0;
+      expect(await tool(vanishing, { symbol: "login" }, normalizeRepositoryPath)).toEqual({
+        ok: false,
+        error: SYMBOL_ERRORS.incomplete,
+        scanComplete: false,
+      });
+    }
+  });
+
+  it("keeps a line too long to check whole, since the name may lie past the part a stream keeps", async () => {
+    const long = `${"DEFAULT_LIMITS ".repeat(Math.ceil(SCAN_LINE_CHARS / 15))}DEFAULT_LIMIT`;
+    const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
+    const { ctx } = context({ "data/min.json": `${long}\n${filler}` });
+
+    const refs = (await findReferences(ctx, { symbol: "DEFAULT_LIMIT" }, normalizeRepositoryPath)) as Record<string, unknown>;
+    expect(refs).toMatchObject({ ok: true, total: 1, references: [{ path: "data/min.json", line: 1, support: "lexical" }] });
+  });
+
+  it("says when one file's lines were cut, and never calls an unexamined remainder an absence", async () => {
+    const many = Array.from({ length: MAX_REFERENCE_RESULTS + 20 }, () => "login();").join("\n");
+    const refs = (await findReferences(context({ "lib/many.rb": many }).ctx, { symbol: "login", limit: 5 }, normalizeRepositoryPath)) as Record<string, unknown>;
+    expect(refs).toMatchObject({ ok: true, total: MAX_REFERENCE_RESULTS + 1, truncated: true });
+
+    // Every line a stream kept names only a longer word; the word itself
+    // comes later, past what was kept.
+    const filler = "0123456789\n".repeat(Math.ceil(MAX_CITED_FILE_BYTES / 11) + 1);
+    const longer = Array.from({ length: MAX_REFERENCE_RESULTS + 5 }, () => '"loginHint": 1,').join("\n");
+    const { ctx } = context({ "data/big.json": `${longer}\n"login": 1\n${filler}` });
+    const hidden = await findReferences(ctx, { symbol: "login" }, normalizeRepositoryPath);
+    expect(hidden).toEqual({ ok: false, error: SYMBOL_ERRORS.incomplete, scanComplete: false });
   });
 });

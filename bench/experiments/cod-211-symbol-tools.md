@@ -13,12 +13,14 @@
 >   - At the `flow` anchor `0d5ad65` the universe is 857 files. The first file under `src/lib/` is #502, and the gold file `src/lib/agents/capacity.ts` is #505.
 >   - At the `diff` checkout (sources `728f9e7`, wiki `68e4c3f`) the universe is 782 files. The first file under `src/lib/` is #461, and `src/lib/wiki/coverage-map.ts` is #603.
 >   - So a call without `path_prefix` could not parse any file under `src/lib/` in either case.
-> - **A scan the cap stopped answered `not-found`.** When it found nothing, the tool said "No declaration with that name", so in the traces a cut-short scan looks the same as a real absence.
-> - **The traces show the effect but cannot measure it.** They record no tool arguments, so calls with and without a prefix cannot be separated. In the run's local traces (`bench/traces/`, not committed):
+> - **A scan the cap stopped answered `not-found`.** When it found nothing, the tool said "No declaration with that name", and the trace outcome was `not-found` either way. Only the result's `scanComplete` field told a stopped scan from a real absence.
+> - **What the run's local traces show** (`bench/traces/`, not committed):
+>   - **Every `not-found` was a stopped scan.** A trace keeps each result's size (`resultChars`, the length of its JSON). The `not-found` error is 101 characters with `scanComplete: false` and 100 with `true`. All 5 `not-found` answers in the symbols run (4 in `diff`, 1 in `flow`) are 101 characters, so all 5 came from scans that reported `scanComplete: false`. None of them established an absence.
 >   - 7 of the 28 `flow` `find_symbol` calls came back `ok` with zero declarations from a truncated scan.
 >   - All 26 `find_references` calls report `truncated`, as every call without a prefix did.
+>   - The traces record no tool arguments, so calls with and without a prefix cannot be separated.
 >
-> The fixed tools read every candidate (up to 5,000 files) and parse only the files that contain the name, grammar-supported files first. When a bound or an unreadable file stops a scan, they answer `incomplete` instead of `not-found`.
+> The fixed tools read every candidate (up to 5,000 files) and parse only the files that contain the name, grammar-supported files first. A file over the 1 MiB parse limit is streamed for its matching lines, never loaded. When a bound or an unreadable file stops a scan, they answer `incomplete` instead of `not-found`.
 >
 > The verdict above changes no default, so it stands. The reasons given for `find_symbol` and `find_references` below do not.
 
@@ -123,11 +125,12 @@ The trial that lost the most (#4: recall 0.5, precision 0.3) also had the most `
 
 Symbol tool use: `read_symbol` was called 10 times and `find_symbol` 8 times.
 
-**Half of the `find_symbol` calls came back `not-found` (4 of 8), and this run cannot say why.**
+**Half of the `find_symbol` calls came back `not-found` (4 of 8), and none of them established an absence.**
 
 - Renamed or removed symbols do not explain it. The case's manifest note records that no cited symbol was deleted between `68e4c3f` and `728f9e7`: `communityView` was rewritten, and `buildCoverageMapView` only lost a parameter.
-- As run, the tool answered `not-found` for a scan the 400-file cap had stopped. At this checkout every file under `src/lib/` sorts past #400 (`src/lib/wiki/coverage-map.ts` is #603 of 782), so a call without a prefix could not find any `src/lib/` declaration.
-- The traces do not record arguments, so the 4 calls cannot be split into real absences and stopped scans.
+- All 4 came from scans that reported `scanComplete: false`. In the run's local traces each of these results is 101 characters, the length of the `not-found` error with `scanComplete: false` (with `true` it is 100).
+- As run, that flag was false only when the 400-file cap stopped the scan, a file could not be read, or a file containing the name was too large to parse. No tracked file at `68e4c3f` or `728f9e7` is over the 1 MiB parse limit.
+- At this checkout every file under `src/lib/` sorts past #400 (`src/lib/wiki/coverage-map.ts` is #603 of 782), so a call without a prefix could not find any `src/lib/` declaration.
 
 The two trials that used `read_symbol` most ran for 19 and 20 rounds and account for nearly all of the extra tokens. Their score did not change.
 
@@ -135,7 +138,7 @@ The two trials that used `read_symbol` most ran for 19 and 20 rounds and account
 
 Neither arm had a runtime or provider failure, a transient retry, or budget exhaustion. Two baseline `flow` trials failed validation once and passed the retry (see above); no symbols trial did. Every failed trial in both arms is a scored miss.
 
-Tool problems:
+Tool problems, from the run's local traces:
 
 | tool problem | baseline | symbols |
 | --- | --- | --- |
@@ -143,7 +146,7 @@ Tool problems:
 | `read_file: rejected` | 1 | 0 |
 | `find_symbol: not-found` | n/a | 5 |
 
-As run, `not-found` also counted scans the 400-file cap had stopped. The fixed tools report those as `incomplete`.
+All 5 `not-found` answers came from scans that reported `scanComplete: false` (each result is 101 characters; see the `diff` section), so none of them established an absence. The fixed tools report such a scan as `incomplete`.
 
 ## Recommendation, tool by tool
 
@@ -152,7 +155,7 @@ The reasons for `find_references` and `find_symbol` are provisional until the re
 | tool | keep enabled? | why |
 | --- | --- | --- |
 | `find_references` | yes, opt-in | Used in every `flow` trial (26 calls, against 28 for `find_symbol`). Median precision rose with it, but inside the noise at n = 5. As run, it could not parse `src/lib/` without a `path_prefix`, so its effect is unmeasured. Re-test it on the fixed tools, with more trials and a second flow case. |
-| `find_symbol` | yes, opt-in | It substituted for `search_text` without changing quality. Without a prefix it could not reach `src/lib/`, and its `not-found` answers in `diff` include scans the cap stopped. Re-test it on the fixed tools. |
+| `find_symbol` | yes, opt-in | It substituted for `search_text` without changing quality. Without a prefix it could not reach `src/lib/`, and every `not-found` it answered came from a scan that reported `scanComplete: false`. Re-test it on the fixed tools. |
 | `read_symbol` | opt-in only; never the default | It went almost unused in `flow`. In `diff` it drove the two most expensive trials with no change in score. |
 
 **Default:** keep the frozen COD-205 baseline set. No case improved on its success criterion. A default that raises input tokens by 14% to 80% needs a measured gain to pay for it.
