@@ -35,6 +35,13 @@ const SUPPORTED: ReadonlySet<LangId> = new Set<LangId>([
 ]);
 
 /**
+ * The same set, for a reader that must say when a file falls outside it:
+ * impact analysis (COD-210) reports a changed Go file's dependents as
+ * unsearched rather than as none.
+ */
+export const IMPORT_GRAPH_LANGS: ReadonlySet<LangId> = SUPPORTED;
+
+/**
  * Paths excluded from the graph entirely (ADR-0022: "the exclude set is
  * load-bearing"). An authoritative partition over test/config/generated/vendored
  * nodes yields polluted Areas, so these never become nodes *or* edge endpoints.
@@ -607,8 +614,9 @@ export function resolveSpecifier(
   if (kind === "py") return resolvePySpecifier(importer, specifier, files);
 
   if (specifier.startsWith(".")) {
-    // Relative import — resolve against the importer's directory.
-    const base = safeRepoPath(`${dirOf(importer)}/${specifier}`);
+    // Relative import — resolve against the importer's directory. A root-level
+    // importer has no directory: joining "" with "/" would read as absolute.
+    const base = safeJoinRepo(dirOf(importer), specifier);
     if (base === null) return null;
     for (const suffix of CANDIDATE_SUFFIXES.js) {
       const cand = normalizePath(base + suffix);

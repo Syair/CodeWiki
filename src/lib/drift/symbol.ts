@@ -32,6 +32,13 @@ export type ResolvedSymbol = {
    */
   container?: string | null;
   /**
+   * Set when an executable body lies between the declaration and its
+   * container (`invoke` in the object a factory function returns): it is
+   * internal to the container, not a member of it, so a change to it is a
+   * change to the container's behavior.
+   */
+  inBody?: true;
+  /**
    * Set when the citation's name matched several declarations and none could
    * be singled out; the declaration returned is only the first one. Drift
    * reports this as *unknown* rather than comparing a hash against a

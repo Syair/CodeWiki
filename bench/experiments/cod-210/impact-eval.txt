@@ -1,0 +1,269 @@
+
+coverage-map-parent  [changed-definition, added-symbol]  68e4c3f..728f9e7  analysis 2103 ms (max 2880, n=3)
+  gold affected: coverage-map-projection, coverage-map-viewer
+  gold unaffected: import-graph-insight-miners-graphify-borrows
+  file                 recall 1.00 · precision 0.67 · 3 calls · 141k tokens · FP import-graph-insight-miners-graphify-borrows
+  symbol               recall 1.00 · precision 1.00 · 2 calls · 94k tokens
+  symbol+revalidate    recall 1.00 · precision 1.00 · 2 calls · 94k tokens
+  expanded             recall 1.00 · precision 0.67 · 3 calls · 141k tokens · FP import-graph-insight-miners-graphify-borrows
+  expanded-closure     recall 1.00 · precision 0.67 · 3 calls · 141k tokens · FP import-graph-insight-miners-graphify-borrows
+  expanded-closure-2   recall 1.00 · precision 0.67 · 3 calls · 141k tokens · FP import-graph-insight-miners-graphify-borrows
+  closure-review       recall 1.00 · precision 1.00 · 2 calls · 94k tokens · review import-graph-insight-miners-graphify-borrows
+  closure-2-review     recall 1.00 · precision 1.00 · 2 calls · 94k tokens · review import-graph-insight-miners-graphify-borrows
+
+gitlinks-pathspec  [changed-definition, added-symbol, noise]  7fe072d..30a6184  analysis 1680 ms (max 1941, n=3)
+  gold affected: —
+  gold unaffected: agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard
+  file                 recall 1.00 · precision 0.00 · 6 calls · 282k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard
+  symbol               recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens · revalidate agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  expanded             recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  expanded-closure     recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  expanded-closure-2   recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  closure-review       recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  closure-2-review     recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+
+body-search-rarity  [changed-definition, deleted-symbol, added-symbol]  955bb5b..3879221  analysis 1435 ms (max 1546, n=3)
+  gold affected: page-body-prose-search
+  gold unaffected: app-shell-and-project-switcher
+  file                 recall 1.00 · precision 0.50 · 1 calls · 47k tokens · FP app-shell-and-project-switcher
+  symbol               recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+
+maskcode-fence  [changed-definition]  a387b13..798679b  analysis 1521 ms (max 1742, n=3)
+  gold affected: —
+  gold unaffected: repository-integration
+  file                 recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP repository-integration
+  symbol               recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision — · 0 calls · 0k tokens
+
+tests-only-remote-head  [tests-only, comment-only, uncited]  8b6a23f..6747937  analysis 1554 ms (max 1773, n=3)
+  gold affected: —
+  gold unaffected: —
+  file                 recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol               recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision — · 0 calls · 0k tokens
+
+scoped-access-canonical  [changed-definition, added-symbol, dependency]  5e59818..6da7c8e  analysis 1521 ms (max 1541, n=3)
+  gold affected: —
+  gold unaffected: deepseek-agent-adapter, deepseek-credential-lifecycle, category-migration-script, how-codewiki-runs-an-agent
+  file                 recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter
+  symbol               recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter
+  symbol+revalidate    recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter
+  expanded             recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter, deepseek-credential-lifecycle
+  expanded-closure     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter, deepseek-credential-lifecycle
+  expanded-closure-2   recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP category-migration-script, deepseek-agent-adapter, deepseek-credential-lifecycle, how-codewiki-runs-an-agent
+  closure-review       recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter · review deepseek-credential-lifecycle
+  closure-2-review     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter · review category-migration-script, deepseek-credential-lifecycle, how-codewiki-runs-an-agent
+
+area-assignment-frontier  [changed-definition, added-symbol, dependency]  895fb1b..858c5b9  analysis 1320 ms (max 1488, n=3)
+  gold affected: —
+  gold unaffected: refresh-areas, consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing, project-apis
+  file                 recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP refresh-areas
+  symbol               recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP refresh-areas
+  symbol+revalidate    recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP refresh-areas
+  expanded             recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing, refresh-areas
+  expanded-closure     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing, refresh-areas
+  expanded-closure-2   recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing, refresh-areas
+  closure-review       recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP refresh-areas · review consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing
+  closure-2-review     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP refresh-areas · review consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing
+
+search-complete-files  [changed-definition, added-symbol, dependency, noise]  3807059..589c3ee  analysis 1589 ms (max 1614, n=3)
+  gold affected: —
+  gold unaffected: deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive, sourcewireresponse-type, how-codewiki-runs-an-agent, category-migration-script
+  file                 recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, source-window-primitive, sourcewireresponse-type
+  symbol               recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, source-window-primitive
+  symbol+revalidate    recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP deepseek-agent-adapter · revalidate source-window-primitive
+  expanded             recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive
+  expanded-closure     recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive
+  expanded-closure-2   recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP category-migration-script, deepseek-agent-adapter, deepseek-credential-lifecycle, how-codewiki-runs-an-agent, source-window-primitive
+  closure-review       recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, source-window-primitive · review deepseek-credential-lifecycle
+  closure-2-review     recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP deepseek-agent-adapter, source-window-primitive · review category-migration-script, deepseek-credential-lifecycle, how-codewiki-runs-an-agent
+
+repair-evidence-attest  [changed-definition, added-symbol, dependency]  736c955..d26719b  analysis 1397 ms (max 1438, n=3)
+  gold affected: broken-reference-repair
+  gold unaffected: drift-detection-the-reader-shell, page-write-primitives, project-apis
+  file                 recall 1.00 · precision 0.33 · 3 calls · 141k tokens · FP drift-detection-the-reader-shell, page-write-primitives
+  symbol               recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP page-write-primitives
+  symbol+revalidate    recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP page-write-primitives
+  expanded             recall 1.00 · precision 0.33 · 3 calls · 141k tokens · FP drift-detection-the-reader-shell, page-write-primitives
+  expanded-closure     recall 1.00 · precision 0.33 · 3 calls · 141k tokens · FP drift-detection-the-reader-shell, page-write-primitives
+  expanded-closure-2   recall 1.00 · precision 0.25 · 3 calls · 141k tokens · FP drift-detection-the-reader-shell, page-write-primitives, project-apis
+  closure-review       recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP page-write-primitives · review drift-detection-the-reader-shell
+  closure-2-review     recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP page-write-primitives · review drift-detection-the-reader-shell, project-apis
+
+graph-deleted-nodes  [changed-definition, noise]  2668add..c3cdb5e  analysis 1376 ms (max 1414, n=3)
+  gold affected: live-coverage-computation
+  gold unaffected: coverage-dashboard-2, coverage-map-projection, coverage-map-viewer, gap-list-2, outline-proposal-reuse, planning-lifecycle-operations, repository-content-identity, role-vs-type-the-adr-0032-split, scout-ahead-speculation, agent-capacity-pool, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-retry-route, page-generation-growth-indexing, plan-page-entry, planning-brief, refresh-areas, token-usage-estimation
+  file                 recall 0.00 · precision 0.00 · 2 calls · 94k tokens · FN live-coverage-computation · FP outline-proposal-reuse, repository-content-identity
+  symbol               recall 0.00 · precision 0.00 · 2 calls · 94k tokens · FN live-coverage-computation · FP outline-proposal-reuse, repository-content-identity
+  symbol+revalidate    recall 0.00 · precision — · 0 calls · 0k tokens · FN live-coverage-computation · revalidate outline-proposal-reuse, repository-content-identity
+  expanded             recall 0.00 · precision 0.00 · 2 calls · 94k tokens · FN live-coverage-computation · FP outline-proposal-reuse, repository-content-identity
+  expanded-closure     recall 1.00 · precision 0.17 · 2 calls · 94k tokens · FP coverage-map-viewer, outline-proposal-reuse, planning-lifecycle-operations, repository-content-identity, scout-ahead-speculation
+  expanded-closure-2   recall 1.00 · precision 0.05 · 2 calls · 94k tokens · FP agent-capacity-pool, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, page-generation-growth-indexing, plan-page-entry, planning-brief, planning-lifecycle-operations, refresh-areas, repository-content-identity, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation
+  closure-review       recall 0.00 · precision 0.00 · 2 calls · 94k tokens · FN live-coverage-computation · FP outline-proposal-reuse, repository-content-identity · review coverage-map-viewer, live-coverage-computation, planning-lifecycle-operations, scout-ahead-speculation
+  closure-2-review     recall 0.00 · precision 0.00 · 2 calls · 94k tokens · FN live-coverage-computation · FP outline-proposal-reuse, repository-content-identity · review agent-capacity-pool, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, live-coverage-computation, outline-pipeline-plan-phase, outline-retry-route, page-generation-growth-indexing, plan-page-entry, planning-brief, planning-lifecycle-operations, refresh-areas, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation
+
+max-areas-ceiling  [changed-definition, noise]  dec1e39..990ccc2  analysis 1404 ms (max 1405, n=3)
+  gold affected: —
+  gold unaffected: area-clustering-louvain-guardrails, area-naming-2, code-graph-area-bootstrap, import-graph-insight-miners-graphify-borrows
+  file                 recall 1.00 · precision 0.00 · 3 calls · 141k tokens · FP area-clustering-louvain-guardrails, area-naming-2, code-graph-area-bootstrap, import-graph-insight-miners-graphify-borrows
+  symbol               recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens · revalidate area-clustering-louvain-guardrails
+  expanded             recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+  expanded-closure     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+  expanded-closure-2   recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+  closure-review       recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+  closure-2-review     recall 1.00 · precision 0.00 · 1 calls · 47k tokens · FP area-clustering-louvain-guardrails
+
+deepseek-credential-store  [changed-definition, added-symbol, unsupported-language]  3a39089..736c955  analysis 1764 ms (max 1807, n=3)
+  gold affected: deepseek-credential-lifecycle
+  gold unaffected: model-setup, how-codewiki-runs-an-agent, category-migration-script
+  file                 recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  symbol               recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  symbol+revalidate    recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  expanded             recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  expanded-closure     recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  expanded-closure-2   recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  closure-review       recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+  closure-2-review     recall 1.00 · precision 0.50 · 2 calls · 94k tokens · FP model-setup
+
+gitignore-dogfood-wiki  [config-only, tests-only, comment-only, unsupported-language, uncited]  15c3936..2198516  analysis 1890 ms (max 2312, n=3)
+  gold affected: —
+  gold unaffected: —
+  file                 recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol               recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision — · 0 calls · 0k tokens
+
+vendored-fonts  [changed-definition, deleted-symbol, config-only, unsupported-language]  bb9aad0..bee62b8  analysis 1433 ms (max 1850, n=3)
+  gold affected: —
+  gold unaffected: app-shell-and-project-switcher, build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, tailwind-v4-styling-pipeline-css-transform, theme-toggle-and-no-flash-boot
+  file                 recall 1.00 · precision 0.00 · 7 calls · 329k tokens · FP app-shell-and-project-switcher, build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, tailwind-v4-styling-pipeline-css-transform, theme-toggle-and-no-flash-boot
+  symbol               recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  symbol+revalidate    recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  expanded             recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  expanded-closure     recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  expanded-closure-2   recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  closure-review       recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+  closure-2-review     recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, theme-toggle-and-no-flash-boot
+
+search-index-cache  [changed-definition, deleted-symbol, renamed-symbol, added-symbol]  6cdf5f8..e378ae5  analysis 1642 ms (max 1647, n=3)
+  gold affected: search-index-and-command-palette, wire-format-compaction-pair
+  gold unaffected: project-apis
+  file                 recall 1.00 · precision 0.67 · 2 calls · 94k tokens · FP project-apis
+  symbol               recall 1.00 · precision 1.00 · 1 calls · 47k tokens
+  symbol+revalidate    recall 1.00 · precision 1.00 · 1 calls · 47k tokens
+  expanded             recall 1.00 · precision 0.67 · 2 calls · 94k tokens · FP project-apis
+  expanded-closure     recall 1.00 · precision 0.67 · 2 calls · 94k tokens · FP project-apis
+  expanded-closure-2   recall 1.00 · precision 0.67 · 2 calls · 94k tokens · FP project-apis
+  closure-review       recall 1.00 · precision 1.00 · 1 calls · 47k tokens · review project-apis
+  closure-2-review     recall 1.00 · precision 1.00 · 1 calls · 47k tokens · review project-apis
+
+reserved-route-slugs  [changed-definition, added-symbol, dependency]  c631100..6cdf5f8  analysis 1922 ms (max 1987, n=3)
+  gold affected: —
+  gold unaffected: atomic-file-replacement, categoryindex-component, frontmatter-split-join, h2-heading-anchors, outline-proposal-reuse, page-compile-pipeline, page-refresh-and-revalidation, page-route-identity-resolution, page-write-primitives, search-index-and-command-palette, slugify, wikisidebar
+  file                 recall 1.00 · precision 0.00 · 0 calls · 0k tokens · FP categoryindex-component, frontmatter-split-join, h2-heading-anchors, outline-proposal-reuse, page-compile-pipeline, page-refresh-and-revalidation, page-route-identity-resolution, search-index-and-command-palette, slugify, wikisidebar
+  symbol               recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision 0.00 · 0 calls · 0k tokens · FP atomic-file-replacement
+  expanded-closure     recall 1.00 · precision 0.00 · 0 calls · 0k tokens · FP atomic-file-replacement
+  expanded-closure-2   recall 1.00 · precision 0.00 · 0 calls · 0k tokens · FP atomic-file-replacement
+  closure-review       recall 1.00 · precision — · 0 calls · 0k tokens · review atomic-file-replacement
+  closure-2-review     recall 1.00 · precision — · 0 calls · 0k tokens · review atomic-file-replacement
+
+a11y-keyboard-editing  [changed-definition, added-symbol, dependency]  7640a83..7571283  analysis 1220 ms (max 1557, n=3)
+  gold affected: —
+  gold unaffected: button-and-badge-primitives, coverage-dashboard-2, coverage-map-viewer, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry, reviewview
+  file                 recall 1.00 · precision 0.00 · 3 calls · 141k tokens · FP coverage-map-viewer, plan-and-review-screens, reviewview
+  symbol               recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP coverage-map-viewer, reviewview
+  symbol+revalidate    recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP coverage-map-viewer, reviewview
+  expanded             recall 1.00 · precision 0.00 · 3 calls · 141k tokens · FP button-and-badge-primitives, coverage-dashboard-2, coverage-map-viewer, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry, reviewview
+  expanded-closure     recall 1.00 · precision 0.00 · 3 calls · 141k tokens · FP button-and-badge-primitives, coverage-dashboard-2, coverage-map-viewer, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry, reviewview
+  expanded-closure-2   recall 1.00 · precision 0.00 · 3 calls · 141k tokens · FP button-and-badge-primitives, coverage-dashboard-2, coverage-map-viewer, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry, reviewview
+  closure-review       recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP coverage-map-viewer, reviewview · review button-and-badge-primitives, coverage-dashboard-2, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry
+  closure-2-review     recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP coverage-map-viewer, reviewview · review button-and-badge-primitives, coverage-dashboard-2, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry
+
+planning-edge-index  [changed-definition, added-symbol, deleted-symbol, dependency]  94ab225..ce109cf  analysis 1519 ms (max 1565, n=3)
+  gold affected: —
+  gold unaffected: agent-capacity-pool, areafilesfromreferences, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation, outline-retry-route, project-apis, root-route-error-recovery
+  file                 recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation
+  symbol               recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP planning-slices-selection-algorithm, scout-ahead-speculation
+  symbol+revalidate    recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP planning-slices-selection-algorithm, scout-ahead-speculation
+  expanded             recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP agent-capacity-pool, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation
+  expanded-closure     recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP agent-capacity-pool, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation
+  expanded-closure-2   recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP agent-capacity-pool, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, project-apis, role-vs-type-the-adr-0032-split, root-route-error-recovery, scout-ahead-speculation, token-usage-estimation
+  closure-review       recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP planning-slices-selection-algorithm, scout-ahead-speculation · review agent-capacity-pool, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, role-vs-type-the-adr-0032-split, token-usage-estimation
+  closure-2-review     recall 1.00 · precision 0.00 · 2 calls · 94k tokens · FP planning-slices-selection-algorithm, scout-ahead-speculation · review agent-capacity-pool, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, plan-page-entry, planning-brief, planning-lifecycle-operations, project-apis, role-vs-type-the-adr-0032-split, root-route-error-recovery, token-usage-estimation
+
+dirty-files-relative  [changed-definition, fallback]  a6e3bcc..3605e4c  analysis 1834 ms (max 2217, n=3)
+  gold affected: —
+  gold unaffected: agent-capacity-pool, agent-driven-drift-repair, agent-model-compatibility, agent-output-collection, area-clustering-louvain-guardrails, area-detail-planning, area-file-reference-ledger, area-naming-2, ask-exchange, atomic-file-replacement, bottom-up-expansion-the-shared-expand-path, broken-reference-repair, catch-up-project-registry, categorization-operation, category-migration-script, category-rebalance-request, category-tier-size-policy, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, deepseek-agent-adapter, deepseek-credential-lifecycle, direct-authoring-write-path, dissolve, drift-dashboard-payload-rows, drift-detection-the-reader-shell, drift-lifecycle-capture-to-view, drift-sweep-page-selection, fresh-wiki-bootstrap-validation, frontmatter-split-join, graphhealthsection, h2-heading-anchors, import-graph-insight-miners-graphify-borrows, import-graph-persistence, in-place-page-regeneration, lag, live-coverage-computation, mcp-live-endpoint-src-lib-mcp, mcp-read-tools, mcp-server-request-handling, mcp-write-tools, membership-drift, navigation-forest-validation, not-found-boundary, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, page-compile-pipeline, page-completeness-checks, page-generation-controls, page-generation-growth-indexing, page-generation-runs, page-graph-cross-link-repair, page-navigation-feedback, page-prompt-template, page-publication, page-refresh-2, page-refresh-and-revalidation, page-relatedness-citation-derived-links, page-renderability, page-route-identity-resolution, page-write-primitives, per-page-generation-lifecycle, plan-page-entry, planning-brief, planning-lifecycle-operations, project-agent-telemetry-sink, refresh-areas, refresh-evidence, refresh-proposal-contract, repository-content-identity, repository-integration, repository-path-identity, review-queue, role-vs-type-the-adr-0032-split, routing-map-mcp-read-surface, scout-ahead-speculation, scout-handoffs, scout-pipeline-contract, scout-result-caching, source-intelligence, survey-cache, symbol-ambiguity, the-action-result-envelope, the-capability-reuse-loop, the-global-write-lock, the-immutable-page-id, the-shared-agent-json-loop, token-usage-estimation, wiki-batch-publication, wiki-categorization-control, wiki-expansion, wiki-page-render-boundary, wiki-wide-drift-dashboard
+  file                 recall 1.00 · precision 0.00 · 6 calls · 282k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard
+  symbol               recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard
+  symbol+revalidate    recall 1.00 · precision 0.00 · 4 calls · 188k tokens · FP agent-driven-drift-repair, categorization-operation, repository-content-identity, wiki-wide-drift-dashboard · revalidate category-rebalance-request
+  expanded             recall 1.00 · precision 0.00 · 6 calls · 282k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard · fallback over-expansion-ceiling
+  expanded-closure     recall 1.00 · precision 0.00 · 6 calls · 282k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard · fallback over-expansion-ceiling
+  expanded-closure-2   recall 1.00 · precision 0.00 · 6 calls · 282k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard · fallback over-expansion-ceiling
+  closure-review       recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard · review agent-capacity-pool, agent-output-collection, area-clustering-louvain-guardrails, area-detail-planning, area-file-reference-ledger, area-naming-2, atomic-file-replacement, bottom-up-expansion-the-shared-expand-path, broken-reference-repair, catch-up-project-registry, category-migration-script, category-tier-size-policy, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-viewer, deepseek-agent-adapter, direct-authoring-write-path, drift-dashboard-payload-rows, drift-detection-the-reader-shell, drift-lifecycle-capture-to-view, drift-sweep-page-selection, fresh-wiki-bootstrap-validation, frontmatter-split-join, import-graph-insight-miners-graphify-borrows, import-graph-persistence, in-place-page-regeneration, lag, live-coverage-computation, mcp-live-endpoint-src-lib-mcp, mcp-read-tools, mcp-write-tools, membership-drift, navigation-forest-validation, outline-pipeline-plan-phase, outline-proposal-reuse, page-compile-pipeline, page-completeness-checks, page-generation-growth-indexing, page-graph-cross-link-repair, page-navigation-feedback, page-prompt-template, page-publication, page-refresh-2, page-refresh-and-revalidation, page-relatedness-citation-derived-links, page-renderability, page-write-primitives, per-page-generation-lifecycle, planning-lifecycle-operations, project-agent-telemetry-sink, refresh-areas, refresh-evidence, refresh-proposal-contract, repository-integration, repository-path-identity, review-queue, role-vs-type-the-adr-0032-split, scout-ahead-speculation, scout-handoffs, scout-pipeline-contract, scout-result-caching, source-intelligence, survey-cache, symbol-ambiguity, the-capability-reuse-loop, the-global-write-lock, the-immutable-page-id, the-shared-agent-json-loop, token-usage-estimation, wiki-batch-publication, wiki-expansion
+  closure-2-review     recall 1.00 · precision 0.00 · 5 calls · 235k tokens · FP agent-driven-drift-repair, categorization-operation, category-rebalance-request, repository-content-identity, wiki-wide-drift-dashboard · review agent-capacity-pool, agent-model-compatibility, agent-output-collection, area-clustering-louvain-guardrails, area-detail-planning, area-file-reference-ledger, area-naming-2, ask-exchange, atomic-file-replacement, bottom-up-expansion-the-shared-expand-path, broken-reference-repair, catch-up-project-registry, category-migration-script, category-tier-size-policy, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, deepseek-agent-adapter, deepseek-credential-lifecycle, direct-authoring-write-path, dissolve, drift-dashboard-payload-rows, drift-detection-the-reader-shell, drift-lifecycle-capture-to-view, drift-sweep-page-selection, fresh-wiki-bootstrap-validation, frontmatter-split-join, graphhealthsection, h2-heading-anchors, import-graph-insight-miners-graphify-borrows, import-graph-persistence, in-place-page-regeneration, lag, live-coverage-computation, mcp-live-endpoint-src-lib-mcp, mcp-read-tools, mcp-server-request-handling, mcp-write-tools, membership-drift, navigation-forest-validation, not-found-boundary, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, page-compile-pipeline, page-completeness-checks, page-generation-controls, page-generation-growth-indexing, page-generation-runs, page-graph-cross-link-repair, page-navigation-feedback, page-prompt-template, page-publication, page-refresh-2, page-refresh-and-revalidation, page-relatedness-citation-derived-links, page-renderability, page-route-identity-resolution, page-write-primitives, per-page-generation-lifecycle, plan-page-entry, planning-brief, planning-lifecycle-operations, project-agent-telemetry-sink, refresh-areas, refresh-evidence, refresh-proposal-contract, repository-integration, repository-path-identity, review-queue, role-vs-type-the-adr-0032-split, routing-map-mcp-read-surface, scout-ahead-speculation, scout-handoffs, scout-pipeline-contract, scout-result-caching, source-intelligence, survey-cache, symbol-ambiguity, the-action-result-envelope, the-capability-reuse-loop, the-global-write-lock, the-immutable-page-id, the-shared-agent-json-loop, token-usage-estimation, wiki-batch-publication, wiki-categorization-control, wiki-expansion, wiki-page-render-boundary
+
+api-request-boundary  [changed-definition, deleted-symbol, added-symbol, unsupported-language]  0d1530f..ca2ded5  analysis 1685 ms (max 1691, n=3)
+  gold affected: api-request-hardening
+  gold unaffected: build-packaging-artifacts
+  file                 recall 1.00 · precision 0.50 · 1 calls · 47k tokens · FP build-packaging-artifacts
+  symbol               recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision 1.00 · 0 calls · 0k tokens
+
+ci-filter-clones  [tests-only, config-only, deleted-symbol, added-symbol, unsupported-language, uncited]  d2d3402..4c12f4f  analysis 1876 ms (max 2186, n=3)
+  gold affected: —
+  gold unaffected: —
+  file                 recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol               recall 1.00 · precision — · 0 calls · 0k tokens
+  symbol+revalidate    recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded             recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure     recall 1.00 · precision — · 0 calls · 0k tokens
+  expanded-closure-2   recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-review       recall 1.00 · precision — · 0 calls · 0k tokens
+  closure-2-review     recall 1.00 · precision — · 0 calls · 0k tokens
+
+21 cases · 9 gold-affected Pages · 0 with unstable plan identity across 3 repeat(s)
+
+policy | refresh recall | false negatives | surfaced recall | precision (pooled) | false positives | unlabeled | Pages selected | est. Agent calls | revalidated | to review | est. input tokens | est. output tokens | est. refresh time | fallbacks
+--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---
+file | 0.889 | 1 | 0.889 | 0.123 | 57 | 0 | 65 | 46 | 0 | 0 | 2180k | 375k | 25.9 min | 0
+symbol | 0.889 | 1 | 0.889 | 0.222 | 28 | 0 | 36 | 33 | 0 | 0 | 1564k | 269k | 18.6 min | 0
+symbol+revalidate | 0.889 | 1 | 0.889 | 0.308 | 18 | 0 | 26 | 23 | 10 | 0 | 1090k | 187k | 12.9 min | 0
+expanded | 0.889 | 1 | 0.889 | 0.127 | 55 | 0 | 63 | 38 | 0 | 0 | 1801k | 309k | 21.4 min | 1
+expanded-closure | 1.000 | 0 | 1.000 | 0.134 | 58 | 0 | 67 | 38 | 0 | 0 | 1801k | 309k | 21.4 min | 1
+expanded-closure-2 | 1.000 | 0 | 1.000 | 0.100 | 81 | 0 | 90 | 38 | 0 | 0 | 1801k | 309k | 21.4 min | 1
+closure-review | 0.889 | 1 | 1.000 | 0.222 | 28 | 0 | 36 | 33 | 0 | 101 | 1564k | 269k | 18.6 min | 0
+closure-2-review | 0.889 | 1 | 1.000 | 0.222 | 28 | 0 | 36 | 33 | 0 | 145 | 1564k | 269k | 18.6 min | 0
+
+analysis latency over 63 plans: p50 1589 ms · p95 2186 ms · max 2880 ms
+
+json C:\Users\Yang.DESKTOP-7M0AM6K\Desktop\Dev\CodeWiki-wt-210b\bench\local\impact-results.json

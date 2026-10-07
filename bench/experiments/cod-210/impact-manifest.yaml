@@ -1,0 +1,188 @@
+# COD-210 Agent evaluation: the impact replay cases as bench diff cases.
+#
+# Every replay case in bench/impact-cases.yaml whose default plan refreshes at
+# least one Page, with the same gold (bench/experiments/cod-210/gold.json),
+# here as Page ids at `shaBefore`. A separate manifest, so the blessed one's
+# digest, and every baseline compared against it, stays as it was.
+#
+#   pnpm bench --manifest bench/experiments/cod-210/impact-manifest.yaml --set blessed --trials 2
+#   pnpm bench --manifest bench/experiments/cod-210/impact-manifest.yaml --set blessed --trials 2 --impact default
+#
+# `mustContain`/`mustNotContain` stay empty: the question is which Pages a
+# run refreshes or flags, not how the Agent words the refresh.
+# Generated; 16 cases. The default selects 36 Pages per pass across them.
+
+version: 1
+anchor: 0d5ad65
+scorerVersion: 1
+
+cases:
+  - id: impact-coverage-map-parent
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "68e4c3f"
+    shaAfter: "728f9e7"
+    gold:
+      affectedPages:
+        - 01KY5442S38PBWMPMHPK5PBA85   # coverage-map-projection
+        - 01KY53WYP1NDT02332VC8SVJDS   # coverage-map-viewer
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-gitlinks-pathspec
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "7fe072d"
+    shaAfter: "30a6184"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-body-search-rarity
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "955bb5b"
+    shaAfter: "3879221"
+    gold:
+      affectedPages:
+        - 01M0RW0Y682TDS5V4ZX965STVX   # page-body-prose-search
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-scoped-access-canonical
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "5e59818"
+    shaAfter: "6da7c8e"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-area-assignment-frontier
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "895fb1b"
+    shaAfter: "858c5b9"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-search-complete-files
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "3807059"
+    shaAfter: "589c3ee"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-repair-evidence-attest
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "736c955"
+    shaAfter: "d26719b"
+    gold:
+      affectedPages:
+        - 01KXMSHJRAGH2W6CBJQZMQPT8G   # broken-reference-repair
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-graph-deleted-nodes
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "2668add"
+    shaAfter: "c3cdb5e"
+    gold:
+      affectedPages:
+        - 01KXG5JWPMK74B78PK47CX4SM2   # live-coverage-computation
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-max-areas-ceiling
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "dec1e39"
+    shaAfter: "990ccc2"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-deepseek-credential-store
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "3a39089"
+    shaAfter: "736c955"
+    gold:
+      affectedPages:
+        - 01KYY6ACZ91J19E5S54F8GMYC1   # deepseek-credential-lifecycle
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-vendored-fonts
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "bb9aad0"
+    shaAfter: "bee62b8"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-search-index-cache
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "6cdf5f8"
+    shaAfter: "e378ae5"
+    gold:
+      affectedPages:
+        - 01KY3W0MQ3AHT9690ES01CPEYA   # search-index-and-command-palette
+        - 01KYHDVCCWH24CX5RNN8QAG2VS   # wire-format-compaction-pair
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-a11y-keyboard-editing
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "7640a83"
+    shaAfter: "7571283"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-planning-edge-index
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "94ab225"
+    shaAfter: "ce109cf"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-dirty-files-relative
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "a6e3bcc"
+    shaAfter: "3605e4c"
+    gold:
+      affectedPages: []
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []
+  - id: impact-api-request-boundary
+    workflow: diff
+    sets: [blessed]
+    shaBefore: "0d1530f"
+    shaAfter: "ca2ded5"
+    gold:
+      affectedPages:
+        - 01KXKQ50QJ0R6FTZTTWCW83P6S   # api-request-hardening
+      referencesAfter:
+        mustContain: []
+        mustNotContain: []

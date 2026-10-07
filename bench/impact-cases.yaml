@@ -1,0 +1,192 @@
+# COD-210 replay cases: diff-refresh impact analysis, scored with no Agent call.
+#
+# Each case replays one revision pair: the code at `after` under the wiki as it
+# stood at `before` (the benchmark's diff anchor). `pnpm bench:impact` plans the
+# refresh under each policy and scores the selection against `gold`.
+#
+# GOLD PROVENANCE. Two annotators labeled every candidate Page independently,
+# one reading the diff first and one reading the Pages first. They screened the
+# Pages reached only through importers that use no changed name, and searched
+# the wiki for prose-only Pages no policy proposes. An adjudicator then read
+# every disagreement and every affected verdict against the diff and the Page.
+# The panel was an Agent panel, not a person; the per-Page reasons are in
+# bench/experiments/cod-210/gold.json. A second round, run the same way, labeled
+# the Pages that only closure propagation reaches (each case's
+# `dependencyRound` in gold.json). A third round labeled the 91 Pages the
+# review list reaches in dirty-files-relative once the expansion ceiling
+# stopped clearing it (`reviewRound`). Gold asks one question: would the Page,
+# as written at `before`, mislead a reader about the code at `after`?
+# `unaffected` lists the candidates judged to stay true; a selected Page in
+# neither list is reported as unlabeled.
+
+# Revisions are quoted: an all-digit sha would otherwise parse as a number.
+version: 1
+cases:
+  - id: coverage-map-parent
+    before: "68e4c3f"
+    after: "728f9e7"
+    covers: [changed-definition, added-symbol]
+    note: "COD-176 drops the client-echoed `parent` query param and the third parentId argument of buildCoverageMapView, and community ids now encode their parent. That falsifies the request-contract and signature claims in coverage-map-projection and coverage-map-viewer."
+    gold:
+      affected: [coverage-map-projection, coverage-map-viewer]
+      unaffected: [import-graph-insight-miners-graphify-borrows]
+  - id: gitlinks-pathspec
+    before: "7fe072d"
+    after: "30a6184"
+    covers: [changed-definition, added-symbol, noise]
+    note: "The change makes systemGit.gitlinksAmong in src/lib/git.ts pass one :(glob) entry pathspec per path, built by the new exported helper entryPathspec, under --no-literal-pathspecs, and rewords the GitPort doc comment; the result contract does not change. No Page at BEFORE describes gitlinksAmong, pathspecs or the deployment-shape check that calls it."
+    gold:
+      affected: []
+      unaffected: [agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard]
+  - id: body-search-rarity
+    before: "955bb5b"
+    after: "3879221"
+    covers: [changed-definition, deleted-symbol, added-symbol]
+    note: "The commit applies BM25-smoothed token-rarity weighting to the strict pass. It replaces boundaryTokens with boundaryWeight and adds a rarity-weighted matchWeight."
+    gold:
+      affected: [page-body-prose-search]
+      unaffected: [app-shell-and-project-switcher]
+  - id: maskcode-fence
+    before: "a387b13"
+    after: "798679b"
+    covers: [changed-definition]
+    note: "The fix narrows the fence probe in the private maskCode helper of src/lib/repository-path.ts from /^\\s*```/ to /^[ \\t]*```/, which stops canonicalization hanging when a blank line comes before a fence, and adds a regression test. The only PRIMARY Page, repository-integration, is a one-sentence Area summary whose file-level Reference still resolves."
+    gold:
+      affected: []
+      unaffected: [repository-integration]
+  - id: tests-only-remote-head
+    before: "8b6a23f"
+    after: "6747937"
+    covers: [tests-only, comment-only, uncited]
+    note: "The diff touches only the test fixture in src/lib/git.test.ts: it adds `-c remote.upstream.followRemoteHEAD=never` to a fetch and updates one test comment. No production symbol, behavior or cited path changes, and no Page at BEFORE cites git.test.ts or mentions followRemoteHEAD or <remote>/HEAD."
+    gold:
+      affected: []
+      unaffected: []
+  - id: scoped-access-canonical
+    before: "5e59818"
+    after: "6da7c8e"
+    covers: [changed-definition, added-symbol, dependency]
+    note: "The commit hardens scoped mode inside createRepositoryToolExecutor (src/lib/agents/repository-tools.ts). Scope roots and scoped files are now checked by realpath, and read_file and search_text go through a canonical path, with new internal helpers mapBounded, canonicalScopeRoots, canonicalInScope and CanonicalScopeRoot. deepseek-agent-adapter describes the executor only at a summary level that stays true: it…"
+    gold:
+      affected: []
+      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle, category-migration-script, how-codewiki-runs-an-agent]
+  - id: area-assignment-frontier
+    before: "895fb1b"
+    after: "858c5b9"
+    covers: [changed-definition, added-symbol, dependency]
+    note: "COD-126 makes assignPlan propagate Area assignments through an incremental frontier instead of rescanning every remaining file each round. It keeps the snapshot rounds, the strongest-weight winner and the weight/title/id tie-break."
+    gold:
+      affected: []
+      unaffected: [refresh-areas, consolidate-review-screen, consolidation-merge-re-parent-discard, page-generation-growth-indexing, project-apis]
+  - id: search-complete-files
+    before: "3807059"
+    after: "589c3ee"
+    covers: [changed-definition, added-symbol, dependency, noise]
+    note: "The commit changes the Agent's search_text in two files. It streams whole files through a new scanSourceFile, with no 200 KB cap and no early stop, adds the filesFailed/responseTruncated/scanComplete result fields, and refactors readCappedSourceFile onto a private resolveSourcePath without changing its behavior."
+    gold:
+      affected: []
+      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive, sourcewireresponse-type, how-codewiki-runs-an-agent, category-migration-script]
+  - id: repair-evidence-attest
+    before: "736c955"
+    after: "d26719b"
+    covers: [changed-definition, added-symbol, dependency]
+    note: "applyRepair now discards proposal/wire hashes and carries only the persisted original's evidence (new anchorOnly/carryPersistedEvidence helpers), which falsifies broken-reference-repair's claim that applyRepair writes whatever hashes travel on the replacement. The reader-shell and write-primitives Pages only make overview claims (no re-stamp, resurfaces as Stale, writes with overwrite: true), and those stay true."
+    gold:
+      affected: [broken-reference-repair]
+      unaffected: [drift-detection-the-reader-shell, page-write-primitives, project-apis]
+  - id: graph-deleted-nodes
+    before: "2668add"
+    after: "c3cdb5e"
+    covers: [changed-definition, noise]
+    note: "importGraphContentIdentity now leaves files that are deleted from the working tree without staging out of its `tracked` walk, so the coverage graph no longer lists them as nodes, while the bootstrap's listTrackedFiles walk is unchanged; this falsifies only live-coverage-computation's claim that coverage and the bootstrap run the same walk and 'can never disagree'. repository-content-identity and the other Pages…"
+    gold:
+      affected: [live-coverage-computation]
+      unaffected: [coverage-dashboard-2, coverage-map-projection, coverage-map-viewer, gap-list-2, outline-proposal-reuse, planning-lifecycle-operations, repository-content-identity, role-vs-type-the-adr-0032-split, scout-ahead-speculation, agent-capacity-pool, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-retry-route, page-generation-growth-indexing, plan-page-entry, planning-brief, refresh-areas, token-usage-estimation]
+  - id: max-areas-ceiling
+    before: "dec1e39"
+    after: "990ccc2"
+    covers: [changed-definition, noise]
+    note: "The diff only raises the defaultMaxAreas ceiling in cluster.ts from 32 to 64 and updates the matching test. No Page at BEFORE mentions defaultMaxAreas, the clamp or the value 32: a wiki-wide grep turns up only qualitative maxAreas mentions and an unrelated 12/32 clamp on the coverage-map-projection page."
+    gold:
+      affected: []
+      unaffected: [area-clustering-louvain-guardrails, area-naming-2, code-graph-area-bootstrap, import-graph-insight-miners-graphify-borrows]
+  - id: deepseek-credential-store
+    before: "3a39089"
+    after: "736c955"
+    covers: [changed-definition, added-symbol, unsupported-language]
+    note: "COD-139 moves the DeepSeek credential store from ~/secrets.json to ~/.codewiki/secrets.json. It adds a legacy read fallback, a migration step and a strict parser, and it keeps an empty owned file on removal."
+    gold:
+      affected: [deepseek-credential-lifecycle]
+      unaffected: [model-setup, how-codewiki-runs-an-agent, category-migration-script]
+  - id: gitignore-dogfood-wiki
+    before: "15c3936"
+    after: "2198516"
+    covers: [config-only, tests-only, comment-only, unsupported-language, uncited]
+    note: "The change narrows the repository's root .gitignore from `/.codewiki/.*` to `.cache/`, `.locks/` and `**/*.tmp`. It also updates the matching README and ADR-0023 prose, adds a test that pins the rule, and edits one test comment."
+    gold:
+      affected: []
+      unaffected: []
+  - id: vendored-fonts
+    before: "bb9aad0"
+    after: "bee62b8"
+    covers: [changed-definition, deleted-symbol, config-only, unsupported-language]
+    note: "The change swaps the font source in RootLayout from next/font/google to the vendored geist package, keeping the --font-geist-sans and --font-geist-mono variable names. It also adds geist as a devDependency and an ESLint rule banning next/font/google."
+    gold:
+      affected: []
+      unaffected: [app-shell-and-project-switcher, build-packaging-artifacts, category-migration-script, not-found-boundary, standalone-output-file-tracing-config, tailwind-v4-styling-pipeline-css-transform, theme-toggle-and-no-flash-boot]
+  - id: search-index-cache
+    before: "6cdf5f8"
+    after: "e378ae5"
+    covers: [changed-definition, deleted-symbol, renamed-symbol, added-symbol]
+    note: "This commit adds a fingerprint-keyed process LRU cache to buildSearchIndex and replaces the route's `bound`/MAX_ENTRIES with boundedBody, MAX_SEARCH_INDEX_ENTRIES and a 512 KiB byte ceiling. Gold has two affected Pages. search-index-and-command-palette is affected because its explicit 'no cache, rebuilt per request' claims become false. wire-format-compaction-pair is affected because its `bound` citation breaks…"
+    gold:
+      affected: [search-index-and-command-palette, wire-format-compaction-pair]
+      unaffected: [project-apis]
+  - id: reserved-route-slugs
+    before: "c631100"
+    after: "6cdf5f8"
+    covers: [changed-definition, added-symbol, dependency]
+    note: "The change moves RESERVED_SLUGS onto a new STATIC_WIKI_ROUTE_SLUGS list in static-routes.ts, which adds 'coverage' and 'models' to the reserved set; the rest is tests plus the removal of a trailing blank line in read.ts. No Page at BEFORE lists the reserved slugs: slugify and page-write-primitives describe reserved or invalid candidates only in general terms, every cited symbol still resolves, and so both…"
+    gold:
+      affected: []
+      unaffected: [atomic-file-replacement, categoryindex-component, frontmatter-split-join, h2-heading-anchors, outline-proposal-reuse, page-compile-pipeline, page-refresh-and-revalidation, page-route-identity-resolution, page-write-primitives, search-index-and-command-palette, slugify, wikisidebar]
+  - id: a11y-keyboard-editing
+    before: "7640a83"
+    after: "7571283"
+    covers: [changed-definition, added-symbol, dependency]
+    note: "This is an a11y-only change. In ReviewView, the onClick h1/p edit fields become a new internal EditTrigger <button>, and the tooltip changes from 'Click to rename' to action text."
+    gold:
+      affected: []
+      unaffected: [button-and-badge-primitives, coverage-dashboard-2, coverage-map-viewer, outline-pipeline-plan-phase, plan-and-review-screens, plan-page-entry, reviewview]
+  - id: planning-edge-index
+    before: "94ab225"
+    after: "ce109cf"
+    covers: [changed-definition, added-symbol, deleted-symbol, dependency]
+    note: "This perf refactor of planning-slices.ts builds one sorted PlanningEdgeIndex in place of the per-slice edge rescans, removes the uncited buildAdjacency, adds an optional test observer, memoizes assembly and replaces the context-shrink loop with a binary search. The cited connectedComponents, oneHopContext and areaMembership still resolve, and the slices, edges and Boundary seeds come out the same."
+    gold:
+      affected: []
+      unaffected: [agent-capacity-pool, areafilesfromreferences, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation, outline-retry-route, project-apis, root-route-error-recovery]
+  - id: dirty-files-relative
+    before: "a6e3bcc"
+    after: "3605e4c"
+    covers: [changed-definition, fallback]
+    note: "GitPort.dirtyFiles gains an optional `relative` flag (git diff --relative) that only readSourceCleanliness passes, so dirty paths match cited paths when the source root sits below the repository's top level. Every other dirtyFiles caller (sweep, repositoryContentKey, the Revalidation sourceClean stamp in publication.ts) still uses the default top-level paths."
+    gold:
+      affected: []
+      unaffected: [agent-capacity-pool, agent-driven-drift-repair, agent-model-compatibility, agent-output-collection, area-clustering-louvain-guardrails, area-detail-planning, area-file-reference-ledger, area-naming-2, ask-exchange, atomic-file-replacement, bottom-up-expansion-the-shared-expand-path, broken-reference-repair, catch-up-project-registry, categorization-operation, category-migration-script, category-rebalance-request, category-tier-size-policy, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, deepseek-agent-adapter, deepseek-credential-lifecycle, direct-authoring-write-path, dissolve, drift-dashboard-payload-rows, drift-detection-the-reader-shell, drift-lifecycle-capture-to-view, drift-sweep-page-selection, fresh-wiki-bootstrap-validation, frontmatter-split-join, graphhealthsection, h2-heading-anchors, import-graph-insight-miners-graphify-borrows, import-graph-persistence, in-place-page-regeneration, lag, live-coverage-computation, mcp-live-endpoint-src-lib-mcp, mcp-read-tools, mcp-server-request-handling, mcp-write-tools, membership-drift, navigation-forest-validation, not-found-boundary, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, page-compile-pipeline, page-completeness-checks, page-generation-controls, page-generation-growth-indexing, page-generation-runs, page-graph-cross-link-repair, page-navigation-feedback, page-prompt-template, page-publication, page-refresh-2, page-refresh-and-revalidation, page-relatedness-citation-derived-links, page-renderability, page-route-identity-resolution, page-write-primitives, per-page-generation-lifecycle, plan-page-entry, planning-brief, planning-lifecycle-operations, project-agent-telemetry-sink, refresh-areas, refresh-evidence, refresh-proposal-contract, repository-content-identity, repository-integration, repository-path-identity, review-queue, role-vs-type-the-adr-0032-split, routing-map-mcp-read-surface, scout-ahead-speculation, scout-handoffs, scout-pipeline-contract, scout-result-caching, source-intelligence, survey-cache, symbol-ambiguity, the-action-result-envelope, the-capability-reuse-loop, the-global-write-lock, the-immutable-page-id, the-shared-agent-json-loop, token-usage-estimation, wiki-batch-publication, wiki-categorization-control, wiki-expansion, wiki-page-render-boundary, wiki-wide-drift-dashboard]
+  - id: api-request-boundary
+    before: "0d1530f"
+    after: "ca2ded5"
+    covers: [changed-definition, deleted-symbol, added-symbol, unsupported-language]
+    note: "The change moves the /api/* guard from src/proxy.ts into request-origin.ts, drops the Sec-Fetch-Site check and requires a per-process local token for Origin-less writes; that falsifies api-request-hardening's flow and CLI-exemption claims and breaks its forbidden/line citations. build-packaging-artifacts lists neither headers, env vars nor server.json fields, so its shim steps stay true and its cited symbols…"
+    gold:
+      affected: [api-request-hardening]
+      unaffected: [build-packaging-artifacts]
+  - id: ci-filter-clones
+    before: "d2d3402"
+    after: "4c12f4f"
+    covers: [tests-only, config-only, deleted-symbol, added-symbol, unsupported-language, uncited]
+    note: "The change touches only the test harness (src/test/scratch-clones.ts and its test), a packaging test, and the CI checkout depth (fetch-depth: 0). No Page at BEFORE cites or describes any of them, and lag.mdx's line that CI runs on Windows and Ubuntu stays true, so both annotators' empty gold stands and there are no primary candidates."
+    gold:
+      affected: []
+      unaffected: []

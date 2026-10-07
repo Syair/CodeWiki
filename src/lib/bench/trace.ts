@@ -18,6 +18,7 @@ import { createHash } from "node:crypto";
 
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
+import type { ImpactTraceSummary } from "@/lib/drift/impact";
 import type { EvidencePackSummary } from "@/lib/evidence/pack";
 
 import { scoreToolRetrieval } from "./scorers";
@@ -66,12 +67,19 @@ export type TraceEvent =
       repositoryTools?: "baseline" | "symbols";
       /** The EvidencePack configuration (COD-204), when the treatment has one. */
       evidence?: BenchTreatment["evidence"];
+      /** The impact policy a diff case plans its refresh under (COD-210), when the treatment has one. */
+      impact?: BenchTreatment["impact"];
     }
   /**
    * The EvidencePack a workflow selected before invoking the Agent (COD-204):
    * identifiers, scores, forms, digests and reasons, never the evidence text.
    */
   | { kind: "evidence-pack"; pack: EvidencePackSummary }
+  /**
+   * The impact plan a diff case refreshed from (COD-210): Page ids, reasons,
+   * confidences and evidence-chain digests, never slugs or the chains.
+   */
+  | { kind: "impact-plan"; plan: ImpactTraceSummary }
   | {
       kind: "invocation-start";
       /** 1-based within the trial. */
@@ -109,6 +117,7 @@ export type TraceEvent =
 const FRAME_KINDS = new Set<TraceEvent["kind"]>([
   "trial-start",
   "evidence-pack",
+  "impact-plan",
   "invocation-end",
   "validation",
   "trial-end",
@@ -225,6 +234,7 @@ export type ParsedTrace = {
 const KNOWN_KINDS = new Set<string>([
   "trial-start",
   "evidence-pack",
+  "impact-plan",
   "invocation-start",
   "round",
   "retry",
@@ -305,6 +315,8 @@ export type TrialTraceSummary = {
   truncated: boolean;
   /** The EvidencePack the trial selected (COD-204), reduced to its size. */
   evidence: { packId: string; budgetTokens: number; usedTokens: number; items: number } | null;
+  /** The impact plan a diff trial refreshed from (COD-210), reduced to its size. */
+  impact: { planId: string; selected: number; review: number; fallback: string | null } | null;
 };
 
 function bump(counts: Record<string, number>, key: string): void {
@@ -358,6 +370,7 @@ export function summarizeTrial(events: readonly TraceEvent[]): TrialTraceSummary
     toolRetrieval: end?.toolRetrieval ?? null,
     truncated: events.some((event) => event.kind === "truncated"),
     evidence: evidenceOf(events),
+    impact: impactOf(events),
   };
 }
 
@@ -366,6 +379,13 @@ function evidenceOf(events: readonly TraceEvent[]): TrialTraceSummary["evidence"
   if (!event) return null;
   const { packId, budgetTokens, usedTokens, items } = event.pack;
   return { packId, budgetTokens, usedTokens, items: items.length };
+}
+
+function impactOf(events: readonly TraceEvent[]): TrialTraceSummary["impact"] {
+  const event = events.find((e) => e.kind === "impact-plan");
+  if (!event) return null;
+  const { planId, selected, review, fallback } = event.plan;
+  return { planId, selected: selected.length, review: review.length, fallback };
 }
 
 /**

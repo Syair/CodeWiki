@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { AgentToolObservation } from "@/lib/agents/agent";
+import { impactTraceSummary, planImpact } from "@/lib/drift/impact";
 import { evidencePackSummary, selectEvidencePack } from "@/lib/evidence/pack";
 
 import {
@@ -327,6 +328,36 @@ describe("summarizeTrial", () => {
       items: 1,
     });
     expect(summarizeTrial([start(), end()]).evidence).toBeNull();
+  });
+
+  it("keeps an impact plan past the cap, by Page id, and reduces it to its size", () => {
+    const plan = impactTraceSummary(
+      planImpact({
+        revision: { before: "a", after: "b" },
+        changes: [{ path: "src/pool.ts", status: "modified", symbols: { changed: ["acquire"], added: [], removed: [] } }],
+        pages: [
+          {
+            slug: "connection-pooling",
+            id: "01J0000000000000000000POOL",
+            refs: [{ path: "src/pool.ts", symbol: "acquire" }],
+            direct: "stale",
+          },
+        ],
+        importers: new Map(),
+      }),
+    );
+    const recorder = createTraceRecorder(1);
+    recorder.record(start());
+    recorder.record(read("src/a.ts"));
+    recorder.record({ kind: "impact-plan", plan });
+    recorder.record(end());
+    const jsonl = traceToJsonl(recorder.events());
+    const parsed = parseTrace(jsonl);
+    expect(parsed.problems).toEqual([]);
+    expect(summarizeTrial(parsed.events).impact).toEqual({ planId: plan.planId, selected: 1, review: 0, fallback: null });
+    expect(jsonl).toContain("01J0000000000000000000POOL");
+    expect(jsonl).not.toContain("connection-pooling");
+    expect(summarizeTrial([start(), end()]).impact).toBeNull();
   });
 
   it("marks a crashed trial incomplete rather than failed", () => {

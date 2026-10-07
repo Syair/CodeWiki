@@ -278,6 +278,16 @@ _Avoid_: Drift state (that is one input), recommendation engine, score
 The drift dashboard's Page-centric fold of every citing Page's **Freshness verdict** (`freshness-summary.ts`, ADR-0041): content Pages needing attention, by recommended action and by **Drift** state; Pages owed a **Checkout remedy**, counted apart per remedy, which join the attention count only when Broken; their **Lag** as p50, p90 and max, each with its span; Unknown Lag, split by cause, and unreadable Pages counted apart, never as 0; the oldest **Freshness anchor** with its age; **Area** Pages measured apart, because an Area cites its whole subsystem and would own the distribution (ADR-0048); and the **Trunk basis** the numbers were counted on, named by its label (`origin/main@<sha>`), with the local trunk compared with the clone's **Tracking ref** as of its last fetch. Pages citing nothing are left out of every figure, and how many is shown. Every figure counts Pages or summarizes per-Page Lag; none is a commit count.
 _Avoid_: Commits behind, wiki Lag, health score
 
+**Impact plan**:
+For one revision range, which Pages the change affects and why, decided by a pure, versioned policy (`impact.ts`, ADR-0068).
+- Pages that cite a changed file are selected by their **Drift** verdict.
+- Under the default policy, Pages that only an import edge reaches go on a *review list* for a person, not to **Page refresh**, which is shown only a Page's own stale citations, never the change that reached it.
+- Every Page selected, listed or excluded carries a reason, a confidence and the evidence chain that put it there.
+- When the analysis cannot see, the plan falls back to every Page citing a changed file and says why.
+
+`codewiki sweep --since` scopes a sweep to the plan. It changes no **Freshness verdict**, and a Page it selects still needs one that recommends refresh.
+_Avoid_: Blast radius, affected set (it is a decision with reasons), call graph (the reach is a textual mention over import edges)
+
 **Wiki policy**:
 The settings a team sharing a wiki should agree on, kept in `policy.json` in the **WikiTarget**'s wiki dir — the **Trunk**, the repair-recommendation thresholds and, in a **Wiki repository** only, `code.root`: the full sha of the first-parent root of the code trunk, which every read and write checks the clone against, so a mis-pointed `CODEWIKI_TARGET` is one configuration error rather than every Page reading as missing evidence (ADR-0059). A detected Trunk and `code.root` are written only after an accepted interactive stamping write, never by an **Unattended run**, and a refused write persists neither. The counterpart to the home-dir registry, which holds only what is *personal* (**Planning** decisions) or *machine-local* (`outputPath`). The dividing rule: if two developers sharing one wiki could legitimately disagree about it, it is registry state; otherwise it is policy. A key lives in exactly one of the two, so there is never precedence to resolve. Readable by the **Live endpoint**, which deliberately bypasses the registry (ADR-0020).
 _Avoid_: Config (`~/.codewiki/config.json` is the registry — two files of that name is a support trap), settings, preferences (a preference is personal, which is the other file)
