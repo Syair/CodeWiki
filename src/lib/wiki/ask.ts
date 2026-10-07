@@ -29,7 +29,16 @@ import { loadPageBodyCorpus, pageBodyHits } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson, type AgentJsonFailureCause } from "./agent-json";
+import {
+  askQualityGate,
+  decideAskRoute,
+  type AskAttemptRecord,
+  type AskConfiguration,
+  type AskFallbackCause,
+  type AskRoutingPolicy,
+  type AskRoutingRecord,
+} from "./ask-routing";
 import type { PageFreshness } from "./page-freshness";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 import {
@@ -81,6 +90,8 @@ export type AskAnswer = {
   /** True when the Agent had no tool channel and answered single-round over
    * pre-retrieved passages (ADR-0052's degraded form; surfaced in the UI). */
   degraded: boolean;
+  /** Under routing (COD-208), the configuration whose answer this is. */
+  configuration?: AskConfiguration;
 };
 
 export type AskFailure = { status: "failed"; message: string };
@@ -590,82 +601,209 @@ export type RunAskTurnInput = {
    * baseline's prompt is unchanged byte for byte. The tools stay available.
    */
   evidence?: AskEvidenceOptions & { onPack?: (pack: EvidencePack) => void };
+  /**
+   * Route the turn (COD-208, ADR-0069): a question the policy places in the
+   * routed class runs first on the cheaper configuration, and falls back to
+   * `agent` once if that attempt fails or misses the quality gate. Absent or
+   * disabled, the turn runs exactly as before routing.
+   */
+  routing?: AskRoutingOptions;
 };
+
+export type AskRoutingOptions = {
+  enabled: boolean;
+  policy?: AskRoutingPolicy;
+  /** Build an Agent for a configuration; null when it cannot be built. */
+  createAgent: (configuration: AskConfiguration) => Promise<Agent | null>;
+  /** Called once per turn with the decision and every attempt. */
+  onRecord?: (record: AskRoutingRecord) => void;
+  /** Injectable clock for attempt durations. */
+  now?: () => number;
+};
+
+/**
+ * The routed configuration reads an EvidencePack before it answers: the pack
+ * that measured the question's retrieval concentration for the decision. The
+ * fallback attempt never gets one unless the caller asked, so it is the
+ * pre-routing turn byte for byte.
+ */
+const ROUTED_EVIDENCE: AskEvidenceOptions = {};
+
+const configurationOf = (agent: Agent): AskConfiguration => ({
+  agentId: agent.id,
+  model: agent.model ?? null,
+  effort: agent.effort ?? null,
+});
+
+/** The EvidencePack's Pages, best first, each at its best item's score. */
+function rankedPages(pack: EvidencePack): { page: string; score: number }[] {
+  const best = new Map<string, number>();
+  for (const item of pack.items) {
+    const page = item.location.slug ?? item.id;
+    if (!best.has(page)) best.set(page, item.score);
+  }
+  return [...best].map(([page, score]) => ({ page, score })).sort((a, b) => b.score - a.score);
+}
 
 /**
  * Run one Ask exchange: choose the Agent's tool channel (API toolset, CLI
  * MCP attachment, or the degraded pre-retrieved form), invoke through the
- * shared validate/retry loop, then apply the grounding checks.
+ * shared validate/retry loop, then apply the grounding checks. Under routing,
+ * the first attempt may run on the routed configuration, and at most one
+ * fallback attempt follows it.
  */
 export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
   const { agent, cwd, wikiDir, question } = input;
   const target = { cwd, wikiDir };
   const window = askWindow(input.transcript ?? []);
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir).catch(() => null);
+  const routing = input.routing?.enabled ? input.routing : null;
+  const now = input.routing?.now ?? Date.now;
 
-  const toolset = buildAskToolset(target);
-  let cleanup: (() => Promise<void>) | null = null;
-  let degraded = false;
-  let passages: NonNullable<Parameters<typeof buildAskPrompt>[0]["passages"]> = [];
-
+  const cleanups: (() => Promise<void>)[] = [];
   try {
-    if (agent.toolChannel === "mcp") {
-      const channel = await writeAskMcpConfig({ ...target, appRoot: input.appRoot });
-      cleanup = channel.cleanup;
-      toolset.cli = {
-        mcpConfigPath: channel.configPath,
-        allowedTools: ASK_ALLOWED_MCP_TOOLS,
-      };
-    } else if (agent.toolChannel !== "api") {
-      // No usable channel (codex today): the degraded single-round form —
-      // CodeWiki retrieves, the Agent only synthesizes (ADR-0052).
-      degraded = true;
-      // The question goes in verbatim, so the relaxed fallback is what keeps
-      // a degraded turn from starting with zero passages.
-      passages = await pageBodyHits(wikiDir, question, {
-        limit: DEGRADED_PASSAGE_LIMIT,
-        relax: true,
-      });
-    }
-
     let evidence: EvidencePack | undefined;
     if (input.evidence) {
       evidence = await askEvidencePack(target, question, input.evidence);
       input.evidence.onPack?.(evidence);
     }
 
-    const outcome = await generateValidatedJson({
-      agent,
-      label: "Ask",
-      buildPrompt: (errors) =>
-        buildAskPrompt({
-          question,
-          window,
-          map,
-          ...(degraded ? { passages } : {}),
-          ...(evidence ? { evidence } : {}),
-          validationErrors: errors,
-        }),
-      extract: (stdout) => extractJson(stdout, { requiredKey: "answer" }),
-      schema: askResponseSchema,
-      transform: (data) => ({ value: data }),
-      cwd,
-      signal: input.signal,
-      ...(degraded ? {} : { toolset }),
-      attribution: { stage: "ask" },
-    });
+    /** One attempt on one Agent, with its own tool channel. */
+    const attempt = async (
+      attemptAgent: Agent,
+      options: { evidence: EvidencePack | undefined; routed: boolean },
+    ): Promise<AskResult & { cause?: AgentJsonFailureCause }> => {
+      const toolset = buildAskToolset(target);
+      let degraded = false;
+      let passages: NonNullable<Parameters<typeof buildAskPrompt>[0]["passages"]> = [];
+      if (attemptAgent.toolChannel === "mcp") {
+        const channel = await writeAskMcpConfig({ ...target, appRoot: input.appRoot });
+        cleanups.push(channel.cleanup);
+        toolset.cli = {
+          mcpConfigPath: channel.configPath,
+          allowedTools: ASK_ALLOWED_MCP_TOOLS,
+        };
+      } else if (attemptAgent.toolChannel !== "api") {
+        // No usable channel (codex today): the degraded single-round form —
+        // CodeWiki retrieves, the Agent only synthesizes (ADR-0052).
+        degraded = true;
+        // The question goes in verbatim, so the relaxed fallback is what keeps
+        // a degraded turn from starting with zero passages.
+        passages = await pageBodyHits(wikiDir, question, {
+          limit: DEGRADED_PASSAGE_LIMIT,
+          relax: true,
+        });
+      }
 
-    if (!outcome.ok) return { status: "failed", message: outcome.error };
+      const outcome = await generateValidatedJson({
+        agent: attemptAgent,
+        label: "Ask",
+        buildPrompt: (errors) =>
+          buildAskPrompt({
+            question,
+            window,
+            map,
+            ...(degraded ? { passages } : {}),
+            ...(options.evidence ? { evidence: options.evidence } : {}),
+            validationErrors: errors,
+          }),
+        extract: (stdout) => extractJson(stdout, { requiredKey: "answer" }),
+        schema: askResponseSchema,
+        transform: (data) => ({ value: data }),
+        cwd,
+        signal: input.signal,
+        ...(degraded ? {} : { toolset }),
+        attribution: { stage: "ask" },
+        // A routed attempt gets one try and no transient retry: any failure
+        // hands over to the fallback, which keeps its own bounded retries.
+        ...(options.routed ? { maxAttempts: 1, maxTransientRetries: 0 } : {}),
+      });
 
-    const { pages, quotes } = await validateAskResponse(outcome.value, target, map);
-    return {
-      status: "answered",
-      answer: outcome.value.answer,
-      pages,
-      quotes,
-      degraded,
+      if (!outcome.ok) return { status: "failed", message: outcome.error, cause: outcome.cause };
+
+      const { pages, quotes } = await validateAskResponse(outcome.value, target, map);
+      return {
+        status: "answered",
+        answer: outcome.value.answer,
+        pages,
+        quotes,
+        degraded,
+      };
     };
+
+    if (!routing) {
+      const { cause: _cause, ...result } = await attempt(agent, { evidence, routed: false });
+      void _cause;
+      return result;
+    }
+
+    // Routing reads the retrieval the routed attempt would answer from.
+    const routedEvidence = evidence ?? (await askEvidencePack(target, question, ROUTED_EVIDENCE));
+    const decision = decideAskRoute(
+      {
+        question,
+        transcriptTurns: window.length,
+        agent: configurationOf(agent),
+        retrieval: rankedPages(routedEvidence),
+        enabled: true,
+      },
+      routing.policy,
+    );
+    const attempts: AskAttemptRecord[] = [];
+    const record = (fallback: AskFallbackCause | null) =>
+      routing.onRecord?.({ decision, attempts, fallback });
+
+    let fallback: AskFallbackCause | null = null;
+    if (decision.route === "routed") {
+      const started = now();
+      const routedAgent = await routing.createAgent(decision.configuration).catch(() => null);
+      if (!routedAgent) {
+        fallback = "unavailable";
+        attempts.push({ configuration: decision.configuration, outcome: "failed", cause: fallback, durationMs: now() - started });
+      } else {
+        const { cause, ...result } = await attempt(routedAgent, { evidence: routedEvidence, routed: true });
+        const durationMs = now() - started;
+        if (result.status === "failed" && cause === "cancelled") {
+          attempts.push({ configuration: decision.configuration, outcome: "cancelled", cause: null, durationMs });
+          record(null);
+          return result;
+        }
+        fallback =
+          result.status === "failed"
+            ? cause === "transient"
+              ? "capacity"
+              : cause === "invalid"
+                ? "malformed"
+                : "provider-error"
+            : askQualityGate(result)
+              ? "quality-gate"
+              : null;
+        attempts.push({
+          configuration: decision.configuration,
+          outcome: result.status === "answered" ? "answered" : "failed",
+          cause: fallback,
+          durationMs,
+        });
+        if (fallback === null && result.status === "answered") {
+          record(null);
+          return { ...result, configuration: decision.configuration };
+        }
+      }
+    }
+
+    // The fallback, or the only attempt for a question routing kept: the
+    // caller's own Agent, as the turn ran before routing. Never retried here.
+    const started = now();
+    const { cause, ...result } = await attempt(agent, { evidence, routed: false });
+    attempts.push({
+      configuration: configurationOf(agent),
+      outcome: result.status === "answered" ? "answered" : cause === "cancelled" ? "cancelled" : "failed",
+      cause: null,
+      durationMs: now() - started,
+    });
+    record(fallback);
+    return result.status === "answered" ? { ...result, configuration: configurationOf(agent) } : result;
   } finally {
-    await cleanup?.();
+    for (const cleanup of cleanups) await cleanup();
   }
 }

@@ -40,7 +40,7 @@ import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
 import { planBetween } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { runAskTurn } from "@/lib/wiki/ask";
+import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { generatePage } from "@/lib/wiki/generate-page";
@@ -64,6 +64,12 @@ export type DriveResult =
   | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict }
   | { workflow: "diff"; output: DiffOutput; verdict: ScorerVerdict };
 
+/** A 1-based invocation sequence for one trial. */
+export function invocationCounter(): () => number {
+  let invocations = 0;
+  return () => (invocations += 1);
+}
+
 /**
  * Wrap an Agent so every invocation is captured in full.
  *
@@ -76,14 +82,16 @@ export type DriveResult =
  *
  * With a `trace`, it also frames each invocation in the trial's trace and
  * forwards the adapter's own events into it (COD-209). The prompt enters the
- * trace only as a digest and a length.
+ * trace only as a digest and a length. Two wrappers in one trial (a routed
+ * attempt and its fallback, COD-208) share `nextInvocation`, so their
+ * invocations number as one sequence.
  */
 export function recordingAgent(
   agent: Agent,
   sink: (invocation: Invocation) => void,
   trace?: TraceRecorder,
+  nextInvocation: () => number = invocationCounter(),
 ): Agent {
-  let invocations = 0;
   return {
     ...agentIdentity(agent),
     async invoke(prompt, opts) {
@@ -93,8 +101,7 @@ export function recordingAgent(
         return result;
       }
 
-      invocations += 1;
-      const invocation = invocations;
+      const invocation = nextInvocation();
       trace.record({
         kind: "invocation-start",
         invocation,
@@ -366,6 +373,8 @@ export type DriveOptions = {
   /** Plan a diff case's refresh under this impact policy (COD-210). */
   impact?: Partial<ImpactPolicy>;
   onImpactPlan?: (plan: ImpactPlan) => void;
+  /** Route each qa turn under the Ask routing policy (COD-208). */
+  routing?: AskRoutingOptions;
 };
 
 /** Dispatch one case to its workflow driver. A diff case needs a {@link DiffAnchor}. */
@@ -384,6 +393,7 @@ export async function driveCase(
       ...(options.evidence
         ? { evidence: { ...options.evidence, onPack: options.onEvidencePack } }
         : {}),
+      ...(options.routing ? { routing: options.routing } : {}),
     });
     const output = qaOutputOf(result);
     return {

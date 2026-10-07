@@ -185,6 +185,11 @@ export function renderReport(run: RunAggregate): string {
         ? `impact \`v${treatment.impact.version}\` · ${treatment.impact.preset} · ${treatment.impact.policy.mode} · ${treatment.impact.policy.propagation} · depth ${treatment.impact.policy.depth} · dependencies ${treatment.impact.policy.dependencies}`
         : "`drift check`"
     }`,
+    `- Ask routing: ${
+      treatment.routing
+        ? `\`v${treatment.routing.version}\` · ${treatment.routing.routed.model ?? "—"}/${treatment.routing.routed.effort ?? "—"} for ${treatment.routing.policy.routedKinds.join(", ")}, else ${treatment.routing.fallback.model ?? "—"}/${treatment.routing.fallback.effort ?? "—"}`
+        : "`off`"
+    }`,
     `- codewiki: \`${treatment.codewikiSha ?? "—"}\``,
     "",
     "## Environment",

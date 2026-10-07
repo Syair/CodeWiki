@@ -93,6 +93,7 @@ describe("generateValidatedJson", () => {
     });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/Naming agent exited with code 1: boom/);
+    if (!r.ok) expect(r.cause).toBe("exit");
     expect(agent.calls).toHaveLength(1);
   });
 
@@ -109,7 +110,7 @@ describe("generateValidatedJson", () => {
       transform: (d) => ({ value: d.n }),
       signal: ac.signal,
     });
-    expect(r).toEqual({ ok: false, error: "Cancelled" });
+    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
   });
 
   it("retries on an unextractable response, feeding the error into the next prompt", async () => {
@@ -325,6 +326,8 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(4);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/exited with code 1: API Error: 529/);
+    // Still busy past the transient retries: a fallback can tell it from a crash.
+    if (!r.ok) expect(r.cause).toBe("transient");
   });
 
   it("stops retrying the moment the run is cancelled", async () => {
@@ -343,7 +346,7 @@ describe("generateValidatedJson", () => {
       },
       signal: ac.signal,
     });
-    expect(r).toEqual({ ok: false, error: "Cancelled" });
+    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
     // One invoke, one aborted backoff — never a second paid call.
     expect(agent.calls).toHaveLength(1);
   });

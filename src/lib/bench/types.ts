@@ -19,6 +19,7 @@
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { ImpactPolicy } from "@/lib/drift/impact";
+import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";
@@ -167,6 +168,20 @@ export type BenchTreatment = {
    * fingerprint is unchanged.
    */
   impact?: BenchImpactTreatment;
+  /**
+   * The Ask routing policy qa cases run under (COD-208). Absent means every
+   * turn runs on the treatment's Agent, as before routing, so a baseline
+   * treatment's fingerprint is unchanged.
+   */
+  routing?: BenchRoutingTreatment;
+};
+
+/** Ask routing, as a treatment records it (COD-208). */
+export type BenchRoutingTreatment = {
+  version: number;
+  policy: AskRoutingPolicy;
+  routed: AskConfiguration;
+  fallback: AskConfiguration;
 };
 
 /** An impact policy, as a treatment records it (COD-210). */

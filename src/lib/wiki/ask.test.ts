@@ -21,6 +21,13 @@ import {
   type AskTurn,
 } from "./ask";
 import type { PageFreshness } from "./page-freshness";
+import {
+  FROZEN_ASK_CONFIGURATION,
+  ROUTED_ASK_CONFIGURATION,
+  type AskConfiguration,
+  type AskRoutingPolicy,
+  type AskRoutingRecord,
+} from "./ask-routing";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 
 /**
@@ -450,5 +457,161 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     const user = model.requests[0].messages.find((message) => message.role === "user");
     expect(user && "content" in user ? user.content : "").toContain("## Evidence pack");
     expect(model.requests[0].tools?.map((tool) => tool.function.name)).toContain("get_page");
+  });
+});
+
+describe("runAskTurn with routing (COD-208)", () => {
+  const grounded = JSON.stringify({
+    answer: "In place.",
+    pages: [{ slug: "drift-detection" }],
+    quotes: [{ slug: "drift-detection", quote: "A stale page is refreshed in place" }],
+  });
+  const paraphrased = JSON.stringify({
+    answer: "In place.",
+    pages: [{ slug: "drift-detection" }],
+    quotes: [{ slug: "drift-detection", quote: "Stale pages get rebuilt from scratch" }],
+  });
+  const OVERLOADED = { stdout: "API Error: 529 Overloaded. Try again in a moment.", stderr: "", code: 1 };
+  // Thresholds at zero: these tests are about the attempts, not the decision.
+  const POLICY: AskRoutingPolicy = {
+    routedKinds: ["locate"],
+    maxQuestionChars: 400,
+    maxTranscriptTurns: 0,
+    minTopScore: 0,
+    minMargin: 0,
+    minConfidence: 0,
+  };
+  const LOCATE = "Where is a stale page repaired?";
+
+  /** A fake that reports itself as the frozen configuration. */
+  function frozen(respond: Parameters<typeof createFakeAgent>[0]["respond"]) {
+    return { ...createFakeAgent({ respond, toolChannel: "api" }), ...FROZEN_ASK_CONFIGURATION, id: "deepseek" };
+  }
+
+  async function routed(input: {
+    question?: string;
+    routedAgent: ReturnType<typeof createFakeAgent> | null;
+    fallbackAgent: ReturnType<typeof frozen>;
+    signal?: AbortSignal;
+  }) {
+    const records: AskRoutingRecord[] = [];
+    const built: AskConfiguration[] = [];
+    let clock = 0;
+    const result = await runAskTurn({
+      agent: input.fallbackAgent,
+      cwd,
+      wikiDir,
+      question: input.question ?? LOCATE,
+      ...(input.signal ? { signal: input.signal } : {}),
+      routing: {
+        enabled: true,
+        policy: POLICY,
+        createAgent: async (configuration) => {
+          built.push(configuration);
+          return input.routedAgent;
+        },
+        onRecord: (record) => records.push(record),
+        now: () => (clock += 10),
+      },
+    });
+    expect(records).toHaveLength(1);
+    return { result, record: records[0], built };
+  }
+
+  it("answers on the routed configuration when its answer passes the gate", async () => {
+    const routedAgent = createFakeAgent({ respond: grounded, toolChannel: "api" });
+    const fallbackAgent = frozen(grounded);
+    const { result, record, built } = await routed({ routedAgent, fallbackAgent });
+    expect(built).toEqual([ROUTED_ASK_CONFIGURATION]);
+    expect(result).toMatchObject({ status: "answered", configuration: ROUTED_ASK_CONFIGURATION });
+    expect(record.decision).toMatchObject({ route: "routed", reasons: ["eligible"] });
+    expect(record.attempts).toEqual([
+      { configuration: ROUTED_ASK_CONFIGURATION, outcome: "answered", cause: null, durationMs: 10 },
+    ]);
+    expect(record.fallback).toBeNull();
+    expect(routedAgent.calls).toHaveLength(1);
+    expect(fallbackAgent.calls).toHaveLength(0);
+  });
+
+  it.each([
+    ["provider-error", { stdout: "", stderr: "boom", code: 1 }],
+    ["capacity", OVERLOADED],
+    ["malformed", "not json at all"],
+    ["quality-gate", paraphrased],
+  ] as const)("falls back once on %s, after a single routed call", async (cause, response) => {
+    const routedAgent = createFakeAgent({ respond: response, toolChannel: "api" });
+    const fallbackAgent = frozen(grounded);
+    const { result, record } = await routed({ routedAgent, fallbackAgent });
+    expect(result).toMatchObject({ status: "answered", configuration: FROZEN_ASK_CONFIGURATION });
+    expect(record.fallback).toBe(cause);
+    expect(record.attempts.map((a) => [a.outcome, a.cause])).toEqual([
+      [cause === "quality-gate" ? "answered" : "failed", cause],
+      ["answered", null],
+    ]);
+    // No transient retry and no validation retry on the routed path.
+    expect(routedAgent.calls).toHaveLength(1);
+    expect(fallbackAgent.calls).toHaveLength(1);
+  });
+
+  it("falls back when the routed Agent cannot be built", async () => {
+    const fallbackAgent = frozen(grounded);
+    const { result, record } = await routed({ routedAgent: null, fallbackAgent });
+    expect(result.status).toBe("answered");
+    expect(record.fallback).toBe("unavailable");
+    expect(record.attempts.map((a) => a.outcome)).toEqual(["failed", "answered"]);
+  });
+
+  it("never falls back from a cancellation", async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const routedAgent = createFakeAgent({ respond: grounded, toolChannel: "api" });
+    const fallbackAgent = frozen(grounded);
+    const { result, record } = await routed({ routedAgent, fallbackAgent, signal: controller.signal });
+    expect(result).toEqual({ status: "failed", message: "Cancelled" });
+    expect(record.attempts.map((a) => a.outcome)).toEqual(["cancelled"]);
+    expect(record.fallback).toBeNull();
+    expect(fallbackAgent.calls).toHaveLength(0);
+  });
+
+  it("bounds a failing fallback by its own retries, and counts both attempts", async () => {
+    const routedAgent = createFakeAgent({ respond: "not json", toolChannel: "api" });
+    const fallbackAgent = frozen("still not json");
+    const { result, record } = await routed({ routedAgent, fallbackAgent });
+    expect(result.status).toBe("failed");
+    // One routed call, then the fallback's two validation attempts, and no more.
+    expect(routedAgent.calls).toHaveLength(1);
+    expect(fallbackAgent.calls).toHaveLength(2);
+    expect(record.attempts.map((a) => [a.outcome, a.durationMs])).toEqual([
+      ["failed", 10],
+      ["failed", 10],
+    ]);
+  });
+
+  it("runs a question outside the routed class on the caller's Agent, as before routing", async () => {
+    const question = "What happens to a stale page?";
+    const fallbackAgent = frozen(grounded);
+    const { result, record, built } = await routed({ question, routedAgent: null, fallbackAgent });
+    expect(built).toEqual([]);
+    expect(result).toMatchObject({ status: "answered", configuration: FROZEN_ASK_CONFIGURATION });
+    expect(record.decision.reasons).toEqual(["kind-not-routed"]);
+    expect(record.attempts).toHaveLength(1);
+    const plain = frozen(grounded);
+    await runAskTurn({ agent: plain, cwd, wikiDir, question });
+    expect(fallbackAgent.calls[0].prompt).toBe(plain.calls[0].prompt);
+  });
+
+  it("does nothing when routing is disabled", async () => {
+    const records: AskRoutingRecord[] = [];
+    const agent = frozen(grounded);
+    const result = await runAskTurn({
+      agent,
+      cwd,
+      wikiDir,
+      question: LOCATE,
+      routing: { enabled: false, createAgent: async () => null, onRecord: (r) => records.push(r) },
+    });
+    expect(result.status).toBe("answered");
+    expect(result).not.toHaveProperty("configuration");
+    expect(records).toEqual([]);
   });
 });

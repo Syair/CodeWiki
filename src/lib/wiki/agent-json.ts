@@ -57,6 +57,13 @@ export type AgentJsonOutcome<T> =
       ok: false;
       error: string;
       /**
+       * Why, in a bounded vocabulary: `cancelled`, `transient` (the provider
+       * stayed busy or unreachable past the transient retries), `exit` (the
+       * Agent failed otherwise) or `invalid` (every attempt answered badly).
+       * A caller that falls back (Ask routing, COD-208) decides by it.
+       */
+      cause: AgentJsonFailureCause;
+      /**
        * The last attempt's validation errors — present only when the loop spent
        * its whole attempt budget, so a caller can tell "the agent kept answering
        * badly" from a cancellation or a crashed agent and word its own failure
@@ -64,6 +71,8 @@ export type AgentJsonOutcome<T> =
        */
       errors?: string[];
     };
+
+export type AgentJsonFailureCause = "cancelled" | "transient" | "exit" | "invalid";
 
 /**
  * Domain step over schema-valid data: return the finished value, or a list of
@@ -172,12 +181,13 @@ export async function generateValidatedJson<S, T>(
       res = await invoke();
     }
 
-    if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
+    if (input.signal?.aborted) return { ok: false, error: "Cancelled", cause: "cancelled" };
     if (res.code !== 0) {
       const detail = agentFailureDetail(res);
       return {
         ok: false,
         error: `${input.label} agent exited with code ${res.code}${detail ? `: ${detail}` : ""}`,
+        cause: isTransientAgentFailure(res) ? "transient" : "exit",
       };
     }
 
@@ -211,6 +221,7 @@ export async function generateValidatedJson<S, T>(
   return {
     ok: false,
     error: `${input.label} failed after ${maxAttempts} attempts${errors.length ? `: ${errors.join("; ")}` : ""}`,
+    cause: "invalid",
     errors,
   };
 }

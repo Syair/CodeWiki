@@ -46,6 +46,13 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
+import type { AskRoutingOptions } from "@/lib/wiki/ask";
+import {
+  ASK_ROUTING_VERSION,
+  DEFAULT_ASK_ROUTING_POLICY,
+  FROZEN_ASK_CONFIGURATION,
+  ROUTED_ASK_CONFIGURATION,
+} from "@/lib/wiki/ask-routing";
 import {
   IMPACT_POLICY_VERSION,
   impactTraceSummary,
@@ -86,6 +93,7 @@ import { buildTrial } from "@/lib/bench/trial";
 import type { Invocation } from "./bench-drivers";
 import {
   driveCase,
+  invocationCounter,
   knownSecrets,
   pruneRuns,
   recordingAgent,
@@ -138,6 +146,8 @@ type Args = {
   retrieval: RetrievalStrategy | null;
   /** The impact preset a diff case plans its refresh under (COD-210); null for the drift check alone. */
   impact: ImpactPreset | null;
+  /** Route qa turns under the Ask routing policy (COD-208). Off reproduces the pre-routing run. */
+  routing: boolean;
 };
 
 class UsageError extends Error {}
@@ -194,6 +204,7 @@ function parseArgs(argv: readonly string[]): Args {
     evidenceBudget: null,
     retrieval: null,
     impact: null,
+    routing: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -271,6 +282,9 @@ function parseArgs(argv: readonly string[]): Args {
         args.retrieval = v;
         break;
       }
+      case "--routing":
+        args.routing = true;
+        break;
       case "--impact": {
         const v = need();
         if (!isImpactPreset(v)) {
@@ -301,6 +315,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
              [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
              [--retrieval lexical|expanded|hybrid|reranked]
              [--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure]
+             [--routing]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
@@ -316,7 +331,10 @@ the treatment records its configuration and each trace its selection.
 (COD-207; hybrid by default); it needs --evidence. --impact makes each
 diff case refresh the Pages an impact plan selects instead of those the
 drift check calls stale, and flag the Pages it lists for review (COD-210);
-each trace records the plan.
+each trace records the plan. --routing routes each qa turn under the Ask
+routing policy (COD-208): a question in the routed class runs first on the
+cheaper configuration and falls back once to the treatment's Agent; each
+trace records the decision and the attempts.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -432,6 +450,16 @@ async function main(): Promise<number> {
     codewikiSha: await systemGit.headSha(repoRoot),
     ...(args.tools === "symbols" ? { repositoryTools: "symbols" as const } : {}),
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
+    ...(args.routing
+      ? {
+          routing: {
+            version: ASK_ROUTING_VERSION,
+            policy: DEFAULT_ASK_ROUTING_POLICY,
+            routed: { ...ROUTED_ASK_CONFIGURATION },
+            fallback: { ...FROZEN_ASK_CONFIGURATION },
+          },
+        }
+      : {}),
     ...(args.impact
       ? {
           impact: {
@@ -574,8 +602,29 @@ async function runTrial(input: {
     repositoryTools: treatment.repositoryTools ?? "baseline",
     ...(treatment.evidence ? { evidence: treatment.evidence } : {}),
     ...(treatment.impact ? { impact: treatment.impact } : {}),
+    ...(treatment.routing ? { routing: treatment.routing } : {}),
   });
-  const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
+  // One invocation sequence and one sink for every Agent the trial runs, so
+  // a routed attempt and its fallback are both counted and traced (COD-208).
+  const nextInvocation = invocationCounter();
+  const record = (inv: Invocation) => invocations.push(inv);
+  const agent = recordingAgent(input.agent, record, trace, nextInvocation);
+  const routing: AskRoutingOptions | null = treatment.routing
+    ? {
+        enabled: true,
+        policy: treatment.routing.policy,
+        async createAgent(configuration) {
+          const routed = await resolveAgent({
+            agentId: configuration.agentId,
+            ...(configuration.model ? { model: configuration.model } : {}),
+            ...(configuration.effort ? { effort: configuration.effort } : {}),
+            policy: { capacityKey: repoRoot },
+          });
+          return routed.ok ? recordingAgent(routed.agent, record, trace, nextInvocation) : null;
+        },
+        onRecord: (routingRecord) => trace.record({ kind: "ask-routing", routing: routingRecord }),
+      }
+    : null;
 
   const startedAt = Date.now();
   let verdict: ScorerVerdict | null = null;
@@ -590,6 +639,7 @@ async function runTrial(input: {
           trace.record({ kind: "evidence-pack", pack: evidencePackSummary(pack) }),
         ...(treatment.impact ? { impact: treatment.impact.policy } : {}),
         onImpactPlan: (plan) => trace.record({ kind: "impact-plan", plan: impactTraceSummary(plan) }),
+        ...(routing ? { routing } : {}),
       }),
     );
     verdict = result.verdict;
