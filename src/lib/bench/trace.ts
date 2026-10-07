@@ -17,6 +17,7 @@
 import { createHash } from "node:crypto";
 
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
+import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 
 import { scoreToolRetrieval } from "./scorers";
 import type {
@@ -53,6 +54,10 @@ export type TraceEvent =
       /** The treatment's prompt version: a digest of the prompt templates. */
       promptTemplateDigest: string;
       codewikiSha: string | null;
+      /** The treatment's tool and output budgets. */
+      budgets?: BenchTreatment["budgets"];
+      /** The native runtime's limits (COD-206); null for a CLI Agent, which has none. */
+      runtimePolicy?: NativeRuntimePolicy | null;
     }
   | {
       kind: "invocation-start";

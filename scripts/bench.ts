@@ -21,9 +21,11 @@ import process from "node:process";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
+import { runtimePolicyOf } from "@/lib/agents/runtime/native-agent";
 import {
-  MAX_TOOL_ROUNDS,
-} from "@/lib/agents/deepseek";
+  DEFAULT_RUNTIME_POLICY,
+  type NativeRuntimePolicy,
+} from "@/lib/agents/runtime/policy";
 import {
   MAX_INVOCATION_TOOL_CHARS,
   MAX_TOOL_RESULT_CHARS,
@@ -278,6 +280,7 @@ async function main(): Promise<number> {
     flow: "full",
     diff: "full",
   };
+  const runtimePolicy = runtimePolicyOf(agent);
   const treatment: BenchFingerprint["treatment"] = {
     agent: {
       id: agent.id,
@@ -291,10 +294,12 @@ async function main(): Promise<number> {
     },
     repositoryAccess,
     budgets: {
-      maxToolRounds: MAX_TOOL_ROUNDS,
+      // The runtime's own policy when it drives this Agent (COD-206); the
+      // frozen defaults otherwise, as before.
+      maxToolRounds: runtimePolicy?.maxToolRounds ?? DEFAULT_RUNTIME_POLICY.maxToolRounds,
       maxToolResultChars: MAX_TOOL_RESULT_CHARS,
       maxInvocationToolChars: MAX_INVOCATION_TOOL_CHARS,
-      maxOutputTokens: 64_000,
+      maxOutputTokens: runtimePolicy?.maxOutputTokens ?? DEFAULT_RUNTIME_POLICY.maxOutputTokens,
     },
     promptTemplateDigest: digestPromptTemplates(await readPromptTemplates(repoRoot)),
     // The CodeWiki doing the documenting, distinct from the anchor, which
@@ -354,6 +359,7 @@ async function main(): Promise<number> {
         repoRoot,
         anchorSha: manifest.anchor,
         treatment,
+        runtimePolicy,
         secrets,
       });
       trials.push(trial);
@@ -408,6 +414,7 @@ async function runTrial(input: {
   repoRoot: string;
   anchorSha: string;
   treatment: BenchFingerprint["treatment"];
+  runtimePolicy: NativeRuntimePolicy | null;
   secrets: readonly string[] | null;
 }): Promise<BenchTrial> {
   const { runId, benchCase, trialIndex, repoRoot, anchorSha, treatment } = input;
@@ -424,6 +431,8 @@ async function runTrial(input: {
     agent: treatment.agent,
     promptTemplateDigest: treatment.promptTemplateDigest,
     codewikiSha: treatment.codewikiSha,
+    budgets: treatment.budgets,
+    runtimePolicy: input.runtimePolicy,
   });
   const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 

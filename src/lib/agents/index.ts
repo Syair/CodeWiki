@@ -40,20 +40,45 @@ export {
   type AgentResult,
   type AgentTerminalReason,
   type AgentToolDefinition,
+  type AgentToolObservation,
+  type AgentToolOutcome,
   type AgentToolset,
+  type AgentTraceEvent,
+  type AgentTransientCause,
   type AgentUsage,
   type FakeResponse,
   type FakeAgentSpec,
   type FakeAgent,
   type FakeAgentCall,
   type RepositoryAccessPolicy,
+  agentIdentity,
   createCliAgent,
   createFakeAgent,
   repositoryAccessPreamble,
 } from "./agent";
 export { type AgentStatus };
 export { meteredAgent, type AgentCall } from "./metered";
-export { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
+export { createDeepSeekAgent, createDeepSeekModel, type DeepSeekAgentSpec } from "./deepseek";
+export type {
+  ModelAdapter,
+  ModelFinish,
+  ModelTurnOutcome,
+  ModelTurnRequest,
+  RuntimeMessage,
+  RuntimeToolCall,
+  RuntimeToolExecutor,
+} from "./runtime/contract";
+export {
+  createNativeAgent,
+  runtimePolicyOf,
+  type NativeAgent,
+  type NativeAgentSpec,
+} from "./runtime/native-agent";
+export {
+  DEFAULT_RUNTIME_POLICY,
+  resolveRuntimePolicy,
+  type NativeRuntimePolicy,
+} from "./runtime/policy";
 export {
   getDeepSeekCredentialStatus,
   saveDeepSeekCredential,

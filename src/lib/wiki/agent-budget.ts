@@ -1,4 +1,4 @@
-import type { Agent, AgentResult } from "@/lib/agents";
+import { agentIdentity, type Agent, type AgentResult } from "@/lib/agents";
 import { estimateTokens } from "./token-usage";
 
 /** What a budgeted run may spend; an absent field is no limit. */
@@ -50,11 +50,7 @@ export function budgetedAgent(
     return { stdout: "", stderr: `codewiki: budget reached (${why})`, code: CANCELLED_EXIT_CODE };
   };
   const agent: Agent = {
-    id: base.id,
-    version: base.version,
-    model: base.model,
-    effort: base.effort,
-    toolChannel: base.toolChannel,
+    ...agentIdentity(base),
     async invoke(prompt, opts) {
       if (exhausted) return refuse(exhausted);
       if (budget.maxCalls !== undefined && calls >= budget.maxCalls) {

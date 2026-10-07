@@ -11,6 +11,7 @@ import {
   askWindow,
   buildAskPrompt,
   buildAskToolset,
+  observeAskTool,
   runAskTurn,
   validateAskResponse,
   writeAskMcpConfig,
@@ -360,5 +361,24 @@ describe("runAskTurn", () => {
     const agent = createFakeAgent({ respond: "not json at all", toolChannel: "api" });
     const result = await runAskTurn({ agent, cwd, wikiDir, question: "q" });
     expect(result.status).toBe("failed");
+  });
+});
+
+describe("observeAskTool (COD-209)", () => {
+  it("reads success as ok with an item count, never content", () => {
+    expect(observeAskTool(JSON.stringify({ hits: [{ slug: "a" }, { slug: "b" }] }))).toEqual({
+      outcome: "ok",
+      items: 2,
+    });
+    expect(observeAskTool(JSON.stringify({ id: "p", body: "text" }))).toEqual({ outcome: "ok" });
+  });
+
+  it("names each failure", () => {
+    expect(observeAskTool(JSON.stringify({ error: "search_wiki requires a query" })).outcome).toBe(
+      "invalid-arguments",
+    );
+    expect(observeAskTool(JSON.stringify({ error: 'No page matches "x"' })).outcome).toBe("not-found");
+    expect(observeAskTool(JSON.stringify({ error: 'Unknown tool "y"' })).outcome).toBe("unknown-tool");
+    expect(observeAskTool("not json").outcome).toBe("error");
   });
 });

@@ -26,6 +26,7 @@
 import { invokeAgent } from "./invoke";
 import { collectAgentOutput, type CollectResult } from "./collect";
 import type { AgentStatus } from "./detect";
+import type { NativeRuntimePolicy } from "./runtime/policy";
 
 /**
  * Task-scoped repository access for one invocation (COD-105, ADR-0043).
@@ -158,12 +159,17 @@ export type AgentInvokeOptions = {
 /**
  * What a tool call came to, in a bounded vocabulary (COD-209). `rejected` is
  * a path outside the invocation's file universe; the budget and output
- * outcomes are the repository tools' own limits.
+ * outcomes are the repository tools' own limits. `not-found` is a well-formed
+ * request for something that does not exist (a Page, a symbol), and
+ * `unsupported` a request the tool cannot answer precisely for this input,
+ * such as a symbol in a language with no grammar (COD-211).
  */
 export type AgentToolOutcome =
   | "ok"
   | "rejected"
   | "invalid-arguments"
+  | "not-found"
+  | "unsupported"
   | "output-limit"
   | "budget-exhausted"
   | "unknown-tool"
@@ -365,7 +371,25 @@ export interface Agent {
    * run without tools — callers pick their degraded shape instead (ADR-0052).
    */
   readonly toolChannel: "api" | "mcp" | null;
+  /**
+   * The native runtime's limits when it drives this Agent (COD-206, ADR-0066);
+   * absent for a CLI Agent, whose loop is not CodeWiki's. A wrapper forwards
+   * it with {@link agentIdentity} so a benchmark can still record it.
+   */
+  readonly runtimePolicy?: Readonly<NativeRuntimePolicy>;
   invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
+}
+
+/** Everything about an Agent but its `invoke`, for a wrapper to copy whole. */
+export function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
+  return {
+    id: agent.id,
+    version: agent.version,
+    model: agent.model,
+    effort: agent.effort,
+    toolChannel: agent.toolChannel,
+    ...(agent.runtimePolicy ? { runtimePolicy: agent.runtimePolicy } : {}),
+  };
 }
 
 /**
