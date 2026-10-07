@@ -29,6 +29,8 @@ function extractFencedBlock(
     looksLikeRaw: (trimmed: string) => boolean;
     /** Treat a full-output fence as an outer document envelope. */
     preferWholeDocumentEnvelope?: boolean;
+    /** How a fence closes in steps 2–4: {@link ANY_CLOSE} unless a caller retries stricter. */
+    close?: string;
   },
 ): string | null {
   const trimmed = stdout.trim();
@@ -84,13 +86,14 @@ function extractFencedBlock(
     }
   }
 
+  const close = opts.close ?? ANY_CLOSE;
   const labeled = new RegExp(
-    "```(?:" + opts.labels.join("|") + ")\\s*\\n([\\s\\S]*?)\\n?```",
+    "```(?:" + opts.labels.join("|") + ")\\s*\\n([\\s\\S]*?)" + close,
     "i",
   ).exec(trimmed);
   if (labeled) return labeled[1].trim();
 
-  const fences = [...trimmed.matchAll(/```[a-zA-Z0-9_-]*\s*\n([\s\S]*?)\n?```/g)];
+  const fences = [...trimmed.matchAll(new RegExp("```[a-zA-Z0-9_-]*\\s*\\n([\\s\\S]*?)" + close, "g"))];
   if (fences.length === 1) return fences[0][1].trim();
   if (fences.length > 1) {
     const candidates = fences.map((m) => m[1].trim()).filter(opts.looksLikePayload);
@@ -102,6 +105,11 @@ function extractFencedBlock(
   if (opts.looksLikeRaw(trimmed)) return trimmed;
   return null;
 }
+
+/** Any fence closes, the body's trailing newline optional: the long-standing rule. */
+const ANY_CLOSE = "\\n?```";
+/** Only a fence alone on its own line closes. */
+const LINE_START_CLOSE = "\\r?\\n[ \\t]*```[ \\t]*(?=\\r?\\n|$)";
 
 export type ExtractedMdx = {
   /** Best-effort payload, retained even when the completion marker is absent. */
@@ -137,9 +145,27 @@ export function extractMdx(stdout: string): ExtractedMdx {
  */
 export function extractJson(stdout: string, opts: { requiredKey: string }): string | null {
   const keyPattern = new RegExp(`"${opts.requiredKey}"\\s*:`);
-  return extractFencedBlock(stdout, {
+  const fence = {
     labels: ["json"],
-    looksLikePayload: (body) => keyPattern.test(body),
-    looksLikeRaw: (t) => t.startsWith("{"),
-  });
+    looksLikePayload: (body: string) => keyPattern.test(body),
+    looksLikeRaw: (t: string) => t.startsWith("{"),
+  };
+  const found = extractFencedBlock(stdout, fence);
+  if (found === null || parsesAsJson(found)) return found;
+  // A fenced code block quoted inside a JSON string (an Ask answer quoting a
+  // Page's code, COD-214) holds a fence the rule above closes on. A JSON
+  // string holds no raw newline, so that inner fence is never alone on its
+  // line: retry with only such a fence closing, and keep the retry only when
+  // it parses. Whatever parsed before still extracts exactly as before.
+  const strict = extractFencedBlock(stdout, { ...fence, close: LINE_START_CLOSE });
+  return strict !== null && parsesAsJson(strict) ? strict : found;
+}
+
+function parsesAsJson(text: string): boolean {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
