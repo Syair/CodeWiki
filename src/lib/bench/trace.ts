@@ -58,7 +58,10 @@ export type TraceEvent =
       budgets?: BenchTreatment["budgets"];
       /** The native runtime's limits (COD-206); null for a CLI Agent, which has none. */
       runtimePolicy?: NativeRuntimePolicy | null;
-      /** The repository tools the Agent declared (COD-211). */
+      /**
+       * The repository tools the Agent declared (COD-211). Absent for a CLI
+       * Agent, whose tools are its own.
+       */
       repositoryTools?: "baseline" | "symbols";
     }
   | {

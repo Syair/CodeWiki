@@ -38,6 +38,7 @@ import { aggregateRun } from "@/lib/bench/aggregate";
 import {
   digestManifest,
   digestPromptTemplates,
+  repositoryToolsTreatment,
 } from "@/lib/bench/fingerprint";
 import type { GoldGap } from "@/lib/bench/manifest";
 import {
@@ -213,7 +214,8 @@ A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
 --case runs just the named cases, from any set; the result is local and
 is not comparable with a full run. --tools symbols gives a native API Agent
-the symbol-aware tools (COD-211); the treatment records it.
+the symbol-aware tools (COD-211); the treatment records it. A CLI Agent
+declares its own tools, so --tools symbols is refused for one.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -287,6 +289,15 @@ async function main(): Promise<number> {
     return 1;
   }
   const agent = resolved.agent;
+  const runtimePolicy = runtimePolicyOf(agent);
+  const tools = repositoryToolsTreatment(args.tools, {
+    id: agent.id,
+    nativeRuntime: runtimePolicy !== null,
+  });
+  if (!tools.ok) {
+    console.error(`error: ${tools.message}`);
+    return 2;
+  }
 
   // 3. Treatment — what this run is experimenting with.
   const repositoryAccess: Record<BenchWorkflow, "none" | "scoped" | "full"> = {
@@ -294,7 +305,6 @@ async function main(): Promise<number> {
     flow: "full",
     diff: "full",
   };
-  const runtimePolicy = runtimePolicyOf(agent);
   const treatment: BenchFingerprint["treatment"] = {
     agent: {
       id: agent.id,
@@ -319,7 +329,7 @@ async function main(): Promise<number> {
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
     codewikiSha: await systemGit.headSha(repoRoot),
-    ...(args.tools === "symbols" ? { repositoryTools: "symbols" as const } : {}),
+    ...tools.treatment,
   };
   const environment: BenchFingerprint["environment"] = {
     manifestDigest: digestManifest(manifest),
@@ -448,7 +458,9 @@ async function runTrial(input: {
     codewikiSha: treatment.codewikiSha,
     budgets: treatment.budgets,
     runtimePolicy: input.runtimePolicy,
-    repositoryTools: treatment.repositoryTools ?? "baseline",
+    // Only an Agent the native runtime drives declares CodeWiki's repository
+    // tools; a CLI Agent's are its own, so it records no set at all.
+    ...(input.runtimePolicy ? { repositoryTools: treatment.repositoryTools ?? "baseline" } : {}),
   });
   const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 

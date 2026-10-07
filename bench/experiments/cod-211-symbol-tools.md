@@ -3,9 +3,24 @@
 **Verdict: keep the tools behind `--tools symbols`, and do not make them the default.**
 
 - None of the three cases improved on its success criterion.
-- `flow` became 11% faster and moved precision up at the median, but it lost recall at the tail and used 14% more input tokens.
+- `flow` moved precision up at the median, but it lost recall at the tail and used 14% more input tokens. It looked 11% faster with 25% fewer output tokens, but that gap comes from two baseline trials that needed a validation retry. Without those retries, latency is level and output tokens are 9% lower (see the `flow` section).
 - `diff` cost 80% more input tokens on average for the same perfect score.
 - At n = 5, none of these differences is distinguishable from trial-to-trial noise. The `qa` arm measures that noise directly.
+
+> **Correction from code review: the per-tool findings are withdrawn until a re-run.** The `find_symbol` and `find_references` this run measured had a scan defect. The fix is on this branch, and a re-run of both arms on the fixed tools is pending.
+>
+> - **The 400-file cap hid all of `src/lib/`.** Each call scanned at most the first 400 files of the sorted file universe, and the cap was counted before any filtering. Docs and wiki Pages sort ahead of `src/`.
+>   - At the `flow` anchor `0d5ad65` the universe is 857 files. The first file under `src/lib/` is #502, and the gold file `src/lib/agents/capacity.ts` is #505.
+>   - At the `diff` checkout (sources `728f9e7`, wiki `68e4c3f`) the universe is 782 files. The first file under `src/lib/` is #461, and `src/lib/wiki/coverage-map.ts` is #603.
+>   - So a call without `path_prefix` could not parse any file under `src/lib/` in either case.
+> - **A scan the cap stopped answered `not-found`.** When it found nothing, the tool said "No declaration with that name", so in the traces a cut-short scan looks the same as a real absence.
+> - **The traces show the effect but cannot measure it.** They record no tool arguments, so calls with and without a prefix cannot be separated. In the run's local traces (`bench/traces/`, not committed):
+>   - 7 of the 28 `flow` `find_symbol` calls came back `ok` with zero declarations from a truncated scan.
+>   - All 26 `find_references` calls report `truncated`, as every call without a prefix did.
+>
+> The fixed tools read every candidate (up to 5,000 files) and parse only the files that contain the name, grammar-supported files first. When a bound or an unreadable file stops a scan, they answer `incomplete` instead of `not-found`.
+>
+> The verdict above changes no default, so it stands. The reasons given for `find_symbol` and `find_references` below do not.
 
 ## Setup
 
@@ -65,7 +80,15 @@ The two arms are identical, yet the result moved 2/5 → 1/5. Every failure in b
 | output tokens (mean) | 13.2k | 10.0k (−25%) |
 | latency (mean) | 73.6 s | 65.4 s (−11%) |
 | read-path R@5 | 1 in every trial | 1 in every trial |
-| validation failures | 0 | 0 |
+| validation retries | 2/5 | 0/5 |
+
+**Most of the latency and output-token gap is the baseline's validation retries.**
+
+- Baseline trials #1 and #5 failed validation on the first attempt and passed the single ADR-0007 retry (`notes.validationAttempt: 2` in `trials.jsonl`). No symbols trial needed the retry.
+- Each retry is a second invocation, and its rounds, tokens and latency are counted in that trial's totals above.
+- According to the run's local traces, the two retries together added 5 rounds, 6 tool calls, 31.3k input tokens, 11.4k output tokens and about 42 s.
+- With those second invocations removed, the baseline means are about 506k input tokens, 10.9k output tokens and 65.1 s. Against them the symbols arm is +15% input, −9% output, and level on latency (65.4 s).
+- The retry gap may itself be an effect of the tools, but 2/5 against 0/5 cannot be told from noise at n = 5.
 
 The Agent used the new tools in every trial: `find_symbol` 28 times, `find_references` 26 times, and `read_symbol` once.
 
@@ -84,7 +107,8 @@ The trial that lost the most (#4: recall 0.5, precision 0.3) also had the most `
 - No symbols trial reached recall 1. One baseline trial did.
 - The read path found the gold file in the top three in every trial of both arms.
 - The lost recall is therefore a citation choice, not a retrieval miss.
-- The probe in COD-206 showed the same pattern: the gold symbol most often left out is `DEFAULT_GLOBAL_AGENT_CAPACITY`, a constant rather than a call target. `find_references` does not surface a constant any better than `search_text` does.
+- The probe in COD-206 showed the same pattern: the gold symbol most often left out is `DEFAULT_GLOBAL_AGENT_CAPACITY`, a constant rather than a call target.
+- This run cannot say whether `find_references` surfaces that constant better than `search_text`. Without narrowing, neither tool could reach its file: `src/lib/agents/capacity.ts` sorts #505 of 857, past both the symbol tools' 400-file cap and `search_text`'s 500-file cap.
 
 ### `diff-coverage-map-parent`: no change in success; cost regressed
 
@@ -99,13 +123,17 @@ The trial that lost the most (#4: recall 0.5, precision 0.3) also had the most `
 
 Symbol tool use: `read_symbol` was called 10 times and `find_symbol` 8 times.
 
-**Half of the `find_symbol` calls came back `not-found` (4 of 8).** A refresh asks about symbols the stale Page names. In a diff, those are exactly the symbols that were renamed or removed.
+**Half of the `find_symbol` calls came back `not-found` (4 of 8), and this run cannot say why.**
+
+- Renamed or removed symbols do not explain it. The case's manifest note records that no cited symbol was deleted between `68e4c3f` and `728f9e7`: `communityView` was rewritten, and `buildCoverageMapView` only lost a parameter.
+- As run, the tool answered `not-found` for a scan the 400-file cap had stopped. At this checkout every file under `src/lib/` sorts past #400 (`src/lib/wiki/coverage-map.ts` is #603 of 782), so a call without a prefix could not find any `src/lib/` declaration.
+- The traces do not record arguments, so the 4 calls cannot be split into real absences and stopped scans.
 
 The two trials that used `read_symbol` most ran for 19 and 20 rounds and account for nearly all of the extra tokens. Their score did not change.
 
 ## Failure categories
 
-Neither arm had a runtime or provider failure. There were no retries, no budget exhaustion and no validation failures. Every failed trial in both arms is a scored miss.
+Neither arm had a runtime or provider failure, a transient retry, or budget exhaustion. Two baseline `flow` trials failed validation once and passed the retry (see above); no symbols trial did. Every failed trial in both arms is a scored miss.
 
 Tool problems:
 
@@ -115,18 +143,23 @@ Tool problems:
 | `read_file: rejected` | 1 | 0 |
 | `find_symbol: not-found` | n/a | 5 |
 
+As run, `not-found` also counted scans the 400-file cap had stopped. The fixed tools report those as `incomplete`.
+
 ## Recommendation, tool by tool
+
+The reasons for `find_references` and `find_symbol` are provisional until the re-run on the fixed tools.
 
 | tool | keep enabled? | why |
 | --- | --- | --- |
-| `find_references` | yes, opt-in | It is the most used new tool in `flow`, and median precision rose with it. It is the only signal pointing toward a gain, but it is inside the noise at n = 5. Worth re-testing with more trials and a second flow case. |
-| `find_symbol` | yes, opt-in | It substitutes for `search_text` without changing quality. In `diff` it fails half the time on renamed or removed symbols, which only costs a round. |
+| `find_references` | yes, opt-in | Used in every `flow` trial (26 calls, against 28 for `find_symbol`). Median precision rose with it, but inside the noise at n = 5. As run, it could not parse `src/lib/` without a `path_prefix`, so its effect is unmeasured. Re-test it on the fixed tools, with more trials and a second flow case. |
+| `find_symbol` | yes, opt-in | It substituted for `search_text` without changing quality. Without a prefix it could not reach `src/lib/`, and its `not-found` answers in `diff` include scans the cap stopped. Re-test it on the fixed tools. |
 | `read_symbol` | opt-in only; never the default | It went almost unused in `flow`. In `diff` it drove the two most expensive trials with no change in score. |
 
 **Default:** keep the frozen COD-205 baseline set. No case improved on its success criterion. A default that raises input tokens by 14% to 80% needs a measured gain to pay for it.
 
 ## What this run cannot say
 
+- **What `find_symbol` and `find_references` are worth.** As run, a call without `path_prefix` covered only the first 400 of 782–857 files, none of them under `src/lib/`, and reported a stopped scan as `not-found`. A re-run of both arms on the fixed tools is pending.
 - **Per-symbol supporting recall.** The scorer records the recall fraction, not which gold symbol each trial missed. Naming the missed symbols takes `--transcripts`.
 - **Small effects.** Five trials on one case per workflow cannot separate a five-point change from noise, and the A/A control shows a one-trial swing in success on its own.
 - **Other repositories.** Every case documents this repository. Symbol tools may matter more where `search_text` is noisier.

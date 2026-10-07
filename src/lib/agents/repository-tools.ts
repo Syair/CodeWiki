@@ -69,9 +69,11 @@ const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
   [TOOL_ERRORS.budget, "budget-exhausted"],
   [SYMBOL_ERRORS.symbol, "invalid-arguments"],
   [SYMBOL_ERRORS.notFound, "not-found"],
+  [SYMBOL_ERRORS.incomplete, "incomplete"],
   [SYMBOL_ERRORS.notInFile, "not-found"],
   [SYMBOL_ERRORS.unsupported, "unsupported"],
   [SYMBOL_ERRORS.oversized, "unsupported"],
+  [SYMBOL_ERRORS.unanalyzable, "unsupported"],
 ]);
 
 /**
