@@ -8,7 +8,7 @@ import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import { captureReferenceHashes } from "./capture";
 import { planImpact } from "./impact";
-import { changedFiles, gatherImpactInput, mostSpecific, withoutComments } from "./impact-io";
+import { changedFiles, declarationReach, gatherImpactInput, mostSpecific, withoutComments } from "./impact-io";
 
 const exec = promisify(execCb);
 
@@ -79,7 +79,50 @@ export function borrow(pool: Pool): number {
 export function idle(): number {
   return 0;
 }
+
+export function lend(pool: Pool): number {
+  return borrow(pool) + 1;
+}
 `;
+
+const APP = `import { Pool } from "./pool";
+import { lend } from "./user";
+
+export function run(pool: Pool): number {
+  return lend(pool);
+}
+`;
+
+describe("declarationReach", () => {
+  it("carries a changed name through the declarations that call each other", () => {
+    const reach = declarationReach(
+      new Map([
+        ["borrow", "function borrow(p) { return p.acquire(); }"],
+        ["lend", "function lend(p) { return borrow(p) + 1; }"],
+        ["audit", "function audit(p) { return lend(p) && log(p); }"],
+        ["idle", "function idle() { return 0; }"],
+      ]),
+      ["acquire"],
+    );
+    expect([...reach.get("borrow")!]).toEqual(["acquire"]);
+    expect([...reach.get("lend")!]).toEqual(["acquire"]);
+    expect([...reach.get("audit")!]).toEqual(["acquire"]);
+    expect([...reach.get("idle")!]).toEqual([]);
+  });
+
+  it("terminates on mutual recursion and ignores a declaration naming itself", () => {
+    const reach = declarationReach(
+      new Map([
+        ["even", "function even(n) { return n === 0 || odd(n - 1); }"],
+        ["odd", "function odd(n) { return n !== 0 && even(n - 1) && acquire(); }"],
+        ["self", "function self(n) { return self(n - 1); }"],
+      ]),
+      ["acquire"],
+    );
+    expect([...reach.get("even")!]).toEqual(["acquire"]);
+    expect([...reach.get("self")!]).toEqual([]);
+  });
+});
 
 // The Routing map indexes Pages by id, so a fixture Page needs one.
 function pageSource(n: number, slug: string, sha: string, refs: string, body: string): string {
@@ -104,6 +147,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     await git(dir, "init -q -b main");
     await writeFile(join(dir, "pool.ts"), POOL, "utf8");
     await writeFile(join(dir, "user.ts"), USER, "utf8");
+    await writeFile(join(dir, "app.ts"), APP, "utf8");
     await writeFile(join(dir, "old.ts"), "export const legacy = 1;\n", "utf8");
     await writeFile(join(dir, "gone.ts"), "export function gone(): void {}\n", "utf8");
     await writeFile(join(dir, "settings.json"), '{ "size": 1 }\n', "utf8");
@@ -118,6 +162,8 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
       ["picking", symbolRef("pool.ts", "pick"), "Builds a pool."],
       ["borrowing", symbolRef("user.ts", "borrow"), "Borrows from a pool."],
       ["idling", symbolRef("user.ts", "idle"), "Does nothing."],
+      ["lending", symbolRef("user.ts", "lend"), "Lends through a borrow."],
+      ["running", symbolRef("app.ts", "run"), "Runs a loan."],
       ["legacy", "  - kind: file\n    path: old.ts", "The old constant."],
       ["settings", "  - kind: file\n    path: settings.json", "Pool sizing."],
     ];
@@ -174,7 +220,26 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     expect(pages.get("picking")?.direct).toBe("stale");
     expect(pages.get("borrowing")?.direct).toBeNull();
     expect(input.importers?.get("pool.ts")).toEqual([
-      { path: "user.ts", mentions: ["acquire"], symbolMentions: { borrow: ["acquire"], idle: [] } },
+      // app.ts imports pool.ts too, for the type, and names no changed symbol.
+      { path: "app.ts", mentions: [], symbolMentions: {} },
+      {
+        path: "user.ts",
+        mentions: ["acquire"],
+        symbolMentions: { borrow: ["acquire"], idle: [], lend: [] },
+        // lend reaches acquire through borrow.
+        symbolReach: { borrow: ["acquire"], idle: [], lend: ["acquire"] },
+        affected: ["borrow", "lend"],
+      },
+    ]);
+    // The second hop looks for what the change reached in user.ts.
+    expect(input.importers?.get("user.ts")).toEqual([
+      {
+        path: "app.ts",
+        mentions: ["lend"],
+        symbolMentions: { run: ["lend"] },
+        symbolReach: { run: ["lend"] },
+        affected: ["run"],
+      },
     ]);
 
     const plan = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded" } });
@@ -189,6 +254,23 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     expect(selected.get("settings")).toMatchObject({ reason: "direct-stale" });
     expect(plan.changed.unsupported).toEqual(["settings.json"]);
     expect(plan.excluded.find((p) => p.slug === "idling")).toMatchObject({ reason: "below-confidence", confidence: 0.25 });
+    // Direct propagation cannot see the call chain.
+    expect(plan.excluded.find((p) => p.slug === "lending")).toMatchObject({ reason: "below-confidence", confidence: 0.25 });
+    expect(selected.has("running")).toBe(false);
+
+    const closure = planImpact({
+      revision: { before, after },
+      ...input,
+      policy: { mode: "expanded", propagation: "closure", depth: 2 },
+    });
+    const reached = new Map(closure.selected.map((p) => [p.slug, p]));
+    expect(reached.get("lending")).toMatchObject({ reason: "dependency", confidence: 1 });
+    // Two hops away, through lend: halved, and at the bar.
+    expect(reached.get("running")).toMatchObject({ reason: "dependency", confidence: 0.5 });
+    expect(reached.get("running")?.evidence).toEqual([
+      { changedPath: "pool.ts", symbols: ["lend"], importer: "app.ts", depth: 2 },
+    ]);
+    expect(closure.excluded.find((p) => p.slug === "idling")).toMatchObject({ confidence: 0.25 });
 
     const quiet = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded", revalidateNoise: true } });
     expect(quiet.revalidate.map((p) => p.slug)).toEqual(["picking", "pool-class"]);

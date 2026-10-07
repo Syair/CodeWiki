@@ -78,6 +78,66 @@ describe("planImpact: the three policies", () => {
     );
   });
 
+  it("reaches a declaration through its file's call chain only under closure propagation", () => {
+    const chained = new Map<string, Importer[]>([
+      [
+        "src/pool.ts",
+        [
+          {
+            path: "src/resolve.ts",
+            mentions: ["acquire"],
+            symbolMentions: { bounded: [] },
+            symbolReach: { bounded: ["acquire"] },
+            affected: ["bounded", "inner"],
+          },
+        ],
+      ],
+      ["src/resolve.ts", [{ path: "src/app.ts", mentions: ["bounded"], symbolMentions: { main: ["bounded"] } }]],
+    ]);
+    const pagesWithApp = [...pages, page("app", [{ path: "src/app.ts", symbol: "main" }], null)];
+    const direct = plan({ mode: "expanded", depth: 2 }, { importers: chained, pages: pagesWithApp });
+    expect(direct.excluded.find((p) => p.slug === "resolver")).toMatchObject({ confidence: 0.25 });
+    // Direct propagation looks for `acquire` again at the second hop, which app.ts never names.
+    expect(direct.excluded.find((p) => p.slug === "app")).toMatchObject({ reason: "imports-only-unchanged" });
+
+    const closure = plan({ mode: "expanded", depth: 2, propagation: "closure" }, { importers: chained, pages: pagesWithApp });
+    expect(closure.selected.find((p) => p.slug === "resolver")).toMatchObject({ reason: "dependency", confidence: 1 });
+    expect(closure.selected.find((p) => p.slug === "app")).toMatchObject({ reason: "dependency", confidence: 0.5 });
+  });
+
+  it("lists dependency Pages for review instead of refreshing them, and costs no call for them", () => {
+    const result = plan({ mode: "expanded", dependencies: "review" });
+    expect(slugs(result.selected)).toEqual(["pool"]);
+    expect(slugs(result.review)).toEqual(["resolver", "resolver-file"]);
+    expect(result.review[0]).toMatchObject({ reason: "dependency", confidence: 1 });
+    expect(result.estimate.agentCalls).toBe(1);
+    expect(result.uncertainty.join(" ")).toContain("2 Page(s) use the change only through an import");
+    expect(impactPlanSummary(result).review.map((p) => p.slug)).toEqual(["resolver", "resolver-file"]);
+  });
+
+  it("refreshes a noise-stale Page a dependency reaches even under review: it carries changed evidence", () => {
+    const systemGit = change("src/git.ts", { changed: ["gitlinksAmong"], added: [], removed: [] });
+    const noisy = page("headsha", [{ path: "src/git.ts", symbol: "systemGit" }, { path: "src/caller.ts", symbol: "run" }], "stale", {
+      staleRefs: [{ path: "src/git.ts", symbol: "systemGit" }],
+      mentions: [],
+    });
+    const result = planImpact({
+      revision,
+      changes: [systemGit],
+      pages: [noisy],
+      importers: new Map([["src/git.ts", [{ path: "src/caller.ts", mentions: ["gitlinksAmong"], symbolMentions: { run: ["gitlinksAmong"] } }]]]),
+      policy: { mode: "expanded", revalidateNoise: true, dependencies: "review" },
+    });
+    expect(result.selected).toEqual([expect.objectContaining({ slug: "headsha", reason: "dependency" })]);
+    expect(result.review).toEqual([]);
+  });
+
+  it("empties the review list when it falls back to broad", () => {
+    const result = plan({ mode: "expanded", dependencies: "review", maxExpandedPages: 1 });
+    expect(result.fallback).toBe("over-expansion-ceiling");
+    expect(result.review).toEqual([]);
+  });
+
   it("excludes a cited declaration that does not use the changed names as below confidence", () => {
     const untouched = new Map<string, Importer[]>([
       ["src/pool.ts", [{ path: "src/resolve.ts", mentions: ["acquire"], symbolMentions: { bounded: [] } }]],

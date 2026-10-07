@@ -150,6 +150,48 @@ function mentions(text: string, names: readonly string[]): string[] {
   return names.filter((name) => new RegExp(`(?<![\\w$])${name.replace(/[$]/g, "\\$")}(?![\\w$])`).test(text));
 }
 
+const IDENTIFIER = /[A-Za-z_$][\w$]*/g;
+
+/**
+ * Which of `searched` reach each of a file's declarations, directly or by way
+ * of the file's other declarations: a fixed point over "D names E, so D
+ * inherits what reaches E". Identifiers are read lexically, the same way
+ * {@link mentions} reads them. A declaration does not inherit through its own
+ * name, and the loop stops once nothing grows, at most once per declaration.
+ */
+export function declarationReach(
+  declarations: ReadonlyMap<string, string>,
+  searched: readonly string[],
+): Map<string, Set<string>> {
+  const wanted = new Set(searched);
+  const named = new Map<string, Set<string>>();
+  const reach = new Map<string, Set<string>>();
+  for (const [name, text] of declarations) {
+    const ids = new Set(text.match(IDENTIFIER) ?? []);
+    named.set(name, ids);
+    reach.set(name, new Set([...ids].filter((id) => wanted.has(id))));
+  }
+  for (let round = 0; round < declarations.size; round += 1) {
+    let grew = false;
+    for (const [name, ids] of named) {
+      const into = reach.get(name)!;
+      for (const id of ids) {
+        if (id === name) continue;
+        const from = reach.get(id);
+        if (!from) continue;
+        for (const value of from) {
+          if (!into.has(value)) {
+            into.add(value);
+            grew = true;
+          }
+        }
+      }
+    }
+    if (!grew) break;
+  }
+  return reach;
+}
+
 /**
  * Everything `planImpact` needs. `importers` is null when the import graph
  * could not be built, which the plan treats as an incomplete analysis.
@@ -200,7 +242,6 @@ export async function gatherImpactInput(input: {
       : [],
   );
 
-  const names = [...new Set(changes.flatMap((c) => (c.symbols ? [...c.symbols.changed, ...c.symbols.removed] : [])))];
   let importers: Map<string, Importer[]> | null;
   try {
     const graph = await loadImportGraph({ cwd: root, wikiDir: null });
@@ -220,34 +261,50 @@ export async function gatherImpactInput(input: {
         cited.set(ref.path, set);
       }
     }
-    const describe = async (path: string): Promise<Importer> => {
+    const describe = async (path: string, searched: readonly string[]): Promise<Importer> => {
       const text = await readFile(join(root, path), "utf8").catch(() => "");
-      const used = mentions(text, names);
-      const symbolMentions: Record<string, string[]> = {};
+      const used = mentions(text, searched);
       const lang = langForPath(path);
-      const symbols = cited.get(path);
-      if (lang && symbols && used.length) {
-        const index = await indexSymbols(text, lang).catch(() => null);
-        for (const symbol of symbols) {
-          const bare = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
-          const entries = index?.get(bare);
-          if (entries) symbolMentions[symbol] = mentions(entries.map((e) => e.text).join("\n"), used);
+      if (!lang || !used.length) return { path, mentions: used, symbolMentions: {} };
+      const index = await indexSymbols(text, lang).catch(() => null);
+      if (!index) return { path, mentions: used, symbolMentions: {} };
+      const reach = declarationReach(
+        new Map([...index].map(([name, entries]) => [name, entries.map((e) => e.text).join("\n")])),
+        used,
+      );
+      const symbolMentions: Record<string, string[]> = {};
+      const symbolReach: Record<string, string[]> = {};
+      for (const symbol of cited.get(path) ?? []) {
+        const bare = symbol.includes(".") ? symbol.slice(symbol.lastIndexOf(".") + 1) : symbol;
+        const entries = index.get(bare);
+        if (!entries) continue;
+        symbolMentions[symbol] = mentions(entries.map((e) => e.text).join("\n"), used);
+        symbolReach[symbol] = [...(reach.get(bare) ?? [])].sort();
+      }
+      const affected = [...reach.entries()].filter(([, from]) => from.size > 0).map(([name]) => name).sort();
+      return { path, mentions: used, symbolMentions, symbolReach, affected };
+    };
+    // Two hops at most: the importers of changed files, and theirs. A hop-two
+    // importer is searched for the names its hop-one file was searched for,
+    // plus that file's declarations the change reached.
+    let frontier = new Map<string, string[]>();
+    for (const change of changes) {
+      const changed = change.symbols ? [...change.symbols.changed, ...change.symbols.removed] : [];
+      if (changed.length) frontier.set(change.path, [...new Set(changed)].sort());
+    }
+    for (let hop = 0; hop < 2; hop += 1) {
+      const next = new Map<string, string[]>();
+      for (const [path, searched] of frontier) {
+        if (importers.has(path)) continue;
+        const list = await Promise.all((reverse.get(path) ?? []).sort().map((from) => describe(from, searched)));
+        importers.set(path, list);
+        for (const importer of list) {
+          if (!importer.mentions.length) continue;
+          const carried = new Set([...(next.get(importer.path) ?? []), ...importer.mentions, ...(importer.affected ?? [])]);
+          next.set(importer.path, [...carried].sort());
         }
       }
-      return { path, mentions: used, symbolMentions };
-    };
-    // Two hops at most: the importers of changed files, and theirs.
-    const frontier = new Set(changes.filter((c) => c.symbols && (c.symbols.changed.length || c.symbols.removed.length)).map((c) => c.path));
-    for (let hop = 0; hop < 2; hop += 1) {
-      const next = new Set<string>();
-      for (const path of frontier) {
-        if (importers.has(path)) continue;
-        const list = await Promise.all((reverse.get(path) ?? []).sort().map(describe));
-        importers.set(path, list);
-        for (const importer of list) next.add(importer.path);
-      }
-      frontier.clear();
-      for (const path of next) frontier.add(path);
+      frontier = next;
     }
   } catch {
     importers = null;

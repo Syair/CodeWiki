@@ -33,11 +33,21 @@ export const IMPACT_POLICY_VERSION = 1;
 
 export type ImpactMode = "file" | "symbol" | "expanded";
 export type ImpactEdgeKind = "import";
+export type ImpactPropagation = "direct" | "closure";
 
 export type ImpactPolicy = {
   mode: ImpactMode;
   /** Import hops followed from a changed file in `expanded` mode: 1 or 2. */
   depth: number;
+  /**
+   * How a change travels through an importer. `direct`: a cited declaration
+   * is reached only when its own body names a changed symbol, and the next
+   * hop looks for those same names. `closure`: also when it reaches one
+   * through the importer's other declarations (`buildCoverageReport` calls
+   * `buildCoverageGraph`, which calls the changed `importGraphContentIdentity`),
+   * and the next hop looks for the importer's declarations the change reached.
+   */
+  propagation: ImpactPropagation;
   edgeKinds: ImpactEdgeKind[];
   /** Dependency candidates below this confidence are excluded, not selected. */
   minConfidence: number;
@@ -55,6 +65,15 @@ export type ImpactPolicy = {
    * authority, and a skipped refresh must be earned by evidence.
    */
   revalidateNoise: boolean;
+  /**
+   * What happens to a Page only the expansion reached. `refresh` selects it.
+   * `review` lists it for a person instead: its own citations still hash the
+   * same, so a Refresh would be shown no changed evidence and refuse it
+   * (`prepareRefresh`), and the replay study found such Pages mostly
+   * unaffected. Reviewing costs no Agent call and still surfaces the rare
+   * Page a dependency did change.
+   */
+  dependencies: "refresh" | "review";
 };
 
 /**
@@ -64,12 +83,14 @@ export type ImpactPolicy = {
 export const DEFAULT_IMPACT_POLICY: Readonly<ImpactPolicy> = Object.freeze({
   mode: "expanded",
   depth: 1,
+  propagation: "direct",
   edgeKinds: ["import" as const],
   minConfidence: 0.5,
   maxChangedFiles: 200,
   maxExpandedPages: 20,
   tokensPerPage: 47_000,
   revalidateNoise: false,
+  dependencies: "refresh",
 });
 
 export function resolveImpactPolicy(overrides: Partial<ImpactPolicy> = {}): ImpactPolicy {
@@ -79,6 +100,7 @@ export function resolveImpactPolicy(overrides: Partial<ImpactPolicy> = {}): Impa
   return {
     mode: overrides.mode ?? base.mode,
     depth: whole(overrides.depth, base.depth, 1, 2),
+    propagation: overrides.propagation ?? base.propagation,
     edgeKinds: overrides.edgeKinds ? [...overrides.edgeKinds] : [...base.edgeKinds],
     minConfidence:
       overrides.minConfidence !== undefined && Number.isFinite(overrides.minConfidence)
@@ -88,6 +110,7 @@ export function resolveImpactPolicy(overrides: Partial<ImpactPolicy> = {}): Impa
     maxExpandedPages: whole(overrides.maxExpandedPages, base.maxExpandedPages, 0),
     tokensPerPage: whole(overrides.tokensPerPage, base.tokensPerPage, 0),
     revalidateNoise: overrides.revalidateNoise ?? base.revalidateNoise,
+    dependencies: overrides.dependencies ?? base.dependencies,
   };
 }
 
@@ -133,6 +156,13 @@ export type Importer = {
    * mentions. Absent symbols were not resolved.
    */
   symbolMentions?: Readonly<Record<string, string[]>>;
+  /**
+   * Per cited symbol, the changed names that reach its declaration directly
+   * or through the importer's other declarations (`closure` propagation).
+   */
+  symbolReach?: Readonly<Record<string, string[]>>;
+  /** The importer's own declarations a changed name reaches, which the next hop looks for. */
+  affected?: string[];
 };
 
 export type ImpactReason =
@@ -189,6 +219,8 @@ export type ImpactPlan = {
   excluded: ExcludedPage[];
   /** Pages to revalidate without an Agent: stale only through noise, under `revalidateNoise`. */
   revalidate: SelectedPage[];
+  /** Pages for a person to review: reached only through a dependency, under `dependencies: "review"`. */
+  review: SelectedPage[];
   fallback: ImpactFallback | null;
   estimate: {
     agentCalls: number;
@@ -252,10 +284,18 @@ const IMPORTS_ONLY_UNCHANGED = 0.1;
  * - 0.25: cited declarations that resolve and use none of the changed names;
  * - 0.1: an importer that uses none of them at all.
  */
-function refConfidence(ref: { symbol?: string }, importer: Importer, used: readonly string[]): number {
+function refConfidence(
+  ref: { symbol?: string },
+  importer: Importer,
+  used: readonly string[],
+  propagation: ImpactPropagation,
+): number {
   if (!used.length) return IMPORTS_ONLY_UNCHANGED;
   if (ref.symbol === undefined) return 0.75;
-  const mentioned = importer.symbolMentions?.[ref.symbol];
+  const mentioned =
+    propagation === "closure"
+      ? (importer.symbolReach?.[ref.symbol] ?? importer.symbolMentions?.[ref.symbol])
+      : importer.symbolMentions?.[ref.symbol];
   if (mentioned === undefined) return 0.5;
   return mentioned.some((name) => used.includes(name)) ? 1 : 0.25;
 }
@@ -296,14 +336,21 @@ export function planImpact(input: {
     direct.map((page) => ({ slug: page.slug, id: page.id, reason, confidence: 1, evidence: evidenceFor(page) }));
 
   const revalidate: SelectedPage[] = [];
+  const review: SelectedPage[] = [];
   const finish = (selected: SelectedPage[], excluded: ExcludedPage[], fallback: ImpactFallback | null): ImpactPlan => {
     selected.sort(compareSlugs);
     excluded.sort(compareSlugs);
     revalidate.sort(compareSlugs);
+    review.sort(compareSlugs);
     const noisy = selected.filter((page) => page.noise).length;
     if (noisy) {
       uncertainty.push(
         `${noisy} selected Page(s) are stale only through comments or untouched members; revalidating them instead would avoid ${noisy} Agent call(s).`,
+      );
+    }
+    if (review.length) {
+      uncertainty.push(
+        `${review.length} Page(s) use the change only through an import and cite no changed code: a Refresh would see no changed evidence, so review them, and Revalidate or regenerate each one that no longer holds.`,
       );
     }
     const broad = direct.length;
@@ -319,6 +366,7 @@ export function planImpact(input: {
       selected,
       excluded,
       revalidate,
+      review,
       fallback,
       estimate: {
         agentCalls: selected.length,
@@ -335,6 +383,7 @@ export function planImpact(input: {
   if (policy.mode === "file") return finish(fileSelection("direct-file"), [], null);
   const broaden = (fallback: ImpactFallback) => {
     revalidate.length = 0;
+    review.length = 0;
     return finish(fileSelection("fallback-broad"), [], fallback);
   };
 
@@ -386,13 +435,12 @@ export function planImpact(input: {
   const importers = input.importers;
   type Reach = { confidence: number; evidence: ImpactEvidence[] };
   const reached = new Map<string, Reach>();
+  // A Page keeps its strongest reach, and only the chains that achieve it:
+  // a weaker chain explains nothing the decision rests on.
   const consider = (page: ImpactPage, confidence: number, evidence: ImpactEvidence) => {
     const prior = reached.get(page.slug);
-    if (!prior) reached.set(page.slug, { confidence, evidence: [evidence] });
-    else {
-      prior.confidence = Math.max(prior.confidence, confidence);
-      prior.evidence.push(evidence);
-    }
+    if (!prior || confidence > prior.confidence) reached.set(page.slug, { confidence, evidence: [evidence] });
+    else if (confidence === prior.confidence) prior.evidence.push(evidence);
   };
 
   for (const change of changes) {
@@ -401,20 +449,23 @@ export function planImpact(input: {
     let frontier: { path: string; names: string[]; confidence: number }[] = [
       { path: change.path, names, confidence: 1 },
     ];
-    const visited = new Set<string>([change.path]);
+    // A file is expanded at most once, which bounds a cycle. One that only
+    // imported the changed file at the first hop may still use what the
+    // change reached at the second, so being seen is not being expanded.
+    const expandedFrom = new Set<string>([change.path]);
     for (let depth = 1; depth <= policy.depth && frontier.length; depth += 1) {
       const next: typeof frontier = [];
       for (const node of frontier) {
         for (const importer of importers.get(node.path) ?? []) {
-          if (visited.has(importer.path) || changedPaths.has(importer.path)) continue;
-          visited.add(importer.path);
+          if (changedPaths.has(importer.path)) continue;
           const used = importer.mentions.filter((name) => node.names.includes(name));
           // One hop further, a name is the importer's own: its uses are unknown.
           const hop = depth === 1 ? 1 : 0.5;
           for (const page of input.pages) {
             const refs = page.refs.filter((ref) => ref.path === importer.path);
             if (!refs.length) continue;
-            const confidence = hop * Math.max(...refs.map((ref) => refConfidence(ref, importer, used)));
+            const confidence =
+              hop * Math.max(...refs.map((ref) => refConfidence(ref, importer, used, policy.propagation)));
             consider(page, confidence, {
               changedPath: change.path,
               symbols: used.length ? used : node.names,
@@ -422,7 +473,14 @@ export function planImpact(input: {
               depth,
             });
           }
-          if (used.length) next.push({ path: importer.path, names: used, confidence: node.confidence * hop });
+          if (used.length && !expandedFrom.has(importer.path)) {
+            expandedFrom.add(importer.path);
+            // Under closure the next hop looks for what the change reached
+            // here, not for the original names, which a caller rarely uses.
+            const carried =
+              policy.propagation === "closure" ? [...new Set([...used, ...(importer.affected ?? [])])].sort() : used;
+            next.push({ path: importer.path, names: carried, confidence: node.confidence * hop });
+          }
         }
       }
       frontier = next;
@@ -430,6 +488,8 @@ export function planImpact(input: {
   }
 
   const expanded: SelectedPage[] = [];
+  /** Dependency Pages a Refresh can act on: stale through noise, so they carry changed evidence. */
+  const refreshable = new Set<string>();
   const revalidating = new Set(revalidate.map((page) => page.slug));
   for (const [slug, reach] of [...reached.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
     if (selected.has(slug)) continue;
@@ -437,6 +497,7 @@ export function planImpact(input: {
       if (reach.confidence < policy.minConfidence) continue;
       // A real dependency outranks noise: the Page is refreshed after all.
       revalidate.splice(revalidate.findIndex((page) => page.slug === slug), 1);
+      refreshable.add(slug);
     }
     const page = input.pages.find((p) => p.slug === slug)!;
     if (reach.confidence >= policy.minConfidence) {
@@ -458,7 +519,10 @@ export function planImpact(input: {
     );
     return broaden("over-expansion-ceiling");
   }
-  for (const page of expanded) selected.set(page.slug, page);
+  for (const page of expanded) {
+    if (policy.dependencies === "review" && !refreshable.has(page.slug)) review.push(page);
+    else selected.set(page.slug, page);
+  }
   return finish([...selected.values()], [...excluded.values()], null);
 }
 
@@ -487,6 +551,11 @@ export function impactPlanSummary(plan: ImpactPlan) {
     })),
     excluded: plan.excluded.map((page) => ({ slug: page.slug, reason: page.reason, confidence: page.confidence })),
     revalidate: plan.revalidate.map((page) => page.slug),
+    review: plan.review.map((page) => ({
+      slug: page.slug,
+      confidence: page.confidence,
+      evidenceId: impactEvidenceId(page.evidence),
+    })),
     fallback: plan.fallback,
     estimate: plan.estimate,
   };

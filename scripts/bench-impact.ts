@@ -22,17 +22,25 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { withDiffAnchor } from "@/lib/bench/anchor";
-import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan } from "@/lib/drift/impact";
+import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 
 const execFile = promisify(execFileCb);
-/** The policies compared: the three modes, and `expanded` revalidating noise. */
-const VARIANTS: { label: string; policy: { mode: ImpactMode; revalidateNoise?: boolean } }[] = [
+/**
+ * The policies compared: the three modes; `symbol` revalidating noise;
+ * `expanded` with closure propagation at one and two hops; and those two
+ * listing their dependency Pages for review instead of refreshing them.
+ */
+const VARIANTS: { label: string; policy: Partial<ImpactPolicy> & { mode: ImpactMode } }[] = [
   { label: "file", policy: { mode: "file" } },
   { label: "symbol", policy: { mode: "symbol" } },
-  { label: "expanded", policy: { mode: "expanded" } },
-  { label: "expanded+revalidate", policy: { mode: "expanded", revalidateNoise: true } },
+  { label: "symbol+revalidate", policy: { mode: "symbol", revalidateNoise: true } },
+  { label: "expanded", policy: { mode: "expanded", propagation: "direct", depth: 1, dependencies: "refresh" } },
+  { label: "expanded-closure", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "refresh" } },
+  { label: "expanded-closure-2", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "refresh" } },
+  { label: "closure-review", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "review" } },
+  { label: "closure-2-review", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "review" } },
 ];
 const CASES_FILE = join("bench", "impact-cases.yaml");
 
@@ -59,6 +67,9 @@ type Scored = {
   falsePositives: string[];
   unlabeled: string[];
   revalidated: string[];
+  /** Pages listed for review, and the gold-affected Pages neither refreshed nor listed. */
+  reviewed: string[];
+  unsurfaced: string[];
   recall: number;
   precision: number | null;
   agentCalls: number;
@@ -67,12 +78,16 @@ type Scored = {
 };
 
 /**
- * Score one plan against gold. A revalidated Page is not refreshed: if gold
- * says it is affected, that is a false negative like any other.
+ * Score one plan against gold. Only a refreshed Page counts toward recall:
+ * a revalidated or reviewed Page that gold says is affected is a false
+ * negative. `unsurfaced` is the stricter miss, a Page the plan did not even
+ * put in front of a person.
  */
 export function scorePlan(label: string, plan: ImpactPlan, gold: ImpactCase["gold"]): Scored {
   const selected = plan.selected.map((page) => page.slug);
+  const reviewed = plan.review.map((page) => page.slug);
   const chosen = new Set(selected);
+  const surfaced = new Set([...selected, ...reviewed]);
   const affected = new Set(gold.affected);
   const unaffected = new Set(gold.unaffected);
   const truePositives = selected.filter((slug) => affected.has(slug));
@@ -83,8 +98,10 @@ export function scorePlan(label: string, plan: ImpactPlan, gold: ImpactCase["gol
     selected,
     falseNegatives: gold.affected.filter((slug) => !chosen.has(slug)),
     falsePositives,
-    unlabeled: selected.filter((slug) => !affected.has(slug) && !unaffected.has(slug)),
+    unlabeled: [...selected, ...reviewed].filter((slug) => !affected.has(slug) && !unaffected.has(slug)),
     revalidated: plan.revalidate.map((page) => page.slug),
+    reviewed,
+    unsurfaced: gold.affected.filter((slug) => !surfaced.has(slug)),
     recall: gold.affected.length ? truePositives.length / gold.affected.length : 1,
     precision: labeled ? truePositives.length / labeled : null,
     agentCalls: plan.estimate.agentCalls,
@@ -210,6 +227,7 @@ async function dump(repoRoot: string, pairs: string[]): Promise<void> {
             selected: plan.selected.map((p) => ({ slug: p.slug, reason: p.reason, confidence: p.confidence, noise: p.noise ?? false })),
             excluded: plan.excluded.map((p) => ({ slug: p.slug, reason: p.reason, confidence: p.confidence })),
             revalidate: plan.revalidate.map((p) => p.slug),
+            review: plan.review.map((p) => p.slug),
             uncertainty: plan.uncertainty,
           },
         ]),
@@ -234,7 +252,8 @@ async function explore(repoRoot: string, count: number): Promise<void> {
     if (!before) continue;
     try {
       const { plans: out, ms } = await plans(repoRoot, before, after);
-      const [file, , expanded] = out.map((o) => o.plan);
+      const pick = (name: string) => out.find((o) => o.label === name)!.plan;
+      const [file, expanded] = [pick("file"), pick("expanded")];
       if (!file.selected.length && !expanded.selected.length) continue;
       const subject = (await execFile("git", ["log", "-1", "--format=%s", after], { cwd: repoRoot })).stdout.trim();
       console.log(`\n${before}..${after}  ${subject}  (${ms.toFixed(0)} ms)`);
@@ -299,6 +318,7 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
           `${s.falsePositives.length ? ` · FP ${s.falsePositives.join(", ")}` : ""}` +
           `${s.unlabeled.length ? ` · unlabeled ${s.unlabeled.join(", ")}` : ""}` +
           `${s.revalidated.length ? ` · revalidate ${s.revalidated.join(", ")}` : ""}` +
+          `${s.reviewed.length ? ` · review ${s.reviewed.join(", ")}` : ""}` +
           `${s.fallback ? ` · fallback ${s.fallback}` : ""}`,
       );
     }
@@ -310,10 +330,10 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
     `\n${cases.length} cases · ${affectedTotal} gold-affected Pages · ${unstable} with unstable plan identity across ${repeat} repeat(s)`,
   );
   console.log(
-    "\npolicy | recall (pooled) | false negatives | precision (pooled) | false positives | unlabeled | Pages refreshed | revalidated | " +
-      "est. input tokens | est. output tokens | est. refresh time | fallbacks",
+    "\npolicy | refresh recall | false negatives | surfaced recall | precision (pooled) | false positives | unlabeled | " +
+      "Pages refreshed | revalidated | to review | est. input tokens | est. output tokens | est. refresh time | fallbacks",
   );
-  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
+  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
   for (const { label } of VARIANTS) {
     const rows = results.map((r) => r.scored.find((s) => s.policy === label)!);
     const sum = (f: (s: Scored) => number) => rows.reduce((total, s) => total + f(s), 0);
@@ -321,10 +341,12 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
     const positives = sum((s) => s.falsePositives.length);
     const refreshed = sum((s) => s.selected.length);
     const truePositives = affectedTotal - negatives;
+    const ratio = (n: number, d: number) => (d ? (n / d).toFixed(3) : "—");
     console.log(
-      `${label} | ${affectedTotal ? (truePositives / affectedTotal).toFixed(3) : "—"} | ${negatives} | ` +
-        `${truePositives + positives ? (truePositives / (truePositives + positives)).toFixed(3) : "—"} | ${positives} | ` +
-        `${sum((s) => s.unlabeled.length)} | ${refreshed} | ${sum((s) => s.revalidated.length)} | ` +
+      `${label} | ${ratio(truePositives, affectedTotal)} | ${negatives} | ` +
+        `${ratio(affectedTotal - sum((s) => s.unsurfaced.length), affectedTotal)} | ` +
+        `${ratio(truePositives, truePositives + positives)} | ${positives} | ` +
+        `${sum((s) => s.unlabeled.length)} | ${refreshed} | ${sum((s) => s.revalidated.length)} | ${sum((s) => s.reviewed.length)} | ` +
         `${((refreshed * MEASURED_PER_PAGE.inputTokens) / 1000).toFixed(0)}k | ${((refreshed * MEASURED_PER_PAGE.outputTokens) / 1000).toFixed(0)}k | ` +
         `${((refreshed * MEASURED_PER_PAGE.ms) / 60_000).toFixed(1)} min | ${rows.filter((s) => s.fallback).length}`,
     );
