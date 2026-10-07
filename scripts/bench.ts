@@ -21,6 +21,7 @@ import process from "node:process";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
+import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
 import { runtimePolicyOf } from "@/lib/agents/runtime/native-agent";
 import {
   DEFAULT_RUNTIME_POLICY,
@@ -109,6 +110,8 @@ type Args = {
   transcripts: boolean;
   /** Run only these case ids, from any set. Such a run is never a baseline. */
   cases: string[];
+  /** The repository tools a native Agent declares (COD-211). */
+  tools: RepositoryToolSet;
 };
 
 class UsageError extends Error {}
@@ -123,6 +126,7 @@ function parseArgs(argv: readonly string[]): Args {
     manifest: DEFAULT_MANIFEST,
     transcripts: false,
     cases: [],
+    tools: "baseline",
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -176,6 +180,14 @@ function parseArgs(argv: readonly string[]): Args {
       case "--case":
         args.cases.push(need());
         break;
+      case "--tools": {
+        const v = need();
+        if (v !== "baseline" && v !== "symbols") {
+          throw new UsageError(`--tools must be "baseline" or "symbols", got "${v}"`);
+        }
+        args.tools = v;
+        break;
+      }
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -192,7 +204,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
 
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
-             [--case ID]...
+             [--case ID]... [--tools baseline|symbols]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
@@ -200,7 +212,8 @@ Defaults reproduce the COD-205 baseline treatment:
 A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
 --case runs just the named cases, from any set; the result is local and
-is not comparable with a full run.
+is not comparable with a full run. --tools symbols gives a native API Agent
+the symbol-aware tools (COD-211); the treatment records it.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -259,6 +272,7 @@ async function main(): Promise<number> {
     model: args.model,
     effort: args.effort,
     policy: { capacityKey: repoRoot },
+    repositoryTools: args.tools,
   });
   if (!resolved.ok) {
     console.error(
@@ -305,6 +319,7 @@ async function main(): Promise<number> {
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
     codewikiSha: await systemGit.headSha(repoRoot),
+    ...(args.tools === "symbols" ? { repositoryTools: "symbols" as const } : {}),
   };
   const environment: BenchFingerprint["environment"] = {
     manifestDigest: digestManifest(manifest),
@@ -433,6 +448,7 @@ async function runTrial(input: {
     codewikiSha: treatment.codewikiSha,
     budgets: treatment.budgets,
     runtimePolicy: input.runtimePolicy,
+    repositoryTools: treatment.repositoryTools ?? "baseline",
   });
   const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 

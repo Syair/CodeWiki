@@ -550,6 +550,35 @@ describe("createDeepSeekAgent", () => {
   });
 });
 
+describe("createDeepSeekAgent repository tool sets (COD-211)", () => {
+  const toolNames = async (repositoryTools?: "baseline" | "symbols") => {
+    let body: Record<string, unknown> = {};
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return completion("ok");
+    }) as typeof fetch;
+    await createDeepSeekAgent({ apiKey: "k", fetchImpl, ...(repositoryTools ? { repositoryTools } : {}) }).invoke("p", {
+      cwd: "/repo",
+    });
+    return (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name);
+  };
+
+  it("declares the frozen baseline set by default", async () => {
+    expect(await toolNames()).toEqual(["list_files", "search_text", "read_file"]);
+  });
+
+  it("adds the symbol tools when asked, and nothing else changes", async () => {
+    expect(await toolNames("symbols")).toEqual([
+      "list_files",
+      "search_text",
+      "read_file",
+      "find_symbol",
+      "read_symbol",
+      "find_references",
+    ]);
+  });
+});
+
 describe("createDeepSeekAgent trace events (COD-209)", () => {
   const toolRound = (calls: { id: string; name: string; args: string }[]) =>
     json({
