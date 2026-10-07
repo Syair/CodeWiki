@@ -7,6 +7,8 @@ import { MAX_BYTES } from "@/lib/source/window";
 import {
   createRepositoryToolExecutor,
   normalizeRepositoryPath,
+  observeRepositoryToolCall,
+  observeToolResult,
 } from "./repository-tools";
 
 describe("DeepSeek repository tools", () => {
@@ -454,5 +456,74 @@ describe("DeepSeek repository tools", () => {
       scanComplete: false,
       truncated: true,
     });
+  });
+});
+
+describe("repository tool observations (COD-209)", () => {
+  let cwd: string;
+
+  beforeEach(async () => {
+    cwd = await mkdtemp(join(tmpdir(), "codewiki-tool-observe-"));
+    await writeFile(join(cwd, "a.ts"), "export const alpha = 1;\nexport const beta = 2;\n", "utf8");
+  });
+
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  async function observed(name: string, args: string) {
+    const tools = createRepositoryToolExecutor(cwd, createFakeGit({ files: ["a.ts"] }));
+    return observeRepositoryToolCall(name, await tools.execute(name, args));
+  }
+
+  it("records the file and line window a read resolved", async () => {
+    // A window short of the whole file is a partial read, and says so.
+    expect(await observed("read_file", '{"path":"./a.ts","start_line":2,"end_line":2}')).toEqual({
+      outcome: "ok",
+      truncated: true,
+      read: [{ path: "a.ts", lines: [2, 2] }],
+    });
+    expect(await observed("read_file", '{"path":"a.ts"}')).toEqual({
+      outcome: "ok",
+      read: [{ path: "a.ts", lines: [1, 3] }],
+    });
+  });
+
+  it("never records a path the tool refused, or what the model asked for", async () => {
+    const outside = await observed("read_file", '{"path":"../secret.pem"}');
+    expect(outside).toEqual({ outcome: "rejected" });
+    expect(await observed("read_file", "not json")).toEqual({ outcome: "invalid-arguments" });
+    expect(await observed("search_text", '{"query":""}')).toEqual({ outcome: "invalid-arguments" });
+    expect(await observed("search_text", '{"query":"alpha","paths":["nope.ts"]}')).toEqual({
+      outcome: "rejected",
+    });
+    expect(await observed("delete_everything", "{}")).toEqual({ outcome: "unknown-tool" });
+  });
+
+  it("counts listings and matches without their text", async () => {
+    expect(await observed("list_files", "{}")).toEqual({ outcome: "ok", items: 1 });
+    const search = await observed("search_text", '{"query":"alpha"}');
+    expect(search).toEqual({ outcome: "ok", items: 1 });
+    expect(JSON.stringify(search)).not.toContain("alpha");
+  });
+
+  it("maps the tools' own limits, and reads anything else by its ok flag", () => {
+    expect(
+      observeToolResult(
+        JSON.stringify({ ok: false, error: "Tool result exceeded the per-call output limit. Narrow the request." }),
+      ),
+    ).toEqual({ outcome: "output-limit" });
+    expect(
+      observeToolResult(
+        JSON.stringify({
+          ok: false,
+          error:
+            "Repository tool budget exhausted for this invocation. Finish from the evidence already collected.",
+        }),
+      ),
+    ).toEqual({ outcome: "budget-exhausted" });
+    expect(observeToolResult('{"ok":true,"truncated":true}')).toEqual({ outcome: "ok", truncated: true });
+    expect(observeToolResult('{"ok":false,"error":"anything else"}')).toEqual({ outcome: "error" });
+    expect(observeToolResult("<html>")).toEqual({ outcome: "error" });
   });
 });

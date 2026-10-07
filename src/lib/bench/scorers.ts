@@ -101,12 +101,10 @@ export function compareSets<T>(
  * empty `readSequence` (an unobservable transport) the caller should report
  * `unavailable` rather than calling this at all.
  *
- * Nothing produces a `readSequence` today: repository-tool telemetry buckets
- * calls by tool *name* (`deepseek.ts:371`) and records no paths, and Ask never
- * reads source at all. Tool-event capture belongs to COD-209, so every trial
- * currently reports `toolRetrieval: unavailable` — honestly, rather than
- * fabricating a read path. This is kept and tested so that ticket has a scorer
- * waiting rather than a metric to design under time pressure.
+ * The trial's trace produces `readSequence` from the paths its `read_file`
+ * calls resolved (`trace.ts`). Ask never reads source, and a CLI transport's
+ * reads are invisible, so both report `toolRetrieval: unavailable` rather than
+ * a fabricated read path.
  */
 export function scoreToolRetrieval(
   readSequence: readonly string[],

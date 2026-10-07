@@ -271,10 +271,18 @@ describe("buildTrial", () => {
     expect(t.durationMs).toBe(22_400);
   });
 
-  it("reports tool retrieval unavailable — nothing records read paths yet", () => {
+  it("reports tool retrieval unavailable when no trace observed the read path", () => {
     expect(buildTrial({ ...base, verdict }).toolRetrieval).toEqual({
       source: "unavailable",
     });
+  });
+
+  it("carries the trace's tool retrieval through", () => {
+    const toolRetrieval = {
+      source: "provider" as const,
+      value: { recallAt3: 0.5, recallAt5: 1, reciprocalRank: 0.5 },
+    };
+    expect(buildTrial({ ...base, verdict, toolRetrieval }).toolRetrieval).toEqual(toolRetrieval);
   });
 
   it("marks a Page that never validated as a failure, not a zero score", () => {

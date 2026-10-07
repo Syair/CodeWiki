@@ -22,6 +22,7 @@ import type {
   BenchWorkflow,
   Observed,
   ScorerVerdict,
+  ToolRetrieval,
 } from "./types";
 
 /** The observed half of a trial: what the transport was able to report. */
@@ -34,7 +35,9 @@ export type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
  * evidence, and 143 is the shared cancellation code both transports converge on
  * (`deepseek.ts:164`, `collect.ts:57`).
  */
-function reasonOf(call: AgentCall): AgentTerminalReason {
+export function terminalReasonOf(
+  call: Pick<AgentCall, "code" | "invocation">,
+): AgentTerminalReason {
   if (call.invocation) return call.invocation.terminalReason;
   if (call.code === 0) return "completed";
   return call.code === 143 ? "cancelled" : "error";
@@ -138,7 +141,7 @@ export function observeCalls(calls: readonly AgentCall[]): TrialObservation {
     },
     telemetry: {
       // The reason the trial ended is the reason its last call ended.
-      terminalReason: reasonOf(calls[calls.length - 1]),
+      terminalReason: terminalReasonOf(calls[calls.length - 1]),
       apiRounds: summed(calls, (c) => c.invocation?.apiRounds),
       toolCalls: mergedToolCalls(calls),
       retries: summed(calls, (c) => c.invocation?.retries),
@@ -184,14 +187,17 @@ export type BuildTrialInput = {
   /** Set when the workflow refused its own result — a Page that never
    * validated is a failed trial, not a trial that merely scored zero. */
   workflowFailure?: BenchFailureCategory | null;
+  /** How early the read path reached gold, from the trial's trace (COD-209).
+   * Omitted means nothing observed it. */
+  toolRetrieval?: Observed<ToolRetrieval>;
 };
 
 /**
  * Build the record one trial contributes to the run.
  *
- * `toolRetrieval` is always unavailable today: nothing records which files an
- * Agent read (repository-tool telemetry buckets by tool name and drops paths),
- * so reporting anything else would be invention. COD-209 owns that capture.
+ * `toolRetrieval` comes from the trial's trace, which alone records which
+ * files the Agent read (`trace.ts`). Without one it is unavailable, never
+ * zero: a CLI transport's reads happen where no tool event can see them.
  *
  * An Agent-level failure discards the scores even when a scorer produced them.
  * The two failure kinds are not alike: a Page that failed validation *is* a
@@ -214,7 +220,7 @@ export function buildTrial(input: BuildTrialInput): BenchTrial {
     durationMs: input.durationMs,
     success: input.verdict?.success ?? false,
     scores,
-    toolRetrieval: { source: "unavailable" },
+    toolRetrieval: input.toolRetrieval ?? { source: "unavailable" },
     usage: observation.usage,
     telemetry: observation.telemetry,
     failure: classifyFailure({

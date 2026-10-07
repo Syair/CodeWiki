@@ -37,8 +37,13 @@ import type {
 export const BLESSED_RESULTS_DIR = join("bench", "results");
 /** Harness-development output. Gitignored — a smoke run is not a baseline. */
 export const LOCAL_RESULTS_DIR = join("bench", "local");
-/** Full traces. Gitignored, always, for every case set. */
+/**
+ * Full exchanges: prompts, answers, provider prose. Opt-in, redacted, and
+ * gitignored, always, for every case set.
+ */
 export const TRANSCRIPTS_DIR = join("bench", "transcripts");
+/** Per-trial event traces (COD-209). Gitignored: they name repository paths. */
+export const TRACES_DIR = join("bench", "traces");
 
 export function resultsDir(caseSet: BenchCaseSet): string {
   return caseSet === "blessed" ? BLESSED_RESULTS_DIR : LOCAL_RESULTS_DIR;
@@ -146,6 +151,7 @@ function caseRow(c: CaseAggregate): string {
     num(c.successRate),
     scores,
     observedDist(c.efficiency.apiRounds),
+    observedDist(c.retrieval.recallAt5),
     dist(c.efficiency.durationMs),
   ]
     .map(String)
@@ -177,8 +183,8 @@ export function renderReport(run: RunAggregate): string {
     "",
     "## Cases",
     "",
-    "case | workflow | n | success | recall/precision (p50) | rounds (p50/p95) | ms (p50/p95)",
-    "--- | --- | --- | --- | --- | --- | ---",
+    "case | workflow | n | success | recall/precision (p50) | rounds (p50/p95) | read R@5 (p50/p95) | ms (p50/p95)",
+    "--- | --- | --- | --- | --- | --- | --- | ---",
     ...run.cases.map(caseRow),
     "",
   ];

@@ -76,4 +76,5 @@ next-env.d.ts
 # Benchmark harness (COD-205): smoke output and full traces stay local.
 bench/local/
 bench/transcripts/
+bench/traces/
 .bench/

@@ -83,6 +83,10 @@ const run: RunAggregate = {
         inputTokens: { source: "provider", value: { p50: 1000, p95: 1400, mean: 1100 } },
         outputTokens: { source: "provider", value: { p50: 200, p95: 260, mean: 210 } },
       },
+      retrieval: {
+        recallAt5: { source: "provider", value: { p50: 0.5, p95: 1, mean: 0.6 } },
+        reciprocalRank: { source: "unavailable" },
+      },
       failures: { "tool-budget-exhausted": 1 },
     },
   ],
@@ -170,6 +174,13 @@ describe("renderReport", () => {
 
     expect(md).toContain("25000 / 78600");
     expect(md).toContain("7 / 19");
+  });
+
+  it("reports read-path Recall@5 beside the efficiency columns", () => {
+    const md = renderReport(run);
+
+    expect(md).toContain("read R@5 (p50/p95)");
+    expect(md).toContain("0.5 / 1");
   });
 
   it("names the treatment that produced the numbers", () => {

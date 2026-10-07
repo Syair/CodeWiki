@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Assembled npm bundle (scripts/prepare-standalone.mjs) — generated code.
     "dist/**",
+    // Benchmark bundles (scripts/build-bench.mjs) — generated code.
+    ".bench/**",
     // Playwright and pnpm scratch output: generated reports, screenshots, and
     // a vendored store, none of it source.
     "test-results/**",

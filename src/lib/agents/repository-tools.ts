@@ -1,6 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import { extname, relative, resolve, sep } from "node:path";
 import type { GitPort } from "@/lib/git";
+import type { AgentToolObservation, AgentToolOutcome } from "./agent";
 import { systemGit } from "@/lib/git";
 import {
   ALLOWED_SOURCE_EXTENSIONS,
@@ -29,6 +30,33 @@ const SEARCH_CONCURRENCY = 16;
 // rather than a copy that drifts out of step with them.
 export const MAX_TOOL_RESULT_CHARS = 80_000;
 export const MAX_INVOCATION_TOOL_CHARS = 1_000_000;
+
+/**
+ * The error texts these tools answer with, each mapped to the bounded outcome
+ * a trace records (COD-209). One table, so a reworded message cannot silently
+ * turn a rejected path into a generic error in every trace after it.
+ */
+const TOOL_ERRORS = {
+  arguments: "Tool arguments must be a JSON object.",
+  query: "query must contain 1 to 500 characters.",
+  path: "Path is not in this invocation's repository file universe.",
+  paths: "One or more paths are outside this invocation's file universe.",
+  output: "Tool result exceeded the per-call output limit. Narrow the request.",
+  budget:
+    "Repository tool budget exhausted for this invocation. Finish from the evidence already collected.",
+} as const;
+
+/** Followed by the requested name, so it is matched as a prefix. */
+const UNKNOWN_TOOL_ERROR = "Unknown repository tool:";
+
+const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
+  [TOOL_ERRORS.arguments, "invalid-arguments"],
+  [TOOL_ERRORS.query, "invalid-arguments"],
+  [TOOL_ERRORS.path, "rejected"],
+  [TOOL_ERRORS.paths, "rejected"],
+  [TOOL_ERRORS.output, "output-limit"],
+  [TOOL_ERRORS.budget, "budget-exhausted"],
+]);
 
 export const DEEPSEEK_REPOSITORY_TOOLS = [
   {
@@ -118,7 +146,7 @@ function result(value: unknown): string {
   if (json.length <= MAX_TOOL_RESULT_CHARS) return json;
   return JSON.stringify({
     ok: false,
-    error: "Tool result exceeded the per-call output limit. Narrow the request.",
+    error: TOOL_ERRORS.output,
   });
 }
 
@@ -240,8 +268,7 @@ export function createRepositoryToolExecutor(
     if (toolChars + encoded.length > MAX_INVOCATION_TOOL_CHARS) {
       return result({
         ok: false,
-        error:
-          "Repository tool budget exhausted for this invocation. Finish from the evidence already collected.",
+        error: TOOL_ERRORS.budget,
       });
     }
     toolChars += encoded.length;
@@ -251,7 +278,7 @@ export function createRepositoryToolExecutor(
   return {
     async execute(name, rawArguments) {
       const args = objectArgs(rawArguments);
-      if (!args) return bounded({ ok: false, error: "Tool arguments must be a JSON object." });
+      if (!args) return bounded({ ok: false, error: TOOL_ERRORS.arguments });
       const files = await filesPromise;
       const allowed = new Set(files);
 
@@ -273,17 +300,11 @@ export function createRepositoryToolExecutor(
         const path =
           typeof args.path === "string" ? normalizeRepositoryPath(args.path) : null;
         if (path === null || !allowed.has(path)) {
-          return bounded({
-            ok: false,
-            error: "Path is not in this invocation's repository file universe.",
-          });
+          return bounded({ ok: false, error: TOOL_ERRORS.path });
         }
         const readPath = await canonicalScopedPath(path);
         if (readPath === null) {
-          return bounded({
-            ok: false,
-            error: "Path is not in this invocation's repository file universe.",
-          });
+          return bounded({ ok: false, error: TOOL_ERRORS.path });
         }
         const start = integer(args.start_line, 1, Number.MAX_SAFE_INTEGER);
         const requestedEnd = integer(args.end_line, start + MAX_LINES - 1, Number.MAX_SAFE_INTEGER);
@@ -309,7 +330,7 @@ export function createRepositoryToolExecutor(
       if (name === "search_text") {
         const query = typeof args.query === "string" ? args.query : "";
         if (!query || query.length > 500) {
-          return bounded({ ok: false, error: "query must contain 1 to 500 characters." });
+          return bounded({ ok: false, error: TOOL_ERRORS.query });
         }
         const caseSensitive = args.case_sensitive === true;
         const limit = integer(args.limit, 50, MAX_SEARCH_RESULTS);
@@ -319,10 +340,7 @@ export function createRepositoryToolExecutor(
               .map(normalizeRepositoryPath)
           : null;
         if (requestedPaths?.some((path) => path === null || !allowed.has(path))) {
-          return bounded({
-            ok: false,
-            error: "One or more paths are outside this invocation's file universe.",
-          });
+          return bounded({ ok: false, error: TOOL_ERRORS.paths });
         }
         const requested = (requestedPaths as string[] | null) ?? files;
         const candidates = requested.slice(0, MAX_SEARCH_FILES);
@@ -387,7 +405,67 @@ export function createRepositoryToolExecutor(
         });
       }
 
-      return bounded({ ok: false, error: `Unknown repository tool: ${name}` });
+      return bounded({ ok: false, error: `${UNKNOWN_TOOL_ERROR} ${name}` });
     },
   };
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * The bounded trace record of any tool result that follows the `{ ok, … }`
+ * convention (COD-209): its outcome and whether it called itself truncated.
+ * The fallback for an injected toolset with no `observe` of its own.
+ */
+export function observeToolResult(content: string): AgentToolObservation {
+  let parsed: Record<string, unknown> | null;
+  try {
+    parsed = asRecord(JSON.parse(content));
+  } catch {
+    return { outcome: "error" };
+  }
+  if (!parsed) return { outcome: "error" };
+  if (parsed.ok !== true) {
+    const error = typeof parsed.error === "string" ? parsed.error : null;
+    if (error?.startsWith(UNKNOWN_TOOL_ERROR)) return { outcome: "unknown-tool" };
+    return { outcome: (error && OUTCOME_OF_ERROR.get(error)) || "error" };
+  }
+  return parsed.truncated === true ? { outcome: "ok", truncated: true } : { outcome: "ok" };
+}
+
+/**
+ * The trace record of one repository tool call (COD-209).
+ *
+ * Read from the result, never the arguments: a `read_file` path is recorded
+ * only as the tool resolved it inside the invocation's file universe, so a
+ * path the model invented, or one outside its scope, never reaches a trace.
+ * Search queries and matched text are not recorded at all.
+ */
+export function observeRepositoryToolCall(name: string, content: string): AgentToolObservation {
+  const base = observeToolResult(content);
+  if (base.outcome !== "ok") return base;
+  const parsed = asRecord(JSON.parse(content)) as Record<string, unknown>;
+  if (name === "read_file") {
+    const window = asRecord(parsed.window);
+    const path = typeof window?.path === "string" ? window.path : null;
+    const start = window?.startLine;
+    const end = window?.endLine;
+    if (path === null || typeof start !== "number" || typeof end !== "number") return base;
+    return {
+      ...base,
+      ...(window?.truncated === true ? { truncated: true } : {}),
+      read: [{ path, lines: [start, end] }],
+    };
+  }
+  if (name === "list_files" && Array.isArray(parsed.files)) {
+    return { ...base, items: parsed.files.length };
+  }
+  if (name === "search_text" && Array.isArray(parsed.matches)) {
+    return { ...base, items: parsed.matches.length };
+  }
+  return base;
 }

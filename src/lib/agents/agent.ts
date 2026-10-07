@@ -114,6 +114,12 @@ export type AgentToolset = {
   execute(name: string, rawArguments: string): Promise<string>;
   /** API-adapter system instruction while this toolset is active. */
   systemInstruction?: string;
+  /**
+   * The bounded trace record of one call (COD-209), from the toolset that
+   * knows its own result shape. Omitted ⇒ adapters record only whether the
+   * result reported `ok`.
+   */
+  observe?(name: string, rawArguments: string, content: string): AgentToolObservation;
   /** CLI attachment realizing the same operations over a stdio MCP server. */
   cli?: {
     /** Absolute path to a server-authored MCP config JSON. */
@@ -140,7 +146,80 @@ export type AgentInvokeOptions = {
   toolset?: AgentToolset;
   /** Cost-attribution labels for metering sinks (COD-106). */
   attribution?: AgentAttribution;
+  /**
+   * Receives the invocation's orchestration as it happens (COD-209): each
+   * provider round, retry and tool call. Only adapters that run their own loop
+   * emit anything; a CLI cannot see its agent's rounds, and emits nothing
+   * rather than a fabricated sequence. A throwing receiver is ignored.
+   */
+  onTraceEvent?: (event: AgentTraceEvent) => void;
 };
+
+/**
+ * What a tool call came to, in a bounded vocabulary (COD-209). `rejected` is
+ * a path outside the invocation's file universe; the budget and output
+ * outcomes are the repository tools' own limits.
+ */
+export type AgentToolOutcome =
+  | "ok"
+  | "rejected"
+  | "invalid-arguments"
+  | "output-limit"
+  | "budget-exhausted"
+  | "unknown-tool"
+  | "error";
+
+/**
+ * One tool call's trace record. Never the call's arguments or its result
+ * text: a search query or a model-invented path is free text, and a result is
+ * source content. `read` holds only paths the tool itself resolved inside the
+ * invocation's file universe, which is what read-path retrieval scores.
+ */
+export type AgentToolObservation = {
+  outcome: AgentToolOutcome;
+  /** The result reported itself partial: a listing or search past its limit. */
+  truncated?: boolean;
+  /** How many items the result held: files listed, matches returned. */
+  items?: number;
+  /** Repository files the call read, repo-relative posix, with the line window read. */
+  read?: { path: string; lines: [number, number] }[];
+};
+
+/**
+ * One step of an invocation's orchestration (COD-209), as an API adapter's
+ * loop observes it. Counts, timings and bounded categories only, like
+ * {@link AgentInvocationTelemetry}, which still carries the totals and the
+ * terminal reason.
+ */
+export type AgentTraceEvent =
+  | {
+      kind: "round";
+      /** 1-based provider round. */
+      round: number;
+      /** Request to parsed response, retries included. */
+      latencyMs: number;
+      /** What the round ended with: more tool calls, the answer, or neither. */
+      finish: "tool-calls" | "answer" | "other";
+      toolCalls: number;
+      /** This round's provider usage; absent when the response carried none. */
+      usage?: AgentUsage;
+    }
+  | {
+      kind: "retry";
+      round: number;
+      /** 1-based attempt that failed and is being retried. */
+      attempt: number;
+      cause: "rate-limit" | "unavailable" | "network";
+    }
+  | {
+      kind: "tool";
+      round: number;
+      /** The tool's declared name, or `other` for one the toolset does not define. */
+      tool: string;
+      observation: AgentToolObservation;
+      resultChars: number;
+      latencyMs: number;
+    };
 
 /**
  * Why an invocation ended — a small bounded vocabulary that is safe to
