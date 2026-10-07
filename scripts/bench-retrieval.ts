@@ -18,11 +18,10 @@ import { loadManifest } from "@/lib/bench/manifest";
 import {
   RETRIEVAL_QUERY_TYPES,
   deriveRetrievalQueries,
-  evaluateQuery,
   renderRetrievalStudy,
   retrievalMetrics,
+  runRetrievalStudy,
   studyConfig,
-  type QueryResult,
   type RetrievalQueryType,
 } from "@/lib/bench/retrieval-eval";
 import {
@@ -30,7 +29,6 @@ import {
   RETRIEVAL_STRATEGIES,
   STRATEGY_IDENTITY,
   isRetrievalStrategy,
-  semanticIndex,
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { loadWikiSections } from "@/lib/evidence/wiki-candidates";
@@ -96,15 +94,7 @@ async function main(): Promise<number> {
       ),
     );
 
-    // Index build time on its own, against an empty cache, before any query reuses it.
-    const indexStarted = performance.now();
-    semanticIndex(corpus, HASHED_SUBWORD_EMBEDDER, new Map());
-    const indexBuildMs = performance.now() - indexStarted;
-
-    const results: Record<string, QueryResult[]> = {};
-    for (const strategy of args.strategies) {
-      results[strategy] = queries.map((query) => evaluateQuery(strategy, corpus, query, { config }));
-    }
+    const { results, indexBuildMs } = runRetrievalStudy(corpus, queries, args.strategies, { config });
     return { anchor: manifest.anchor, wikiDigest, sections: sections.length, queries, results, indexBuildMs };
   });
 

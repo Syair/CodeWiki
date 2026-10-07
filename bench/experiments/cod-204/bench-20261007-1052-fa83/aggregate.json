@@ -1,0 +1,102 @@
+{
+  "runId": "bench-20261007-1052-fa83",
+  "fingerprint": {
+    "environment": {
+      "manifestDigest": "03b2c69038eca995",
+      "caseSet": "smoke",
+      "scorerVersion": 1,
+      "trials": 10,
+      "caseIds": [
+        "qa-agent-capacity-pool"
+      ]
+    },
+    "treatment": {
+      "agent": {
+        "id": "deepseek",
+        "model": "deepseek-v4-flash",
+        "effort": "high",
+        "transport": "api",
+        "version": null
+      },
+      "repositoryAccess": {
+        "qa": "full",
+        "flow": "full",
+        "diff": "full"
+      },
+      "budgets": {
+        "maxToolRounds": 24,
+        "maxToolResultChars": 80000,
+        "maxInvocationToolChars": 1000000,
+        "maxOutputTokens": 64000
+      },
+      "promptTemplateDigest": "3dc50b1112623946",
+      "codewikiSha": "1d06e70",
+      "repositoryTools": "symbols"
+    }
+  },
+  "cases": [
+    {
+      "caseId": "qa-agent-capacity-pool",
+      "workflow": "qa",
+      "n": 10,
+      "successRate": 0.2,
+      "scores": {
+        "recall": {
+          "p50": 1,
+          "p95": 1,
+          "mean": 1
+        },
+        "precision": {
+          "p50": 0.5,
+          "p95": 1,
+          "mean": 0.6
+        },
+        "f1": {
+          "p50": 0.6666666666666666,
+          "p95": 1,
+          "mean": 0.7333333333333333
+        }
+      },
+      "efficiency": {
+        "durationMs": {
+          "p50": 14311,
+          "p95": 32543,
+          "mean": 15530.3
+        },
+        "apiRounds": {
+          "source": "provider",
+          "value": {
+            "p50": 3,
+            "p95": 7,
+            "mean": 3
+          }
+        },
+        "inputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 24507,
+            "p95": 59524,
+            "mean": 23125.1
+          }
+        },
+        "outputTokens": {
+          "source": "provider",
+          "value": {
+            "p50": 1898,
+            "p95": 6724,
+            "mean": 2387.4
+          }
+        }
+      },
+      "retrieval": {
+        "recallAt5": {
+          "source": "unavailable"
+        },
+        "reciprocalRank": {
+          "source": "unavailable"
+        }
+      },
+      "failures": {}
+    }
+  ]
+}

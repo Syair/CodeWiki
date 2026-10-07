@@ -8,6 +8,7 @@ import {
   openSourceWindow,
   parseLineRange,
   readCappedSourceFile,
+  readSourceText,
   resolveRealRoot,
   type CappedSourceFile,
   type OpenSourceWindowResult,
@@ -333,6 +334,37 @@ describe("openSourceWindow", () => {
       const realRoot = await resolveRealRoot(dirLink);
       const f = file(await readCappedSourceFile("ten.ts", { cwd: dirLink, realRoot }));
       expect(f.raw).toBe(tenLines);
+    });
+  });
+
+  describe("readSourceText (the whole-text read for parsing)", () => {
+    it("returns the whole text of a file within the limit", async () => {
+      expect(await readSourceText("ten.ts", { cwd: dir, maxBytes: tenLines.length })).toEqual({
+        ok: true,
+        text: tenLines,
+      });
+    });
+
+    it("leaves a file past the limit unread and says how large it is", async () => {
+      const size = "y;\n".length * 100_000;
+      expect(await readSourceText("huge.ts", { cwd: dir, maxBytes: size - 1 })).toEqual({
+        ok: true,
+        text: null,
+        bytes: size,
+      });
+    });
+
+    it("keeps every gate the windowed read keeps", async () => {
+      const realRoot = await resolveRealRoot(dir);
+      const opts = { cwd: dir, realRoot, maxBytes: MAX_BYTES };
+      const escape = await readSourceText("escape/secret.ts", opts);
+      expect(escape).toMatchObject({ ok: false, code: "escapes-root" });
+      expect(JSON.stringify(escape)).not.toContain("PRIVATE KEY");
+      expect(await readSourceText("../outside.ts", opts)).toMatchObject({ ok: false, code: "escapes-root" });
+      expect(await readSourceText("secrets.pem", opts)).toMatchObject({ ok: false, code: "extension-not-allowed" });
+      expect(await readSourceText("nope.ts", opts)).toMatchObject({ ok: false, code: "not-found" });
+      expect(await readSourceText("adir.ts", opts)).toMatchObject({ ok: false, code: "is-directory" });
+      expect(await readSourceText("inward/inner.ts", opts)).toEqual({ ok: true, text: "inside" });
     });
   });
 

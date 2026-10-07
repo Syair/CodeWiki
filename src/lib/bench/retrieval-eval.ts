@@ -21,12 +21,22 @@
  * The derived types are proxies. A Page's purpose shares its author with the
  * Page, so `purpose` is easier than a stranger's question. The report says
  * so, and weighs `manifest` separately.
+ *
+ * `symbol` gold is circular for `expanded`. The gold is read from the Pages'
+ * symbol References, and `expanded` seeds from exactly that field, so every
+ * gold Page enters its candidates by construction. Its `symbol` scores are
+ * therefore an upper bound, not evidence that seeding finds the right Pages;
+ * that takes gold a person wrote. The shared `symbol` signal reads the same
+ * field for every strategy, but only for candidates a strategy found on its
+ * own.
  */
 
 import { compareCandidates, scoreCandidate, resolveEvidenceConfig, selectEvidencePack } from "@/lib/evidence/pack";
 import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
 import {
   retrieveWikiCandidates,
+  semanticIndex,
+  type Embedder,
   type RetrievalStrategy,
   type RetrieveOptions,
   type WikiCorpus,
@@ -186,6 +196,38 @@ export function evaluateQuery(
     latencyMs,
     fallback: retrieval.fallback ?? null,
   };
+}
+
+/**
+ * Every strategy over every query. The semantic index is built once, timed
+ * on its own, into the cache every query then reads. An untimed pass of each
+ * strategy fills the per-section term caches before any query is timed. So
+ * no strategy's first query pays for either, and latency does not depend on
+ * the order the strategies run in.
+ */
+export function runRetrievalStudy(
+  corpus: WikiCorpus,
+  queries: readonly RetrievalQuery[],
+  strategies: readonly RetrievalStrategy[],
+  options: { config: EvidenceSelectionConfig; embedder?: Embedder; now?: () => number },
+): { results: Record<string, QueryResult[]>; indexBuildMs: number } {
+  const now = options.now ?? (() => performance.now());
+  const retrieve: RetrieveOptions = {
+    indexCache: new Map(),
+    ...(options.embedder ? { embedder: options.embedder } : {}),
+  };
+  const started = now();
+  semanticIndex(corpus, options.embedder, retrieve.indexCache);
+  const indexBuildMs = now() - started;
+  for (const strategy of strategies) retrieveWikiCandidates(strategy, corpus, queries[0]?.question ?? "", retrieve);
+
+  const results: Record<string, QueryResult[]> = {};
+  for (const strategy of strategies) {
+    results[strategy] = queries.map((query) =>
+      evaluateQuery(strategy, corpus, query, { config: options.config, retrieve, now }),
+    );
+  }
+  return { results, indexBuildMs };
 }
 
 export type RetrievalMetrics = {

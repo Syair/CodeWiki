@@ -32,6 +32,7 @@ import {
   WIKI_LEXICAL_STRATEGY,
   candidateContext,
   compareSectionIds,
+  contentTerms,
   jaccard,
   lexicalTerms,
   queryTerms,
@@ -51,7 +52,10 @@ export const STRATEGY_IDENTITY: Record<RetrievalStrategy, { name: string; versio
   lexical: { name: WIKI_LEXICAL_STRATEGY, version: 1 },
   expanded: { name: "wiki-expanded", version: 1 },
   hybrid: { name: "wiki-hybrid", version: 1 },
-  reranked: { name: "wiki-reranked", version: 1 },
+  // v2 reads term adjacency with only stop words removed on both sides; v1
+  // dropped every non-query term from the section and repeated terms from
+  // the question, so pairs far apart in either counted as adjacent.
+  reranked: { name: "wiki-reranked", version: 2 },
 };
 
 /**
@@ -235,8 +239,12 @@ export type SemanticIndex = {
 
 export type SemanticIndexCache = Map<string, SemanticIndex>;
 
-/** Indexes kept across calls; one per wiki content digest and embedder version. */
-const INDEX_CACHE_MAX = 4;
+/**
+ * Indexes kept across calls; one per wiki content digest and embedder version.
+ * The default cache lives as long as the app server and every wiki edit is a
+ * new digest, so this bound is what keeps it from growing by an index per edit.
+ */
+export const INDEX_CACHE_MAX = 4;
 const defaultIndexCache: SemanticIndexCache = new Map();
 
 /** The reciprocal-rank-fusion constant (Cormack et al.), damping the head. */
@@ -424,28 +432,38 @@ const BM25_B = 0.75;
 /** BM25's share of the rerank score; adjacent query-term pairs take the rest. */
 const RERANK_BM25_SHARE = 0.7;
 
-/** Adjacent pairs of the question's content terms, as "a b". */
+/** The distinct adjacent pairs of a content-term sequence, as "a b". */
 function termPairs(terms: readonly string[]): string[] {
-  const pairs: string[] = [];
-  for (let i = 0; i + 1 < terms.length; i += 1) pairs.push(`${terms[i]} ${terms[i + 1]}`);
-  return pairs;
+  const pairs = new Set<string>();
+  for (let i = 0; i + 1 < terms.length; i += 1) pairs.add(`${terms[i]} ${terms[i + 1]}`);
+  return [...pairs];
 }
 
-/** Each section's term sequence, once per section list, as `termIndex` does for sets. */
-const docCache = new WeakMap<readonly WikiSection[], string[][]>();
+/** A section's terms for BM25, and its content terms in order for adjacency. */
+type SectionDoc = { terms: string[]; content: string[] };
 
-function sectionDocs(sections: readonly WikiSection[]): string[][] {
+function sectionDoc(section: WikiSection): SectionDoc {
+  return { terms: lexicalTerms(section.text), content: contentTerms(section.text) };
+}
+
+/** Each section's term sequences, once per section list, as `termIndex` does for sets. */
+const docCache = new WeakMap<readonly WikiSection[], SectionDoc[]>();
+
+function sectionDocs(sections: readonly WikiSection[]): SectionDoc[] {
   const hit = docCache.get(sections);
   if (hit) return hit;
-  const docs = sections.map((section) => lexicalTerms(section.text));
+  const docs = sections.map(sectionDoc);
   docCache.set(sections, docs);
   return docs;
 }
 
 /**
- * BM25 over the section text, plus the share of the question's adjacent
- * term pairs that appear adjacent in the section, with stop words removed on
- * both sides. Both are normalized against the pool's best.
+ * BM25 over the section text, normalized against the pool's best, plus the
+ * share of the question's distinct adjacent term pairs that are adjacent in
+ * the section too. Adjacency is read from both texts in order with only stop
+ * words removed: a repeated question term still pairs with its real
+ * neighbors, and two query terms with other content between them in the
+ * section are not adjacent.
  */
 export function rerankScores(
   sections: readonly WikiSection[],
@@ -453,31 +471,37 @@ export function rerankScores(
   question: string,
 ): number[] {
   const terms = queryTerms(question);
-  const pairs = termPairs(terms);
+  const pairs = termPairs(contentTerms(question));
+  const wanted = new Set(pairs);
   const termSet = new Set(terms);
   const docs = sectionDocs(sections);
-  const avgdl = docs.reduce((sum, doc) => sum + doc.length, 0) / Math.max(1, docs.length);
+  const avgdl = docs.reduce((sum, doc) => sum + doc.terms.length, 0) / Math.max(1, docs.length);
   const df = new Map<string, number>();
-  for (const doc of docs) for (const term of new Set(doc)) if (termSet.has(term)) df.set(term, (df.get(term) ?? 0) + 1);
+  for (const doc of docs) {
+    for (const term of new Set(doc.terms)) if (termSet.has(term)) df.set(term, (df.get(term) ?? 0) + 1);
+  }
   const docOf = new Map(sections.map((section, i) => [section, docs[i]]));
 
   const raw = pool.map((section) => {
-    const doc = docOf.get(section) ?? lexicalTerms(section.text);
+    const doc = docOf.get(section) ?? sectionDoc(section);
     const tf = new Map<string, number>();
-    for (const term of doc) if (termSet.has(term)) tf.set(term, (tf.get(term) ?? 0) + 1);
+    for (const term of doc.terms) if (termSet.has(term)) tf.set(term, (tf.get(term) ?? 0) + 1);
     let bm25 = 0;
     for (const term of terms) {
       const f = tf.get(term) ?? 0;
       if (!f) continue;
       const n = df.get(term) ?? 0;
       const idf = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
-      bm25 += (idf * f * (BM25_K1 + 1)) / (f + BM25_K1 * (1 - BM25_B + (BM25_B * doc.length) / avgdl));
+      bm25 += (idf * f * (BM25_K1 + 1)) / (f + BM25_K1 * (1 - BM25_B + (BM25_B * doc.terms.length) / avgdl));
     }
-    const content = doc.filter((term) => termSet.has(term));
-    const adjacent = new Set<string>();
-    for (let i = 0; i + 1 < content.length; i += 1) adjacent.add(`${content[i]} ${content[i + 1]}`);
-    const pairShare = pairs.length ? pairs.filter((pair) => adjacent.has(pair)).length / pairs.length : 0;
-    return { bm25, pairShare };
+    const matched = new Set<string>();
+    const { content } = doc;
+    for (let i = 0; i + 1 < content.length; i += 1) {
+      if (!termSet.has(content[i]) || !termSet.has(content[i + 1])) continue;
+      const pair = `${content[i]} ${content[i + 1]}`;
+      if (wanted.has(pair)) matched.add(pair);
+    }
+    return { bm25, pairShare: pairs.length ? matched.size / pairs.length : 0 };
   });
   const topBm25 = Math.max(0, ...raw.map((r) => r.bm25));
   return raw.map(

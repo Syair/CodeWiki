@@ -316,6 +316,27 @@ export function proseBlocks(body: string): ProseBlock[] {
   return blocks;
 }
 
+/** Consecutive prose blocks under one H2: one Page section. */
+export type ProseSection = {
+  heading: string | null;
+  blocks: ProseBlock[];
+};
+
+/**
+ * Group {@link proseBlocks} output into Page sections, in order. The
+ * EvidencePack quotes a section whole (ADR-0067) and Ask's quote check reads
+ * the same grouping, so the two cannot disagree about where a section ends.
+ */
+export function proseSections(blocks: readonly ProseBlock[]): ProseSection[] {
+  const sections: ProseSection[] = [];
+  for (const block of blocks) {
+    const last = sections[sections.length - 1];
+    if (last && last.heading === block.heading) last.blocks.push(block);
+    else sections.push({ heading: block.heading, blocks: [block] });
+  }
+  return sections;
+}
+
 /** Project a loaded Page down to its searchable prose, or null if unparseable. */
 export function pageBodyDocument(page: LoadedPage): PageBodyDocument | null {
   // No frontmatter ⇒ no body either; skipped, the same as the sidebar does.
