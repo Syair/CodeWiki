@@ -22,10 +22,13 @@ import { createHash } from "node:crypto";
 /**
  * Bump when the pack's shape or selection semantics change.
  *
- * 2: `minPartialTokens` bounds the partial item as included, not the budget
- * left; Ask's revision is the full commit sha.
+ * 2: COD-204 (`minPartialTokens` bounds the partial item as included, not the
+ * budget left; Ask's revision is the full commit sha) and, separately, COD-207
+ * (the `semantic` and `rerank` signals, and the retriever's version, index and
+ * fallback metadata) each called their change v2.
+ * 3: both v2 lines together, so a pack names which one it is.
  */
-export const EVIDENCE_PACK_VERSION = 2;
+export const EVIDENCE_PACK_VERSION = 3;
 
 /** The signals a candidate may carry. Absent means 0. */
 export const EVIDENCE_SIGNALS = [
@@ -34,6 +37,8 @@ export const EVIDENCE_SIGNALS = [
   "title",
   "symbol",
   "proximity",
+  "semantic",
+  "rerank",
   "test",
   "change",
 ] as const;
@@ -108,13 +113,27 @@ export type EvidenceRevision = {
   wiki?: string;
 };
 
+/** A derived index a retriever used, and the model or algorithm that built it. */
+export type EvidenceIndex = {
+  /** Such as `hashed-subword`. */
+  model: string;
+  modelVersion: number;
+  /** The content the index was built from; a different digest is a stale index. */
+  digest: string;
+};
+
 /** How the candidates were produced: the seam COD-207's strategies vary. */
 export type EvidenceRetrieval = {
   strategy: string;
+  /** The strategy's own version, bumped when its scoring changes. */
+  version?: number;
   /** Units the retriever examined, such as Page sections. */
   scanned: number;
   /** The most candidates it may return. */
   cap: number;
+  index?: EvidenceIndex;
+  /** Why the strategy fell back to a simpler one, when it did. */
+  fallback?: string;
 };
 
 export type EvidenceForm = "full" | "truncated" | "summary";
@@ -177,6 +196,8 @@ export const DEFAULT_EVIDENCE_WEIGHTS: Readonly<EvidenceWeights> = Object.freeze
   title: 0.2,
   symbol: 0.15,
   proximity: 0.1,
+  semantic: 0.25,
+  rerank: 0.35,
   test: 0,
   change: 0,
 });
@@ -262,6 +283,25 @@ function canonicalLocation(location: EvidenceLocation): EvidenceLocation {
   if (location.startLine !== undefined) out.startLine = location.startLine;
   if (location.endLine !== undefined) out.endLine = location.endLine;
   return out;
+}
+
+function canonicalRetrieval(retrieval: EvidenceRetrieval): EvidenceRetrieval {
+  return {
+    strategy: retrieval.strategy,
+    ...(retrieval.version !== undefined ? { version: retrieval.version } : {}),
+    scanned: retrieval.scanned,
+    cap: retrieval.cap,
+    ...(retrieval.index
+      ? {
+          index: {
+            model: retrieval.index.model,
+            modelVersion: retrieval.index.modelVersion,
+            digest: retrieval.index.digest,
+          },
+        }
+      : {}),
+    ...(retrieval.fallback !== undefined ? { fallback: retrieval.fallback } : {}),
+  };
 }
 
 /** Code-unit order, never the locale's: the pack must sort the same everywhere. */
@@ -424,9 +464,7 @@ export function selectEvidencePack(input: {
       sha: input.revision.sha,
       ...(input.revision.wiki !== undefined ? { wiki: input.revision.wiki } : {}),
     },
-    retrieval: input.retrieval
-      ? { strategy: input.retrieval.strategy, scanned: input.retrieval.scanned, cap: input.retrieval.cap }
-      : null,
+    retrieval: input.retrieval ? canonicalRetrieval(input.retrieval) : null,
     config,
     budgetTokens: config.budgetTokens,
     usedTokens: used,

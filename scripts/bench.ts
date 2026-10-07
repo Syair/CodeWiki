@@ -38,7 +38,14 @@ import {
   evidencePackSummary,
   resolveEvidenceConfig,
 } from "@/lib/evidence/pack";
-import { DEFAULT_WIKI_CANDIDATE_CAP, WIKI_LEXICAL_STRATEGY } from "@/lib/evidence/wiki-candidates";
+import {
+  DEFAULT_RETRIEVAL_STRATEGY,
+  RETRIEVAL_STRATEGIES,
+  STRATEGY_IDENTITY,
+  isRetrievalStrategy,
+  type RetrievalStrategy,
+} from "@/lib/evidence/retrieval";
+import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
@@ -122,6 +129,8 @@ type Args = {
   tools: RepositoryToolSet;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
+  /** The EvidencePack's retrieval strategy (COD-207); null for the default. */
+  retrieval: RetrievalStrategy | null;
 };
 
 class UsageError extends Error {}
@@ -131,10 +140,12 @@ function evidenceTreatment(
   options: AskEvidenceOptions,
 ): NonNullable<BenchFingerprint["treatment"]["evidence"]> {
   const config = resolveEvidenceConfig(options.config);
+  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
   return {
     version: EVIDENCE_PACK_VERSION,
     workflows: ["qa"],
-    retrieval: WIKI_LEXICAL_STRATEGY,
+    retrieval: strategy.name,
+    retrievalVersion: strategy.version,
     candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
     budgetTokens: config.budgetTokens,
     weights: { ...config.weights },
@@ -158,6 +169,7 @@ function parseArgs(argv: readonly string[]): Args {
     cases: [],
     tools: "baseline",
     evidenceBudget: null,
+    retrieval: null,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -227,6 +239,14 @@ function parseArgs(argv: readonly string[]): Args {
         args.evidenceBudget = n;
         break;
       }
+      case "--retrieval": {
+        const v = need();
+        if (!isRetrievalStrategy(v)) {
+          throw new UsageError(`--retrieval must be one of ${RETRIEVAL_STRATEGIES.join(", ")}, got "${v}"`);
+        }
+        args.retrieval = v;
+        break;
+      }
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -235,6 +255,9 @@ function parseArgs(argv: readonly string[]): Args {
     }
   }
 
+  if (args.retrieval !== null && args.evidenceBudget === null) {
+    throw new UsageError("--retrieval needs --evidence: retrieval only feeds an EvidencePack");
+  }
   return args;
 }
 
@@ -244,6 +267,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
              [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
+             [--retrieval lexical|expanded|hybrid|reranked]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
@@ -256,6 +280,8 @@ the symbol-aware tools (COD-211); the treatment records it. A CLI Agent
 declares its own tools, so --tools symbols is refused for one. --evidence
 pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
 the treatment records its configuration and each trace its selection.
+--retrieval picks the strategy that proposes the pack's candidates
+(COD-207; hybrid by default); it needs --evidence.
 
 Every trial writes a privacy-safe trace under bench/traces/ (inspect with
 pnpm bench:trace). --transcripts also keeps each trial's full prompts and
@@ -350,6 +376,7 @@ async function main(): Promise<number> {
       ? {
           config: resolveEvidenceConfig({ budgetTokens: args.evidenceBudget }),
           candidateCap: DEFAULT_WIKI_CANDIDATE_CAP,
+          strategy: args.retrieval ?? DEFAULT_RETRIEVAL_STRATEGY,
         }
       : null;
   const treatment: BenchFingerprint["treatment"] = {

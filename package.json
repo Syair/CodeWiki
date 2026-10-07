@@ -53,6 +53,7 @@
     "bench": "node scripts/build-bench.mjs && node .bench/bench.mjs",
     "bench:seed": "node scripts/build-bench.mjs && node .bench/bench-seed.mjs",
     "bench:trace": "node scripts/build-bench.mjs && node .bench/bench-trace.mjs",
+    "bench:retrieval": "node scripts/build-bench.mjs && node .bench/bench-retrieval.mjs",
     "validate:wiki": "vitest run src/lib/wiki/format-health.test.ts -t \"repo's own committed corpus\"",
     "prepack": "node scripts/check-bin-eol.mjs && pnpm build:dist",
     "check:bin-eol": "node scripts/check-bin-eol.mjs",
