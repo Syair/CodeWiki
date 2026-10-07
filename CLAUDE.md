@@ -30,6 +30,7 @@ pnpm bench --set smoke   # Agent benchmark against gold evidence (COD-205); see 
 pnpm bench --set blessed # The baseline run — writes committed results under bench/results/
 pnpm bench:seed --case ID --agent claude --model opus --effort max --runs 3   # Gold candidates; see bench/ANNOTATING.md
 pnpm bench:trace <runA> [runB]   # Inspect one run's per-trial traces, or compare two case by case (COD-209)
+pnpm bench:impact --repeat 3     # Replay bench/impact-cases.yaml under each impact policy, no Agent call (COD-210)
 ```
 
 Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.
@@ -52,7 +53,7 @@ The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable
 - `src/app/(app)/wiki/` — reader routes: `[slug]` (pages), `ask`, `plan`, `coverage`, `drift`, `graph`, `consolidate`, `models`.
 - `src/app/api/` — operation endpoints the UI calls: `generate`, `ask`, `outline` (planning/approval), `drift`, `refresh`, `repair`, `consolidate`, `categorize`, `coverage-map`, `find-related`, `search-body`, `search-index`, `revalidate`, `agents`, `source`, `projects`, etc.
 - `src/lib/wiki/` — the core: page read/write/validation, MDX compile, routing-map indexing, coverage, capability search, categories/consolidation, and `code-graph/` (import-graph build + Louvain clustering that bootstraps Areas, ADR-0022).
-- `src/lib/drift/` — Reference resolution and drift detection via per-symbol hashes (ADR-0002), built on `web-tree-sitter` WASM grammars. These are loaded via `fs` at runtime, kept external to the server bundle, and force-included per-route in `next.config.ts` — touch that config when adding routes that resolve symbols.
+- `src/lib/drift/` — Reference resolution and drift detection via per-symbol hashes (ADR-0002), built on `web-tree-sitter` WASM grammars. These are loaded via `fs` at runtime, kept external to the server bundle, and force-included per-route in `next.config.ts` — touch that config when adding routes that resolve symbols. `impact.ts` plans which Pages a revision range affects under a versioned policy (ADR-0068): direct hits by drift verdict, dependents through import edges listed for review, with a conservative fallback; `codewiki sweep --since <rev>` scopes a sweep to it.
 - `src/lib/agents/` — the **Agent** abstraction (ADR-0006/0042): detection and invocation of local CLI agents (`claude`, `codex`) plus the DeepSeek API agent with bounded read-only repository tools and a per-invocation repository-access policy (`none`/`scoped`/`full`, ADR-0043). API Agents run on the provider-neutral native runtime in `runtime/` (ADR-0066): it owns the tool loop, budgets (`NativeRuntimePolicy`), retries and trace; a `ModelAdapter` such as `createDeepSeekModel` only translates the wire format.
 - `src/lib/evidence/` — the **EvidencePack** (ADR-0067): deterministic, token-budgeted, explainable evidence selection behind a retriever seam (`wiki-lexical` today), pre-loaded into Ask's prompt under `pnpm bench --evidence`.
 - `src/lib/mcp/` — the stdio MCP server (**Live endpoint**, ADR-0020): read ops (routing map, pages, source, coverage, drift, dedup/capability search, `search_wiki`, `find_related`, `get_code_graph`/`get_file_imports`, `get_authoring_guide`) and validated writes (`save_page` Direct authoring, `revalidate_page`, `repair_crosslink`). Bundled by `scripts/build-mcp.mjs` (esbuild) into the published package.
@@ -65,7 +66,7 @@ The core domain: a **Page** is a user-owned MDX file with frontmatter (immutable
 ## Conventions
 
 - **Read `CONTEXT.md` first** — it is the project glossary. Use its canonical vocabulary (Page, Reference, Drift, Coverage, Area, Category, Routing map, Live endpoint, WikiTarget, Agent, …) in code, comments, issues, and PRs, and avoid the synonyms each entry lists under "_Avoid_". "Agent" is the repository-aware execution boundary, never a synonym for the model.
-- **`docs/adr/`** holds the architectural decisions (0001–0067). Read the ADRs touching your area before changing it; if a change contradicts one, surface the conflict explicitly instead of silently overriding.
+- **`docs/adr/`** holds the architectural decisions (0001–0068). Read the ADRs touching your area before changing it; if a change contradicts one, surface the conflict explicitly instead of silently overriding.
 - Comments in this codebase carry rationale and constraints (often citing ADRs), not narration — match that style.
 - The MDX component vocabulary (`<Citation>`, `<CrossLink>`, `<Mermaid>`, …) is intentionally small; adding a component is an ADR-level decision (ADR-0004/0033).
 - CodeWiki stamps page identity, provenance, and drift evidence itself — never take `id`, `generated_at_sha`, or drift hashes from an agent/caller.
