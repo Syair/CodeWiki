@@ -48,6 +48,7 @@ Several of CodeWiki's workflows assemble context for a model in their own way: t
 The retrieval seam now carries four strategies: `lexical`, `expanded`, `hybrid` and `reranked` (`src/lib/evidence/retrieval.ts`). They share one versioned interface.
 
 - **Pack v2.** It adds the `semantic` and `rerank` signals, with recorded weights. The retrieval record now also carries the strategy's version, any derived index (model, model version, content digest) and any fallback.
+- **Pack v3.** COD-204's review fixes had also called their change v2: the partial-item bound and the full revision sha. The two lines were built in parallel, so the version that has both is 3. The COD-207 runs above ran COD-207's v2, and the COD-204 re-run ran COD-204's.
 - **Cache warmth stays out of the pack.** Whether an index was built or reused is reported beside the pack, never in it.
 - **Default.** `hybrid` is the default (`DEFAULT_RETRIEVAL_STRATEGY`), and it falls back to `lexical` automatically. Its embedder, `hashed-subword@1`, is dependency-free code. Its index is in memory, keyed by the wiki's content digest and the embedder version, so it cannot be stale.
 - **Evidence.** `bench/experiments/cod-207-retrieval.md` holds the study behind the default, and `pnpm bench:retrieval` reproduces its offline half.
