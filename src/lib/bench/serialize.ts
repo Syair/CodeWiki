@@ -174,6 +174,7 @@ export function renderReport(run: RunAggregate): string {
     "",
     `- agent: \`${treatment.agent.id}\` · model \`${treatment.agent.model ?? "—"}\` · effort \`${treatment.agent.effort ?? "—"}\` · transport \`${treatment.agent.transport}\``,
     `- prompt templates: \`${treatment.promptTemplateDigest}\``,
+    `- repository tools: \`${treatment.repositoryTools ?? "baseline"}\``,
     `- codewiki: \`${treatment.codewikiSha ?? "—"}\``,
     "",
     "## Environment",

@@ -150,6 +150,11 @@ export type BenchTreatment = {
   /** Digest of the prompt *templates* — catches a reworded authoring guide. */
   promptTemplateDigest: string;
   codewikiSha: string | null;
+  /**
+   * The repository tools a native Agent declared (COD-211). Absent means the
+   * frozen baseline set, so a baseline treatment's fingerprint is unchanged.
+   */
+  repositoryTools?: "symbols";
 };
 
 export type BenchFingerprint = {

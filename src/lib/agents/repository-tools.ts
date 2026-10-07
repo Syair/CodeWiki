@@ -7,11 +7,22 @@ import {
   ALLOWED_SOURCE_EXTENSIONS,
   MAX_LINES,
   openSourceWindow,
+  readSourceText,
   scanSourceFile,
   resolveRealRoot,
 } from "@/lib/source/window";
 import { normalizeRepositoryPath, resolveContainedPath } from "@/lib/repository-path";
 import { mapBounded } from "@/lib/util/async";
+import {
+  SYMBOL_ERRORS,
+  SYMBOL_TOOL_DEFINITIONS,
+  SYMBOL_TOOL_NAMES,
+  findReferences,
+  findSymbol,
+  readSymbol,
+  type SymbolToolContext,
+} from "./symbol-tools";
+import type { AgentToolDefinition } from "./agent";
 import { toPosixPath } from "@/lib/util/path";
 
 export { normalizeRepositoryPath } from "@/lib/repository-path";
@@ -56,7 +67,21 @@ const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
   [TOOL_ERRORS.paths, "rejected"],
   [TOOL_ERRORS.output, "output-limit"],
   [TOOL_ERRORS.budget, "budget-exhausted"],
+  [SYMBOL_ERRORS.symbol, "invalid-arguments"],
+  [SYMBOL_ERRORS.notFound, "not-found"],
+  [SYMBOL_ERRORS.incomplete, "incomplete"],
+  [SYMBOL_ERRORS.notInFile, "not-found"],
+  [SYMBOL_ERRORS.unsupported, "unsupported"],
+  [SYMBOL_ERRORS.oversized, "unsupported"],
+  [SYMBOL_ERRORS.unanalyzable, "unsupported"],
 ]);
+
+/**
+ * Which repository tools an invocation declares (COD-211). `baseline` is the
+ * frozen COD-205 set; `symbols` adds the symbol-aware tools. A benchmark
+ * selects one per treatment, and nothing else about the Agent changes.
+ */
+export type RepositoryToolSet = "baseline" | "symbols";
 
 export const DEEPSEEK_REPOSITORY_TOOLS = [
   {
@@ -117,6 +142,17 @@ export const DEEPSEEK_REPOSITORY_TOOLS = [
     },
   },
 ] as const;
+
+/** The baseline tools plus the symbol-aware ones (COD-211). */
+export const SYMBOL_REPOSITORY_TOOLS: readonly AgentToolDefinition[] = [
+  ...DEEPSEEK_REPOSITORY_TOOLS,
+  ...SYMBOL_TOOL_DEFINITIONS,
+];
+
+/** The definitions an invocation declares for a tool set. */
+export function repositoryToolsFor(toolSet: RepositoryToolSet): readonly AgentToolDefinition[] {
+  return toolSet === "symbols" ? SYMBOL_REPOSITORY_TOOLS : DEEPSEEK_REPOSITORY_TOOLS;
+}
 
 type ToolArgs = Record<string, unknown>;
 
@@ -221,6 +257,8 @@ export function createRepositoryToolExecutor(
   cwd: string,
   git: GitPort = systemGit,
   scope?: readonly string[],
+  /** `symbols` also serves the symbol-aware tools; `baseline` answers them as unknown. */
+  toolSet: RepositoryToolSet = "baseline",
 ): RepositoryToolExecutor {
   let toolChars = 0;
   const scopeEntries = scope
@@ -405,6 +443,49 @@ export function createRepositoryToolExecutor(
         });
       }
 
+      if (toolSet === "symbols" && SYMBOL_TOOL_NAMES.has(name)) {
+        const realRoot = await resolveRealRoot(cwd).catch(() => undefined);
+        // The same two gates read_file applies: the scoped allowlist's
+        // canonical path, then the source seam's containment check.
+        const gatedPath = async (path: string): Promise<string | null> =>
+          allowed.has(path) ? canonicalScopedPath(path) : null;
+        // A symbol call reads thousands of files. An errno the seam does not
+        // map (ELOOP from a link cycle) makes that one file unreadable, which
+        // the answer reports as an incomplete scan, rather than ending the
+        // Agent's whole invocation.
+        const context: SymbolToolContext = {
+          files,
+          allowed,
+          pathError: TOOL_ERRORS.path,
+          readSource: async (path, maxBytes) => {
+            const readPath = await gatedPath(path);
+            if (readPath === null) return null;
+            const read = await readSourceText(readPath, { cwd, realRoot, maxBytes }).catch(() => null);
+            if (!read?.ok) return null;
+            return read.text ?? { oversized: true };
+          },
+          scanSource: async (path, query, maxMatches) => {
+            const scanPath = await gatedPath(path);
+            if (scanPath === null) return null;
+            const scanned = await scanSourceFile(scanPath, {
+              cwd,
+              realRoot,
+              query,
+              caseSensitive: true,
+              maxMatches,
+            }).catch(() => null);
+            return scanned?.ok ? { matches: scanned.matches, found: scanned.found } : null;
+          },
+        };
+        const answer =
+          name === "find_symbol"
+            ? await findSymbol(context, args, normalizeRepositoryPath)
+            : name === "read_symbol"
+              ? await readSymbol(context, args, normalizeRepositoryPath)
+              : await findReferences(context, args, normalizeRepositoryPath);
+        return bounded(answer);
+      }
+
       return bounded({ ok: false, error: `${UNKNOWN_TOOL_ERROR} ${name}` });
     },
   };
@@ -449,7 +530,8 @@ export function observeRepositoryToolCall(name: string, content: string): AgentT
   const base = observeToolResult(content);
   if (base.outcome !== "ok") return base;
   const parsed = asRecord(JSON.parse(content)) as Record<string, unknown>;
-  if (name === "read_file") {
+  // read_symbol answers in read_file's window shape, so both count as reads.
+  if (name === "read_file" || name === "read_symbol") {
     const window = asRecord(parsed.window);
     const path = typeof window?.path === "string" ? window.path : null;
     const start = window?.startLine;
@@ -466,6 +548,12 @@ export function observeRepositoryToolCall(name: string, content: string): AgentT
   }
   if (name === "search_text" && Array.isArray(parsed.matches)) {
     return { ...base, items: parsed.matches.length };
+  }
+  if (name === "find_symbol" && Array.isArray(parsed.symbols)) {
+    return { ...base, items: parsed.symbols.length };
+  }
+  if (name === "find_references" && Array.isArray(parsed.references)) {
+    return { ...base, items: parsed.references.length };
   }
   return base;
 }

@@ -7,6 +7,7 @@ import { createCliAgent, type Agent } from "./agent";
 import { effortArgsFor, modelArgsFor } from "./catalog";
 import { getDeepSeekCredential } from "./credentials";
 import { createDeepSeekAgent } from "./deepseek";
+import type { RepositoryToolSet } from "./repository-tools";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
@@ -87,6 +88,11 @@ export type ResolveAgentInput = {
   model?: string;
   effort?: string;
   policy: AgentPolicy;
+  /**
+   * The repository tools a native API Agent declares (COD-211). Omitted, the
+   * frozen baseline set. Ignored by CLI Agents, whose tools are their own.
+   */
+  repositoryTools?: RepositoryToolSet;
   /** Injectable for tests; omitted, detection runs (and is memoized). */
   detected?: AgentStatus[];
 };
@@ -107,7 +113,7 @@ export async function resolveAgent(
         message: "No configured Agent is available",
       };
     }
-    return wrap(await bind(first, model, effort));
+    return wrap(await bind(first, model, effort, input.repositoryTools));
   }
   const status = agents.find((a) => a.id === agentId);
   if (!status) {
@@ -123,7 +129,7 @@ export async function resolveAgent(
           : `Agent "${status.id}" not on PATH`,
     };
   }
-  return wrap(await bind(status, model, effort));
+  return wrap(await bind(status, model, effort, input.repositoryTools));
 }
 
 /** Validate the requested model and effort against the allowlist, then wrap it. */
@@ -131,6 +137,7 @@ async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
+  repositoryTools?: RepositoryToolSet,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
     const selectedModel = model || status.api?.defaultModel;
@@ -170,6 +177,7 @@ async function bind(
         baseUrl: status.api.baseUrl,
         model: selectedModel,
         effort,
+        ...(repositoryTools ? { repositoryTools } : {}),
       }),
     };
   }

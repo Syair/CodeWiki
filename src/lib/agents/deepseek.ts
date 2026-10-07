@@ -1,8 +1,9 @@
 import type { AgentUsage } from "./agent";
 import {
   createRepositoryToolExecutor,
-  DEEPSEEK_REPOSITORY_TOOLS,
+  repositoryToolsFor,
   type RepositoryToolExecutor,
+  type RepositoryToolSet,
 } from "./repository-tools";
 import type {
   ModelAdapter,
@@ -73,6 +74,8 @@ export type DeepSeekAgentSpec = {
   sleep?: (milliseconds: number) => Promise<void>;
   /** Runtime limits; omitted fields keep the frozen baseline's (COD-206). */
   policy?: Partial<NativeRuntimePolicy>;
+  /** The repository tools declared; omitted, the frozen baseline set (COD-211). */
+  repositoryTools?: RepositoryToolSet;
 };
 
 function number(value: unknown): number {
@@ -322,15 +325,17 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
  * requires.
  */
 export function createDeepSeekAgent(spec: DeepSeekAgentSpec): NativeAgent {
+  const toolSet = spec.repositoryTools ?? "baseline";
   return createNativeAgent({
     id: "deepseek",
     adapter: createDeepSeekModel(spec),
     effort: spec.effort ?? null,
     ...(spec.policy ? { policy: spec.policy } : {}),
-    repositoryTools: DEEPSEEK_REPOSITORY_TOOLS,
+    repositoryTools: repositoryToolsFor(toolSet),
     createTools:
       spec.createTools ??
-      ((cwd: string, scope?: readonly string[]) => createRepositoryToolExecutor(cwd, undefined, scope)),
+      ((cwd: string, scope?: readonly string[]) =>
+        createRepositoryToolExecutor(cwd, undefined, scope, toolSet)),
     ...(spec.sleep ? { sleep: spec.sleep } : {}),
   });
 }
