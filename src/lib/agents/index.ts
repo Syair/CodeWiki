@@ -29,6 +29,7 @@ export {
   agentFailureDetail,
   isTransientAgentFailure,
   sleepUnlessAborted,
+  transientAgentCause,
   AGENT_FAILURE_DETAIL_CHARS,
   TRANSIENT_RETRY_DELAY_MS,
 } from "./failure";
@@ -92,4 +93,4 @@ export {
   rescan,
   invalidateAgentCache,
 } from "./detect-cache";
-export { resolveAgent, type ResolveAgentResult } from "./resolve";
+export { resolveAgent, type ResolveAgentInput, type ResolveAgentResult } from "./resolve";

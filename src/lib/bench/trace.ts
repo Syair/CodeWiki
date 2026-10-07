@@ -19,6 +19,7 @@ import { createHash } from "node:crypto";
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactTraceSummary } from "@/lib/drift/impact";
+import type { AskRoutingRecord } from "@/lib/wiki/ask-routing";
 import type { EvidencePackSummary } from "@/lib/evidence/pack";
 
 import { scoreToolRetrieval } from "./scorers";
@@ -69,6 +70,8 @@ export type TraceEvent =
       evidence?: BenchTreatment["evidence"];
       /** The impact policy a diff case plans its refresh under (COD-210), when the treatment has one. */
       impact?: BenchTreatment["impact"];
+      /** The Ask routing policy (COD-208), when the treatment has one. */
+      routing?: BenchTreatment["routing"];
     }
   /**
    * The EvidencePack a workflow selected before invoking the Agent (COD-204):
@@ -80,6 +83,12 @@ export type TraceEvent =
    * confidences and evidence-chain digests, never slugs or the chains.
    */
   | { kind: "impact-plan"; plan: ImpactTraceSummary }
+  /**
+   * How an Ask turn was routed (COD-208): the decision with its reasons,
+   * confidence and bounded features, then each attempt's configuration,
+   * outcome, cause and duration. Never the question or the answer.
+   */
+  | { kind: "ask-routing"; routing: AskRoutingRecord }
   | {
       kind: "invocation-start";
       /** 1-based within the trial. */
@@ -118,6 +127,7 @@ const FRAME_KINDS = new Set<TraceEvent["kind"]>([
   "trial-start",
   "evidence-pack",
   "impact-plan",
+  "ask-routing",
   "invocation-end",
   "validation",
   "trial-end",
@@ -235,6 +245,7 @@ const KNOWN_KINDS = new Set<string>([
   "trial-start",
   "evidence-pack",
   "impact-plan",
+  "ask-routing",
   "invocation-start",
   "round",
   "retry",
@@ -317,6 +328,8 @@ export type TrialTraceSummary = {
   evidence: { packId: string; budgetTokens: number; usedTokens: number; items: number } | null;
   /** The impact plan a diff trial refreshed from (COD-210), reduced to its size. */
   impact: { planId: string; selected: number; review: number; fallback: string | null } | null;
+  /** How the trial's Ask turn was routed (COD-208). */
+  routing: { route: "routed" | "fallback"; attempts: number; fallback: string | null } | null;
 };
 
 function bump(counts: Record<string, number>, key: string): void {
@@ -371,7 +384,15 @@ export function summarizeTrial(events: readonly TraceEvent[]): TrialTraceSummary
     truncated: events.some((event) => event.kind === "truncated"),
     evidence: evidenceOf(events),
     impact: impactOf(events),
+    routing: routingOf(events),
   };
+}
+
+function routingOf(events: readonly TraceEvent[]): TrialTraceSummary["routing"] {
+  const event = events.find((e) => e.kind === "ask-routing");
+  if (!event) return null;
+  const { decision, attempts, fallback } = event.routing;
+  return { route: decision.route, attempts: attempts.length, fallback };
 }
 
 function evidenceOf(events: readonly TraceEvent[]): TrialTraceSummary["evidence"] {

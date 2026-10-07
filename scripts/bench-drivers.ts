@@ -18,6 +18,8 @@ import process from "node:process";
 import { agentIdentity, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { getDeepSeekCredential } from "@/lib/agents/credentials";
+import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
+import { resolveAgent } from "@/lib/agents/resolve";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { Anchor, DiffAnchor } from "@/lib/bench/anchor";
 import { withAnchor, withDiffAnchor } from "@/lib/bench/anchor";
@@ -40,7 +42,8 @@ import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
 import { planBetween } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { runAskTurn } from "@/lib/wiki/ask";
+import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
+import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { generatePage } from "@/lib/wiki/generate-page";
@@ -64,6 +67,12 @@ export type DriveResult =
   | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict }
   | { workflow: "diff"; output: DiffOutput; verdict: ScorerVerdict };
 
+/** A 1-based invocation sequence for one trial. */
+export function invocationCounter(): () => number {
+  let invocations = 0;
+  return () => (invocations += 1);
+}
+
 /**
  * Wrap an Agent so every invocation is captured in full.
  *
@@ -76,14 +85,16 @@ export type DriveResult =
  *
  * With a `trace`, it also frames each invocation in the trial's trace and
  * forwards the adapter's own events into it (COD-209). The prompt enters the
- * trace only as a digest and a length.
+ * trace only as a digest and a length. Two wrappers in one trial (a routed
+ * attempt and its fallback, COD-208) share `nextInvocation`, so their
+ * invocations number as one sequence.
  */
 export function recordingAgent(
   agent: Agent,
   sink: (invocation: Invocation) => void,
   trace?: TraceRecorder,
+  nextInvocation: () => number = invocationCounter(),
 ): Agent {
-  let invocations = 0;
   return {
     ...agentIdentity(agent),
     async invoke(prompt, opts) {
@@ -93,8 +104,7 @@ export function recordingAgent(
         return result;
       }
 
-      invocations += 1;
-      const invocation = invocations;
+      const invocation = nextInvocation();
       trace.record({
         kind: "invocation-start",
         invocation,
@@ -138,6 +148,64 @@ export function recordingAgent(
       sink({ prompt, result });
       return result;
     },
+  };
+}
+
+/**
+ * Why a `--routing` run cannot route, or null when it can. Ask routing
+ * replaces only the frozen configuration (ADR-0069): on any other Agent every
+ * turn falls back to that Agent, while the treatment would still record a
+ * routed policy and a frozen fallback that never ran.
+ */
+export function routingRefusal(requested: {
+  agentId: string;
+  model: string | undefined;
+  effort: string | undefined;
+}): string | null {
+  const frozen = FROZEN_ASK_CONFIGURATION;
+  if (
+    requested.agentId === frozen.agentId &&
+    requested.model === frozen.model &&
+    (requested.effort ?? frozen.effort) === frozen.effort
+  ) {
+    return null;
+  }
+  return (
+    `--routing routes only the frozen configuration ` +
+    `(${frozen.agentId} · ${frozen.model} · ${frozen.effort}, or effort unset); ` +
+    `on ${requested.agentId} · ${requested.model ?? "—"} · ${requested.effort ?? "—"} every turn would fall back`
+  );
+}
+
+/**
+ * The routed Agent builder a `--routing` trial hands Ask (COD-208). It
+ * resolves with the run's own Agent options, tools included, changing only
+ * the configuration's model and effort and routing's runtime overrides, and
+ * records into the same sink and invocation sequence as the run's Agent, so
+ * a trial counts and traces a routed attempt and its fallback as one.
+ */
+export function routedAgentBuilder(input: {
+  capacityKey: string;
+  repositoryTools: RepositoryToolSet;
+  record: (invocation: Invocation) => void;
+  trace: TraceRecorder;
+  nextInvocation: () => number;
+  /** Injectable for tests. */
+  resolve?: typeof resolveAgent;
+}): AskRoutingOptions["createAgent"] {
+  const resolve = input.resolve ?? resolveAgent;
+  return async (configuration, runtimePolicy) => {
+    const routed = await resolve({
+      agentId: configuration.agentId,
+      ...(configuration.model ? { model: configuration.model } : {}),
+      ...(configuration.effort ? { effort: configuration.effort } : {}),
+      policy: { capacityKey: input.capacityKey },
+      repositoryTools: input.repositoryTools,
+      runtimePolicy,
+    });
+    return routed.ok
+      ? recordingAgent(routed.agent, input.record, input.trace, input.nextInvocation)
+      : null;
   };
 }
 
@@ -366,6 +434,8 @@ export type DriveOptions = {
   /** Plan a diff case's refresh under this impact policy (COD-210). */
   impact?: Partial<ImpactPolicy>;
   onImpactPlan?: (plan: ImpactPlan) => void;
+  /** Route each qa turn under the Ask routing policy (COD-208). */
+  routing?: AskRoutingOptions;
 };
 
 /** Dispatch one case to its workflow driver. A diff case needs a {@link DiffAnchor}. */
@@ -384,6 +454,7 @@ export async function driveCase(
       ...(options.evidence
         ? { evidence: { ...options.evidence, onPack: options.onEvidencePack } }
         : {}),
+      ...(options.routing ? { routing: options.routing } : {}),
     });
     const output = qaOutputOf(result);
     return {

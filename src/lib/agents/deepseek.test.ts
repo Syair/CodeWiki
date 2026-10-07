@@ -15,6 +15,19 @@ const completion = (content: string, usage?: object) =>
   });
 
 describe("createDeepSeekAgent", () => {
+  it("turns thinking mode off for effort none, and sends no reasoning effort", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    const fetchImpl = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
+      return completion("answer");
+    }) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "k", fetchImpl, effort: "none" });
+    await agent.invoke("q", { cwd: "/repo" });
+    expect(bodies[0]).toMatchObject({ thinking: { type: "disabled" } });
+    expect(bodies[0]).not.toHaveProperty("reasoning_effort");
+    expect(agent.effort).toBe("none");
+  });
+
   it("calls Chat Completions and returns provider-measured usage", async () => {
     const requests: { url: string; init?: RequestInit }[] = [];
     const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {

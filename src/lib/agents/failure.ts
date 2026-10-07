@@ -24,7 +24,7 @@
  * rate limiting must never be mistaken for a rate-limited invocation.
  */
 
-import type { AgentInvocationTelemetry } from "./agent";
+import type { AgentInvocationTelemetry, AgentTransientCause } from "./agent";
 
 /** Reported detail is a diagnostic, not a payload — keep it loggable. */
 export const AGENT_FAILURE_DETAIL_CHARS = 400;
@@ -44,20 +44,34 @@ const TRANSIENT_PROBE_CHARS = 600;
  * Deliberately absent: an exhausted subscription quota ("usage limit reached").
  * It is a real, reportable failure, but it clears on a schedule rather than in
  * seconds — retrying it inside one run only burns the run's remaining time.
+ *
+ * Each pattern also names the {@link AgentTransientCause} it reads as, so a
+ * CLI failure speaks the API adapters' vocabulary (Ask routing, COD-208,
+ * tells an overloaded provider from a broken transport). The first match
+ * wins, and the busy-provider patterns come first. A status without a cause
+ * of its own (409, 425) reads as the nearest, `unavailable`.
  */
-const TRANSIENT_PATTERNS: readonly RegExp[] = [
-  /\bapi error:\s*(?:408|409|425|429|5\d\d)\b/i,
-  /\b(?:overloaded_error|rate_limit_error|api_error|server_error|service_unavailable)\b/,
-  /\b(?:http|status)(?:\s*code)?\s*[:=]?\s*(?:408|429|500|502|503|504|529)\b/i,
-  /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)\b/,
-  /\bsocket hang up\b/i,
-  /\btoo many requests\b/i,
-  /\b(?:service|server) (?:is )?(?:temporarily )?unavailable\b/i,
-  /\brequest tim(?:ed out|eout)\b/i,
+const TRANSIENT_PATTERNS: readonly (readonly [RegExp, AgentTransientCause])[] = [
+  [/\bapi error:\s*429\b/i, "rate-limit"],
+  [/\bapi error:\s*529\b/i, "capacity"],
+  [/\brate_limit_error\b/, "rate-limit"],
+  [/\boverloaded_error\b/, "capacity"],
+  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*429\b/i, "rate-limit"],
+  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*529\b/i, "capacity"],
+  [/\btoo many requests\b/i, "rate-limit"],
   // Codex CLI's refusal when the chosen model has no free capacity. Anchored to
   // its own `ERROR:` line: Codex echoes the whole prompt on stderr, and a Page
   // about capacity must not look like a refused invocation.
-  /^ERROR: Selected model is at capacity\b/m,
+  [/^ERROR: Selected model is at capacity\b/m, "capacity"],
+  [/\bapi error:\s*408\b/i, "network"],
+  [/\bapi error:\s*(?:409|425|5\d\d)\b/i, "unavailable"],
+  [/\b(?:api_error|server_error|service_unavailable)\b/, "unavailable"],
+  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*408\b/i, "network"],
+  [/\b(?:http|status)(?:\s*code)?\s*[:=]?\s*(?:500|502|503|504)\b/i, "unavailable"],
+  [/\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENETUNREACH|ENOTFOUND|EAI_AGAIN|EPIPE)\b/, "network"],
+  [/\bsocket hang up\b/i, "network"],
+  [/\b(?:service|server) (?:is )?(?:temporarily )?unavailable\b/i, "unavailable"],
+  [/\brequest tim(?:ed out|eout)\b/i, "network"],
 ];
 
 /** CLI diagnostic lines (`ERROR: …`) — Codex prints these after a long banner and the echoed prompt. */
@@ -113,18 +127,29 @@ export function agentFailureDetail(res: {
  * so reading it as prose would make this layer silently inert for the API
  * transport.
  */
-export function isTransientAgentFailure(res: {
+export function isTransientAgentFailure(res: TransientProbe): boolean {
+  return transientAgentCause(res) !== null;
+}
+
+type TransientProbe = {
   stdout?: string;
   stderr?: string;
   code: number | null;
   invocation?: Pick<AgentInvocationTelemetry, "transport" | "transientCause">;
-}): boolean {
+};
+
+/**
+ * Which transient condition this failure is, or null when it is not one
+ * ({@link isTransientAgentFailure} is exactly "not null"). An API invocation
+ * names its own; a CLI failure's is read from its text.
+ */
+export function transientAgentCause(res: TransientProbe): AgentTransientCause | null {
   if (res.code === 0 || res.code === null || res.code === CANCELLED_EXIT_CODE) {
-    return false;
+    return null;
   }
-  if (res.invocation?.transport === "api") return res.invocation.transientCause !== undefined;
+  if (res.invocation?.transport === "api") return res.invocation.transientCause ?? null;
   const haystack = `${res.stderr ?? ""}\n${clampTail(res.stdout ?? "", TRANSIENT_PROBE_CHARS)}`;
-  return TRANSIENT_PATTERNS.some((pattern) => pattern.test(haystack));
+  return TRANSIENT_PATTERNS.find(([pattern]) => pattern.test(haystack))?.[1] ?? null;
 }
 
 /**

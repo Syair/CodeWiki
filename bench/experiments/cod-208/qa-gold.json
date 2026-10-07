@@ -1,0 +1,396 @@
+[
+  {
+    "id": "qa-freshness-verdict-broken",
+    "kind": "symbol",
+    "question": "For a Page whose rolled-up Drift state is `broken`, what does `freshnessVerdict` recommend, which repair action does it forbid (removing it from the alternates in addition to the recommended action itself), and why?",
+    "required": [
+      {
+        "slug": "the-freshness-verdict",
+        "id": "01M0RVYP73QWQ8T770ZEESBN3H"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-refresh-and-revalidation",
+        "id": "01KYHB003TTJ4GDXGDAACGH3GS"
+      },
+      {
+        "slug": "broken-reference-repair",
+        "id": "01KXMSHJRAGH2W6CBJQZMQPT8G"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and it matches the code at 0d5ad65. In freshness-verdict.ts the broken branch returns tone alert, headline \"A cited symbol is gone\", recommended \"investigate\" and alternates others(\"investigate\", [\"refresh\"]). The Page the-freshness-verdict (id 01M0RVYP73QWQ8T770ZEESBN3H, checked against its frontmatter) is where the answer lives: truth table row 1, section \"1. Broken comes first\", and the Note \"Withheld, not deprioritized\". It says Refresh is ADR-0039's anchored incremental edit, which needs the cited symbol to still resolve, so the removal is a fact about the repair tool, not a threshold judgement. That makes it the only required Page. page-refresh-and-revalidation (01KYHB003TTJ4GDXGDAACGH3GS, checked) shows the same constraint from the Refresh side: prepareRefresh returns needs-full-repair immediately when any reference is broken or unknown. That supports the \"why\", so it is acceptable. broken-reference-repair (01KXMSHJRAGH2W6CBJQZMQPT8G, checked) is the Page the verdict's Note cross-links as what `investigate` opens, so it is a reasonable adjacent step and also acceptable. Older Pages (drift-detection-the-reader-shell, agent-driven-drift-repair, wiki-wide-drift-dashboard) say Regenerate is the action refused for Broken Pages. That contradicts the verdict, which keeps regenerate and drops refresh, so they stay out of gold along with the thin or off-topic Pages (lag, drift-dashboard-payload-rows, wiki-reader, refresh-evidence). The only ambiguity is that others() always drops the recommended action itself. I tightened the wording to ask which action the branch forbids beyond the recommendation. This does not change what is asked."
+  },
+  {
+    "id": "qa-ambiguous-symbol-citation",
+    "kind": "behavior",
+    "question": "What happens during hash capture (lenient and strict) and during drift checking when a symbol Reference's bare name matches more than one declaration in the cited file?",
+    "required": [
+      {
+        "slug": "symbol-ambiguity",
+        "id": "01M0JD3BE53C6DT5D74ZCYXRD2"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "drift-lifecycle-capture-to-view",
+        "id": "01KWBCJE04AQZGX646JX055AN4"
+      },
+      {
+        "slug": "page-publication",
+        "id": "01M073F3YHJZ576XREGNEEDWB9"
+      },
+      {
+        "slug": "digest-computation",
+        "id": "01KVX5X2Z2TT17DFQ05YT5M5Z7"
+      },
+      {
+        "slug": "direct-authoring-write-path",
+        "id": "01KX7P4V30NTK9VN6P590NX758"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators agree. The full answer is on one glossary Page, symbol-ambiguity (id 01M0JD3BE53C6DT5D74ZCYXRD2, checked at 0d5ad65). The resolver marks the result ambiguous and keeps ambiguousContainers. Lenient captureReferenceHashes deletes body_hash and signature_hash, stale values included, and records qualification guidance. captureReferenceHashesStrict returns ok:false. checkReference/classifyReference report 'unknown', not 'stale', with the reason 'Drift cannot compare evidence until the citation is qualified.' The Page also notes the Git shortcut for hashless References. The code at 0d5ad65 confirms all of this (capture.ts lines 77-85; classify.ts lines 174-181). The four acceptable Pages each cover part of the answer or an adjacent step without contradicting it: - drift-lifecycle-capture-to-view: lenient capture of an ambiguous symbol, with a later unknown result; strict capture as a preparation error. - page-publication: ambiguous entries stay hashless under lenient capture; strict capture returns invalid for an ambiguous target. - digest-computation: how symbol body and signature hashes are captured and compared; unresolved symbols are left hashless. - direct-authoring-write-path: save_page requires symbol citations to resolve unambiguously. Every id was checked against frontmatter at 0d5ad65. I did not list the other Pages that match 'ambiguous'. They use the word for something else: merge-plan AmbiguityComponents, find/replace anchors in the refresh proposal contract, and case-folded path spellings. The question has one clear answer, it needs prose from the wiki rather than code, and the Page title alone does not give it away."
+  },
+  {
+    "id": "qa-refresh-proposal-retry",
+    "kind": "behavior",
+    "question": "During an incremental Page refresh, what happens if the Agent's proposed patch cannot be parsed, applied to the Page body, or validated?",
+    "required": [
+      {
+        "slug": "page-refresh-and-revalidation",
+        "id": "01KYHB003TTJ4GDXGDAACGH3GS"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "refresh-proposal-contract",
+        "id": "01KYHB7HW2T5ZP4BNGPNGDTAYY"
+      },
+      {
+        "slug": "wiki-wide-drift-dashboard",
+        "id": "01KXMSHZZGG5GQJE6D3QJYXHSN"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators agree on the answer and on the required Page. I checked it against the wiki and the code at 0d5ad65. In page-refresh-and-revalidation (id 01KYHB003TTJ4GDXGDAACGH3GS, confirmed in its frontmatter), the section 'The propose/validate/one-retry loop' says what happens. Errors from parseProposal, applyAnchoredEdits or validateCandidate are collected into `errors` and cause exactly one retry. buildRetryPrompt re-sends the original prompt along with the rejected response and the reasons it failed. If the second attempt fails, `attempts` is already 2, so refreshPage returns needs-full-repair and writes nothing. The AtAGlance and the control-flow Mermaid diagram say the same thing. The code in src/lib/wiki/page-refresh.ts matches: `attempts` starts at 1, the `attempts >= 2` check returns needs-full-repair, and buildRetryPrompt is called with `errors` and `rawResponse`. The Page also covers the grouped variant, where an omitted section becomes a placeholder that fails parsing, and only that Page falls back.\n\nAcceptable Pages, both ids confirmed:\n- refresh-proposal-contract (01KYHB7HW2T5ZP4BNGPNGDTAYY) covers the parse and apply half. It lists the retry-ready error strings that buildRetryPrompt echoes verbatim, says an overlap refusal is \"an ordinary validation failure and can retry\", and says an omitted grouped proposal lands in needs-full-repair.\n- wiki-wide-drift-dashboard (01KXMSHZZGG5GQJE6D3QJYXHSN) states the batch-side view that a malformed or omitted grouped proposal fails or retries only that Page.\n\nI dropped Annotator A's placeholder entry (01KZ_UNVERIFIED), since B supplies the real id.\n\nNot listed:\n- refresh-evidence: prepareRefresh's needs-full-repair happens before any proposal exists.\n- per-page-generation-lifecycle and the-shared-agent-json-loop: different retry loops, not refresh.\n- agent-driven-drift-repair: the MCP save_page flow, with no patch to parse and no retry.\n- page-refresh-2: a one-line Area hub.\n- wiki-batch-publication, page-compile-pipeline and drift-lifecycle-capture-to-view: they do not cover proposal failure.\n\nI changed \"Agent-driven Page refresh\" to \"incremental Page refresh\". The old phrase was easy to confuse with the separate 'Agent-driven drift repair' Page. The question still asks the same thing."
+  },
+  {
+    "id": "qa-mcp-readonly-write-tools",
+    "kind": "behavior",
+    "question": "If the CodeWiki MCP server starts with `CODEWIKI_MCP_READONLY` set, what happens to the `save_page` and `revalidate_page` tools?",
+    "required": [
+      {
+        "slug": "mcp-write-tools",
+        "id": "01M0K71N5H1K8J8XTGBPF077M8"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "mcp-server-request-handling",
+        "id": "01KX0CSNGJXK8F14YMVJGJ1WHW"
+      },
+      {
+        "slug": "mcp-live-endpoint-src-lib-mcp",
+        "id": "01KWBCYTBC6TSZMDKT09NVWG6F"
+      },
+      {
+        "slug": "mcp-read-tools",
+        "id": "01M0K7ZDFV096FVD6FHJY4QCWK"
+      },
+      {
+        "slug": "routing-map-mcp-read-surface",
+        "id": "01M0K6MN6WTYMWQAKQ4YSVMY3H"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "The question has one clear answer, and the code at the anchor commit confirms it. In src/lib/mcp/server.ts:83-84, readOnly is set to `opts.readOnly ?? Boolean(process.env.CODEWIKI_MCP_READONLY)`. Line 215 runs `if (!readOnly) registerWriteTools(server)`, while the read and health tools are always registered. So neither save_page nor revalidate_page is registered, and neither appears in tools/list. They are not exposed as disabled tools or refused at call time. Both annotators gave this same answer. They only disagreed about which of two Pages should be required, since each of those Pages states the full answer on its own.\n\nI made mcp-write-tools (id 01M0K71N5H1K8J8XTGBPF077M8, checked against its frontmatter) the single required Page. It is the module Page for exactly these two tools, and its stated purpose includes the 'read-only registration boundary'. Its 'Registration and target boundary' section covers most of the intended answer. It says readOnly is taken from opts.readOnly first and then from CODEWIKI_MCP_READONLY. It says the read and health tools are always registered and registerWriteTools is called only when readOnly is false. It also says 'Read-only mode therefore omits both write tools rather than exposing disabled status values.'\n\nmcp-server-request-handling (01KX0CSNGJXK8F14YMVJGJ1WHW) is acceptable. Its Note 'Read-only mode gates the mutating tools' says the same thing and adds that the tools are absent from tools/list. A reader who skipped it would not come away wrong, because 'omitted' already implies they are not listed. I did not require both Pages: requiring both would fail more correct answers than requiring one.\n\nmcp-live-endpoint-src-lib-mcp is acceptable, but partly stale: its read-only Note mentions only save_page. mcp-read-tools is acceptable even though annotator B rejected it, because line 247 says 'read-only mode only suppresses the separate write registrations'. routing-map-mcp-read-surface is acceptable because it says the flag only leaves out the mutating tools. Both of those cover the same gate from the read side.\n\nNo other Page mentions read-only registration. The domain-behavior Pages (direct-authoring-write-path, page-refresh-and-revalidation) would only pad an answer.\n\nAt the anchor commit, registerWriteTools also registers repair_crosslink. No Page mentions this, and it does not change the answer for the two tools the question names. I kept the question's wording."
+  },
+  {
+    "id": "qa-planning-slice-area-floor",
+    "kind": "symbol",
+    "question": "How does `selectPlanningSlices` stop a single hub-heavy Area from using up the whole scout-call budget?",
+    "required": [
+      {
+        "slug": "planning-slices-selection-algorithm",
+        "id": "01KXG5JKRW07X1AD5FY6YJV961"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "coverage-driven-planning-batch",
+        "id": "01KXGRDZGE2831C4M2ZA7GYSK4"
+      },
+      {
+        "slug": "scout-result-caching",
+        "id": "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators agree on the gold. The required Page is planning-slices-selection-algorithm (id 01KXG5JKRW07X1AD5FY6YJV961, checked against its frontmatter at 0d5ad65). Its section 'Round 1 — the hard per-Area floor' says each gap-bearing Area puts at most one slice into a floor sorted by progress, then degree, then id, so 'a single hub-heavy Area can never occupy more than one seat'. Its Round 2 section caps degree at degree/maxDegree and applies a 2x Jaccard-novelty penalty. Two Pages are acceptable because each restates the per-Area floor in summary form. coverage-driven-planning-batch (01KXGRDZGE2831C4M2ZA7GYSK4) covers it from the end-to-end batch flow and rotation. scout-result-caching (01KXG5VVGYFXZ5Q0BAV0V1C7GJ) covers it in 'Interaction with the scout-call budget'. The only other Page that names selectPlanningSlices is token-usage-estimation, and it says nothing about the floor, so it stays out. I checked the code at the anchor (planning-slices.ts:894-970), and it matches the Page's core claims. It keeps one representative per Area in the floor, sorts by progress, then degree desc, then id, and scores with degree/maxDegree and a NOVELTY_WEIGHT penalty. The one drift is COD-107: leftover Area micro-slices go back into Round 2, and the Page does not say this. It does not change what the answer is, because the Page frames the guarantee as a floor-seat guarantee and pairs it with the novelty-penalized fill. The question is not the title restated, it has one reconcilable answer, and the wiki answers it without reading code."
+  },
+  {
+    "id": "qa-coverage-tier-overview-citations",
+    "kind": "behavior",
+    "question": "How does live Coverage decide whether a source file is documented, mapped, or unmapped? Does a citation from an Area overview Page make a file documented?",
+    "required": [
+      {
+        "slug": "live-coverage-computation",
+        "id": "01KXG5JWPMK74B78PK47CX4SM2"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "gap-list-2",
+        "id": "01KXG61QA0GZBG2JS340YQEJ8B"
+      },
+      {
+        "slug": "coverage-dashboard-2",
+        "id": "01KXG6CNV8A4C5QAS6A7W25KF9"
+      },
+      {
+        "slug": "role-vs-type-the-adr-0032-split",
+        "id": "01KXKQA7NBYE51F3R847PF27KR"
+      },
+      {
+        "slug": "area-detail-planning",
+        "id": "01M0JG50KZGH8KVRHRH00067TW"
+      },
+      {
+        "slug": "refresh-areas",
+        "id": "01KXG64HG00VVK6Z5PQ1HM99AV"
+      },
+      {
+        "slug": "code-graph-area-bootstrap",
+        "id": "01KVVYDKKCYH7BVQH2V7XA6S04"
+      },
+      {
+        "slug": "area-file-reference-ledger",
+        "id": "01M0JDW1N771R8MQNHQK7B10EB"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "The question can be answered from the wiki and has one correct answer. Both annotators agree on the mechanism and on the single required Page. live-coverage-computation (id 01KXG5JWPMK74B78PK47CX4SM2, verified at 0d5ad65) has 'Classifying a file at read time', which covers areaByFile vs documentedBy, the three tier rules, and the first-claimant tie-break. It also has 'Why bulk community citations are Mapped, never Documented', which gives the ADR-0029 reason the Round-1 bulk stamp would otherwise read as about 100% coverage. The code at the anchor tests roleOf(entry) === 'area', while this Page says 'overview'. That nuance does not change the answer, and role-vs-type-the-adr-0032-split states it correctly.\n\nAcceptable Pages, with ids checked against frontmatter:\n- gap-list-2 (01KXG61QA0GZBG2JS340YQEJ8B): restates the rule and says adding a file only to an Area overview leaves it mapped.\n- coverage-dashboard-2 (01KXG6CNV8A4C5QAS6A7W25KF9): its Tier breakdown section defines each tier.\n- role-vs-type-the-adr-0032-split (01KXKQA7NBYE51F3R847PF27KR): explains that the Mapped predicate is roleOf === area.\n- area-detail-planning (01M0JG50KZGH8KVRHRH00067TW): says an Area reference is jurisdiction, not authored documentation, so the file stays mapped.\n- refresh-areas (01KXG64HG00VVK6Z5PQ1HM99AV): says Refresh Areas fixes jurisdiction, not documentation.\n- code-graph-area-bootstrap (01KVVYDKKCYH7BVQH2V7XA6S04): covers the shared git ls-files and DEFAULT_EXCLUDE universe and the bulk Area overview references; the coverage Page links to it for both.\n- area-file-reference-ledger (01M0JDW1N771R8MQNHQK7B10EB): covers how code-owned Area jurisdiction is stamped.\n\nThe annotators split on refresh-areas, code-graph-area-bootstrap and area-file-reference-ledger. Each covers an adjacent step or the same idea from another angle and would not mislead, so I listed them as acceptable to be generous. Coverage-map projection and viewer, planning pages, Category pages and the Louvain guardrails page stay unlisted: they consume the tiers or do not discuss them, and coverage-map-viewer's majority-count tierOf heuristic could mislead."
+  },
+  {
+    "id": "qa-find-related-ranking-locus",
+    "kind": "locate",
+    "question": "Find related returns existing Pages to both the reader's selection toolbar and the MCP `find_related` tool. Which function does the actual ranking of those Pages for both callers (not the I/O wrapper they share), and what does it compare the query against?",
+    "required": [
+      {
+        "slug": "find-related-retrieval",
+        "id": "01KY2SYWS3HW2X7M9QV876EN4N"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "mcp-read-tools",
+        "id": "01M0K7ZDFV096FVD6FHJY4QCWK"
+      },
+      {
+        "slug": "page-relatedness-citation-derived-links",
+        "id": "01KWBCZBANEXPN4CHEKSN0NXC0"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "The question has one answer, and one Page holds it. At 0d5ad65, find-related-retrieval (id 01KY2SYWS3HW2X7M9QV876EN4N, verified) says both callers go through the shared findRelatedHits: the selection toolbar via POST /api/find-related, and MCP via findRelatedOp. findRelatedHits loads the routing map and calls the pure findRelated, which does the ranking. findRelated tokenizes the query and every Page title (stopwords and tokens of 2 characters or less are dropped) and scores each with overlapCoefficient. It filters at minScore 0.2 and sorts by score with a slug tiebreak. It never reads code or citations. The code in src/lib/wiki/find-related.ts confirms this exactly: findRelated's own defaults are limit 5 and minScore 0.2, and findRelatedHits passes limit 8. The two annotators agree on the answer and on the tiers.\n\nAcceptable Pages:\n- mcp-read-tools (01M0K7ZDFV096FVD6FHJY4QCWK, verified) covers the MCP caller path, findRelatedOp to findRelatedHits, and 'ranks title-token overlap deterministically'.\n- page-relatedness-citation-derived-links (01KWBCZBANEXPN4CHEKSN0NXC0, verified) has a naming-trap Note. It says findRelatedHits wraps findRelated, which 'scores text-token overlap against page titles', and that it is the one shared copy behind both the route and findRelatedOp. It wrongly names expand.ts as the file, but the function and what it compares against are correct, so citing it should not fail an answer.\n\nRejected Pages: the MCP tool listings (mcp-live-endpoint-src-lib-mcp, mcp-server-request-handling) and project-apis only name the tool or route. The expand and dedup Pages (findDuplicate) and the capability-search Pages (searchCapabilities) describe different mechanisms.\n\nWording: tightened so the question asks for the function that does the actual ranking (findRelated), not the shared I/O wrapper (findRelatedHits). That removes the two-readings problem both annotators raised without changing what is asked."
+  },
+  {
+    "id": "qa-forest-validation-locus",
+    "kind": "locate",
+    "question": "After a structural change to the wiki (such as a merge, re-parent or discard) is committed, where are navigation-forest invariants such as parent cycles and Category-tier violations checked, and does the MCP `get_routing_map` read path re-validate them?",
+    "required": [
+      {
+        "slug": "routing-map-mcp-read-surface",
+        "id": "01M0K6MN6WTYMWQAKQ4YSVMY3H"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "navigation-forest-validation",
+        "id": "01M0K7H1XXC9460MA1B56JR2BK"
+      },
+      {
+        "slug": "mcp-read-tools",
+        "id": "01M0K7ZDFV096FVD6FHJY4QCWK"
+      },
+      {
+        "slug": "consolidation-merge-re-parent-discard",
+        "id": "01KWBCRCMDE2QMZME7FGCYFB0D"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators chose the same required Page and the same three acceptable Pages, and the code at 0d5ad65 backs them. commitStructuralChange calls reportForestViolations, which runs validateForest(forestNodes(map)) and logs the violations as warnings. getRoutingMapOp only resolves the target, then runs slimRoutingMap(loadOrBuildRoutingMapReadOnly(...)), sorts, filters and paginates; it never calls validateForest. Only routing-map-mcp-read-surface (id 01M0K6MN6WTYMWQAKQ4YSVMY3H, checked against its frontmatter) answers both halves: the 'Structural precondition' section covers the commit tail and the mutation-specific cycle guards, and the warning Note says the read operation is not a second forest validator. The three acceptable Pages each cover part of the answer, and their ids match their frontmatter. navigation-forest-validation (01M0K7H1XXC9460MA1B56JR2BK) is the main validateForest Page, with the reportForestViolations backstop and the generate-page parent gate; its onParentCycle citation is stale (the code now uses isOnParentCycle in navigation-forest.ts), but the rest is accurate. mcp-read-tools (01M0K7ZDFV096FVD6FHJY4QCWK) describes the get_routing_map read path from the transport side. consolidation-merge-re-parent-discard (01KWBCRCMDE2QMZME7FGCYFB0D) covers the applyMerge/applyReparent/isAncestor guards that refuse cycles. The one ambiguity is that invariants are checked in several places, and the generate-page parent gate appears only on navigation-forest-validation. I tightened the wording to the post-commit check, which matches the section the question writer meant and leaves the required Page sufficient. The question is only lightly lookup-like, because it combines a location with a negative claim."
+  },
+  {
+    "id": "qa-should-categorize-threshold",
+    "kind": "symbol",
+    "question": "With default settings, what is the smallest number of top-level candidate Pages for which `shouldCategorize` activates the Category tier, and which Pages count toward that number?",
+    "required": [
+      {
+        "slug": "category-tier-size-policy",
+        "id": "01M0K7AXZCEAEYX69V0ZSNXF8W"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "category-rebalance-request",
+        "id": "01KYYE93TFRK779Z21AE6E1PJV"
+      },
+      {
+        "slug": "category-migration-script",
+        "id": "01KXKQV6VDFEJ4PDWAFHWF7FRH"
+      },
+      {
+        "slug": "membership-drift",
+        "id": "01KXKQRWCCG01NG5XNR3R7Z0QQ"
+      },
+      {
+        "slug": "role-vs-type-the-adr-0032-split",
+        "id": "01KXKQA7NBYE51F3R847PF27KR"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators reached the same answer, and the code at 0d5ad65 confirms it. DEFAULT_TARGET_ROOT_COUNT = 7 and shouldCategorize returns pageCount > targetRootCount, so 7 candidates stay flat and 8 activate the tier. categorizationPages counts non-Category Pages that are either unfiled roots or filed directly under a Category, so nested descendants do not count. Only category-tier-size-policy (id 01M0K7AXZCEAEYX69V0ZSNXF8W, checked against its frontmatter) gives the exact number, the strict comparison and the candidate set together, so it is the single required Page.\n\nFour Pages are acceptable because each correctly describes the same candidate set or gate from another angle, without the exact boundary:\n- category-rebalance-request (01KYYE93TFRK779Z21AE6E1PJV) defines the candidate set and gives the \"at or below the size gate\" skip.\n- category-migration-script (01KXKQV6VDFEJ4PDWAFHWF7FRH) defines the candidates and works through shouldCategorize(25, 7).\n- membership-drift (01KXKQRWCCG01NG5XNR3R7Z0QQ) says the set is every unfiled root plus every direct Category child.\n- role-vs-type-the-adr-0032-split (01KXKQA7NBYE51F3R847PF27KR) says root selection is role-aware: Category Pages are excluded, and unfiled roots plus direct Category children are grouped.\n\nThree Pages are left out:\n- categorization-operation declares the activation gate out of scope. It also suggests that ensureRoles changes the candidate set, which is misleading: roleOf already treats a legacy overview Page as an area, so the count is the same either way.\n- wiki-categorization-control only says \"below the categorization threshold\" and does not compute the gate.\n- category-tier-controls has no content on the gate.\n\nI tightened the wording so that \"how many\" clearly asks for the smallest count that activates the tier (8), not the constant (7)."
+  },
+  {
+    "id": "qa-cli-wait-for-ready",
+    "kind": "symbol",
+    "question": "What does `waitForReady` in the `codewiki` CLI launcher (the `bin/codewiki.mjs` shim) treat as a ready server, and how does it report a server that never becomes ready?",
+    "required": [
+      {
+        "slug": "cli-boot-sequence",
+        "id": "01KYHBG4J7XYM70V9GFY6YDTBK"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "explicit-target-selection",
+        "id": "01M0JG2QGHZKQJF8FDHPFHWZ22"
+      },
+      {
+        "slug": "server-discovery-record",
+        "id": "01M0JGWN5T40CCWZJJN2GEYVAK"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators agree, and the code at 0d5ad65 confirms the answer. waitForReady in bin/codewiki.mjs polls every 250 ms with a 30 s deadline, uses fetch with redirect 'manual', and returns on any status below 500. It calls fail(\"server exited before becoming ready\") if the child exits first and fail(\"server did not become ready within 30s\") when the deadline passes. The 'Readiness and target selection' section of cli-boot-sequence (id 01KYHBG4J7XYM70V9GFY6YDTBK, verified) is the only Page that gives both halves, the readiness criterion and both failure messages, so it is the single required Page. explicit-target-selection (01M0JG2QGHZKQJF8FDHPFHWZ22, verified) and server-discovery-record (01M0JGWN5T40CCWZJJN2GEYVAK, verified) each restate the below-500 readiness rule and cite waitForReady, so citing them is reasonable, but neither gives the failure reporting. They are acceptable. No other Page mentions waitForReady. The question is not ambiguous, can be answered from the wiki, and is not just a Page title. I only tightened 'CLI launcher' to name the bin/codewiki.mjs shim, so it cannot be confused with the headless src/cli commands."
+  },
+  {
+    "id": "qa-area-plan-file-set-source",
+    "kind": "locate",
+    "question": "Where does an Area-scoped Planning run get the set of source files that belong to the Area, and is that set read from `.codewiki/.clusters.json`?",
+    "required": [
+      {
+        "slug": "area-clustering-louvain-guardrails",
+        "id": "01KWBCRZ4SDTJPMEAMWSX51ECK"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "areafilesfromreferences",
+        "id": "01KY8RM2BXK2XE8Y75Q04P1R3A"
+      },
+      {
+        "slug": "area-detail-planning",
+        "id": "01M0JG50KZGH8KVRHRH00067TW"
+      },
+      {
+        "slug": "code-graph-area-bootstrap",
+        "id": "01KVVYDKKCYH7BVQH2V7XA6S04"
+      },
+      {
+        "slug": "area-file-reference-ledger",
+        "id": "01M0JDW1N771R8MQNHQK7B10EB"
+      },
+      {
+        "slug": "role-vs-type-the-adr-0032-split",
+        "id": "01KXKQA7NBYE51F3R847PF27KR"
+      },
+      {
+        "slug": "live-coverage-computation",
+        "id": "01KXG5JWPMK74B78PK47CX4SM2"
+      },
+      {
+        "slug": "refresh-areas",
+        "id": "01KXG64HG00VVK6Z5PQ1HM99AV"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators found the same answer, and the code at 0d5ad65 agrees with it. loadAreaOverview in planning-ops.ts returns files: areaFilesFromReferences(page.frontmatter.references). readClustersArtifact has no non-test callers, and the header of build.ts says scope is recovered from the overview's citations, \"not from the artifact\".\n\nRequired is area-clustering-louvain-guardrails (01KWBCRZ4SDTJPMEAMWSX51ECK) alone. It is the only Page that answers both halves. Its section \".clusters.json is for audit, not for Area Planning\" says Area-scoped Planning does not read the artifact. It also says the Planning Module recovers the file set from the overview Page's own References via areaFilesFromReferences in src/lib/wiki/area-files.ts. An answer citing only that Page is therefore complete and correct.\n\nareafilesfromreferences (01KY8RM2BXK2XE8Y75Q04P1R3A) is acceptable, not required. It documents the mechanism in depth: the loadAreaOverview code, the COD-46 rationale, and the cap of 40. But it never mentions .clusters.json, and an answer without it would not leave the reader wrong. Making it required would fail fully correct answers that cite only the guardrails Page. Both annotators came to this conclusion. The question writer intended both Pages as required.\n\nThe other acceptable Pages describe the same loader or file set from another angle:\n- area-detail-planning: the \"Live Coverage scope\" flow.\n- code-graph-area-bootstrap: its \"Area Planning after bootstrap\" section. Its intro calls .clusters.json \"a stable area → files mapping\", but that section gives the correct answer.\n- role-vs-type-the-adr-0032-split: the loadAreaOverview role check.\n- area-file-reference-ledger: how the overview References come to hold the Area.\n- live-coverage-computation: the overview's references are the stamped Louvain community.\n- refresh-areas: Area-scoped Planning reaches only files an Area already claims. I kept it, generously, as the adjacent maintenance step for that file set.\n\nRejected:\n- outline-proposal-reuse and fresh-wiki-bootstrap-validation: they cover the bootstrap cache and harness reading or writing .clusters.json, so citing them would wrongly suggest Planning reads it.\n- coverage-driven-planning-batch, planning-slices-selection-algorithm, plan-page-entry, coverage-dashboard-2, planning-lifecycle-operations and outline-pipeline-plan-phase: none of them covers where the Area's file set comes from.\n\nAll ids were checked against frontmatter at 0d5ad65. The question is not ambiguous. Whether \"set of files\" means the claimed files or the gap-intersected targets, the same Pages are cited and the same answer follows. I made only light tightening edits to the wording."
+  },
+  {
+    "id": "qa-deepseek-none-policy-tool-call",
+    "kind": "behavior",
+    "question": "What happens when the DeepSeek API Agent is invoked with repository access `none` and the model still returns a tool call?",
+    "required": [
+      {
+        "slug": "deepseek-agent-adapter",
+        "id": "01KYY6E14JQ7JCWDMSCCMVZMZN"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "consolidation-judge",
+        "id": "01M0RVW3Q110HJ2ZXTZKR0DWFE"
+      },
+      {
+        "slug": "the-shared-agent-json-loop",
+        "id": "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "The question can be answered from one Page, deepseek-agent-adapter (id 01KYY6E14JQ7JCWDMSCCMVZMZN, checked against its frontmatter at 0d5ad65). Three places on that Page give the answer. The Repository-access table says that under `none` the adapter sends a self-contained system message, omits `tools`/`tool_choice`, and never builds an executor. The warning Note 'Policy is enforced at two boundaries' says the adapter rejects any unexpected tool call without executing it. The Terminal reasons table maps 'A tool call arrives in a `none` invocation' to `policy-violation`. The code at the anchor agrees: deepseek.ts line 341-342 rejects with stderr 'DeepSeek attempted a tool call in an invocation with no tools.' and reason 'policy-violation'. Both annotators found the same answer. The details that exist only in code (exit code, stderr text) and the injected-toolset path (ADR-0052) are not needed for the core answer. The question names the plain `none` policy, so the toolset path does not make it ambiguous. Acceptable Pages: consolidation-judge covers the same `none` policy from the caller's side. Its 'no-source firewall' section says the access policy enforces what the prompt wording asks for. the-shared-agent-json-loop covers the next step for callers: `repositoryAccess` is passed through to `agent.invoke`, and a failed invocation fails hard with no retry. handoff-frontier-matching is left out. It mentions `none` in a single clause, so citing it would pad the answer. The other Pages the annotators rejected (agent-model-compatibility, deepseek-credential-lifecycle, telemetry and CLI Pages) do not cover this mechanism."
+  },
+  {
+    "id": "qa-assert-prepared-trust-boundary",
+    "kind": "symbol",
+    "question": "What does `assertPrepared` check before a Page is published, and why can't a caller copy a `PreparedPage` and swap in its own source?",
+    "required": [
+      {
+        "slug": "page-publication",
+        "id": "01M073F3YHJZ576XREGNEEDWB9"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "page-renderability",
+        "id": "01M074G3PESJT52G9RM0RY5YD9"
+      },
+      {
+        "slug": "drift-lifecycle-capture-to-view",
+        "id": "01KWBCJE04AQZGX646JX055AN4"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators give the same answer and the same gold, and the Pages at 0d5ad65 back it. page-publication ('Branded preparation') is the only Page that names the mechanism. The TypeScript brand is not the runtime trust boundary. That boundary is a WeakSet of the exact objects `prepare` minted, and `assertPrepared` checks membership in it before any integrator enters the write transaction. So spreading a prepared object and replacing its source does not authorize hand-stamped bytes. Its 'Locked publication' section adds that `publish` calls `assertPrepared` first and then takes the wiki write lock. This makes page-publication the single required Page (id 01M073F3YHJZ576XREGNEEDWB9 verified).\n\nTwo Pages are acceptable:\n- page-renderability (id 01M074G3PESJT52G9RM0RY5YD9 verified). Its 'Publication boundary' section covers the same check from the gate's side: a copied or hand-assembled object fails 'the module's runtime membership check'.\n- drift-lifecycle-capture-to-view (id 01KWBCJE04AQZGX646JX055AN4 verified). Its 'Publication acceptance' section covers the step just before: prepare stamps the Page and runs the gate, and publish accepts only the branded PreparedPage.\n\nRejected: page-graph-cross-link-repair (mentions the branded PreparedPage only in passing, in the link-rebind flow), plus the unrelated keyword matches.\n\nIn code, `assertPrepared` throws, but the wiki only says such an object is 'not accepted'. That does not change what the answer has to say.\n\nThe question is not trivially the Page title and needs no code. The wording is already unambiguous, so it is kept as written."
+  },
+  {
+    "id": "qa-concurrent-create-dedup-locus",
+    "kind": "locate",
+    "question": "When an expansion (`expandConcept`) and an MCP `save_page` create race to write a Page for the same concept, where is the duplicate check that actually prevents two Pages from being written?",
+    "required": [
+      {
+        "slug": "the-global-write-lock",
+        "id": "01KX7PD0SN8MZES3NAE9PHAPDB"
+      }
+    ],
+    "acceptable": [
+      {
+        "slug": "bottom-up-expansion-the-shared-expand-path",
+        "id": "01KWBCV8R9T8SS16NFYF07AHYN"
+      },
+      {
+        "slug": "direct-authoring-write-path",
+        "id": "01KX7P4V30NTK9VN6P590NX758"
+      },
+      {
+        "slug": "mcp-write-tools",
+        "id": "01M0K71N5H1K8J8XTGBPF077M8"
+      }
+    ],
+    "difficulty": "single-page",
+    "reason": "Both annotators and the question writer give the same answer and the same required Page. The guarantee is the findDuplicate re-check that each create path runs after it wins withExpandLock, the cross-process mkdir lock keyed to the wiki identity. expandConcept re-checks in step 3 and returns `exists`. savePage's create path runs the same title match under that lock and returns `duplicate`. The pre-lock check is only an optimization, and check_dedup is advisory. The-global-write-lock (id 01KX7PD0SN8MZES3NAE9PHAPDB, verified) frames exactly this race and states that \"the second check is the correctness guarantee\", so it is required.\n\nAcceptable Pages, with ids verified:\n- bottom-up-expansion-the-shared-expand-path (01KWBCV8R9T8SS16NFYF07AHYN): the expand-side step 3, and the \"What save_page shares\" section, which calls findDuplicate(lockedMap, title) the authoritative check.\n- direct-authoring-write-path (01KX7P4V30NTK9VN6P590NX758): save_page step 5 re-checks dedup under the lock and returns `duplicate`.\n- mcp-write-tools (01M0K71N5H1K8J8XTGBPF077M8): the annotators split on this one. I accepted it because it documents the `duplicate` and `busy` save_page outcomes and hands off to the direct-authoring Page without making any wrong claim, so citing it is adjacent rather than misleading.\n\nExcluded Pages:\n- page-generation-growth-indexing: stale; it claims one expandConcept flow backs the MCP endpoint, which predates ADR-0027.\n- project-apis: also stale.\n- page-write-primitives and page-publication: slug-collision guards, not concept dedup.\n- mcp-live-endpoint: points only to the advisory check_dedup.\n\nWording change: at 0d5ad65 no reader UI code calls /api/expand. The only caller of expandConcept is the packaged fallback route. The \"web reader's expansion\" premise comes from one Page and is contradicted by another. I replaced it with a neutral \"an expansion (`expandConcept`)\". The question being asked is unchanged."
+  }
+]

@@ -10,6 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { runAskTurn, type AskTurn } from "@/lib/wiki/ask";
+import { askRoutingEnabled } from "@/lib/wiki/ask-routing";
 import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";
@@ -93,6 +94,19 @@ export async function POST(req: Request) {
       question,
       transcript: parseTranscript(body.transcript),
       signal: cancel,
+      // COD-208: a locate question asked of the frozen DeepSeek configuration
+      // runs first with thinking off and an EvidencePack, and falls back once.
+      routing: {
+        enabled: askRoutingEnabled(),
+        async createAgent(configuration, runtimePolicy) {
+          return requireAgent(
+            configuration.agentId,
+            configuration.model ?? undefined,
+            configuration.effort ?? undefined,
+            { runtimePolicy },
+          ).catch(() => null);
+        },
+      },
     });
 
     if (result.status === "failed") {
@@ -101,7 +115,12 @@ export async function POST(req: Request) {
 
     return NextResponse.json({
       ...result,
-      agent: { id: agent.id, model: agent.model, degradedChannel: result.degraded },
+      agent: {
+        id: agent.id,
+        model: result.configuration?.model ?? agent.model,
+        effort: result.configuration?.effort ?? agent.effort,
+        degradedChannel: result.degraded,
+      },
     });
   });
 }

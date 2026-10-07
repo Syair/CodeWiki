@@ -168,7 +168,17 @@ describe("resolveAgent", () => {
     if (resolved.ok) {
       expect(resolved.agent.model).toBe("deepseek-v4-flash");
       expect(resolved.agent.effort).toBe("high");
+      expect(resolved.agent.runtimePolicy?.roundAttempts).toBe(3);
     }
+
+    // Ask routing's one request per round reaches the native runtime (ADR-0069).
+    const routed = await resolveAgent({
+      agentId: "deepseek",
+      detected: [DEEPSEEK],
+      policy: POLICY,
+      runtimePolicy: { roundAttempts: 1 },
+    });
+    expect(routed.ok && routed.agent.runtimePolicy?.roundAttempts).toBe(1);
   });
 
   // The only path `pnpm bench --tools` reaches an Agent through (COD-211):
