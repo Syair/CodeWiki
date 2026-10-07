@@ -4,6 +4,7 @@
  *   pnpm bench:impact                 evaluate every case in bench/impact-cases.yaml
  *   pnpm bench:impact --explore N     dry-run the last N commits touching src/, no gold
  *   pnpm bench:impact --case ID       one case, with its full dry-run plan
+ *   pnpm bench:impact --repeat N      plan every case N times; plan identity must hold
  *
  * Each case checks out `after` with the wiki as it stood at `before`, which is
  * the benchmark's diff anchor. It then plans the refresh under each policy
@@ -247,15 +248,47 @@ async function explore(repoRoot: string, count: number): Promise<void> {
   }
 }
 
-async function evaluate(repoRoot: string, only: string[]): Promise<number> {
+/**
+ * What one Page refresh costs, measured: the COD-211 baseline run
+ * (bench-20261007-0450-cda0) refreshed 2 Pages in each of its 5 diff trials.
+ * Per Page, that is 47.4k input tokens (43.9k of them cached), 8.1k output
+ * tokens and 33.7 s. The policies differ only in which Pages they hand to
+ * the same refresh, so cost scales with the Pages selected.
+ */
+const MEASURED_PER_PAGE = { inputTokens: 47_400, cachedInputTokens: 43_853, outputTokens: 8_142, ms: 33_743 };
+
+function quantile(values: readonly number[], q: number): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
+}
+
+/**
+ * Score every case under every policy. With `repeat` above 1 each case is
+ * planned that many times from a fresh anchor: the plans must come out
+ * byte-identical (same planId), and the analysis latency is reported as a
+ * distribution rather than one sample.
+ */
+async function evaluate(repoRoot: string, only: string[], repeat: number): Promise<number> {
   const parsed = fileSchema.parse(parseYaml(await readFile(join(repoRoot, CASES_FILE), "utf8")));
   const cases = only.length ? parsed.cases.filter((c) => only.includes(c.id)) : parsed.cases;
-  const results: { id: string; covers: string[]; ms: number; scored: Scored[]; plans: Labeled[] }[] = [];
+  const results: { id: string; covers: string[]; ms: number[]; scored: Scored[]; plans: Labeled[] }[] = [];
+  let unstable = 0;
   for (const benchCase of cases) {
-    const { plans: out, ms } = await plans(repoRoot, benchCase.before, benchCase.after);
+    const runs: { plans: Labeled[]; ms: number }[] = [];
+    for (let i = 0; i < repeat; i += 1) runs.push(await plans(repoRoot, benchCase.before, benchCase.after));
+    const out = runs[0].plans;
+    const ids = (labeled: Labeled[]) => labeled.map(({ plan }) => plan.planId).join(",");
+    if (runs.some((run) => ids(run.plans) !== ids(out))) {
+      unstable += 1;
+      console.log(`\n${benchCase.id}: PLAN IDENTITY DIFFERS ACROSS REPEATS`);
+    }
+    const ms = runs.map((run) => run.ms);
     const scored = out.map(({ label, plan }) => scorePlan(label, plan, benchCase.gold));
     results.push({ id: benchCase.id, covers: benchCase.covers, ms, scored, plans: out });
-    console.log(`\n${benchCase.id}  [${benchCase.covers.join(", ")}]  ${benchCase.before}..${benchCase.after}  analysis ${ms.toFixed(0)} ms`);
+    console.log(
+      `\n${benchCase.id}  [${benchCase.covers.join(", ")}]  ${benchCase.before}..${benchCase.after}  ` +
+        `analysis ${quantile(ms, 0.5).toFixed(0)} ms (max ${Math.max(...ms).toFixed(0)}, n=${ms.length})`,
+    );
     console.log(`  gold affected: ${benchCase.gold.affected.join(", ") || "—"}`);
     console.log(`  gold unaffected: ${benchCase.gold.unaffected.join(", ") || "—"}`);
     for (const s of scored) {
@@ -272,19 +305,35 @@ async function evaluate(repoRoot: string, only: string[]): Promise<number> {
     if (only.length) for (const { plan } of out) console.log(JSON.stringify(plan, null, 2));
   }
 
+  const affectedTotal = cases.reduce((total, c) => total + c.gold.affected.length, 0);
   console.log(
-    "\npolicy | cases | recall (mean) | false negatives | false positives | unlabeled | Pages refreshed | revalidated | est. calls | est. input tokens",
+    `\n${cases.length} cases · ${affectedTotal} gold-affected Pages · ${unstable} with unstable plan identity across ${repeat} repeat(s)`,
   );
-  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
+  console.log(
+    "\npolicy | recall (pooled) | false negatives | precision (pooled) | false positives | unlabeled | Pages refreshed | revalidated | " +
+      "est. input tokens | est. output tokens | est. refresh time | fallbacks",
+  );
+  console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
   for (const { label } of VARIANTS) {
     const rows = results.map((r) => r.scored.find((s) => s.policy === label)!);
     const sum = (f: (s: Scored) => number) => rows.reduce((total, s) => total + f(s), 0);
+    const negatives = sum((s) => s.falseNegatives.length);
+    const positives = sum((s) => s.falsePositives.length);
+    const refreshed = sum((s) => s.selected.length);
+    const truePositives = affectedTotal - negatives;
     console.log(
-      `${label} | ${rows.length} | ${(sum((s) => s.recall) / Math.max(1, rows.length)).toFixed(3)} | ${sum((s) => s.falseNegatives.length)} | ` +
-        `${sum((s) => s.falsePositives.length)} | ${sum((s) => s.unlabeled.length)} | ${sum((s) => s.selected.length)} | ${sum((s) => s.revalidated.length)} | ` +
-        `${sum((s) => s.agentCalls)} | ${(sum((s) => s.inputTokens) / 1000).toFixed(0)}k`,
+      `${label} | ${affectedTotal ? (truePositives / affectedTotal).toFixed(3) : "—"} | ${negatives} | ` +
+        `${truePositives + positives ? (truePositives / (truePositives + positives)).toFixed(3) : "—"} | ${positives} | ` +
+        `${sum((s) => s.unlabeled.length)} | ${refreshed} | ${sum((s) => s.revalidated.length)} | ` +
+        `${((refreshed * MEASURED_PER_PAGE.inputTokens) / 1000).toFixed(0)}k | ${((refreshed * MEASURED_PER_PAGE.outputTokens) / 1000).toFixed(0)}k | ` +
+        `${((refreshed * MEASURED_PER_PAGE.ms) / 60_000).toFixed(1)} min | ${rows.filter((s) => s.fallback).length}`,
     );
   }
+  const latencies = results.flatMap((r) => r.ms);
+  console.log(
+    `\nanalysis latency over ${latencies.length} plans: p50 ${quantile(latencies, 0.5).toFixed(0)} ms · ` +
+      `p95 ${quantile(latencies, 0.95).toFixed(0)} ms · max ${Math.max(...latencies).toFixed(0)} ms`,
+  );
 
   const outDir = join(repoRoot, "bench", "local");
   await mkdir(outDir, { recursive: true });
@@ -298,7 +347,7 @@ async function evaluate(repoRoot: string, only: string[]): Promise<number> {
   }));
   await writeFile(outPath, `${JSON.stringify(rows, null, 2)}\n`);
   console.log(`\njson ${outPath}`);
-  return 0;
+  return unstable ? 1 : 0;
 }
 
 async function main(): Promise<number> {
@@ -340,7 +389,10 @@ async function main(): Promise<number> {
   }
   const only: string[] = [];
   for (let i = 0; i < argv.length; i += 1) if (argv[i] === "--case") only.push(argv[++i]);
-  return evaluate(repoRoot, only);
+  const repeatAt = argv.indexOf("--repeat");
+  const repeat = repeatAt === -1 ? 1 : Number(argv[repeatAt + 1]);
+  if (!Number.isInteger(repeat) || repeat < 1) throw new Error("--repeat expects a positive whole number");
+  return evaluate(repoRoot, only, repeat);
 }
 
 main().then(
