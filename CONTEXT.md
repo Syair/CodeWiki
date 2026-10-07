@@ -285,7 +285,7 @@ _Avoid_: Commits behind, wiki Lag, health score
 **Impact plan**:
 For one revision range, which Pages the change affects and why, decided by a pure, versioned policy (`impact.ts`, ADR-0068).
 - Pages that cite a changed file are selected by their **Drift** verdict.
-- Pages that only an import edge reaches go on a *review list* for a person, never to **Page refresh**, which would see no changed evidence.
+- Under the default policy, Pages that only an import edge reaches go on a *review list* for a person, not to **Page refresh**, which is shown only a Page's own stale citations, never the change that reached it.
 - Every Page selected, listed or excluded carries a reason, a confidence and the evidence chain that put it there.
 - When the analysis cannot see, the plan falls back to every Page citing a changed file and says why.
 

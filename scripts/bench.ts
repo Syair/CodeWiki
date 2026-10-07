@@ -65,6 +65,7 @@ import { aggregateRun } from "@/lib/bench/aggregate";
 import {
   digestManifest,
   digestPromptTemplates,
+  repositoryToolsTreatment,
 } from "@/lib/bench/fingerprint";
 import type { GoldGap } from "@/lib/bench/manifest";
 import {
@@ -328,7 +329,8 @@ A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
 --case runs just the named cases, from any set; the result is local and
 is not comparable with a full run. --tools symbols gives a native API Agent
-the symbol-aware tools (COD-211); the treatment records it. --evidence
+the symbol-aware tools (COD-211); the treatment records it. A CLI Agent
+declares its own tools, so --tools symbols is refused for one. --evidence
 pre-selects an EvidencePack of at most TOKENS into each qa prompt (COD-204);
 the treatment records its configuration and each trace its selection.
 --retrieval picks the strategy that proposes the pack's candidates
@@ -413,6 +415,15 @@ async function main(): Promise<number> {
     return 1;
   }
   const agent = resolved.agent;
+  const runtimePolicy = runtimePolicyOf(agent);
+  const tools = repositoryToolsTreatment(args.tools, {
+    id: agent.id,
+    nativeRuntime: runtimePolicy !== null,
+  });
+  if (!tools.ok) {
+    console.error(`error: ${tools.message}`);
+    return 2;
+  }
 
   // 3. Treatment — what this run is experimenting with.
   const repositoryAccess: Record<BenchWorkflow, "none" | "scoped" | "full"> = {
@@ -420,7 +431,6 @@ async function main(): Promise<number> {
     flow: "full",
     diff: "full",
   };
-  const runtimePolicy = runtimePolicyOf(agent);
   const evidence: AskEvidenceOptions | null =
     args.evidenceBudget !== null
       ? {
@@ -453,7 +463,7 @@ async function main(): Promise<number> {
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
     codewikiSha: await systemGit.headSha(repoRoot),
-    ...(args.tools === "symbols" ? { repositoryTools: "symbols" as const } : {}),
+    ...tools.treatment,
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
     ...(args.routing
       ? {
@@ -607,7 +617,9 @@ async function runTrial(input: {
     codewikiSha: treatment.codewikiSha,
     budgets: treatment.budgets,
     runtimePolicy: input.runtimePolicy,
-    repositoryTools: treatment.repositoryTools ?? "baseline",
+    // Only an Agent the native runtime drives declares CodeWiki's repository
+    // tools; a CLI Agent's are its own, so it records no set at all.
+    ...(input.runtimePolicy ? { repositoryTools: treatment.repositoryTools ?? "baseline" } : {}),
     ...(treatment.evidence ? { evidence: treatment.evidence } : {}),
     ...(treatment.impact ? { impact: treatment.impact } : {}),
     ...(treatment.routing ? { routing: treatment.routing } : {}),

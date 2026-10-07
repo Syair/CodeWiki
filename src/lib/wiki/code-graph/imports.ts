@@ -35,6 +35,13 @@ const SUPPORTED: ReadonlySet<LangId> = new Set<LangId>([
 ]);
 
 /**
+ * The same set, for a reader that must say when a file falls outside it:
+ * impact analysis (COD-210) reports a changed Go file's dependents as
+ * unsearched rather than as none.
+ */
+export const IMPORT_GRAPH_LANGS: ReadonlySet<LangId> = SUPPORTED;
+
+/**
  * Paths excluded from the graph entirely (ADR-0022: "the exclude set is
  * load-bearing"). An authoritative partition over test/config/generated/vendored
  * nodes yields polluted Areas, so these never become nodes *or* edge endpoints.

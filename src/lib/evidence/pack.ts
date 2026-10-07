@@ -20,11 +20,15 @@
 import { createHash } from "node:crypto";
 
 /**
- * Bump when the pack's shape or selection semantics change. v2 (COD-207)
- * added the `semantic` and `rerank` signals and the retriever's version,
- * index and fallback metadata.
+ * Bump when the pack's shape or selection semantics change.
+ *
+ * 2: COD-204 (`minPartialTokens` bounds the partial item as included, not the
+ * budget left; Ask's revision is the full commit sha) and, separately, COD-207
+ * (the `semantic` and `rerank` signals, and the retriever's version, index and
+ * fallback metadata) each called their change v2.
+ * 3: both v2 lines together, so a pack names which one it is.
  */
-export const EVIDENCE_PACK_VERSION = 2;
+export const EVIDENCE_PACK_VERSION = 3;
 
 /** The signals a candidate may carry. Absent means 0. */
 export const EVIDENCE_SIGNALS = [
@@ -349,10 +353,10 @@ type Scored = EvidenceCandidate & { score: number; fullTokens: number };
  * 1. Duplicate ids keep their first occurrence; empty text is dropped.
  * 2. Every candidate is scored; those under `minScore` are dropped.
  * 3. The rest are visited in {@link compareCandidates} order. Each is included
- *    whole when it fits, partially under the overflow policy when at least
- *    `minPartialTokens` remain, and dropped as over budget otherwise. A
- *    smaller candidate further down may still fill the space a large one
- *    could not.
+ *    whole when it fits, partially under the overflow policy when the partial
+ *    item fits and estimates at least `minPartialTokens`, and dropped as over
+ *    budget otherwise. A smaller candidate further down may still fill the
+ *    space a large one could not.
  */
 export function selectEvidencePack(input: {
   task: EvidenceTask;
@@ -402,13 +406,22 @@ export function selectEvidencePack(input: {
     if (candidate.fullTokens <= remaining) {
       form = "full";
     } else if (remaining >= config.minPartialTokens) {
+      // The floor bounds the partial item as included, not the room left: a
+      // cut at a paragraph break can land at half the remaining budget, and a
+      // summary is usually far shorter than the room it was offered.
+      const worthIncluding = (partial: string) =>
+        partial.trim() !== "" &&
+        estimateTokens(partial, config.charsPerToken) >= config.minPartialTokens;
       if (config.overflow === "truncate") {
-        text = truncateToTokens(candidate.text, remaining, config.charsPerToken);
-        if (text.trim()) form = "truncated";
-      } else if (config.overflow === "summary" && candidate.summary?.trim()) {
-        const tokens = estimateTokens(candidate.summary, config.charsPerToken);
-        if (tokens <= remaining) {
-          text = candidate.summary;
+        const truncated = truncateToTokens(candidate.text, remaining, config.charsPerToken);
+        if (worthIncluding(truncated)) {
+          text = truncated;
+          form = "truncated";
+        }
+      } else if (config.overflow === "summary" && candidate.summary) {
+        const summary = candidate.summary;
+        if (estimateTokens(summary, config.charsPerToken) <= remaining && worthIncluding(summary)) {
+          text = summary;
           form = "summary";
         }
       }

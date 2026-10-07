@@ -12,7 +12,9 @@
 # The panel was an Agent panel, not a person; the per-Page reasons are in
 # bench/experiments/cod-210/gold.json. A second round, run the same way, labeled
 # the Pages that only closure propagation reaches (each case's
-# `dependencyRound` in gold.json). Gold asks one question: would the Page,
+# `dependencyRound` in gold.json). A third round labeled the 91 Pages the
+# review list reaches in dirty-files-relative once the expansion ceiling
+# stopped clearing it (`reviewRound`). Gold asks one question: would the Page,
 # as written at `before`, mislead a reader about the code at `after`?
 # `unaffected` lists the candidates judged to stay true; a selected Page in
 # neither list is reported as unlabeled.
@@ -171,7 +173,7 @@ cases:
     note: "GitPort.dirtyFiles gains an optional `relative` flag (git diff --relative) that only readSourceCleanliness passes, so dirty paths match cited paths when the source root sits below the repository's top level. Every other dirtyFiles caller (sweep, repositoryContentKey, the Revalidation sourceClean stamp in publication.ts) still uses the default top-level paths."
     gold:
       affected: []
-      unaffected: [agent-driven-drift-repair, categorization-operation, category-rebalance-request, lag, repository-content-identity, repository-integration, wiki-wide-drift-dashboard]
+      unaffected: [agent-capacity-pool, agent-driven-drift-repair, agent-model-compatibility, agent-output-collection, area-clustering-louvain-guardrails, area-detail-planning, area-file-reference-ledger, area-naming-2, ask-exchange, atomic-file-replacement, bottom-up-expansion-the-shared-expand-path, broken-reference-repair, catch-up-project-registry, categorization-operation, category-migration-script, category-rebalance-request, category-tier-size-policy, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-dashboard-2, coverage-driven-planning-batch, coverage-map-projection, coverage-map-viewer, deepseek-agent-adapter, deepseek-credential-lifecycle, direct-authoring-write-path, dissolve, drift-dashboard-payload-rows, drift-detection-the-reader-shell, drift-lifecycle-capture-to-view, drift-sweep-page-selection, fresh-wiki-bootstrap-validation, frontmatter-split-join, graphhealthsection, h2-heading-anchors, import-graph-insight-miners-graphify-borrows, import-graph-persistence, in-place-page-regeneration, lag, live-coverage-computation, mcp-live-endpoint-src-lib-mcp, mcp-read-tools, mcp-server-request-handling, mcp-write-tools, membership-drift, navigation-forest-validation, not-found-boundary, outline-pipeline-plan-phase, outline-proposal-reuse, outline-retry-route, page-compile-pipeline, page-completeness-checks, page-generation-controls, page-generation-growth-indexing, page-generation-runs, page-graph-cross-link-repair, page-navigation-feedback, page-prompt-template, page-publication, page-refresh-2, page-refresh-and-revalidation, page-relatedness-citation-derived-links, page-renderability, page-route-identity-resolution, page-write-primitives, per-page-generation-lifecycle, plan-page-entry, planning-brief, planning-lifecycle-operations, project-agent-telemetry-sink, refresh-areas, refresh-evidence, refresh-proposal-contract, repository-content-identity, repository-integration, repository-path-identity, review-queue, role-vs-type-the-adr-0032-split, routing-map-mcp-read-surface, scout-ahead-speculation, scout-handoffs, scout-pipeline-contract, scout-result-caching, source-intelligence, survey-cache, symbol-ambiguity, the-action-result-envelope, the-capability-reuse-loop, the-global-write-lock, the-immutable-page-id, the-shared-agent-json-loop, token-usage-estimation, wiki-batch-publication, wiki-categorization-control, wiki-expansion, wiki-page-render-boundary, wiki-wide-drift-dashboard]
   - id: api-request-boundary
     before: "0d1530f"
     after: "ca2ded5"

@@ -50,9 +50,39 @@ const CLAUDE_EFFORT = {
 
 const AGENTS = [status("claude", false), status("codex", true)];
 
+const DEEPSEEK: AgentStatus = {
+  id: "deepseek",
+  name: "DeepSeek API",
+  transport: "api",
+  binary: null,
+  available: true,
+  path: null,
+  version: null,
+  invokeArgs: [],
+  api: {
+    provider: "deepseek",
+    baseUrl: "https://api.deepseek.com",
+    credentialEnv: "DEEPSEEK_API_KEY",
+    defaultModel: "deepseek-v4-flash",
+    credentialSource: "environment",
+  },
+  model: {
+    flag: [],
+    spliceAt: 0,
+    options: [
+      {
+        id: "deepseek-v4-flash",
+        label: "DeepSeek-V4-Flash",
+        efforts: ["high", "max"],
+      },
+    ],
+  },
+};
+
 afterEach(() => {
   credential.get.mockReset();
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("resolveAgent", () => {
@@ -132,36 +162,8 @@ describe("resolveAgent", () => {
 
   it("resolves a configured API Agent to its provider default model", async () => {
     credential.get.mockReturnValue({ apiKey: "test-key", source: "stored" });
-    const deepseek: AgentStatus = {
-      id: "deepseek",
-      name: "DeepSeek API",
-      transport: "api",
-      binary: null,
-      available: true,
-      path: null,
-      version: null,
-      invokeArgs: [],
-      api: {
-        provider: "deepseek",
-        baseUrl: "https://api.deepseek.com",
-        credentialEnv: "DEEPSEEK_API_KEY",
-        defaultModel: "deepseek-v4-flash",
-        credentialSource: "environment",
-      },
-      model: {
-        flag: [],
-        spliceAt: 0,
-        options: [
-          {
-            id: "deepseek-v4-flash",
-            label: "DeepSeek-V4-Flash",
-            efforts: ["high", "max"],
-          },
-        ],
-      },
-    };
 
-    const resolved = await resolveAgent({ agentId: "deepseek", effort: "high", detected: [deepseek], policy: POLICY });
+    const resolved = await resolveAgent({ agentId: "deepseek", effort: "high", detected: [DEEPSEEK], policy: POLICY });
     expect(resolved.ok).toBe(true);
     if (resolved.ok) {
       expect(resolved.agent.model).toBe("deepseek-v4-flash");
@@ -177,5 +179,40 @@ describe("resolveAgent", () => {
       runtimePolicy: { roundAttempts: 1 },
     });
     expect(routed.ok && routed.agent.runtimePolicy?.roundAttempts).toBe(1);
+  });
+
+  // The only path `pnpm bench --tools` reaches an Agent through (COD-211):
+  // dropped here, a symbols arm would run the baseline tools while its
+  // treatment still said symbols, an unlabelled A/A.
+  it("passes the repository tool set through to the tools an API Agent declares", async () => {
+    credential.get.mockReturnValue({ apiKey: "test-key", source: "stored" });
+    const declared = async (repositoryTools?: "baseline" | "symbols") => {
+      let body: { tools?: { function: { name: string } }[] } = {};
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+          body = JSON.parse(String(init?.body)) as typeof body;
+          return new Response(
+            JSON.stringify({ choices: [{ finish_reason: "stop", message: { role: "assistant", content: "ok" } }] }),
+            { status: 200, headers: { "Content-Type": "application/json" } },
+          );
+        }),
+      );
+      const resolved = await resolveAgent({
+        agentId: "deepseek",
+        detected: [DEEPSEEK],
+        policy: POLICY,
+        ...(repositoryTools ? { repositoryTools } : {}),
+      });
+      if (!resolved.ok) throw new Error(resolved.message);
+      await resolved.agent.invoke("p", { cwd: "/repo" });
+      return (body.tools ?? []).map((tool) => tool.function.name);
+    };
+
+    const symbolTools = ["find_symbol", "read_symbol", "find_references"];
+    expect(await declared("symbols")).toEqual(expect.arrayContaining(symbolTools));
+    for (const omitted of [await declared(), await declared("baseline")]) {
+      expect(omitted).toEqual(["list_files", "search_text", "read_file"]);
+    }
   });
 });

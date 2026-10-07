@@ -17,6 +17,7 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
+import { IMPORT_GRAPH_LANGS } from "@/lib/wiki/code-graph/imports";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { checkDriftForPaths } from "./affected";
 import { contentHash } from "./hash";
@@ -24,6 +25,7 @@ import { indexSymbols } from "./symbol-index";
 import { langForPath } from "./treesitter";
 import {
   planImpact,
+  resolveImpactPolicy,
   type ChangedFile,
   type DirectState,
   type ImpactPage,
@@ -69,15 +71,29 @@ export async function resolveRevision(root: string, revision: string): Promise<s
 type Declaration = { hash: string; containers: Set<string> };
 
 /**
+ * One left-to-right pass: a string or template literal is matched first and
+ * kept whole, so a `/*`, `//` or `#` inside it (`"src/*"`, `` `file:///x` ``,
+ * `"Issue #1"`) opens no comment. Single- and double-quoted strings stop at a
+ * line end, so a quote the pass misreads (one inside a regex literal) can
+ * swallow no more than its line. `//` after a backslash or a colon stays: the
+ * tail of a regex literal (`/https?:\/\//`) or a URL in JSX text.
+ */
+const C_LIKE_LEXEME =
+  /("(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*'|`(?:\\[\s\S]|[^`\\])*`)|(?<!\\)\/\*[\s\S]*?\*\/|(?<![\\:])\/\/[^\n]*/g;
+const PYTHON_LEXEME =
+  /("""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\[\s\S]|[^"\\\n])*"|'(?:\\[\s\S]|[^'\\\n])*')|#[^\n]*/g;
+
+/**
  * A declaration's text without comments, for comparison only. A comment-only
  * edit changes no behavior: rewording `GitPort`'s doc comments must not count
  * as a change to every caller of the git port. The cut is lexical and errs
- * toward keeping text: a `//` inside a string is left alone when it follows a
- * quote or a colon (URLs).
+ * toward keeping text, since a comment kept only costs a spurious change while
+ * code cut hides a real one. Its limits: regex literals are not recognized, and
+ * a template literal nesting another template inside `${…}` is paired
+ * naively, so a comment marker there may be read as code or as a comment.
  */
 export function withoutComments(text: string, lang: string): string {
-  if (lang === "python") return text.replace(/(^|\s)#.*$/gm, "$1");
-  return text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:"'`\\])\/\/.*$/gm, "$1");
+  return text.replace(lang === "python" ? PYTHON_LEXEME : C_LIKE_LEXEME, (_match, literal?: string) => literal ?? "");
 }
 
 /** Every declaration's text hash under its name, joined where a name repeats, and what encloses it. */
@@ -92,7 +108,9 @@ async function declarations(source: string | null, path: string): Promise<Map<st
         name,
         {
           hash: contentHash(entries.map((e) => withoutComments(e.text, lang)).join("\n")),
-          containers: new Set(entries.flatMap((e) => (e.container ? [e.container] : []))),
+          // Only a member explains its container; a declaration inside a
+          // function's body is part of that function's behavior.
+          containers: new Set(entries.flatMap((e) => (e.container && !e.inBody ? [e.container] : []))),
         },
       ]),
     );
@@ -106,7 +124,8 @@ async function declarations(source: string | null, path: string): Promise<Map<st
  * literal or class whose text changed only because one member did is not
  * itself the change: `systemGit` holds dozens of methods, and naming it would
  * reach every importer of the git port. A container stays when nothing inside
- * it explains the change.
+ * it explains the change, and a function is never explained by what its body
+ * declares: `budgetedAgent` changed when the `invoke` it returns did.
  */
 export function mostSpecific(
   names: { changed: string[]; added: string[]; removed: string[] },
@@ -125,17 +144,21 @@ export function mostSpecific(
 /**
  * `git diff --name-status -M` between two revisions, under `root` and with
  * paths relative to it (`--relative`), as References name them, outside the
- * wiki dir `wiki` (relative to `root`).
+ * wiki dir `wiki` (relative to `root`). Past `limit` files no file is read:
+ * each costs two `git show` calls and two parses, and a plan past
+ * `maxChangedFiles` reads no symbol, so every entry comes back with `symbols:
+ * null`.
  */
 export async function changedFiles(
   root: string,
   before: string,
   after: string,
   wiki: string = WIKI_DIR,
+  limit = Infinity,
 ): Promise<ChangedFile[]> {
   if (!SHA.test(before) || !SHA.test(after)) throw new Error("impact analysis needs two hex revisions");
   const fields = (await git(root, ["diff", "--name-status", "-z", "-M", "--relative", before, after])).split("\0");
-  const out: ChangedFile[] = [];
+  const listed: Omit<ChangedFile, "symbols">[] = [];
   for (let i = 0; i < fields.length; ) {
     const code = fields[i];
     if (!code) {
@@ -154,6 +177,11 @@ export async function changedFiles(
         : code === "D"
           ? "deleted"
           : "modified";
+    listed.push({ path, status, ...(oldPath ? { oldPath } : {}) });
+  }
+  if (listed.length > limit) return listed.map((entry) => ({ ...entry, symbols: null }));
+  const out: ChangedFile[] = [];
+  for (const { path, status, oldPath } of listed) {
     const [then, now] = await Promise.all([
       declarations(status === "added" ? null : await showAt(root, before, oldPath ?? path), oldPath ?? path),
       declarations(status === "deleted" ? null : await showAt(root, after, path), path),
@@ -226,31 +254,69 @@ export function declarationReach(
   return reach;
 }
 
+type ImpactInput = {
+  changes: ChangedFile[];
+  pages: ImpactPage[];
+  importers: Map<string, Importer[]> | null;
+  outsideGraph: string[];
+};
+
 /**
  * Everything `planImpact` needs. `importers` is null when the import graph
- * could not be built, which the plan treats as an incomplete analysis.
+ * could not be built, which the plan treats as an incomplete analysis. Past
+ * `maxChangedFiles` changed files only the listing and the Pages' References
+ * are read, which is all the plan's fallback to `file` looks at.
  */
 export async function gatherImpactInput(input: {
   root: string;
   wikiDir: string;
   before: string;
   after: string;
-}): Promise<{ changes: ChangedFile[]; pages: ImpactPage[]; importers: Map<string, Importer[]> | null }> {
+  maxChangedFiles?: number;
+}): Promise<ImpactInput> {
   const { root, wikiDir } = input;
   // The wiki dir, as a path under root; outside root it cannot appear in the diff.
   const wiki = relative(root, wikiDir).split("\\").join("/");
+  const limit = input.maxChangedFiles ?? Infinity;
   const changes = await changedFiles(
     root,
     input.before,
     input.after,
     wiki && !wiki.startsWith("..") && !isAbsolute(wiki) ? wiki : WIKI_DIR,
+    limit,
   );
   const changedPaths = [...new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])))];
 
   const loaded = await loadWikiPages(wikiDir);
+  const refsOf = (page: (typeof loaded)[number]) =>
+    (page.frontmatter?.references ?? []).map((ref) =>
+      ref.kind === "symbol" ? { path: ref.path, symbol: ref.symbol } : { path: ref.path },
+    );
+  if (changes.length > limit) {
+    return {
+      changes,
+      pages: loaded.flatMap((page) =>
+        page.frontmatter ? [{ slug: page.slug, id: page.id, refs: refsOf(page), direct: null }] : [],
+      ),
+      importers: null,
+      outsideGraph: [],
+    };
+  }
   const drift = changedPaths.length ? await checkDriftForPaths({ cwd: root, wikiDir }, changedPaths) : null;
   const directBySlug = new Map<string, DirectState>(
     drift?.ok ? drift.pages.map((page) => [page.slug, page.state]) : [],
+  );
+  // Read per Reference, as `prepareRefresh` reads them, over the References
+  // to changed files the drift check rolled up; a Page's other citations are
+  // assumed to stand as they did.
+  const refreshableBySlug = new Map(
+    drift?.ok
+      ? drift.pages.map((page) => [
+          page.slug,
+          page.refs.some((r) => r.status === "stale") &&
+            !page.refs.some((r) => r.status === "broken" || r.status === "unknown"),
+        ])
+      : [],
   );
   const staleBySlug = new Map(
     drift?.ok
@@ -271,21 +337,33 @@ export async function gatherImpactInput(input: {
           {
             slug: page.slug,
             id: page.id,
-            refs: page.frontmatter.references.map((ref) =>
-              ref.kind === "symbol" ? { path: ref.path, symbol: ref.symbol } : { path: ref.path },
-            ),
+            refs: refsOf(page),
             direct: directBySlug.get(page.slug) ?? (drift && !drift.ok ? "unknown" : null),
             ...(staleBySlug.has(page.slug)
               ? { staleRefs: staleBySlug.get(page.slug)!, mentions: mentions(page.body ?? "", touchedNames) }
               : {}),
+            // A failed drift check leaves it unknown; a Page with no drift row
+            // cites no changed file, so this change gave a Refresh nothing.
+            ...(drift && !drift.ok ? {} : { refreshable: refreshableBySlug.get(page.slug) ?? false }),
           },
         ]
       : [],
   );
 
   let importers: Map<string, Importer[]> | null;
+  let outsideGraph: string[] = [];
   try {
     const graph = await loadImportGraph({ cwd: root, wikiDir: null });
+    // Edges come only from files in a language whose imports the graph
+    // resolves, and point only at its nodes: anything else has no importer
+    // the graph could name.
+    const nodes = new Set(graph.nodes);
+    outsideGraph = changes
+      .filter((c) => {
+        const lang = langForPath(c.path);
+        return !nodes.has(c.path) || lang === null || !IMPORT_GRAPH_LANGS.has(lang);
+      })
+      .map((c) => c.path);
     const reverse = new Map<string, string[]>();
     for (const edge of graph.edges) {
       const list = reverse.get(edge.to) ?? [];
@@ -329,16 +407,23 @@ export async function gatherImpactInput(input: {
     // importer is searched for the names its hop-one file was searched for,
     // plus that file's declarations the change reached.
     let frontier = new Map<string, string[]>();
+    // The names each path's importers were described with. A changed file
+    // reached again at the next hop is searched for the union, so the names
+    // the upstream change reached are found in its importers too.
+    const searchedFor = new Map<string, string[]>();
     for (const change of changes) {
       const changed = change.symbols ? [...change.symbols.changed, ...change.symbols.removed] : [];
       if (changed.length) frontier.set(change.path, [...new Set(changed)].sort());
     }
     for (let hop = 0; hop < 2; hop += 1) {
       const next = new Map<string, string[]>();
-      for (const [path, searched] of frontier) {
-        if (importers.has(path)) continue;
+      for (const [path, wanted] of frontier) {
+        const prior = searchedFor.get(path);
+        if (prior && wanted.every((name) => prior.includes(name))) continue;
+        const searched = prior ? [...new Set([...prior, ...wanted])].sort() : wanted;
         const list = await Promise.all((reverse.get(path) ?? []).sort().map((from) => describe(from, searched)));
         importers.set(path, list);
+        searchedFor.set(path, searched);
         for (const importer of list) {
           if (!importer.mentions.length) continue;
           const carried = new Set([...(next.get(importer.path) ?? []), ...importer.mentions, ...(importer.affected ?? [])]);
@@ -349,14 +434,16 @@ export async function gatherImpactInput(input: {
     }
   } catch {
     importers = null;
+    outsideGraph = [];
   }
-  return { changes, pages, importers };
+  return { changes, pages, importers, outsideGraph };
 }
 
 /**
  * The plan for the committed changes between two resolved revisions, read
  * from the checkout at `target.cwd` (which should be at `after`), under the
- * production policy unless one is given.
+ * production policy unless one is given. The policy's changed-file ceiling
+ * bounds the reading too, not only the plan.
  */
 export async function planBetween(
   target: { cwd: string; wikiDir: string },
@@ -364,6 +451,7 @@ export async function planBetween(
   after: string,
   policy?: Partial<ImpactPolicy>,
 ): Promise<ImpactPlan> {
-  const input = await gatherImpactInput({ root: target.cwd, wikiDir: target.wikiDir, before, after });
+  const { maxChangedFiles } = resolveImpactPolicy(policy);
+  const input = await gatherImpactInput({ root: target.cwd, wikiDir: target.wikiDir, before, after, maxChangedFiles });
   return planImpact({ revision: { before, after }, ...input, ...(policy ? { policy } : {}) });
 }

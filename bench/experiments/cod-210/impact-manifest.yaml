@@ -10,7 +10,7 @@
 #
 # `mustContain`/`mustNotContain` stay empty: the question is which Pages a
 # run refreshes or flags, not how the Agent words the refresh.
-# Generated; 16 cases, 38 Page refreshes per pass under the default.
+# Generated; 16 cases. The default selects 36 Pages per pass across them.
 
 version: 1
 anchor: 0d5ad65

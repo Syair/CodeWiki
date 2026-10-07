@@ -28,6 +28,14 @@ const impact = z.object({
   planId: z.string(),
   mode: z.string(),
   revision: z.object({ before: z.string(), after: z.string() }),
+  /**
+   * The revision `--since` named and the commit it resolved to. The plan runs
+   * from that commit's merge base with HEAD (`revision.before`), so it covers
+   * only the commits HEAD has and `<rev>` lacks, as `git log <rev>..HEAD`
+   * lists them; `ancestor` is false when `<rev>` had diverged from HEAD and
+   * the two differ.
+   */
+  since: z.object({ revision: z.string(), commit: z.string(), ancestor: z.boolean() }),
   changed: z.object({ files: z.number().int(), withSymbols: z.number().int(), unsupported: z.array(z.string()) }),
   selected: z.array(impactPage.extend({ reason: z.string() })),
   excluded: z.array(z.object({ slug: z.string(), reason: z.string(), confidence: z.number() })),
@@ -39,6 +47,8 @@ const impact = z.object({
     inputTokens: z.number(),
     agentCallsAvoided: z.number().int(),
     inputTokensAvoided: z.number(),
+    /** Selected Pages a Refresh turns away before any Agent call; absent from plans that did not count them. */
+    turnedAway: z.number().int().optional(),
   }),
   uncertainty: z.array(z.string()),
 });
@@ -97,3 +107,19 @@ export const SweepReportSchema = z.object({
 });
 
 export type SweepReport = z.infer<typeof SweepReportSchema>;
+
+/**
+ * How many entries of one list a person-facing rendering of the record
+ * shows (the sweep's text, the PR body). A broad change can list dozens of
+ * Pages; the record keeps them all, and the rendering counts the rest.
+ */
+const SHOWN_PER_LIST = 20;
+
+export function boundedList<T>(
+  items: readonly T[],
+  line: (item: T) => string,
+  rest: (count: number) => string,
+): string[] {
+  const shown = items.slice(0, SHOWN_PER_LIST).map(line);
+  return items.length > SHOWN_PER_LIST ? [...shown, rest(items.length - SHOWN_PER_LIST)] : shown;
+}

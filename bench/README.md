@@ -187,8 +187,10 @@ under every policy, and scores the plans against gold:
 - refresh recall, and the false negatives behind it;
 - surfaced recall, which also counts the review list;
 - precision and false positives, plus unlabeled Pages;
-- Pages refreshed, revalidated and listed for review;
-- estimated tokens and time, from a measured refresh.
+- Pages selected for refresh, revalidated and listed for review;
+- estimated Agent calls (selected Pages a Refresh would not turn away);
+- estimated tokens and time, which scale with the estimated Agent calls at
+  the mean cost per Page of one measured diff case.
 
 `--repeat N` plans each case N times and fails if the plan's identity moves.
 `--case ID` runs one case. Gold provenance is in the YAML header and in
@@ -215,10 +217,11 @@ a record that is only safe because "we measure ourselves" is not safe.
 Every trial writes one JSONL trace (`src/lib/bench/trace.ts`, schema version 1):
 the case and treatment, then per Agent invocation its provider rounds (latency,
 finish, usage), transient retries (cause only), and tool calls (tool, bounded
-outcome, result size, latency, and for `read_file` the file and line window the
-tool resolved), then validation attempts and the trial's result. A prompt
-appears only as a digest and a length. No prompt, tool argument, search query,
-tool result, source text, reasoning, or provider prose is ever recorded.
+outcome, result size, latency, and for `read_file` and `read_symbol` the file
+and line window the tool resolved), then validation attempts and the trial's
+result. A prompt appears only as a digest and a length. No prompt, tool
+argument, search query, tool result, source text, reasoning, or provider prose
+is ever recorded.
 
 The trace is also where read-path `Recall@3`/`Recall@5`/reciprocal rank come
 from, scored against the unique files of a `flow` case's required gold. They

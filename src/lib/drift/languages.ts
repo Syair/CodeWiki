@@ -65,7 +65,7 @@ const DECLARATION_TYPES = new Set([
  * Reference anchors. Named declarations (functions/classes/methods) still
  * pass through, so a genuinely nested named declaration remains citable.
  */
-const FUNCTION_SCOPE_TYPES = new Set([
+export const FUNCTION_SCOPE_TYPES = new Set([
   // TypeScript / JavaScript
   "function_declaration",
   "generator_function_declaration",
@@ -108,16 +108,21 @@ function isInsideFunctionScope(node: Node): boolean {
   return false;
 }
 
-/** The bare symbol name this node declares, or null when it declares none. */
-export function declarationName(node: Node): string | null {
+/**
+ * The child node holding the name this node declares, or null when it
+ * declares none. A node rather than its text, so a caller can tell the
+ * declared name from a same-spelled child elsewhere in the declaration (the
+ * value in `handler = handler`).
+ */
+export function declarationNameNode(node: Node): Node | null {
   if (DECLARATION_TYPES.has(node.type)) {
     const named =
       node.childForFieldName("name") ?? node.childForFieldName("property");
-    if (named) return named.text;
+    if (named) return named;
     // JavaScript class fields use a `property_identifier` as their first
     // named child rather than exposing a `name` field.
     if (node.type === "field_definition" || node.type === "property_definition") {
-      return node.namedChild(0)?.text ?? null;
+      return node.namedChild(0);
     }
     return null;
   }
@@ -126,15 +131,20 @@ export function declarationName(node: Node): string | null {
   // a multi-declarator group so the initializer is covered without siblings.
   if (node.type === "variable_declarator") {
     if (isInsideFunctionScope(node)) return null;
-    return node.childForFieldName("name")?.text ?? null;
+    return node.childForFieldName("name");
   }
   // Python module-level `FOO = ...`
   if (node.type === "assignment" || node.type === "assignment_expression") {
     if (isInsideFunctionScope(node)) return null;
     const left = node.childForFieldName("left");
-    if (left?.type === "identifier") return left.text;
+    if (left?.type === "identifier") return left;
   }
   return null;
+}
+
+/** The bare symbol name this node declares, or null when it declares none. */
+export function declarationName(node: Node): string | null {
+  return declarationNameNode(node)?.text ?? null;
 }
 
 /**

@@ -5,7 +5,9 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import { checkDriftForPaths } from "./affected";
 import { captureReferenceHashes } from "./capture";
 import { planImpact } from "./impact";
 import {
@@ -13,9 +15,22 @@ import {
   declarationReach,
   gatherImpactInput,
   mostSpecific,
+  planBetween,
   resolveRevision,
   withoutComments,
 } from "./impact-io";
+
+// Spies over the real drift sweep and graph build, so the ceiling test can see
+// that a bounded plan never ran them; a plan id alone cannot, since the
+// bounded and full readings plan the same fallback by design.
+vi.mock("./affected", async (orig) => {
+  const m = await orig<typeof import("./affected")>();
+  return { ...m, checkDriftForPaths: vi.fn(m.checkDriftForPaths) };
+});
+vi.mock("@/lib/wiki/code-graph/graph-source", async (orig) => {
+  const m = await orig<typeof import("@/lib/wiki/code-graph/graph-source")>();
+  return { ...m, loadImportGraph: vi.fn(m.loadImportGraph) };
+});
 
 const exec = promisify(execCb);
 
@@ -35,6 +50,36 @@ describe("withoutComments", () => {
 
   it("drops Python comments", () => {
     expect(withoutComments("x = 1  # one\n# two\ny = 2", "python")).toBe("x = 1  \n\ny = 2");
+  });
+
+  // Each pair differs only in code after a comment marker inside a literal:
+  // a cut there would make the two compare equal and hide the change.
+  it.each([
+    ["a block opener in a string", 'function f() { const g = "src/*"; return g + x; /* note */ }', "x", "y"],
+    ["a block opener and closer in two strings", 'const g = ["src/*", x, "*/y"];', "x", "z"],
+    ["a line marker in a string", 'function sep() { return "a // b" + x; }', "x", "y"],
+    ["a line marker straight after a word", 'return "a//b" + x;', "x", "y"],
+    ["a URL with three slashes in a template", "const u = `file:///fake/${remote}.git`;", "remote", "origin"],
+    ["an escaped quote before the marker", 'const e = "say \\"//\\" now" + x;', "x", "y"],
+  ])("keeps code after %s", (_label, text, from, to) => {
+    const edited = text.replace(from, to);
+    expect(withoutComments(text, "typescript")).not.toBe(withoutComments(edited, "typescript"));
+    expect(withoutComments(text, "typescript")).toBe(text.replace(" /* note */", " "));
+  });
+
+  it("keeps a '#' inside a Python string, and code after it", () => {
+    expect(withoutComments('s = "Issue #1" + a  # why', "python")).toBe('s = "Issue #1" + a  ');
+    expect(withoutComments("x = 'a # b'; y = 1", "python")).toBe("x = 'a # b'; y = 1");
+    expect(withoutComments('"""Docs # not a comment"""\nx = 1 # one', "python")).toBe('"""Docs # not a comment"""\nx = 1 ');
+  });
+
+  it("still drops a comment after a literal, and the tail of a regex literal is kept", () => {
+    expect(withoutComments('const g = "src/*"; // glob', "typescript")).toBe('const g = "src/*"; ');
+    expect(withoutComments("const r = /https?:\\/\\//.test(s); return y;", "typescript")).toBe(
+      "const r = /https?:\\/\\//.test(s); return y;",
+    );
+    // A lone quote inside a regex literal opens no string: a string ends with its line.
+    expect(withoutComments("const q = /'/.test(s); // c\nreturn z;", "typescript")).toBe("const q = /'/.test(s); \nreturn z;");
   });
 });
 
@@ -138,10 +183,13 @@ function pageSource(n: number, slug: string, sha: string, refs: string, body: st
 
 const symbolRef = (path: string, symbol: string) => `  - kind: symbol\n    path: ${path}\n    symbol: ${symbol}`;
 
+const NAMED = "export function oldName(): number {\n  return 1;\n}\n";
+
 /**
  * Commit one documents the code; commit two edits a method, rewords a comment,
- * renames, deletes, touches a config file and adds a test. The wiki stays as
- * commit one wrote it, the way the benchmark's diff anchor sees it.
+ * renames a file and a function, deletes, touches a config file and adds a
+ * test. The wiki stays as commit one wrote it, the way the benchmark's diff
+ * anchor sees it.
  */
 describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () => {
   let dir: string;
@@ -157,6 +205,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     await writeFile(join(dir, "app.ts"), APP, "utf8");
     await writeFile(join(dir, "old.ts"), "export const legacy = 1;\n", "utf8");
     await writeFile(join(dir, "gone.ts"), "export function gone(): void {}\n", "utf8");
+    await writeFile(join(dir, "named.ts"), NAMED, "utf8");
     await writeFile(join(dir, "settings.json"), '{ "size": 1 }\n', "utf8");
     await git(dir, "add -A");
     await git(dir, 'commit -q -m "code"');
@@ -172,6 +221,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
       ["lending", symbolRef("user.ts", "lend"), "Lends through a borrow."],
       ["running", symbolRef("app.ts", "run"), "Runs a loan."],
       ["legacy", "  - kind: file\n    path: old.ts", "The old constant."],
+      ["naming", symbolRef("named.ts", "oldName"), "Returns one."],
       ["settings", "  - kind: file\n    path: settings.json", "Pool sizing."],
     ];
     for (const [n, [slug, refs, body]] of pages.entries()) {
@@ -188,6 +238,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     await writeFile(join(dir, "pool.ts"), POOL.replace("return 1;", "return 2;").replace("// A fresh pool.", "// A brand-new pool."), "utf8");
     await rename(join(dir, "old.ts"), join(dir, "moved.ts"));
     await unlink(join(dir, "gone.ts"));
+    await writeFile(join(dir, "named.ts"), NAMED.replace("oldName", "newName"), "utf8");
     await writeFile(join(dir, "settings.json"), '{ "size": 2 }\n', "utf8");
     await writeFile(join(dir, "pool.test.ts"), 'import { pick } from "./pool";\npick();\n', "utf8");
     await writeFile(join(wiki, "picking.mdx"), "edited wiki text is not a code change\n", { flag: "a" });
@@ -206,10 +257,12 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
   it("lists each change by status, symbol by symbol, outside the wiki", async () => {
     const changes = await changedFiles(dir, before, after);
     const byPath = new Map(changes.map((c) => [c.path, c]));
-    expect([...byPath.keys()].sort()).toEqual(["gone.ts", "moved.ts", "pool.test.ts", "pool.ts", "settings.json"]);
+    expect([...byPath.keys()].sort()).toEqual(["gone.ts", "moved.ts", "named.ts", "pool.test.ts", "pool.ts", "settings.json"]);
     // The method changed; its class is not named for it, and a reworded comment changes nothing.
     expect(byPath.get("pool.ts")).toMatchObject({ status: "modified", symbols: { changed: ["acquire"], added: [], removed: [] } });
     expect(byPath.get("moved.ts")).toMatchObject({ status: "renamed", oldPath: "old.ts", symbols: { changed: [], added: [], removed: [] } });
+    // A renamed function: the old name is gone and the new one appeared.
+    expect(byPath.get("named.ts")).toEqual({ path: "named.ts", status: "modified", symbols: { changed: [], added: ["newName"], removed: ["oldName"] } });
     expect(byPath.get("gone.ts")).toMatchObject({ status: "deleted", symbols: { removed: ["gone"] } });
     expect(byPath.get("pool.test.ts")).toMatchObject({ status: "added" });
     // No grammar: the plan must treat it as unknown.
@@ -223,9 +276,13 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
   it("gathers drift, prose mentions and importers, and plans from them", async () => {
     const input = await gatherImpactInput({ root: dir, wikiDir: join(dir, ".codewiki"), before, after });
     const pages = new Map(input.pages.map((p) => [p.slug, p]));
-    expect(pages.get("pool-class")).toMatchObject({ direct: "stale", mentions: [] });
+    expect(pages.get("pool-class")).toMatchObject({ direct: "stale", mentions: [], refreshable: true });
     expect(pages.get("picking")?.direct).toBe("stale");
-    expect(pages.get("borrowing")?.direct).toBeNull();
+    // Citing no changed file, a Page gives a Refresh nothing to edit from; nor does a broken citation.
+    expect(pages.get("borrowing")).toMatchObject({ direct: null, refreshable: false });
+    expect(pages.get("naming")).toMatchObject({ direct: "broken", refreshable: false });
+    // Deleted, a test file the graph leaves out, and a language with no grammar.
+    expect(input.outsideGraph).toEqual(["gone.ts", "pool.test.ts", "settings.json"]);
     expect(input.importers?.get("pool.ts")).toEqual([
       // app.ts imports pool.ts too, for the type, and names no changed symbol.
       { path: "app.ts", mentions: [], symbolMentions: {} },
@@ -259,7 +316,17 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     expect(selected.get("pool-class")).toMatchObject({ reason: "direct-stale", noise: true });
     expect(selected.get("picking")).toMatchObject({ reason: "direct-stale", noise: true });
     expect(selected.get("borrowing")).toMatchObject({ reason: "dependency", confidence: 1 });
-    expect(selected.get("legacy")?.reason).toMatch(/^direct-/);
+    expect(selected.get("legacy")).toMatchObject({
+      reason: "direct-broken",
+      evidence: [{ changedPath: "moved.ts", symbols: [], depth: 0 }],
+    });
+    expect(selected.get("naming")).toMatchObject({
+      reason: "direct-broken",
+      evidence: [{ changedPath: "named.ts", symbols: ["oldName"], depth: 0 }],
+    });
+    // The three stale Pages cost a call each. The dependency and the two
+    // broken Pages cost none: a Refresh turns them away.
+    expect(plan.estimate).toMatchObject({ agentCalls: 3, turnedAway: 3 });
     // Absent from the persisted index, found anyway. No grammar, but a
     // whole-file Reference still has a hash: drift catches it first.
     expect(selected.get("settings")).toMatchObject({ reason: "direct-stale" });
@@ -287,9 +354,38 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     const byDefault = planImpact({ revision: { before, after }, ...input });
     expect(byDefault.review.map((p) => p.slug)).toEqual(["borrowing", "lending"]);
     expect(byDefault.selected.map((p) => p.slug)).not.toContain("borrowing");
+    // Who imported the deleted file is beyond the graph, and the plan says so.
+    expect(byDefault.uncertainty.join(" ")).toContain("The import graph holds no edges into gone.ts (");
 
     const quiet = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded", revalidateNoise: true } });
     expect(quiet.revalidate.map((p) => p.slug)).toEqual(["picking", "pool-class"]);
+  });
+
+  it("reads no symbol, drift verdict or import edge past the changed-file ceiling, and plans the same fallback", async () => {
+    const wikiDir = join(dir, ".codewiki");
+    const listed = await changedFiles(dir, before, after, ".codewiki", 2);
+    expect(listed.map((c) => c.path).sort()).toEqual(["gone.ts", "moved.ts", "named.ts", "pool.test.ts", "pool.ts", "settings.json"]);
+    expect(listed.every((c) => c.symbols === null)).toBe(true);
+
+    const bounded = await gatherImpactInput({ root: dir, wikiDir, before, after, maxChangedFiles: 2 });
+    expect(bounded.importers).toBeNull();
+    expect(bounded.pages.every((p) => p.direct === null && p.staleRefs === undefined && p.refreshable === undefined)).toBe(true);
+
+    const full = await gatherImpactInput({ root: dir, wikiDir, before, after });
+    const policy = { maxChangedFiles: 2 };
+    const fromFull = planImpact({ revision: { before, after }, ...full, policy });
+    expect(fromFull.fallback).toBe("too-many-changes");
+    expect(planImpact({ revision: { before, after }, ...bounded, policy }).planId).toBe(fromFull.planId);
+    // `planBetween` bounds the reading by the policy it plans under: past the
+    // ceiling it neither sweeps drift nor builds the import graph. The full
+    // reading above ran both, so the spies do see impact-io's calls.
+    expect(checkDriftForPaths).toHaveBeenCalled();
+    expect(loadImportGraph).toHaveBeenCalled();
+    vi.mocked(checkDriftForPaths).mockClear();
+    vi.mocked(loadImportGraph).mockClear();
+    expect((await planBetween({ cwd: dir, wikiDir }, before, after, policy)).planId).toBe(fromFull.planId);
+    expect(checkDriftForPaths).not.toHaveBeenCalled();
+    expect(loadImportGraph).not.toHaveBeenCalled();
   });
 });
 
@@ -334,5 +430,57 @@ describe("changedFiles under a nested source root", { timeout: 30_000 }, () => {
     await expect(resolveRevision(join(dir, "pkg"), "main")).resolves.toBe(after);
     await expect(resolveRevision(dir, "--output=x")).rejects.toThrow("is not a revision");
     await expect(resolveRevision(dir, "no-such-branch")).rejects.toThrow("names no commit");
+  });
+});
+
+describe("changedFiles attributes a change inside a function to the function", { timeout: 30_000 }, () => {
+  const BEFORE = [
+    "export function budgeted(limit: number) {",
+    "  return {",
+    "    invoke(n: number) {",
+    "      return n >= limit;",
+    "    },",
+    "  };",
+    "}",
+    "export function outer(x: number): number {",
+    "  return x + 1;",
+    "}",
+    "export class Box {",
+    "  open(): number {",
+    "    return 1;",
+    "  }",
+    "}",
+    "",
+  ].join("\n");
+  const AFTER = BEFORE.replace("n >= limit", "n > limit")
+    .replace("  return x + 1;", "  function helper(y: number): number {\n    return y;\n  }\n  return helper(x) + 1;")
+    .replace("return 1;", "return 2;");
+  let dir: string;
+  let before: string;
+  let after: string;
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-factory-")));
+    await git(dir, "init -q -b main");
+    await writeFile(join(dir, "factory.ts"), BEFORE, "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "one"');
+    before = await git(dir, "rev-parse HEAD");
+    await writeFile(join(dir, "factory.ts"), AFTER, "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "two"');
+    after = await git(dir, "rev-parse HEAD");
+  }, 30_000);
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("keeps a factory and a function beside what their bodies declare, and drops only a class", async () => {
+    const [factory] = await changedFiles(dir, before, after);
+    // `invoke` lives in the object `budgeted` returns and `helper` in
+    // `outer`'s body: both functions' behavior changed. `open` is a member,
+    // so it alone explains `Box`.
+    expect(factory.symbols).toEqual({ changed: ["budgeted", "invoke", "open", "outer"], added: ["helper"], removed: [] });
   });
 });
