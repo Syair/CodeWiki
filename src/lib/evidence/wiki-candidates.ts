@@ -255,9 +255,18 @@ export function wikiCandidates(
 export async function loadWikiSections(
   wikiDir: string,
 ): Promise<{ sections: WikiSection[]; wikiDigest: string }> {
-  const pages = [...(await loadWikiPages(wikiDir))].sort((a, b) =>
-    a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0,
-  );
+  return wikiSections(await loadWikiPages(wikiDir));
+}
+
+/**
+ * {@link loadWikiSections} over Pages already loaded. Pages are taken in slug
+ * code-unit order, never in the order given: a directory listing's order
+ * depends on the filesystem, and the digest is part of the pack's revision.
+ */
+export function wikiSections(
+  loaded: readonly LoadedPage[],
+): { sections: WikiSection[]; wikiDigest: string } {
+  const pages = [...loaded].sort((a, b) => (a.slug < b.slug ? -1 : a.slug > b.slug ? 1 : 0));
   const hash = createHash("sha256");
   for (const page of pages) hash.update(`${page.slug}\0${page.source.replace(/\r\n/g, "\n")}\0`);
   return { sections: pages.flatMap(pageSections), wikiDigest: hash.digest("hex").slice(0, 16) };

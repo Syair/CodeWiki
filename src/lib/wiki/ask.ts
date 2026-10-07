@@ -552,6 +552,12 @@ export async function validateAskResponse(
     // shows a section's paragraphs as one passage (ADR-0067), so a quote may
     // span a paragraph break, which whitespace folding turns into a space. A
     // quote may never span sections, since a heading separates them.
+    //
+    // The prose omits fenced code, charts and component markup and leaves no
+    // trace of them, and the pack shows them the same way. So a quote may also
+    // span one of them, which is the looser "verbatim" in ADR-0052's
+    // amendment. Tightening that needs an omission marker in the pack text and
+    // a matching break here. Both change together, under a new pack version.
     const proseBySlug = new Map(
       corpus.map((doc) => [
         doc.slug,

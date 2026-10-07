@@ -11,6 +11,7 @@ import {
   questionIdentifiers,
   sectionId,
   wikiCandidates,
+  wikiSections,
   type WikiSection,
 } from "./wiki-candidates";
 
@@ -235,10 +236,10 @@ describe("loadWikiSections", () => {
     return dir;
   }
 
-  it("digests content alone: line endings, write order and mtimes do not move it", async () => {
+  it("digests content alone: line endings and mtimes do not move it", async () => {
     const linux = await loadWikiSections(await writeWiki("linux", PAGES));
     const windows = await loadWikiSections(
-      await writeWiki("windows", [...PAGES].reverse(), { crlf: true, mtime: new Date("2001-02-03T04:05:06Z") }),
+      await writeWiki("windows", PAGES, { crlf: true, mtime: new Date("2001-02-03T04:05:06Z") }),
     );
     expect(linux.sections.map((s) => sectionId(s))).toEqual([
       "wiki:alpha#0",
@@ -248,6 +249,16 @@ describe("loadWikiSections", () => {
     ]);
     expect(windows.wikiDigest).toBe(linux.wikiDigest);
     expect(windows.sections).toEqual(linux.sections);
+  });
+
+  it("takes Pages in slug order, whatever order the listing returns them in", () => {
+    // Write order cannot test this: NTFS and ext4 list a directory in their
+    // own order. The Pages are reversed here instead.
+    const loaded = PAGES.map(([slug, source]) => page(slug, source));
+    const listed = wikiSections(loaded);
+    const reversed = wikiSections([...loaded].reverse());
+    expect(reversed.sections.map((s) => sectionId(s))).toEqual(listed.sections.map((s) => sectionId(s)));
+    expect(reversed.wikiDigest).toBe(listed.wikiDigest);
   });
 
   it("moves the digest when any Page's prose changes", async () => {

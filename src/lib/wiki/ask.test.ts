@@ -323,7 +323,10 @@ describe("validateAskResponse", () => {
   });
 });
 
-/** A Page whose second section spans two paragraphs with markup in each. */
+/**
+ * A Page whose second section spans two paragraphs with markup in each, and
+ * whose third has fenced code between its paragraphs.
+ */
 const POOL_PAGE = `---
 id: pg_cccc3333
 title: Capacity pool
@@ -343,6 +346,12 @@ If **signal.aborted** is already true, the call rejects at once.
 ## Limits
 
 The pool is bounded by the configured limit.
+
+\`\`\`ts
+pool.grow(10);
+\`\`\`
+
+It shrinks when idle.
 `;
 
 async function writePoolPage(): Promise<void> {
@@ -501,6 +510,31 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
       poolMap(),
     );
     expect(quotes[0]?.verified).toBe(true);
+  });
+
+  it("verifies a quote across code the pack passage omits, as ADR-0052's amendment allows", async () => {
+    await writePoolPage();
+    const pack = await askEvidencePack({ cwd, wikiDir }, "how is the pool bounded?", {
+      config: { budgetTokens: 2000 },
+    });
+    const item = pack.items.find((candidate) => candidate.id === "wiki:capacity-pool#2");
+    // The fenced code leaves no trace in the passage, so the model sees these
+    // two sentences as adjacent and the check has to agree.
+    expect(item?.text).toBe("The pool is bounded by the configured limit.\n\nIt shrinks when idle.");
+    const { quotes } = await validateAskResponse(
+      {
+        answer: "a",
+        pages: [{ slug: "capacity-pool" }],
+        quotes: [
+          { slug: "capacity-pool", quote: "the configured limit. It shrinks when idle." },
+          // The code itself is never prose, so it cannot be quoted into the seam.
+          { slug: "capacity-pool", quote: "the configured limit. pool.grow(10); It shrinks" },
+        ],
+      },
+      { cwd, wikiDir },
+      poolMap(),
+    );
+    expect(quotes.map((q) => q.verified)).toEqual([true, false]);
   });
 
   it("does not ask for tools in the degraded form, which has none", async () => {

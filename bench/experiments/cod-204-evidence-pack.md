@@ -2,7 +2,7 @@
 
 **Verdict:** the EvidencePack works as a contract, and a pre-loaded 8k-token pack is the most promising `qa` configuration measured so far. It is **not proven better**, and it costs about 2.3× the input tokens. Keep it opt-in (`--evidence`) and do not make it Ask's default. Re-test it under COD-207 retrieval with more cases.
 
-> **Correction after review: a re-run is pending.** At `fc88c2d`, Ask's quote check could not verify a quote copied across a paragraph break inside one pack passage (see [Failures](#failures-split-between-extra-pages-and-quotes)). The check is fixed now. No transcripts were kept, so nobody can tell how many of the unverified quotes below that bug caused, in any arm. Until all five arms are re-run with `--transcripts`, treat the **success** and **unverified-quote** rows as provisional. Citation precision is scored on the Page set alone, so the precision direction is not affected.
+> **Correction after review: a re-run is pending.** At `fc88c2d`, Ask's quote check could not verify a quote copied across a paragraph break inside one pack passage (see [Failures](#failures-split-between-extra-pages-and-quotes)). The check is fixed now. The bug acts mainly on the three pack arms: the baselines had no pack, and a `search_wiki` passage is a single paragraph. No transcripts were kept, so nobody can tell how many of the pack arms' unverified quotes it caused. The fixed check is also a little looser in every arm (see [ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md)'s amendment). Until all five arms are re-run with `--transcripts`, treat the **success** and **unverified-quote** rows as provisional. Citation precision is scored on the Page set alone, so the precision direction is not affected.
 
 ## The contract, verified in vivo
 
@@ -121,7 +121,9 @@ The quote counts are not reliable yet. A pack passage joins the paragraphs of on
 - the stripped prose, one paragraph at a time;
 - the raw Page body, which still has its markup.
 
-A quote copied verbatim from a pack passage across a paragraph break therefore failed both checks. The check now reads each section's paragraphs as one passage. No transcripts were kept, so it is unknown how many of these quote failures were such copies: the 1, 3 and 3 in the pack arms, and the 7 baseline trials with an unverified quote. The fix can change the quote and success figures of every arm, so they wait on the re-run.
+A quote copied verbatim from a pack passage across a paragraph break therefore failed both checks whenever the raw body had markup inside the quoted span. The check now reads each section's paragraphs as one passage. No transcripts were kept, so it is unknown how many of the pack arms' quote failures (1, 3 and 3 trials) were such copies.
+
+The baselines had no pack to copy from, and each `search_wiki` passage is one paragraph. So the bug could fail a baseline quote only if the model joined two adjacent passages of one section, or stripped the markup itself. The fixed check now lets such a quote verify. It also lets a quote verify across code the stripped prose leaves out ([ADR-0052](../../docs/adr/0052-ask-is-a-grounded-synthesis-surface.md)'s amendment). That means the 7 baseline trials with an unverified quote can move as well, so the quote and success figures of every arm wait on the re-run.
 
 **The acceptable Page was never selected.** `agent-execution` never entered a pack. Lexical selection at these budgets prefers more sections of the best Page, plus lexically similar Pages, over a structurally related one. COD-207's expanded retrieval targets this gap.
 
