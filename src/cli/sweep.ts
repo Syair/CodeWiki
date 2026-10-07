@@ -1,5 +1,7 @@
 import { refreshFailureMessage } from "@/components/wiki/refresh-failure";
 import { resolveAgent } from "@/lib/agents";
+import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
+import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
 import { systemGit, type GitPort } from "@/lib/git";
 import { budgetedAgent, type BudgetExhausted } from "@/lib/wiki/agent-budget";
 import { refreshPages, type RefreshPageResult } from "@/lib/wiki/page-refresh";
@@ -13,10 +15,10 @@ import { basisBlock } from "./status";
 import { SWEEP_SCHEMA_VERSION, type SweepReport } from "./sweep-schema";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
 
-export const SWEEP_USAGE = `Usage: codewiki sweep [--json] [--pages <slug,…>] [--max-pages N]
+export const SWEEP_USAGE = `Usage: codewiki sweep [--json] [--pages <slug,…> | --since <rev>] [--max-pages N]
        codewiki sweep --refresh [--dry-run] [--agent <id>] [--model <m>] [--effort <e>]
                       [--max-pages N] [--max-agent-calls N] [--max-est-tokens N]
-                      [--pages <slug,…>] [--json] [--unattended]
+                      [--pages <slug,…> | --since <rev>] [--json] [--unattended]
 
 Select the Pages whose Freshness verdict recommends refresh, most drifted
 first, and with --refresh run the Agent on them. A Page the verdict sends to
@@ -27,6 +29,10 @@ never refreshed by a sweep, even when named. Without --refresh, or with
   --refresh             refresh the selected Pages
   --dry-run             with --refresh, report the run without making it
   --pages <slug,…>      only these Pages (each still needs a refresh verdict)
+  --since <rev>         only the Pages the commits since <rev> reach (impact
+                        analysis): report which it would refresh and why,
+                        which to review by hand, which it excluded, and what
+                        it could not see, then sweep the refresh set
   --max-pages N         refresh at most N Pages; the rest are reported deferred
   --max-agent-calls N   start no Agent call past the Nth
   --max-est-tokens N    start no Agent call that would pass N estimated tokens
@@ -47,6 +53,8 @@ export type SweepDeps = {
   resolveAgent: typeof resolveAgent;
   refreshPages: typeof refreshPages;
   git: GitPort;
+  /** The impact plan `--since` scopes the sweep with; the real one when absent. */
+  planBetween?: typeof planBetween;
   /** Where an interrupt (Ctrl-C) comes from; it cancels the Pages not yet started. */
   onInterrupt: (cancel: () => void) => () => void;
 };
@@ -85,6 +93,7 @@ export async function sweepCommand(
     "dry-run": "boolean",
     unattended: "boolean",
     pages: "string",
+    since: "string",
     "max-pages": "string",
     "max-agent-calls": "string",
     "max-est-tokens": "string",
@@ -110,6 +119,10 @@ export async function sweepCommand(
     }
   }
   const pages = slugList(args);
+  const since = stringFlag(args, "since");
+  if (since !== undefined && pages) {
+    throw new CliError("--since and --pages both choose the Pages; use one", EXIT.usage);
+  }
   const caps = {
     maxPages: positiveInt(args, "max-pages"),
     maxAgentCalls: positiveInt(args, "max-agent-calls"),
@@ -122,13 +135,36 @@ export async function sweepCommand(
     return EXIT.refused;
   }
 
+  // A revision that names no commit is a usage error, found before any reading.
+  let revisions: [string, string] | null = null;
+  if (since !== undefined) {
+    try {
+      revisions = await Promise.all([resolveRevision(target.cwd, since), resolveRevision(target.cwd, "HEAD")]);
+    } catch (err) {
+      throw new CliError(`--since: ${err instanceof Error ? err.message : String(err)}`, EXIT.usage);
+    }
+  }
+
   const reading = await readWikiFreshness(target, { git: deps.git });
   if (reading.sweepFailure) {
     io.stderr(`codewiki sweep: ${reading.sweepFailure}\n`);
     return EXIT.refused;
   }
+  let impact: ImpactPlan | null = null;
+  if (revisions) {
+    try {
+      impact = await (deps.planBetween ?? planBetween)(target, ...revisions);
+    } catch (err) {
+      io.stderr(`codewiki sweep: impact analysis failed: ${err instanceof Error ? err.message : String(err)}\n`);
+      return EXIT.refused;
+    }
+  }
+  // The plan's refresh set scopes the sweep. Each Page still needs a refresh
+  // verdict: one the plan picked that the verdict will not refresh is
+  // reported as skipped, with what the verdict recommends instead.
+  const scope = pages ?? impact?.selected.map((page) => page.slug);
   const selection = selectSweep(reading.rows, {
-    ...(pages ? { pages } : {}),
+    ...(scope ? { pages: scope } : {}),
     ...(caps.maxPages !== null ? { maxPages: caps.maxPages } : {}),
   });
   const report: SweepReport = {
@@ -147,6 +183,7 @@ export async function sweepCommand(
       ),
       deferred: selection.deferred,
     },
+    ...(impact ? { impact: { ...impactPlanSummary(impact), uncertainty: impact.uncertainty } } : {}),
     caps,
     run: null,
   };
@@ -257,6 +294,7 @@ export function sweepText(report: SweepReport): string {
   const describe = (page: SweepCandidate) =>
     `  ${page.slug} (${Math.round(page.staleRatio * 100)}% drifted, ` +
     `${page.lagCommits === null ? "Lag unknown" : `Lag ${page.lagCommits}`})`;
+  if (report.impact) lines.push(...impactText(report.impact, count));
   if (report.run === null) {
     lines.push(
       selection.selected.length === 0
@@ -284,6 +322,28 @@ export function sweepText(report: SweepReport): string {
     lines.push(`Not refreshed: ${skip.slug} (${skip.reason}: ${skip.detail})`);
   }
   return lines.join("\n") + "\n";
+}
+
+/**
+ * The plan's verdicts before the sweep's own: the Pages the plan routes to
+ * refresh are then filtered by their Freshness verdicts as with `--pages`.
+ */
+function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: number) => string): string[] {
+  const lines = [
+    `Impact of ${impact.revision.before.slice(0, 12)}..${impact.revision.after.slice(0, 12)} ` +
+      `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, 12)}): ` +
+      `${count(impact.selected.length)} to refresh, ${count(impact.review.length)} to review, ` +
+      `${count(impact.excluded.length)} excluded.`,
+  ];
+  if (impact.fallback) lines.push(`Fell back to every Page that cites a changed file: ${impact.fallback}.`);
+  if (impact.review.length > 0) {
+    lines.push(
+      "Review by hand (reached only through an import):",
+      ...impact.review.map((page) => `  ${page.slug} (confidence ${page.confidence})`),
+    );
+  }
+  for (const note of impact.uncertainty) lines.push(`Note: ${note}`);
+  return lines;
 }
 
 function slugList(args: ParsedArgs): string[] | undefined {

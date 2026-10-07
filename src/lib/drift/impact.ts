@@ -77,20 +77,23 @@ export type ImpactPolicy = {
 };
 
 /**
- * The production default. `tokensPerPage` is the COD-211 baseline diff run's
+ * The production default, chosen by the 21-case replay study (ADR-0068): it
+ * refreshes about what `symbol` does and lists for review the one affected
+ * Page every refresh policy missed. Depth 2 doubled the review list and
+ * caught nothing more. `tokensPerPage` is the COD-211 baseline diff run's
  * mean input, 94.8k tokens over 2 refreshed Pages.
  */
 export const DEFAULT_IMPACT_POLICY: Readonly<ImpactPolicy> = Object.freeze({
   mode: "expanded",
   depth: 1,
-  propagation: "direct",
+  propagation: "closure",
   edgeKinds: ["import" as const],
   minConfidence: 0.5,
   maxChangedFiles: 200,
   maxExpandedPages: 20,
   tokensPerPage: 47_000,
   revalidateNoise: false,
-  dependencies: "refresh",
+  dependencies: "review",
 });
 
 export function resolveImpactPolicy(overrides: Partial<ImpactPolicy> = {}): ImpactPolicy {

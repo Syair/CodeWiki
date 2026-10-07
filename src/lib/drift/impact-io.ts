@@ -14,7 +14,7 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
@@ -22,7 +22,15 @@ import { checkDriftForPaths } from "./affected";
 import { contentHash } from "./hash";
 import { indexSymbols } from "./symbol-index";
 import { langForPath } from "./treesitter";
-import type { ChangedFile, DirectState, ImpactPage, Importer } from "./impact";
+import {
+  planImpact,
+  type ChangedFile,
+  type DirectState,
+  type ImpactPage,
+  type ImpactPlan,
+  type ImpactPolicy,
+  type Importer,
+} from "./impact";
 
 const execFile = promisify(execFileCb);
 const SHA = /^[0-9a-f]{4,64}$/i;
@@ -33,11 +41,28 @@ async function git(cwd: string, args: string[]): Promise<string> {
   return stdout;
 }
 
+/** A file at a commit; `./` resolves the path from `root`, which may sit below the repository's top level. */
 async function showAt(root: string, sha: string, path: string): Promise<string | null> {
   try {
-    return await git(root, ["show", `${sha}:${path}`]);
+    return await git(root, ["show", `${sha}:./${path}`]);
   } catch {
     return null;
+  }
+}
+
+/**
+ * A revision name (`origin/main`, `HEAD~3`, a sha) resolved to the full sha
+ * of the commit it names. Anything shaped like an option is refused before
+ * git sees it.
+ */
+export async function resolveRevision(root: string, revision: string): Promise<string> {
+  if (!revision || revision.startsWith("-") || /[\s\0]/.test(revision)) {
+    throw new Error(`"${revision}" is not a revision`);
+  }
+  try {
+    return (await git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`])).trim();
+  } catch {
+    throw new Error(`"${revision}" names no commit in this repository`);
   }
 }
 
@@ -97,10 +122,19 @@ export function mostSpecific(
   };
 }
 
-/** `git diff --name-status -M` between two revisions, outside the wiki. */
-export async function changedFiles(root: string, before: string, after: string): Promise<ChangedFile[]> {
+/**
+ * `git diff --name-status -M` between two revisions, under `root` and with
+ * paths relative to it (`--relative`), as References name them, outside the
+ * wiki dir `wiki` (relative to `root`).
+ */
+export async function changedFiles(
+  root: string,
+  before: string,
+  after: string,
+  wiki: string = WIKI_DIR,
+): Promise<ChangedFile[]> {
   if (!SHA.test(before) || !SHA.test(after)) throw new Error("impact analysis needs two hex revisions");
-  const fields = (await git(root, ["diff", "--name-status", "-z", "-M", before, after])).split("\0");
+  const fields = (await git(root, ["diff", "--name-status", "-z", "-M", "--relative", before, after])).split("\0");
   const out: ChangedFile[] = [];
   for (let i = 0; i < fields.length; ) {
     const code = fields[i];
@@ -112,7 +146,7 @@ export async function changedFiles(root: string, before: string, after: string):
     const oldPath = renamed ? fields[i + 1] : undefined;
     const path = renamed ? fields[i + 2] : fields[i + 1];
     i += renamed ? 3 : 2;
-    if (!path || path === WIKI_DIR || path.startsWith(`${WIKI_DIR}/`)) continue;
+    if (!path || path === wiki || path.startsWith(`${wiki}/`)) continue;
     const status: ChangedFile["status"] = renamed
       ? "renamed"
       : code === "A"
@@ -203,7 +237,14 @@ export async function gatherImpactInput(input: {
   after: string;
 }): Promise<{ changes: ChangedFile[]; pages: ImpactPage[]; importers: Map<string, Importer[]> | null }> {
   const { root, wikiDir } = input;
-  const changes = await changedFiles(root, input.before, input.after);
+  // The wiki dir, as a path under root; outside root it cannot appear in the diff.
+  const wiki = relative(root, wikiDir).split("\\").join("/");
+  const changes = await changedFiles(
+    root,
+    input.before,
+    input.after,
+    wiki && !wiki.startsWith("..") && !isAbsolute(wiki) ? wiki : WIKI_DIR,
+  );
   const changedPaths = [...new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])))];
 
   const loaded = await loadWikiPages(wikiDir);
@@ -310,4 +351,19 @@ export async function gatherImpactInput(input: {
     importers = null;
   }
   return { changes, pages, importers };
+}
+
+/**
+ * The plan for the committed changes between two resolved revisions, read
+ * from the checkout at `target.cwd` (which should be at `after`), under the
+ * production policy unless one is given.
+ */
+export async function planBetween(
+  target: { cwd: string; wikiDir: string },
+  before: string,
+  after: string,
+  policy?: Partial<ImpactPolicy>,
+): Promise<ImpactPlan> {
+  const input = await gatherImpactInput({ root: target.cwd, wikiDir: target.wikiDir, before, after });
+  return planImpact({ revision: { before, after }, ...input, ...(policy ? { policy } : {}) });
 }

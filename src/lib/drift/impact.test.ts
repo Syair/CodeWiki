@@ -42,6 +42,9 @@ function plan(policy: Parameters<typeof planImpact>[0]["policy"], input: Partial
 
 const slugs = (list: { slug: string }[]) => list.map((p) => p.slug);
 
+/** The expansion as the study first ran it: dependency Pages refreshed, names followed directly. */
+const REFRESH_DEPENDENCIES = { dependencies: "refresh", propagation: "direct" } as const;
+
 describe("planImpact: the three policies", () => {
   it("file selects every Page citing a changed file", () => {
     const result = plan({ mode: "file" });
@@ -59,7 +62,7 @@ describe("planImpact: the three policies", () => {
   });
 
   it("expanded adds a Page whose cited declaration uses a changed name, and explains the chain", () => {
-    const result = plan({ mode: "expanded" });
+    const result = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES });
     const dependency = result.selected.find((p) => p.slug === "resolver");
     expect(dependency).toMatchObject({ reason: "dependency", confidence: 1 });
     expect(dependency?.evidence).toEqual([
@@ -95,12 +98,12 @@ describe("planImpact: the three policies", () => {
       ["src/resolve.ts", [{ path: "src/app.ts", mentions: ["bounded"], symbolMentions: { main: ["bounded"] } }]],
     ]);
     const pagesWithApp = [...pages, page("app", [{ path: "src/app.ts", symbol: "main" }], null)];
-    const direct = plan({ mode: "expanded", depth: 2 }, { importers: chained, pages: pagesWithApp });
+    const direct = plan({ mode: "expanded", depth: 2, ...REFRESH_DEPENDENCIES }, { importers: chained, pages: pagesWithApp });
     expect(direct.excluded.find((p) => p.slug === "resolver")).toMatchObject({ confidence: 0.25 });
     // Direct propagation looks for `acquire` again at the second hop, which app.ts never names.
     expect(direct.excluded.find((p) => p.slug === "app")).toMatchObject({ reason: "imports-only-unchanged" });
 
-    const closure = plan({ mode: "expanded", depth: 2, propagation: "closure" }, { importers: chained, pages: pagesWithApp });
+    const closure = plan({ mode: "expanded", depth: 2, dependencies: "refresh", propagation: "closure" }, { importers: chained, pages: pagesWithApp });
     expect(closure.selected.find((p) => p.slug === "resolver")).toMatchObject({ reason: "dependency", confidence: 1 });
     expect(closure.selected.find((p) => p.slug === "app")).toMatchObject({ reason: "dependency", confidence: 0.5 });
   });
@@ -150,7 +153,7 @@ describe("planImpact: the three policies", () => {
 describe("planImpact: change kinds", () => {
   it("treats a removed symbol as reaching its importers, and keeps a broken Page", () => {
     const removed = change("src/pool.ts", { changed: [], added: [], removed: ["acquire"] });
-    const result = plan({ mode: "expanded" }, {
+    const result = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES }, {
       changes: [removed],
       pages: [page("pool", [{ path: "src/pool.ts", symbol: "acquire" }], "broken"), ...pages.slice(2)],
     });
@@ -189,7 +192,7 @@ describe("planImpact: change kinds", () => {
       ["src/a.ts", [{ path: "src/b.ts", mentions: ["acquire"] }]],
       ["src/b.ts", [{ path: "src/a.ts", mentions: ["acquire"] }, { path: "src/pool.ts", mentions: ["acquire"] }]],
     ]);
-    const result = plan({ mode: "expanded", depth: 2 }, {
+    const result = plan({ mode: "expanded", depth: 2, ...REFRESH_DEPENDENCIES }, {
       importers: cycle,
       pages: [page("a", [{ path: "src/a.ts" }], null), page("b", [{ path: "src/b.ts" }], null)],
     });
@@ -277,11 +280,14 @@ describe("identity and configuration", () => {
   it("records the policy, versioned, with bounded values", () => {
     expect(resolveImpactPolicy({ depth: 9, minConfidence: 3 })).toMatchObject({ depth: 2, minConfidence: 1 });
     expect(plan(undefined).policy).toEqual(DEFAULT_IMPACT_POLICY);
+    // The replay study's choice (ADR-0068): closure at one hop, dependents to review.
+    expect(DEFAULT_IMPACT_POLICY).toMatchObject({ mode: "expanded", depth: 1, propagation: "closure", dependencies: "review", revalidateNoise: false });
+    expect(slugs(plan(undefined).review)).toEqual(["resolver", "resolver-file"]);
     expect(plan(undefined).version).toBe(1);
   });
 
   it("summarizes for a trace without evidence chains", () => {
-    const full = plan({ mode: "expanded" });
+    const full = plan({ mode: "expanded", ...REFRESH_DEPENDENCIES });
     const summary = impactPlanSummary(full);
     expect(summary.selected[0]).toEqual({
       slug: "pool",

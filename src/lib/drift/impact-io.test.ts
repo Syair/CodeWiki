@@ -8,7 +8,14 @@ import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import { captureReferenceHashes } from "./capture";
 import { planImpact } from "./impact";
-import { changedFiles, declarationReach, gatherImpactInput, mostSpecific, withoutComments } from "./impact-io";
+import {
+  changedFiles,
+  declarationReach,
+  gatherImpactInput,
+  mostSpecific,
+  resolveRevision,
+  withoutComments,
+} from "./impact-io";
 
 const exec = promisify(execCb);
 
@@ -242,7 +249,11 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
       },
     ]);
 
-    const plan = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded" } });
+    const plan = planImpact({
+      revision: { before, after },
+      ...input,
+      policy: { mode: "expanded", propagation: "direct", dependencies: "refresh" },
+    });
     const selected = new Map(plan.selected.map((p) => [p.slug, p]));
     // Stale only through a member it does not cite, or through a comment: noise, still refreshed by default.
     expect(selected.get("pool-class")).toMatchObject({ reason: "direct-stale", noise: true });
@@ -261,7 +272,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     const closure = planImpact({
       revision: { before, after },
       ...input,
-      policy: { mode: "expanded", propagation: "closure", depth: 2 },
+      policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "refresh" },
     });
     const reached = new Map(closure.selected.map((p) => [p.slug, p]));
     expect(reached.get("lending")).toMatchObject({ reason: "dependency", confidence: 1 });
@@ -272,7 +283,56 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
     ]);
     expect(closure.excluded.find((p) => p.slug === "idling")).toMatchObject({ confidence: 0.25 });
 
+    // The default lists what the call chain reaches for review, one hop out.
+    const byDefault = planImpact({ revision: { before, after }, ...input });
+    expect(byDefault.review.map((p) => p.slug)).toEqual(["borrowing", "lending"]);
+    expect(byDefault.selected.map((p) => p.slug)).not.toContain("borrowing");
+
     const quiet = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded", revalidateNoise: true } });
     expect(quiet.revalidate.map((p) => p.slug)).toEqual(["picking", "pool-class"]);
+  });
+});
+
+/**
+ * A source root below the repository's top level: References are relative to
+ * it, so the diff must be too, and a change outside it is no change of its.
+ */
+describe("changedFiles under a nested source root", { timeout: 30_000 }, () => {
+  let dir: string;
+  let before: string;
+  let after: string;
+
+  beforeAll(async () => {
+    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-nested-")));
+    await git(dir, "init -q -b main");
+    await mkdir(join(dir, "pkg", ".codewiki"), { recursive: true });
+    await writeFile(join(dir, "pkg", "lib.ts"), "export function f(): number {\n  return 1;\n}\n", "utf8");
+    await writeFile(join(dir, "outside.ts"), "export const o = 1;\n", "utf8");
+    await writeFile(join(dir, "pkg", ".codewiki", "p.mdx"), "---\ntitle: p\n---\n", "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "one"');
+    before = await git(dir, "rev-parse HEAD");
+    await writeFile(join(dir, "pkg", "lib.ts"), "export function f(): number {\n  return 2;\n}\n", "utf8");
+    await writeFile(join(dir, "outside.ts"), "export const o = 2;\n", "utf8");
+    await writeFile(join(dir, "pkg", ".codewiki", "p.mdx"), "---\ntitle: q\n---\n", "utf8");
+    await git(dir, "add -A");
+    await git(dir, 'commit -q -m "two"');
+    after = await git(dir, "rev-parse HEAD");
+  }, 30_000);
+
+  afterAll(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("names paths as References under the source root do, and reads both sides from there", async () => {
+    const changes = await changedFiles(join(dir, "pkg"), before, after);
+    expect(changes).toEqual([{ path: "lib.ts", status: "modified", symbols: { changed: ["f"], added: [], removed: [] } }]);
+  });
+
+  it("resolves a revision name to the full sha, and refuses an option or an unknown name", async () => {
+    await expect(resolveRevision(dir, "HEAD~1")).resolves.toBe(before);
+    await expect(resolveRevision(join(dir, "pkg"), "main")).resolves.toBe(after);
+    await expect(resolveRevision(dir, "--output=x")).rejects.toThrow("is not a revision");
+    await expect(resolveRevision(dir, "no-such-branch")).rejects.toThrow("names no commit");
   });
 });

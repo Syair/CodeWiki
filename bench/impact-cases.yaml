@@ -10,7 +10,9 @@
 # the wiki for prose-only Pages no policy proposes. An adjudicator then read
 # every disagreement and every affected verdict against the diff and the Page.
 # The panel was an Agent panel, not a person; the per-Page reasons are in
-# bench/experiments/cod-210/gold.json. Gold asks one question: would the Page,
+# bench/experiments/cod-210/gold.json. A second round, run the same way, labeled
+# the Pages that only closure propagation reaches (each case's
+# `dependencyRound` in gold.json). Gold asks one question: would the Page,
 # as written at `before`, mislead a reader about the code at `after`?
 # `unaffected` lists the candidates judged to stay true; a selected Page in
 # neither list is reported as unlabeled.
@@ -65,7 +67,7 @@ cases:
     note: "The commit hardens scoped mode inside createRepositoryToolExecutor (src/lib/agents/repository-tools.ts). Scope roots and scoped files are now checked by realpath, and read_file and search_text go through a canonical path, with new internal helpers mapBounded, canonicalScopeRoots, canonicalInScope and CanonicalScopeRoot. deepseek-agent-adapter describes the executor only at a summary level that stays true: it…"
     gold:
       affected: []
-      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle]
+      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle, category-migration-script, how-codewiki-runs-an-agent]
   - id: area-assignment-frontier
     before: "895fb1b"
     after: "858c5b9"
@@ -81,7 +83,7 @@ cases:
     note: "The commit changes the Agent's search_text in two files. It streams whole files through a new scanSourceFile, with no 200 KB cap and no early stop, adds the filesFailed/responseTruncated/scanComplete result fields, and refactors readCappedSourceFile onto a private resolveSourcePath without changing its behavior."
     gold:
       affected: []
-      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive, sourcewireresponse-type]
+      unaffected: [deepseek-agent-adapter, deepseek-credential-lifecycle, source-window-primitive, sourcewireresponse-type, how-codewiki-runs-an-agent, category-migration-script]
   - id: repair-evidence-attest
     before: "736c955"
     after: "d26719b"
@@ -89,7 +91,7 @@ cases:
     note: "applyRepair now discards proposal/wire hashes and carries only the persisted original's evidence (new anchorOnly/carryPersistedEvidence helpers), which falsifies broken-reference-repair's claim that applyRepair writes whatever hashes travel on the replacement. The reader-shell and write-primitives Pages only make overview claims (no re-stamp, resurfaces as Stale, writes with overwrite: true), and those stay true."
     gold:
       affected: [broken-reference-repair]
-      unaffected: [drift-detection-the-reader-shell, page-write-primitives]
+      unaffected: [drift-detection-the-reader-shell, page-write-primitives, project-apis]
   - id: graph-deleted-nodes
     before: "2668add"
     after: "c3cdb5e"
@@ -97,7 +99,7 @@ cases:
     note: "importGraphContentIdentity now leaves files that are deleted from the working tree without staging out of its `tracked` walk, so the coverage graph no longer lists them as nodes, while the bootstrap's listTrackedFiles walk is unchanged; this falsifies only live-coverage-computation's claim that coverage and the bootstrap run the same walk and 'can never disagree'. repository-content-identity and the other Pages…"
     gold:
       affected: [live-coverage-computation]
-      unaffected: [coverage-dashboard-2, coverage-map-projection, coverage-map-viewer, gap-list-2, outline-proposal-reuse, planning-lifecycle-operations, repository-content-identity, role-vs-type-the-adr-0032-split, scout-ahead-speculation]
+      unaffected: [coverage-dashboard-2, coverage-map-projection, coverage-map-viewer, gap-list-2, outline-proposal-reuse, planning-lifecycle-operations, repository-content-identity, role-vs-type-the-adr-0032-split, scout-ahead-speculation, agent-capacity-pool, code-graph-area-bootstrap, consolidate-review-screen, consolidation-merge-re-parent-discard, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-retry-route, page-generation-growth-indexing, plan-page-entry, planning-brief, refresh-areas, token-usage-estimation]
   - id: max-areas-ceiling
     before: "dec1e39"
     after: "990ccc2"
@@ -161,7 +163,7 @@ cases:
     note: "This perf refactor of planning-slices.ts builds one sorted PlanningEdgeIndex in place of the per-slice edge rescans, removes the uncited buildAdjacency, adds an optional test observer, memoizes assembly and replaces the context-shrink loop with a binary search. The cited connectedComponents, oneHopContext and areaMembership still resolve, and the slices, edges and Boundary seeds come out the same."
     gold:
       affected: []
-      unaffected: [agent-capacity-pool, areafilesfromreferences, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation]
+      unaffected: [agent-capacity-pool, areafilesfromreferences, code-graph-area-bootstrap, coverage-dashboard-2, coverage-driven-planning-batch, outline-pipeline-plan-phase, outline-proposal-reuse, plan-page-entry, planning-brief, planning-lifecycle-operations, planning-slices-selection-algorithm, role-vs-type-the-adr-0032-split, scout-ahead-speculation, token-usage-estimation, outline-retry-route, project-apis, root-route-error-recovery]
   - id: dirty-files-relative
     before: "a6e3bcc"
     after: "3605e4c"

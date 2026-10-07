@@ -90,11 +90,23 @@
     "affected": [],
     "unaffected": [
       "deepseek-agent-adapter",
-      "deepseek-credential-lifecycle"
+      "deepseek-credential-lifecycle",
+      "category-migration-script",
+      "how-codewiki-runs-an-agent"
     ],
     "uncertain": [],
     "disagreements": [],
-    "note": "The commit hardens scoped mode inside createRepositoryToolExecutor (src/lib/agents/repository-tools.ts). Scope roots and scoped files are now checked by realpath, and read_file and search_text go through a canonical path, with new internal helpers mapBounded, canonicalScopeRoots, canonicalInScope and CanonicalScopeRoot. deepseek-agent-adapter describes the executor only at a summary level that stays true: it normalizes scoped paths, drops invalid entries, rejects reads and searches outside the file universe, bounds output and has three tools. Its citations still resolve, and the page never claims lexical-only matching or mentions symlinks. deepseek-credential-lifecycle never touches repository tools. Both annotators judged both pages unaffected and I confirmed it, so the gold has no affected Pages."
+    "note": "The commit hardens scoped mode inside createRepositoryToolExecutor (src/lib/agents/repository-tools.ts). Scope roots and scoped files are now checked by realpath, and read_file and search_text go through a canonical path, with new internal helpers mapBounded, canonicalScopeRoots, canonicalInScope and CanonicalScopeRoot. deepseek-agent-adapter describes the executor only at a summary level that stays true: it normalizes scoped paths, drops invalid entries, rejects reads and searches outside the file universe, bounds output and has three tools. Its citations still resolve, and the page never claims lexical-only matching or mentions symlinks. deepseek-credential-lifecycle never touches repository tools. Both annotators judged both pages unaffected and I confirmed it, so the gold has no affected Pages.",
+    "dependencyRound": {
+      "note": "COD-165 hardens createRepositoryToolExecutor's scoped policy in src/lib/agents/repository-tools.ts: it adds realpath-canonical scope roots, symlink-escape filtering, and a use-time recheck for read_file/search_text, with the signature and full mode unchanged. Neither primary Page discusses scoped enforcement, and the one Page that summarizes it (deepseek-agent-adapter) stays true at its level and keeps resolving citations, so the gold has no affected Pages.",
+      "labeled": 2,
+      "disagreements": [
+        {
+          "slug": "deepseek-agent-adapter",
+          "resolution": "Both annotators flagged this Page as prose-only and labeled it uncertain. I resolved it to unaffected, so it is dropped from the gold. Read at BEFORE, its only claims about the executor are four. (1) createRepositoryToolExecutor 'normalizes scoped paths, drops invalid entries, rejects reads and searches outside the resulting file universe, and bounds both individual and invocation-wide tool output'. (2) Hard file-level enforcement for scoped/full comes from that executor. (3) The capability purpose is 'bounded read-only repository tool executor with full or scoped path access'. (4) DEEPSEEK_REPOSITORY_TOOLS declares list_files/search_text/read_file. At AFTER every one stays literally true under any reading: missing or escaping scope roots are additional 'invalid entries' that get dropped; the universe is still filtered and reads and searches outside it are still rejected; full mode is unchanged; the signature is unchanged. All cited names (repository-tools.ts, DEEPSEEK_REPOSITORY_TOOLS, RepositoryToolExecutor, createRepositoryToolExecutor) still resolve. The new realpath/canonical containment, the use-time recheck, and the filesFailed counting for search are hardening below the Page's one-sentence level, done through new internal helpers (canonicalScopeRoots, canonicalInScope, mapBounded) the Page has no reason to name. The sentence is a summary, not a closed enumeration of steps. The change also makes the Page's 'hard file-level enforcement' claim more true: before, a symlink could escape the lexical check, so any gap was pre-existing, not introduced. The claims are not ambiguous about the changed detail because they hold either way, so uncertain is not warranted. I also checked source-window-primitive, the other Page about path containment: it does not describe repository-tools, and openSourceWindow/scanSourceFile are untouched."
+        }
+      ]
+    }
   },
   {
     "id": "area-assignment-frontier",
@@ -123,11 +135,18 @@
       "deepseek-agent-adapter",
       "deepseek-credential-lifecycle",
       "source-window-primitive",
-      "sourcewireresponse-type"
+      "sourcewireresponse-type",
+      "how-codewiki-runs-an-agent",
+      "category-migration-script"
     ],
     "uncertain": [],
     "disagreements": [],
-    "note": "The commit changes the Agent's search_text in two files. It streams whole files through a new scanSourceFile, with no 200 KB cap and no early stop, adds the filesFailed/responseTruncated/scanComplete result fields, and refactors readCappedSourceFile onto a private resolveSourcePath without changing its behavior. At BEFORE no Page describes search_text's scanning, truncation or result shape, and every claim and citation on the Pages that cite repository-tools.ts or window.ts (three tools, scope rejection, bounded output, openSourceWindow's containment order, errno mapping, byte and line caps, wire.ts type-only import) still holds at AFTER, so I agree with both annotators that no Page is affected."
+    "note": "The commit changes the Agent's search_text in two files. It streams whole files through a new scanSourceFile, with no 200 KB cap and no early stop, adds the filesFailed/responseTruncated/scanComplete result fields, and refactors readCappedSourceFile onto a private resolveSourcePath without changing its behavior. At BEFORE no Page describes search_text's scanning, truncation or result shape, and every claim and citation on the Pages that cite repository-tools.ts or window.ts (three tools, scope rejection, bounded output, openSourceWindow's containment order, errno mapping, byte and line caps, wire.ts type-only import) still holds at AFTER, so I agree with both annotators that no Page is affected.",
+    "dependencyRound": {
+      "note": "COD-118 changes search_text so it streams every candidate file in full through a new scanSourceFile and resolveSourcePath in window.ts. It also adds filesFailed, responseTruncated and scanComplete, and redefines filesSearched and truncated. No Page at BEFORE describes search_text internals, its response fields or its byte cap: the two primary candidates make only claims that stay true, as do the uncandidated deepseek-agent-adapter, source-window-primitive and sourcewireresponse-type Pages, and all their citations still resolve, so the gold has no affected Pages.",
+      "labeled": 2,
+      "disagreements": []
+    }
   },
   {
     "id": "repair-evidence-attest",
@@ -142,11 +161,17 @@
     ],
     "unaffected": [
       "drift-detection-the-reader-shell",
-      "page-write-primitives"
+      "page-write-primitives",
+      "project-apis"
     ],
     "uncertain": [],
     "disagreements": [],
-    "note": "applyRepair now discards proposal/wire hashes and carries only the persisted original's evidence (new anchorOnly/carryPersistedEvidence helpers), which falsifies broken-reference-repair's claim that applyRepair writes whatever hashes travel on the replacement. The reader-shell and write-primitives Pages only make overview claims (no re-stamp, resurfaces as Stale, writes with overwrite: true), and those stay true."
+    "note": "applyRepair now discards proposal/wire hashes and carries only the persisted original's evidence (new anchorOnly/carryPersistedEvidence helpers), which falsifies broken-reference-repair's claim that applyRepair writes whatever hashes travel on the replacement. The reader-shell and write-primitives Pages only make overview claims (no re-stamp, resurfaces as Stale, writes with overwrite: true), and those stay true.",
+    "dependencyRound": {
+      "note": "COD-140 makes applyRepair drop all hashes on the replacement Reference and carry over only the evidence already persisted on the original. broken-reference-repair (prose-only, cites applyRepair) explicitly says applyRepair keeps whatever hashes the replacement carries, so it is affected. The only primary candidate, project-apis, describes the apply route only at the re-point/reject-stale level, which still holds, so it is unaffected.",
+      "labeled": 2,
+      "disagreements": []
+    }
   },
   {
     "id": "graph-deleted-nodes",
@@ -168,11 +193,28 @@
       "planning-lifecycle-operations",
       "repository-content-identity",
       "role-vs-type-the-adr-0032-split",
-      "scout-ahead-speculation"
+      "scout-ahead-speculation",
+      "agent-capacity-pool",
+      "code-graph-area-bootstrap",
+      "consolidate-review-screen",
+      "consolidation-merge-re-parent-discard",
+      "coverage-driven-planning-batch",
+      "outline-pipeline-plan-phase",
+      "outline-retry-route",
+      "page-generation-growth-indexing",
+      "plan-page-entry",
+      "planning-brief",
+      "refresh-areas",
+      "token-usage-estimation"
     ],
     "uncertain": [],
     "disagreements": [],
-    "note": "importGraphContentIdentity now leaves files that are deleted from the working tree without staging out of its `tracked` walk, so the coverage graph no longer lists them as nodes, while the bootstrap's listTrackedFiles walk is unchanged; this falsifies only live-coverage-computation's claim that coverage and the bootstrap run the same walk and 'can never disagree'. repository-content-identity and the other Pages either document the unchanged repositoryContentKey or describe the universe only at summary level."
+    "note": "importGraphContentIdentity now leaves files that are deleted from the working tree without staging out of its `tracked` walk, so the coverage graph no longer lists them as nodes, while the bootstrap's listTrackedFiles walk is unchanged; this falsifies only live-coverage-computation's claim that coverage and the bootstrap run the same walk and 'can never disagree'. repository-content-identity and the other Pages either document the unchanged repositoryContentKey or describe the universe only at summary level.",
+    "dependencyRound": {
+      "note": "importGraphContentIdentity now removes tracked files deleted from the working tree without staging from the `tracked` walk that the Coverage and planning import graph builds over, while the Area bootstrap's listTrackedFiles walk is unchanged. Both annotators agree, and I confirmed, that none of the 12 primary candidates makes a claim at that level, and that the uncited prose-only Page live-coverage-computation is affected because it says the Coverage universe and the bootstrap partition are the same `git ls-files` computation and can never disagree.",
+      "labeled": 13,
+      "disagreements": []
+    }
   },
   {
     "id": "max-areas-ceiling",
@@ -330,11 +372,19 @@
       "planning-slices-selection-algorithm",
       "role-vs-type-the-adr-0032-split",
       "scout-ahead-speculation",
-      "token-usage-estimation"
+      "token-usage-estimation",
+      "outline-retry-route",
+      "project-apis",
+      "root-route-error-recovery"
     ],
     "uncertain": [],
     "disagreements": [],
-    "note": "This perf refactor of planning-slices.ts builds one sorted PlanningEdgeIndex in place of the per-slice edge rescans, removes the uncited buildAdjacency, adds an optional test observer, memoizes assembly and replaces the context-shrink loop with a binary search. The cited connectedComponents, oneHopContext and areaMembership still resolve, and the slices, edges and Boundary seeds come out the same. No Page describes the edge scans or the shrink loop, so the annotators' unanimous all-unaffected verdict holds."
+    "note": "This perf refactor of planning-slices.ts builds one sorted PlanningEdgeIndex in place of the per-slice edge rescans, removes the uncited buildAdjacency, adds an optional test observer, memoizes assembly and replaces the context-shrink loop with a binary search. The cited connectedComponents, oneHopContext and areaMembership still resolve, and the slices, edges and Boundary seeds come out the same. No Page describes the edge scans or the shrink loop, so the annotators' unanimous all-unaffected verdict holds.",
+    "dependencyRound": {
+      "note": "This commit only changes internals in planning-slices.ts. It replaces the uncited buildAdjacency with a sorted edge index, swaps the linear context-shrink loop for a bounded binary search that still covers the 24-file context range, and adds a test-only observer. None of the three primary Pages (outline-retry-route, project-apis, root-route-error-recovery) says anything about slice construction. No wiki Page describes the shrink loop or the adjacency internals. The slice-level Pages' claims about families, ordering, edges and their citations stay true, so the gold has nothing affected.",
+      "labeled": 3,
+      "disagreements": []
+    }
   },
   {
     "id": "dirty-files-relative",

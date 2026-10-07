@@ -15,6 +15,34 @@ const candidate = z.object({
   lagCommits: z.number().int().nullable(),
 });
 
+const impactPage = z.object({ slug: z.string(), confidence: z.number(), evidenceId: z.string() });
+
+/**
+ * With `--since`, the impact plan that scoped the selection (COD-210): what
+ * changed, which Pages it would refresh and why, which it lists for review,
+ * which it excluded, and what it could not see. `planId` names the full plan,
+ * evidence chains included, which a dry run reproduces exactly.
+ */
+const impact = z.object({
+  version: z.number().int(),
+  planId: z.string(),
+  mode: z.string(),
+  revision: z.object({ before: z.string(), after: z.string() }),
+  changed: z.object({ files: z.number().int(), withSymbols: z.number().int(), unsupported: z.array(z.string()) }),
+  selected: z.array(impactPage.extend({ reason: z.string() })),
+  excluded: z.array(z.object({ slug: z.string(), reason: z.string(), confidence: z.number() })),
+  revalidate: z.array(z.string()),
+  review: z.array(impactPage),
+  fallback: z.string().nullable(),
+  estimate: z.object({
+    agentCalls: z.number().int(),
+    inputTokens: z.number(),
+    agentCallsAvoided: z.number().int(),
+    inputTokensAvoided: z.number(),
+  }),
+  uncertainty: z.array(z.string()),
+});
+
 const pageOutcome = z.object({
   slug: z.string(),
   status: z.string(),
@@ -42,6 +70,8 @@ export const SweepReportSchema = z.object({
     ),
     deferred: z.array(candidate),
   }),
+  /** Present only with `--since`. Optional, so records written before it still parse. */
+  impact: impact.optional(),
   caps: z.object({
     maxPages: z.number().int().positive().nullable(),
     maxAgentCalls: z.number().int().positive().nullable(),

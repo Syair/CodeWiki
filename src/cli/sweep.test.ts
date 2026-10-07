@@ -64,6 +64,7 @@ const METRICS = {
 describe("codewiki sweep", { timeout: 30_000 }, () => {
   let scratch: HermeticScratch;
   let repo: string;
+  let wikiCommit: string;
 
   async function sweep(argv: string[], d: SweepDeps, opts: { interactive?: boolean } = {}) {
     let stdout = "";
@@ -91,7 +92,7 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
       ["a", "b", "c", "d"].map((name) => [`src/${name}.ts`, `export const ${name} = 1;\n`]),
     );
     const first = (await commit(repo, files, "code", 1_700_000_000)).slice(0, 12);
-    await commit(
+    wikiCommit = await commit(
       repo,
       {
         ".codewiki/partly.mdx": page("partly", first, ["src/a.ts", "src/b.ts", "src/c.ts"]),
@@ -245,7 +246,42 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
     expect(SweepReportSchema.parse(JSON.parse(stdout)).run?.pages[0]?.status).toBe("invalid");
   });
 
-  it("refuses refresh-only flags without --refresh, and malformed caps and slugs", async () => {
+  it("scopes the sweep to the impact plan of --since, carrying the plan in the record", async () => {
+    scratch.stubForCodeUnderTest();
+    const d = deps(async () => {
+      throw new Error("no refresh in a dry run");
+    });
+    const { code, stdout } = await sweep(["--since", wikiCommit, "--json"], d);
+    expect(code).toBe(EXIT.ok);
+    const report = SweepReportSchema.parse(JSON.parse(stdout));
+    // The commit after the wiki changed a.ts and d.ts: both Pages cite one.
+    expect(report.impact?.revision.before).toBe(wikiCommit);
+    expect(report.impact?.changed.files).toBe(2);
+    expect(report.impact?.selected.map((p) => p.slug).sort()).toEqual(["partly", "wholly"]);
+    // The plan picks `wholly`; its verdict still sends it to regenerate.
+    expect(report.selection.selected.map((p) => p.slug)).toEqual(["partly"]);
+    expect(report.selection.skipped).toEqual([expect.objectContaining({ slug: "wholly", reason: "regenerate" })]);
+
+    const again = await sweep(["--since", wikiCommit, "--json"], d);
+    expect(SweepReportSchema.parse(JSON.parse(again.stdout)).impact?.planId).toBe(report.impact?.planId);
+
+    const text = await sweep(["--since", wikiCommit], d);
+    expect(text.stdout).toContain(`plan ${report.impact?.planId.slice(0, 12)}`);
+    expect(text.stdout).toContain("2 Pages to refresh");
+  });
+
+  it("scopes to nothing when the commits since --since reach no Page", async () => {
+    scratch.stubForCodeUnderTest();
+    const { code, stdout } = await sweep(["--since", "HEAD", "--json"], deps(async () => {
+      throw new Error("unreachable");
+    }));
+    expect(code).toBe(EXIT.ok);
+    const report = SweepReportSchema.parse(JSON.parse(stdout));
+    expect(report.impact?.changed.files).toBe(0);
+    expect(report.selection.selected).toEqual([]);
+  });
+
+  it("refuses refresh-only flags without --refresh, and malformed caps, slugs and revisions", async () => {
     const d = deps(async () => {
       throw new Error("unreachable");
     });
@@ -255,6 +291,9 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
       ["--max-pages", "0"],
       ["--max-pages", "2.5"],
       ["--pages", "Not A Slug"],
+      ["--since", "HEAD", "--pages", "partly"],
+      ["--since", "no-such-revision"],
+      ["--since", "HEAD --all"],
       ["extra"],
     ]) {
       const { code } = await sweep(argv, d);
