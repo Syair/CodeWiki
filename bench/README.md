@@ -135,12 +135,43 @@ absent — that step is the entire reason this is not automated.
 | --- | --- | --- | --- |
 | aggregate JSON + Markdown report | `bench/results/<runId>/` | blessed only | no |
 | per-trial JSONL | `bench/results/<runId>/` | blessed only | no |
-| full transcripts | `bench/transcripts/` | never | yes |
+| per-trial traces | `bench/traces/<runId>/` | never | no (repository paths) |
+| full transcripts (`--transcripts`, seeding) | `bench/transcripts/<runId>/` | never | yes, redacted |
 
 The privacy boundary is the *file*, not a per-field redaction pass — a field
 added later inherits the wrong default under redaction, and the right one under
 location. CodeWiki can be pointed at any repository through `CODEWIKI_TARGET`, so
 a record that is only safe because "we measure ourselves" is not safe.
+
+### Traces (COD-209)
+
+Every trial writes one JSONL trace (`src/lib/bench/trace.ts`, schema version 1):
+the case and treatment, then per Agent invocation its provider rounds (latency,
+finish, usage), transient retries (cause only), and tool calls (tool, bounded
+outcome, result size, latency, and for `read_file` the file and line window the
+tool resolved), then validation attempts and the trial's result. A prompt
+appears only as a digest and a length. No prompt, tool argument, search query,
+tool result, source text, reasoning, or provider prose is ever recorded.
+
+The trace is also where read-path `Recall@3`/`Recall@5`/reciprocal rank come
+from, scored against the unique files of a `flow` case's required gold. They
+are `unavailable`, never zero, for `qa` (Ask reads Pages), for any CLI
+invocation (its reads happen where no tool event sees them), and for a trace
+capped at 2,000 events.
+
+```bash
+pnpm bench:trace                 # traced runs, newest first
+pnpm bench:trace <runId>         # one block per trial
+pnpm bench:trace <runA> <runB>   # two runs, case by case
+```
+
+The reader tolerates a crashed run's partial file and skips event kinds a newer
+CodeWiki added; a different schema version is refused rather than misread.
+
+Transcripts are opt-in for `pnpm bench` (`--transcripts`) and always on for
+`pnpm bench:seed`. Both redact every configured API credential (environment and
+Model Setup) plus `sk-…` and bearer-token shapes. Traces and transcripts each
+keep the newest 20 runs.
 
 ## Known gaps
 
@@ -150,11 +181,10 @@ a record that is only safe because "we measure ourselves" is not safe.
   (`src/lib/drift/affected.ts:35`) to identify affected Pages, and an anchor
   that checks out `shaAfter` then restores `.codewiki/` from `shaBefore` — the
   wiki describes the old code, which is the whole point of the workflow.
-- **Tool-event capture.** Repository-tool telemetry buckets calls by tool name
-  and records no paths, so read-path `Recall@K` has no producer and every trial
-  reports `toolRetrieval: unavailable`. This belongs to COD-209, which
-  therefore wants to land before COD-207 and COD-211 — those two move the read
-  path, and this is the signal that would show it.
+- **Read-path retrieval needs the API transport.** A CLI Agent's reads are
+  internal to its process, so reference configs report `toolRetrieval:
+  unavailable`. COD-207 and COD-211 move the read path; compare their runs
+  against the DeepSeek baseline with `pnpm bench:trace`.
 - **`qa` is wiki-scoped.** Ask reads Pages and never source (ADR-0052), so its
   gold is Pages. COD-205's wording asks for "supporting files and symbols";
   `flow` and `diff` are where repository evidence is actually measured. A

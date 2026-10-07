@@ -24,7 +24,7 @@
  * Unlike the published MCP bundle (ADR-0020) this artifact never ships, so
  * depending on the repository's own `node_modules` at runtime is free.
  *
- * Run via: pnpm bench / pnpm bench:seed
+ * Run via: pnpm bench / pnpm bench:seed / pnpm bench:trace
  */
 
 import { build } from "esbuild";
@@ -37,6 +37,7 @@ await build({
   entryPoints: [
     join(root, "scripts", "bench.ts"),
     join(root, "scripts", "bench-seed.ts"),
+    join(root, "scripts", "bench-trace.ts"),
   ],
   outdir: join(root, ".bench"),
   outExtension: { ".js": ".mjs" },

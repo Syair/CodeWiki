@@ -162,6 +162,26 @@ describe("aggregateCase", () => {
     expect(a.efficiency.durationMs.p50).toBe(25_000);
   });
 
+  it("aggregates read-path retrieval only when every trial's trace observed it", () => {
+    const observed = (recallAt5: number) =>
+      trial({
+        toolRetrieval: {
+          source: "provider",
+          value: { recallAt3: recallAt5, recallAt5, reciprocalRank: 1 },
+        },
+      });
+
+    const all = aggregateCase([observed(1), observed(0.5)]);
+    expect(all.retrieval.recallAt5).toEqual({
+      source: "provider",
+      value: { p50: 1, p95: 1, mean: 0.75 },
+    });
+
+    const partial = aggregateCase([observed(1), trial()]);
+    expect(partial.retrieval.recallAt5).toEqual({ source: "unavailable" });
+    expect(partial.retrieval.reciprocalRank).toEqual({ source: "unavailable" });
+  });
+
   it("throws on an empty trial list rather than reporting a vacuous case", () => {
     expect(() => aggregateCase([])).toThrow(/empty/i);
   });

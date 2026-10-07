@@ -84,6 +84,16 @@ function usageField(
     : { source: trial.usage.source, value: trial.usage.value[field] };
 }
 
+/** Project one read-path retrieval field, carrying its provenance. */
+function retrievalField(
+  trial: BenchTrial,
+  field: "recallAt5" | "reciprocalRank",
+): Observed<number> {
+  return trial.toolRetrieval.source === "unavailable"
+    ? { source: "unavailable" }
+    : { source: trial.toolRetrieval.source, value: trial.toolRetrieval.value[field] };
+}
+
 /**
  * Aggregate every trial of one case.
  *
@@ -125,6 +135,10 @@ export function aggregateCase(trials: readonly BenchTrial[]): CaseAggregate {
       apiRounds: observedDistribution(trials.map((t) => t.telemetry.apiRounds)),
       inputTokens: observedDistribution(trials.map((t) => usageField(t, "inputTokens"))),
       outputTokens: observedDistribution(trials.map((t) => usageField(t, "outputTokens"))),
+    },
+    retrieval: {
+      recallAt5: observedDistribution(trials.map((t) => retrievalField(t, "recallAt5"))),
+      reciprocalRank: observedDistribution(trials.map((t) => retrievalField(t, "reciprocalRank"))),
     },
     failures,
   };

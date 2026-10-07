@@ -29,6 +29,7 @@ pnpm mcp:dev             # Build the MCP bundle and run it (scripts/mcp-dev.mjs;
 pnpm bench --set smoke   # Agent benchmark against gold evidence (COD-205); see bench/README.md
 pnpm bench --set blessed # The baseline run — writes committed results under bench/results/
 pnpm bench:seed --case ID --agent claude --model opus --effort max --runs 3   # Gold candidates; see bench/ANNOTATING.md
+pnpm bench:trace <runA> [runB]   # Inspect one run's per-trial traces, or compare two case by case (COD-209)
 ```
 
 Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.

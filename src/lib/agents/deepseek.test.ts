@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent, MAX_TOOL_ROUNDS } from "./deepseek";
 
 const json = (body: unknown, status = 200) =>
@@ -457,5 +458,157 @@ describe("createDeepSeekAgent", () => {
     expect(createTools).not.toHaveBeenCalled();
     expect(execute).toHaveBeenCalledWith("search_wiki", '{"query":"drift"}');
     expect(response.invocation?.toolCalls).toEqual({ search_wiki: 1 });
+  });
+});
+
+describe("createDeepSeekAgent trace events (COD-209)", () => {
+  const toolRound = (calls: { id: string; name: string; args: string }[]) =>
+    json({
+      choices: [
+        {
+          finish_reason: "tool_calls",
+          message: {
+            role: "assistant",
+            content: null,
+            reasoning_content: "secret reasoning",
+            tool_calls: calls.map((call) => ({
+              id: call.id,
+              type: "function",
+              function: { name: call.name, arguments: call.args },
+            })),
+          },
+        },
+      ],
+      usage: { prompt_tokens: 10, completion_tokens: 4 },
+    });
+
+  it("emits each round, retry and tool call, with no argument or result text", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      if (request === 1) return json({}, 429);
+      if (request === 2) {
+        return toolRound([
+          { id: "1", name: "read_file", args: '{"path":"src/a.ts"}' },
+          { id: "2", name: "search_text", args: '{"query":"private needle"}' },
+          { id: "3", name: "invented_tool", args: "{}" },
+        ]);
+      }
+      return completion("answer", { prompt_tokens: 20, completion_tokens: 6 });
+    }) as typeof fetch;
+    const results: Record<string, string> = {
+      read_file: JSON.stringify({
+        ok: true,
+        window: { path: "src/a.ts", startLine: 1, endLine: 3, body: "source text", truncated: false },
+      }),
+      search_text: JSON.stringify({
+        ok: true,
+        matches: [{ path: "src/b.ts", line: 2, text: "private needle" }],
+        truncated: false,
+      }),
+      invented_tool: JSON.stringify({ ok: false, error: "Unknown repository tool: invented_tool" }),
+    };
+    const events: AgentTraceEvent[] = [];
+    const agent = createDeepSeekAgent({
+      apiKey: "key",
+      fetchImpl,
+      sleep: async () => {},
+      createTools: () => ({ execute: async (name) => results[name] }),
+    });
+
+    const response = await agent.invoke("go", { onTraceEvent: (event) => events.push(event) });
+
+    expect(response.code).toBe(0);
+    expect(events.map((event) => event.kind)).toEqual(["retry", "round", "tool", "tool", "tool", "round"]);
+    expect(events[0]).toEqual({ kind: "retry", round: 1, attempt: 1, cause: "rate-limit" });
+    expect(events[1]).toMatchObject({
+      kind: "round",
+      round: 1,
+      finish: "tool-calls",
+      toolCalls: 3,
+      usage: { inputTokens: 10, outputTokens: 4 },
+    });
+    expect(events[2]).toMatchObject({
+      kind: "tool",
+      round: 1,
+      tool: "read_file",
+      observation: { outcome: "ok", read: [{ path: "src/a.ts", lines: [1, 3] }] },
+      resultChars: results.read_file.length,
+    });
+    expect(events[3]).toMatchObject({ tool: "search_text", observation: { outcome: "ok", items: 1 } });
+    expect(events[4]).toMatchObject({ tool: "other", observation: { outcome: "unknown-tool" } });
+    expect(events[5]).toMatchObject({ kind: "round", round: 2, finish: "answer", toolCalls: 0 });
+    const serialized = JSON.stringify(events);
+    for (const text of ["private needle", "source text", "secret reasoning", "invented_tool"]) {
+      expect(serialized).not.toContain(text);
+    }
+  });
+
+  it("never lets a throwing receiver end the invocation", async () => {
+    const fetchImpl = vi.fn(async () =>
+      completion("answer", { prompt_tokens: 1, completion_tokens: 1 }),
+    ) as typeof fetch;
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+
+    const response = await agent.invoke("go", {
+      onTraceEvent: () => {
+        throw new Error("sink is broken");
+      },
+    });
+
+    expect(response).toMatchObject({ code: 0, stdout: "answer" });
+  });
+
+  it("records a network retry, and a round that ended the invocation as other", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      if (request === 1) throw new Error("socket hang up");
+      return json({ choices: [{ finish_reason: "length", message: { content: "partial" } }] });
+    }) as typeof fetch;
+    const events: AgentTraceEvent[] = [];
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+
+    const response = await agent.invoke("go", {
+      repositoryAccess: { mode: "none" },
+      onTraceEvent: (event) => events.push(event),
+    });
+
+    expect(response.invocation?.terminalReason).toBe("output-limit");
+    expect(events).toEqual([
+      { kind: "retry", round: 1, attempt: 1, cause: "network" },
+      expect.objectContaining({ kind: "round", round: 1, finish: "other", toolCalls: 0 }),
+    ]);
+    expect(events[1]).not.toHaveProperty("usage");
+  });
+
+  it("asks an injected toolset to observe its own calls", async () => {
+    let request = 0;
+    const fetchImpl = vi.fn(async () => {
+      request += 1;
+      return request === 1
+        ? toolRound([{ id: "1", name: "get_page", args: '{"slug":"a"}' }])
+        : completion("answer");
+    }) as typeof fetch;
+    const observe = vi.fn(() => ({ outcome: "ok" as const, items: 7 }));
+    const events: AgentTraceEvent[] = [];
+    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+
+    await agent.invoke("go", {
+      toolset: {
+        definitions: [
+          { type: "function", function: { name: "get_page", description: "d", parameters: {} } },
+        ],
+        execute: async () => '{"ok":true}',
+        observe,
+      },
+      onTraceEvent: (event) => events.push(event),
+    });
+
+    expect(observe).toHaveBeenCalledWith("get_page", '{"slug":"a"}', '{"ok":true}');
+    expect(events.find((event) => event.kind === "tool")).toMatchObject({
+      tool: "get_page",
+      observation: { outcome: "ok", items: 7 },
+    });
   });
 });

@@ -304,6 +304,12 @@ export type CaseAggregate = {
     inputTokens: Observed<Distribution>;
     outputTokens: Observed<Distribution>;
   };
+  /** How early the read path reached gold (COD-209); unavailable unless every
+   * trial's trace observed it. */
+  retrieval: {
+    recallAt5: Observed<Distribution>;
+    reciprocalRank: Observed<Distribution>;
+  };
   /** Category → count. Absent categories did not occur. */
   failures: Partial<Record<BenchFailureCategory, number>>;
 };

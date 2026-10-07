@@ -3,11 +3,15 @@ import type {
   AgentInvocationTelemetry,
   AgentResult,
   AgentTerminalReason,
+  AgentToolObservation,
+  AgentTraceEvent,
   AgentUsage,
 } from "./agent";
 import {
   createRepositoryToolExecutor,
   DEEPSEEK_REPOSITORY_TOOLS,
+  observeRepositoryToolCall,
+  observeToolResult,
   type RepositoryToolExecutor,
 } from "./repository-tools";
 
@@ -76,6 +80,19 @@ function addUsage(total: AgentUsage, usage: DeepSeekChatResponse["usage"]): void
     (total.reasoningTokens ?? 0) +
     number(usage?.completion_tokens_details?.reasoning_tokens);
 }
+
+/** One response's usage on its own, for the round's trace event. */
+function roundUsage(usage: NonNullable<DeepSeekChatResponse["usage"]>): AgentUsage {
+  return {
+    inputTokens: number(usage.prompt_tokens),
+    outputTokens: number(usage.completion_tokens),
+    cachedInputTokens: number(usage.prompt_cache_hit_tokens),
+    reasoningTokens: number(usage.completion_tokens_details?.reasoning_tokens),
+  };
+}
+
+/** Finish reasons that end the invocation in a failure, whatever the message holds. */
+const FAILED_FINISH = new Set(["length", "content_filter", "insufficient_system_resource"]);
 
 function toolCalls(message: DeepSeekAssistantMessage): DeepSeekToolCall[] {
   if (!Array.isArray(message.tool_calls)) return [];
@@ -161,6 +178,17 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         responseChars,
         toolResultChars,
       });
+      // Trace events are observation (COD-209): a receiver that throws must
+      // not end the invocation it is watching.
+      const traced = opts.onTraceEvent;
+      const emit = (event: () => AgentTraceEvent): void => {
+        if (!traced) return;
+        try {
+          traced(event());
+        } catch {
+          // ignored — see above
+        }
+      };
       if (opts.signal?.aborted) {
         return { stdout: "", stderr: "", code: 143, invocation: invocation("cancelled") };
       }
@@ -240,6 +268,8 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
         };
 
         apiRounds += 1;
+        const roundNumber = apiRounds;
+        const roundStartedAt = Date.now();
         let response: Response | null = null;
         let networkError: unknown = null;
         for (let attempt = 0; attempt < 3; attempt++) {
@@ -256,6 +286,13 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             if (!TRANSIENT_STATUSES.has(response.status) || response.ok || attempt === 2) {
               break;
             }
+            const status = response.status;
+            emit(() => ({
+              kind: "retry",
+              round: roundNumber,
+              attempt: attempt + 1,
+              cause: status === 429 ? "rate-limit" : "unavailable",
+            }));
             retries += 1;
             await sleep(attempt === 0 ? 250 : 750);
           } catch (error) {
@@ -264,6 +301,7 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             }
             networkError = error;
             if (attempt === 2) break;
+            emit(() => ({ kind: "retry", round: roundNumber, attempt: attempt + 1, cause: "network" }));
             retries += 1;
             await sleep(attempt === 0 ? 250 : 750);
           }
@@ -294,6 +332,24 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
           addUsage(usage, payload.usage);
           hasMeasuredUsage = true;
         }
+        emit(() => {
+          const choice = payload.choices?.[0];
+          const calls = choice?.message ? toolCalls(choice.message) : [];
+          const answered =
+            calls.length === 0 &&
+            !payload.error &&
+            !FAILED_FINISH.has(String(choice?.finish_reason)) &&
+            typeof choice?.message?.content === "string" &&
+            choice.message.content !== "";
+          return {
+            kind: "round",
+            round: roundNumber,
+            latencyMs: Math.max(0, Date.now() - roundStartedAt),
+            finish: calls.length > 0 ? "tool-calls" : answered ? "answer" : "other",
+            toolCalls: calls.length,
+            ...(payload.usage ? { usage: roundUsage(payload.usage) } : {}),
+          };
+        });
         if (payload.error) {
           return failure("DeepSeek returned a failed response.", "provider-error");
         }
@@ -369,17 +425,47 @@ export function createDeepSeekAgent(spec: DeepSeekAgentSpec): Agent {
             ? call.function.name
             : "other";
           toolCallCounts[bucket] = (toolCallCounts[bucket] ?? 0) + 1;
+          const toolStartedAt = Date.now();
+          const name = call.function.name;
+          const rawArguments = call.function.arguments;
           let content: string;
           try {
             // Non-null: `none` invocations returned above before any execution.
-            content = await tools!.execute(call.function.name, call.function.arguments);
+            content = await tools!.execute(name, rawArguments);
           } catch {
+            emit(() => ({
+              kind: "tool",
+              round: roundNumber,
+              tool: bucket,
+              observation: { outcome: "error" },
+              resultChars: 0,
+              latencyMs: Math.max(0, Date.now() - toolStartedAt),
+            }));
             return failure(
               "CodeWiki could not execute a DeepSeek repository tool.",
               "tool-error",
             );
           }
           toolResultChars += content.length;
+          const result = content;
+          emit(() => {
+            let observation: AgentToolObservation;
+            try {
+              observation = toolset
+                ? (toolset.observe?.(name, rawArguments, result) ?? observeToolResult(result))
+                : observeRepositoryToolCall(name, result);
+            } catch {
+              observation = { outcome: "error" };
+            }
+            return {
+              kind: "tool",
+              round: roundNumber,
+              tool: bucket,
+              observation,
+              resultChars: result.length,
+              latencyMs: Math.max(0, Date.now() - toolStartedAt),
+            };
+          });
           messages.push({ role: "tool", tool_call_id: call.id, content });
         }
       }

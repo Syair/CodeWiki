@@ -31,7 +31,7 @@ import { ManifestError, loadManifest } from "@/lib/bench/manifest";
 import type { BenchCase } from "@/lib/bench/types";
 
 import type { Invocation } from "./bench-drivers";
-import { driveCase, recordingAgent, writeTranscript } from "./bench-drivers";
+import { driveCase, knownSecrets, recordingAgent, writeTranscript } from "./bench-drivers";
 
 const SEEDS_DIR = join("bench", "seeds");
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
@@ -285,6 +285,8 @@ async function seedRun(input: {
       input.runId,
       `${input.benchCase.id}-${input.index + 1}`,
       invocations,
+      // A seed run always keeps its transcript: it is how a surprising candidate is traced back.
+      await knownSecrets(),
     );
   }
 }

@@ -45,11 +45,31 @@ import {
   precheckGold,
   selectCases,
 } from "@/lib/bench/manifest";
-import { newRunId, writeRunArtifacts } from "@/lib/bench/serialize";
+import {
+  TRACES_DIR,
+  TRANSCRIPTS_DIR,
+  newRunId,
+  writeRunArtifacts,
+} from "@/lib/bench/serialize";
+import {
+  TRACE_SCHEMA_VERSION,
+  createTraceRecorder,
+  goldFilesOf,
+  traceToolRetrieval,
+} from "@/lib/bench/trace";
+import { DEFAULT_RETAINED_RUNS } from "@/lib/bench/transcript";
 import { buildTrial } from "@/lib/bench/trial";
 
 import type { Invocation } from "./bench-drivers";
-import { driveCase, recordingAgent, toCall, writeTranscript } from "./bench-drivers";
+import {
+  driveCase,
+  knownSecrets,
+  pruneRuns,
+  recordingAgent,
+  toCall,
+  writeTrace,
+  writeTranscript,
+} from "./bench-drivers";
 import type {
   BenchCase,
   BenchCaseSet,
@@ -82,6 +102,8 @@ type Args = {
   model: string | undefined;
   effort: string | undefined;
   manifest: string;
+  /** Keep each trial's full, redacted exchange (COD-209). Off by default. */
+  transcripts: boolean;
 };
 
 class UsageError extends Error {}
@@ -94,6 +116,7 @@ function parseArgs(argv: readonly string[]): Args {
     model: DEFAULT_MODEL,
     effort: DEFAULT_EFFORT,
     manifest: DEFAULT_MANIFEST,
+    transcripts: false,
   };
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -141,6 +164,9 @@ function parseArgs(argv: readonly string[]): Args {
       case "--manifest":
         args.manifest = need();
         break;
+      case "--transcripts":
+        args.transcripts = true;
+        break;
       case "--help":
       case "-h":
         throw new UsageError("");
@@ -156,13 +182,18 @@ const USAGE = `
 codewiki bench — measure a frozen Agent configuration against gold evidence
 
   pnpm bench [--set smoke|blessed] [--trials N] [--agent ID]
-             [--model M] [--effort E] [--manifest PATH]
+             [--model M] [--effort E] [--manifest PATH] [--transcripts]
 
 Defaults reproduce the COD-205 baseline treatment:
   --agent ${DEFAULT_AGENT} --model ${DEFAULT_MODEL} --effort ${DEFAULT_EFFORT} --trials ${DEFAULT_TRIALS}
 
 A smoke run is one case per workflow: it measures variance, not coverage,
 and is never a baseline. Only a blessed run writes into bench/results/.
+
+Every trial writes a privacy-safe trace under bench/traces/ (inspect with
+pnpm bench:trace). --transcripts also keeps each trial's full prompts and
+answers, redacted, under bench/transcripts/. Both keep the newest
+${DEFAULT_RETAINED_RUNS} runs.
 `.trim();
 
 async function readPromptTemplates(
@@ -303,10 +334,20 @@ async function main(): Promise<number> {
 
   const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
   const trials: BenchTrial[] = [];
+  const secrets = args.transcripts ? await knownSecrets() : null;
 
   for (const benchCase of runnable) {
     for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {
-      const trial = await runTrial({ runId, benchCase, trialIndex, agent, repoRoot, anchorSha: manifest.anchor });
+      const trial = await runTrial({
+        runId,
+        benchCase,
+        trialIndex,
+        agent,
+        repoRoot,
+        anchorSha: manifest.anchor,
+        treatment,
+        secrets,
+      });
       trials.push(trial);
       console.log(
         `  ${benchCase.id} #${trialIndex + 1}  ${trial.success ? "pass" : "fail"}` +
@@ -318,12 +359,20 @@ async function main(): Promise<number> {
 
   const run = aggregateRun(runId, { environment, treatment }, trials);
   const written = await writeRunArtifacts(repoRoot, run, trials);
+  await pruneRuns(repoRoot, TRACES_DIR, DEFAULT_RETAINED_RUNS);
+  if (args.transcripts) await pruneRuns(repoRoot, TRANSCRIPTS_DIR, DEFAULT_RETAINED_RUNS);
 
-  console.log(["", `report     ${written.reportPath}`, `trials     ${written.trialsPath}`].join("\n"));
+  console.log(
+    [
+      "",
+      `report     ${written.reportPath}`,
+      `trials     ${written.trialsPath}`,
+      `traces     ${join(TRACES_DIR, runId)} (pnpm bench:trace ${runId})`,
+      ...(args.transcripts ? [`transcripts ${join(TRANSCRIPTS_DIR, runId)}`] : []),
+    ].join("\n"),
+  );
   return 0;
 }
-
-/** One Agent invocation, kept whole — stderr included. */
 
 /**
  * Run one trial end to end.
@@ -336,6 +385,10 @@ async function main(): Promise<number> {
  *
  * Nothing here throws. A trial that fails is recorded with its category and the
  * loop continues: one bad case must not abort the cases around it.
+ *
+ * Every trial is traced (COD-209); the trace is also where its read-path
+ * retrieval comes from. Its transcript is written only when `secrets` is set,
+ * which is what `--transcripts` turns on.
  */
 async function runTrial(input: {
   runId: string;
@@ -344,10 +397,25 @@ async function runTrial(input: {
   agent: Agent;
   repoRoot: string;
   anchorSha: string;
+  treatment: BenchFingerprint["treatment"];
+  secrets: readonly string[] | null;
 }): Promise<BenchTrial> {
-  const { runId, benchCase, trialIndex, repoRoot, anchorSha } = input;
+  const { runId, benchCase, trialIndex, repoRoot, anchorSha, treatment } = input;
+  const label = `${benchCase.id}-${trialIndex + 1}`;
   const invocations: Invocation[] = [];
-  const agent = recordingAgent(input.agent, (inv) => invocations.push(inv));
+  const trace = createTraceRecorder();
+  trace.record({
+    kind: "trial-start",
+    schemaVersion: TRACE_SCHEMA_VERSION,
+    runId,
+    caseId: benchCase.id,
+    workflow: benchCase.workflow,
+    trialIndex,
+    agent: treatment.agent,
+    promptTemplateDigest: treatment.promptTemplateDigest,
+    codewikiSha: treatment.codewikiSha,
+  });
+  const agent = recordingAgent(input.agent, (inv) => invocations.push(inv), trace);
 
   const startedAt = Date.now();
   let verdict: ScorerVerdict | null = null;
@@ -365,14 +433,28 @@ async function runTrial(input: {
     if (result.workflow === "flow" && !result.output.validationPassed) {
       workflowFailure = "validation-failed";
     }
+    if (result.workflow === "flow") {
+      // Only the attempt count is known, so every attempt before the last failed.
+      const { validationAttempt, validationPassed } = result.output;
+      const attempts: (1 | 2)[] = validationAttempt === 2 ? [1, 2] : [1];
+      for (const attempt of attempts) {
+        trace.record({
+          kind: "validation",
+          attempt,
+          passed: attempt === validationAttempt && validationPassed,
+        });
+      }
+    }
   } catch (err) {
     thrown = true;
     console.error(`  ! ${benchCase.id} #${trialIndex + 1}: ${(err as Error).message}`);
   }
 
-  await writeTranscript(repoRoot, runId, `${benchCase.id}-${trialIndex + 1}`, invocations);
+  if (input.secrets) {
+    await writeTranscript(repoRoot, runId, label, invocations, input.secrets);
+  }
 
-  return buildTrial({
+  const trial = buildTrial({
     runId,
     caseId: benchCase.id,
     workflow: benchCase.workflow,
@@ -382,7 +464,18 @@ async function runTrial(input: {
     verdict,
     thrown,
     workflowFailure,
+    toolRetrieval: traceToolRetrieval(trace.events(), goldFilesOf(benchCase)),
   });
+  trace.record({
+    kind: "trial-end",
+    success: trial.success,
+    failure: trial.failure,
+    durationMs: trial.durationMs,
+    scores: trial.scores,
+    toolRetrieval: trial.toolRetrieval,
+  });
+  await writeTrace(repoRoot, runId, label, trace.events());
+  return trial;
 }
 
 main().then(
