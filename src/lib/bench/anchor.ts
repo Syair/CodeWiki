@@ -14,7 +14,8 @@
  */
 
 import { execFile as execFileCb } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -116,4 +117,135 @@ export async function withAnchor<T>(
   } finally {
     await anchor.release();
   }
+}
+
+/** A diff case's checkout: the new sources under the old wiki (COD-212). */
+export type DiffAnchor = Anchor & {
+  /** The sha whose wiki the checkout carries. */
+  shaBefore: string;
+  /** Source files that differ between the two shas, repository-relative. */
+  changedPaths: string[];
+  /**
+   * A remote name whose `<trunk>` tracking ref points at this checkout's HEAD,
+   * for `CODEWIKI_TRUNK_REMOTE` while the case runs. See {@link acquireDiffAnchor}.
+   */
+  trunkRemote: string;
+};
+
+/** The trunk the restored wiki's policy names, or `main` when it names none. */
+async function trunkOf(wikiDir: string): Promise<string> {
+  try {
+    const policy = JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8")) as {
+      trunk?: unknown;
+    };
+    return typeof policy.trunk === "string" && policy.trunk ? policy.trunk : "main";
+  } catch {
+    return "main";
+  }
+}
+
+/** The identity the synthetic wiki-restore commit is made under; never the user's. */
+const BENCH_IDENTITY = [
+  "-c",
+  "user.name=codewiki-bench",
+  "-c",
+  "user.email=bench@codewiki.invalid",
+];
+
+/**
+ * Check out `shaAfter` with the wiki directory exactly as it was at
+ * `shaBefore` — the wiki describing the old code, which is the premise of the
+ * diff-refresh workflow.
+ *
+ * The restored wiki is committed on the detached worktree, under a bench
+ * identity, so the checkout is clean the way a developer's is after they
+ * commit a code change and before anyone refreshes the wiki. Refresh treats a
+ * dirty tree as a reason to refuse, so leaving it dirty would measure that
+ * refusal instead. The commit has no ref and lives only in the temporary
+ * worktree's history. When the change never touched the wiki, nothing is
+ * restored and nothing is committed.
+ *
+ * Refresh stamps a Page only from the trunk's first-parent line (ADR-0040), and
+ * a gold `shaAfter` is often a commit on a merged branch rather than on it. The
+ * workflow's real premise is "this change has landed on the trunk and the wiki
+ * has not caught up", so the anchor makes that true for this checkout alone: a
+ * private tracking ref, `refs/remotes/<trunkRemote>/<trunk>`, points at HEAD,
+ * and the driver names that remote in `CODEWIKI_TRUNK_REMOTE` while it runs.
+ * The ref is deleted on release. It never touches the user's own remotes.
+ */
+export async function acquireDiffAnchor(
+  repoRoot: string,
+  shaBefore: string,
+  shaAfter: string,
+): Promise<DiffAnchor> {
+  if (!SHA_PATTERN.test(shaBefore)) {
+    throw new AnchorError(
+      `diff base "${shaBefore}" is not a hex git object name — refusing to pass it to git`,
+    );
+  }
+  const anchor = await acquireAnchor(repoRoot, shaAfter);
+  try {
+    const changedPaths = (await git(anchor.root, ["diff", "--name-only", "-z", shaBefore, shaAfter]))
+      .split("\0")
+      .filter((path) => path && !isWikiPath(path));
+
+    // Remove the wiki, then restore it from the old sha: a Page added between
+    // the two shas must disappear, which `checkout <sha> -- dir` alone leaves.
+    await rm(anchor.wikiDir, { recursive: true, force: true });
+    const before = await git(anchor.root, ["ls-tree", "--name-only", shaBefore, "--", WIKI_DIR]);
+    if (before.trim()) {
+      await git(anchor.root, ["checkout", shaBefore, "--", WIKI_DIR]);
+    }
+    await git(anchor.root, ["add", "--all", "--", WIKI_DIR]);
+    const restored = await git(anchor.root, ["status", "--porcelain", "--", WIKI_DIR]);
+    if (restored.trim()) {
+      await git(anchor.root, [
+        ...BENCH_IDENTITY,
+        "commit",
+        "--quiet",
+        "-m",
+        `bench: wiki as of ${shaBefore} over sources at ${shaAfter}`,
+      ]);
+    }
+
+    const trunkRemote = `codewiki-bench-${randomBytes(4).toString("hex")}`;
+    const trunkRef = `refs/remotes/${trunkRemote}/${await trunkOf(anchor.wikiDir)}`;
+    await git(anchor.root, ["update-ref", trunkRef, "HEAD"]);
+    return {
+      ...anchor,
+      shaBefore,
+      changedPaths,
+      trunkRemote,
+      async release() {
+        try {
+          await git(anchor.root, ["update-ref", "-d", trunkRef]);
+        } catch {
+          // The worktree removal below still runs; a stray ref is inert.
+        }
+        await anchor.release();
+      },
+    };
+  } catch (err) {
+    await anchor.release();
+    throw err;
+  }
+}
+
+/** Run `fn` against a diff anchor, releasing it however `fn` ends. */
+export async function withDiffAnchor<T>(
+  repoRoot: string,
+  shaBefore: string,
+  shaAfter: string,
+  fn: (anchor: DiffAnchor) => Promise<T>,
+): Promise<T> {
+  const anchor = await acquireDiffAnchor(repoRoot, shaBefore, shaAfter);
+  try {
+    return await fn(anchor);
+  } finally {
+    await anchor.release();
+  }
+}
+
+function isWikiPath(path: string): boolean {
+  return path === WIKI_DIR || path.startsWith(`${WIKI_DIR}/`);
 }

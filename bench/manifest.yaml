@@ -85,6 +85,12 @@ cases:
   # flag it, but nothing it says became wrong. It is this case's expected
   # false positive, which the asymmetric verdict records without failing.
   #
+  # Observed by the first diff run (COD-212, 2026-10-07): today's drift
+  # roll-up keeps a Page whose only stale References are `kind: file` at
+  # `fresh`, so this Page is not refreshed and `falsePositivePages` is 0. The
+  # asymmetry stays exercised in principle; a case that reaches it in fact
+  # needs a Page with a stale symbol Reference whose prose is still true.
+  #
   # Known coverage gaps in this pair, for whoever adds the second diff case:
   #   - no cited symbol was deleted (communityView was rewritten, not removed),
   #     so `mustNotContain` is empty and that half of the judgement is untested;

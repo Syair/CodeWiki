@@ -193,6 +193,23 @@ export type BuildTrialInput = {
 };
 
 /**
+ * A workflow that finished and was scored without calling the Agent: a diff
+ * whose drift check found nothing stale (COD-212). Zero is then a measurement,
+ * not a gap, so every count is a provided zero. A trial with no calls that
+ * threw, or produced nothing to score, still goes through `observeCalls`,
+ * which reports it unavailable and ended in error.
+ */
+const NO_AGENT_NEEDED: TrialObservation = {
+  usage: { source: "provider", value: { inputTokens: 0, outputTokens: 0 } },
+  telemetry: {
+    terminalReason: "completed",
+    apiRounds: { source: "provider", value: 0 },
+    toolCalls: { source: "provider", value: {} },
+    retries: { source: "provider", value: 0 },
+  },
+};
+
+/**
  * Build the record one trial contributes to the run.
  *
  * `toolRetrieval` comes from the trial's trace, which alone records which
@@ -208,7 +225,10 @@ export type BuildTrialInput = {
  * reported mean recall 0.60 where the three scoreable trials all scored 1.00.
  */
 export function buildTrial(input: BuildTrialInput): BenchTrial {
-  const observation = observeCalls(input.calls);
+  const observation =
+    input.calls.length === 0 && !input.thrown && input.verdict !== null
+      ? NO_AGENT_NEEDED
+      : observeCalls(input.calls);
   const agentFailed = observation.telemetry.terminalReason !== "completed";
   const scores = agentFailed ? null : (input.verdict?.scores ?? null);
 

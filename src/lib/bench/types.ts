@@ -119,6 +119,8 @@ export type BenchEnvironment = {
   caseSet: BenchCaseSet;
   scorerVersion: number;
   trials: number;
+  /** The case ids a `--case` run was limited to; absent for a whole set. */
+  caseIds?: string[];
 };
 
 /**
