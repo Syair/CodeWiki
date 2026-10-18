@@ -147,7 +147,17 @@ describe("scratch clones", { timeout: 60_000 }, () => {
     const broken = join(scratch.dir, "blocker-broken");
     await mkdir(broken);
     await writeFile(join(broken, ".git"), "gitdir: missing\n", "utf8");
-    expect(await fullHistoryBlocker(broken, second)).toMatch(/^no repository could be read at .*not a git repository/s);
+    // Git's wording for a gitfile pointing nowhere differs by version and
+    // platform — windows-latest stopped matching "not a git repository" in
+    // October 2026 — so what this pins is the contract rather than the prose:
+    // the unreadable tree comes back as a reason naming that tree and
+    // carrying git's own refusal, instead of throwing. Reaching this branch
+    // is itself the proof that git stopped at the gitfile; had it walked
+    // further up, the common dir would have resolved and there would be no
+    // reason to report.
+    const brokenReason = await fullHistoryBlocker(broken, second);
+    expect(brokenReason).toContain(`no repository could be read at ${broken}: `);
+    expect(brokenReason).toMatch(/fatal:/);
   });
 
   it("points the code under test at the scratch config and clears inherited git variables", () => {
