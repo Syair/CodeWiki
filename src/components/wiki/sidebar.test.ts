@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { buildForest, filterPages } from "./sidebar-forest";
 import { activeAncestorSlugs } from "./sidebar-selection";
-import { buildPlanningBrief } from "@/lib/wiki/planning-brief";
-import { buildRoutingMap, type PageInput } from "@/lib/wiki/routing-map";
-import type { PageSummary } from "@/lib/wiki/read";
+import { buildPlanningBrief } from "@/lib/wiki/planning/planning-brief";
+import { buildRoutingMap, type PageInput } from "@/lib/wiki/page/routing-map";
+import type { PageSummary } from "@/lib/wiki/page/read";
 
 function page(p: Partial<PageSummary> & { slug: string }): PageSummary {
   return {

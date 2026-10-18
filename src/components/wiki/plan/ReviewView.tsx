@@ -1,13 +1,13 @@
 "use client";
 
 import { useMemo, useReducer } from "react";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { PAGE_TYPE_ORDER } from "./types";
 import {
   estimatePlanImpact,
   proposalTargetHits,
-} from "@/lib/wiki/coverage-estimate";
+} from "@/lib/wiki/coverage/coverage-estimate";
 import type { Agent } from "../use-agents";
 import { readActionResponse } from "@/lib/http/action-result";
 import { INITIAL_REVIEW_STATE, reviewReducer } from "./review-state";

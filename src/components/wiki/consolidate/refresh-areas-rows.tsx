@@ -16,8 +16,8 @@ import type {
   DissolvedAreaDelta,
   PossiblyMisparentedPage,
   ReclusteredAreaDelta,
-} from "@/lib/wiki/refresh-areas";
-import type { NamedNewArea } from "@/lib/wiki/refresh-areas-service";
+} from "@/lib/wiki/freshness/refresh-areas";
+import type { NamedNewArea } from "@/lib/wiki/freshness/refresh-areas-service";
 
 export function StrategyCard({
   active,

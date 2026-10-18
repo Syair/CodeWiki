@@ -18,13 +18,13 @@ vi.mock("next/navigation", () => ({
   notFound: deps.notFound,
   redirect: deps.redirect,
 }));
-vi.mock("@/lib/wiki/target", () => ({
+vi.mock("@/lib/wiki/runtime/target", () => ({
   resolveAppWikiTarget: deps.resolveTarget,
 }));
-vi.mock("@/lib/wiki/page-route", () => ({
+vi.mock("@/lib/wiki/page/page-route", () => ({
   resolvePageRequest: deps.resolvePage,
 }));
-vi.mock("@/lib/wiki/compile-cache", () => ({
+vi.mock("@/lib/wiki/render/compile-cache", () => ({
   compilePageCached: deps.compilePageCached,
 }));
 vi.mock("@/components/wiki/malformed-page", () => ({
@@ -33,7 +33,7 @@ vi.mock("@/components/wiki/malformed-page", () => ({
 vi.mock("@/components/wiki/reader-shell", () => ({
   ReaderShell: deps.readerShell,
 }));
-vi.mock("@/lib/wiki/wiki-index", () => ({
+vi.mock("@/lib/wiki/page/wiki-index", () => ({
   loadWikiPagesCached: deps.loadWikiPagesCached,
 }));
 // HEAD comes from the request's placement; a second rev-parse through
@@ -41,23 +41,23 @@ vi.mock("@/lib/wiki/wiki-index", () => ({
 vi.mock("@/lib/git", () => ({
   systemGit: { headSha: deps.headSha },
 }));
-vi.mock("@/lib/wiki/wiki-pages", () => ({
+vi.mock("@/lib/wiki/page/wiki-pages", () => ({
   listPagesWithFrontmatter: vi.fn(),
 }));
-vi.mock("@/lib/wiki/evidence-placement", () => ({
+vi.mock("@/lib/wiki/citations/evidence-placement", () => ({
   openEvidencePlacement: deps.openEvidencePlacement,
   LABEL_SHA_LENGTH: 12,
 }));
-vi.mock("@/lib/wiki/page-freshness", () => ({
+vi.mock("@/lib/wiki/freshness/page-freshness", () => ({
   readPageFreshness: deps.readPageFreshness,
 }));
-vi.mock("@/lib/wiki/related", () => ({
+vi.mock("@/lib/wiki/links/related", () => ({
   relatedPagesForReader: vi.fn(),
 }));
-vi.mock("@/lib/wiki/page-url", () => ({
+vi.mock("@/lib/wiki/page/page-url", () => ({
   withSearchParams: vi.fn(),
 }));
-vi.mock("@/lib/wiki/page-location-server", () => ({
+vi.mock("@/lib/wiki/page/page-location-server", () => ({
   effectiveWikiLabelBase: vi.fn(),
 }));
 

@@ -8,47 +8,47 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/page/write.ts
     symbol: resolveSlug
     body_hash: 4503cd33e0b268b2
     signature_hash: 97f4c11d01229bf3
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/page/write.ts
     symbol: writePage
     body_hash: 913bc2cee732569d
     signature_hash: 6a5d3686e6576ee7
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/page/write.ts
     symbol: deletePage
     body_hash: aa3a492606ba46fa
     signature_hash: 43b84f414df790d0
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/page/write.ts
     symbol: PageExistsError
     body_hash: f20f07e761674970
     signature_hash: 9d53e02ecca31c2d
   - kind: symbol
-    path: src/lib/wiki/slug.ts
+    path: src/lib/wiki/page/slug.ts
     symbol: slugify
     body_hash: 27cbf637b9e9d2f9
     signature_hash: 4c447aec2b5923af
   - kind: symbol
-    path: src/lib/wiki/category-write.ts
+    path: src/lib/wiki/coverage/category-write.ts
     symbol: applyCategoryPlan
     body_hash: 4fbb79da26ad945d
     signature_hash: 3abf40f41ec8ea40
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/page/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publish/commit.ts
     symbol: commitStructuralChange
     body_hash: af9d5ce745d0cb76
     signature_hash: f7ec6f5d905e683c
@@ -61,25 +61,25 @@ references:
     path: src/app/api/repair/crosslink/route.ts
     body_hash: ac69fd610c86da79
 capabilities:
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/page/write.ts
     symbol: resolveSlug
     purpose: find a free .mdx filename for a page title, appending -2, -3, … if the base slug is already taken
     status: exported
     body_hash: 4503cd33e0b268b2
     signature_hash: 97f4c11d01229bf3
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/page/write.ts
     symbol: writePage
     purpose: atomically write a wiki page to disk, either claiming a brand-new slug (no clobber) or overwriting an existing one in place
     status: exported
     body_hash: 913bc2cee732569d
     signature_hash: 6a5d3686e6576ee7
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/page/write.ts
     symbol: deletePage
     purpose: idempotently remove a page's .mdx file from disk, treating already-gone as success
     status: exported
     body_hash: aa3a492606ba46fa
     signature_hash: 43b84f414df790d0
-  - path: src/lib/wiki/slug.ts
+  - path: src/lib/wiki/page/slug.ts
     symbol: slugify
     purpose: turn a page title into a URL-safe kebab-case slug (re-exported from write.ts for callers that only import the write module)
     status: exported
@@ -87,7 +87,7 @@ capabilities:
     signature_hash: 4c447aec2b5923af
 id: 01KY402KXATNCYQ2HZXBJW7Z5J
 provenance: outline
-purpose: Documents the filesystem write primitives in src/lib/wiki/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncondition…
+purpose: Documents the filesystem write primitives in src/lib/wiki/page/write.ts — resolveSlug's collision-avoidance loop, writePage's atomic write-then-publish sequence (temp file plus hardlink-based non-overwrite claim, with a rename fallback and PageExistsError on collision, or uncond…
 parent: 01KY2TZ2EWRWPDAZ9CDTW2FFEW
 ---
 
@@ -103,7 +103,7 @@ parent: 01KY2TZ2EWRWPDAZ9CDTW2FFEW
 
 ## resolveSlug: finding a free filename
 
-<Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> turns a candidate title into a slug that has no `<slug>.mdx` file in `wikiDir` yet. It normalizes the candidate with `slugify` (re-exported below), checks that the base or its first suffixed form is valid, then loops from the base: invalid candidates and occupied `<slug>.mdx` paths advance to `<base>-2.mdx`, `<base>-3.mdx`, and so on until it finds a valid gap.
+<Citation path="src/lib/wiki/page/write.ts" symbol="resolveSlug" /> turns a candidate title into a slug that has no `<slug>.mdx` file in `wikiDir` yet. It normalizes the candidate with `slugify` (re-exported below), checks that the base or its first suffixed form is valid, then loops from the base: invalid candidates and occupied `<slug>.mdx` paths advance to `<base>-2.mdx`, `<base>-3.mdx`, and so on until it finds a valid gap.
 
 This loop only *picks* a name — it does not reserve it. Nothing stops two callers from resolving the same free slug at the same instant and racing to publish it. That gap is exactly why `writePage`'s non-overwrite mode needs its own atomic claim.
 
@@ -120,7 +120,7 @@ If a second caller resolves a title that also slugifies to `"login-flow"` before
 
 ## writePage: atomic write-then-publish
 
-<Citation path="src/lib/wiki/write.ts" symbol="writePage" /> first validates the slug, then enters the `withWikiWrite` critical section for `wikiDir`; inside it, it writes to a **per-call temp file** first — `<path>.<uuid>.tmp`, unique per invocation — then publishes it. The temp file is unique specifically so two concurrent writers to the *same* slug never share staging content; if they did, one writer's publish step could win with the other's half-written bytes.
+<Citation path="src/lib/wiki/page/write.ts" symbol="writePage" /> first validates the slug, then enters the `withWikiWrite` critical section for `wikiDir`; inside it, it writes to a **per-call temp file** first — `<path>.<uuid>.tmp`, unique per invocation — then publishes it. The temp file is unique specifically so two concurrent writers to the *same* slug never share staging content; if they did, one writer's publish step could win with the other's half-written bytes.
 
 What "publish" means depends on `overwrite`:
 
@@ -163,27 +163,27 @@ No collision check at all: write `tmp`, then unconditionally `rename(tmp, path)`
 />
 
 <Note type="warning" title="PageExistsError is the contract, not an edge case">
-Every caller that resolves a fresh slug before writing (rather than passing `overwrite: true`) must catch `PageExistsError` and re-resolve. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> and <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> both do this with the same shape: loop up to a small retry cap, call `resolveSlug` again on each `PageExistsError`, and rethrow anything else or after the cap is exhausted. `resolveSlug` → `writePage` is check-then-act at the slug-selection layer; the hardlink claim inside `writePage` is what makes the retry loop correct instead of merely hopeful.
+Every caller that resolves a fresh slug before writing (rather than passing `overwrite: true`) must catch `PageExistsError` and re-resolve. <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="generatePage" /> and <Citation path="src/lib/wiki/page/save-page.ts" symbol="savePage" /> both do this with the same shape: loop up to a small retry cap, call `resolveSlug` again on each `PageExistsError`, and rethrow anything else or after the cap is exhausted. `resolveSlug` → `writePage` is check-then-act at the slug-selection layer; the hardlink claim inside `writePage` is what makes the retry loop correct instead of merely hopeful.
 </Note>
 
 ## deletePage: idempotent unlink
 
-<Citation path="src/lib/wiki/write.ts" symbol="deletePage" /> first validates the slug, then unlinks `<slug>.mdx` inside the `withWikiWrite` critical section for `wikiDir` and returns `true`. If the file is already gone, `unlink` throws `ENOENT`, which `deletePage` treats as a success case and returns `false` instead of throwing — deleting a page that doesn't exist is not an error, it's a no-op. Any other error code propagates.
+<Citation path="src/lib/wiki/page/write.ts" symbol="deletePage" /> first validates the slug, then unlinks `<slug>.mdx` inside the `withWikiWrite` critical section for `wikiDir` and returns `true`. If the file is already gone, `unlink` throws `ENOENT`, which `deletePage` treats as a success case and returns `false` instead of throwing — deleting a page that doesn't exist is not an error, it's a no-op. Any other error code propagates.
 
 The docstring on `deletePage` is explicit about what it does *not* do: the caller owns rebuilding the routing map and rewriting any inbound links that pointed at the deleted slug (see the consolidation merge path, ADR-0015).
 
 ## Re-exported: slugify
 
-`write.ts` re-exports <Citation path="src/lib/wiki/slug.ts" symbol="slugify" /> from `slug.ts` so callers that only import from the write module don't need a second import for the title-normalization step `resolveSlug` uses internally. The normalization rules themselves (diacritic stripping, kebab-casing, the `"page"` fallback) are covered on <CrossLink id="01KY3ZWDC2MZWGNC9SZ4T7ZDZ1" page="Slugify" />; this page only concerns itself with slugify as an input to slug resolution.
+`write.ts` re-exports <Citation path="src/lib/wiki/page/slug.ts" symbol="slugify" /> from `slug.ts` so callers that only import from the write module don't need a second import for the title-normalization step `resolveSlug` uses internally. The normalization rules themselves (diacritic stripping, kebab-casing, the `"page"` fallback) are covered on <CrossLink id="01KY3ZWDC2MZWGNC9SZ4T7ZDZ1" page="Slugify" />; this page only concerns itself with slugify as an input to slug resolution.
 
 ## Callers
 
 These primitives have no page-generation or content logic of their own — every caller below supplies the MDX source and title, and handles what comes after the write:
 
-- <Citation path="src/lib/wiki/category-write.ts" symbol="applyCategoryPlan" /> writes new Category pages (default, non-overwrite) and re-parents Area pages under them (`overwrite: true`) when applying a Category-tier plan inside one `withWikiWrite` critical section, which serializes the corpus read, `taken` slug set, and tier writes.
-- <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the direct-authoring entry point (<CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />): overwrite when an id already resolves to an existing page, resolve-and-retry-on-`PageExistsError` when creating new; its integration and create-time dedup run under `withExpandLock`.
-- <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> runs the same resolve-and-retry loop for freshly generated pages, or `overwriteSlug`-driven `overwrite: true` for regen-in-place and format repair (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />).
-- <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> runs consolidation's merge/re-parent/discard operations inside one `withWikiWrite` critical section, batching `writePage` (always `overwrite: true`) before `deletePage` and then rebuilding the routing map once (<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />).
+- <Citation path="src/lib/wiki/coverage/category-write.ts" symbol="applyCategoryPlan" /> writes new Category pages (default, non-overwrite) and re-parents Area pages under them (`overwrite: true`) when applying a Category-tier plan inside one `withWikiWrite` critical section, which serializes the corpus read, `taken` slug set, and tier writes.
+- <Citation path="src/lib/wiki/page/save-page.ts" symbol="savePage" /> is the direct-authoring entry point (<CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />): overwrite when an id already resolves to an existing page, resolve-and-retry-on-`PageExistsError` when creating new; its integration and create-time dedup run under `withExpandLock`.
+- <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="generatePage" /> runs the same resolve-and-retry loop for freshly generated pages, or `overwriteSlug`-driven `overwrite: true` for regen-in-place and format repair (<CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />).
+- <Citation path="src/lib/wiki/publish/commit.ts" symbol="commitStructuralChange" /> runs consolidation's merge/re-parent/discard operations inside one `withWikiWrite` critical section, batching `writePage` (always `overwrite: true`) before `deletePage` and then rebuilding the routing map once (<CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />).
 - <Citation path="src/lib/drift/repair.ts" symbol="applyRepair" /> re-reads the page under `withExpandLock`, verifies that the proposed reference still matches, then republishes the in-place reference repair together with its routing-index update (<CrossLink id="01KXMSHJRAGH2W6CBJQZMQPT8G" page="Broken reference repair" />).
 - The crosslink repair route (`src/app/api/repair/crosslink/route.ts`) rewrites a page in place after repointing a title-drift link or unwrapping a genuinely missing target, then rebuilds the routing map in the same `withWikiWrite` critical section.
 

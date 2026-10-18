@@ -10,7 +10,7 @@ import {
   readCheckoutRefusal,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/publish/checkout-refusal";
 import { confirmMissingEvidenceLabel, refLabel } from "./vocab";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 

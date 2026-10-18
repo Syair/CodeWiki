@@ -19,7 +19,7 @@ import { readFile } from "node:fs/promises";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { listPageFiles, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
+import { listPageFiles, parseFrontmatterScalars, readPage } from "@/lib/wiki/page/read";
 
 import type { BenchCase, BenchCaseSet, BenchManifest, GoldPageId } from "./types";
 

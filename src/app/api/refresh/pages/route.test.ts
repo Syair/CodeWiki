@@ -9,7 +9,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/lib/projects/registry";
-import type { StartRefreshRunInput } from "@/lib/wiki/refresh-run";
+import type { StartRefreshRunInput } from "@/lib/wiki/freshness/refresh-run";
 
 const REGISTERED: Project = {
   path: "/repo",
@@ -32,7 +32,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getProjectByPath: registry.getProjectByPath,
   getCurrentProject: registry.getCurrentProject,
 }));
-vi.mock("@/lib/wiki/refresh-run", () => runs);
+vi.mock("@/lib/wiki/freshness/refresh-run", () => runs);
 vi.mock("@/lib/agents/resolve", () => ({
   resolveAgent: ({ agentId }: { agentId?: string }) =>
     agentId === "claude"

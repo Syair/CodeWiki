@@ -8,7 +8,7 @@ import {
   readClustersArtifact,
   CLUSTERS_FILE,
 } from "./build";
-import { WIKI_DIR } from "../read";
+import { WIKI_DIR } from "@/lib/wiki/page/read";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("computeAreas", () => {

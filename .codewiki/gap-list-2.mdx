@@ -8,7 +8,7 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: computeCoverage
     body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
@@ -27,7 +27,7 @@ parent: 01KXG5JWPMK74B78PK47CX4SM2
 The **Gap list** is the `gaps` field of a `CoverageReport` — a degree-ranked worklist of every non-`documented` file in the wiki's File universe, ordered load-bearing-first. It answers a different question than the coverage tiers themselves: not "what's the state of every file?" but "what should get documented next?"
 
 <Note type="info">
-The Gap list is computed inside <Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" />, the same pure core that produces the coverage tiers. It is one array among several on the returned `CoverageReport`, not a separate pipeline.
+The Gap list is computed inside <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="computeCoverage" />, the same pure core that produces the coverage tiers. It is one array among several on the returned `CoverageReport`, not a separate pipeline.
 </Note>
 
 ## How it differs from the raw coverage tiers
@@ -36,7 +36,7 @@ The Gap list is computed inside <Citation path="src/lib/wiki/coverage.ts" symbol
 
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
-| `path` | `string` | Repository-relative source path | `src/lib/wiki/coverage.ts` |
+| `path` | `string` | Repository-relative source path | `src/lib/wiki/coverage/coverage.ts` |
 | `tier` | `"mapped" \| "unmapped"` | Whether an Area overview claims the file | `mapped` |
 | `degree` | `number` | Distinct import-graph fan-in plus fan-out rank | `17` |
 | `area` | `{ id, title, slug } \| null` | Claiming Area, or `null` when no overview owns it | `{ title: "Wiki core", ... }` |

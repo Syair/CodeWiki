@@ -7,7 +7,7 @@
  * `revalidate_page` and refuses `save_page` updates; creates remain.
  */
 
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import type { CallerAuthority } from "@/lib/wiki/publish/caller-authority";
 
 export type McpAuthority = Extract<CallerAuthority, "direct" | "unattended">;
 

@@ -8,8 +8,8 @@
 
 import { NextResponse } from "next/server";
 import { resolve } from "node:path";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { citingPagesFor } from "@/lib/wiki/routing-map";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { citingPagesFor } from "@/lib/wiki/page/routing-map";
 import {
   openSourceWindow,
   parseLineRange,

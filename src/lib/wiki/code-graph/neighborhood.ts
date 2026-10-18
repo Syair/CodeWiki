@@ -24,7 +24,7 @@
 import { isGraphNodePath, type ImportEdge } from "./imports";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
-import { citingPages, type RoutingMap } from "@/lib/wiki/routing-map";
+import { citingPages, type RoutingMap } from "@/lib/wiki/page/routing-map";
 
 /** The File universe plus its import edges, as every consumer receives it. */
 export type GraphSnapshot = {

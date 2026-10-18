@@ -13,9 +13,9 @@
  */
 
 import type { RefStatus } from "@/lib/drift/check";
-import type { LagUnknownCause } from "@/lib/wiki/lag";
-import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
-import type { PageType, Reference } from "@/lib/wiki/schema";
+import type { LagUnknownCause } from "@/lib/wiki/freshness/lag";
+import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/citations/placement-summary";
+import type { PageType, Reference } from "@/lib/wiki/page/schema";
 
 /**
  * How a **Reference** (CONTEXT.md — a page→code citation) reads in the UI:

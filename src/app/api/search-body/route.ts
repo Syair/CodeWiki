@@ -15,12 +15,12 @@
 
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 import {
   bodyQueryTokens,
   pageBodyHits,
   MAX_BODY_QUERY_CHARS,
-} from "@/lib/wiki/body-search";
+} from "@/lib/wiki/search/body-search";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

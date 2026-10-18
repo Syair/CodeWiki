@@ -43,12 +43,12 @@ references:
     body_hash: b5936da69292353e
     signature_hash: b2f0e152842f1d3d
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/coverage/coverage-estimate.ts
     symbol: estimatePlanImpact
     body_hash: bb59139ac5e98f9f
     signature_hash: 05ce69ebb40122b1
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/coverage/coverage-estimate.ts
     symbol: proposalTargetHits
     body_hash: 51d19f076355aa48
     signature_hash: 6f295837dfd528a0
@@ -61,13 +61,13 @@ references:
     path: src/components/wiki/plan/SurveyView.tsx
     body_hash: 4b0dc4c0eeb485dc
 capabilities:
-  - path: src/lib/wiki/coverage-estimate.ts
+  - path: src/lib/wiki/coverage/coverage-estimate.ts
     symbol: estimatePlanImpact
     purpose: estimate which target-gap files a kept set of draft page proposals would move to Documented, using their advisory candidate references
     status: exported
     body_hash: bb59139ac5e98f9f
     signature_hash: 05ce69ebb40122b1
-  - path: src/lib/wiki/coverage-estimate.ts
+  - path: src/lib/wiki/coverage/coverage-estimate.ts
     symbol: proposalTargetHits
     purpose: find which target-gap files a single proposal's candidate references touch
     status: exported
@@ -99,4 +99,4 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 The component splits into a fixed-width left **draft tree** (`<aside>`) and a scrollable right **detail pane** (`<main>`), with an optional regen banner above both and a bottom action bar docked to the left pane. <Citation path="src/components/wiki/plan/ReviewTree.tsx" symbol="ReviewTree" /> renders the tree, <Citation path="src/components/wiki/plan/ReviewPageEditor.tsx" symbol="ReviewPageEditor" /> owns the selected page, and <Citation path="src/components/wiki/plan/ReviewActionBar.tsx" symbol="ReviewActionBar" /> owns the footer commands.
 
-The editor's type picker is <Citation path="src/components/wiki/plan/ReviewPageEditor.tsx" symbol="TypeMenu" /> and follows <Citation path="src/components/wiki/plan/types.ts" symbol="PAGE_TYPE_ORDER" />; candidate rows use <Citation path="src/components/wiki/plan/types.ts" symbol="formatReference" />. Coverage badges come from <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="estimatePlanImpact" /> and <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="proposalTargetHits" />, edits decode through <Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" />, and the editor embeds <Citation path="src/components/wiki/plan/SurveyView.tsx" /> for the survey context.
+The editor's type picker is <Citation path="src/components/wiki/plan/ReviewPageEditor.tsx" symbol="TypeMenu" /> and follows <Citation path="src/components/wiki/plan/types.ts" symbol="PAGE_TYPE_ORDER" />; candidate rows use <Citation path="src/components/wiki/plan/types.ts" symbol="formatReference" />. Coverage badges come from <Citation path="src/lib/wiki/coverage/coverage-estimate.ts" symbol="estimatePlanImpact" /> and <Citation path="src/lib/wiki/coverage/coverage-estimate.ts" symbol="proposalTargetHits" />, edits decode through <Citation path="src/lib/http/action-result.ts" symbol="readActionResponse" />, and the editor embeds <Citation path="src/components/wiki/plan/SurveyView.tsx" /> for the survey context.

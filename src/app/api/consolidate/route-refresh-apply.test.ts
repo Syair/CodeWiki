@@ -20,7 +20,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
   markConsolidated: registry.markConsolidated,
 }));
-vi.mock("@/lib/wiki/refresh-areas-apply", () => ({
+vi.mock("@/lib/wiki/freshness/refresh-areas-apply", () => ({
   commitAreaRefresh: op.commitAreaRefresh,
 }));
 

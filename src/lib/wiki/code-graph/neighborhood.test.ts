@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildRoutingMap, type PageInput } from "@/lib/wiki/routing-map";
+import { buildRoutingMap, type PageInput } from "@/lib/wiki/page/routing-map";
 import type { ImportEdge } from "./imports";
 import {
   codeGraphSummary,

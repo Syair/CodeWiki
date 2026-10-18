@@ -12,12 +12,12 @@
 import { parseConfirmation } from "@/app/api/confirmation";
 import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import type { Agent } from "@/lib/agents/agent";
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import type { GenRunTarget } from "@/lib/wiki/gen-run";
-import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
-import { compilePage } from "@/lib/wiki/render";
-import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
+import type { CallerAuthority } from "@/lib/wiki/publish/caller-authority";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/publish/checkout-refusal";
+import type { GenRunTarget } from "@/lib/wiki/generate/gen-run";
+import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/page/read";
+import { compilePage } from "@/lib/wiki/render/render";
+import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/page/schema";
 
 export type GenerateBody = {
   agentId: string;

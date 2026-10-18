@@ -3,21 +3,21 @@ import { notFound, redirect } from "next/navigation";
 import {
   extractH2Headings,
   parseFrontmatterScalars,
-} from "@/lib/wiki/read";
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { type CompiledPage } from "@/lib/wiki/render";
-import { compilePageCached } from "@/lib/wiki/compile-cache";
-import { checkPageFormat } from "@/lib/wiki/format-health";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { readPageFreshness } from "@/lib/wiki/page-freshness";
-import { relatedPagesForReader } from "@/lib/wiki/related";
+} from "@/lib/wiki/page/read";
+import { listPagesWithFrontmatter } from "@/lib/wiki/page/wiki-pages";
+import { loadWikiPagesCached } from "@/lib/wiki/page/wiki-index";
+import { type CompiledPage } from "@/lib/wiki/render/render";
+import { compilePageCached } from "@/lib/wiki/render/compile-cache";
+import { checkPageFormat } from "@/lib/wiki/render/format-health";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import { readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { relatedPagesForReader } from "@/lib/wiki/links/related";
 import { ReaderShell } from "@/components/wiki/reader-shell";
 import { MalformedPageView } from "@/components/wiki/malformed-page";
-import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page-url";
-import { resolvePageRequest } from "@/lib/wiki/page-route";
-import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
+import { withSearchParams, type PageSearchParams } from "@/lib/wiki/page/page-url";
+import { resolvePageRequest } from "@/lib/wiki/page/page-route";
+import { effectiveWikiLabelBase } from "@/lib/wiki/page/page-location-server";
 
 type Params = Promise<{ slug: string }>;
 type SearchParams = Promise<PageSearchParams>;

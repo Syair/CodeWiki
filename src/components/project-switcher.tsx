@@ -13,7 +13,7 @@ import {
 import type { Project, Registry } from "@/lib/projects/registry";
 import { fetchJson, getJson, postJson } from "@/lib/http/action-result";
 import { useDialogPanel } from "@/components/wiki/modal-shell";
-import { WIKI_DIR } from "@/lib/wiki/page-location";
+import { WIKI_DIR } from "@/lib/wiki/page/page-location";
 
 /**
  * The GET /api/projects response enriches each project (ADR-0023) with its

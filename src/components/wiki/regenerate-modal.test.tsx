@@ -1,11 +1,11 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { RepairAction } from "@/lib/wiki/freshness-verdict";
-import { INITIAL_GEN_PROGRESS, type GenProgress } from "@/lib/wiki/gen-events";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
-import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
+import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
+import { INITIAL_GEN_PROGRESS, type GenProgress } from "@/lib/wiki/generate/gen-events";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/publish/checkout-refusal";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/citations/placement-summary";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publish/caller-authority";
 import type { RevalidationFailure } from "./refresh-failure";
 
 const refreshClient = vi.hoisted(() => ({
@@ -26,7 +26,7 @@ const generation = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/wiki/page-refresh-client", () => ({
+vi.mock("@/lib/wiki/page/page-refresh-client", () => ({
   runPageRefresh: refreshClient.runPageRefresh,
   runPageRevalidation: refreshClient.runPageRevalidation,
 }));

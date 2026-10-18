@@ -8,67 +8,67 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: freshnessVerdict
     body_hash: 7d0ea63aa77e65d2
     signature_hash: 8f3120c03c6ae432
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: others
     body_hash: 65fbb0491cb334eb
     signature_hash: 4c07701a852b2bf5
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: RepairAction
     body_hash: b07c7b3e409f09ad
     signature_hash: 1ef4ee40188ed492
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: FreshnessTone
     body_hash: 512dcc7be08bc52e
     signature_hash: 5f1bf6f5210c0d07
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: FreshnessVerdict
     body_hash: 515042df187dd747
     signature_hash: d8c1128d0bcd61ab
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: FreshnessInput
     body_hash: 6ed2387978c3f1de
     signature_hash: 743bbfa45c2cf5b3
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: churn
     body_hash: 5436ff18746f12af
     signature_hash: 89f4229c5efc533f
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: formatLag
     body_hash: c988a4a3585ab9f6
     signature_hash: 4af00beaf0edeb36
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: PageLag
     body_hash: 2fe2d91b682b755c
     signature_hash: 131fe7ad8a91e1c5
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/runtime/policy.ts
     symbol: FreshnessThresholds
     body_hash: 05c8ad1f0c3d0603
     signature_hash: 1096af77dcf4ae74
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/runtime/policy.ts
     symbol: DEFAULT_FRESHNESS_THRESHOLDS
     body_hash: 8705ab9ceaf8aa34
     signature_hash: 15d818e5e012eafd
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/runtime/policy.ts
     symbol: resolveFreshnessThresholds
     body_hash: 889526c9e9f6e5f1
     signature_hash: 26914d61682841ea
   - kind: symbol
-    path: src/lib/wiki/drift-payload.ts
+    path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     body_hash: f6135ed3304542c0
     signature_hash: 33eb300da9b107e5
@@ -84,25 +84,25 @@ references:
       - 120
     body_hash: 1ea361300860697e
 capabilities:
-  - path: src/lib/wiki/freshness-verdict.ts
+  - path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: freshnessVerdict
     purpose: decide what a user should do about a documentation page's staleness — turn drift status, stale citation ratio, and commit lag into a tone, headline, explanation, and recommended repair action
     status: exported
     body_hash: 7d0ea63aa77e65d2
     signature_hash: 8f3120c03c6ae432
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: formatLag
     purpose: format a commit-lag count and time span as human prose like "12 commits over 3 days" or "up to date with trunk"
     status: exported
     body_hash: c988a4a3585ab9f6
     signature_hash: 4af00beaf0edeb36
-  - path: src/lib/wiki/policy.ts
+  - path: src/lib/wiki/runtime/policy.ts
     symbol: resolveFreshnessThresholds
     purpose: read the wiki's configured stale-ratio and lag thresholds from policy.json, falling back to defaults
     status: exported
     body_hash: 889526c9e9f6e5f1
     signature_hash: 26914d61682841ea
-  - path: src/lib/wiki/drift-payload.ts
+  - path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     purpose: build the compact drift dashboard rows, attaching each page's freshness verdict before dropping its fresh citations
     status: exported
@@ -114,7 +114,7 @@ purpose: Every CodeWiki surface that talks about a Page's freshness — the read
 parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
-Drift says *whether* cited code changed, symbol-precisely. **Lag** says how much churn surrounds it. Neither answers "what should I do about it" — and before <Citation path="src/lib/wiki/freshness-verdict.ts" symbol="freshnessVerdict" />, every surface answered that question for itself and they disagreed.
+Drift says *whether* cited code changed, symbol-precisely. **Lag** says how much churn surrounds it. Neither answers "what should I do about it" — and before <Citation path="src/lib/wiki/freshness/freshness-verdict.ts" symbol="freshnessVerdict" />, every surface answered that question for itself and they disagreed.
 
 This page walks the one pure function that answers it now. Its branch order *is* the rule, so the walk below follows the code top to bottom.
 
@@ -172,13 +172,13 @@ Refresh is absent from `alternates` on a Broken Page, so no surface can offer it
 
 ## 2. Unknown Lag: withhold the number, never the repair
 
-If the Freshness anchor cannot be placed on trunk — ADR-0040's recovery path — <Citation path="src/lib/wiki/lag.ts" symbol="PageLag" /> arrives as `{ kind: "unknown", reason }`. The verdict makes no numeric claim, and surfaces the Lag `reason` string verbatim as the opening of its own `reason`.
+If the Freshness anchor cannot be placed on trunk — ADR-0040's recovery path — <Citation path="src/lib/wiki/freshness/lag.ts" symbol="PageLag" /> arrives as `{ kind: "unknown", reason }`. The verdict makes no numeric claim, and surfaces the Lag `reason` string verbatim as the opening of its own `reason`.
 
 Nothing is forbidden. The unmeasurable thing is the commit count, not the repair, so all four actions stay available; `recommended` is `revalidate` for a fresh Page and `regenerate` otherwise, and the tone follows the same split (`note` vs `warning`).
 
 ## 3. Unknown Drift: re-capture, don't rewrite
 
-A rolled-up Drift state of `unknown` means the comparison itself did not complete for every citation. Tone drops to `note` and the recommendation is `revalidate` — assert the Page is still accurate and re-stamp its anchor, without touching the prose. The `reason` folds in <Citation path="src/lib/wiki/lag.ts" symbol="formatLag" /> so the reader still sees how much trunk moved.
+A rolled-up Drift state of `unknown` means the comparison itself did not complete for every citation. Tone drops to `note` and the recommendation is `revalidate` — assert the Page is still accurate and re-stamp its anchor, without touching the prose. The `reason` folds in <Citation path="src/lib/wiki/freshness/lag.ts" symbol="formatLag" /> so the reader still sees how much trunk moved.
 
 ## 4. Fresh splits on Lag alone
 
@@ -195,7 +195,7 @@ Two stale rows. `ratioHigh || lagHigh` gives "Describes a world that moved" and 
 The two arms of the escalating branch even carry different prose: the ratio arm explains "an anchored edit would be patching most of the Page", the Lag arm explains "heavy surrounding churn usually means missing material rather than wrong material".
 
 <WorkedExample title="Same drift state, opposite recommendations" takeaway="With drift stale and 1 of 8 citations moved, Lag alone flips refresh into regenerate.">
-Thresholds are the defaults from <Citation path="src/lib/wiki/policy.ts" symbol="DEFAULT_FRESHNESS_THRESHOLDS" />: `staleRatio: 0.5`, `lag: 40`.
+Thresholds are the defaults from <Citation path="src/lib/wiki/runtime/policy.ts" symbol="DEFAULT_FRESHNESS_THRESHOLDS" />: `staleRatio: 0.5`, `lag: 40`.
 
 **Page A** — `drift: "stale"`, 8 refs of which 1 is `stale`, `lag: { kind: "known", commits: 6 }`.
 
@@ -216,12 +216,12 @@ Output: tone `warning`, "Describes a world that moved", `recommended: "regenerat
 
 ## staleRatio is computed inside, on purpose
 
-The ratio is not a field of <Citation path="src/lib/wiki/freshness-verdict.ts" symbol="FreshnessInput" />. Callers pass `refs`, and the function derives the number itself: statuses `stale` and `broken` both count as drifted, and `total === 0` yields `0` rather than a division by zero.
+The ratio is not a field of <Citation path="src/lib/wiki/freshness/freshness-verdict.ts" symbol="FreshnessInput" />. Callers pass `refs`, and the function derives the number itself: statuses `stale` and `broken` both count as drifted, and `total === 0` yields `0` rather than a division by zero.
 
 The comment on the field says why — *"the ratio is computed here so no caller can differ."* Two surfaces disagreeing about the same Page is exactly the failure this module exists to end; letting each caller compute its own ratio would reintroduce it one layer down.
 
 <Note type="warning" title="Order of operations at the dashboard">
-<Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> computes the verdict *before* it filters fresh References out of each row. A row that had already dropped its fresh refs could only ever compute a 100% stale ratio. See <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />.
+<Citation path="src/lib/wiki/freshness/drift-payload.ts" symbol="driftDashboardPages" /> computes the verdict *before* it filters fresh References out of each row. A row that had already dropped its fresh refs could only ever compute a 100% stale ratio. See <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />.
 </Note>
 
 ## The action vocabulary and the others() contract
@@ -247,6 +247,6 @@ Two fields carry the whole rendering agreement. `tone` is a loudness dial only �
 
 ## Purity and injection
 
-There is no I/O in the module: no git, no filesystem, no clock. Thresholds arrive as an argument, resolved by <Citation path="src/lib/wiki/policy.ts" symbol="resolveFreshnessThresholds" /> at the caller's edge. Lag arrives already computed — the reader route awaits `pageLag` before calling in, and a failed computation degrades to `kind: "unknown"`, which row 2 handles explicitly instead of silently reading as zero.
+There is no I/O in the module: no git, no filesystem, no clock. Thresholds arrive as an argument, resolved by <Citation path="src/lib/wiki/runtime/policy.ts" symbol="resolveFreshnessThresholds" /> at the caller's edge. Lag arrives already computed — the reader route awaits `pageLag` before calling in, and a failed computation degrades to `kind: "unknown"`, which row 2 handles explicitly instead of silently reading as zero.
 
 The payoff is that the seven-row table above is a unit test, not an integration test.

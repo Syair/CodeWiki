@@ -35,7 +35,7 @@ import {
   McpServer,
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { buildAuthoringGuide } from "@/lib/wiki/generate/authoring-guide";
 import {
   getPageOp,
   getRoutingMapOp,

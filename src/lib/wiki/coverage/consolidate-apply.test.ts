@@ -1,0 +1,516 @@
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
+import * as publication from "@/lib/wiki/publish/publication";
+import * as wikiPages from "@/lib/wiki/page/wiki-pages";
+import * as routingMap from "@/lib/wiki/page/routing-map";
+import { readPage, WIKI_DIR } from "@/lib/wiki/page/read";
+import { splitPage } from "@/lib/drift/frontmatter";
+import { forestNodes, loadRoutingMap, referencePaths } from "@/lib/wiki/page/routing-map";
+import { validateForest } from "./categories";
+import { _setAfterLockAcquireForTests } from "@/lib/wiki/runtime/expand-lock";
+import { scratchDir } from "@/test/scratch-dir";
+
+// Called through. Consolidation only carries evidence, so nothing is judged
+// against a draft's prior: only the prior it hands Publication shows that
+// each write names the Page it read (ADR-0059).
+vi.mock("@/lib/wiki/publish/publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/wiki/publish/publication")>();
+  return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
+});
+
+type Ref = ["file", string] | ["symbol", string, string];
+function pageFile(o: {
+  id: string;
+  title: string;
+  type: string;
+  role?: string;
+  parent?: string;
+  refs?: Ref[];
+  body?: string;
+}): string {
+  const lines = [
+    "---",
+    `id: ${o.id}`,
+    `title: ${o.title}`,
+    `type: ${o.type}`,
+    "generated_at_sha: abc1234",
+  ];
+  if (o.role) lines.push(`role: ${o.role}`);
+  if (o.parent) lines.push(`parent: ${o.parent}`);
+  if (o.refs && o.refs.length) {
+    lines.push("references:");
+    for (const r of o.refs) {
+      if (r[0] === "file") lines.push(`  - kind: file`, `    path: ${r[1]}`);
+      else lines.push(`  - kind: symbol`, `    path: ${r[1]}`, `    symbol: ${r[2]}`);
+    }
+  } else {
+    lines.push("references: []");
+  }
+  lines.push("---", "", o.body ?? "Body.", "");
+  return lines.join("\n");
+}
+
+async function seed(files: Record<string, string>): Promise<string> {
+  const dir = await scratchDir("codewiki-apply-");
+  await mkdir(join(dir, ".codewiki"), { recursive: true });
+  for (const [slug, contents] of Object.entries(files)) {
+    await writeFile(join(dir, ".codewiki", `${slug}.mdx`), contents);
+  }
+  return dir;
+}
+
+describe("applyMerge", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await seed({
+      "auth-flow": pageFile({
+        id: "ID_K",
+        title: "Auth flow",
+        type: "flow",
+        refs: [["symbol", "src/auth/login.ts", "login"]],
+      }),
+      "auth-details": pageFile({
+        id: "ID_D",
+        title: "Auth details",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      "other-page": pageFile({
+        id: "ID_O",
+        title: "Other",
+        type: "flow",
+        body: 'See <CrossLink id="ID_D" page="Auth details" /> and <CrossLink id="ID_K" page="Auth flow" />.',
+      }),
+      "token-detail": pageFile({
+        id: "ID_C",
+        title: "Token detail",
+        type: "flow",
+        parent: "ID_D",
+      }),
+    });
+  });
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("repoints inbound links, re-parents children, unions refs, deletes the page", async () => {
+    const res = await applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_D" });
+    expect(res).toMatchObject({
+      keepSlug: "auth-flow",
+      dissolvedSlug: "auth-details",
+      inboundRewritten: 1,
+      childrenReparented: 1,
+    });
+
+    // dissolved page is gone
+    expect(await readPage("auth-details", join(dir, WIKI_DIR))).toBeNull();
+
+    // inbound cross-link repointed ID_D -> ID_K
+    const other = (await readPage("other-page", join(dir, WIKI_DIR)))!.source;
+    expect(other).not.toContain('id="ID_D"');
+    expect(other.match(/id="ID_K"/g)).toHaveLength(2);
+
+    // child re-parented to the survivor
+    const child = splitPage((await readPage("token-detail", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).toBe("ID_K");
+
+    // references unioned onto the survivor
+    const keep = splitPage((await readPage("auth-flow", join(dir, WIKI_DIR)))!.source)!;
+    expect(referencePaths(keep.frontmatter).sort()).toEqual([
+      "src/auth/login.ts",
+      "src/auth/session.ts",
+    ]);
+
+    // map rebuilt without the dissolved page
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_C", "ID_K", "ID_O"]);
+    expect(map!.byFile["src/auth/session.ts"]).toEqual(["ID_K"]);
+  });
+
+  it("refuses to merge a page into itself", async () => {
+    await expect(applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_K" })).rejects.toThrow();
+  });
+
+  it("prepares every write against the Page as it stands on disk (ADR-0059)", async () => {
+    const wikiDir = join(dir, WIKI_DIR);
+    const prepareStructural = vi.mocked(publication.prepareStructural);
+    const original = prepareStructural.getMockImplementation()!;
+    const seen: Array<{ slug: string; prior: string | null; onDisk: string | null }> = [];
+    prepareStructural.mockImplementation(async (drafts, target) => {
+      for (const draft of drafts) {
+        const path = join(wikiDir, `${draft.slug}.mdx`);
+        seen.push({
+          slug: draft.slug,
+          prior: draft.prior,
+          onDisk: existsSync(path) ? readFileSync(path, "utf8") : null,
+        });
+      }
+      return original(drafts, target);
+    });
+    try {
+      await applyMerge(wikiDir, { keep: "ID_K", dissolve: "ID_D" });
+    } finally {
+      prepareStructural.mockImplementation(original);
+    }
+
+    // The survivor, the page linking to the dissolved one, and its child.
+    expect(seen.map(({ slug }) => slug).sort()).toEqual(["auth-flow", "other-page", "token-detail"]);
+    for (const { slug, prior, onDisk } of seen) {
+      expect(onDisk, slug).not.toBeNull();
+      expect(prior, slug).toBe(onDisk);
+    }
+  });
+});
+
+describe("applyMerge — dissolving the survivor's own ancestor", () => {
+  let dir: string;
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("gives the survivor its dissolved parent's parent, never itself", async () => {
+    // Grandparent G → parent P → survivor C → child D. The detector picks the
+    // page with more references as `keep`, with no forest awareness, so
+    // dissolving a page into its own child is a routine proposal.
+    dir = await seed({
+      grandparent: pageFile({ id: "ID_G", title: "G", type: "module" }),
+      parent: pageFile({ id: "ID_P", title: "P", type: "module", parent: "ID_G" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+      grandchild: pageFile({ id: "ID_D", title: "D", type: "flow", parent: "ID_C" }),
+    });
+    const res = await applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_P" });
+    // The survivor's own re-parent is not a child move.
+    expect(res.childrenReparented).toBe(0);
+
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).not.toBe("ID_C");
+    expect(child.frontmatter.parent).toBe("ID_G");
+
+    // The forest still has a root, and the survivor's subtree is reachable.
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.filter((p) => p.parent === null).map((p) => p.id)).toEqual(["ID_G"]);
+    expect(validateForest(forestNodes(map!))).toEqual([]);
+  });
+
+  it("makes the survivor a root when the dissolved parent was one", async () => {
+    dir = await seed({
+      parent: pageFile({ id: "ID_P", title: "P", type: "module" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+    });
+    await applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_P" });
+    const child = splitPage((await readPage("child", join(dir, WIKI_DIR)))!.source)!;
+    expect(child.frontmatter.parent).toBeUndefined();
+  });
+
+  it("refuses to dissolve an Area — Refresh Areas owns Area lifecycle (ADR-0030)", async () => {
+    // An Area's `references:` are the partition record. Dissolving one here
+    // would destroy Area identity on reference-overlap evidence, when the call
+    // belongs to Refresh Areas' live Louvain partition.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_AREA" }),
+    ).rejects.toThrow(/Cannot dissolve "hub".*Area/);
+    expect(await readPage("hub", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+
+  it("refuses to fold a Page into an Area — that silently re-draws jurisdiction", async () => {
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/tokens.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_AREA", dissolve: "ID_C" }),
+    ).rejects.toThrow(/Cannot merge into "hub".*Area/);
+    // The Area's claimed files are untouched — no file was added by stealth.
+    const hub = splitPage((await readPage("hub", join(dir, WIKI_DIR)))!.source)!;
+    expect(hub.frontmatter.references).toHaveLength(1);
+  });
+
+  it("refuses to merge a Category — the shelf tier belongs to the Category pass", async () => {
+    dir = await seed({
+      shelf: pageFile({ id: "ID_CAT", title: "Auth", type: "overview", role: "category" }),
+      detail: pageFile({
+        id: "ID_C",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_CAT" }),
+    ).rejects.toThrow(/Category/);
+    expect(await readPage("shelf", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+
+  it("still merges two content Pages parented by an Area", async () => {
+    // The rule is about the Pages being merged, not about where they live.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      keep: pageFile({
+        id: "ID_K",
+        title: "Sessions",
+        type: "flow",
+        parent: "ID_AREA",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      gone: pageFile({
+        id: "ID_D",
+        title: "Session notes",
+        type: "flow",
+        parent: "ID_AREA",
+        refs: [["file", "src/auth/tokens.ts"]],
+      }),
+    });
+
+    const result = await applyMerge(join(dir, WIKI_DIR), { keep: "ID_K", dissolve: "ID_D" });
+
+    expect(result.dissolvedSlug).toBe("gone");
+    expect(await readPage("gone", join(dir, WIKI_DIR))).toBeNull();
+  });
+
+  it("refuses a merge that would close a cycle (a deeper ancestor)", async () => {
+    // Dissolving G into C would re-parent P (G's child) onto C, while C still
+    // sits under P — a two-node loop no inheritance can repair.
+    dir = await seed({
+      grandparent: pageFile({ id: "ID_G", title: "G", type: "module" }),
+      parent: pageFile({ id: "ID_P", title: "P", type: "module", parent: "ID_G" }),
+      child: pageFile({ id: "ID_C", title: "C", type: "flow", parent: "ID_P" }),
+    });
+    await expect(
+      applyMerge(join(dir, WIKI_DIR), { keep: "ID_C", dissolve: "ID_G" }),
+    ).rejects.toThrow(/cycle/i);
+    // Nothing was written: the dissolved page is still there.
+    expect(await readPage("grandparent", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+});
+
+describe("commitStructuralChange forest reporting", () => {
+  let dir: string;
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("warns about an invariant the structural write left behind", async () => {
+    // Re-parenting the only member out of a Category empties the shelf — a
+    // pre-existing-style violation the commit tail must surface, not throw on.
+    dir = await seed({
+      shelf: pageFile({ id: "ID_CAT", title: "Shelf", type: "overview", role: "category" }),
+      other: pageFile({ id: "ID_CAT2", title: "Other", type: "overview", role: "category" }),
+      filed: pageFile({ id: "ID_A", title: "A", type: "flow", parent: "ID_CAT" }),
+      filed2: pageFile({ id: "ID_B", title: "B", type: "flow", parent: "ID_CAT2" }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_A", newParent: "ID_CAT2" });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("category-empty");
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it("stays quiet on a well-formed forest", async () => {
+    dir = await seed({
+      p: pageFile({ id: "ID_P", title: "P", type: "module" }),
+      q: pageFile({ id: "ID_Q", title: "Q", type: "flow" }),
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_Q", newParent: "ID_P" });
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe("applyReparent", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await seed({
+      p: pageFile({ id: "ID_P", title: "P", type: "module" }),
+      q: pageFile({ id: "ID_Q", title: "Q", type: "flow", parent: "ID_P" }),
+      r: pageFile({ id: "ID_R", title: "R", type: "flow" }),
+    });
+  });
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("sets the parent and rebuilds the map", async () => {
+    await applyReparent(join(dir, WIKI_DIR), { page: "ID_R", newParent: "ID_P" });
+    const r = splitPage((await readPage("r", join(dir, WIKI_DIR)))!.source)!;
+    expect(r.frontmatter.parent).toBe("ID_P");
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
+  });
+
+  it("moves a page that already has a parent", async () => {
+    await applyReparent(join(dir, WIKI_DIR), { page: "ID_Q", newParent: "ID_R" });
+    const q = splitPage((await readPage("q", join(dir, WIKI_DIR)))!.source)!;
+    expect(q.frontmatter.parent).toBe("ID_R");
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.find((p) => p.id === "ID_Q")!.parent).toBe("ID_R");
+  });
+
+  it("rejects a cycle (parent under its own descendant) and self-parenting", async () => {
+    await expect(applyReparent(join(dir, WIKI_DIR), { page: "ID_P", newParent: "ID_Q" })).rejects.toThrow(
+      /cycle/i,
+    );
+    await expect(applyReparent(join(dir, WIKI_DIR), { page: "ID_P", newParent: "ID_P" })).rejects.toThrow();
+  });
+
+  it("loads the target under the write lock, preserving an intervening edit", async () => {
+    let intervened = false;
+    _setAfterLockAcquireForTests(async (lockedDir) => {
+      if (intervened || lockedDir !== join(dir, WIKI_DIR)) return;
+      intervened = true;
+      const path = join(lockedDir, "r.mdx");
+      const source = await readFile(path, "utf8");
+      await writeFile(path, source.replace("Body.", "Intervening target edit."), "utf8");
+    });
+    try {
+      await applyReparent(join(dir, WIKI_DIR), { page: "ID_R", newParent: "ID_P" });
+    } finally {
+      _setAfterLockAcquireForTests(null);
+    }
+
+    const target = splitPage((await readPage("r", join(dir, WIKI_DIR)))!.source)!;
+    expect(target.frontmatter.parent).toBe("ID_P");
+    expect(target.body).toContain("Intervening target edit.");
+  });
+});
+
+describe("applyConsolidation", () => {
+  let dir: string;
+  beforeEach(async () => {
+    dir = await seed({
+      keep: pageFile({ id: "ID_K", title: "Keep", type: "flow" }),
+      dissolve: pageFile({ id: "ID_D", title: "Dissolve", type: "flow" }),
+      root: pageFile({ id: "ID_P", title: "Root", type: "module" }),
+      loose: pageFile({ id: "ID_R", title: "Loose", type: "flow" }),
+    });
+  });
+  afterEach(async () => rm(dir, { recursive: true, force: true }));
+
+  it("applies a merge and a re-parent, reporting both with no failures", async () => {
+    const res = await applyConsolidation(join(dir, WIKI_DIR), {
+      merges: [{ keep: "ID_K", dissolve: "ID_D" }],
+      reparents: [{ page: "ID_R", newParent: "ID_P" }],
+    });
+    expect(res.merged).toHaveLength(1);
+    expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
+    expect(res.failed).toEqual([]);
+
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_K", "ID_P", "ID_R"]);
+    expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
+  });
+
+  it("loads one corpus and rebuilds routing once for multiple operations", async () => {
+    const load = vi.spyOn(wikiPages, "loadPageDocs");
+    const rebuild = vi.spyOn(routingMap, "writeRoutingMap");
+    try {
+      const res = await applyConsolidation(join(dir, WIKI_DIR), {
+        merges: [{ keep: "ID_K", dissolve: "ID_D" }],
+        reparents: [{ page: "ID_R", newParent: "ID_P" }],
+      });
+      expect(res.merged).toHaveLength(1);
+      expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
+      expect(res.failed).toEqual([]);
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(rebuild).toHaveBeenCalledTimes(1);
+    } finally {
+      load.mockRestore();
+      rebuild.mockRestore();
+    }
+  });
+
+  it("runs merges before re-parents — a re-parent onto a dissolved page fails cleanly", async () => {
+    // Merge dissolves ID_D. Because merges run first, the re-parent that targets
+    // ID_D as its new parent sees it already gone and is recorded as failed
+    // rather than leaving a page parented to a deleted node.
+    const res = await applyConsolidation(join(dir, WIKI_DIR), {
+      merges: [{ keep: "ID_K", dissolve: "ID_D" }],
+      reparents: [{ page: "ID_R", newParent: "ID_D" }],
+    });
+    expect(res.merged).toHaveLength(1);
+    expect(res.reparented).toEqual([]);
+    expect(res.failed).toHaveLength(1);
+    expect(res.failed[0].op).toBe("reparent ID_R→ID_D");
+  });
+
+  it("collects a per-op failure without aborting the approved rest", async () => {
+    const res = await applyConsolidation(join(dir, WIKI_DIR), {
+      merges: [{ keep: "ID_K", dissolve: "ID_K" }], // self-merge → throws
+      reparents: [{ page: "ID_R", newParent: "ID_P" }], // still applied
+    });
+    expect(res.merged).toEqual([]);
+    expect(res.failed).toHaveLength(1);
+    expect(res.failed[0].op).toBe("merge ID_K→ID_K");
+    expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
+
+    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
+  });
+
+  it("reports a refused Area merge as a failed op, not a thrown request", async () => {
+    // The manual organize modal lets a user name any target by hand, so this
+    // refusal is reachable from the UI and has to read as a per-op failure.
+    dir = await seed({
+      hub: pageFile({
+        id: "ID_AREA",
+        title: "Auth",
+        type: "overview",
+        role: "area",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      keep: pageFile({
+        id: "ID_K",
+        title: "Sessions",
+        type: "flow",
+        refs: [["file", "src/auth/session.ts"]],
+      }),
+      stray: pageFile({ id: "ID_R", title: "Stray", type: "flow" }),
+    });
+
+    const res = await applyConsolidation(join(dir, WIKI_DIR), {
+      merges: [{ keep: "ID_K", dissolve: "ID_AREA" }],
+      reparents: [{ page: "ID_R", newParent: "ID_K" }],
+    });
+
+    expect(res.merged).toEqual([]);
+    expect(res.failed).toHaveLength(1);
+    expect(res.failed[0].op).toBe("merge ID_AREA→ID_K");
+    expect(res.failed[0].error).toMatch(/Refresh Areas/);
+    // The approved rest still lands.
+    expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_K" }]);
+    expect(await readPage("hub", join(dir, WIKI_DIR))).not.toBeNull();
+  });
+});

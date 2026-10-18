@@ -39,8 +39,8 @@ import {
   readImportGraphArtifact,
   writeImportGraphArtifact,
   type CachedImportGraph,
-} from "@/lib/wiki/import-graph-cache";
-import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
+} from "@/lib/wiki/links/import-graph-cache";
+import { importGraphContentIdentity } from "@/lib/wiki/citations/repository-content";
 
 /** The File universe plus its import edges — the repo-only half of any build. */
 export type ImportGraphSnapshot = CachedImportGraph;

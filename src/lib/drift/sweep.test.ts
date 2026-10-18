@@ -13,8 +13,8 @@ import {
   fixedPlacement,
   openEvidencePlacement,
   sweepCacheBasisKey,
-} from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/citations/evidence-placement";
+import type { Placement } from "@/lib/wiki/citations/placement-summary";
 import { contentHash } from "./hash";
 import { sweepDrift, type DriftSelection } from "./sweep";
 import { scratchDir } from "@/test/scratch-dir";
@@ -167,7 +167,7 @@ describe("selection", () => {
   it("narrows a corpus the caller already read instead of reading again", async () => {
     // COD-47's shared read: the dashboard hands its one corpus to every
     // consumer, and a selection must respect it rather than walking the dir.
-    const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
+    const { loadWikiPages } = await import("@/lib/wiki/page/wiki-pages");
     const loaded = await loadWikiPages(wikiDir);
     await rm(join(wikiDir, "beta.mdx"));
 

@@ -8,107 +8,107 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: file
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     body_hash: f458c13910f0fafd
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: proseBlocks
     body_hash: e7610205b047bc77
     signature_hash: 7c099e673353017e
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: pageBodyDocument
     body_hash: a4923b4eb005e97b
     signature_hash: 475a985b944a47c7
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: bodyQueryTokens
     body_hash: de19e27b9c6f905d
     signature_hash: 73200d473c17fb5c
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: searchPageBodies
     body_hash: 588f0e9a36147dd1
     signature_hash: 91aa9cbe7d958f22
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: loadPageBodyCorpus
     body_hash: 3742a125f6d0e6a5
     signature_hash: e22c2c85bda98b57
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: pageBodyHits
     body_hash: e8f5d37a7f65a920
     signature_hash: 01e7f4dcf6067009
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: stripMarkupOutsideCode
     body_hash: bbae901b128e3c10
     signature_hash: 702862d2d68d5217
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: withoutFencedCode
     body_hash: 499d91654563dee1
     signature_hash: a82d590f30ef4698
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: normalizeProse
     body_hash: 5a35c252faa33209
     signature_hash: 1417e95c1bdb9929
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: occurrences
     body_hash: 5c7bc9aa93104f28
     signature_hash: f8751f3c0f1696a2
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: tightestWindow
     body_hash: 78f94ac6719d4847
     signature_hash: 4610ec04ed3d2299
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: passageAround
     body_hash: b5d2ac079877382b
     signature_hash: 850331dd9c826c1f
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: compareScored
     body_hash: dfcda0b0f714a13b
     signature_hash: 6a63437b09ab184a
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: bestBlock
     body_hash: 7e816dfb9ee7c31c
     signature_hash: 4d7bd4587110d9bd
   - kind: symbol
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     symbol: boundaryTokens
     body_hash: 82f96dcfef631ee5
     signature_hash: eea0d18c23807634
   - kind: lines
-    path: src/lib/wiki/body-search.ts
+    path: src/lib/wiki/search/body-search.ts
     lines:
       - 34
       - 55
     body_hash: 80fb1b7de57433a0
   - kind: symbol
-    path: src/lib/wiki/search-index.ts
+    path: src/lib/wiki/search/search-index.ts
     symbol: pageCorpusFingerprint
     body_hash: b5fee6553a4f0477
     signature_hash: 22323c275c733e28
   - kind: lines
-    path: src/lib/wiki/search-index.ts
+    path: src/lib/wiki/search/search-index.ts
     lines:
       - 26
       - 26
     body_hash: 165bf1acef127beb
   - kind: symbol
-    path: src/lib/wiki/text-fold.ts
+    path: src/lib/wiki/render/text-fold.ts
     symbol: foldCase
     body_hash: 97f9582f05a9a9e4
     signature_hash: 764d82e0f58ec0db
   - kind: symbol
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/render/validate.ts
     symbol: scannableBodyLines
     body_hash: b3576585d5bf6e4e
     signature_hash: d21f04e248dfd44f
@@ -116,55 +116,55 @@ references:
     path: src/app/api/search-body/route.ts
     body_hash: 184d4416daac3db6
 capabilities:
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: pageBodyHits
     purpose: full-text search the wiki's page bodies for a query and get back the best matching passage per page
     status: exported
     body_hash: e8f5d37a7f65a920
     signature_hash: 01e7f4dcf6067009
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: searchPageBodies
     purpose: rank already-parsed page documents against a query string and return snippets, no disk access
     status: exported
     body_hash: 588f0e9a36147dd1
     signature_hash: 91aa9cbe7d958f22
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: loadPageBodyCorpus
     purpose: load and cache every page's parsed prose for a wiki directory, rebuilding only when files change
     status: exported
     body_hash: 3742a125f6d0e6a5
     signature_hash: e22c2c85bda98b57
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: proseBlocks
     purpose: split a Markdown/MDX body into plain-text paragraph blocks tagged with the heading they sit under
     status: exported
     body_hash: e7610205b047bc77
     signature_hash: 7c099e673353017e
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: pageBodyDocument
     purpose: reduce a loaded wiki page to its searchable prose blocks, skipping unparseable pages
     status: exported
     body_hash: a4923b4eb005e97b
     signature_hash: 475a985b944a47c7
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: bodyQueryTokens
     purpose: turn a raw search query into case-folded, length-bounded search tokens
     status: exported
     body_hash: de19e27b9c6f905d
     signature_hash: 73200d473c17fb5c
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: stripMarkupOutsideCode
     purpose: remove JSX/HTML tags from Markdown text while keeping inline-code spans intact
     status: internal
     body_hash: bbae901b128e3c10
     signature_hash: 702862d2d68d5217
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: normalizeProse
     purpose: strip Markdown syntax from one line to get clean readable plain text
     status: internal
     body_hash: 5a35c252faa33209
     signature_hash: 1417e95c1bdb9929
-  - path: src/lib/wiki/body-search.ts
+  - path: src/lib/wiki/search/body-search.ts
     symbol: passageAround
     purpose: cut a snippet of text centered on a match, snapped to word boundaries with ellipses
     status: internal
@@ -198,7 +198,7 @@ This is the same every-token-must-match rule the palette applies to titles, run 
 
 ## Extraction: MDX to prose
 
-Three passes turn a Page body into searchable text. <Citation path="src/lib/wiki/body-search.ts" symbol="withoutFencedCode" /> blanks fenced code so it neither matches nor joins the prose around it. <Citation path="src/lib/wiki/body-search.ts" symbol="stripMarkupOutsideCode" /> removes JSX/HTML tags while copying inline-code spans through verbatim. <Citation path="src/lib/wiki/body-search.ts" symbol="normalizeProse" /> reduces one Markdown line to display-ready prose.
+Three passes turn a Page body into searchable text. <Citation path="src/lib/wiki/search/body-search.ts" symbol="withoutFencedCode" /> blanks fenced code so it neither matches nor joins the prose around it. <Citation path="src/lib/wiki/search/body-search.ts" symbol="stripMarkupOutsideCode" /> removes JSX/HTML tags while copying inline-code spans through verbatim. <Citation path="src/lib/wiki/search/body-search.ts" symbol="normalizeProse" /> reduces one Markdown line to display-ready prose.
 
 The middle pass is the interesting one, and a per-line `/<[^>]*>/` regex would get it wrong twice over. Tags routinely span lines — `AtAGlance` with its attributes on following lines is house style — so a line-local regex never sees the closing `>` and the raw markup survives into a passage. And angle brackets live constantly *inside* inline code (`` `Record<PageType, string>` ``, `` `<slug>--<id>.mdx` ``), where eating them deletes exactly the symbol names readers search for.
 
@@ -212,35 +212,35 @@ Tags and backticks are scanned with opposite scopes, and that is the whole desig
 Document-wide pairing lets a single unmatched backtick open a span that swallows every tag after it. That is not hypothetical: it left raw markup in hundreds of blocks on this repo's own wiki.
 </Note>
 
-Two smaller decisions follow the same logic. <Citation path="src/lib/wiki/validate.ts" symbol="scannableBodyLines" /> is deliberately **not** reused here — it strips inline-code *content*, precisely what prose search must keep. And `_` survives `normalizeProse` when `*` and `` ` `` do not, because `snake_case` identifiers appear in this prose far more often than underscore italics.
+Two smaller decisions follow the same logic. <Citation path="src/lib/wiki/render/validate.ts" symbol="scannableBodyLines" /> is deliberately **not** reused here — it strips inline-code *content*, precisely what prose search must keep. And `_` survives `normalizeProse` when `*` and `` ` `` do not, because `snake_case` identifiers appear in this prose far more often than underscore italics.
 
 ## Blocking
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="proseBlocks" /> splits on blank lines while tracking the current H2, so every block knows the heading it sits under — which is what lets a hit deep-link to a passage instead of the top of a Page.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="proseBlocks" /> splits on blank lines while tracking the current H2, so every block knows the heading it sits under — which is what lets a hit deep-link to a passage instead of the top of a Page.
 
 Tables are the exception. A Markdown table contains no blank lines, so it would collapse into one multi-kilobyte block carrying its pipes and `| --- |` separator into the passage, and flattening the proximity and length signals across every row at once. Each row is promoted to its own block instead; separator rows are dropped.
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="pageBodyDocument" /> projects a `LoadedPage` down to `{ id, slug, title, blocks }`, returning null for a page with no frontmatter — skipped the same way the sidebar skips it. Each block precomputes a `fold` via <Citation path="src/lib/wiki/text-fold.ts" symbol="foldCase" />, because folding the whole corpus per keystroke was the one avoidable cost on this path.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="pageBodyDocument" /> projects a `LoadedPage` down to `{ id, slug, title, blocks }`, returning null for a page with no frontmatter — skipped the same way the sidebar skips it. Each block precomputes a `fold` via <Citation path="src/lib/wiki/render/text-fold.ts" symbol="foldCase" />, because folding the whole corpus per keystroke was the one avoidable cost on this path.
 
 ## Matching
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="bodyQueryTokens" /> case-folds the query, bounds it at `MAX_BODY_QUERY_CHARS` (200), and splits on whitespace.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="bodyQueryTokens" /> case-folds the query, bounds it at `MAX_BODY_QUERY_CHARS` (200), and splits on whitespace.
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="occurrences" /> then finds every position of every token in a block's fold. If **any** token is absent it returns null — the AND rule. Mid-word matches count, exactly as in the palette, because a reader typing `refere` has to keep finding `reference`; they simply rank lower.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="occurrences" /> then finds every position of every token in a block's fold. If **any** token is absent it returns null — the AND rule. Mid-word matches count, exactly as in the palette, because a reader typing `refere` has to keep finding `reference`; they simply rank lower.
 
 Scanning is capped at `MAX_OCCURRENCES_PER_TOKEN` (64) per token per block. The cap can widen a reported span but never changes *which* blocks match: matching is set membership, and the first occurrence of each token always counts.
 
 ## Proximity and passage cutting
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="tightestWindow" /> is a standard sliding window over the position-sorted occurrences, finding the shortest run of text covering every token. That separates a paragraph *discussing* both words from one that merely contains them a screen apart.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="tightestWindow" /> is a standard sliding window over the position-sorted occurrences, finding the shortest run of text covering every token. That separates a paragraph *discussing* both words from one that merely contains them a screen apart.
 
 A trailing pass then extends the window's end over any occurrence that *started* inside it but ends past it. Occurrences are sorted by start, so a longer token beginning earlier can outrun the closing match — without this, a small passage budget can cut a matched word in half.
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="passageAround" /> centers a budgeted window (180 chars by default) on that match, snaps both edges inward to word boundaries but never across the match itself, and marks each cut end with `…`.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="passageAround" /> centers a budgeted window (180 chars by default) on that match, snaps both edges inward to word boundaries but never across the match itself, and marks each cut end with `…`.
 
 ## Ranking
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="compareScored" /> is the single ordering used both to pick a Page's best block and to rank Pages against each other.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="compareScored" /> is the single ordering used both to pick a Page's best block and to rank Pages against each other.
 
 <WorkedExample title="Ranking two blocks for `search index`" takeaway="Whole-word count decides first; proximity only breaks ties beneath it.">
 Block A: `…rescoring the search index per keystroke…` — both tokens whole-word, window span 12.
@@ -253,13 +253,13 @@ Block B: `…researching how we index…` — `search` matches inside `researchi
 Output: A ranks above B, even though B also satisfied the AND rule.
 </WorkedExample>
 
-The full order is: distinct whole-word tokens (descending, via <Citation path="src/lib/wiki/body-search.ts" symbol="boundaryTokens" />), then tightest span, then occurrence count, then shorter block, then slug for stability.
+The full order is: distinct whole-word tokens (descending, via <Citation path="src/lib/wiki/search/body-search.ts" symbol="boundaryTokens" />), then tightest span, then occurrence count, then shorter block, then slug for stability.
 
 For a **single-token query** the first two keys are inert — one token is trivially whole-word or not, and its window is always just that token. Occurrence count and block length are what actually carry those queries: a block using a term repeatedly is more likely about it, and length breaks the ties count leaves, which on a real corpus is most of them.
 
 ## One hit per Page
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="bestBlock" /> walks a document's blocks and keeps the single best-scoring one; <Citation path="src/lib/wiki/body-search.ts" symbol="searchPageBodies" /> collects those across documents, sorts with the same comparator, and slices to the limit. A Page matching in six paragraphs is one answer to "where is this written", not six.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="bestBlock" /> walks a document's blocks and keeps the single best-scoring one; <Citation path="src/lib/wiki/search/body-search.ts" symbol="searchPageBodies" /> collects those across documents, sorts with the same comparator, and slices to the limit. A Page matching in six paragraphs is one answer to "where is this written", not six.
 
 `searchPageBodies` takes an already-prepared corpus and touches no disk, so the entire ranking is fixture-testable with hand-written `PageBodyDocument` values.
 
@@ -275,7 +275,7 @@ For a **single-token query** the first two keys are inert — one token is trivi
 
 ## Caching the corpus
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="loadPageBodyCorpus" /> keys each wiki dir's parsed corpus on <Citation path="src/lib/wiki/search-index.ts" symbol="pageCorpusFingerprint" /> — the same size/mtime/ctime stamp hash the metadata index uses. Both derived indexes therefore agree on when a Page changed without either parsing to find out.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="loadPageBodyCorpus" /> keys each wiki dir's parsed corpus on <Citation path="src/lib/wiki/search/search-index.ts" symbol="pageCorpusFingerprint" /> — the same size/mtime/ctime stamp hash the metadata index uses. Both derived indexes therefore agree on when a Page changed without either parsing to find out.
 
 The LRU holds `CORPUS_CACHE_MAX_TARGETS` = 4 entries, far below the metadata index's 32, because one entry here is roughly the size of the wiki itself rather than a capped summary.
 
@@ -300,6 +300,6 @@ In-flight requests dedupe on `target + key`, not target alone, so a concurrent w
 
 ## Boundary
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="pageBodyHits" /> is the thin I/O wrapper on top: it short-circuits on an empty token list, loads (or reuses) the corpus, and hands it to `searchPageBodies`. `_clearPageBodyCorpusCache` exists only as a test hook.
+<Citation path="src/lib/wiki/search/body-search.ts" symbol="pageBodyHits" /> is the thin I/O wrapper on top: it short-circuits on an empty token list, loads (or reuses) the corpus, and hands it to `searchPageBodies`. `_clearPageBodyCorpusCache` exists only as a test hook.
 
 The single consumer is `GET /api/search-body` (<Citation path="src/app/api/search-body/route.ts" />), which resolves the app's current WikiTarget, caps results, and ETags the response. Everything about transport, caching headers, and the palette UI belongs to that route and to <CrossLink id="01KY3W0MQ3AHT9690ES01CPEYA" page="Search index and command palette" /> — this module ends at the ranked `BodyHit` list.

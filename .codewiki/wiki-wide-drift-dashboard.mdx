@@ -23,7 +23,7 @@ references:
     body_hash: 356c4d1f6b09c385
     signature_hash: 682df4b5045864ea
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/render/format-health.ts
     symbol: checkAllPagesFormat
     body_hash: df5e806a1c84a67e
     signature_hash: 89bd5dafa068347b
@@ -38,17 +38,17 @@ references:
     body_hash: 13f9282b1dc1e096
     signature_hash: 45daef9c2f70fd98
   - kind: symbol
-    path: src/lib/wiki/page-refresh-client.ts
+    path: src/lib/wiki/page/page-refresh-client.ts
     symbol: runPageBatchRefresh
     body_hash: 4821ec40c16c1a47
     signature_hash: f3fd37adc7ee6be1
   - kind: symbol
-    path: src/lib/wiki/refresh-run.ts
+    path: src/lib/wiki/freshness/refresh-run.ts
     symbol: startRefreshRun
     body_hash: 874db98ab9f53ecd
     signature_hash: 399eda1cacd26eb2
   - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
+    path: src/lib/wiki/page/page-refresh.ts
     symbol: refreshPages
     body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
@@ -64,13 +64,13 @@ capabilities:
     status: exported
     body_hash: 356c4d1f6b09c385
     signature_hash: 682df4b5045864ea
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/links/page-graph.ts
     symbol: checkPageGraph
     purpose: find dangling cross-links and orphan pages across the whole wiki's page graph
     status: exported
     body_hash: 3736b0fe273a3d93
     signature_hash: 254ab9b862ee884b
-  - path: src/lib/wiki/format-health.ts
+  - path: src/lib/wiki/render/format-health.ts
     symbol: checkAllPagesFormat
     purpose: sweep every page file for MDX/frontmatter format corruption independent of code drift
     status: exported
@@ -104,7 +104,7 @@ parent: 01KWBCJE04AQZGX646JX055AN4
 Once the shared corpus is loaded, none of these four calls depend on one another, so they run concurrently rather than as four sequential awaits. The server narrows the drift rows with `driftDashboardPages` before passing them to `<DriftDashboard>`; the client still owns display sorting and count derivation.
 
 <Note type="info">
-Drift and format health are deliberately separate signals. <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> and <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" /> ask "did the code a page cites change?"; <Citation path="src/lib/wiki/format-health.ts" symbol="checkAllPagesFormat" /> asks "does this page's file still parse at all?" A page can be format-broken and drift-fresh at the same time, so the dashboard shows both independently rather than folding one into the other.
+Drift and format health are deliberately separate signals. <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> and <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailed" /> ask "did the code a page cites change?"; <Citation path="src/lib/wiki/render/format-health.ts" symbol="checkAllPagesFormat" /> asks "does this page's file still parse at all?" A page can be format-broken and drift-fresh at the same time, so the dashboard shows both independently rather than folding one into the other.
 </Note>
 
 ## Rendering the list
@@ -118,11 +118,11 @@ A single-row refresh is therefore not a second write path: single and bulk actio
 
 ## Bulk refresh: grouped proposals, independent publication
 
-The confirmation step remains because a refresh can spend several Agent calls and mutate multiple Page files. After confirmation, <Citation path="src/lib/wiki/page-refresh-client.ts" symbol="runPageBatchRefresh" /> asks the server to start a process-owned run; React state observes the returned snapshot for display and reconnection, while the server owns the lifecycle.
+The confirmation step remains because a refresh can spend several Agent calls and mutate multiple Page files. After confirmation, <Citation path="src/lib/wiki/page/page-refresh-client.ts" symbol="runPageBatchRefresh" /> asks the server to start a process-owned run; React state observes the returned snapshot for display and reconnection, while the server owns the lifecycle.
 
-<Citation path="src/lib/wiki/refresh-run.ts" symbol="startRefreshRun" /> snapshots the chosen maintenance Agent, model, and effort, seeds every slug as `queued`, starts a heartbeat, and returns immediately. The browser polls that snapshot once per second, so leaving and returning to the route reconnects to the same run.
+<Citation path="src/lib/wiki/freshness/refresh-run.ts" symbol="startRefreshRun" /> snapshots the chosen maintenance Agent, model, and effort, seeds every slug as `queued`, starts a heartbeat, and returns immediately. The browser polls that snapshot once per second, so leaving and returning to the route reconnects to the same run.
 
-<Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" /> prepares Pages with bounded concurrency, overlapping Page reads, source snapshots, drift probes, and evidence assembly while preserving input order, then groups up to three prepared Pages into one Agent assessment. Every member still enters the per-Page refresh path independently for anchored-edit application, validation, strict hash capture, and revision re-checking under the wiki lock; successful publications may be deferred and committed as a batch. A malformed or omitted grouped proposal fails or retries only that Page; it cannot contaminate its siblings.
+<Citation path="src/lib/wiki/page/page-refresh.ts" symbol="refreshPages" /> prepares Pages with bounded concurrency, overlapping Page reads, source snapshots, drift probes, and evidence assembly while preserving input order, then groups up to three prepared Pages into one Agent assessment. Every member still enters the per-Page refresh path independently for anchored-edit application, validation, strict hash capture, and revision re-checking under the wiki lock; successful publications may be deferred and committed as a batch. A malformed or omitted grouped proposal fails or retries only that Page; it cannot contaminate its siblings.
 
 <WorkedExample title="Bulk refresh over 4 stale pages" takeaway="Agent assessment is shared in bounded groups, but every Page has an independent publish decision.">
 1. The run records all four slugs as `queued` and prepares their current evidence.

@@ -5,7 +5,7 @@ import { scratchDir } from "@/test/scratch-dir";
 
 const state = vi.hoisted(() => ({ cwd: "", wikiDir: "" }));
 
-vi.mock("@/lib/wiki/target", () => ({
+vi.mock("@/lib/wiki/runtime/target", () => ({
   resolveAppWikiTarget: async () => ({ cwd: state.cwd, wikiDir: state.wikiDir }),
 }));
 vi.mock("@/app/api/http", async (importOriginal) => ({
@@ -19,8 +19,8 @@ vi.mock("@/app/api/http", async (importOriginal) => ({
 
 const { GET: sourceGET } = await import("./source/route");
 const { POST: findRelatedPOST } = await import("./find-related/route");
-const { writeRoutingMap } = await import("@/lib/wiki/routing-map");
-const { routingMapPath } = await import("@/lib/wiki/layout");
+const { writeRoutingMap } = await import("@/lib/wiki/page/routing-map");
+const { routingMapPath } = await import("@/lib/wiki/runtime/layout");
 
 describe("read-only source and related routes", () => {
   let root = "";

@@ -2,12 +2,12 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
-import { fixedPlacement } from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+import { fixedPlacement } from "@/lib/wiki/citations/evidence-placement";
+import type { Placement } from "@/lib/wiki/citations/placement-summary";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { sweepDrift } from "./sweep";
-import { routingMapPath } from "@/lib/wiki/layout";
+import { routingMapPath } from "@/lib/wiki/runtime/layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {

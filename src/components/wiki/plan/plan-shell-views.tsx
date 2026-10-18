@@ -24,7 +24,7 @@ import {
   PLANNING_BATCH_PRESETS,
   type PlanningBatchPreset,
   type PlanningQueueSummary,
-} from "@/lib/wiki/planning-queue";
+} from "@/lib/wiki/planning/planning-queue";
 import type { ScopedPlanLaunch } from "./PlanShell";
 
 export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {

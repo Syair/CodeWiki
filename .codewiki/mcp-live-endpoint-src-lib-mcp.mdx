@@ -32,7 +32,7 @@ references:
     path: src/lib/source/window.ts
     body_hash: c64a57a9d0821eed
   - kind: file
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generate/authoring-guide.ts
     body_hash: fc7679ce932eddf5
   - kind: symbol
     path: src/lib/mcp/tool-registration.ts
@@ -75,7 +75,7 @@ references:
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: WikiNotGeneratedError
     body_hash: 550dfe092f598fdd
     signature_hash: b26615f7060d13e8
@@ -100,7 +100,7 @@ references:
     body_hash: 8ea557b616372cef
     signature_hash: e98514fe9c786419
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/page/save-page.ts
     symbol: SavePageOutcome
     body_hash: 38d5829a725ea476
     signature_hash: 45fabb34bfaeb30f
@@ -135,7 +135,7 @@ references:
     body_hash: e7ef90b9b3642fb5
     signature_hash: 646bdd29b720f4e0
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAgentWikiTarget
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
@@ -150,7 +150,7 @@ references:
     body_hash: 7c5157eb6d371ec3
     signature_hash: 871584e0e0363b24
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generate/authoring-guide.ts
     symbol: buildAuthoringGuide
     body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
@@ -215,13 +215,13 @@ capabilities:
     status: exported
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/page/routing-map.ts
     symbol: slimRoutingMap
     purpose: strip drift hashes and reverse indexes from the routing map before sending it to an external agent
     status: exported
     body_hash: 45b917a989d2ffb9
     signature_hash: 50e4e6b96113e77c
-  - path: src/lib/wiki/save-page.ts
+  - path: src/lib/wiki/page/save-page.ts
     symbol: savePage
     purpose: validate, stamp, and persist a directly authored CodeWiki page
     status: exported
@@ -248,13 +248,13 @@ Everything lives in **`src/lib/mcp/`**, split into three files with a deliberate
 
 **`server.ts`** is a thin protocol adapter. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers the read Resources and the Tools, then maps each operation's result onto MCP content. Constructing it has **no side effects** (no stdio, no scans), so tests drive it over an in-memory transport.
 
-**`operations.ts`** holds the domain logic, kept free of any MCP types so it stays unit-testable. Each op resolves a *target codebase* via <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" /> — deliberately bypassing the desktop app's project registry, since a headless agent's target is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, not the GUI selection.
+**`operations.ts`** holds the domain logic, kept free of any MCP types so it stays unit-testable. Each op resolves a *target codebase* via <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAgentWikiTarget" /> — deliberately bypassing the desktop app's project registry, since a headless agent's target is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, not the GUI selection.
 
 ### Resources vs. tools
 
 The endpoint offers three **Resources** — the primary read surface — mirrored by tools for agents that only speak tools:
 
-- `codewiki://routing-map` — the derived navigation index (pages, forest, cited files, capabilities), slimmed for the wire. Backed by <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" />, which projects the full map through <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" /> to drop the drift hashes and reverse index — roughly 77% fewer tokens with no loss of navigation accuracy.
+- `codewiki://routing-map` — the derived navigation index (pages, forest, cited files, capabilities), slimmed for the wire. Backed by <Citation path="src/lib/mcp/operations.ts" symbol="getRoutingMapOp" />, which projects the full map through <Citation path="src/lib/wiki/page/routing-map.ts" symbol="slimRoutingMap" /> to drop the drift hashes and reverse index — roughly 77% fewer tokens with no loss of navigation accuracy.
 - `codewiki://authoring-guide` — the Direct-authoring contract, served straight from `buildAuthoringGuide`.
 - `codewiki://page/{slug}` — one page's MDX body; the listable set comes from <Citation path="src/lib/mcp/operations.ts" symbol="listPageSlugs" />.
 
@@ -262,7 +262,7 @@ The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_
 
 ### `save_page` — the one mutating tool
 
-Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/mcp/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
+Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/page/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/mcp/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
 
 <Note type="warning" title="Read-only mode omits it entirely">
 When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), `save_page` is never registered — so it never appears in `tools/list`, not merely rejected at call time.

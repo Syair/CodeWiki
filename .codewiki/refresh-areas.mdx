@@ -13,22 +13,22 @@ references:
     body_hash: 2570b34e6911da52
     signature_hash: 557a4ee500ca7c43
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: ConsolidationProposal
     body_hash: 0bc417076b61e7d0
     signature_hash: 632d03e07935e601
   - kind: symbol
-    path: src/lib/wiki/refresh-areas.ts
+    path: src/lib/wiki/freshness/refresh-areas.ts
     symbol: buildAreaRefreshPlan
     body_hash: b6d1d62f943f4e62
     signature_hash: bfced761815c2450
   - kind: symbol
-    path: src/lib/wiki/refresh-areas-service.ts
+    path: src/lib/wiki/freshness/refresh-areas-service.ts
     symbol: previewAreaRefresh
     body_hash: 19228b7fe6847e83
     signature_hash: 3f284434124ad511
   - kind: symbol
-    path: src/lib/wiki/refresh-areas-apply.ts
+    path: src/lib/wiki/freshness/refresh-areas-apply.ts
     symbol: applyAreaRefresh
     body_hash: c8a4d10ba74a52b5
     signature_hash: ff8b593203f8f3ff
@@ -78,7 +78,7 @@ Refresh Areas adds a Coverage-drift trigger and a partition proposal to the exis
 
 The ADR is deliberate that Refresh Areas is **not** a new top-level flow and **not** part of Plan pages — it is a new trigger and proposal type on the existing Consolidation surface, because Consolidation already owns the two hardest mechanics a refresh needs: the gated approve-before-write loop, and merge's rewrite-inbound-id-links-before-delete step.
 
-The original <Citation path="src/lib/wiki/consolidate.ts" symbol="ConsolidationProposal" /> still carries accumulation-driven `merges` and `reparents`. Refresh Areas widens the same Consolidation surface in two implemented ways:
+The original <Citation path="src/lib/wiki/coverage/consolidate.ts" symbol="ConsolidationProposal" /> still carries accumulation-driven `merges` and `reparents`. Refresh Areas widens the same Consolidation surface in two implemented ways:
 
 - **Trigger**: a Coverage-drift trigger (rising Unmapped) joins the existing accumulation trigger.
 - **Proposal type**: a *partition* proposal joins merge / move / **Category** seed-split-merge / **Refresh Areas**.
@@ -121,4 +121,4 @@ The first three implementation slices named by ADR-0030 are now present. The rem
 
 ## Where this sits in the glossary
 
-`CONTEXT.md` carries the term as a glossary entry pointing at ADR-0030 <Citation path="CONTEXT.md" lines={[155,157]} />, and the current glossary also records the related **Consolidation** <Citation path="CONTEXT.md" lines={[151,153]} /> and **Lag** <Citation path="CONTEXT.md" lines={[198,199]} /> entries. The implementation evidence now lives in <Citation path="src/lib/wiki/refresh-areas.ts" symbol="buildAreaRefreshPlan" />, <Citation path="src/lib/wiki/refresh-areas-service.ts" symbol="previewAreaRefresh" />, and <Citation path="src/lib/wiki/refresh-areas-apply.ts" symbol="applyAreaRefresh" />.
+`CONTEXT.md` carries the term as a glossary entry pointing at ADR-0030 <Citation path="CONTEXT.md" lines={[155,157]} />, and the current glossary also records the related **Consolidation** <Citation path="CONTEXT.md" lines={[151,153]} /> and **Lag** <Citation path="CONTEXT.md" lines={[198,199]} /> entries. The implementation evidence now lives in <Citation path="src/lib/wiki/freshness/refresh-areas.ts" symbol="buildAreaRefreshPlan" />, <Citation path="src/lib/wiki/freshness/refresh-areas-service.ts" symbol="previewAreaRefresh" />, and <Citation path="src/lib/wiki/freshness/refresh-areas-apply.ts" symbol="applyAreaRefresh" />.

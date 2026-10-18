@@ -42,15 +42,15 @@ import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
 import { planBetween } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
-import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
+import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/search/ask";
+import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/search/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
-import { generatePage } from "@/lib/wiki/generate-page";
-import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
-import { refreshPages } from "@/lib/wiki/page-refresh";
-import { readPage } from "@/lib/wiki/read";
-import type { Reference } from "@/lib/wiki/schema";
+import { generatePage } from "@/lib/wiki/generate/generate-page";
+import type { GenerateExecutionResult } from "@/lib/wiki/generate/generate-page";
+import { refreshPages } from "@/lib/wiki/page/page-refresh";
+import { readPage } from "@/lib/wiki/page/read";
+import type { Reference } from "@/lib/wiki/page/schema";
 
 /** One Agent invocation, kept whole — stderr included. */
 export type Invocation = { prompt: string; result: AgentResult };

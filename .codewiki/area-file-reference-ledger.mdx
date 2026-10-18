@@ -8,51 +8,51 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: file
-    path: src/lib/wiki/file-references.ts
+    path: src/lib/wiki/citations/file-references.ts
     body_hash: 787b75cdf0585d81
   - kind: symbol
-    path: src/lib/wiki/file-references.ts
+    path: src/lib/wiki/citations/file-references.ts
     symbol: fileReferences
     body_hash: 16cec2318b9539e9
     signature_hash: 81e62c845da93853
   - kind: symbol
-    path: src/lib/wiki/file-references.ts
+    path: src/lib/wiki/citations/file-references.ts
     symbol: mergeFileReferences
     body_hash: 38710a9cb575583b
     signature_hash: 388437023730055c
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/refresh-areas-apply.ts
+    path: src/lib/wiki/freshness/refresh-areas-apply.ts
     symbol: applyAreaRefresh
     body_hash: c8a4d10ba74a52b5
     signature_hash: ff8b593203f8f3ff
   - kind: file
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     body_hash: c409d887b1f38cf4
 capabilities:
-  - path: src/lib/wiki/file-references.ts
+  - path: src/lib/wiki/citations/file-references.ts
     symbol: fileReferences
     purpose: build sorted, de-duplicated whole-file references for an Area jurisdiction
     status: exported
     body_hash: 16cec2318b9539e9
     signature_hash: 81e62c845da93853
-  - path: src/lib/wiki/file-references.ts
+  - path: src/lib/wiki/citations/file-references.ts
     symbol: mergeFileReferences
     purpose: merge Area file paths into existing references without losing authored citations
     status: exported
     body_hash: 38710a9cb575583b
     signature_hash: 388437023730055c
-  - path: src/lib/wiki/generate-page.ts
+  - path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     purpose: generate a validated wiki page and stamp its Area file jurisdiction before publication
     status: exported
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
-  - path: src/lib/wiki/refresh-areas-apply.ts
+  - path: src/lib/wiki/freshness/refresh-areas-apply.ts
     symbol: applyAreaRefresh
     purpose: apply a reviewed Refresh Areas assignment or re-cluster and publish jurisdiction changes
     status: exported
@@ -64,7 +64,7 @@ purpose: Document the code-owned file-reference ledger for Area jurisdiction and
 parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 ---
 
-`src/lib/wiki/file-references.ts` is the narrow ledger adapter for Area jurisdiction. <Citation path="src/lib/wiki/file-references.ts" symbol="fileReferences" /> <Citation path="src/lib/wiki/file-references.ts" symbol="mergeFileReferences" /> It separates code-owned whole-file coverage from the references an Agent chose while writing an Area overview.
+`src/lib/wiki/citations/file-references.ts` is the narrow ledger adapter for Area jurisdiction. <Citation path="src/lib/wiki/citations/file-references.ts" symbol="fileReferences" /> <Citation path="src/lib/wiki/citations/file-references.ts" symbol="mergeFileReferences" /> It separates code-owned whole-file coverage from the references an Agent chose while writing an Area overview.
 
 <AtAGlance
   purpose="Keep an Area's code-owned jurisdiction in page references."
@@ -76,9 +76,9 @@ parent: 01KXHNWGXC28JVG9X3Y6BKB3ZC
 
 ## Exports
 
-- **`fileReferences`** accepts a read-only list of paths and returns `{ kind: "file", path }` entries. It is pure: the input list is not changed, duplicate paths are removed, and the remaining paths are sorted before mapping. <Citation path="src/lib/wiki/file-references.ts" symbol="fileReferences" />
+- **`fileReferences`** accepts a read-only list of paths and returns `{ kind: "file", path }` entries. It is pure: the input list is not changed, duplicate paths are removed, and the remaining paths are sorted before mapping. <Citation path="src/lib/wiki/citations/file-references.ts" symbol="fileReferences" />
 
-- **`mergeFileReferences`** starts from the existing reference array, records every existing `path`, and appends only missing whole-file entries. Existing reference objects retain their original kind, metadata, hashes, and order. <Citation path="src/lib/wiki/file-references.ts" symbol="mergeFileReferences" />
+- **`mergeFileReferences`** starts from the existing reference array, records every existing `path`, and appends only missing whole-file entries. Existing reference objects retain their original kind, metadata, hashes, and order. <Citation path="src/lib/wiki/citations/file-references.ts" symbol="mergeFileReferences" />
 
 ## Deterministic ordering and path ownership
 
@@ -99,9 +99,9 @@ Output: the original symbol and line references remain in their original order, 
 
 ## Area jurisdiction stamping
 
-`generatePage` exposes `areaFiles` as the full code-owned community for a bootstrap Area overview. After the generated source passes its initial validation, the `overview` plus non-empty `areaFiles` branch splits the page, calls `mergeFileReferences`, and rejoins it before entering publication. The Agent's prose and chosen citations remain intact while every omitted Area path is added. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+`generatePage` exposes `areaFiles` as the full code-owned community for a bootstrap Area overview. After the generated source passes its initial validation, the `overview` plus non-empty `areaFiles` branch splits the page, calls `mergeFileReferences`, and rejoins it before entering publication. The Agent's prose and chosen citations remain intact while every omitted Area path is added. <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="generatePage" />
 
-`applyAreaRefresh` uses `fileReferences` when creating a new Area or replacing a re-clustered Area's whole jurisdiction. Its incremental assignment branch adds selected paths with a local path check, preserving the other existing references. A re-cluster is intentionally the replacement path: the current partition becomes the complete Area ledger rather than being merged with stale jurisdiction. <Citation path="src/lib/wiki/refresh-areas-apply.ts" symbol="applyAreaRefresh" />
+`applyAreaRefresh` uses `fileReferences` when creating a new Area or replacing a re-clustered Area's whole jurisdiction. Its incremental assignment branch adds selected paths with a local path check, preserving the other existing references. A re-cluster is intentionally the replacement path: the current partition becomes the complete Area ledger rather than being merged with stale jurisdiction. <Citation path="src/lib/wiki/freshness/refresh-areas-apply.ts" symbol="applyAreaRefresh" />
 
 <Mermaid
   title="Reference stamping boundary"
@@ -123,6 +123,6 @@ Output: the original symbol and line references remain in their original order, 
   Refresh->>Refresh: commit structural change`}
 />
 
-The publication boundary captures reference hashes after the ledger edit, applies the Area-jurisdiction write intent, validates the exact source, and only then permits the write. <Citation path="src/lib/wiki/publication.ts" /> See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />, <CrossLink id="01M073F3YHJZ576XREGNEEDWB9" page="Page publication" />, and <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> for the surrounding flows; <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> covers how those captured hashes become freshness evidence.
+The publication boundary captures reference hashes after the ledger edit, applies the Area-jurisdiction write intent, validates the exact source, and only then permits the write. <Citation path="src/lib/wiki/publish/publication.ts" /> See <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />, <CrossLink id="01M073F3YHJZ576XREGNEEDWB9" page="Page publication" />, and <CrossLink id="01KXG64HG00VVK6Z5PQ1HM99AV" page="Refresh Areas" /> for the surrounding flows; <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" /> covers how those captured hashes become freshness evidence.
 
 The module owns only reference assembly and path ownership; Area selection, naming, review, and structural persistence belong to their respective flows.

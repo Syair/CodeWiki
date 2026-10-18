@@ -18,8 +18,8 @@ import {
   FolderTree,
   GitMerge,
 } from "lucide-react";
-import type { ConsolidationStatus } from "@/lib/wiki/consolidate";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
+import type { ConsolidationStatus } from "@/lib/wiki/coverage/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/coverage/consolidate-judge";
 import { mergeKey, pct, reparentKey, type Data } from "./standard-proposal";
 
 export function StatusBar({ status }: { status: ConsolidationStatus }) {

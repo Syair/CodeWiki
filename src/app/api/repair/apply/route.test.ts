@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const repair = vi.hoisted(() => ({ applyRepair: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
+vi.mock("@/lib/wiki/runtime/target", () => ({
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
-vi.mock("@/lib/wiki/repair-apply", () => ({
+vi.mock("@/lib/wiki/freshness/repair-apply", () => ({
   applyRepair: repair.applyRepair,
 }));
 

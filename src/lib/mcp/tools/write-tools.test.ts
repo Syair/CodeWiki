@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publish/caller-authority";
 
 const ops = vi.hoisted(() => ({ revalidatePageOp: vi.fn() }));
 

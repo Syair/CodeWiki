@@ -20,7 +20,7 @@
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/drift/impact";
-import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
+import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/search/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";

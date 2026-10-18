@@ -246,4 +246,4 @@ In **`bootstrapCodeGraph`**, a non-empty in-memory `Area[]` is persisted and the
 
 <Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
 
-Area-scoped Planning does not read this artifact. The Planning Module loads the current Area overview and recovers its file set from the Page's own References via `areaFilesFromReferences` in `src/lib/wiki/area-files.ts`. The artifact and the live Page cannot silently diverge because Planning scope comes from the Page that is actually on disk.
+Area-scoped Planning does not read this artifact. The Planning Module loads the current Area overview and recovers its file set from the Page's own References via `areaFilesFromReferences` in `src/lib/wiki/coverage/area-files.ts`. The artifact and the live Page cannot silently diverge because Planning scope comes from the Page that is actually on disk.

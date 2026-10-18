@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
 import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
-import { isValidSlug } from "@/lib/wiki/read";
+import { isValidSlug } from "@/lib/wiki/page/read";
 import {
   cancelRefreshRun,
   getRefreshRun,
   startRefreshRun,
-} from "@/lib/wiki/refresh-run";
+} from "@/lib/wiki/freshness/refresh-run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

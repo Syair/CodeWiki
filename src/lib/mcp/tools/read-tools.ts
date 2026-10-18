@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { buildAuthoringGuide } from "@/lib/wiki/generate/authoring-guide";
 import { parseLineRange } from "@/lib/source/window";
 import {
   capabilitySearchOp,
@@ -19,13 +19,13 @@ import {
   guard,
   text,
 } from "@/lib/mcp/tool-registration";
-import type { CapabilityHit } from "@/lib/wiki/capability-search";
-import type { FlaggedReference, PageFreshness } from "@/lib/wiki/page-freshness";
+import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
+import type { FlaggedReference, PageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import {
   CHECKOUT_BEHIND_MEANING,
   CHECKOUT_REMEDIES,
   NO_MAIN_CHECKOUT_FETCH,
-} from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/citations/placement-summary";
 import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
 
 const relatedHitShape = {

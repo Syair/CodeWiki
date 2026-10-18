@@ -5,7 +5,7 @@ import type {
   CoverageGap,
   CoverageReport,
   CoverageTier,
-} from "@/lib/wiki/coverage";
+} from "@/lib/wiki/coverage/coverage";
 
 /** Gap rows shown before the rest collapse behind a <details> fold. */
 const GAPS_ABOVE_FOLD = 30;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/lib/projects/registry";
-import type { GenerateOptions } from "@/lib/wiki/generate-page";
-import type { RegenerateOptions } from "@/lib/wiki/regenerate-page";
+import type { GenerateOptions } from "@/lib/wiki/generate/generate-page";
+import type { RegenerateOptions } from "@/lib/wiki/generate/regenerate-page";
 
 const REGISTERED: Project = {
   path: "/repo",
@@ -24,15 +24,15 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 
-vi.mock("@/lib/wiki/generate-page", () => ({ generatePage: generator.generatePage }));
-vi.mock("@/lib/wiki/regenerate-page", () => ({ regeneratePage: generator.regeneratePage }));
+vi.mock("@/lib/wiki/generate/generate-page", () => ({ generatePage: generator.generatePage }));
+vi.mock("@/lib/wiki/generate/regenerate-page", () => ({ regeneratePage: generator.regeneratePage }));
 
-vi.mock("@/lib/wiki/read", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/read")>()),
+vi.mock("@/lib/wiki/page/read", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/page/read")>()),
   readPage: reader.readPage,
 }));
 
-vi.mock("@/lib/wiki/render", () => ({ compilePage: renderer.compilePage }));
+vi.mock("@/lib/wiki/render/render", () => ({ compilePage: renderer.compilePage }));
 
 vi.mock("@/lib/agents/resolve", () => ({
   resolveAgent: () => ({ ok: true, agent: { id: "claude", invoke: vi.fn() } }),

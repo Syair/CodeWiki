@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AreaRefreshPreview } from "@/lib/wiki/refresh-areas-service";
+import type { AreaRefreshPreview } from "@/lib/wiki/freshness/refresh-areas-service";
 import { RefreshAreasView } from "./refresh-areas-workflow";
 
 /**

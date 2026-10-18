@@ -5,8 +5,8 @@ import {
   isRunTransportError,
   type RunClient,
   type RunTransportError,
-} from "@/lib/wiki/run-client";
-import { isRunInFlight, type RunPhase } from "@/lib/wiki/run-store";
+} from "@/lib/wiki/runtime/run-client";
+import { isRunInFlight, type RunPhase } from "@/lib/wiki/runtime/run-store";
 
 /**
  * The browser half of a process-owned run (COD-195, COD-196).

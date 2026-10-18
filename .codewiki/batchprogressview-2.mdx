@@ -43,17 +43,17 @@ references:
     body_hash: 0864b2e1bf7ba572
     signature_hash: f82e91302391b896
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: BatchPageStatus
     body_hash: bf00fa6af874e47e
     signature_hash: cc41e180aa3c99fb
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: BatchPageState
     body_hash: 18989ee2a45f60f6
     signature_hash: 99dc5b88e004ebcd
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: OutlineStateSnapshot
     body_hash: b25a1c4d480b6d50
     signature_hash: 2b09429d458996ec
@@ -103,7 +103,7 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 ## BatchPageStatus and its rendering
 
-Every entry in `state.batch` (a `BatchPageState[]`, from <Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageState" />) carries a `status` field typed as `BatchPageStatus` — `"queued" | "running" | "done" | "failed"` (<Citation path="src/lib/wiki/outline-state.ts" symbol="BatchPageStatus" />). `BatchProgressView` renders this status two different ways from two small lookup helpers:
+Every entry in `state.batch` (a `BatchPageState[]`, from <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="BatchPageState" />) carries a `status` field typed as `BatchPageStatus` — `"queued" | "running" | "done" | "failed"` (<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="BatchPageStatus" />). `BatchProgressView` renders this status two different ways from two small lookup helpers:
 
 - **`STATUS_LABEL`** (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="STATUS_LABEL" />) is a `Record<BatchPageStatus, string>` mapping each status to its display word ("Queued", "Running", "Done", "Failed"). It's used once, in the focused panel's status pill.
 - **`StatusIcon`** (<Citation path="src/components/wiki/plan/BatchProgressView.tsx" symbol="StatusIcon" />) maps status to a `lucide-react` icon: a spinning `Loader2` (indigo) for `running`, a filled `CheckCircle2` (emerald) for `done`, an `XCircle` (red) for `failed`, and a `Clock` (muted) as the fallback for `queued`. Each row in the left list renders one `StatusIcon` next to the page title.
@@ -188,4 +188,4 @@ The top strip (outside the two-pane body) lays out, left to right: a phase label
 
 ## Types consumed
 
-`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/outline-state.ts` through `src/components/wiki/plan/types.ts`; `OutlineStateSnapshot` is the server-defined `OutlineState` with `preparedRun` and `runId` omitted, rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes a coding agent that may use CLI or API transport (`id`, `name`, `transport`, nullable `binary`, `available`, optional `path`/`version`/`model`/`modelCompatibility`/`effort`/`api`); `FocusedPanel` only uses its presence or absence to gate the retry button.
+`BatchPageState`, `BatchPageStatus`, and `OutlineStateSnapshot` are re-exported from `src/lib/wiki/planning/outline-state.ts` through `src/components/wiki/plan/types.ts`; `OutlineStateSnapshot` is the server-defined `OutlineState` with `preparedRun` and `runId` omitted, rather than a hand-typed shadow. `Agent` (<Citation path="src/components/wiki/use-agents.ts" symbol="Agent" />) describes a coding agent that may use CLI or API transport (`id`, `name`, `transport`, nullable `binary`, `available`, optional `path`/`version`/`model`/`modelCompatibility`/`effort`/`api`); `FocusedPanel` only uses its presence or absence to gate the retry button.

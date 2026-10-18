@@ -1,6 +1,6 @@
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { listPagesWithFrontmatter } from "@/lib/wiki/page/wiki-pages";
+import { loadWikiPagesCached } from "@/lib/wiki/page/wiki-index";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 import { WikiSidebar } from "@/components/wiki/sidebar";
 import { CommandPalette } from "@/components/wiki/command-palette";
 import { AskOverlay } from "@/components/wiki/ask-overlay";

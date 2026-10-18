@@ -44,17 +44,17 @@ references:
     body_hash: 6a55de94b4e655f4
     signature_hash: d35dca10bd9b49b1
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: runScoutAhead
     body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
@@ -177,9 +177,9 @@ All three sites that fire concurrent agent calls wrap their base `Agent` with `c
 
 | Caller | File | Pool for |
 | --- | --- | --- |
-| `runBatch` | <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> | per-page or grouped generation calls in a batch |
-| `runOutlinePipeline` | <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> | survey when not skipped, plus outline/scout/merge calls in one planning run |
-| `runScoutAhead` | <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" /> | speculative scout calls run ahead of review |
+| `runBatch` | <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" /> | per-page or grouped generation calls in a batch |
+| `runOutlinePipeline` | <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> | survey when not skipped, plus outline/scout/merge calls in one planning run |
+| `runScoutAhead` | <Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="runScoutAhead" /> | speculative scout calls run ahead of review |
 
 Each of these further wraps the capacity-limited agent in a `meteredAgent` for token telemetry — the composition is `meteredAgent(capacityLimitedAgent(baseAgent, { key: projectPath, ... }), recordCall)`, so every `invoke()` call first queues for a capacity slot, then runs the real CLI invocation; current-run calls record metrics afterward, while a superseded planning run can skip its telemetry callback.
 

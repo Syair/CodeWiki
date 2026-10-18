@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { handle, HttpError, parseJson, requireProjectTarget } from "@/app/api/http";
-import { isValidSlug } from "@/lib/wiki/read";
-import { revalidatePage } from "@/lib/wiki/page-refresh";
+import { isValidSlug } from "@/lib/wiki/page/read";
+import { revalidatePage } from "@/lib/wiki/page/page-refresh";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

@@ -18,17 +18,17 @@ references:
     body_hash: 2ecad4878a0affa2
     signature_hash: d6a40f9097407e50
   - kind: symbol
-    path: src/lib/wiki/heading-anchor.ts
+    path: src/lib/wiki/render/heading-anchor.ts
     symbol: plainHeadingText
     body_hash: 86a4ea5a926ae2a9
     signature_hash: 41c3dfe4d99137d6
   - kind: symbol
-    path: src/lib/wiki/heading-anchor.ts
+    path: src/lib/wiki/render/heading-anchor.ts
     symbol: headingSlug
     body_hash: 12ded925dad38fb8
     signature_hash: 4b09eee4560729fb
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: extractH2Headings
     body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
@@ -38,17 +38,17 @@ references:
     body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/lib/wiki/render/compile-cache.ts
     symbol: compilePageCached
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
   - kind: symbol
-    path: src/lib/wiki/render.tsx
+    path: src/lib/wiki/render/render.tsx
     symbol: compilePage
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
   - kind: symbol
-    path: src/lib/wiki/compile-core.tsx
+    path: src/lib/wiki/render/compile-core.tsx
     symbol: compilePageWithComponents
     body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
@@ -63,7 +63,7 @@ references:
     body_hash: a984f792bb08680c
     signature_hash: 8c863fcfc7c77d86
   - kind: symbol
-    path: src/lib/wiki/component-vocabulary.ts
+    path: src/lib/wiki/render/component-vocabulary.ts
     symbol: ALLOWED_COMPONENT_NAMES
     body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
@@ -80,37 +80,37 @@ capabilities:
     status: internal
     body_hash: 2ecad4878a0affa2
     signature_hash: d6a40f9097407e50
-  - path: src/lib/wiki/heading-anchor.ts
+  - path: src/lib/wiki/render/heading-anchor.ts
     symbol: plainHeadingText
     purpose: remove inline Markdown syntax while keeping heading words
     status: exported
     body_hash: 86a4ea5a926ae2a9
     signature_hash: 41c3dfe4d99137d6
-  - path: src/lib/wiki/heading-anchor.ts
+  - path: src/lib/wiki/render/heading-anchor.ts
     symbol: headingSlug
     purpose: turn heading text into a lowercase Unicode-safe URL fragment
     status: exported
     body_hash: 12ded925dad38fb8
     signature_hash: 4b09eee4560729fb
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/page/read.ts
     symbol: extractH2Headings
     purpose: extract level-two Markdown headings for a table of contents
     status: exported
     body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
-  - path: src/lib/wiki/compile-cache.ts
+  - path: src/lib/wiki/render/compile-cache.ts
     symbol: compilePageCached
     purpose: cache server-side MDX compilation by page source
     status: exported
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
-  - path: src/lib/wiki/render.tsx
+  - path: src/lib/wiki/render/render.tsx
     symbol: compilePage
     purpose: compile wiki MDX with the locked rendering component map
     status: exported
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
-  - path: src/lib/wiki/compile-core.tsx
+  - path: src/lib/wiki/render/compile-core.tsx
     symbol: compilePageWithComponents
     purpose: compile an MDX page with an explicit component vocabulary
     status: exported
@@ -132,7 +132,7 @@ This is structural extraction from the `ReactNode` tree supplied by MDX, not a b
 
 ## Markdown normalization
 
-`headingSlug` first calls `plainHeadingText`, allowing the same normalizer to accept either raw Markdown heading text or already-rendered text. <Citation path="src/lib/wiki/heading-anchor.ts" symbol="headingSlug" /> <Citation path="src/lib/wiki/heading-anchor.ts" symbol="plainHeadingText" />
+`headingSlug` first calls `plainHeadingText`, allowing the same normalizer to accept either raw Markdown heading text or already-rendered text. <Citation path="src/lib/wiki/render/heading-anchor.ts" symbol="headingSlug" /> <Citation path="src/lib/wiki/render/heading-anchor.ts" symbol="plainHeadingText" />
 
 The normalization rules are deliberately narrow:
 
@@ -164,9 +164,9 @@ Renaming a heading changes its fragment, and repeating a heading does not create
 
 ## Server-rendered deep links
 
-`WikiPage` first runs `checkPageFormat` on the raw page source; invalid format returns `MalformedPageView`, while valid source is compiled with `compilePageCached` and passed into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+`WikiPage` first runs `checkPageFormat` on the raw page source; invalid format returns `MalformedPageView`, while valid source is compiled with `compilePageCached` and passed into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/render/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/render/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
 
-The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href; after hydration it resolves the matching id within the article before smooth scrolling and updating the active state. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
+The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href; after hydration it resolves the matching id within the article before smooth scrolling and updating the active state. <Citation path="src/lib/wiki/page/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
 
 For the broader page compilation lifecycle, see <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />.
 
@@ -174,4 +174,4 @@ For the broader page compilation lifecycle, see <CrossLink id="01KXKQG9NYZMYFR8B
 
 `MDX_COMPONENTS` imports `H2` and binds the lowercase intrinsic key `h2: H2`. The lowercase key matters: Markdown `##` syntax compiles to an intrinsic `h2`, not to an authored `<H2>` component. <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />
 
-`H2` is used internally by the map and is not part of the author-facing `ALLOWED_COMPONENT_NAMES` vocabulary. This registration changes how base headings render without expanding the set of custom JSX components that generated pages may author. <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />
+`H2` is used internally by the map and is not part of the author-facing `ALLOWED_COMPONENT_NAMES` vocabulary. This registration changes how base headings render without expanding the set of custom JSX components that generated pages may author. <Citation path="src/lib/wiki/render/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />

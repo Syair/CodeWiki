@@ -14,7 +14,7 @@
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { AgentCall } from "@/lib/agents/metered";
-import { estimateTokens } from "@/lib/wiki/token-usage";
+import { estimateTokens } from "@/lib/wiki/runtime/token-usage";
 
 import type {
   BenchFailureCategory,

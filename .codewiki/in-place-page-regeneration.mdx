@@ -8,83 +8,83 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     symbol: regeneratePage
     body_hash: 44de1fb801d76c62
     signature_hash: 18a37e7bb923b236
   - kind: symbol
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     symbol: claimTarget
     body_hash: 369c92a984d8bae9
     signature_hash: 8d11ca34c82583e5
   - kind: symbol
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     symbol: RegenerateOptions
     body_hash: 4838539a61ff01b6
     signature_hash: db313fc140a0ec65
   - kind: symbol
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     symbol: RegenerateExecutionOptions
     body_hash: 1d89a71978d9e5ce
     signature_hash: 04d23b884cc1e390
   - kind: lines
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     lines:
       - 1
       - 17
     body_hash: f78d014f1cef59d0
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: RegenTarget
     body_hash: c1744cf09126e493
     signature_hash: c7f085de8a0dcf78
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: _runRegeneration
     body_hash: 6d7a5d2ced106ddc
     signature_hash: 9614bc17998d2fcf
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     body_hash: d0327aa7dfe154d9
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: GenerateOptions
     body_hash: 0e6490c8306e4562
     signature_hash: 5536fa421d19032b
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: GenerateExecutionOptions
     body_hash: a8b38bd17469ffce
     signature_hash: 340253b103a5d994
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: DeferredGenerateResult
     body_hash: e976cb9c1831dfc4
     signature_hash: 555e50be6b355862
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: validateParentRequest
     body_hash: 301328f91f13e243
     signature_hash: cbc1af9e938998e7
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/render/format-health.ts
     symbol: salvageIdentity
     body_hash: 28c53b2823d5ed5d
     signature_hash: 1153a85c93d3baed
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: isValidSlug
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: readPage
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
+    path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withWikiWrite
     body_hash: 2bfa2ad7ef4ff41a
     signature_hash: 6c1579512680adbf
@@ -99,50 +99,50 @@ references:
     body_hash: 8f1c6323ce43961c
     signature_hash: 33b4e7726a580bb2
   - kind: file
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generate/regenerate-page.ts
     body_hash: 41c2171bc65d0f63
   - kind: symbol
-    path: src/lib/wiki/format-health.ts
+    path: src/lib/wiki/render/format-health.ts
     symbol: SalvagedIdentity
     body_hash: ca633c1d869cef67
     signature_hash: d1a5da2fab0ba712
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     symbol: PageIdentity
     body_hash: b8e4988b3de892e8
     signature_hash: 410d3c1e10054c6b
   - kind: lines
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     lines:
       - 114
       - 129
     body_hash: 8cd953b8332c3012
 capabilities:
-  - path: src/lib/wiki/regenerate-page.ts
+  - path: src/lib/wiki/generate/regenerate-page.ts
     symbol: regeneratePage
     purpose: regenerate / rewrite / overwrite an existing wiki page in place while keeping its id, parent and inbound links
     status: exported
     body_hash: 44de1fb801d76c62
     signature_hash: 18a37e7bb923b236
-  - path: src/lib/wiki/format-health.ts
+  - path: src/lib/wiki/render/format-health.ts
     symbol: salvageIdentity
     purpose: recover id, parent and provenance from a page whose frontmatter is too corrupt to parse strictly
     status: exported
     body_hash: 28c53b2823d5ed5d
     signature_hash: 1153a85c93d3baed
-  - path: src/lib/wiki/expand-lock.ts
+  - path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withWikiWrite
     purpose: run a wiki read or write inside the shared wiki write lock so it never interleaves with a structural commit
     status: exported
     body_hash: 2bfa2ad7ef4ff41a
     signature_hash: 6c1579512680adbf
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/page/read.ts
     symbol: isValidSlug
     purpose: check that a page slug is a safe, non-reserved wiki filename before touching disk
     status: exported
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/page/read.ts
     symbol: readPage
     purpose: read a wiki page's raw MDX source by slug, returning null when it does not exist
     status: exported
@@ -154,7 +154,7 @@ purpose: "Regeneration replaces a Page's content while its identity survives. Th
 parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
-Regeneration replaces a Page's content while its identity survives. `regeneratePage` in `src/lib/wiki/regenerate-page.ts` is the single entry point: it validates the slug, claims the existing Page once under the wiki write lock, decides between strict frontmatter and salvaged identity, and hands that claim to the shared generation engine.
+Regeneration replaces a Page's content while its identity survives. `regeneratePage` in `src/lib/wiki/generate/regenerate-page.ts` is the single entry point: it validates the slug, claims the existing Page once under the wiki write lock, decides between strict frontmatter and salvaged identity, and hands that claim to the shared generation engine.
 
 <AtAGlance
   purpose="Replace one Page's body without changing who that Page is."
@@ -170,10 +170,10 @@ Regeneration and fresh generation used to be one function behind an `overwriteSl
 
 The flag also made the regeneration path read its target **three separate times**: once to validate the parent, once to build the repair prompt, once to re-stamp identity. A concurrent write landing between any two reads could have the parent checked against one revision and the id salvaged from another.
 
-COD-174 split the two jobs. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> now has no way to reach an existing Page, and regeneration takes one locked snapshot that every later decision reads.
+COD-174 split the two jobs. <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="generatePage" /> now has no way to reach an existing Page, and regeneration takes one locked snapshot that every later decision reads.
 
 <Note type="info" title="What identity means here">
-The preserved set is exact: the immutable `id` (and with it every inbound CrossLink), the Parent, the Role, the Provenance, and the Purpose. Re-parenting is deliberately out of scope — that belongs to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />, and <Citation path="src/lib/wiki/generate-page.ts" symbol="validateParentRequest" /> refuses a regeneration that requests a different parent than the claim persists.
+The preserved set is exact: the immutable `id` (and with it every inbound CrossLink), the Parent, the Role, the Provenance, and the Purpose. Re-parenting is deliberately out of scope — that belongs to <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />, and <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="validateParentRequest" /> refuses a regeneration that requests a different parent than the claim persists.
 </Note>
 
 ## The flow
@@ -197,31 +197,31 @@ The preserved set is exact: the immutable `id` (and with it every inbound CrossL
 
 ### 1. Slug validation, before any read
 
-<Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> runs first. A rejected slug returns `{ ok: false, phase: "validation", errors: [...], attempts: 0 }` without touching the filesystem, the lock, or an Agent — `attempts: 0` records that nothing was ever run.
+<Citation path="src/lib/wiki/page/read.ts" symbol="isValidSlug" /> runs first. A rejected slug returns `{ ok: false, phase: "validation", errors: [...], attempts: 0 }` without touching the filesystem, the lock, or an Agent — `attempts: 0` records that nothing was ever run.
 
 ### 2. The claim, under the write lock
 
-`claimTarget` wraps its whole body in <Citation path="src/lib/wiki/expand-lock.ts" symbol="withWikiWrite" />. The point is not to guard a write — it reads — but to guarantee the snapshot is never taken mid-way through someone else's structural commit. A half-applied merge or re-parent read as durable identity would be re-stamped as such.
+`claimTarget` wraps its whole body in <Citation path="src/lib/wiki/runtime/expand-lock.ts" symbol="withWikiWrite" />. The point is not to guard a write — it reads — but to guarantee the snapshot is never taken mid-way through someone else's structural commit. A half-applied merge or re-parent read as durable identity would be re-stamped as such.
 
 ### 3. Strict frontmatter, or salvaged identity
 
 Inside the claim, <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" /> tries the strict parse (see <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" />). When it succeeds, the `RegenTarget` is built directly from those fields: `id`, `parent ?? null`, `provenance ?? null`, `purpose`, `role ?? null`.
 
-When the block is too corrupt for the strict parser, control falls through to <Citation path="src/lib/wiki/format-health.ts" symbol="salvageIdentity" />, a lenient scalar scan. The repaired Page keeps its id — and with it every inbound cross-link — instead of minting a new one. The cost is real: `purpose` and `role` come back `undefined`, so there is nothing to re-stamp for those fields.
+When the block is too corrupt for the strict parser, control falls through to <Citation path="src/lib/wiki/render/format-health.ts" symbol="salvageIdentity" />, a lenient scalar scan. The repaired Page keeps its id — and with it every inbound cross-link — instead of minting a new one. The cost is real: `purpose` and `role` come back `undefined`, so there is nothing to re-stamp for those fields.
 
 ### 4. The missing-page path
 
-If <Citation path="src/lib/wiki/read.ts" symbol="readPage" /> returns null the claim is null. `regeneratePage` emits `{ kind: "error", phase: "read", message }` through `onEvent` so a streaming client sees the failure, then returns the matching failure result with `attempts: 0`.
+If <Citation path="src/lib/wiki/page/read.ts" symbol="readPage" /> returns null the claim is null. `regeneratePage` emits `{ kind: "error", phase: "read", message }` through `onEvent` so a streaming client sees the failure, then returns the matching failure result with `attempts: 0`.
 
 ### 5. Hand-off to the engine
 
-<CodeEmbed path="src/lib/wiki/regenerate-page.ts" symbol="regeneratePage">{`  // \`slug\` and \`reformat\` are this operation's own arguments; the engine takes
+<CodeEmbed path="src/lib/wiki/generate/regenerate-page.ts" symbol="regeneratePage">{`  // \`slug\` and \`reformat\` are this operation's own arguments; the engine takes
   // the claim instead, so neither reaches it as a flag.
   const { reformat, ...rest } = opts;
   const shared: GenerateExecutionOptions = rest;
   return _runRegeneration(shared, target, reformat === true);`}</CodeEmbed>
 
-`slug` and `reformat` are destructured off precisely so the engine never sees them as options. <Citation path="src/lib/wiki/generate-page.ts" symbol="_runRegeneration" /> takes the claim as a positional `RegenTarget | null` — `null` from `generatePage`, the snapshot from here — and `reformat` as a separate positional boolean. The engine itself is documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
+`slug` and `reformat` are destructured off precisely so the engine never sees them as options. <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="_runRegeneration" /> takes the claim as a positional `RegenTarget | null` — `null` from `generatePage`, the snapshot from here — and `reformat` as a separate positional boolean. The engine itself is documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />.
 
 ## Reformat: format repair, not re-research
 

@@ -6,10 +6,10 @@ import {
   revalidatePageOp,
   savePageOp,
 } from "@/lib/mcp/operations";
-import { PAGE_TYPES } from "@/lib/wiki/schema";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/checkout-refusal";
-import { CHECKOUT_REMEDIES, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
+import { PAGE_TYPES } from "@/lib/wiki/page/schema";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publish/caller-authority";
+import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/publish/checkout-refusal";
+import { CHECKOUT_REMEDIES, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/citations/placement-summary";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 

@@ -3,17 +3,17 @@ import {
   type SearchEntry,
   type SearchIndexPayload,
   unpackSearchIndex,
-} from "@/lib/wiki/search-payload";
+} from "@/lib/wiki/search/search-payload";
 
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const index = vi.hoisted(() => ({ buildSearchIndex: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
+vi.mock("@/lib/wiki/runtime/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/runtime/target")>()),
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
 
-vi.mock("@/lib/wiki/search-index", () => ({
+vi.mock("@/lib/wiki/search/search-index", () => ({
   buildSearchIndex: index.buildSearchIndex,
 }));
 

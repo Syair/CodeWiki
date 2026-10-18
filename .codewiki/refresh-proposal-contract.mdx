@@ -8,49 +8,49 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
+    path: src/lib/wiki/page/page-refresh.ts
     symbol: refreshPage
     body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
+    path: src/lib/wiki/page/page-refresh.ts
     symbol: refreshPages
     body_hash: c2159ff9afdfd3c9
     signature_hash: 459ce14b734604b7
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
+    path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: parseProposal
     body_hash: 1edfa44622deca69
     signature_hash: bafc7e1c646f58b2
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
+    path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: applyAnchoredEdits
     body_hash: 1e79cf1ff00f31a1
     signature_hash: a332c06d874748bf
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
+    path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: extractGroupedRefreshProposals
     body_hash: 128fc4a7da48005e
     signature_hash: 3bf5808df3ffe1e3
   - kind: symbol
-    path: src/lib/wiki/refresh-proposal.ts
+    path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: escapeRegExp
     body_hash: 4a134516f7e50b87
     signature_hash: 93a52eccb50adfe5
 capabilities:
-  - path: src/lib/wiki/refresh-proposal.ts
+  - path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: parseProposal
     purpose: parse and validate an agent's raw refresh-proposal text (possibly fenced or wrapped in prose) into a typed patch-or-unchanged proposal, with error strings safe to echo back in a retry prompt
     status: exported
     body_hash: 1edfa44622deca69
     signature_hash: bafc7e1c646f58b2
-  - path: src/lib/wiki/refresh-proposal.ts
+  - path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: applyAnchoredEdits
     purpose: apply a set of anchored find/replace edits to a text body, refusing on a missing, ambiguous, or overlapping anchor instead of guessing which occurrence was meant
     status: exported
     body_hash: 1e79cf1ff00f31a1
     signature_hash: a332c06d874748bf
-  - path: src/lib/wiki/refresh-proposal.ts
+  - path: src/lib/wiki/freshness/refresh-proposal.ts
     symbol: extractGroupedRefreshProposals
     purpose: split one multi-page agent response into independent per-slug proposal strings, gated on manifest membership plus a delimited section
     status: exported
@@ -72,7 +72,7 @@ parent: 01KYHB003TTJ4GDXGDAACGH3GS
   boundary="Pure text in, text/data out — no file I/O, no Agent invocation, no locking. Those live in `page-refresh.ts`, which calls every export here."
 />
 
-The module is called from exactly one place, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPage" /> and its batch sibling <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, which own the revision binding, locking, and validation that make it safe to publish a candidate this module produced. What triggers a refresh in the first place is covered by <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
+The module is called from exactly one place, <Citation path="src/lib/wiki/page/page-refresh.ts" symbol="refreshPage" /> and its batch sibling <Citation path="src/lib/wiki/page/page-refresh.ts" symbol="refreshPages" />, which own the revision binding, locking, and validation that make it safe to publish a candidate this module produced. What triggers a refresh in the first place is covered by <CrossLink id="01KWBCJE04AQZGX646JX055AN4" page="Drift Lifecycle: Capture to View" />.
 
 ## The proposal shape
 
@@ -109,7 +109,7 @@ Two module-level constants bound a patch: `MAX_EDITS` (16) caps how many edits o
 
 ## parseProposal: tolerant packaging, strict content
 
-<Citation path="src/lib/wiki/refresh-proposal.ts" symbol="parseProposal" /> turns raw Agent stdout into either a `RefreshProposal` or `{ errors: string[] }`. It is deliberately loose about how the JSON arrives, and deliberately strict about what it contains — because the strict half is what stands between an Agent's opinion and a file write.
+<Citation path="src/lib/wiki/freshness/refresh-proposal.ts" symbol="parseProposal" /> turns raw Agent stdout into either a `RefreshProposal` or `{ errors: string[] }`. It is deliberately loose about how the JSON arrives, and deliberately strict about what it contains — because the strict half is what stands between an Agent's opinion and a file write.
 
 **Unfencing** strips a ```` ```json ````/```` ``` ```` wrapper, but only when the fence sits at the very start and very end of the trimmed response. **JSON extraction** then does the real work: it takes the first `{` and the last `}` anywhere in whatever remains and parses only that slice. That ordering — not the fence strip — is what makes it tolerant of prose the fence strip couldn't remove.
 
@@ -149,7 +149,7 @@ Every message above reads as an instruction an Agent can act on ("must contain b
 
 ## applyAnchoredEdits: refuse rather than guess
 
-<Citation path="src/lib/wiki/refresh-proposal.ts" symbol="applyAnchoredEdits" /> takes a validated edit list and the current Page body, and either returns a new spliced body or refuses with reasons. Unlike `parseProposal`, this function *does* accumulate one error per bad edit before returning, so a rejection can point at every problem at once.
+<Citation path="src/lib/wiki/freshness/refresh-proposal.ts" symbol="applyAnchoredEdits" /> takes a validated edit list and the current Page body, and either returns a new spliced body or refuses with reasons. Unlike `parseProposal`, this function *does* accumulate one error per bad edit before returning, so a rejection can point at every problem at once.
 
 ## Exact-match validation
 
@@ -184,7 +184,7 @@ When no edit fails and no pair overlaps, the final splice is a single left-to-ri
 
 ## extractGroupedRefreshProposals: two gates per slug
 
-A grouped refresh call (`groupedRefreshPrompt`, at most `MAX_GROUPED_REFRESH_PAGES` pages per call) asks an Agent to answer for several Pages in one response: an echoed JSON manifest of the slugs it covered, followed by one `<CODEWIKI_REFRESH slug="...">...</CODEWIKI_REFRESH>` section per Page. <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="extractGroupedRefreshProposals" /> is what turns that single blob of text back into independent per-slug proposal strings.
+A grouped refresh call (`groupedRefreshPrompt`, at most `MAX_GROUPED_REFRESH_PAGES` pages per call) asks an Agent to answer for several Pages in one response: an echoed JSON manifest of the slugs it covered, followed by one `<CODEWIKI_REFRESH slug="...">...</CODEWIKI_REFRESH>` section per Page. <Citation path="src/lib/wiki/freshness/refresh-proposal.ts" symbol="extractGroupedRefreshProposals" /> is what turns that single blob of text back into independent per-slug proposal strings.
 
 A slug earns an entry in the result `Map<string, string>` only by clearing both gates, checked in order for each `slug` in `expectedSlugs`:
 
@@ -199,9 +199,9 @@ A slug earns an entry in the result `Map<string, string>` only by clearing both 
   C -- yes --> D["Map.set(slug, section text)"]`}
 />
 
-The manifest gate parses the *first* ```` ```json ```` fenced block anywhere in the response (there is only ever one — the shared manifest, not per-slug) into `{ pages: [{ slug }] }`; a missing fence or invalid JSON leaves `manifestSlugs` empty, so no slug clears gate one. The section gate builds a per-slug `RegExp` via <Citation path="src/lib/wiki/refresh-proposal.ts" symbol="escapeRegExp" /> — escaping the slug so it can't break out of the pattern — matches `<CODEWIKI_REFRESH slug="that-slug">(...)</CODEWIKI_REFRESH>`, and requires the captured, trimmed text to be non-empty.
+The manifest gate parses the *first* ```` ```json ```` fenced block anywhere in the response (there is only ever one — the shared manifest, not per-slug) into `{ pages: [{ slug }] }`; a missing fence or invalid JSON leaves `manifestSlugs` empty, so no slug clears gate one. The section gate builds a per-slug `RegExp` via <Citation path="src/lib/wiki/freshness/refresh-proposal.ts" symbol="escapeRegExp" /> — escaping the slug so it can't break out of the pattern — matches `<CODEWIKI_REFRESH slug="that-slug">(...)</CODEWIKI_REFRESH>`, and requires the captured, trimmed text to be non-empty.
 
-The two-gate design is about attribution, not just presence: a slug must appear in the manifest the Agent itself echoed back **and** own a delimited section, so a malformed response can't accidentally get one Page's edits attributed to another. Failing either gate is silent at this module's boundary — no error, no partial entry, just an absent key. The caller, <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPages" />, is what turns that absence into something visible: a missing slug gets a synthetic placeholder string (`"Grouped response omitted this Page's independently extractable proposal."`) fed into `runRefreshPage` as its `seededProposal`, which fails `parseProposal` there and lands that one Page in `needs-full-repair` — without touching any sibling in the same group.
+The two-gate design is about attribution, not just presence: a slug must appear in the manifest the Agent itself echoed back **and** own a delimited section, so a malformed response can't accidentally get one Page's edits attributed to another. Failing either gate is silent at this module's boundary — no error, no partial entry, just an absent key. The caller, <Citation path="src/lib/wiki/page/page-refresh.ts" symbol="refreshPages" />, is what turns that absence into something visible: a missing slug gets a synthetic placeholder string (`"Grouped response omitted this Page's independently extractable proposal."`) fed into `runRefreshPage` as its `seededProposal`, which fails `parseProposal` there and lands that one Page in `needs-full-repair` — without touching any sibling in the same group.
 
 <Note type="warning" title="Silent by design, not by accident">
 Because omission is silent here, a caller that reads only `extractGroupedRefreshProposals`'s return value and ignores `expectedSlugs` has no way to tell "this Page was fine" from "this Page failed a gate." Always iterate the original slug list and treat a missing `Map` entry as its own failure case, the way `refreshPages` does.

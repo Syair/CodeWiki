@@ -7,7 +7,7 @@
 //        [--routed none-pack] [--fallback high] [--pack-run <runId>]
 //        [--compare <always-fallback runId> <routed runId>]
 //
-// The replay imports src/lib/wiki/ask-routing.ts, so Node needs type
+// The replay imports src/lib/wiki/search/ask-routing.ts, so Node needs type
 // stripping: on by default only from 22.18 / 23.6, and the flag is harmless
 // where it is.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
@@ -114,7 +114,7 @@ if (packRun) {
 
 if (routedArm && fallbackArm && retrieval.size) {
   const { decideAskRoute, FROZEN_ASK_CONFIGURATION, DEFAULT_ASK_ROUTING_POLICY } = await import(
-    pathToFileURL(join(process.cwd(), "src/lib/wiki/ask-routing.ts")).href
+    pathToFileURL(join(process.cwd(), "src/lib/wiki/search/ask-routing.ts")).href
   );
   console.log("\nrouting decisions under the default policy");
   for (const id of cases) {

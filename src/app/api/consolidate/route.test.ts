@@ -7,8 +7,8 @@ import { scratchDir } from "@/test/scratch-dir";
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const registry = vi.hoisted(() => ({ getCurrentProject: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
+vi.mock("@/lib/wiki/runtime/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/runtime/target")>()),
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
 
@@ -18,8 +18,8 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
 }));
 
 const { GET } = await import("./route");
-const { writeRoutingMap } = await import("@/lib/wiki/routing-map");
-const { routingMapPath } = await import("@/lib/wiki/layout");
+const { writeRoutingMap } = await import("@/lib/wiki/page/routing-map");
+const { routingMapPath } = await import("@/lib/wiki/runtime/layout");
 
 const page = (id: string, title: string) =>
   [

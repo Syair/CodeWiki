@@ -1,4 +1,4 @@
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import type { CallerAuthority } from "@/lib/wiki/publish/caller-authority";
 import type { CliIo } from "./io";
 
 /**

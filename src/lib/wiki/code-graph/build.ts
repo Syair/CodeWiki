@@ -16,7 +16,7 @@
 import { readFile, mkdir } from "node:fs/promises";
 import type { GitPort } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { clustersPath } from "@/lib/wiki/layout";
+import { clustersPath } from "@/lib/wiki/runtime/layout";
 import {
   buildImportEdges,
   type ImportEdge,
@@ -36,7 +36,7 @@ export type ClusterArtifact = {
   areas: Area[];
 };
 
-export { CLUSTERS_FILE } from "@/lib/wiki/layout";
+export { CLUSTERS_FILE } from "@/lib/wiki/runtime/layout";
 // The File universe walk moved to the canonical acquisition Module (COD-197).
 export { listTrackedFiles } from "./graph-source";
 

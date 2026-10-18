@@ -12,14 +12,14 @@ import { contentHash } from "@/lib/drift/hash";
 import type { sweepDrift } from "@/lib/drift/sweep";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
 import type { GitPort } from "@/lib/git";
-import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import { measureWikiLag, readTrunkBasis } from "@/lib/wiki/lag-trunk";
-import { pageFreshness, readPageFreshness } from "@/lib/wiki/page-freshness";
-import { remedyInstruction } from "@/lib/wiki/placement-summary";
-import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { driftDashboardPages } from "@/lib/wiki/freshness/drift-payload";
+import { summarizeWikiFreshness } from "@/lib/wiki/freshness/freshness-summary";
+import { freshnessAnchor } from "@/lib/wiki/freshness/lag";
+import { measureWikiLag, readTrunkBasis } from "@/lib/wiki/freshness/lag-trunk";
+import { pageFreshness, readPageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { remedyInstruction } from "@/lib/wiki/citations/placement-summary";
+import { resolveFreshnessThresholds } from "@/lib/wiki/runtime/policy";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
 
 export type SymbolRef = {
   kind: "symbol";

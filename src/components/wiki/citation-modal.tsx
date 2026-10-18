@@ -7,7 +7,7 @@ import type { CitationRef } from "@/components/mdx";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { readActionResponse } from "@/lib/http/action-result";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { useDialogPanel } from "./modal-shell";
 
 /**

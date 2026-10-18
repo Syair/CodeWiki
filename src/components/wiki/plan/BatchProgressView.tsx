@@ -14,9 +14,9 @@ import {
   Terminal,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
-import { pageFileLabel } from "@/lib/wiki/page-location";
+import { pageFileLabel } from "@/lib/wiki/page/page-location";
 import type {
   OutlineStateSnapshot,
   BatchPageState,

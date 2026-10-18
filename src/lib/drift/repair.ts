@@ -33,11 +33,11 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { placedSha } from "@/lib/wiki/placement-summary";
-import type { Reference } from "@/lib/wiki/schema";
-import { readPage } from "@/lib/wiki/read";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import { placedSha } from "@/lib/wiki/citations/placement-summary";
+import type { Reference } from "@/lib/wiki/page/schema";
+import { readPage } from "@/lib/wiki/page/read";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
 import { splitPage } from "./frontmatter";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";

@@ -8,22 +8,22 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: WikiTarget
     body_hash: 78fa822dd28f108a
     signature_hash: b8b86a00f0224d05
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAgentWikiTarget
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: WikiNotGeneratedError
     body_hash: 550dfe092f598fdd
     signature_hash: b26615f7060d13e8
@@ -31,19 +31,19 @@ id: 01KWBD2EFZC94VR7PJ69E4ESYG
 provenance: outline
 parent: 01KVX7S6KA3MNBGNRK2X2CTZJ1
 capabilities:
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: figure out which codebase and wiki output directory the desktop GUI / HTTP request is pointing at (cwd + wikiDir), honoring a project's output-path override
     status: exported
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAgentWikiTarget
     purpose: resolve and validate the target codebase and in-repo .codewiki directory for a headless agent / MCP caller from CODEWIKI_TARGET or a passed cwd
     status: exported
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: WikiNotGeneratedError
     purpose: error thrown when the target codebase has no generated wiki (missing .codewiki directory), so callers can report it instead of reading an empty wiki
     status: exported
@@ -53,7 +53,7 @@ capabilities:
 
 A **`WikiTarget`** is the answer to the one question every CodeWiki request must settle before it touches disk: *which codebase, and which wiki directory?* It carries two required path fields — **`{ cwd, wikiDir }`** — plus an optional app-side **`project`** snapshot, resolved **once per request/render boundary** and then threaded into the wiki layer as explicit arguments, rather than re-derived in leaf code.
 
-<Citation path="src/lib/wiki/target.ts" symbol="WikiTarget" />
+<Citation path="src/lib/wiki/runtime/target.ts" symbol="WikiTarget" />
 
 ## The two fields
 
@@ -83,7 +83,7 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 - `wikiDir` comes from the registry: a registered project's **`effectiveWikiDir`** (which honours an `outputPath` override, ADR-0023), else the in-repo `.codewiki/`.
 - **No existence check.** The GUI tolerates a not-yet-generated wiki.
 
-<Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />
+<Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" />
 
 </Tab>
 <Tab id="agent" label="Agent adapter">
@@ -95,7 +95,7 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 - The **multi-project registry is bypassed entirely** — it tracks the human's GUI selection, the wrong thing for an agent working inside some repo.
 - **Validates** the wiki directory and throws **`WikiNotGeneratedError`** if it is missing or not a directory.
 
-<Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" />
+<Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAgentWikiTarget" />
 
 </Tab>
 </Tabs>
@@ -104,7 +104,7 @@ The pair is produced by two sibling functions co-located in `target.ts`. They di
 The app adapter **tolerates** a missing wiki; the agent adapter **validates** and throws. An agent that points `CODEWIKI_TARGET` at a repo with no generated wiki should fail loudly, not silently read an empty directory — so `WikiNotGeneratedError` is a *domain* condition, defined alongside the adapters in `target.ts`, that the Live endpoint (`src/lib/mcp/server.ts`) surfaces to the agent as an error result, the same way it treats an `McpUserError`.
 </Note>
 
-<Citation path="src/lib/wiki/target.ts" symbol="WikiNotGeneratedError" />
+<Citation path="src/lib/wiki/runtime/target.ts" symbol="WikiNotGeneratedError" />
 
 ## Resolution decision
 

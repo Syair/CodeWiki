@@ -46,13 +46,13 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
-import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask";
+import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/search/ask";
 import {
   ASK_ROUTING_VERSION,
   DEFAULT_ASK_ROUTING_POLICY,
   FROZEN_ASK_CONFIGURATION,
   ROUTED_ASK_CONFIGURATION,
-} from "@/lib/wiki/ask-routing";
+} from "@/lib/wiki/search/ask-routing";
 import {
   IMPACT_POLICY_VERSION,
   impactTraceSummary,

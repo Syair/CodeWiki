@@ -1,7 +1,7 @@
 import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+import type { LoadedPage } from "@/lib/wiki/page/wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   contentTerms,

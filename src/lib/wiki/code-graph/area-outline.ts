@@ -10,9 +10,9 @@
 
 import type { Agent } from "@/lib/agents/agent";
 import type { GitPort } from "@/lib/git";
-import type { BootstrapProposedPage } from "../outline-schema";
-import { extractJson } from "../extract";
-import { generateValidatedJson } from "../agent-json";
+import type { BootstrapProposedPage } from "@/lib/wiki/planning/outline-schema";
+import { extractJson } from "@/lib/wiki/citations/extract";
+import { generateValidatedJson } from "@/lib/wiki/runtime/agent-json";
 import type { Area } from "./cluster";
 import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";

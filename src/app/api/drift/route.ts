@@ -7,8 +7,8 @@
 
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
-import { readPage } from "@/lib/wiki/read";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { readPage } from "@/lib/wiki/page/read";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 import { sweepDrift } from "@/lib/drift/sweep";
 import { jsonError } from "@/app/api/http";
 

@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { startTransition, useMemo, useRef, useState } from "react";
 import { getJson } from "@/lib/http/action-result";
-import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage-map";
+import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage/coverage-map";
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
 import { TIER, TIER_ORDER } from "./coverage-map-theme";

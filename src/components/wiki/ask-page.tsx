@@ -16,7 +16,7 @@ import {
   SendHorizontal,
   Trash2,
 } from "lucide-react";
-import type { AskPageRef } from "@/lib/wiki/ask";
+import type { AskPageRef } from "@/lib/wiki/search/ask";
 import {
   clearAskConversation,
   submitAskQuestion,

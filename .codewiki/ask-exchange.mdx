@@ -26,43 +26,43 @@ capabilities:
     status: exported
     body_hash: 8dcbb92caacf17db
     signature_hash: 178c7c5934ed1084
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: runAskTurn
     purpose: answer one question using wiki evidence and validate its page references
     status: exported
     body_hash: 24da99ea52ed68af
     signature_hash: 473f9a1e2e56e8d7
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: buildAskToolset
     purpose: give an Agent read-only wiki search and page retrieval tools
     status: exported
     body_hash: f7a80f0e10c3aea9
     signature_hash: d4e86330f89baf72
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: writeAskMcpConfig
     purpose: attach a project-scoped wiki MCP server to a CLI Agent invocation
     status: exported
     body_hash: d58abcf92625325b
     signature_hash: 45c5eeab1be3df73
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: askWindow
     purpose: keep the latest six Ask conversation turns
     status: exported
     body_hash: 548540c33a007756
     signature_hash: b0c2eb63a79a13a3
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: buildAskPrompt
     purpose: assemble an Ask question with conversation history and wiki evidence
     status: exported
     body_hash: 49828bdd2cfd6022
     signature_hash: cc24aedf64d9e344
-  - path: src/lib/wiki/ask.ts
+  - path: src/lib/wiki/search/ask.ts
     symbol: validateAskResponse
     purpose: resolve answer page slugs and verify attributed quotes against page text
     status: exported
     body_hash: 4255ebd15e3f66ec
     signature_hash: 86d79653d795acc7
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/wiki/runtime/agent-json.ts
     symbol: generateValidatedJson
     purpose: invoke an Agent and retry output that fails JSON extraction or schema validation
     status: exported
@@ -80,7 +80,7 @@ references:
     body_hash: 13334ab7d2f7c62f
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: runAskTurn
     body_hash: 24da99ea52ed68af
     signature_hash: 473f9a1e2e56e8d7
@@ -90,7 +90,7 @@ references:
     body_hash: 86c067a776ecdefd
     signature_hash: 10c819fb51f43d56
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: askWindow
     body_hash: 548540c33a007756
     signature_hash: b0c2eb63a79a13a3
@@ -115,27 +115,27 @@ references:
     body_hash: 47723ccc6fb410b5
     signature_hash: cf9d8fc10e319c84
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: buildAskToolset
     body_hash: f7a80f0e10c3aea9
     signature_hash: d4e86330f89baf72
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: buildAskPrompt
     body_hash: 49828bdd2cfd6022
     signature_hash: cc24aedf64d9e344
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: writeAskMcpConfig
     body_hash: d58abcf92625325b
     signature_hash: 45c5eeab1be3df73
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/wiki/runtime/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 7eeb5994e5c333c3
     signature_hash: 368f940c5715a71c
   - kind: symbol
-    path: src/lib/wiki/ask.ts
+    path: src/lib/wiki/search/ask.ts
     symbol: validateAskResponse
     body_hash: 4255ebd15e3f66ec
     signature_hash: 86d79653d795acc7
@@ -155,7 +155,7 @@ purpose: Explain the request boundary, wiki evidence, Agent execution channels, 
 parent: 01M35YPN556V424BD71RKY0MC8
 ---
 
-One `POST /api/ask` request runs a blocking, read-only exchange. The route bounds client input and resolves a project and Agent; `runAskTurn` supplies wiki evidence through the Agent’s available channel, validates the returned structure, and checks page links and quotes before the route responds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" />
+One `POST /api/ask` request runs a blocking, read-only exchange. The route bounds client input and resolves a project and Agent; `runAskTurn` supplies wiki evidence through the Agent’s available channel, validates the returned structure, and checks page links and quotes before the route responds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="runAskTurn" />
 
 <AtAGlance
   purpose="Trace one question from HTTP input to a grounded Ask response."
@@ -186,21 +186,21 @@ One `POST /api/ask` request runs a blocking, read-only exchange. The route bound
 
 ## Request boundary
 
-`POST` parses JSON, trims the question, caps it at 2,000 characters, and rejects an empty result with 400. It accepts at most the last 12 transcript entries, skips malformed entries, truncates each question and answer to 8,000 characters, and keeps at most eight string slugs per entry. `runAskTurn` narrows that history again to the latest six turns. The client normally sends six settled turns, but the server applies its own bounds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/app/api/ask/route.ts" symbol="parseTranscript" /> <Citation path="src/lib/wiki/ask.ts" symbol="askWindow" /> <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
+`POST` parses JSON, trims the question, caps it at 2,000 characters, and rejects an empty result with 400. It accepts at most the last 12 transcript entries, skips malformed entries, truncates each question and answer to 8,000 characters, and keeps at most eight string slugs per entry. `runAskTurn` narrows that history again to the latest six turns. The client normally sends six settled turns, but the server applies its own bounds. <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/app/api/ask/route.ts" symbol="parseTranscript" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="askWindow" /> <Citation path="src/components/wiki/ask-store.ts" symbol="submitAskQuestion" />
 
 `requireProjectTarget` accepts a supplied `cwd` only when it matches a registered project; otherwise it uses the current project. `requireAgent` resolves the requested Agent, model, and effort, or selects an available Agent when no ID is supplied. The route combines the request’s disconnect signal with a three-minute timeout and passes that signal into the Agent invocation. Client cancellation aborts the fetch. <Citation path="src/app/api/http.ts" symbol="requireProjectTarget" /> <Citation path="src/app/api/http.ts" symbol="requireAgent" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" /> <Citation path="src/components/wiki/ask-store.ts" symbol="cancelAskTurn" />
 
 ## Wiki evidence and Agent channels
 
-`runAskTurn` loads a Routing map without publishing one and builds a project-bound toolset. The five allowed read operations are `search_wiki`, `get_page`, `find_related`, `get_routing_map`, and `capability_search`; source reads and wiki writes are outside that allowlist. The prompt includes the page catalog, bounded conversation, question, and a JSON response contract. <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/ask.ts" symbol="buildAskToolset" /> <Citation path="src/lib/wiki/ask.ts" symbol="buildAskPrompt" />
+`runAskTurn` loads a Routing map without publishing one and builds a project-bound toolset. The five allowed read operations are `search_wiki`, `get_page`, `find_related`, `get_routing_map`, and `capability_search`; source reads and wiki writes are outside that allowlist. The prompt includes the page catalog, bounded conversation, question, and a JSON response contract. <Citation path="src/lib/wiki/search/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="buildAskToolset" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="buildAskPrompt" />
 
-For an API tool channel, the Agent receives the in-process toolset. For an MCP channel, `writeAskMcpConfig` creates a temporary, project-scoped server attachment with only the allowed Ask tools, then `runAskTurn` removes the config in `finally`. When the Agent has no usable tool channel, CodeWiki retrieves up to eight relaxed passage matches itself and asks the Agent to synthesize a single response from those passages and the catalog. That response sets `degraded: true`; the HTTP `agent.degradedChannel` field repeats the indicator for the client. <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/ask.ts" symbol="writeAskMcpConfig" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" />
+For an API tool channel, the Agent receives the in-process toolset. For an MCP channel, `writeAskMcpConfig` creates a temporary, project-scoped server attachment with only the allowed Ask tools, then `runAskTurn` removes the config in `finally`. When the Agent has no usable tool channel, CodeWiki retrieves up to eight relaxed passage matches itself and asks the Agent to synthesize a single response from those passages and the catalog. That response sets `degraded: true`; the HTTP `agent.degradedChannel` field repeats the indicator for the client. <Citation path="src/lib/wiki/search/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="writeAskMcpConfig" /> <Citation path="src/app/api/ask/route.ts" symbol="POST" />
 
 ## Response checks
 
-`generateValidatedJson` invokes the Agent with the cancellation signal, extracts JSON, and checks a schema requiring a nonempty answer and at most eight page slugs and eight optional quotes. Invalid JSON or schema output gets a second attempt with validation errors in the next prompt; transient Agent failures have a separate retry path. Cancellation or an unsuccessful outcome becomes an Ask failure. <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />
+`generateValidatedJson` invokes the Agent with the cancellation signal, extracts JSON, and checks a schema requiring a nonempty answer and at most eight page slugs and eight optional quotes. Invalid JSON or schema output gets a second attempt with validation errors in the next prompt; transient Agent failures have a separate retry path. Cancellation or an unsuccessful outcome becomes an Ask failure. <Citation path="src/lib/wiki/search/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/runtime/agent-json.ts" symbol="generateValidatedJson" />
 
-`validateAskResponse` resolves returned slugs against the loaded Routing map, drops unknown slugs, and deduplicates Page links. It drops quotes attributed to unknown Pages. For a valid Page, it folds whitespace and checks whether the quote occurs in either the search corpus prose or the raw Page body; a remaining quote is returned with `verified: false`. The returned `answer` string itself passes through unchanged, so a valid link or verified quote does **not** establish that every claim in the answer is true. <Citation path="src/lib/wiki/ask.ts" symbol="validateAskResponse" /> <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" />
+`validateAskResponse` resolves returned slugs against the loaded Routing map, drops unknown slugs, and deduplicates Page links. It drops quotes attributed to unknown Pages. For a valid Page, it folds whitespace and checks whether the quote occurs in either the search corpus prose or the raw Page body; a remaining quote is returned with `verified: false`. The returned `answer` string itself passes through unchanged, so a valid link or verified quote does **not** establish that every claim in the answer is true. <Citation path="src/lib/wiki/search/ask.ts" symbol="validateAskResponse" /> <Citation path="src/lib/wiki/search/ask.ts" symbol="runAskTurn" />
 
 ## HTTP outcomes
 

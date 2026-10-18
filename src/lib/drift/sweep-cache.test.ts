@@ -14,8 +14,8 @@ import {
   openEvidencePlacement,
   type CloneFacts,
   type EvidencePlacement,
-} from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/citations/evidence-placement";
+import type { Placement } from "@/lib/wiki/citations/placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

@@ -3,9 +3,9 @@ import {
   CHECKOUT_REFUSAL_CODES,
   type CheckoutRefusalCode,
   type CheckoutRemedyRefusal,
-} from "@/lib/wiki/checkout-refusal";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/publish/checkout-refusal";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publish/caller-authority";
+import type { CheckoutRemedy } from "@/lib/wiki/citations/placement-summary";
 import {
   CONFIRM_FROM_THE_PAGE,
   checkoutRefusalMessage,

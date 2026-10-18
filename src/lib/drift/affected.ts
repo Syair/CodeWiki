@@ -20,8 +20,8 @@
  */
 
 import type { GitPort } from "@/lib/git";
-import type { EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import type { WikiTarget } from "@/lib/wiki/target";
+import type { EvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
 import { sweepDrift } from "./sweep";
 import type { RefStatus, RefDrift } from "./check";
 

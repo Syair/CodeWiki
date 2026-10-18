@@ -10,7 +10,7 @@ import {
   Pencil,
   Trash2,
 } from "lucide-react";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import type { DraftPage, OutlineStateSnapshot } from "./types";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
 import { PAGE_TYPE_LABEL } from "../vocab";

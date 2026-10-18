@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle } from "lucide-react";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/publish/checkout-refusal";
 
 /**
  * The step a human answers an `evidence-missing` refusal from (ADR-0059): the

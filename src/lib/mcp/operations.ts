@@ -28,14 +28,14 @@ import {
   capabilitySearchHits,
   CAPABILITY_SEARCH_MAX,
   type CapabilityHit,
-} from "@/lib/wiki/capability-search";
+} from "@/lib/wiki/search/capability-search";
 import {
   computeCoverage,
   type CoverageReport,
-} from "@/lib/wiki/coverage";
-import { findDuplicates } from "@/lib/wiki/expand";
-import { pageRef, type PageRef } from "@/lib/wiki/expand-service";
-import { pageBodyHits, type BodyHit } from "@/lib/wiki/body-search";
+} from "@/lib/wiki/coverage/coverage";
+import { findDuplicates } from "@/lib/wiki/generate/expand";
+import { pageRef, type PageRef } from "@/lib/wiki/generate/expand-service";
+import { pageBodyHits, type BodyHit } from "@/lib/wiki/search/body-search";
 import { systemGit, type GitPort } from "@/lib/git";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import {
@@ -46,34 +46,34 @@ import {
   type CodeGraphSummary,
   type FileImports,
 } from "@/lib/wiki/code-graph/neighborhood";
-import { findRelatedHits, type RelatedHit } from "@/lib/wiki/find-related";
-import { pageFreshness, type PageFreshness } from "@/lib/wiki/page-freshness";
-import { listSlugs, readPage } from "@/lib/wiki/read";
+import { findRelatedHits, type RelatedHit } from "@/lib/wiki/search/find-related";
+import { pageFreshness, type PageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import { listSlugs, readPage } from "@/lib/wiki/page/read";
 import {
   savePage,
   SavePageError,
   type SavePageInput,
   type SavePageOutcome,
-} from "@/lib/wiki/save-page";
+} from "@/lib/wiki/page/save-page";
 import {
   revalidatePage,
   type RevalidatePageResult,
-} from "@/lib/wiki/page-refresh";
-import type { Frontmatter, PageType } from "@/lib/wiki/schema";
+} from "@/lib/wiki/page/page-refresh";
+import type { Frontmatter, PageType } from "@/lib/wiki/page/schema";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import {
   repairCrossLink,
   type CrossLinkRepairInput,
   type CrossLinkRepairResult,
-} from "@/lib/wiki/crosslink-repair";
-import { resolveAgentWikiTarget } from "@/lib/wiki/target";
+} from "@/lib/wiki/freshness/crosslink-repair";
+import { resolveAgentWikiTarget } from "@/lib/wiki/runtime/target";
 import {
   citingPagesFor,
   loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
   slimRoutingMap,
   type SlimRoutingMap,
-} from "@/lib/wiki/routing-map";
+} from "@/lib/wiki/page/routing-map";
 
 export type { BodyHit, CapabilityHit, RelatedHit };
 export { resolveAgentWikiTarget };

@@ -8,12 +8,12 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/crosslink-repair.ts
+    path: src/lib/wiki/freshness/crosslink-repair.ts
     symbol: repairCrossLink
     body_hash: 6703d032a99fabd0
     signature_hash: 3ebc0eb918e34a5d
   - kind: symbol
-    path: src/lib/wiki/crosslink-repair.ts
+    path: src/lib/wiki/freshness/crosslink-repair.ts
     symbol: CrossLinkRepairResult
     body_hash: 65537419047328c6
     signature_hash: b8b74e14ef7d7556
@@ -23,133 +23,133 @@ references:
     body_hash: 7b56083c515eb01e
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: checkPageGraph
     body_hash: 3736b0fe273a3d93
     signature_hash: 254ab9b862ee884b
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: isValidSlug
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: readPage
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/page/routing-map.ts
     symbol: loadOrBuildRoutingMap
     body_hash: a778380f7f8c53fc
     signature_hash: d37183ce1b5be695
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/links/crosslinks.ts
     symbol: repointCrossLinkTitle
     body_hash: a422d1fc7aac3f1a
     signature_hash: ed91f24e4b992826
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/links/crosslinks.ts
     symbol: unwrapCrossLink
     body_hash: a3ce48ddc5710f78
     signature_hash: 085bdb49a9b53c37
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/links/crosslinks.ts
     symbol: bindCrossLinkIds
     body_hash: 8c83f1730ffe362d
     signature_hash: 25b16d574c331af0
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     symbol: PUBLICATION_POLICY
     body_hash: 8cd953b8332c3012
     signature_hash: fc0ed259e6e63455
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     symbol: prepare
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     symbol: publish
     body_hash: 8a245a7f3db02f37
     signature_hash: 96a553581056c872
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
+    path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withWikiWrite
     body_hash: 2bfa2ad7ef4ff41a
     signature_hash: 6c1579512680adbf
 capabilities:
-  - path: src/lib/wiki/crosslink-repair.ts
+  - path: src/lib/wiki/freshness/crosslink-repair.ts
     symbol: repairCrossLink
     purpose: repair dangling page links by repointing or unwrapping them and return changed counts
     status: exported
     body_hash: 6703d032a99fabd0
     signature_hash: 3ebc0eb918e34a5d
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve the current project source root and wiki directory for an HTTP request
     status: exported
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/links/page-graph.ts
     symbol: checkPageGraph
     purpose: find dangling page links and reviewed repoint suggestions
     status: exported
     body_hash: 3736b0fe273a3d93
     signature_hash: 254ab9b862ee884b
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/page/read.ts
     symbol: isValidSlug
     purpose: reject unsafe or reserved wiki page slugs
     status: exported
     body_hash: f906c8196835dbe2
     signature_hash: afd6c70f1cf5b800
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/page/read.ts
     symbol: readPage
     purpose: read a wiki page source by slug
     status: exported
     body_hash: bc88d52c01bc31fb
     signature_hash: 51615f5d04e366ba
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/page/routing-map.ts
     symbol: loadOrBuildRoutingMap
     purpose: load the current page routing targets and rebuild the map when stale
     status: exported
     body_hash: a778380f7f8c53fc
     signature_hash: d37183ce1b5be695
-  - path: src/lib/wiki/crosslinks.ts
+  - path: src/lib/wiki/links/crosslinks.ts
     symbol: repointCrossLinkTitle
     purpose: repoint links with a broken title at an existing page title
     status: exported
     body_hash: a422d1fc7aac3f1a
     signature_hash: ed91f24e4b992826
-  - path: src/lib/wiki/crosslinks.ts
+  - path: src/lib/wiki/links/crosslinks.ts
     symbol: unwrapCrossLink
     purpose: turn a missing page link into visible plain text
     status: exported
     body_hash: a3ce48ddc5710f78
     signature_hash: 085bdb49a9b53c37
-  - path: src/lib/wiki/crosslinks.ts
+  - path: src/lib/wiki/links/crosslinks.ts
     symbol: bindCrossLinkIds
     purpose: bind page links to immutable target ids so retitles remain resolvable
     status: exported
     body_hash: 8c83f1730ffe362d
     signature_hash: 25b16d574c331af0
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publish/publication.ts
     symbol: prepare
     purpose: validate and brand exact page bytes before a wiki write
     status: exported
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publish/publication.ts
     symbol: publish
     purpose: overwrite a prepared page and rebuild the routing map at publication
     status: exported
     body_hash: 8a245a7f3db02f37
     signature_hash: 96a553581056c872
-  - path: src/lib/wiki/expand-lock.ts
+  - path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withWikiWrite
     purpose: serialize page and routing-map mutations with the wiki write lock
     status: exported
@@ -208,29 +208,29 @@ Page-graph cross-link repair is a deterministic rewrite of one committed page. T
 
 ## Request boundary
 
-The page-graph health projection computes dangling links and reviewed title suggestions through <Citation path="src/lib/wiki/page-graph.ts" symbol="checkPageGraph" />. Its dashboard supplies the source slug and visible broken title; <CrossLink id="01KY3W4NWFT9NSM33KS3N05MF2" page="GraphHealthSection" /> owns the reader-facing health presentation, while this flow owns the mutation after a repair is chosen.
+The page-graph health projection computes dangling links and reviewed title suggestions through <Citation path="src/lib/wiki/links/page-graph.ts" symbol="checkPageGraph" />. Its dashboard supplies the source slug and visible broken title; <CrossLink id="01KY3W4NWFT9NSM33KS3N05MF2" page="GraphHealthSection" /> owns the reader-facing health presentation, while this flow owns the mutation after a repair is chosen.
 
-<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" /> parses JSON against a schema requiring non-empty `slug` and `from` strings plus a non-empty replacement title or `null` in `to`. Malformed JSON and schema failures return HTTP 400 before the domain operation runs. The adapter then resolves the active source root and wiki directory with <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />.
+<Citation path="src/app/api/repair/crosslink/route.ts" symbol="POST" /> parses JSON against a schema requiring non-empty `slug` and `from` strings plus a non-empty replacement title or `null` in `to`. Malformed JSON and schema failures return HTTP 400 before the domain operation runs. The adapter then resolves the active source root and wiki directory with <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" />.
 
-The domain function <Citation path="src/lib/wiki/crosslink-repair.ts" symbol="repairCrossLink" /> calls <Citation path="src/lib/wiki/read.ts" symbol="isValidSlug" /> before accessing the filesystem. Unsafe path segments, invalid characters, and reserved route slugs return `{ status: "invalid" }`. A valid slug is passed to <Citation path="src/lib/wiki/read.ts" symbol="readPage" />; a missing source page returns `{ status: "not-found" }`.
+The domain function <Citation path="src/lib/wiki/freshness/crosslink-repair.ts" symbol="repairCrossLink" /> calls <Citation path="src/lib/wiki/page/read.ts" symbol="isValidSlug" /> before accessing the filesystem. Unsafe path segments, invalid characters, and reserved route slugs return `{ status: "invalid" }`. A valid slug is passed to <Citation path="src/lib/wiki/page/read.ts" symbol="readPage" />; a missing source page returns `{ status: "not-found" }`.
 
 `from` is validated at the transport boundary only for being non-empty. Domain validation is exact tag matching: if no `<CrossLink page="from" />` appears in the loaded source, the operation returns `no-such-link` and writes nothing. This is the stale-panel guard when the page changed before the repair request arrived.
 
 ## Target selection and transformation
 
-The operation loads the current routing snapshot through <Citation path="src/lib/wiki/routing-map.ts" symbol="loadOrBuildRoutingMap" />. A current materialized map is reused; a missing or stale map is rebuilt from the page corpus. Repointing requires an exact `page.title` match for `to`. If no page has that title, the operation returns `no-such-target` instead of moving the broken link to another nonexistent title.
+The operation loads the current routing snapshot through <Citation path="src/lib/wiki/page/routing-map.ts" symbol="loadOrBuildRoutingMap" />. A current materialized map is reused; a missing or stale map is rebuilt from the page corpus. Repointing requires an exact `page.title` match for `to`. If no page has that title, the operation returns `no-such-target` instead of moving the broken link to another nonexistent title.
 
-When `to` is a title, <Citation path="src/lib/wiki/crosslinks.ts" symbol="repointCrossLinkTitle" /> rewrites every matching visible `page` attribute and removes any stale `id` binding. The operation then calls <Citation path="src/lib/wiki/crosslinks.ts" symbol="bindCrossLinkIds" /> with the routing map. The repaired link receives the target page's immutable id, so a later retitle changes only its visible label and does not strand the edge. The returned count is the number of title matches repointed.
+When `to` is a title, <Citation path="src/lib/wiki/links/crosslinks.ts" symbol="repointCrossLinkTitle" /> rewrites every matching visible `page` attribute and removes any stale `id` binding. The operation then calls <Citation path="src/lib/wiki/links/crosslinks.ts" symbol="bindCrossLinkIds" /> with the routing map. The repaired link receives the target page's immutable id, so a later retitle changes only its visible label and does not strand the edge. The returned count is the number of title matches repointed.
 
-When `to` is `null`, <Citation path="src/lib/wiki/crosslinks.ts" symbol="unwrapCrossLink" /> removes every matching link wrapper. A linked child label is retained; a self-closing tag becomes its visible title text. The returned count is the number of links unwrapped. This branch is the honest fallback when the intended target does not exist and should not be fabricated.
+When `to` is `null`, <Citation path="src/lib/wiki/links/crosslinks.ts" symbol="unwrapCrossLink" /> removes every matching link wrapper. A linked child label is retained; a self-closing tag becomes its visible title text. The returned count is the number of links unwrapped. This branch is the honest fallback when the intended target does not exist and should not be fabricated.
 
 ## Identity-preserving publication
 
-The transformed source is sent to <Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> with the existing slug and the `link-rebind` intent. The corresponding row in <Citation path="src/lib/wiki/publication.ts" symbol="PUBLICATION_POLICY" /> preserves the page's existing identity, provenance, parent, role, and evidence; it captures no new reference hashes or freshness anchor, but it does run the renderability gate over the exact bytes that would be written.
+The transformed source is sent to <Citation path="src/lib/wiki/publish/publication.ts" symbol="prepare" /> with the existing slug and the `link-rebind` intent. The corresponding row in <Citation path="src/lib/wiki/publish/publication.ts" symbol="PUBLICATION_POLICY" /> preserves the page's existing identity, provenance, parent, role, and evidence; it captures no new reference hashes or freshness anchor, but it does run the renderability gate over the exact bytes that would be written.
 
 `prepare` writes nothing. It returns an accepted, branded `PreparedPage` only after frontmatter can be parsed and the candidate still renders. A renderability refusal becomes `{ status: "invalid", errors }`, leaving the original file untouched.
 
-The accepted page goes to <Citation path="src/lib/wiki/publication.ts" symbol="publish" /> with its existing slug, so publication overwrites that page rather than claiming a new filename. `publish` calls <Citation path="src/lib/wiki/expand-lock.ts" symbol="withWikiWrite" /> around the file write and routing-map rebuild. For `link-rebind`, a map-rebuild failure is reported as best effort after the page write; it does not convert an otherwise successful page publication into a domain refusal.
+The accepted page goes to <Citation path="src/lib/wiki/publish/publication.ts" symbol="publish" /> with its existing slug, so publication overwrites that page rather than claiming a new filename. `publish` calls <Citation path="src/lib/wiki/runtime/expand-lock.ts" symbol="withWikiWrite" /> around the file write and routing-map rebuild. For `link-rebind`, a map-rebuild failure is reported as best effort after the page write; it does not convert an otherwise successful page publication into a domain refusal.
 
 <Note type="warning" title="The lock boundary">
 `repairCrossLink` reads the page and routing map, transforms the body, and prepares the candidate before `publish` acquires the write boundary. The lock protects the publication transaction, not the entire read-transform-prepare snapshot. The adapter's HTTP 409 means the requested link was absent when observed; it is not a generic busy-lock response. The stricter citation-reference repair path re-reads and compares its proposal under its lock.
@@ -238,7 +238,7 @@ The accepted page goes to <Citation path="src/lib/wiki/publication.ts" symbol="p
 
 ## Result and HTTP mapping
 
-The domain union is <Citation path="src/lib/wiki/crosslink-repair.ts" symbol="CrossLinkRepairResult" />:
+The domain union is <Citation path="src/lib/wiki/freshness/crosslink-repair.ts" symbol="CrossLinkRepairResult" />:
 
 <DataShape name="CrossLinkRepairResult" description="The domain result mapped by the cross-link repair HTTP adapter.">
 | Variant | Payload | Meaning | HTTP response |

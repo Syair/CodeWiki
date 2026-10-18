@@ -8,12 +8,12 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/drift-payload.ts
+    path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     body_hash: 02d0b97639afc529
     signature_hash: 68c46532f0d5dd5a
   - kind: symbol
-    path: src/lib/wiki/drift-payload.ts
+    path: src/lib/wiki/freshness/drift-payload.ts
     symbol: displayRef
     body_hash: ba5255afac8adda7
     signature_hash: f4d7b408422f455e
@@ -43,7 +43,7 @@ references:
     body_hash: 9d37fced32f26172
     signature_hash: b95f24044186f721
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: Reference
     body_hash: d42f95e4a527726a
     signature_hash: 23e2a3fd95af366b
@@ -53,7 +53,7 @@ references:
     body_hash: 3e140d01d6e77c22
     signature_hash: d9ef64df8c44efcc
 capabilities:
-  - path: src/lib/wiki/drift-payload.ts
+  - path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     purpose: compact full drift sweep rows for dashboard rendering by removing fresh references and captured hash metadata
     status: exported
@@ -77,7 +77,7 @@ purpose: Document the boundary between complete drift sweep rows and the compact
 parent: 01KYHE0H93E44PVDGBNQPC65DA
 ---
 
-`driftDashboardPages` is the serialization projection between complete `PageDriftDetail` rows from `checkAllPagesDetailedCached` and the props consumed by `DriftDashboard`. It preserves page identity and roll-up state while retaining only the reference evidence the dashboard renders. <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailedCached" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
+`driftDashboardPages` is the serialization projection between complete `PageDriftDetail` rows from `checkAllPagesDetailedCached` and the props consumed by `DriftDashboard`. It preserves page identity and roll-up state while retaining only the reference evidence the dashboard renders. <Citation path="src/lib/wiki/freshness/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailedCached" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
 
 <AtAGlance
   purpose="Project complete drift rows into compact dashboard payload rows."
@@ -107,7 +107,7 @@ parent: 01KYHE0H93E44PVDGBNQPC65DA
 
 ## Full row and dashboard row
 
-A `PageDriftDetail` row contains page identity, metadata, the precomputed `state`, and every `RefDrift` result from the sweep. Each `RefDrift` combines a `RefStatus`, a human-readable reason, and a `Reference`, which may still carry captured `body_hash` or `signature_hash` evidence. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> <Citation path="src/lib/wiki/schema.ts" symbol="Reference" />
+A `PageDriftDetail` row contains page identity, metadata, the precomputed `state`, and every `RefDrift` result from the sweep. Each `RefDrift` combines a `RefStatus`, a human-readable reason, and a `Reference`, which may still carry captured `body_hash` or `signature_hash` evidence. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> <Citation path="src/lib/drift/classify.ts" symbol="RefStatus" /> <Citation path="src/lib/wiki/page/schema.ts" symbol="Reference" />
 
 <DataShape name="Dashboard page row" description="The page-level contract is preserved while refs is narrowed to display data.">
 | Field | Type | Meaning | Example |
@@ -125,7 +125,7 @@ A `PageDriftDetail` row contains page identity, metadata, the precomputed `state
 
 `driftDashboardPages` maps each page with `{ ...page, refs: ... }`. The spread preserves the page fields, including `id`, `slug`, `title`, `type`, `generated_at_sha`, and `state`; only `refs` is replaced with a new array.
 
-The reference pipeline filters first, keeping entries whose status is not `fresh`. It then maps each retained entry into a new wrapper containing the original `status` and `reason`, plus a display-shaped reference from `displayRef`. <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/wiki/drift-payload.ts" symbol="displayRef" />
+The reference pipeline filters first, keeping entries whose status is not `fresh`. It then maps each retained entry into a new wrapper containing the original `status` and `reason`, plus a display-shaped reference from `displayRef`. <Citation path="src/lib/wiki/freshness/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/lib/wiki/freshness/drift-payload.ts" symbol="displayRef" />
 
 | Reference kind | Fields retained by `displayRef` | Fields omitted |
 | --- | --- | --- |

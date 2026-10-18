@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import type { AgentTerminalReason, AgentTraceEvent, AgentUsage } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactTraceSummary } from "@/lib/drift/impact";
-import type { AskRoutingRecord } from "@/lib/wiki/ask-routing";
+import type { AskRoutingRecord } from "@/lib/wiki/search/ask-routing";
 import type { EvidencePackSummary } from "@/lib/evidence/pack";
 
 import { scoreToolRetrieval } from "./scorers";

@@ -38,12 +38,12 @@ references:
     body_hash: 14530f4761a09ef3
     signature_hash: a92a65c4fda6cb71
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: getTargetCwd
     body_hash: 9c77e117030c2e8e
     signature_hash: ad04c0050fb441b0
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
@@ -58,7 +58,7 @@ references:
     body_hash: c5525253eb22aa43
     signature_hash: 8637d2f6227e2b56
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/page/wiki-pages.ts
     symbol: listPagesWithFrontmatter
     body_hash: bd1f2ccd80771ff2
     signature_hash: 4d93f1b49079d089
@@ -103,13 +103,13 @@ capabilities:
     status: exported
     body_hash: 14530f4761a09ef3
     signature_hash: a92a65c4fda6cb71
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: getTargetCwd
     purpose: get the source root path of the codebase currently being documented
     status: exported
     body_hash: 9c77e117030c2e8e
     signature_hash: ad04c0050fb441b0
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase and which wiki directory the GUI request should read
     status: exported
@@ -196,7 +196,7 @@ Neither the layout nor the header receives the active project as a live prop fro
 
 **The header masthead** is built in `AppLayout`, which awaits `loadRegistry()` and passes the whole registry to `<ProjectSwitcher initial={registry} />`. The switcher derives its button label — `current?.name ?? "No project"` — from the project whose `path` matches `registry.currentPath`, falling back to `registry.projects[0]` and then `null` when there is no match. Because `router.refresh()` re-runs `AppLayout`, the freshly-loaded registry flows back in as a new `initial`, and the button relabels to the new project.
 
-**The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves the project exactly once at the request/render boundary: an explicit `cwd` uses `getProjectByPath(cwd)`, while no override uses `getCurrentProject()`. It sets `cwd` to the override or selected project's path, falling back to `CODEWIKI_TARGET` or `process.cwd()`, and sets `wikiDir` to `effectiveWikiDir(project)` when a project exists or `join(cwd, WIKI_DIR)` otherwise. Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
+**The wiki body** never sees the registry directly. Server routes that need "which codebase, which wiki dir" call <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" />, which resolves the project exactly once at the request/render boundary: an explicit `cwd` uses `getProjectByPath(cwd)`, while no override uses `getCurrentProject()`. It sets `cwd` to the override or selected project's path, falling back to `CODEWIKI_TARGET` or `process.cwd()`, and sets `wikiDir` to `effectiveWikiDir(project)` when a project exists or `join(cwd, WIKI_DIR)` otherwise. Read <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for that resolved shape and <CrossLink id="01KVX7S6KA3MNBGNRK2X2CTZJ1" page="Project APIs" /> for the full route surface.
 
 ## The landing page with and without a current project
 

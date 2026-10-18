@@ -2,17 +2,17 @@ import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DriftReport } from "@/lib/drift/check";
-import type { Frontmatter } from "@/lib/wiki/schema";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { lagUnknown, type PageLag } from "@/lib/wiki/lag";
+import type { Frontmatter } from "@/lib/wiki/page/schema";
+import { freshnessVerdict } from "@/lib/wiki/freshness/freshness-verdict";
+import { lagUnknown, type PageLag } from "@/lib/wiki/freshness/lag";
 import {
   UNPLACED,
   remedyInstruction,
   remedyNotice,
   type PagePlacementSummary,
-} from "@/lib/wiki/placement-summary";
-import { headingSlug } from "@/lib/wiki/heading-anchor";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+} from "@/lib/wiki/citations/placement-summary";
+import { headingSlug } from "@/lib/wiki/render/heading-anchor";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/runtime/policy";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));

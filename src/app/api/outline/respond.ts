@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { jsonError } from "@/app/api/http";
-import type { PlanningResult, PlanningErrorCode } from "@/lib/wiki/planning-ops";
+import type { PlanningResult, PlanningErrorCode } from "@/lib/wiki/planning/planning-ops";
 
 const STATUS: Record<PlanningErrorCode, number> = {
   "bad-request": 400,

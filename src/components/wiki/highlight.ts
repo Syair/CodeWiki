@@ -9,7 +9,7 @@
  * range encoding both sides would have to agree on.
  */
 
-import { foldCase } from "@/lib/wiki/text-fold";
+import { foldCase } from "@/lib/wiki/render/text-fold";
 
 export type HighlightPart = { text: string; match: boolean };
 

@@ -8,72 +8,72 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutHandoffSchema
     body_hash: 14bd31d18e7b3fa2
     signature_hash: bf1a6ffcff41f243
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutHandoff
     body_hash: 5e8a9f985dec4be4
     signature_hash: e21cb0c13e89d716
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutOutputSchema
     body_hash: f8c9566351d88317
     signature_hash: aa6d0897c91747ec
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutOutput
     body_hash: 66aacaf23d3ce2be
     signature_hash: 30b8a292b0cfcef8
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutResultSchema
     body_hash: a3d6f96fcc51865f
     signature_hash: 4077a716f89adb18
   - kind: symbol
-    path: src/lib/wiki/scout-schema.ts
+    path: src/lib/wiki/planning/scout-schema.ts
     symbol: ScoutResult
     body_hash: d7762a801b3d3d44
     signature_hash: b72f5e8c5ef3195a
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: buildScoutPrompt
     body_hash: 2a349f6fe2393c6b
     signature_hash: a87983de91043c90
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: proposeSliceScout
     body_hash: 5e7f6d431ee87824
     signature_hash: bfc753a267b28a2b
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: runScouts
     body_hash: 1b34f04c47f98411
     signature_hash: 00e0f027d171166f
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: withScoutCache
     body_hash: 0519ba8b3bd9c1c2
     signature_hash: f6d981175b239181
   - kind: symbol
-    path: src/lib/wiki/merge-plan.ts
+    path: src/lib/wiki/planning/merge-plan.ts
     symbol: handoffIdentity
     body_hash: 455bca0cdce93400
     signature_hash: 3f8932538cf98d58
   - kind: symbol
-    path: src/lib/wiki/merge-plan.ts
+    path: src/lib/wiki/planning/merge-plan.ts
     symbol: joinableHandoffs
     body_hash: e01522633bc37e80
     signature_hash: ccf4985f2edfe4b7
   - kind: symbol
-    path: src/lib/wiki/planning-slices.ts
+    path: src/lib/wiki/planning/planning-slices.ts
     symbol: PlanningSlice
     body_hash: 8596b429854a352d
     signature_hash: 6780eb9044577b66
   - kind: symbol
-    path: src/lib/wiki/planning-slices.ts
+    path: src/lib/wiki/planning/planning-slices.ts
     symbol: buildPlanningSlices
     body_hash: 50cd78299ec72b28
     signature_hash: d5ff94b1e926b49d
@@ -83,109 +83,109 @@ references:
     body_hash: 7f8f3034e194e66c
     signature_hash: 88d5b838c0ed41c1
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: normalizeFrontierKey
     body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: prepareFrontierBatch
     body_hash: b8b239d2e55c6004
     signature_hash: f35f83b47589521b
   - kind: symbol
-    path: src/lib/wiki/handoff-frontier.ts
+    path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: completeFrontierBatch
     body_hash: c8ef5d6a914763b5
     signature_hash: 89d86420a4c3b188
   - kind: symbol
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     body_hash: d5abdeb4022e7174
     signature_hash: 6e532572a7b9a844
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
 capabilities:
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: buildScoutPrompt
     purpose: Describe one planning slice and the normalized semantic handoff fields a scout should report
     status: exported
     body_hash: 2a349f6fe2393c6b
     signature_hash: a87983de91043c90
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: proposeSliceScout
     purpose: Validate one slice scout response and carry its handoff records into the result
     status: exported
     body_hash: 5e7f6d431ee87824
     signature_hash: bfc753a267b28a2b
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: runScouts
     purpose: Run bounded parallel slice scouts and collect successful results
     status: exported
     body_hash: 1b34f04c47f98411
     signature_hash: 00e0f027d171166f
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: withScoutCache
     purpose: Reuse a content-addressed scout result without another agent call
     status: exported
     body_hash: 0519ba8b3bd9c1c2
     signature_hash: f6d981175b239181
-  - path: src/lib/wiki/merge-plan.ts
+  - path: src/lib/wiki/planning/merge-plan.ts
     symbol: handoffIdentity
     purpose: Build a channel-kind-aware identity for matching handoff keys
     status: exported
     body_hash: 455bca0cdce93400
     signature_hash: 3f8932538cf98d58
-  - path: src/lib/wiki/merge-plan.ts
+  - path: src/lib/wiki/planning/merge-plan.ts
     symbol: joinableHandoffs
     purpose: Find emit and consume handoff pairs reported by different slices
     status: exported
     body_hash: e01522633bc37e80
     signature_hash: ccf4985f2edfe4b7
-  - path: src/lib/wiki/planning-slices.ts
+  - path: src/lib/wiki/planning/planning-slices.ts
     symbol: buildPlanningSlices
     purpose: Build deterministic planning slices and retain import-boundary continuations
     status: exported
     body_hash: 50cd78299ec72b28
     signature_hash: d5ff94b1e926b49d
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: normalizeFrontierKey
     purpose: Normalize whitespace and HTTP verbs in a frontier channel key
     status: internal
     body_hash: cf5e41a5300138c7
     signature_hash: 95177c96c21f1a54
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: prepareFrontierBatch
     purpose: Prepare frontier evidence and schedule the next flow slices
     status: exported
     body_hash: b8b239d2e55c6004
     signature_hash: f35f83b47589521b
-  - path: src/lib/wiki/merge-run.ts
+  - path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     purpose: Merge scout results into page proposals and join exact handoffs
     status: exported
     body_hash: d5abdeb4022e7174
     signature_hash: 6e532572a7b9a844
-  - path: src/lib/wiki/handoff-frontier.ts
+  - path: src/lib/wiki/planning/handoff-frontier.ts
     symbol: completeFrontierBatch
     purpose: Record completed scout handoffs and persist frontier state
     status: exported
     body_hash: c8ef5d6a914763b5
     signature_hash: 89d86420a4c3b188
-  - path: src/lib/wiki/frontier-update.ts
+  - path: src/lib/wiki/planning/frontier-update.ts
     symbol: updateFrontierAfterScouts
     purpose: Fold a completed scout run into the cross-batch frontier
     status: exported
     body_hash: 9f495dc58e817886
     signature_hash: 69da3a91087a4883
-  - path: src/lib/wiki/outline-run.ts
+  - path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     purpose: Run planning from slice scouts through merge and frontier update
     status: exported
@@ -197,9 +197,9 @@ purpose: Defines a semantic handoff as a non-import boundary that a scout report
 parent: 01M06QZPTZ3A5XDTPFZQC1PRG5
 ---
 
-A **scout handoff** is a semantic, non-import boundary that a planning-slice scout reports so a later pass can join behavior across slices or Areas. `ScoutHandoffSchema` is the validation contract for that record. <Citation path="src/lib/wiki/scout-schema.ts" symbol="ScoutHandoffSchema" />
+A **scout handoff** is a semantic, non-import boundary that a planning-slice scout reports so a later pass can join behavior across slices or Areas. `ScoutHandoffSchema` is the validation contract for that record. <Citation path="src/lib/wiki/planning/scout-schema.ts" symbol="ScoutHandoffSchema" />
 
-`ScoutOutput` carries the live agent response, while `ScoutResult` is the post-processed record passed to merge, frontier, and cache code. <Citation path="src/lib/wiki/scout-schema.ts" symbol="ScoutOutputSchema" /> <Citation path="src/lib/wiki/scout-schema.ts" symbol="ScoutResultSchema" />
+`ScoutOutput` carries the live agent response, while `ScoutResult` is the post-processed record passed to merge, frontier, and cache code. <Citation path="src/lib/wiki/planning/scout-schema.ts" symbol="ScoutOutputSchema" /> <Citation path="src/lib/wiki/planning/scout-schema.ts" symbol="ScoutResultSchema" />
 
 ## Handoff shape
 
@@ -215,7 +215,7 @@ A **scout handoff** is a semantic, non-import boundary that a planning-slice sco
 
 `ScoutOutput` contains `candidates` and `handoffs`, both defaulting to empty arrays. `ScoutResult` adds slice identity, Area labels, nearby-page evidence, an evidence hash, and processed candidate IDs while carrying the same bounded `handoffs` array for downstream consumers.
 
-`proposeSliceScout` validates the agent response against `ScoutOutputSchema`, performs candidate-specific checks, and copies `data.handoffs` into the `ScoutResult` parse. It does not reinterpret a handoff as an import edge. <Citation path="src/lib/wiki/scout-run.ts" symbol="proposeSliceScout" />
+`proposeSliceScout` validates the agent response against `ScoutOutputSchema`, performs candidate-specific checks, and copies `data.handoffs` into the `ScoutResult` parse. It does not reinterpret a handoff as an import edge. <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="proposeSliceScout" />
 
 ## Direction and channel kind
 
@@ -224,15 +224,15 @@ A **scout handoff** is a semantic, non-import boundary that a planning-slice sco
 - `emit` means the behavior leaves the slice through the named boundary.
 - `consume` means the behavior enters the slice through that boundary.
 
-`kind` is a closed vocabulary: `http`, `queue`, `event`, `command`, and `contract`. The prompt uses these labels to describe non-import crossings; they are semantic categories, not registrations of a live endpoint, topic, event, command, or contract. <Citation path="src/lib/wiki/scout-run.ts" symbol="buildScoutPrompt" />
+`kind` is a closed vocabulary: `http`, `queue`, `event`, `command`, and `contract`. The prompt uses these labels to describe non-import crossings; they are semantic categories, not registrations of a live endpoint, topic, event, command, or contract. <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="buildScoutPrompt" />
 
 ## Normalized key identity
 
-The scout prompt asks for a normalized identifier, but `ScoutHandoffSchema` only validates the key's string length. It does not trim whitespace, uppercase an HTTP verb, or apply another transform. `proposeSliceScout` preserves the validated handoff values. <Citation path="src/lib/wiki/scout-run.ts" symbol="buildScoutPrompt" /> <Citation path="src/lib/wiki/scout-run.ts" symbol="proposeSliceScout" />
+The scout prompt asks for a normalized identifier, but `ScoutHandoffSchema` only validates the key's string length. It does not trim whitespace, uppercase an HTTP verb, or apply another transform. `proposeSliceScout` preserves the validated handoff values. <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="buildScoutPrompt" /> <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="proposeSliceScout" />
 
-For same-batch merge, `handoffIdentity` combines `kind` and `key`, using a kind-qualified identity rather than the key text alone. `joinableHandoffs` then collects emitters and consumers by that identity and returns a join only when opposite directions come from more than one slice. Consequently, identical key text under different channel kinds does not join. <Citation path="src/lib/wiki/merge-plan.ts" symbol="handoffIdentity" /> <Citation path="src/lib/wiki/merge-plan.ts" symbol="joinableHandoffs" />
+For same-batch merge, `handoffIdentity` combines `kind` and `key`, using a kind-qualified identity rather than the key text alone. `joinableHandoffs` then collects emitters and consumers by that identity and returns a join only when opposite directions come from more than one slice. Consequently, identical key text under different channel kinds does not join. <Citation path="src/lib/wiki/planning/merge-plan.ts" symbol="handoffIdentity" /> <Citation path="src/lib/wiki/planning/merge-plan.ts" symbol="joinableHandoffs" />
 
-Cross-batch frontier recording adds a second normalization layer. `normalizeFrontierKey` trims and collapses whitespace for every key, and uppercases the first token when the kind is `http`. Other kinds receive no channel-specific canonicalization. Same-batch merge therefore uses the exact key it receives, while frontier storage normalizes before recording. <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="normalizeFrontierKey" />
+Cross-batch frontier recording adds a second normalization layer. `normalizeFrontierKey` trims and collapses whitespace for every key, and uppercases the first token when the kind is `http`. Other kinds receive no channel-specific canonicalization. Same-batch merge therefore uses the exact key it receives, while frontier storage normalizes before recording. <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="normalizeFrontierKey" />
 
 ## Mechanical imports and frontier edges
 
@@ -242,9 +242,9 @@ Cross-batch frontier recording adds a second normalization layer. `normalizeFron
 | `PlanningSlice.edges` | Deterministic slice construction | `ImportEdge` records among the supplied seed and context files | Mechanical scout context and prompt evidence |
 | `PlanningSlice.frontierEdges` | Deterministic micro-slice construction | `ImportEdge` records with exactly one endpoint among the slice's seed gaps | Later import-frontier scheduling across batches |
 
-`ImportEdge` is a directed, weighted file-import record. `frontierEdges` are retained because a micro-slice boundary can cut off a workflow continuation; they are not `ScoutHandoff` records, are not emitted in `ScoutOutput`, and are excluded from the scout prompt and cache identity. <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="ImportEdge" /> <Citation path="src/lib/wiki/planning-slices.ts" symbol="PlanningSlice" />
+`ImportEdge` is a directed, weighted file-import record. `frontierEdges` are retained because a micro-slice boundary can cut off a workflow continuation; they are not `ScoutHandoff` records, are not emitted in `ScoutOutput`, and are excluded from the scout prompt and cache identity. <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="ImportEdge" /> <Citation path="src/lib/wiki/planning/planning-slices.ts" symbol="PlanningSlice" />
 
-`buildPlanningSlices` computes those mechanical continuations from incident import edges. `prepareFrontierBatch` later records them as `import`-kind frontier evidence with an edge-derived key and source-relative direction. Semantic handoffs retain one of the five scout channel kinds instead. <Citation path="src/lib/wiki/planning-slices.ts" symbol="buildPlanningSlices" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="prepareFrontierBatch" />
+`buildPlanningSlices` computes those mechanical continuations from incident import edges. `prepareFrontierBatch` later records them as `import`-kind frontier evidence with an edge-derived key and source-relative direction. Semantic handoffs retain one of the five scout channel kinds instead. <Citation path="src/lib/wiki/planning/planning-slices.ts" symbol="buildPlanningSlices" /> <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="prepareFrontierBatch" />
 
 ## Preservation through a planning run
 
@@ -267,13 +267,13 @@ Cross-batch frontier recording adds a second normalization layer. `normalizeFron
   F->>F: normalize and persist frontier evidence`}
 />
 
-`runScouts` controls bounded concurrency and failure collection. For every successful scout, it pushes the returned `ScoutResult` into `results`; the handoff array remains attached to that result. <Citation path="src/lib/wiki/scout-run.ts" symbol="runScouts" />
+`runScouts` controls bounded concurrency and failure collection. For every successful scout, it pushes the returned `ScoutResult` into `results`; the handoff array remains attached to that result. <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="runScouts" />
 
-The normal outline pipeline passes that same result array to `mergeScoutProposals`, where exact handoff joins are part of the deterministic merge plan. After merge, it passes the same results to `updateFrontierAfterScouts`, which delegates recording and persistence to `completeFrontierBatch`. <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> <Citation path="src/lib/wiki/frontier-update.ts" symbol="updateFrontierAfterScouts" /> <Citation path="src/lib/wiki/handoff-frontier.ts" symbol="completeFrontierBatch" />
+The normal outline pipeline passes that same result array to `mergeScoutProposals`, where exact handoff joins are part of the deterministic merge plan. After merge, it passes the same results to `updateFrontierAfterScouts`, which delegates recording and persistence to `completeFrontierBatch`. <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> <Citation path="src/lib/wiki/planning/merge-run.ts" symbol="mergeScoutProposals" /> <Citation path="src/lib/wiki/planning/frontier-update.ts" symbol="updateFrontierAfterScouts" /> <Citation path="src/lib/wiki/planning/handoff-frontier.ts" symbol="completeFrontierBatch" />
 
 When a frontier batch completes, semantic handoffs are recorded with their normalized keys, source slice, Areas, cited paths, and evidence fingerprint. Mechanical `frontierEdges` are prepared separately, so later frontier processing can schedule either a semantic cross-slice join or an import-boundary continuation without conflating the records.
 
-`withScoutCache` reuses a complete cached `ScoutResult` on a hit and re-stamps only live slice identity and evidence fields. Because the cached result is spread into the returned object, its handoffs survive cache reuse. <Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" /> See <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> for the broader cache contract.
+`withScoutCache` reuses a complete cached `ScoutResult` on a hit and re-stamps only live slice identity and evidence fields. Because the cached result is spread into the returned object, its handoffs survive cache reuse. <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="withScoutCache" /> See <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> for the broader cache contract.
 
 <Note type="info" title="Observation, not runtime proof">
 A handoff key is an evidence identity reported by a scout. These records do not invoke or verify a channel, and the frontier is operational planning state rather than wiki truth; later merge and frontier work may join or schedule the evidence, but the record alone does not create a concrete channel.

@@ -1,21 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BodyHit } from "@/lib/wiki/body-search";
+import type { BodyHit } from "@/lib/wiki/search/body-search";
 
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const search = vi.hoisted(() => ({ pageBodyHits: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
+vi.mock("@/lib/wiki/runtime/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/runtime/target")>()),
   resolveAppWikiTarget: target.resolveAppWikiTarget,
 }));
 
-vi.mock("@/lib/wiki/body-search", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/body-search")>()),
+vi.mock("@/lib/wiki/search/body-search", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/search/body-search")>()),
   pageBodyHits: search.pageBodyHits,
 }));
 
 const { GET, MAX_BODY_RESULTS } = await import("./route");
-const { MAX_BODY_QUERY_CHARS } = await import("@/lib/wiki/body-search");
+const { MAX_BODY_QUERY_CHARS } = await import("@/lib/wiki/search/body-search");
 
 const hit = (slug: string): BodyHit => ({
   id: slug.toUpperCase(),

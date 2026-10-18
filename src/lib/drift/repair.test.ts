@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { fixedPlacement } from "@/lib/wiki/evidence-placement";
+import { fixedPlacement } from "@/lib/wiki/citations/evidence-placement";
 import {
   MAX_PARSED_FILES,
   proposeRepairsForPage,
@@ -14,9 +14,9 @@ import {
 import { joinPage } from "./frontmatter";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
-import type { Reference } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import type { Reference } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
+import { WIKI_DIR } from "@/lib/wiki/page/read";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

@@ -25,9 +25,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { proseBlocks, proseSections } from "@/lib/wiki/body-search";
-import { foldCase } from "@/lib/wiki/text-fold";
-import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
+import { proseBlocks, proseSections } from "@/lib/wiki/search/body-search";
+import { foldCase } from "@/lib/wiki/render/text-fold";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/page/wiki-pages";
 import type { EvidenceCandidate, EvidenceRetrieval, EvidenceSignals } from "./pack";
 
 export const WIKI_LEXICAL_STRATEGY = "wiki-lexical";

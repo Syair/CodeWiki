@@ -1,4 +1,4 @@
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 
 export type ReviewEditField = "title" | "purpose" | "topic";
 

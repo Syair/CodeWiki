@@ -11,25 +11,25 @@ import {
   RotateCcw,
   ShieldCheck,
 } from "lucide-react";
-import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABELS, type GenProgress } from "@/lib/wiki/generate/gen-events";
 import {
   runPageRefresh,
   runPageRevalidation,
-} from "@/lib/wiki/page-refresh-client";
+} from "@/lib/wiki/page/page-refresh-client";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
-import { pageFileLabel } from "@/lib/wiki/page-location";
-import type { RepairAction } from "@/lib/wiki/freshness-verdict";
-import { sameCommit } from "@/lib/wiki/freshness-summary";
-import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { pageFileLabel } from "@/lib/wiki/page/page-location";
+import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
+import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
+import type { CheckoutRemedyNotice } from "@/lib/wiki/citations/placement-summary";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/publish/checkout-refusal";
 import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 import { confirmMissingEvidenceLabel } from "./vocab";

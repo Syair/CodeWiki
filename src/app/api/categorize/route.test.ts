@@ -24,15 +24,15 @@ vi.mock("@/app/api/http", () => ({
   requireProjectTarget: mocks.requireProjectTarget,
 }));
 vi.mock("@/lib/git", () => ({ systemGit: { headSha: mocks.headSha } }));
-vi.mock("@/lib/wiki/category-service", () => ({
+vi.mock("@/lib/wiki/coverage/category-service", () => ({
   rebalanceCategories: mocks.rebalanceCategories,
 }));
-vi.mock("@/lib/wiki/routing-map", () => ({
+vi.mock("@/lib/wiki/page/routing-map", () => ({
   ensureRoles: mocks.ensureRoles,
 }));
 
 const { DELETE, GET, POST } = await import("./route");
-const { clearCategorizeRuns } = await import("@/lib/wiki/categorize-run-store");
+const { clearCategorizeRuns } = await import("@/lib/wiki/coverage/categorize-run-store");
 
 const CWD = "C:/repo";
 

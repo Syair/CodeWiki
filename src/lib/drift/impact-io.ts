@@ -18,7 +18,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { promisify } from "node:util";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { IMPORT_GRAPH_LANGS } from "@/lib/wiki/code-graph/imports";
-import { loadWikiPages } from "@/lib/wiki/wiki-pages";
+import { loadWikiPages } from "@/lib/wiki/page/wiki-pages";
 import { checkDriftForPaths } from "./affected";
 import { contentHash } from "./hash";
 import { indexSymbols } from "./symbol-index";

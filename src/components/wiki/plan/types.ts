@@ -11,8 +11,8 @@
  * direction.
  */
 
-import type { PageType } from "@/lib/wiki/schema";
-import type { CandidateReference } from "@/lib/wiki/outline-schema";
+import type { PageType } from "@/lib/wiki/page/schema";
+import type { CandidateReference } from "@/lib/wiki/planning/outline-schema";
 import { refLabel } from "@/components/wiki/vocab";
 import type {
   OutlinePhase,
@@ -23,8 +23,8 @@ import type {
   PlanningIntent,
   PlanningScope,
   OutlineStateSnapshot,
-} from "@/lib/wiki/outline-state";
-import type { TokenUsage, TokenBucket } from "@/lib/wiki/token-usage";
+} from "@/lib/wiki/planning/outline-state";
+import type { TokenUsage, TokenBucket } from "@/lib/wiki/runtime/token-usage";
 
 export type {
   CandidateReference,

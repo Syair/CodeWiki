@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ROLES, roleOf } from "@/lib/wiki/schema";
+import { ROLES, roleOf } from "@/lib/wiki/page/schema";
 import {
   classifyReference,
   notComparedReason,
@@ -10,7 +10,7 @@ import {
 } from "./classify";
 import { contentHash } from "./hash";
 import type { ResolvedSymbol } from "./symbol";
-import type { Reference } from "@/lib/wiki/schema";
+import type { Reference } from "@/lib/wiki/page/schema";
 
 /**
  * The drift rule, tested in isolation (COD-45): pure `classifyReference` over a

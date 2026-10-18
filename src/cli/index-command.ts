@@ -1,4 +1,4 @@
-import { checkRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { checkRoutingMap, writeRoutingMap } from "@/lib/wiki/page/routing-map";
 import { booleanFlag, parseArgs } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";

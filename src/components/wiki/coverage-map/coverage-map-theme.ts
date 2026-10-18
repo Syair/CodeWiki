@@ -11,7 +11,7 @@
  * whatever the reader had chosen.
  */
 
-import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage-map";
+import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage/coverage-map";
 
 export type TierStyle = {
   label: string;

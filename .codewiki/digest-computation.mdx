@@ -13,13 +13,13 @@ references:
     body_hash: e5c668de1d691b5f
     signature_hash: c0b8948945494537
   - kind: lines
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     lines:
       - 61
       - 79
     body_hash: 9c95bc47f73bbd43
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: capabilityReference
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
@@ -81,13 +81,13 @@ capabilities:
     status: internal
     body_hash: dfd4181a1a1f4d33
     signature_hash: d77a31d69b16970b
-  - path: src/lib/wiki/schema.ts
+  - path: src/lib/wiki/page/schema.ts
     symbol: capabilityReference
     purpose: view an authored Capability as the symbol Reference it's anchored on, so it rides the same hash pipeline
     status: exported
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/page/routing-map.ts
     symbol: slimRoutingMap
     purpose: strip drift hashes and other server-only fields from the routing map before sending it to an external agent
     status: exported
@@ -136,7 +136,7 @@ The same normalization runs at capture time (generation) and check time (view). 
 
 ## What gets hashed
 
-Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/schema.ts" lines={[61,79]} />) declares hash fields per kind:
+Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/page/schema.ts" lines={[61,79]} />) declares hash fields per kind:
 
 | Reference kind | Hash fields | Input to `contentHash` |
 | --- | --- | --- |
@@ -144,7 +144,7 @@ Not every reference gets a digest. The `Reference` schema (<Citation path="src/l
 | `lines` | `body_hash` | the sliced line range |
 | `file` | optional `body_hash` | verified whole-file snapshot when available |
 
-A `Capability` (<Citation path="src/lib/wiki/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference — `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
+A `Capability` (<Citation path="src/lib/wiki/page/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference — `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
 
 ### Splitting body from signature
 

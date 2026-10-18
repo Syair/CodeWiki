@@ -14,10 +14,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
-import { ReferenceSchema } from "@/lib/wiki/schema";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { applyRepair } from "@/lib/wiki/repair-apply";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
+import { ReferenceSchema } from "@/lib/wiki/page/schema";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { applyRepair } from "@/lib/wiki/freshness/repair-apply";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/publish/checkout-refusal";
 import { HttpError, internalError, jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";

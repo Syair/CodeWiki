@@ -1,4 +1,4 @@
-import { forestNavigator } from "@/lib/wiki/navigation-forest";
+import { forestNavigator } from "@/lib/wiki/links/navigation-forest";
 
 type SidebarPage = {
   id: string | null | undefined;

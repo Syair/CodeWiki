@@ -11,7 +11,7 @@
 
 import Link from "next/link";
 import { ExternalLink, FileCode2, RefreshCw, Sparkles, X } from "lucide-react";
-import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage-map";
+import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage/coverage-map";
 import { TIER, pct, tierOf } from "./coverage-map-theme";
 
 export function Stat({

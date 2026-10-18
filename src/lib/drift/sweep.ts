@@ -23,12 +23,12 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
-import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { readPage } from "@/lib/wiki/read";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import { readPage } from "@/lib/wiki/page/read";
 import {
   loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
-} from "@/lib/wiki/routing-map";
+} from "@/lib/wiki/page/routing-map";
 import { splitPage } from "./frontmatter";
 import {
   checkAllPagesDetailed,
@@ -36,8 +36,8 @@ import {
   type PageDriftDetail,
 } from "./check";
 import type { SymbolResolver } from "./symbol-index";
-import type { WikiTarget } from "@/lib/wiki/target";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
+import type { LoadedPage } from "@/lib/wiki/page/wiki-pages";
 
 /**
  * Which Pages a sweep covers. Closed on purpose: a fifth way to pick Pages is

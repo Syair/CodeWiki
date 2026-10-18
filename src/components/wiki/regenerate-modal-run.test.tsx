@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/citations/placement-summary";
 
 /**
  * The freshness dialog against the real generation hook (COD-195).
@@ -16,8 +16,8 @@ import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-su
 
 const runs = vi.hoisted(() => ({ reads: 0, cancels: 0 }));
 
-vi.mock("@/lib/wiki/gen-run-client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/gen-run-client")>()),
+vi.mock("@/lib/wiki/generate/gen-run-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/generate/gen-run-client")>()),
   genRunClient: {
     read: async () => {
       runs.reads += 1;
