@@ -703,7 +703,14 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
       const source = await readFile(path, "utf8");
       await writeFile(
         path,
-        source.replace(/^title: .*$/m, `title: Wiki Layer ${edit}`),
+        // The corpus fingerprint is size + mtimeNs + ctimeNs, so the edit has
+        // to change the file's *length*: `Wiki Layer 1` and `Wiki Layer 2` are
+        // the same size, leaving only the timestamp to tell two attempts
+        // apart, and a filesystem whose clock ticks coarsely (windows-latest,
+        // ~15.6ms) can stamp both writes identically. The corpus would then
+        // read as stable and the rebuild would succeed, which is the opposite
+        // of what this case is about. A title that grows cannot collide.
+        source.replace(/^title: .*$/m, `title: Wiki Layer ${"x".repeat(edit)}`),
         "utf8",
       );
     });
