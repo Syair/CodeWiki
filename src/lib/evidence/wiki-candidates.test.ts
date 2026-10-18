@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, utimes, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   contentTerms,
   crossLinkIds,
@@ -249,7 +249,7 @@ describe("loadWikiSections", () => {
   let root: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "wiki-sections-"));
+    root = await scratchDir("wiki-sections-");
   });
 
   afterEach(async () => {

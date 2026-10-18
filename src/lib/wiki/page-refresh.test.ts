@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
@@ -22,6 +22,7 @@ import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
 import { fixedPlacement } from "./evidence-placement";
 import type { RefreshRunReport } from "./refresh-timing";
+import { scratchDir } from "@/test/scratch-dir";
 
 /** Every source file these fixtures cite, all committed at HEAD. */
 const TRACKED_SOURCES = ["src/auth.ts", "src/admin.ts", "src/session.ts"];
@@ -220,7 +221,7 @@ describe("incremental Page refresh", () => {
   let pagePath: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "page-refresh-"));
+    cwd = await scratchDir("page-refresh-");
     wikiDir = join(cwd, ".codewiki");
     pagePath = join(wikiDir, "login-flow.mdx");
     await mkdir(join(cwd, "src"), { recursive: true });
@@ -1192,7 +1193,7 @@ describe("grouped incremental Page refresh", () => {
   let secondPath: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "page-refresh-group-"));
+    cwd = await scratchDir("page-refresh-group-");
     wikiDir = join(cwd, ".codewiki");
     firstPath = join(wikiDir, "login-flow.mdx");
     secondPath = join(wikiDir, "admin-login-flow.mdx");
@@ -1537,7 +1538,7 @@ describe("fast batch refresh", () => {
     // pin it so a developer's CODEWIKI_AGENT_CONCURRENCY cannot narrow a run.
     vi.stubEnv("CODEWIKI_AGENT_CONCURRENCY", "5");
     vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "");
-    cwd = await mkdtemp(join(tmpdir(), "page-refresh-fast-"));
+    cwd = await scratchDir("page-refresh-fast-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });
@@ -2591,7 +2592,7 @@ describe("explicit Revalidation", () => {
   let pagePath: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "page-revalidate-"));
+    cwd = await scratchDir("page-revalidate-");
     wikiDir = join(cwd, ".codewiki");
     pagePath = join(wikiDir, "login-flow.mdx");
     await mkdir(join(cwd, "src"), { recursive: true });

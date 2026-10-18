@@ -1,5 +1,4 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents/agent";
@@ -31,6 +30,7 @@ import {
   type AskRoutingRecord,
 } from "./ask-routing";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
@@ -87,7 +87,7 @@ function routingMap(): unknown {
 }
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "ask-test-"));
+  cwd = await scratchDir("ask-test-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
   await writeFile(join(wikiDir, "drift-detection.mdx"), PAGE_A, "utf8");

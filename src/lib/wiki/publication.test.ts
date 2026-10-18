@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
@@ -11,6 +10,7 @@ import { stampingGit } from "@/test/stamping-git";
 import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests, fixedPlacement } from "./evidence-placement";
 import { applyPolicyWrites } from "./policy";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   PageRevisionConflict,
   prepare,
@@ -71,7 +71,7 @@ describe("Publication", () => {
   beforeEach(async () => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
     _resetPlacementMemoForTests();
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-publication-"));
+    cwd = await scratchDir("codewiki-publication-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
     ({ git, head, stamp } = stampingGit({ cwd }));

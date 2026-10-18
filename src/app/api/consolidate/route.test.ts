@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { scratchDir } from "@/test/scratch-dir";
 
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const registry = vi.hoisted(() => ({ getCurrentProject: vi.fn() }));
@@ -42,9 +42,9 @@ let otherWikiDir: string;
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  root = await mkdtemp(join(tmpdir(), "codewiki-consolidate-"));
+  root = await scratchDir("codewiki-consolidate-");
   wikiDir = join(root, ".codewiki");
-  otherRoot = await mkdtemp(join(tmpdir(), "codewiki-consolidate-other-"));
+  otherRoot = await scratchDir("codewiki-consolidate-other-");
   otherWikiDir = join(otherRoot, ".codewiki");
   target.resolveAppWikiTarget.mockResolvedValue({ cwd: root, wikiDir });
   registry.getCurrentProject.mockResolvedValue(null);

@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeGit, type FakeGitFixture } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   importGraphContentIdentity,
   repositoryContentKey,
@@ -12,7 +12,7 @@ describe("repositoryContentKey", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "repository-content-"));
+    cwd = await scratchDir("repository-content-");
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "tracked.ts"), "export const tracked = true;\n", "utf8");
   });
@@ -135,7 +135,7 @@ describe("importGraphContentIdentity", () => {
     (await importGraphContentIdentity(cwd, git))?.key ?? null;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "import-graph-identity-"));
+    cwd = await scratchDir("import-graph-identity-");
     await mkdir(join(cwd, "src"), { recursive: true });
   });
 

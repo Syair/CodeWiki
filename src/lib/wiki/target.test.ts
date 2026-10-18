@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
 import type { Project } from "@/lib/projects/registry";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Drive the registry from the test, keeping the real (pure) effectiveWikiDir.
 const reg = vi.hoisted(() => ({
@@ -93,7 +93,7 @@ describe("resolveAgentWikiTarget", () => {
   const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "agent-target-"));
+    cwd = await scratchDir("agent-target-");
     delete process.env.CODEWIKI_TARGET;
     delete process.env.CODEWIKI_WIKI_DIR;
   });
@@ -131,7 +131,7 @@ describe("resolveAgentWikiTarget", () => {
   });
 
   it("resolves an absolute out-of-repo wiki from the paired env configuration", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "agent-wiki-"));
+    const wikiDir = await scratchDir("agent-wiki-");
     try {
       process.env.CODEWIKI_TARGET = cwd;
       process.env.CODEWIKI_WIKI_DIR = wikiDir;
@@ -158,8 +158,8 @@ describe("resolveAgentWikiTarget", () => {
   });
 
   it("rejects a per-call cwd that would cross the configured target pair", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "agent-wiki-"));
-    const other = await mkdtemp(join(tmpdir(), "agent-other-"));
+    const wikiDir = await scratchDir("agent-wiki-");
+    const other = await scratchDir("agent-other-");
     try {
       process.env.CODEWIKI_TARGET = cwd;
       process.env.CODEWIKI_WIKI_DIR = wikiDir;

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
@@ -9,6 +8,7 @@ import type { RunPipelineOptions } from "./outline-run";
 import { getState, patchState, resetState, setError } from "./outline-state";
 import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   MAX_AREA_PLAN_TARGETS,
   reproposePlanning,
@@ -69,7 +69,7 @@ describe("lifecycle-aware Planning Module", () => {
   let deps: PlanningDeps;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-planning-"));
+    cwd = await scratchDir("codewiki-planning-");
     calls = [];
     deps = {
       resolveAgent: async () => ({ ok: true, agent: createFakeAgent({ respond: [] }) }),

@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
@@ -14,6 +13,7 @@ import {
 } from "./evidence-placement";
 import type { Placement } from "./placement-summary";
 import type { WikiTarget } from "./target";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * A full sha whose every 7-character prefix is unique among these fixtures:
@@ -92,7 +92,7 @@ let target: WikiTarget;
 beforeAll(async () => {
   // Real directories, so the deployment shape's filesystem half has something
   // to resolve; git's half is the fake's work tree.
-  scratch = await realpath(await mkdtemp(join(tmpdir(), "codewiki-placement-")));
+  scratch = await scratchDir("codewiki-placement-");
   target = { cwd: scratch, wikiDir: join(scratch, ".codewiki") };
 });
 

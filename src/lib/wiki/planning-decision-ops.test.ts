@@ -5,9 +5,8 @@
  * the proposal reappears on the next refresh with no trace of the click.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
+import { scratchDir } from "@/test/scratch-dir";
 
 const registry = vi.hoisted(() => ({
   save: vi.fn(),
@@ -71,7 +70,7 @@ beforeEach(async () => {
   registry.save.mockResolvedValue(undefined);
   registry.remove.mockResolvedValue(undefined);
   registry.clear.mockResolvedValue(undefined);
-  cwd = await mkdtemp(join(tmpdir(), "planning-decision-ops-"));
+  cwd = await scratchDir("planning-decision-ops-");
   resetState(cwd);
 });
 

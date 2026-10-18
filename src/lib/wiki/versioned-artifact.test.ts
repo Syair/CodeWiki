@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { versionedArtifact } from "./versioned-artifact";
+import { scratchDir } from "@/test/scratch-dir";
 
 const Schema = z.object({
   repositoryKey: z.string(),
@@ -15,7 +15,7 @@ describe("versionedArtifact", () => {
   let path: string;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "versioned-artifact-"));
+    dir = await scratchDir("versioned-artifact-");
     path = join(dir, "nested", ".cache.json");
   });
 

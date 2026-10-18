@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
@@ -16,6 +15,7 @@ import {
   type SourceWindow,
 } from "./window";
 import type { Reference } from "@/lib/wiki/schema";
+import { scratchDir } from "@/test/scratch-dir";
 
 /** Unwrap an ok result or fail the test with the error. */
 function win(result: OpenSourceWindowResult): SourceWindow {
@@ -56,7 +56,7 @@ describe("openSourceWindow", () => {
   const tenLines = Array.from({ length: 10 }, (_, i) => `line ${i + 1}`).join("\n");
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-sw-")));
+    dir = await scratchDir("codewiki-sw-");
     await writeFile(join(dir, "ten.ts"), tenLines, "utf8");
     await writeFile(
       join(dir, "big.ts"),
@@ -70,7 +70,7 @@ describe("openSourceWindow", () => {
     // Links, the way a cloned repo would ship them. Junctions (dir links) are
     // creatable without elevation on Windows and are plain symlinks elsewhere,
     // so one fixture covers both platforms' escape.
-    outside = await realpath(await mkdtemp(join(tmpdir(), "codewiki-sw-out-")));
+    outside = await scratchDir("codewiki-sw-out-");
     await writeFile(join(outside, "secret.ts"), "PRIVATE KEY", "utf8");
     await symlink(outside, join(dir, "escape"), "junction");
 
@@ -79,7 +79,7 @@ describe("openSourceWindow", () => {
     await symlink(join(dir, "sub"), join(dir, "inward"), "junction");
 
     dirLink = join(
-      await realpath(await mkdtemp(join(tmpdir(), "codewiki-sw-link-"))),
+      await scratchDir("codewiki-sw-link-"),
       "root",
     );
     await symlink(dir, dirLink, "junction");
@@ -131,7 +131,7 @@ describe("openSourceWindow", () => {
       // `tmpdir()` hands back an 8.3 short path on Windows and a symlinked
       // /var/folders on macOS, and callers pass their cwd verbatim — so the
       // root has to be canonicalized alongside the file, never the file alone.
-      const rawDir = await mkdtemp(join(tmpdir(), "codewiki-sw-raw-"));
+      const rawDir = await scratchDir("codewiki-sw-raw-");
       try {
         await writeFile(join(rawDir, "f.ts"), "raw", "utf8");
         const w = win(await openSourceWindow({ path: "f.ts" }, { cwd: rawDir }));

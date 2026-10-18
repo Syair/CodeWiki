@@ -1,11 +1,11 @@
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
 import { splitPage } from "./frontmatter";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
+import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -50,7 +50,7 @@ describe("captureReferenceHashes", () => {
   let dir: string;
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-cap-")));
+    dir = await scratchDir("codewiki-cap-");
     await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   });
 

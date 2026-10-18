@@ -8,8 +8,7 @@
  * the Live endpoint may be read-only.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort, type TrunkCommit } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
@@ -22,6 +21,7 @@ import { pageFreshness, readPageFreshness } from "./page-freshness";
 import { remedyInstruction } from "./placement-summary";
 import { resolveFreshnessThresholds } from "./policy";
 import type { Frontmatter } from "./schema";
+import { scratchDir } from "@/test/scratch-dir";
 
 // A pass-through spy: the thresholds still come from policy.json, and a test
 // can see when they were asked for.
@@ -74,7 +74,7 @@ beforeEach(async () => {
   _resetTrunkOrderCacheForTests();
   _resetPlacementMemoForTests();
   vi.stubEnv(TRUNK_REMOTE_ENV, "");
-  cwd = await mkdtemp(join(tmpdir(), "page-freshness-"));
+  cwd = await scratchDir("page-freshness-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(join(cwd, "src"), { recursive: true });
   await mkdir(wikiDir, { recursive: true });

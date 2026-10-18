@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
@@ -13,6 +12,7 @@ import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";
 import { loadRoutingMap } from "./routing-map";
 import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
+import { scratchDir } from "@/test/scratch-dir";
 
 const fence = (json: string) => "```json\n" + json + "\n```";
 
@@ -43,7 +43,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "codewiki-catsvc-"));
+    root = await scratchDir("codewiki-catsvc-");
     testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
@@ -204,7 +204,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "codewiki-rebal-"));
+    root = await scratchDir("codewiki-rebal-");
     testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });

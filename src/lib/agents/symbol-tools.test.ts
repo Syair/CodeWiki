@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,6 +7,7 @@ import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
 import { createFakeGit } from "@/test/fake-git";
 import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
+import { scratchDir } from "@/test/scratch-dir";
 
 import {
   createRepositoryToolExecutor,
@@ -102,7 +102,7 @@ describe("symbol-aware repository tools (COD-211)", () => {
     JSON.parse(await executor.execute(name, JSON.stringify(args)));
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-symbol-tools-"));
+    cwd = await scratchDir("codewiki-symbol-tools-");
     await mkdir(join(cwd, "src"));
     await mkdir(join(cwd, "lib"));
     await writeFile(join(cwd, "src", "auth.ts"), AUTH, "utf8");
@@ -404,7 +404,7 @@ describe("symbol-aware repository tools (COD-211)", () => {
   });
 
   it("never reads a tracked path that a link carries out of the root", async () => {
-    const outside = await mkdtemp(join(tmpdir(), "codewiki-symbol-out-"));
+    const outside = await scratchDir("codewiki-symbol-out-");
     try {
       await writeFile(join(outside, "leak.ts"), "export function leaked() { return 'PRIVATE'; }\n", "utf8");
       // A junction needs no elevation on Windows and is a plain symlink

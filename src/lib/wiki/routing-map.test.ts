@@ -1,8 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { newPageId, isValidPageId } from "./id";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * Counts corpus scans and how many ran at once — the observable that says
@@ -344,7 +344,7 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     `---\ntitle: ${title}\ntype: ${type}\ngenerated_at_sha: abc1234\n${refs}---\n\nbody\n`;
 
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-map-"));
+    dir = await scratchDir("codewiki-map-");
     await mkdir(join(dir, ".codewiki"), { recursive: true });
     await writeFile(
       join(dir, ".codewiki", "wiki-layer.mdx"),

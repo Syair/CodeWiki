@@ -1,6 +1,5 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
@@ -8,6 +7,7 @@ import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/de
 import type { PlanningSlice } from "./planning-slices";
 import { buildScoutContextRequest, prepareScoutContext } from "./scout-context-decisions";
 import { buildScoutPrompt, proposeSliceScout, scoutEvidenceHashForSlice, withScoutCache } from "./scout-run";
+import { scratchDir } from "@/test/scratch-dir";
 const deps = vi.hoisted(() => ({ resolve: vi.fn(), record: vi.fn(async () => {}) }));
 vi.mock("@/lib/decisions/resolve", () => ({ resolveDecisionProvider: deps.resolve }));
 vi.mock("@/lib/decisions/store", () => ({ recordDecisionReview: deps.record }));
@@ -30,7 +30,7 @@ function provider(value = "irrelevant", confidence = 0.999): DecisionProvider {
 }
 let dir: string;
 beforeEach(async () => {
-  vi.clearAllMocks(); dir = await mkdtemp(join(tmpdir(), "planning-context-"));
+  vi.clearAllMocks(); dir = await scratchDir("planning-context-");
   await writeFile(join(dir, "source.ts"), "export const login = 1;");
   await writeFile(join(dir, "shared.ts"), "export const session = 1;");
 });

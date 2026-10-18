@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { describe, expect, it, afterEach } from "vitest";
 import { createFakeGit } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   canonicalizePageReferences,
   createRepositoryPathResolver,
@@ -26,7 +26,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("rejects unsafe Citation paths at the authoring seam", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     const resolvePath = await createRepositoryPathResolver(
       cwd,
@@ -49,7 +49,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("resolves case variants to the unique tracked spelling", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     const resolvePath = await createRepositoryPathResolver(
       cwd,
@@ -62,7 +62,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("rejects ambiguous case collisions and keeps valid untracked paths", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "new.ts"), "export const value = 1;\n", "utf8");
@@ -81,7 +81,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("recovers canonical spelling for an existing ignored or Git-less file", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "Ignored.ts"), "export const value = 1;\n", "utf8");
@@ -97,7 +97,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("rewrites body Citation and frontmatter Reference spellings together", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     const resolvePath = await createRepositoryPathResolver(
       cwd,
@@ -124,7 +124,7 @@ describe("repository path canonicalization", () => {
   });
 
   it("masks a fence after a blank line without stalling the scan", async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "repository-path-"));
+    const cwd = await scratchDir("repository-path-");
     dirs.push(cwd);
     const resolvePath = await createRepositoryPathResolver(
       cwd,
@@ -171,7 +171,7 @@ describe("resolveContainedPath", () => {
   });
 
   async function fixture(): Promise<string> {
-    const cwd = await mkdtemp(join(tmpdir(), "contained-path-"));
+    const cwd = await scratchDir("contained-path-");
     dirs.push(cwd);
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), "export const value = 1;\n", "utf8");

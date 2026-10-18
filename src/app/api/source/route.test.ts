@@ -1,8 +1,8 @@
-import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { SourceWireResponse } from "@/lib/source/wire";
+import { scratchDir } from "@/test/scratch-dir";
 
 let dir = "";
 
@@ -28,7 +28,7 @@ async function fetchSource(path: string): Promise<SourceWireResponse> {
 
 describe("GET /api/source highlighting", () => {
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-src-")));
+    dir = await scratchDir("codewiki-src-");
     await writeFile(
       join(dir, "sample.ts"),
       'const greeting = "hello";\n// a comment\n',

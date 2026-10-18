@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, readdir, writeFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, writeFile, rm, stat } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
 import { WIKI_DIR } from "./read";
@@ -11,13 +10,14 @@ import {
   withExpandLock,
 } from "./expand-lock";
 import { expandLockDir } from "./layout";
+import { scratchDir } from "@/test/scratch-dir";
 
 const lockDir = (cwd: string): string => expandLockDir(join(cwd, WIKI_DIR));
 
 describe("expand-lock", () => {
   let cwd: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "expand-lock-"));
+    cwd = await scratchDir("expand-lock-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {

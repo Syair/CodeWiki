@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execSync } from "node:child_process";
-import { access, mkdtemp, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -14,6 +13,7 @@ import { WIKI_DIR } from "@/lib/wiki/read";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import type { McpAuthority } from "./authority";
 import { createCodewikiMcpServer, parseReadOnlyEnv } from "./server";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   MCP_READ_TOOL_NAMES,
   MCP_TOOL_NAMES,
@@ -143,7 +143,7 @@ describe("createCodewikiMcpServer", () => {
   const prevAgent = process.env.CODEWIKI_AGENT;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "mcp-server-"));
+    cwd = await scratchDir("mcp-server-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     process.env.CODEWIKI_TARGET = cwd;
     delete process.env.CODEWIKI_WIKI_DIR;
@@ -335,7 +335,7 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("get_page drift-checks citations against the source root, not an external wiki dir", GIT_HEAVY, async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "mcp-freshness-wiki-"));
+    const wikiDir = await scratchDir("mcp-freshness-wiki-");
     try {
       process.env.CODEWIKI_WIKI_DIR = wikiDir;
       await mkdir(join(cwd, "src"), { recursive: true });
@@ -668,7 +668,7 @@ describe("createCodewikiMcpServer", () => {
     // A monorepo agent points every call at the package it is working in
     // (ADR-0020). A read tool without `cwd` silently answers about a different
     // wiki than the one the agent is reasoning about.
-    const other = await mkdtemp(join(tmpdir(), "mcp-other-"));
+    const other = await scratchDir("mcp-other-");
     try {
       await mkdir(join(other, WIKI_DIR), { recursive: true });
       await page(other, "queue-draining", "Queue draining");
@@ -700,7 +700,7 @@ describe("createCodewikiMcpServer", () => {
   });
 
   it("reads and writes through an out-of-repo wiki bound to the source root", GIT_HEAVY, async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "mcp-external-wiki-"));
+    const wikiDir = await scratchDir("mcp-external-wiki-");
     try {
       process.env.CODEWIKI_TARGET = cwd;
       process.env.CODEWIKI_WIKI_DIR = wikiDir;
@@ -1296,7 +1296,7 @@ describe("createCodewikiMcpServer", () => {
       // against one package must be able to save_page into it. Without `cwd`
       // the write resolves to CODEWIKI_TARGET ?? process.cwd() — a different
       // wiki than every read that informed it.
-      const other = await mkdtemp(join(tmpdir(), "mcp-other-save-"));
+      const other = await scratchDir("mcp-other-save-");
       try {
         await mkdir(join(other, WIKI_DIR), { recursive: true });
         execSync("git init -q", { cwd: other });
@@ -1566,7 +1566,7 @@ describe("import-graph reads (ADR-0053)", () => {
   const prevWikiDir = process.env.CODEWIKI_WIKI_DIR;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "mcp-graph-"));
+    cwd = await scratchDir("mcp-graph-");
     process.env.CODEWIKI_TARGET = cwd;
     delete process.env.CODEWIKI_WIKI_DIR;
     await mkdir(join(cwd, WIKI_DIR, "src"), { recursive: true });

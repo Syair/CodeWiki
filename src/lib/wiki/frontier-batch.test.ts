@@ -10,8 +10,7 @@
  * corrupting a frontier weeks later.
  */
 
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -25,6 +24,7 @@ import {
   type FrontierEntry,
   type FrontierState,
 } from "./handoff-frontier";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Fixture construction only — the assertions all go through the two
 // operations, which are the module's interface.
@@ -108,7 +108,7 @@ describe("prepareFrontierBatch — the step order it owns (COD-168)", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "frontier-batch-"));
+    cwd = await scratchDir("frontier-batch-");
     wikiDir = join(cwd, ".codewiki");
     sources = new Map([
       ["ui/a.ts", "export const a = 1;"],
@@ -310,7 +310,7 @@ describe("one batch is one observed run (COD-168)", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "frontier-run-id-"));
+    cwd = await scratchDir("frontier-run-id-");
     wikiDir = join(cwd, ".codewiki");
     sources = new Map([
       ["ui/a.ts", "export const a = 1;"],

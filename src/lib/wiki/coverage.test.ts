@@ -1,5 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type GitPort } from "@/lib/git";
@@ -16,6 +15,7 @@ import {
 import { readImportGraphArtifact } from "./import-graph-cache";
 import { buildImportEdges, type ImportEdge } from "./code-graph/imports";
 import { WIKI_DIR } from "./read";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = (
   id: string,
@@ -357,7 +357,7 @@ describe("buildCoverageGraph import-graph memo", () => {
 
   beforeEach(async () => {
     _clearCoverageGraphCache();
-    dir = await mkdtemp(join(tmpdir(), "codewiki-coverage-memo-"));
+    dir = await scratchDir("codewiki-coverage-memo-");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
     await writeFile(join(dir, "src", "b.ts"), `export const b = 2;\n`, "utf8");

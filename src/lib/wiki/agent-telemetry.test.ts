@@ -1,10 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import type { AgentCall } from "@/lib/agents";
 import { createProjectAgentTelemetry } from "./agent-telemetry";
 import { currentRunId, getState, newAbortController, resetState } from "./outline-state";
+import { scratchDir } from "@/test/scratch-dir";
 
 let cwd: string;
 
@@ -19,7 +18,7 @@ const call = (overrides: Partial<AgentCall> = {}): AgentCall => ({
 });
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "agent-telemetry-"));
+  cwd = await scratchDir("agent-telemetry-");
   resetState(cwd);
 });
 

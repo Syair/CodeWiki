@@ -9,11 +9,11 @@
  * Revalidation that moved the anchor while the code stood still.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort, type TrunkCommit } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   _resetPlacementMemoForTests,
   openEvidencePlacement,
@@ -80,7 +80,7 @@ beforeEach(async () => {
   _resetTrunkOrderCacheForTests();
   _resetPlacementMemoForTests();
   vi.stubEnv(TRUNK_REMOTE_ENV, "");
-  cwd = await mkdtemp(join(tmpdir(), "lag-"));
+  cwd = await scratchDir("lag-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
   await writeFile(join(wikiDir, "policy.json"), JSON.stringify({ trunk: "main" }), "utf8");

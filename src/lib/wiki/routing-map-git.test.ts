@@ -9,10 +9,10 @@
  * repository, so the same assertions hold on Windows and Linux.
  */
 
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { scratchDir as makeScratchDir } from "@/test/scratch-dir";
 import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
 import { createHermeticGit, type GitResult, type HermeticGit } from "@/test/hermetic-git";
@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 async function scratchDir(prefix: string): Promise<string> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), prefix)));
+  const dir = await makeScratchDir(prefix);
   roots.push(dir);
   return dir;
 }

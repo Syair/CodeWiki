@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,6 +13,7 @@ import {
   type HermeticScratch,
 } from "@/test/scratch-clones";
 import { absenceProvesOffTrunk, deriveDeploymentShape } from "./deployment-shape";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * The shape is git's answer about a real directory layout, so every case here
@@ -240,7 +240,7 @@ describe("deriveDeploymentShape", GIT_HEAVY, () => {
     async () => {
       // tmpdir() is itself an 8.3 spelling on Windows runners
       // (C:\Users\RUNNER~1\...); git prints the long form with forward slashes.
-      const spelled = await mkdtemp(join(tmpdir(), "codewiki-shape-"));
+      const spelled = await scratchDir("codewiki-shape-");
       try {
         await scratchGit(spelled, "init", "--quiet");
         await commit(spelled, { ".codewiki/page.mdx": "x\n" }, "init", 1_700_200_000);

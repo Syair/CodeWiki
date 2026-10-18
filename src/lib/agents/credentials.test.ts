@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("DeepSeek credential store", () => {
   let home: string;
   const originalEnv = { ...process.env };
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "codewiki-credentials-"));
+    home = await scratchDir("codewiki-credentials-");
     process.env.HOME = home;
     process.env.USERPROFILE = home;
     delete process.env.DEEPSEEK_API_KEY;

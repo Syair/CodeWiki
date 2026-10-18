@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
 
 const state = vi.hoisted(() => ({ cwd: "", wikiDir: "" }));
 
@@ -31,7 +31,7 @@ describe("read-only source and related routes", () => {
   });
 
   it("does not materialise a missing wiki while opening source or finding related pages", async () => {
-    root = await mkdtemp(join(tmpdir(), "readonly-routes-"));
+    root = await scratchDir("readonly-routes-");
     state.cwd = root;
     state.wikiDir = join(root, "custom-output");
     await writeFile(join(root, "sample.ts"), "export const sample = 1;\n", "utf8");
@@ -51,7 +51,7 @@ describe("read-only source and related routes", () => {
   });
 
   it("answers from a stale map without rewriting its index", async () => {
-    root = await mkdtemp(join(tmpdir(), "readonly-routes-stale-"));
+    root = await scratchDir("readonly-routes-stale-");
     state.cwd = root;
     state.wikiDir = join(root, ".codewiki");
     await mkdir(state.wikiDir, { recursive: true });

@@ -4,8 +4,7 @@ vi.mock("@/lib/decisions/store", async () => {
   return { readDecisionSettings: async () => DEFAULT_DECISION_SETTINGS, recordDecisionReview: async () => {} };
 });
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents";
 import { runOutlinePipeline } from "./outline-run";
@@ -14,6 +13,7 @@ import { getState, newAbortController, patchState, resetState } from "./outline-
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
 import { createFakeGit } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
@@ -49,7 +49,7 @@ describe("runOutlinePipeline (fake agent)", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "outline-run-"));
+    cwd = await scratchDir("outline-run-");
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     newAbortController(cwd);

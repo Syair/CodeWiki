@@ -1,10 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GitPort } from "@/lib/git";
 import { askEvidencePack, renderAskEvidence } from "./ask-evidence";
 import { selectEvidencePack, type EvidenceCandidate, type EvidenceSelectionConfig } from "./pack";
+import { scratchDir } from "@/test/scratch-dir";
 
 const task = { workflow: "qa", query: "how is the pool bounded?" };
 const revision = { sha: "a".repeat(40), wiki: "w1" };
@@ -86,7 +86,7 @@ describe("askEvidencePack", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "ask-evidence-"));
+    cwd = await scratchDir("ask-evidence-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
     await writeFile(

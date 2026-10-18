@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
 import { relatedPagesForReader } from "./related";
+import { scratchDir } from "@/test/scratch-dir";
 
 /** Write a page with the minimal valid frontmatter the schema requires. */
 async function page(
@@ -30,7 +30,7 @@ async function page(
 describe("relatedPagesForReader", () => {
   let cwd: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "related-rail-"));
+    cwd = await scratchDir("related-rail-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {

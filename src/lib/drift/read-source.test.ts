@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   MAX_CITED_FILE_BYTES,
   MAX_FILE_CACHE_ENTRIES,
@@ -58,13 +58,13 @@ describe("readProjectFile", () => {
   let dirLink: string;
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-rs-")));
+    dir = await scratchDir("codewiki-rs-");
     await writeFile(join(dir, "inside.txt"), "content", "utf8");
 
     // Links, the way a cloned repo would ship them. Junctions (dir links) are
     // creatable without elevation on Windows and are plain symlinks elsewhere,
     // so one fixture covers both platforms' escape.
-    outside = await realpath(await mkdtemp(join(tmpdir(), "codewiki-rs-out-")));
+    outside = await scratchDir("codewiki-rs-out-");
     await writeFile(join(outside, "secret.txt"), "PRIVATE KEY", "utf8");
     await symlink(outside, join(dir, "escape"), "junction");
 
@@ -73,7 +73,7 @@ describe("readProjectFile", () => {
     await symlink(join(dir, "sub"), join(dir, "inward"), "junction");
 
     dirLink = join(
-      await realpath(await mkdtemp(join(tmpdir(), "codewiki-rs-link-"))),
+      await scratchDir("codewiki-rs-link-"),
       "root",
     );
     await symlink(dir, dirLink, "junction");
@@ -137,7 +137,7 @@ describe("readProjectFile", () => {
     // `tmpdir()` hands back an 8.3 short path on Windows and a symlinked
     // /var/folders on macOS, and callers pass their cwd verbatim — so the root
     // has to be canonicalized alongside the file, never the file alone.
-    const rawDir = await mkdtemp(join(tmpdir(), "codewiki-rs-raw-"));
+    const rawDir = await scratchDir("codewiki-rs-raw-");
     try {
       await writeFile(join(rawDir, "f.txt"), "raw", "utf8");
       expect(await readProjectFile(rawDir, "f.txt")).toEqual({

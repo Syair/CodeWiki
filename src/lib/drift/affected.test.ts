@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement } from "@/lib/wiki/evidence-placement";
@@ -9,6 +8,7 @@ import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { sweepDrift } from "./sweep";
 import { routingMapPath } from "@/lib/wiki/layout";
+import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -47,7 +47,7 @@ describe("checkDriftForPaths", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "affected-"));
+    cwd = await scratchDir("affected-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });

@@ -1,6 +1,5 @@
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
@@ -15,6 +14,7 @@ import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
 import { validateForest, type ForestNode } from "./categories";
 import { applyCategoryPlan, applyRebalance } from "./category-write";
+import { scratchDir } from "@/test/scratch-dir";
 
 // ADR-0047: every Page removal goes through `deletePage`, which is the one
 // place a slug is validated before a filesystem path is derived from it. The
@@ -57,7 +57,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "codewiki-cat-"));
+    root = await scratchDir("codewiki-cat-");
     testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
@@ -185,7 +185,7 @@ describe("applyRebalance cross-link integrity", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    root = await mkdtemp(join(tmpdir(), "codewiki-rebalance-links-"));
+    root = await scratchDir("codewiki-rebalance-links-");
     testGit = stampingGit({ cwd: root }).git;
     wikiDir = join(root, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });

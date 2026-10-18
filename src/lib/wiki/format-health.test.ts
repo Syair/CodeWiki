@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   _clearFormatCheckCache,
   checkAllPagesFormat,
@@ -156,7 +156,7 @@ describe("checkPageFormat memo", () => {
 describe("checkAllPagesFormat", () => {
   let wikiDir: string;
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "format-health-"));
+    wikiDir = await scratchDir("format-health-");
     await mkdir(wikiDir, { recursive: true });
   });
   afterEach(async () => {

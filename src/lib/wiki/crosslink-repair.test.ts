@@ -8,9 +8,8 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
 import { withWikiWrite } from "./expand-lock";
@@ -18,6 +17,7 @@ import * as publication from "./publication";
 import { WIKI_DIR } from "./read";
 import { writeRoutingMap } from "./routing-map";
 import { repairCrossLink } from "./crosslink-repair";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. A link rebind judges nothing against its prior, so only the
 // prior the repair hands Publication shows that it names the Page it read
@@ -49,7 +49,7 @@ describe("repairCrossLink", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-crosslink-"));
+    cwd = await scratchDir("codewiki-crosslink-");
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     await writeFile(

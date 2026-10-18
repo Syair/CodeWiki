@@ -1,5 +1,4 @@
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
@@ -10,6 +9,7 @@ import { buildPlanningEdgeIndex } from "@/lib/wiki/planning-slices";
 import { buildAreaRefreshPlan } from "@/lib/wiki/refresh-areas";
 import { WIKI_DIR } from "../read";
 import { buildCodeGraphAreas } from "./build";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   _clearImportGraphCache,
   effectiveModuleResolution,
@@ -56,7 +56,7 @@ describe("canonical import graph acquisition", () => {
 
   beforeEach(async () => {
     _clearImportGraphCache();
-    dir = await mkdtemp(join(tmpdir(), "codewiki-graph-source-"));
+    dir = await scratchDir("codewiki-graph-source-");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
     await writeFile(
@@ -244,7 +244,7 @@ describe("canonical import graph acquisition", () => {
 describe("effectiveModuleResolution", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-resolution-"));
+    dir = await scratchDir("codewiki-resolution-");
   });
   afterEach(async () => {
     await rm(dir, { recursive: true, force: true });

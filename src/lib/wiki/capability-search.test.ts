@@ -1,8 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { contentHash } from "@/lib/drift/hash";
 import type { SymbolResolver } from "@/lib/drift/symbol-index";
@@ -15,6 +14,7 @@ import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./ca
 import { fixedPlacement, type EvidencePlacement } from "./evidence-placement";
 import type { Placement } from "./placement-summary";
 import { readPage, WIKI_DIR } from "./read";
+import { scratchDir } from "@/test/scratch-dir";
 
 // A pass-through spy, so a test can count the Page reads one search makes.
 vi.mock("./read", async (importOriginal) => {
@@ -165,7 +165,7 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
   };
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "capsearch-"));
+    cwd = await scratchDir("capsearch-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "cart.ts"), "// contents probed via fake resolver\n", "utf8");

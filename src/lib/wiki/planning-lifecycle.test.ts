@@ -4,8 +4,7 @@ vi.mock("@/lib/decisions/store", async () => {
   return { readDecisionSettings: async () => DEFAULT_DECISION_SETTINGS, recordDecisionReview: async () => {} };
 });
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAgent, type Agent } from "@/lib/agents";
 import { WIKI_DIR } from "./read";
@@ -35,6 +34,7 @@ import {
 import { planningSnapshot, type PlanningResult } from "./planning-ops";
 import { persistMergedProposals } from "./proposal-backlog";
 import type { PlanningSlice } from "./planning-slices";
+import { scratchDir } from "@/test/scratch-dir";
 
 /** Build a minimal CoverageReport with the given gaps + derived totals. */
 function coverageReport(gaps: CoverageGap[], documented = 5): CoverageReport {
@@ -131,7 +131,7 @@ describe("outline-ops", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "outline-ops-"));
+    cwd = await scratchDir("outline-ops-");
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
   });

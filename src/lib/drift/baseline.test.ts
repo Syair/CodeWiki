@@ -1,6 +1,5 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -18,6 +17,7 @@ import {
 } from "./baseline";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
+import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
 
@@ -59,7 +59,7 @@ const GIT_REPO_HOOK_MS = 20_000;
 
 /** A fixture repo with login.ts committed, returning the commit sha. */
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
+  const dir = await scratchDir("codewiki-git-");
   await git(dir, "init -q");
   await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   await git(dir, "add login.ts");

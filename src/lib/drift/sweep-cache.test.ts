@@ -1,6 +1,5 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +16,7 @@ import {
   type EvidencePlacement,
 } from "@/lib/wiki/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement-summary";
+import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
 
@@ -39,7 +39,7 @@ async function git(cwd: string, args: string): Promise<string> {
 
 /** A fixture repo on `main` with login.ts committed, returning the commit sha. */
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
+  const dir = await scratchDir("codewiki-git-");
   await git(dir, "init -q -b main");
   await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   await git(dir, "add login.ts");

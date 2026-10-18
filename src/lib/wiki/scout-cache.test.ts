@@ -1,15 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import {
-  mkdtemp,
-  mkdir,
-  writeFile,
-  rm,
-  readdir,
-  readFile,
-  stat,
-  utimes,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, rm, readdir, readFile, stat, utimes } from "node:fs/promises";
 import { join } from "node:path";
 import {
   hashSliceFiles,
@@ -25,6 +15,7 @@ import {
 } from "./scout-cache";
 import { withScoutCache, proposeSliceScout } from "./scout-run";
 import type { ScoutResult } from "./scout-run";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_CACHE_CHARS,
@@ -69,7 +60,7 @@ const result = (over: Partial<ScoutResult> = {}): ScoutResult => ({
 
 let dir: string;
 beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), "scout-cache-"));
+  dir = await scratchDir("scout-cache-");
 });
 afterEach(async () => {
   await rm(dir, { recursive: true, force: true });
@@ -438,7 +429,7 @@ describe("withScoutCache", () => {
 
   // Build a real on-disk cwd so the wrapper's fs reads resolve.
   const seedScope = async () => {
-    const cwd = await mkdtemp(join(tmpdir(), "scout-cwd-"));
+    const cwd = await scratchDir("scout-cwd-");
     await mkdir(join(cwd, "src", "auth"), { recursive: true });
     await mkdir(join(cwd, "src", "shared"), { recursive: true });
     await writeFile(join(cwd, "src/auth/login.ts"), "login", "utf8");

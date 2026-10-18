@@ -7,8 +7,7 @@
  * that lets a caller opt out.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { stampingGit } from "@/test/stamping-git";
 import * as commit from "./commit";
@@ -19,6 +18,7 @@ import { _setAfterLockAcquireForTests, withWikiWrite } from "./expand-lock";
 import { loadRoutingMap } from "./routing-map";
 import { readPage } from "./read";
 import type { PageDoc } from "./wiki-pages";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = (id: string, title: string, body = "Body.") =>
   [
@@ -39,7 +39,7 @@ let root: string;
 let wikiDir: string;
 
 beforeEach(async () => {
-  root = await mkdtemp(join(tmpdir(), "structural-commit-"));
+  root = await scratchDir("structural-commit-");
   wikiDir = join(root, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
   await writeFile(join(wikiDir, "alpha.mdx"), page("ID_A", "Alpha"), "utf8");

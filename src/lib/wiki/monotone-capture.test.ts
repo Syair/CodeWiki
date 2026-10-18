@@ -1,5 +1,4 @@
-import { mkdtemp, realpath, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
@@ -15,6 +14,7 @@ import {
 import { checkMonotoneCapture, preWriteEvidenceValues, type MonotoneResult } from "./monotone-capture";
 import type { Placement } from "./placement-summary";
 import type { WikiTarget } from "./target";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * Monotone capture (I6, ADR-0059) over a commit graph: every placement class,
@@ -84,7 +84,7 @@ let scratch: string;
 let target: WikiTarget;
 
 beforeAll(async () => {
-  scratch = await realpath(await mkdtemp(join(tmpdir(), "codewiki-monotone-")));
+  scratch = await scratchDir("codewiki-monotone-");
   target = { cwd: scratch, wikiDir: join(scratch, ".codewiki") };
 });
 

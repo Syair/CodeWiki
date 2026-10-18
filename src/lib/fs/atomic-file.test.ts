@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("atomicReplace", () => {
   it("retries transient Windows rename contention", async () => {
@@ -79,7 +79,7 @@ describe("atomicReplace", () => {
   it("publishes through the real filesystem with the default ops", async () => {
     // Pins that the default `sync` can actually open and flush the staging file
     // (a wrong open mode would break every wiki write on the real ops path).
-    const dir = await mkdtemp(join(tmpdir(), "atomic-file-"));
+    const dir = await scratchDir("atomic-file-");
     try {
       const target = join(dir, "index.json");
       await writeFile(target, "old", "utf8");

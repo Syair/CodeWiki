@@ -1,19 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { cacheGitignorePath, importGraphCachePath } from "./layout";
 import {
   readImportGraphArtifact,
   writeImportGraphArtifact,
 } from "./import-graph-cache";
 import { CACHE_DIR_GITIGNORE } from "./wiki-dir-hygiene";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("import graph cache", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "import-graph-cache-"));
+    wikiDir = await scratchDir("import-graph-cache-");
   });
 
   afterEach(async () => {

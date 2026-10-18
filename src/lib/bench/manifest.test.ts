@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -16,6 +16,7 @@ import {
   selectCases,
 } from "./manifest";
 import type { BenchManifest } from "./types";
+import { scratchDir } from "@/test/scratch-dir";
 
 const VALID = `
 version: 1
@@ -173,7 +174,7 @@ describe("goldPageIds", () => {
 /* ------------------------------------------------------------------ */
 
 async function wikiFixture(pages: { slug: string; id?: string }[]): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "codewiki-bench-"));
+  const dir = await scratchDir("codewiki-bench-");
   const wiki = join(dir, ".codewiki");
   await mkdir(wiki);
   for (const p of pages) {

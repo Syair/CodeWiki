@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
@@ -17,6 +16,7 @@ import {
 } from "./expand-lock";
 import { buildRoutingMap, loadRoutingMap, type PageInput } from "./routing-map";
 import { checkDriftForPaths } from "@/lib/drift/affected";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   _clearOverlapWarningStatsForTests,
   _overlapWarningStatsForTests,
@@ -126,7 +126,7 @@ describe("savePage (create)", () => {
   beforeEach(async () => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
     _resetPlacementMemoForTests();
-    cwd = await mkdtemp(join(tmpdir(), "save-page-"));
+    cwd = await scratchDir("save-page-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });

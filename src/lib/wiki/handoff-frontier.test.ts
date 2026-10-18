@@ -1,6 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   _frontierInternals,
@@ -17,6 +15,7 @@ import {
 import { MAX_SLICE_AREAS, MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
 import { ScoutResultSchema } from "./scout-schema";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Per-step unit tests reach past the module's interface deliberately — the
 // public surface is prepareFrontierBatch/completeFrontierBatch (COD-168), and
@@ -634,7 +633,7 @@ describe("persistence", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "codewiki-frontier-"));
+    wikiDir = await scratchDir("codewiki-frontier-");
   });
 
   afterEach(async () => {

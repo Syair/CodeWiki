@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
@@ -18,13 +17,14 @@ import {
   WIKI_POLICY_FILE,
 } from "./policy";
 import { PageRevisionConflict, prepare, publish, type PageIdentity } from "./publication";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("wiki policy", () => {
   let cwd: string;
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-policy-"));
+    cwd = await scratchDir("codewiki-policy-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
   });

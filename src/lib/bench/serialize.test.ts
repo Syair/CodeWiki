@@ -1,5 +1,4 @@
-import { mkdtemp, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
@@ -15,6 +14,7 @@ import {
   writeRunArtifacts,
 } from "./serialize";
 import type { BenchFingerprint, BenchTrial, RunAggregate } from "./types";
+import { scratchDir } from "@/test/scratch-dir";
 
 function trial(over: Partial<BenchTrial> = {}): BenchTrial {
   return {
@@ -239,7 +239,7 @@ describe("renderReport", () => {
 
 describe("writeRunArtifacts", () => {
   it("writes three artifacts under the committed tree for a blessed run", async () => {
-    const root = await mkdtemp(join(tmpdir(), "codewiki-bench-out-"));
+    const root = await scratchDir("codewiki-bench-out-");
     const written = await writeRunArtifacts(root, run, [trial()]);
 
     expect(written.dir).toContain(join("bench", "results"));
@@ -251,7 +251,7 @@ describe("writeRunArtifacts", () => {
   });
 
   it("keeps a smoke run out of the committed tree", async () => {
-    const root = await mkdtemp(join(tmpdir(), "codewiki-bench-out-"));
+    const root = await scratchDir("codewiki-bench-out-");
     const written = await writeRunArtifacts(
       root,
       { ...run, fingerprint: fingerprint("smoke") },

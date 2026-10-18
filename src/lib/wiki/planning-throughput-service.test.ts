@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import {
   applyPlanningThroughputEvent,
@@ -10,6 +9,7 @@ import {
 } from "./planning-throughput-service";
 import { emptyPlanningThroughput } from "./planning-throughput";
 import { readPlanningRunHistory } from "./planning-throughput-history";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   getState,
   patchState,
@@ -34,7 +34,7 @@ let cwd: string;
 let wikiDir: string;
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "planning-throughput-service-"));
+  cwd = await scratchDir("planning-throughput-service-");
   wikiDir = join(cwd, ".codewiki");
   resetState(cwd);
 });
