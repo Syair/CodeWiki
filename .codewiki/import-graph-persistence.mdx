@@ -46,7 +46,7 @@ references:
     body_hash: d4a63885695a0b39
     signature_hash: aad54e880705515e
   - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
+    path: src/lib/fs/atomic-file.ts
     symbol: atomicReplace
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
@@ -81,7 +81,7 @@ capabilities:
     status: exported
     body_hash: d4a63885695a0b39
     signature_hash: aad54e880705515e
-  - path: src/lib/wiki/atomic-file.ts
+  - path: src/lib/fs/atomic-file.ts
     symbol: atomicReplace
     purpose: atomically replace a text file through a staged sibling file
     status: exported
@@ -135,7 +135,7 @@ The adapter validates that `policy` is present as a string, but it does not deci
 
 `<wikiDir>/.cache/import-graph.json`
 
-`writeImportGraphArtifact` creates the parent directory with recursive `mkdir` before serializing version, key, nodes, edges, and the extraction record. It then delegates publication to `atomicReplace` <Citation path="src/lib/wiki/atomic-file.ts" symbol="atomicReplace" />, so the final path is replaced from a fully staged text file instead of being written incrementally. The broader replacement guarantee belongs to <CrossLink id="01KYHDHB20VQXZ38C3VKD1NYG5" page="Atomic file replacement" />.
+`writeImportGraphArtifact` creates the parent directory with recursive `mkdir` before serializing version, key, nodes, edges, and the extraction record. It then delegates publication to `atomicReplace` <Citation path="src/lib/fs/atomic-file.ts" symbol="atomicReplace" />, so the final path is replaced from a fully staged text file instead of being written incrementally. The broader replacement guarantee belongs to <CrossLink id="01KYHDHB20VQXZ38C3VKD1NYG5" page="Atomic file replacement" />.
 
 ## Coverage-owned identity and reuse
 
