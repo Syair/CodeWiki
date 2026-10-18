@@ -33,7 +33,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 vi.mock("@/lib/wiki/refresh-run", () => runs);
-vi.mock("@/lib/agents", () => ({
+vi.mock("@/lib/agents/resolve", () => ({
   resolveAgent: ({ agentId }: { agentId?: string }) =>
     agentId === "claude"
       ? { ok: true, agent: { id: "claude", invoke: vi.fn() } }

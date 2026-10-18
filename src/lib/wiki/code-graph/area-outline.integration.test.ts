@@ -3,7 +3,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { bootstrapCodeGraph } from "./area-outline";
 import { WIKI_DIR } from "../read";
 import { scratchDir } from "@/test/scratch-dir";

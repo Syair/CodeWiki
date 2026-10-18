@@ -13,7 +13,7 @@ import { mkdir, rm, utimes, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkPageDrift } from "@/lib/drift";
+import { checkPageDrift } from "@/lib/drift/check";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   _resetPlacementMemoForTests,

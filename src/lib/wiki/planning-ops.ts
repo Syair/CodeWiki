@@ -32,7 +32,7 @@
  *     itself is imported directly and isolated by `cwd` (a temp dir).
  */
 
-import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents";
+import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents/resolve";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { roleOf } from "./schema";
 import { readPage } from "./read";

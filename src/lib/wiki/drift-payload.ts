@@ -15,7 +15,7 @@
  * from the shared sweep cache, which every consumer treats as immutable.
  */
 
-import type { PageDriftDetail } from "@/lib/drift";
+import type { PageDriftDetail } from "@/lib/drift/check";
 import type { Reference } from "@/lib/wiki/schema";
 import { lagUnknown, type PageLag } from "./lag";
 import type { FreshnessThresholds } from "./policy";

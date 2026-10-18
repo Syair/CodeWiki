@@ -11,7 +11,7 @@
  * (`categorize-run-store`).
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "./caller-authority";
 import {
   refreshPages,

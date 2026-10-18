@@ -6,7 +6,7 @@
 
 import { NextResponse } from "next/server";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { proposeRepairsForPage } from "@/lib/drift";
+import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";

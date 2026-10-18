@@ -1,7 +1,7 @@
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
 import type { PlanningSlice } from "./planning-slices";

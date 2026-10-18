@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent, type Agent } from "@/lib/agents";
+import { createFakeAgent, type Agent } from "@/lib/agents/agent";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { readPage, WIKI_DIR } from "./read";
 import { writePage } from "./write";

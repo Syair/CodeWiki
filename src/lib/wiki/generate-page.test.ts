@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";

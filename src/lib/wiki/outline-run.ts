@@ -22,7 +22,8 @@ import { readDecisionSettings } from "@/lib/decisions/store";
 
 import { mkdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { agentFailureDetail, type Agent } from "@/lib/agents";
+import { agentFailureDetail } from "@/lib/agents/failure";
+import { type Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/wiki/agent-json";
 import { surveyPath } from "@/lib/wiki/layout";
 import {

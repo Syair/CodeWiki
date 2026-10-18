@@ -2,7 +2,7 @@ import { readFile, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
 import {
   runBatch,

@@ -10,14 +10,9 @@
  */
 
 import { createHash } from "node:crypto";
-import {
-  createSweepResolver,
-  defaultSymbolResolver,
-  langForPath,
-  type FileCache,
-  type SymbolResolver,
-  type RefDrift,
-} from "@/lib/drift";
+import { createSweepResolver, type FileCache, type RefDrift } from "@/lib/drift/check";
+import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/symbol-index";
+import { langForPath } from "@/lib/drift/treesitter";
 import type { SplitPage } from "@/lib/drift/frontmatter";
 import {
   readProjectFile,

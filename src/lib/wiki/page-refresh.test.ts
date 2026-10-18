@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
+import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { splitPage } from "@/lib/drift/frontmatter";

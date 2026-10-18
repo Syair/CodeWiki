@@ -25,7 +25,7 @@
  * slugs, counts and durations only — never source, prompts, or credentials.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { persistTimingReport, timingReportId } from "./generation-timing";
 
 export type RefreshPhase = "prepare" | "agent" | "validate" | "publish";

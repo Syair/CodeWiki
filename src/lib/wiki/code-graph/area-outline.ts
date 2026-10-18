@@ -8,7 +8,7 @@
  * without spawning a real CLI agent.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import type { GitPort } from "@/lib/git";
 import type { BootstrapProposedPage } from "../outline-schema";
 import { extractJson } from "../extract";

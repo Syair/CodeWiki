@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { driftDashboardPages } from "./drift-payload";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import type { PageLag } from "./lag";
-import type { PageDriftDetail } from "@/lib/drift";
+import type { PageDriftDetail } from "@/lib/drift/check";
 import { UNPLACED } from "./placement-summary";
 
 const lag: PageLag = { kind: "known", commits: 3, spanMs: 86_400_000, anchoredAt: 1 };

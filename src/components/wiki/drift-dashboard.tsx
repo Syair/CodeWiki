@@ -18,7 +18,7 @@ import {
 // node-only module) into this client bundle. Types are erased, so the type
 // imports below can stay on the barrel.
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
-import type { RefDrift, RefStatus } from "@/lib/drift";
+import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
 import {
   sameCommit,

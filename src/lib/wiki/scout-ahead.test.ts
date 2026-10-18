@@ -6,7 +6,7 @@ vi.mock("@/lib/decisions/store", async () => {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { CoverageGraph } from "./coverage";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { FoldScoutsInput } from "./scout-pipeline";

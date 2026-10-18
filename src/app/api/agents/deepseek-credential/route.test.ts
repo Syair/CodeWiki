@@ -7,11 +7,14 @@ const credentials = vi.hoisted(() => ({
   invalidate: vi.fn(),
 }));
 
-vi.mock("@/lib/agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/agents")>()),
+vi.mock("@/lib/agents/credentials", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/agents/credentials")>()),
   getDeepSeekCredentialStatus: credentials.getStatus,
   saveDeepSeekCredential: credentials.save,
   removeStoredDeepSeekCredential: credentials.remove,
+}));
+vi.mock("@/lib/agents/detect-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/agents/detect-cache")>()),
   invalidateAgentCache: credentials.invalidate,
 }));
 

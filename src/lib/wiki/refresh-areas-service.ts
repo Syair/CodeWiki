@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { surveyPath } from "./layout";
 import { buildCoverageGraph } from "./coverage";
 import {

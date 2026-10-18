@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Agent, AgentResult } from "@/lib/agents";
+import type { Agent, AgentResult } from "@/lib/agents/agent";
 import { budgetedAgent } from "./agent-budget";
 
 /** An Agent that answers every prompt with `reply`, counting what reached it. */

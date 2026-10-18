@@ -6,7 +6,7 @@ vi.mock("@/lib/decisions/store", async () => {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
 import { getState, newAbortController, patchState, resetState } from "./outline-state";

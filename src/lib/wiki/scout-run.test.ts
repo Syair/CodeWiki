@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import {
   proposeSliceScout,
   runScouts,

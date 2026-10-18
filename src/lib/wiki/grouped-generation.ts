@@ -1,4 +1,5 @@
-import { agentFailureDetail, type Agent } from "@/lib/agents";
+import { agentFailureDetail } from "@/lib/agents/failure";
+import { type Agent } from "@/lib/agents/agent";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";

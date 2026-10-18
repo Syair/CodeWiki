@@ -22,7 +22,7 @@ import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
-import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents";
+import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { loadPageBodyCorpus, pageBodyHits, proseSections } from "./body-search";

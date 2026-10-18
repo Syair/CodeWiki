@@ -4,7 +4,7 @@ import { access, mkdir, readdir, readFile, writeFile, rm } from "node:fs/promise
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { captureReferenceHashes } from "@/lib/drift";
+import { captureReferenceHashes } from "@/lib/drift/capture";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import type { PageFreshness } from "@/lib/wiki/page-freshness";

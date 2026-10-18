@@ -16,7 +16,7 @@
  * attribution are deterministic in code on both paths.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { z } from "zod";
 import { generateValidatedJson } from "./agent-json";
 import {

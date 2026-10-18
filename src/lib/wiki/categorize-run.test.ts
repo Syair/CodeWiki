@@ -8,7 +8,7 @@
  * before the Agent sees the candidate set.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { createFakeGit } from "@/test/fake-git";
 
 const order: string[] = [];

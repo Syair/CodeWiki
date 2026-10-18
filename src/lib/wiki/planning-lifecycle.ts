@@ -21,9 +21,7 @@
  *     `projectPath` (the temp `cwd`), exactly as `outline-run.test.ts` does.
  */
 
-import {
-  resolveAgent as resolveAgentImpl,
-} from "@/lib/agents";
+import { resolveAgent as resolveAgentImpl } from "@/lib/agents/resolve";
 import type { PageType } from "./schema";
 import {
   agentError,

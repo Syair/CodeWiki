@@ -12,7 +12,7 @@
  * colors, not Tailwind classes — but shares PAGE_TYPE_LABEL from here.
  */
 
-import type { RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift/check";
 import type { LagUnknownCause } from "@/lib/wiki/lag";
 import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import type { PageType, Reference } from "@/lib/wiki/schema";

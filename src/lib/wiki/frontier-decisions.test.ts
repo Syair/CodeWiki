@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import type { AliasPair, FrontierEntry } from "./handoff-frontier";

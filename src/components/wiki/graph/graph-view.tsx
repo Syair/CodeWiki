@@ -14,7 +14,7 @@ import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { FileCode, Loader2, X } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
-import type { RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift/check";
 import type { CitedFile } from "@/lib/wiki/page-graph";
 import {
   type GraphPayload,

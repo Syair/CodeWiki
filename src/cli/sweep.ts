@@ -1,5 +1,5 @@
 import { refreshFailureMessage } from "@/components/wiki/refresh-failure";
-import { resolveAgent } from "@/lib/agents";
+import { resolveAgent } from "@/lib/agents/resolve";
 import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
 import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
 import { systemGit, type GitPort } from "@/lib/git";

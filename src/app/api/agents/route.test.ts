@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import type { AgentStatus } from "@/lib/agents";
+import type { AgentStatus } from "@/lib/agents/detect";
 
 const agentOps = vi.hoisted(() => ({
   detectAgents: vi.fn(),
   rescan: vi.fn(),
 }));
 
-vi.mock("@/lib/agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/agents")>()),
+vi.mock("@/lib/agents/detect-cache", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/agents/detect-cache")>()),
   detectAgents: agentOps.detectAgents,
   rescan: agentOps.rescan,
 }));

@@ -11,7 +11,7 @@
 
 import { parseConfirmation } from "@/app/api/confirmation";
 import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import type { GenRunTarget } from "@/lib/wiki/gen-run";

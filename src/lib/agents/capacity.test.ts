@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "./index";
+import { createFakeAgent } from "./agent";
 import { acquireAgentCapacity, capacityLimitedAgent } from "./capacity";
 
 describe("global Agent capacity", () => {

@@ -6,7 +6,7 @@ import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
 import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
-import type { RefDrift, RefStatus } from "@/lib/drift";
+import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import { notComparedReason } from "@/lib/drift/classify";
 import { DriftDashboard } from "./drift-dashboard";
 import { CONFIRM_FROM_THE_PAGE } from "./refresh-failure";

@@ -38,7 +38,7 @@ import type { DecisionSettings } from "@/lib/decisions/settings";
  * for and has re-confirmed.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { updateFrontierAfterScouts } from "./frontier-update";
 import type { BatchRunId } from "./handoff-frontier";
 import { mergeScoutProposals, type EvidenceProposedPage } from "./merge-run";

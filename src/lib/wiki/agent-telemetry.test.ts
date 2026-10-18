@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { rm } from "node:fs/promises";
-import type { AgentCall } from "@/lib/agents";
+import type { AgentCall } from "@/lib/agents/metered";
 import { createProjectAgentTelemetry } from "./agent-telemetry";
 import { currentRunId, getState, newAbortController, resetState } from "./outline-state";
 import { scratchDir } from "@/test/scratch-dir";

@@ -1,4 +1,4 @@
-import type { AgentCall } from "@/lib/agents";
+import type { AgentCall } from "@/lib/agents/metered";
 import type { OutlinePhase } from "./outline-phase";
 import type { RunAgentRef } from "./run-store";
 import { estimateTokens, type TokenUsage } from "./token-usage";

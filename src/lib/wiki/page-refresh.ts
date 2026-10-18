@@ -18,19 +18,12 @@
  * Where the time goes is recorded per phase by {@link ./refresh-timing}.
  */
 
-import {
-  agentFailureDetail,
-  isTransientAgentFailure,
-  meteredAgent,
-  sleepUnlessAborted,
-  TRANSIENT_RETRY_DELAY_MS,
-  type Agent,
-  type AgentInvokeOptions,
-  type AgentResult,
-} from "@/lib/agents";
+import { agentFailureDetail, isTransientAgentFailure, sleepUnlessAborted, TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
+import { meteredAgent } from "@/lib/agents/metered";
+import { type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import { systemGit, type GitPort } from "@/lib/git";
-import { checkPageDrift } from "@/lib/drift";
+import { checkPageDrift } from "@/lib/drift/check";
 import type { PageDriftReport } from "@/lib/drift/check";
 import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";

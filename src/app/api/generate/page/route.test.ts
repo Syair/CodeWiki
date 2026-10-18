@@ -34,7 +34,7 @@ vi.mock("@/lib/wiki/read", async (importOriginal) => ({
 
 vi.mock("@/lib/wiki/render", () => ({ compilePage: renderer.compilePage }));
 
-vi.mock("@/lib/agents", () => ({
+vi.mock("@/lib/agents/resolve", () => ({
   resolveAgent: () => ({ ok: true, agent: { id: "claude", invoke: vi.fn() } }),
 }));
 

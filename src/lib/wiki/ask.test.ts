@@ -6,7 +6,7 @@ import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { answer, callTools, createScriptedModel } from "@/lib/agents/runtime/scripted-model";
 import { askEvidencePack } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
-import { captureReferenceHashes } from "@/lib/drift";
+import { captureReferenceHashes } from "@/lib/drift/capture";
 import { _clearPageBodyCorpusCache } from "./body-search";
 import {
   ASK_ALLOWED_MCP_TOOLS,

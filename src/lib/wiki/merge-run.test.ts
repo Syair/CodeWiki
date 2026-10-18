@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
-import { createDeepSeekAgent, createFakeAgent } from "@/lib/agents";
+import { createDeepSeekAgent } from "@/lib/agents/deepseek";
+import { createFakeAgent } from "@/lib/agents/agent";
 import {
   joinableHandoffs,
   buildMergePrompt,
