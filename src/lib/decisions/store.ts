@@ -2,7 +2,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { DecisionSettingsSchema, StoredDecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
 import { DecisionReviewReportSchema, type DecisionReviewReport } from "./report";
 

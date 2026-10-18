@@ -15,7 +15,7 @@ import { randomUUID } from "node:crypto";
 import { dirname, join } from "node:path";
 import { isValidSlug } from "./read";
 import { slugify } from "./slug";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withWikiWrite } from "./expand-lock";
 
 export { slugify } from "./slug";

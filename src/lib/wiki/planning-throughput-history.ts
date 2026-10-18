@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { planningRunHistoryPath } from "./layout";
 import type { PlanningRunSummary } from "./planning-throughput";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 export const PLANNING_RUN_HISTORY_LIMIT = 20;

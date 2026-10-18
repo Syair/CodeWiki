@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 
 describe("atomicReplace", () => {
   it("retries transient Windows rename contention", async () => {

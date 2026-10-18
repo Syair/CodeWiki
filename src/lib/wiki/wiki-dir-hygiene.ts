@@ -31,7 +31,7 @@
  */
 
 import { access, mkdir, readFile } from "node:fs/promises";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import {
   cacheDir,
   cacheGitignorePath,

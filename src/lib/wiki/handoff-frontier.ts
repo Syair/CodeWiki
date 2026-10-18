@@ -36,7 +36,7 @@ import {
 } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";
 import { handoffFrontierPath } from "./layout";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 /* ------------------------------------------------------------------------ */

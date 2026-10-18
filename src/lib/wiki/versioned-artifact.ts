@@ -23,7 +23,7 @@
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import type { ZodType } from "zod";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 
 export type VersionedArtifactConfig<T> = {
   /** Absolute path of the artifact file. */
