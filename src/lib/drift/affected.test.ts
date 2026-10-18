@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement-summary";
 import { captureReferenceHashes } from "./capture";

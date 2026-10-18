@@ -7,28 +7,8 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
-import {
-  _resetGitVersionMemoForTests,
-  createFakeGit,
-  DIFF_MERGES_FLOOR,
-  entryPathspec,
-  fetchHeadUrl,
-  gitAtLeast,
-  GIT_HISTORY_TIMEOUT_ENV,
-  historyTimeoutMs,
-  indexFirstParentLine,
-  isBranchName,
-  LAZY_FETCH_GUARD_FLOOR,
-  mainCheckoutOf,
-  parseGitVersion,
-  runGit,
-  systemGit,
-  TRUNK_REMOTE_ENV,
-  UNRECORDED_PARTIAL_FILTER,
-  type FakeCommitGraph,
-  type GitAnswer,
-  type GitPort,
-} from "./git";
+import { _resetGitVersionMemoForTests, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 
 const exec = promisify(execCb);
 const execFile = promisify(execFileCb);

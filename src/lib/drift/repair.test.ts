@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import {
   MAX_PARSED_FILES,

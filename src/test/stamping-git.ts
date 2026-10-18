@@ -20,13 +20,8 @@
 
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import {
-  createFakeGit,
-  type FakeCommitGraph,
-  type FakeGitFixture,
-  type FakeGraphCommit,
-  type GitPort,
-} from "@/lib/git";
+import { type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph, type FakeGitFixture, type FakeGraphCommit } from "@/test/fake-git";
 
 export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "trunkHistory"> & {
   /** The source root, which the modelled work tree's top level is. */

@@ -12,14 +12,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  createFakeGit,
-  TRUNK_REMOTE_ENV,
-  type FakeCommitGraph,
-  type FakeGraphCommit,
-  type GitPort,
-  type TrunkCommit,
-} from "@/lib/git";
+import { TRUNK_REMOTE_ENV, type GitPort, type TrunkCommit } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit } from "@/test/fake-git";
 import {
   _resetPlacementMemoForTests,
   openEvidencePlacement,

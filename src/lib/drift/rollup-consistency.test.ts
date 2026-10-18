@@ -17,7 +17,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { readPage } from "@/lib/wiki/read";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 import { codeWrappedCitationErrors } from "./citation-references";
 

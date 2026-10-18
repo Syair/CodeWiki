@@ -9,7 +9,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeAgent } from "@/lib/agents";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 
 const order: string[] = [];
 const stubs = vi.hoisted(() => ({ ensureRoles: vi.fn(), rebalanceCategories: vi.fn() }));

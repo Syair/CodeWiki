@@ -9,7 +9,7 @@ import {
   McpUserError,
   savePageOp,
 } from "./operations";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { WIKI_DIR } from "@/lib/wiki/read";
 
 describe("getSourceOp", () => {

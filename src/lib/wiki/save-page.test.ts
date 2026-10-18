@@ -3,7 +3,8 @@ import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";

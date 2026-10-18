@@ -8,7 +8,8 @@ import { checkAllPagesDetailedCached, type SweepOptions } from "./check";
 import { _clearSweepCache } from "./sweep-cache";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
-import { createFakeGit, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import {
   fixedPlacement,
   openEvidencePlacement,

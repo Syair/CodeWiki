@@ -3,12 +3,8 @@ import { mkdtemp, mkdir, readdir, readFile, realpath, rm, writeFile } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents";
-import {
-  createFakeGit,
-  TRUNK_REMOTE_ENV,
-  type FakeCommitGraph,
-  type GitPort,
-} from "@/lib/git";
+import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {

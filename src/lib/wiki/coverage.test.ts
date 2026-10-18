@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import {
   _clearCoverageGraphSnapshots,

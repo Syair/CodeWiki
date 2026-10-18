@@ -13,7 +13,7 @@ import { WIKI_DIR } from "./read";
 import { getState, newAbortController, patchState, resetState } from "./outline-state";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam

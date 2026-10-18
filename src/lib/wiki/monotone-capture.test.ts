@@ -2,14 +2,8 @@ import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createFakeGit,
-  TRUNK_REMOTE_ENV,
-  type FakeCommitGraph,
-  type FakeGraphCommit,
-  type FakeWorkTree,
-  type GitPort,
-} from "@/lib/git";
+import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit, type FakeWorkTree } from "@/test/fake-git";
 import type { CallerAuthority } from "./caller-authority";
 import {
   _resetPlacementMemoForTests,

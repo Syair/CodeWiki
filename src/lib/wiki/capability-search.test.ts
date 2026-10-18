@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { mkdtemp, mkdir, readFile, writeFile, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

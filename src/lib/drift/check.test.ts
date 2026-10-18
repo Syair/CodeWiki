@@ -13,13 +13,8 @@ import { BASELINE_TIMED_OUT_REASON } from "./classify";
 import { contentHash } from "./hash";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 import { resolveSymbol } from "./symbol-index";
-import {
-  createFakeGit,
-  GIT_HISTORY_TIMEOUT_ENV,
-  systemGit,
-  TRUNK_REMOTE_ENV,
-  type GitPort,
-} from "@/lib/git";
+import { GIT_HISTORY_TIMEOUT_ENV, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement-summary";
 import type { Reference } from "@/lib/wiki/schema";

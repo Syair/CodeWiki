@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeGit, type FakeGitFixture } from "@/lib/git";
+import { createFakeGit, type FakeGitFixture } from "@/test/fake-git";
 import {
   importGraphContentIdentity,
   repositoryContentKey,
