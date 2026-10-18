@@ -400,7 +400,9 @@ describe("incremental Page refresh", () => {
     const written = await readFile(pagePath, "utf8");
     expect(written).toContain("validate user, require three characters");
     expect(written).not.toContain("validate user; require three characters");
-  });
+    // Two Agent round-trips with real Mermaid validation between them: on a
+    // loaded Windows runner this has been seen at 2.4s against the 5s default.
+  }, 60_000);
 
   it("writes nothing when a patch changes the Citation contract", async () => {
     const before = await readFile(pagePath, "utf8");
