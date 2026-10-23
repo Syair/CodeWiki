@@ -8,37 +8,37 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
   - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
+    path: src/lib/wiki/planning/planning-brief.ts
     symbol: orderedCandidates
     body_hash: 78483f7c13cfbb48
     signature_hash: 0caa66063ffa4462
   - kind: symbol
-    path: src/lib/wiki/planning-brief.ts
+    path: src/lib/wiki/planning/planning-brief.ts
     symbol: buildPlanningBrief
     body_hash: f2f956dc0d996615
     signature_hash: 7ff5924cffffcf2f
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     body_hash: d5abdeb4022e7174
     signature_hash: 6e532572a7b9a844
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     symbol: buildMergePrompt
     body_hash: a8cb744a169b4fef
     signature_hash: 4fb3dc41342ee375
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: runScoutAhead
     body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
 capabilities:
-  - path: src/lib/wiki/planning-brief.ts
+  - path: src/lib/wiki/planning/planning-brief.ts
     symbol: buildPlanningBrief
     purpose: summarize the current wiki's routing map into a bounded, hierarchy-aware brief an agent can read as "what already exists" context, with optional focus files/areas and a character budget
     status: exported
@@ -85,11 +85,11 @@ A `PlanningBriefPage` is a slimmed-down projection of a `RoutingMapEntry` — ju
 | text | string | `JSON.stringify({ pages })` — what agents actually read | `'{"pages":[...]}'` |
 </DataShape>
 
-Both shapes are built by `briefPage`, an internal mapper that projects a `RoutingMapEntry` down to these six fields — notably resolving `role` via <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" /> rather than trusting a possibly-absent `role` field on older entries.
+Both shapes are built by `briefPage`, an internal mapper that projects a `RoutingMapEntry` down to these six fields — notably resolving `role` via <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" /> rather than trusting a possibly-absent `role` field on older entries.
 
 ## Candidate ordering: `orderedCandidates`
 
-<Citation path="src/lib/wiki/planning-brief.ts" symbol="orderedCandidates" /> decides *which pages matter most* by building three layers and concatenating them, then deduplicating by id. The three layers, in priority order:
+<Citation path="src/lib/wiki/planning/planning-brief.ts" symbol="orderedCandidates" /> decides *which pages matter most* by building three layers and concatenating them, then deduplicating by id. The three layers, in priority order:
 
 1. **Structural pages** — every page whose `roleOf(page) !== "content"` (i.e. `category` and `area` roles), sorted by id. These are always included first because they carry the navigation forest's shape; an agent needs to know the Areas/Categories that exist before it can decide where a new page belongs.
 2. **Focused pages** — pages tied to the caller's `focusFiles` and `focusAreaIds`. `focusFiles` are resolved to page ids through the routing map's `byFile` reverse index; `focusAreaIds` are used directly. The resulting id set is then walked upward through each page's `parent` pointer, adding every ancestor — so a focused leaf page never appears in the brief without the Area/Category chain that makes it intelligible. Sorted by id.
@@ -116,7 +116,7 @@ Final order: `[AREA, FOCUSED, OTHER]` — structural first, the focus-relevant p
 
 ## Budget truncation: `buildPlanningBrief`
 
-<Citation path="src/lib/wiki/planning-brief.ts" symbol="buildPlanningBrief" /> walks `orderedCandidates` and greedily appends pages to a working list, checking the *serialized* size after each addition:
+<Citation path="src/lib/wiki/planning/planning-brief.ts" symbol="buildPlanningBrief" /> walks `orderedCandidates` and greedily appends pages to a working list, checking the *serialized* size after each addition:
 
 ```ts
 const budget = Math.max(256, Math.floor(input.charBudget ?? DEFAULT_PLANNING_BRIEF_BUDGET));
@@ -140,8 +140,8 @@ The budget walk is intentionally simple: it never reorders pages to pack more in
 
 `buildPlanningBrief` has no callers inside itself — it's consumed by two agent-facing paths that both need "what does the wiki already have" context, scoped to what's currently being worked on:
 
-- <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into <Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" /> as `planningBrief`. <Citation path="src/lib/wiki/merge-run.ts" symbol="buildMergePrompt" /> folds it into the bounded semantic merge prompt under a `## Existing wiki Planning Brief` heading, alongside resolved and existing-page titles. The same prompt may also include active user decisions and bounded validation-error retry context in separate sections; the brief remains the existing-wiki context that helps the merge step avoid proposing pages that duplicate what's already documented near the current focus.
-- <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — <Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
+- <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" /> — `scout-ahead.ts` and `planning-ops.ts` build a brief with `focusFiles`/`focusAreaIds` drawn from the active Planning slices, then pass `brief.text` into <Citation path="src/lib/wiki/planning/merge-run.ts" symbol="mergeScoutProposals" /> as `planningBrief`. <Citation path="src/lib/wiki/planning/merge-run.ts" symbol="buildMergePrompt" /> folds it into the bounded semantic merge prompt under a `## Existing wiki Planning Brief` heading, alongside resolved and existing-page titles. The same prompt may also include active user decisions and bounded validation-error retry context in separate sections; the brief remains the existing-wiki context that helps the merge step avoid proposing pages that duplicate what's already documented near the current focus.
+- <CrossLink id="01KXG5VVGYFXZ5Q0BAV0V1C7GJ" page="Scout-result caching" /> — <Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="runScoutAhead" />'s provisional-recheck path rebuilds the brief from the freshly recomputed routing map (`graph.map`) before re-running merge, keeping the "existing wiki" context current even when scouted results are being revalidated against a changed map.
 
 `planning-ops.ts` also calls `buildPlanningBrief` with no focus arguments (`{ map: graph.map }`) for the `discovery` intent and the no-gaps terminal states, where there's no specific slice to focus on — the brief then degrades to structural pages plus the title-sorted remainder, still bounded by the same budget.
 

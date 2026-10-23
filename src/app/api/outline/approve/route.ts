@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { approveOutlineWithBacklog } from "@/lib/wiki/planning-ops";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { approveOutlineWithBacklog } from "@/lib/wiki/planning/planning-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";

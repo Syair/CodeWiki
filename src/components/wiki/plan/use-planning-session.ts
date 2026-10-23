@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchJson, postJson } from "@/lib/http/action-result";
-import type { PlanningBatchPreset } from "@/lib/wiki/planning-queue";
+import type { PlanningBatchPreset } from "@/lib/wiki/planning/planning-queue";
 import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 import { isTerminalPhase } from "./types";
 

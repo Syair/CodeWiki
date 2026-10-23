@@ -1,5 +1,5 @@
-import { generatePage, type GenEvent } from "@/lib/wiki/generate-page";
-import { regeneratePage } from "@/lib/wiki/regenerate-page";
+import { generatePage, type GenEvent } from "@/lib/wiki/generate/generate-page";
+import { regeneratePage } from "@/lib/wiki/generate/regenerate-page";
 import { resolveGenerationTarget } from "@/app/api/generate/target";
 import { handle } from "@/app/api/http";
 

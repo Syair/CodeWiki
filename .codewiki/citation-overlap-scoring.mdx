@@ -8,100 +8,100 @@ generated_by:
   version: 2.1.210 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: buildIndex
     body_hash: de7a93e432e04310
     signature_hash: 4c3df32d09807207
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: Index
     body_hash: 553255104ce295af
     signature_hash: e9c557700e2f6ccd
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: sharedUnitsOf
     body_hash: a500cecc032560b9
     signature_hash: 4e1bedabb66bf26d
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: effectiveDegree
     body_hash: fd2cc943906e5889
     signature_hash: f4c7f22ccd469508
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: fileWeight
     body_hash: 6aa7ca6db5b44719
     signature_hash: 9eef824726ee2d28
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: candidatesFor
     body_hash: c32b897d3771f921
     signature_hash: 12ec33f7bb77ad38
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: scorePair
     body_hash: fdf124b34e0c81b9
     signature_hash: 6c1360f44c9e6523
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: relatedPages
     body_hash: 572c806d986b634e
     signature_hash: 2b57faee76e51bcb
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: overlapEdges
     body_hash: b495f6afbce14f04
     signature_hash: 152e25af52959404
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: pairKey
     body_hash: 29236661d9026651
     signature_hash: adbf86c85f455f20
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: linkedPairsFromEdges
     body_hash: eb0ceca38f8ea74b
     signature_hash: 4cfb717fb32ff24e
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: RelatedPage
     body_hash: 6e968fba72d3697f
     signature_hash: 4daf30b11fbc936b
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: OverlapEdge
     body_hash: 1dcd263ac0809517
     signature_hash: f74f7fe605306aaf
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: RelevanceOpts
     body_hash: 85d452f8e07fb1cb
     signature_hash: 6ea67fc6a6b33833
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/page/routing-map.ts
     symbol: RoutingMap
     body_hash: 38219a7c4a288b71
     signature_hash: cc93f4216b7d7c5f
 capabilities:
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/links/relevance.ts
     symbol: relatedPages
     purpose: rank a page's related pages by shared code citations, for the reader rail / "related pages" panel
     status: exported
     body_hash: 572c806d986b634e
     signature_hash: 2b57faee76e51bcb
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/links/relevance.ts
     symbol: overlapEdges
     purpose: compute deduplicated symmetric-kNN shared-citation edges between pages, for the knowledge graph view
     status: exported
     body_hash: b495f6afbce14f04
     signature_hash: 152e25af52959404
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/links/relevance.ts
     symbol: pairKey
     purpose: build an order-independent key for an unordered pair of page ids
     status: exported
     body_hash: 29236661d9026651
     signature_hash: adbf86c85f455f20
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/links/relevance.ts
     symbol: linkedPairsFromEdges
     purpose: turn a list of authored cross-link edges into the linkedPairs set the scorer needs
     status: exported
@@ -113,7 +113,7 @@ purpose: Explains the citation-overlap scoring engine in relevance.ts — the pu
 parent: 01KY2SYWS3HW2X7M9QV876EN4N
 ---
 
-Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
+Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" /> — it decides two wiki pages are related because they cite the same code, without generating anything or touching an LLM. Everything in **`src/lib/wiki/links/relevance.ts`** is a pure function of a `RoutingMap` (plus an optional set of already-linked pairs); call it twice with the same inputs and you get the same output.
 
 <AtAGlance
   purpose="Score page-to-page relatedness from shared code citations (ADR-0018, ADR-0019)."
@@ -125,7 +125,7 @@ Citation-overlap scoring is the engine behind <CrossLink id="01KWBCZBANEXPN4CHEK
 
 ## The index: `buildIndex`
 
-<Citation path="src/lib/wiki/relevance.ts" symbol="buildIndex" /> builds the working `Index` once per call, mixing two data sources: reverse indexes the routing map already materializes, and two finer indexes built locally because they're only needed here.
+<Citation path="src/lib/wiki/links/relevance.ts" symbol="buildIndex" /> builds the working `Index` once per call, mixing two data sources: reverse indexes the routing map already materializes, and two finer indexes built locally because they're only needed here.
 
 <DataShape name="Index" description="Everything candidatesFor and scorePair need, rebuilt fresh from the routing map on every call.">
 | Field | Type | Source | Meaning |
@@ -163,7 +163,7 @@ Output: two shared symbol units, zero shared file units — even though the two 
 
 ## Weighting a unit: `effectiveDegree` and `fileWeight`
 
-Adamic-Adar weights each shared unit by how rare it is: `fileWeight(degree) = 1 / ln(degree)` — a unit two pages both cite counts far more than one twenty pages cite. The subtlety is what **degree** means for a symbol or line unit: <Citation path="src/lib/wiki/relevance.ts" symbol="effectiveDegree" /> counts explicit citers *plus* whole-file citers of that unit's path (a `unionSize` of `symbolCiters`/`lineCiters` and `fileWholeCiters`), so a symbol's measured commonness agrees with how `sharedUnitsOf` decided it was shared in the first place. For a whole-file unit, degree is just the whole-file citer count — file units only match other whole-file citations, so there's no union to take.
+Adamic-Adar weights each shared unit by how rare it is: `fileWeight(degree) = 1 / ln(degree)` — a unit two pages both cite counts far more than one twenty pages cite. The subtlety is what **degree** means for a symbol or line unit: <Citation path="src/lib/wiki/links/relevance.ts" symbol="effectiveDegree" /> counts explicit citers *plus* whole-file citers of that unit's path (a `unionSize` of `symbolCiters`/`lineCiters` and `fileWholeCiters`), so a symbol's measured commonness agrees with how `sharedUnitsOf` decided it was shared in the first place. For a whole-file unit, degree is just the whole-file citer count — file units only match other whole-file citations, so there's no union to take.
 
 <Note type="info">
 Degree is always ≥ 2 for any unit that actually appears in an intersection (a unit only one page cites is never shared), so `ln(degree) ≥ ln 2 > 0` — `fileWeight` never divides by zero.
@@ -194,7 +194,7 @@ Because every branch drains a `Map<string, Set<string>>` lookup keyed by a unit 
 
 ## Scoring a pair: `scorePair`
 
-<Citation path="src/lib/wiki/relevance.ts" symbol="scorePair" /> turns a candidate into a score. For each unit `sharedUnitsOf` returns, it computes `effectiveDegree`; units with degree `< 2` (not actually shared) or `> hubFileCap` (a hub — near-universal, treated as noise) are dropped before weighting. The surviving weights sum to a raw overlap, then get **cosine-normalized** by `sqrt(breadth(source) * breadth(candidate))` so a page that simply cites more code doesn't automatically outscore a tightly-focused page with the same real overlap.
+<Citation path="src/lib/wiki/links/relevance.ts" symbol="scorePair" /> turns a candidate into a score. For each unit `sharedUnitsOf` returns, it computes `effectiveDegree`; units with degree `< 2` (not actually shared) or `> hubFileCap` (a hub — near-universal, treated as noise) are dropped before weighting. The surviving weights sum to a raw overlap, then get **cosine-normalized** by `sqrt(breadth(source) * breadth(candidate))` so a page that simply cites more code doesn't automatically outscore a tightly-focused page with the same real overlap.
 
 <WorkedExample title="Score two pages with a hub unit in the mix" takeaway="The hub file is excluded outright, not just down-weighted — cosine normalization then keeps the score in a comparable range regardless of either page's total citation breadth.">
 Source page breadth = 10 citation units. Candidate page breadth = 5. `hubFileCap` = 25 (default).
@@ -214,7 +214,7 @@ If `minScore` is the default 0.05, this pair clears the bar and is kept.
 
 ## Two consumers, one engine, opposite linked-pair policy
 
-`relatedPages` and `overlapEdges` both call `buildIndex`, `candidatesFor`, and `scorePair` — neither has its own notion of overlap. They differ only in *who* they're built for and how they treat a pair that's already joined by an authored cross-link (a `linkedPairs` set the caller derives with <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />, keyed by <Citation path="src/lib/wiki/relevance.ts" symbol="pairKey" />).
+`relatedPages` and `overlapEdges` both call `buildIndex`, `candidatesFor`, and `scorePair` — neither has its own notion of overlap. They differ only in *who* they're built for and how they treat a pair that's already joined by an authored cross-link (a `linkedPairs` set the caller derives with <Citation path="src/lib/wiki/links/relevance.ts" symbol="linkedPairsFromEdges" />, keyed by <Citation path="src/lib/wiki/links/relevance.ts" symbol="pairKey" />).
 
 <Tabs>
 <Tab id="related" label="relatedPages">

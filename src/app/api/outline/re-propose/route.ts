@@ -1,5 +1,5 @@
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { reproposePlanning } from "@/lib/wiki/planning-ops";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { reproposePlanning } from "@/lib/wiki/planning/planning-ops";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 

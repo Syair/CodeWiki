@@ -13,7 +13,7 @@
  */
 
 import { HttpError } from "@/app/api/http";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/publish/checkout-refusal";
 
 /** More values than any Page holds evidence for; a bound, not a policy. */
 const MAX_SHAS = 64;

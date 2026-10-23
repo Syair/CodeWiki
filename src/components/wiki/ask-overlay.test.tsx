@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { AskAnswer } from "@/lib/wiki/ask";
+import type { AskAnswer } from "@/lib/wiki/search/ask";
 import { OPEN_ASK_EVENT, _resetAskConversation } from "./ask-store";
 import { AskOverlay } from "./ask-overlay";
 

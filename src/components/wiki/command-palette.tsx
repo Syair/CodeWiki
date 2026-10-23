@@ -15,9 +15,9 @@ import {
   type SearchEntry,
   type SearchIndexPayload,
   unpackSearchIndex,
-} from "@/lib/wiki/search-payload";
-import type { BodyHit } from "@/lib/wiki/body-search";
-import { pageUrl } from "@/lib/wiki/page-url";
+} from "@/lib/wiki/search/search-payload";
+import type { BodyHit } from "@/lib/wiki/search/body-search";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";

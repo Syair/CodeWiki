@@ -35,10 +35,10 @@ import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:p
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
+import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/runtime/layout";
 import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
-import { withExpandLocks } from "@/lib/wiki/expand-lock";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import { withExpandLocks } from "@/lib/wiki/runtime/expand-lock";
+import type { PlanningDecision } from "@/lib/wiki/planning/planning-decisions";
 
 export type Project = {
   /**

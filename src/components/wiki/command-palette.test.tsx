@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import {
   packSearchIndex,
   type SearchEntry,
-} from "@/lib/wiki/search-payload";
+} from "@/lib/wiki/search/search-payload";
 import { CommandPalette } from "./command-palette";
 
 /**

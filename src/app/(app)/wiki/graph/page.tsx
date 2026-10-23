@@ -1,6 +1,6 @@
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { buildPageGraphData } from "@/lib/wiki/page-graph";
-import { packGraphPayload } from "@/lib/wiki/graph-payload";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { buildPageGraphData } from "@/lib/wiki/links/page-graph";
+import { packGraphPayload } from "@/lib/wiki/links/graph-payload";
 import { GraphView } from "@/components/wiki/graph/graph-view";
 import { TYPE_ORDER } from "@/components/wiki/graph/graph-theme";
 import {

@@ -13,32 +13,32 @@ references:
     body_hash: 9748cd463a708506
     signature_hash: a68f5cebcb81e882
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/page/wiki-pages.ts
     symbol: listPagesWithFrontmatter
     body_hash: bd1f2ccd80771ff2
     signature_hash: 4d93f1b49079d089
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: inspectPlanningQueue
     body_hash: 5adf7a8adbddf6e7
     signature_hash: d2d5c4be1327ea90
   - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
+    path: src/lib/wiki/planning/planning-queue.ts
     symbol: summarizePlanningQueue
     body_hash: 12574bf5f2515461
     signature_hash: cbdfa81c8323e163
   - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
+    path: src/lib/wiki/planning/planning-queue.ts
     symbol: PlanningQueueSummary
     body_hash: d4f404b32527f81a
     signature_hash: 757b707f98037ce0
   - kind: symbol
-    path: src/lib/wiki/proposal-backlog.ts
+    path: src/lib/wiki/planning/proposal-backlog.ts
     symbol: refreshProposalBacklog
     body_hash: 3341de87c7b1acca
     signature_hash: 2f175bd2f974d004
@@ -53,19 +53,19 @@ references:
     body_hash: 7668dacbead0808a
     signature_hash: 751bfaee57643ed4
 capabilities:
-  - path: src/lib/wiki/planning-ops.ts
+  - path: src/lib/wiki/planning/planning-ops.ts
     symbol: inspectPlanningQueue
     purpose: get an agent-free summary of the planning proposal queue (ready/stale proposals, stale/updating slices, areas and target gaps represented, remaining live gaps) for an established wiki
     status: exported
     body_hash: 5adf7a8adbddf6e7
     signature_hash: d2d5c4be1327ea90
-  - path: src/lib/wiki/wiki-pages.ts
+  - path: src/lib/wiki/page/wiki-pages.ts
     symbol: listPagesWithFrontmatter
     purpose: list a wiki's pages with parsed frontmatter, used to count existing pages and detect a fresh wiki
     status: exported
     body_hash: bd1f2ccd80771ff2
     signature_hash: 4d93f1b49079d089
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase (cwd) and wiki directory (wikiDir) the app-facing UI should read/write for the current request
     status: exported
@@ -102,15 +102,15 @@ This mirrors links that already exist elsewhere in the app: the Coverage dashboa
 
 ## Resolving the wiki target and counting pages
 
-`PlanPage` then calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which resolves the human-facing project selection (the app's multi-project registry) once at this request boundary and freezes a concrete `{ cwd, wikiDir }` pair — the same `WikiTarget` shape used across the app's server surfaces. Unlike its agent-facing sibling, this resolver tolerates a wiki directory that doesn't exist yet; it never throws for a not-yet-generated wiki, which is exactly the state a brand-new project is in. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full contract.
+`PlanPage` then calls <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" />, which resolves the human-facing project selection (the app's multi-project registry) once at this request boundary and freezes a concrete `{ cwd, wikiDir }` pair — the same `WikiTarget` shape used across the app's server surfaces. Unlike its agent-facing sibling, this resolver tolerates a wiki directory that doesn't exist yet; it never throws for a not-yet-generated wiki, which is exactly the state a brand-new project is in. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full contract.
 
-With `wikiDir` in hand, the page calls <Citation path="src/lib/wiki/wiki-pages.ts" symbol="listPagesWithFrontmatter" /> and takes its `.length` as `pageCount`. This number is part of `initialWikiDescriptor` (so the shell can render "you have N existing pages" copy) and, after the two reads finish, determines whether the queue result is passed through: an established wiki receives the inspected summary (or `null` if inspection failed), while a fresh wiki keeps `queueSummary` as `null`.
+With `wikiDir` in hand, the page calls <Citation path="src/lib/wiki/page/wiki-pages.ts" symbol="listPagesWithFrontmatter" /> and takes its `.length` as `pageCount`. This number is part of `initialWikiDescriptor` (so the shell can render "you have N existing pages" copy) and, after the two reads finish, determines whether the queue result is passed through: an established wiki receives the inspected summary (or `null` if inspection failed), while a fresh wiki keeps `queueSummary` as `null`.
 
 ## Starting and filtering the queue inspection
 
-`PlanPage` starts `listPagesWithFrontmatter` and `inspectPlanningQueue` together with `Promise.all`. On a **fresh wiki** (`pageCount === 0`), `inspectPlanningQueue` makes its own empty-wiki short-circuit before coverage work, and the route keeps `queueSummary` as `null` after discarding the queue result. Starting both reads together is a latency optimization; keeping `queueSummary` as `null` for a fresh wiki remains a correctness choice. A fresh wiki has no pages, no `.codewiki` coverage baseline to speak of yet in the same established sense, and — most importantly — no proposal backlog for <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" /> to walk. The shell's own logic for a fresh wiki is "run the bootstrap outline," a completely different intent than "show what's ready in the queue," so a queue summary would be meaningless input at best and misleading at worst (e.g. reporting zero ready proposals as if the wiki had already been triaged).
+`PlanPage` starts `listPagesWithFrontmatter` and `inspectPlanningQueue` together with `Promise.all`. On a **fresh wiki** (`pageCount === 0`), `inspectPlanningQueue` makes its own empty-wiki short-circuit before coverage work, and the route keeps `queueSummary` as `null` after discarding the queue result. Starting both reads together is a latency optimization; keeping `queueSummary` as `null` for a fresh wiki remains a correctness choice. A fresh wiki has no pages, no `.codewiki` coverage baseline to speak of yet in the same established sense, and — most importantly — no proposal backlog for <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="inspectPlanningQueue" /> to walk. The shell's own logic for a fresh wiki is "run the bootstrap outline," a completely different intent than "show what's ready in the queue," so a queue summary would be meaningless input at best and misleading at worst (e.g. reporting zero ready proposals as if the wiki had already been triaged).
 
-For an **established wiki** (`pageCount > 0`), `PlanPage` uses the result of the concurrent `inspectPlanningQueue({ cwd, wikiDir })` call for `queueSummary`; the inspection promise has its own `.catch` guard. Reading `inspectPlanningQueue` itself shows why this call deserves that guard: it builds the live coverage graph, derives planning slices from the current gaps, prunes planning decisions, and calls <Citation path="src/lib/wiki/proposal-backlog.ts" symbol="refreshProposalBacklog" /> — a chain that touches the file system, git, and cached backlog state, any link of which can throw (a malformed page, a git command failure, a stale lock). None of that is something a route render should ever surface as a hard failure.
+For an **established wiki** (`pageCount > 0`), `PlanPage` uses the result of the concurrent `inspectPlanningQueue({ cwd, wikiDir })` call for `queueSummary`; the inspection promise has its own `.catch` guard. Reading `inspectPlanningQueue` itself shows why this call deserves that guard: it builds the live coverage graph, derives planning slices from the current gaps, prunes planning decisions, and calls <Citation path="src/lib/wiki/planning/proposal-backlog.ts" symbol="refreshProposalBacklog" /> — a chain that touches the file system, git, and cached backlog state, any link of which can throw (a malformed page, a git command failure, a stale lock). None of that is something a route render should ever surface as a hard failure.
 
 <Note type="info">
 If `inspectPlanningQueue` throws, `PlanPage` logs the error with `console.error("[wiki/plan] failed to inspect Planning queue:", error)` and leaves `queueSummary` as `null` — it does not rethrow. The page still renders, `PlanShell` still mounts, and the shell falls back to treating the queue as unknown (equivalent to "nothing to report yet") rather than blocking the whole `/wiki/plan` route behind a planning-queue bug. Availability of the page always wins over freshness of the queue readout.
@@ -123,7 +123,7 @@ When it does run, `inspectPlanningQueue` is explicitly documented in source as a
 1. Builds the coverage graph via `buildCoverageGraph`, then derives planning slices from the graph's gaps, edges, and areas with `buildPlanningSlices`.
 2. Loads and prunes planning decisions for the current map.
 3. Calls `refreshProposalBacklog` — the same backlog-refresh step `startPlanning` uses when preparing a real run — to recompute each proposal's status against current source hashes, local evidence, decisions, parent assignments, and live gaps. It hashes a snapshot outside the write queue, then reapplies only status changes to a freshly read backlog so concurrent proposal additions are preserved.
-4. Folds the refreshed entries, the slice IDs considered eligible, the live gap files, and any slices currently being rescouted (`activeScoutAheadSliceIds`) into <Citation path="src/lib/wiki/planning-queue.ts" symbol="summarizePlanningQueue" />.
+4. Folds the refreshed entries, the slice IDs considered eligible, the live gap files, and any slices currently being rescouted (`activeScoutAheadSliceIds`) into <Citation path="src/lib/wiki/planning/planning-queue.ts" symbol="summarizePlanningQueue" />.
 
 <DataShape name="PlanningQueueSummary" description="The agent-free readout inspectPlanningQueue returns, unpacked field by field in summarizePlanningQueue.">
 | Field | Type | Meaning | Example |

@@ -53,9 +53,9 @@ import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
-import { sweepCacheBasisKey, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import type { WikiTarget } from "@/lib/wiki/target";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+import { sweepCacheBasisKey, type EvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
+import type { LoadedPage } from "@/lib/wiki/page/wiki-pages";
 
 /**
  * Every distinct project path the loaded pages cite — derived from frontmatter,
@@ -218,7 +218,7 @@ export async function servedFromSweepCache<Row>(
   sweep: (pages: LoadedPage[], placement: EvidencePlacement) => Promise<SweepOutcome<Row>>,
 ): Promise<Row[]> {
   const { cwd, wikiDir } = target;
-  const { repositoryContentKey } = await import("@/lib/wiki/repository-content");
+  const { repositoryContentKey } = await import("@/lib/wiki/citations/repository-content");
   const [repoKey, pages] = await Promise.all([
     repositoryContentKey(cwd, git),
     corpusRead,

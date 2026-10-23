@@ -1,8 +1,8 @@
 import { PlanShell } from "@/components/wiki/plan/PlanShell";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
-import { inspectPlanningQueue } from "@/lib/wiki/planning-ops";
-import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { listPagesWithFrontmatter } from "@/lib/wiki/page/wiki-pages";
+import { inspectPlanningQueue } from "@/lib/wiki/planning/planning-ops";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 
 export const dynamic = "force-dynamic";
 

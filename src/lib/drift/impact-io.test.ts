@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
-import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
+import { loadOrBuildRoutingMap } from "@/lib/wiki/page/routing-map";
 import { checkDriftForPaths } from "./affected";
 import { captureReferenceHashes } from "./capture";
 import { planImpact } from "./impact";

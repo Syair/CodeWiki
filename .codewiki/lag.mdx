@@ -8,37 +8,37 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: TrunkOrder
     body_hash: 9a5735977374eb4f
     signature_hash: 7d1876bae6301697
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: PageLag
     body_hash: 2fe2d91b682b755c
     signature_hash: 131fe7ad8a91e1c5
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: indexTrunkOrder
     body_hash: be3088972c412753
     signature_hash: 380dad5d1fa8e5df
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: positionOf
     body_hash: bad2cc6ff9545088
     signature_hash: fa4ff9f5e4062614
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: projectPageLag
     body_hash: f4da5b9dd983052f
     signature_hash: 42d6e4d0e83bcc8a
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: formatSpan
     body_hash: c6ed3d877c976c6f
     signature_hash: a4591ad6eafe0400
   - kind: symbol
-    path: src/lib/wiki/lag.ts
+    path: src/lib/wiki/freshness/lag.ts
     symbol: formatLag
     body_hash: c988a4a3585ab9f6
     signature_hash: 4af00beaf0edeb36
@@ -48,63 +48,63 @@ references:
     body_hash: a11638d0ad677460
     signature_hash: 5c20b8419847ac15
   - kind: symbol
-    path: src/lib/wiki/lag-trunk.ts
+    path: src/lib/wiki/freshness/lag-trunk.ts
     symbol: buildTrunkOrder
     body_hash: 190fbe48a3b0548d
     signature_hash: b742c688236e76dd
   - kind: symbol
-    path: src/lib/wiki/lag-trunk.ts
+    path: src/lib/wiki/freshness/lag-trunk.ts
     symbol: computeWikiLag
     body_hash: 6ef0350e0b80fd7f
     signature_hash: 3c43edcd49878bad
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/runtime/policy.ts
     symbol: FreshnessThresholds
     body_hash: 05c8ad1f0c3d0603
     signature_hash: 1096af77dcf4ae74
   - kind: symbol
-    path: src/lib/wiki/freshness-verdict.ts
+    path: src/lib/wiki/freshness/freshness-verdict.ts
     symbol: FreshnessVerdict
     body_hash: 515042df187dd747
     signature_hash: d8c1128d0bcd61ab
 capabilities:
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: projectPageLag
     purpose: count how many git commits touched a page's cited files since a given commit, and over what time span
     status: exported
     body_hash: f4da5b9dd983052f
     signature_hash: 42d6e4d0e83bcc8a
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: indexTrunkOrder
     purpose: build a newest-first commit list with a sha-to-position lookup map from raw git history
     status: exported
     body_hash: be3088972c412753
     signature_hash: 380dad5d1fa8e5df
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: positionOf
     purpose: find a short or full commit sha's index in a commit order, matching by prefix
     status: exported
     body_hash: bad2cc6ff9545088
     signature_hash: fa4ff9f5e4062614
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: formatSpan
     purpose: turn a duration in milliseconds into a rough human label like "3 weeks" or "5 months"
     status: exported
     body_hash: c6ed3d877c976c6f
     signature_hash: a4591ad6eafe0400
-  - path: src/lib/wiki/lag.ts
+  - path: src/lib/wiki/freshness/lag.ts
     symbol: formatLag
     purpose: render a commit count plus time span as readable text such as "47 commits over 3 weeks"
     status: exported
     body_hash: c988a4a3585ab9f6
     signature_hash: 4af00beaf0edeb36
-  - path: src/lib/wiki/lag-trunk.ts
+  - path: src/lib/wiki/freshness/lag-trunk.ts
     symbol: computeWikiLag
     purpose: compute commit churn since each page's anchor for a whole corpus in a single git pass
     status: exported
     body_hash: 6ef0350e0b80fd7f
     signature_hash: 3c43edcd49878bad
-  - path: src/lib/wiki/lag-trunk.ts
+  - path: src/lib/wiki/freshness/lag-trunk.ts
     symbol: buildTrunkOrder
     purpose: read the trunk branch's first-parent commit history deep enough to place a set of commit shas
     status: exported
@@ -116,7 +116,7 @@ purpose: "Lag is CodeWiki's second freshness signal beside Drift: how many Trunk
 parent: 01M06QZPTZTM52FQW0SFYF1XJH
 ---
 
-Lag is CodeWiki's second freshness signal: how many Trunk commits have touched a Page's cited files since its Freshness anchor, and over what span of time. Drift and Lag answer different questions from different sources, and the module `src/lib/wiki/lag.ts` owns the pure half of Lag — the data contract, the projection, and the words the reader eventually sees.
+Lag is CodeWiki's second freshness signal: how many Trunk commits have touched a Page's cited files since its Freshness anchor, and over what span of time. Drift and Lag answer different questions from different sources, and the module `src/lib/wiki/freshness/lag.ts` owns the pure half of Lag — the data contract, the projection, and the words the reader eventually sees.
 
 <AtAGlance
   purpose="Count Trunk churn around a Page's cited files since its anchor, and render it as words."
@@ -132,15 +132,15 @@ Drift asks whether cited code changed, and it asks symbol-precisely: it compares
 
 That granularity gap is the whole reason Lag is never a verdict on its own. A Page that cites one symbol of a busy file accrues Lag from every commit that touched the file, including commits that never went near that symbol.
 
-So Lag is an **upper bound on relevance**, not a measurement of staleness. <Citation path="src/lib/wiki/freshness-verdict.ts" symbol="FreshnessVerdict" /> uses it only to escalate a decision Drift already made — when few citations drifted but heavy surrounding churn suggests the Page is missing new material rather than describing old material wrongly.
+So Lag is an **upper bound on relevance**, not a measurement of staleness. <Citation path="src/lib/wiki/freshness/freshness-verdict.ts" symbol="FreshnessVerdict" /> uses it only to escalate a decision Drift already made — when few citations drifted but heavy surrounding churn suggests the Page is missing new material rather than describing old material wrongly.
 
 <Note type="info">
-The escalation threshold is per-wiki, not a constant: <Citation path="src/lib/wiki/policy.ts" symbol="FreshnessThresholds" /> carries `lag` (default 40 commits) alongside `staleRatio`, because "too far gone to patch" is a judgement a team at a given velocity should make together.
+The escalation threshold is per-wiki, not a constant: <Citation path="src/lib/wiki/runtime/policy.ts" symbol="FreshnessThresholds" /> carries `lag` (default 40 commits) alongside `staleRatio`, because "too far gone to patch" is a judgement a team at a given velocity should make together.
 </Note>
 
 ## TrunkOrder: the total order everything is measured against
 
-<Citation path="src/lib/wiki/lag.ts" symbol="TrunkOrder" /> is one repository's first-parent Trunk history, indexed so a Page's anchor can be located in constant time.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="TrunkOrder" /> is one repository's first-parent Trunk history, indexed so a Page's anchor can be located in constant time.
 
 <DataShape name="TrunkOrder" description="One indexed walk of the Trunk's first-parent history.">
 | Field | Type | Meaning | Example |
@@ -158,7 +158,7 @@ Each entry is a <Citation path="src/lib/git.ts" symbol="TrunkCommit" />: a full 
 
 ## PageLag: a number or an honest absence
 
-<Citation path="src/lib/wiki/lag.ts" symbol="PageLag" /> is a discriminated union, because there are Pages for which no number is defensible.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="PageLag" /> is a discriminated union, because there are Pages for which no number is defensible.
 
 <DataShape name="PageLag" description="Per-Page churn, or an explicit refusal to claim one.">
 | Field | Type | Meaning | Example |
@@ -174,9 +174,9 @@ Each entry is a <Citation path="src/lib/git.ts" symbol="TrunkCommit" />: a full 
 
 ## Building the order and placing an anchor
 
-<Citation path="src/lib/wiki/lag.ts" symbol="indexTrunkOrder" /> is the construction helper: it walks the commit list once, filling `position` with sha → index, and takes `tip` from `commits[0]`. It is shared with `lag-trunk.ts`, so the server's walk and any test fixture produce structurally identical orders.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="indexTrunkOrder" /> is the construction helper: it walks the commit list once, filling `position` with sha → index, and takes `tip` from `commits[0]`. It is shared with `lag-trunk.ts`, so the server's walk and any test fixture produce structurally identical orders.
 
-<Citation path="src/lib/wiki/lag.ts" symbol="positionOf" /> resolves an anchor to an index. It trims and lowercases the input, tries the exact map lookup first, and only then scans for a stored sha that starts with the anchor — because Page anchors are stored short (`4b9619e`) while `TrunkCommit.sha` is full.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="positionOf" /> resolves an anchor to an index. It trims and lowercases the input, tries the exact map lookup first, and only then scans for a stored sha that starts with the anchor — because Page anchors are stored short (`4b9619e`) while `TrunkCommit.sha` is full.
 
 <Mermaid
   title="Anchor resolution"
@@ -194,20 +194,20 @@ Each entry is a <Citation path="src/lib/git.ts" symbol="TrunkCommit" />: a full 
 
 ## The projection
 
-<Citation path="src/lib/wiki/lag.ts" symbol="projectPageLag" /> is pure: the same order and the same `{ anchor, files }` always yield the same `PageLag`, with no I/O.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="projectPageLag" /> is pure: the same order and the same `{ anchor, files }` always yield the same `PageLag`, with no I/O.
 
 It first normalises every cited path's backslashes to forward slashes. CI runs this suite on Windows as well as Ubuntu, and `TrunkCommit.files` are always posix — without the normalisation, a Windows-authored reference would silently match nothing and every Page would read as up to date.
 
 It then scans indices `0..at`, exclusive of the anchor's own index. The order is newest-first, so everything positioned *before* the anchor landed *after* it. A commit counts when any of its touched files is in the cited set; `oldest` is overwritten each time, so after the loop it holds the earliest counted commit.
 
 <WorkedExample title="A Page anchored 6 commits back" takeaway="Only commits touching a cited file count, and the span covers just those commits.">
-Order (newest-first), cited files = `{ src/lib/wiki/lag.ts }`:
+Order (newest-first), cited files = `{ src/lib/wiki/freshness/lag.ts }`:
 
 | index | sha | touched | committedAt |
 | --- | --- | --- | --- |
-| 0 | `aaa1…` | `src/lib/wiki/lag.ts` | day 21 |
+| 0 | `aaa1…` | `src/lib/wiki/freshness/lag.ts` | day 21 |
 | 1 | `bbb2…` | `README.md` | day 18 |
-| 2 | `ccc3…` | `src/lib/wiki/lag.ts`, `src/lib/git.ts` | day 4 |
+| 2 | `ccc3…` | `src/lib/wiki/freshness/lag.ts`, `src/lib/git.ts` | day 4 |
 | 3 | `ddd4…` | anchor (`ddd4`) | day 0 |
 
 1. `positionOf(order, "ddd4")` → prefix hit at index `3`, so `at = 3`.
@@ -235,7 +235,7 @@ Unknown is honest, not lossy. The alternative — falling back to zero, or to th
 
 One `git log --first-parent --name-only` pass yields both the commit order and each commit's touched files. Every Page's Lag is then a hash-map slice of that single result.
 
-Per-page git is the mistake, not the cost: a few hundred Pages would mean a few hundred subprocesses per render. So <Citation path="src/lib/wiki/lag-trunk.ts" symbol="computeWikiLag" /> takes the whole corpus, collects every anchor, calls <Citation path="src/lib/wiki/lag-trunk.ts" symbol="buildTrunkOrder" /> once, and maps `projectPageLag` across the Pages. When no Trunk history is readable at all, every Page gets the same Unknown.
+Per-page git is the mistake, not the cost: a few hundred Pages would mean a few hundred subprocesses per render. So <Citation path="src/lib/wiki/freshness/lag-trunk.ts" symbol="computeWikiLag" /> takes the whole corpus, collects every anchor, calls <Citation path="src/lib/wiki/freshness/lag-trunk.ts" symbol="buildTrunkOrder" /> once, and maps `projectPageLag` across the Pages. When no Trunk history is readable at all, every Page gets the same Unknown.
 
 The drift dashboard route does exactly this before rendering, then hands the map into the payload builder documented in <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />.
 
@@ -251,9 +251,9 @@ Lag also ignores uncommitted work by construction, because it is defined against
 
 ## Formatting: Lag is never a bare number
 
-<Citation path="src/lib/wiki/lag.ts" symbol="formatSpan" /> rounds a millisecond duration to days and picks a coarse unit: `"today"` at zero or below, `"1 day"`, then `"N days"` under 14, `"N weeks"` under 60, `"N months"` under 730, and `"N years"` beyond.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="formatSpan" /> rounds a millisecond duration to days and picks a coarse unit: `"today"` at zero or below, `"1 day"`, then `"N days"` under 14, `"N weeks"` under 60, `"N months"` under 730, and `"N years"` beyond.
 
-<Citation path="src/lib/wiki/lag.ts" symbol="formatLag" /> composes the sentence. Unknown renders `"Lag unknown"`; zero commits render `"up to date with trunk"`; otherwise it pluralises the count and joins it to the span — `"47 commits over 3 weeks"`, `"1 commit over 5 months"`. The `"today"` case is special-cased to `"3 commits today"`, because `"3 commits over today"` is not English.
+<Citation path="src/lib/wiki/freshness/lag.ts" symbol="formatLag" /> composes the sentence. Unknown renders `"Lag unknown"`; zero commits render `"up to date with trunk"`; otherwise it pluralises the count and joins it to the span — `"47 commits over 3 weeks"`, `"1 commit over 5 months"`. The `"today"` case is special-cased to `"3 commits today"`, because `"3 commits over today"` is not English.
 
 The reason these exist as exported helpers rather than inline JSX is the invariant: a bare commit count is uninterpretable, so every surface renders Lag through the same words.
 

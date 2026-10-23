@@ -9,7 +9,7 @@ import {
   savePageOp,
 } from "./operations";
 import { createFakeGit } from "@/test/fake-git";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/page/read";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("getSourceOp", () => {

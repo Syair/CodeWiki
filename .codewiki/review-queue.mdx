@@ -26,13 +26,13 @@ references:
       - 19
     body_hash: 1cb5e8e795e1e588
   - kind: lines
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     lines:
       - 49
       - 59
     body_hash: 70f8d306d37d73aa
   - kind: lines
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publish/publication.ts
     lines:
       - 390
       - 401
@@ -61,6 +61,6 @@ The design would have listed newly created pages with `selection`, `agent-expand
 
 ## What remains
 
-Pages still carry **provenance** as an origin marker. The schema retains its provenance values, and direct authoring stamps `direct` on creation. Provenance alone does not create a review task or imply that a page has been accepted. <Citation path="src/lib/wiki/schema.ts" lines={[49, 59]} /> <Citation path="src/lib/wiki/publication.ts" lines={[390, 401]} /> <Citation path="docs/adr/0021-review-queue-for-autonomous-growth.md" lines={[3, 3]} />
+Pages still carry **provenance** as an origin marker. The schema retains its provenance values, and direct authoring stamps `direct` on creation. Provenance alone does not create a review task or imply that a page has been accepted. <Citation path="src/lib/wiki/page/schema.ts" lines={[49, 59]} /> <Citation path="src/lib/wiki/publish/publication.ts" lines={[390, 401]} /> <Citation path="docs/adr/0021-review-queue-for-autonomous-growth.md" lines={[3, 3]} />
 
 The current **Proposal queue** concerns reviewed proposals and permission to generate pages; it is a different concept. <Citation path="CONTEXT.md" lines={[342, 347]} /> <CrossLink id="01M0K7WKFG9NGJF5B9FQ4SJX3G" page="Planning and review" />

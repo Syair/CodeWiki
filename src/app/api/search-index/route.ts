@@ -10,9 +10,9 @@
  */
 
 import { createHash } from "node:crypto";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { buildSearchIndex, type SearchEntry } from "@/lib/wiki/search-index";
-import { packSearchIndex } from "@/lib/wiki/search-payload";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { buildSearchIndex, type SearchEntry } from "@/lib/wiki/search/search-index";
+import { packSearchIndex } from "@/lib/wiki/search/search-payload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

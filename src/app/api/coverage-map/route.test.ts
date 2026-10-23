@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { buildRoutingMap } from "@/lib/wiki/routing-map";
-import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage";
-import type { CoverageGraph } from "@/lib/wiki/coverage";
+import { buildRoutingMap } from "@/lib/wiki/page/routing-map";
+import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage/coverage";
+import type { CoverageGraph } from "@/lib/wiki/coverage/coverage";
 
 const target = vi.hoisted(() => ({ cwd: "/coverage-repo", wikiDir: "/coverage-repo/.codewiki" }));
 const build = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
+vi.mock("@/lib/wiki/runtime/target", () => ({
   resolveAppWikiTarget: async () => target,
 }));
-vi.mock("@/lib/wiki/coverage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/coverage")>()),
+vi.mock("@/lib/wiki/coverage/coverage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/coverage/coverage")>()),
   buildCoverageGraph: build.buildCoverageGraph,
 }));
 

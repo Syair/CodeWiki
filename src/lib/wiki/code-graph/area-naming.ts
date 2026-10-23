@@ -13,8 +13,8 @@ import { z } from "zod";
 import type { Area } from "./cluster";
 import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";
-import type { BootstrapProposedPage } from "../outline-schema";
-import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
+import type { BootstrapProposedPage } from "@/lib/wiki/planning/outline-schema";
+import { TITLE_RULE_PROMPT, flagRunbookTitle } from "@/lib/wiki/links/title-rule";
 
 export const AreaNameSchema = z.object({
   id: z.number().int().nonnegative(),

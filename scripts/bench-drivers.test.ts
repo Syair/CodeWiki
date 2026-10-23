@@ -10,9 +10,9 @@ import type { ResolveAgentInput } from "@/lib/agents/resolve";
 import { TRACES_DIR } from "@/lib/bench/serialize";
 import { createTraceRecorder, parseTrace } from "@/lib/bench/trace";
 import { observeCalls } from "@/lib/bench/trial";
-import { ROUTED_RUNTIME_POLICY, runAskTurn } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION, ROUTED_ASK_CONFIGURATION, type AskRoutingRecord } from "@/lib/wiki/ask-routing";
-import { _clearPageBodyCorpusCache } from "@/lib/wiki/body-search";
+import { ROUTED_RUNTIME_POLICY, runAskTurn } from "@/lib/wiki/search/ask";
+import { FROZEN_ASK_CONFIGURATION, ROUTED_ASK_CONFIGURATION, type AskRoutingRecord } from "@/lib/wiki/search/ask-routing";
+import { _clearPageBodyCorpusCache } from "@/lib/wiki/search/body-search";
 
 import type { Invocation } from "./bench-drivers";
 import {

@@ -9,12 +9,12 @@ import {
   INITIAL_GEN_PROGRESS,
   reduceGenEvent,
   runGeneration,
-} from "@/lib/wiki/gen-events";
+} from "@/lib/wiki/generate/gen-events";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/publish/checkout-refusal";
 import { useAgents } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceStep } from "./missing-evidence-step";

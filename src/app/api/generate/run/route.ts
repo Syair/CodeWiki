@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { resolveGenerationTarget } from "@/app/api/generate/target";
 import { handle, HttpError, requireProjectTarget } from "@/app/api/http";
-import { cancelGenRun, getGenRun, startGenRun } from "@/lib/wiki/gen-run";
+import { cancelGenRun, getGenRun, startGenRun } from "@/lib/wiki/generate/gen-run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

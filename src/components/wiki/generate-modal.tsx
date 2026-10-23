@@ -3,8 +3,8 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
-import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
-import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
+import { GEN_PHASE_LABELS } from "@/lib/wiki/generate/gen-events";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";

@@ -12,7 +12,7 @@
  */
 
 import { useSyncExternalStore } from "react";
-import type { AskAnswer, AskTurn } from "@/lib/wiki/ask";
+import type { AskAnswer, AskTurn } from "@/lib/wiki/search/ask";
 import { readActionResponse } from "@/lib/http/action-result";
 
 /**

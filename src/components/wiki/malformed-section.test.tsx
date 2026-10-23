@@ -1,9 +1,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
-import type { MalformedPage } from "@/lib/wiki/format-health";
-import type { GenOutcome, GenRequest } from "@/lib/wiki/gen-events";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/publish/checkout-refusal";
+import type { MalformedPage } from "@/lib/wiki/render/format-health";
+import type { GenOutcome, GenRequest } from "@/lib/wiki/generate/gen-events";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const generation = vi.hoisted(() => ({
@@ -11,8 +11,8 @@ const generation = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("@/lib/wiki/gen-events", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/gen-events")>()),
+vi.mock("@/lib/wiki/generate/gen-events", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/generate/gen-events")>()),
   runGeneration: generation.runGeneration,
 }));
 vi.mock("./agent-model-control", async (importOriginal) => ({

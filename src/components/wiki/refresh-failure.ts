@@ -1,7 +1,7 @@
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import { CONFIRM_FROM_THE_PAGE, type CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
-import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page-refresh";
-import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publish/caller-authority";
+import { CONFIRM_FROM_THE_PAGE, type CheckoutRemedyRefusal } from "@/lib/wiki/publish/checkout-refusal";
+import type { RefreshPageResult, RevalidatePageResult } from "@/lib/wiki/page/page-refresh";
+import type { RefreshTransportError } from "@/lib/wiki/page/page-refresh-client";
 
 /** A Page refresh result that wrote nothing and asks nothing of the user. */
 export type RefreshFailure =

@@ -9,7 +9,7 @@ import type {
   PlanningIntent,
 } from "./types";
 // Pure rule, no runtime state — safe to pull into the client bundle.
-import { isPrePublicationPhase } from "@/lib/wiki/outline-phase";
+import { isPrePublicationPhase } from "@/lib/wiki/planning/outline-phase";
 import { useAgentSettings } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
@@ -23,7 +23,7 @@ import {
 import {
   type PlanningBatchPreset,
   type PlanningQueueSummary,
-} from "@/lib/wiki/planning-queue";
+} from "@/lib/wiki/planning/planning-queue";
 import {
   ActionErrorBanner,
   CancelStrip,

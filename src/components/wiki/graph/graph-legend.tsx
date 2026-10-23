@@ -7,7 +7,7 @@
  * how many pages are unreachable in-graph, and the graph's overall size.
  */
 
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { ORPHAN_RING, TYPE_COLOR, TYPE_ORDER } from "./graph-theme";
 

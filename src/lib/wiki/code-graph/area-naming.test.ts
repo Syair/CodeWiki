@@ -5,7 +5,7 @@ import {
   buildAreaNamingPrompt,
   validateAreaNames,
 } from "./area-naming";
-import { BootstrapProposedPageSchema, ProposedPageSchema } from "../outline-schema";
+import { BootstrapProposedPageSchema, ProposedPageSchema } from "@/lib/wiki/planning/outline-schema";
 import type { Area } from "./cluster";
 
 const areas: Area[] = [

@@ -8,22 +8,22 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: withScoutCache
     body_hash: 0519ba8b3bd9c1c2
     signature_hash: f6d981175b239181
   - kind: symbol
-    path: src/lib/wiki/scout-cache.ts
+    path: src/lib/wiki/planning/scout-cache.ts
     symbol: computeScoutCacheKey
     body_hash: c1a054ad6c321f88
     signature_hash: e81917676aa834af
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: buildScoutPrompt
     body_hash: 2a349f6fe2393c6b
     signature_hash: a87983de91043c90
   - kind: symbol
-    path: src/lib/wiki/scout-cache.ts
+    path: src/lib/wiki/planning/scout-cache.ts
     symbol: hashSliceFiles
     body_hash: a1a7edbe5f6181b2
     signature_hash: 0054a339e730f887
@@ -33,56 +33,56 @@ references:
     body_hash: e5c668de1d691b5f
     signature_hash: c0b8948945494537
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: runScouts
     body_hash: 1b34f04c47f98411
     signature_hash: 00e0f027d171166f
   - kind: symbol
-    path: src/lib/wiki/scout-cache.ts
+    path: src/lib/wiki/planning/scout-cache.ts
     symbol: readScoutCache
     body_hash: 65f9b79ec4fe81bd
     signature_hash: 348237357caeafda
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/runtime/layout.ts
     symbol: scoutCacheDir
     body_hash: 889eac845f6dbf5e
     signature_hash: f8365ee41b946962
   - kind: symbol
-    path: src/lib/wiki/scout-cache.ts
+    path: src/lib/wiki/planning/scout-cache.ts
     symbol: writeScoutCache
     body_hash: 58d0c66d3cf2efc5
     signature_hash: 4683182d8d2b317f
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
 capabilities:
-  - path: src/lib/wiki/scout-cache.ts
+  - path: src/lib/wiki/planning/scout-cache.ts
     symbol: computeScoutCacheKey
     purpose: derive a stable cache key (sha256) from a scout's prompt, agent/model, and per-file content hashes
     status: exported
     body_hash: c1a054ad6c321f88
     signature_hash: e81917676aa834af
-  - path: src/lib/wiki/scout-cache.ts
+  - path: src/lib/wiki/planning/scout-cache.ts
     symbol: hashSliceFiles
     purpose: content-hash a set of file paths in parallel, tolerating unreadable/deleted files with a sentinel marker
     status: exported
     body_hash: a1a7edbe5f6181b2
     signature_hash: 0054a339e730f887
-  - path: src/lib/wiki/scout-cache.ts
+  - path: src/lib/wiki/planning/scout-cache.ts
     symbol: readScoutCache
     purpose: read a cached scout result by key, returning null (never throwing) on any miss or corrupt entry
     status: exported
     body_hash: 65f9b79ec4fe81bd
     signature_hash: 348237357caeafda
-  - path: src/lib/wiki/scout-cache.ts
+  - path: src/lib/wiki/planning/scout-cache.ts
     symbol: writeScoutCache
     purpose: persist a scout result under its cache key, best-effort with no error on write failure
     status: exported
     body_hash: 58d0c66d3cf2efc5
     signature_hash: 4683182d8d2b317f
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: withScoutCache
     purpose: wrap a scout propose function so it fingerprints a slice and skips the agent call on a cache hit
     status: exported
@@ -93,17 +93,17 @@ provenance: outline
 parent: 01KY3X0G6T932G2RKGZ71SZCEM
 ---
 
-A planning batch visits every selected **Planning slice** on each run and would otherwise make one LLM agent call per slice (`runScouts` → `proposeSliceScout`). When a scout's prompt, agent settings, and evidence are unchanged since the last run, a repeated agent call would be pure token spend. `withScoutCache` in <Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" /> wraps the scout with a persistent, content-addressed cache from <Citation path="src/lib/wiki/scout-cache.ts" symbol="computeScoutCacheKey" />, so a slice whose scoped evidence, prompt, and agent settings match a prior run can reuse the previous `ScoutResult` with zero agent calls after the live-scope check.
+A planning batch visits every selected **Planning slice** on each run and would otherwise make one LLM agent call per slice (`runScouts` → `proposeSliceScout`). When a scout's prompt, agent settings, and evidence are unchanged since the last run, a repeated agent call would be pure token spend. `withScoutCache` in <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="withScoutCache" /> wraps the scout with a persistent, content-addressed cache from <Citation path="src/lib/wiki/planning/scout-cache.ts" symbol="computeScoutCacheKey" />, so a slice whose scoped evidence, prompt, and agent settings match a prior run can reuse the previous `ScoutResult` with zero agent calls after the live-scope check.
 
 This page covers what goes into the cache key, how hit/miss is decided, and how caching interacts with the scout-call budget that <CrossLink id="01KXG5JKRW07X1AD5FY6YJV961" page="Planning slices selection algorithm" /> enforces upstream.
 
 ## What goes into the fingerprint
 
-The cache key is a sha256 digest over everything a scout actually sees, computed by <Citation path="src/lib/wiki/scout-cache.ts" symbol="computeScoutCacheKey" />:
+The cache key is a sha256 digest over everything a scout actually sees, computed by <Citation path="src/lib/wiki/planning/scout-cache.ts" symbol="computeScoutCacheKey" />:
 
-- **The bounded scout prompt** — the final text returned by <Citation path="src/lib/wiki/scout-run.ts" symbol="buildScoutPrompt" /> is scoped and size-bounded before it is folded into the key. Changes within that bounded payload change the digest; text truncated before key construction does not enter the key.
+- **The bounded scout prompt** — the final text returned by <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="buildScoutPrompt" /> is scoped and size-bounded before it is folded into the key. Changes within that bounded payload change the digest; text truncated before key construction does not enter the key.
 - **The bound agent id, `--model`, and effort selections** — a different agent, model, or effort setting is a different call, so it gets a different key.
-- **The slice's `evidenceHash`** — derived from the content of every file in the union of `seedGaps` and `contextFiles`, using <Citation path="src/lib/wiki/scout-cache.ts" symbol="hashSliceFiles" />, which calls <Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> per file.
+- **The slice's `evidenceHash`** — derived from the content of every file in the union of `seedGaps` and `contextFiles`, using <Citation path="src/lib/wiki/planning/scout-cache.ts" symbol="hashSliceFiles" />, which calls <Citation path="src/lib/drift/hash.ts" symbol="contentHash" /> per file.
 - **`SCOUT_CACHE_VERSION`** — bumped only when a change to the scout output schema or post-processing would alter a cached result *without* the prompt text changing.
 
 `hashSliceFiles` dedupes and sorts paths before hashing, and the resulting evidence hash is included in a fixed-order JSON payload, so the digest is stable regardless of read order or `Set`/`Map` iteration order. A missing path (e.g. a file deleted since the slice was built) contributes a stable `∅` sentinel instead of throwing. Other read failures are collected and cause `hashSliceFiles` to throw after the bounded worker pool completes; that sentinel differs from any prior real hash, so a deleted scoped file still forces a re-scout deterministically.
@@ -120,20 +120,20 @@ The scout prompt includes the slice's scoped target and context files, import ed
 
 ## Hit vs. miss
 
-`withScoutCache` is the seam <Citation path="src/lib/wiki/scout-run.ts" symbol="runScouts" /> calls through instead of `proposeSliceScout` directly. On every invocation it:
+`withScoutCache` is the seam <Citation path="src/lib/wiki/planning/scout-run.ts" symbol="runScouts" /> calls through instead of `proposeSliceScout` directly. On every invocation it:
 
 <StepList>
 <Step number={1} title="Fingerprint the slice">
 Reads and content-hashes every file in `seedGaps ∪ contextFiles` relative to `input.cwd`, bounds the auxiliary evidence, builds the scoped and bounded scout prompt, and computes the cache key from that prompt + the resulting evidence hash + agent id + model + effort.
 </Step>
 <Step number={2} title="Look up the key">
-Calls <Citation path="src/lib/wiki/scout-cache.ts" symbol="readScoutCache" /> against a one-file-per-key store under `<key>.json` in <Citation path="src/lib/wiki/layout.ts" symbol="scoutCacheDir" /> (a gitignored dot-dir under the wiki directory).
+Calls <Citation path="src/lib/wiki/planning/scout-cache.ts" symbol="readScoutCache" /> against a one-file-per-key store under `<key>.json` in <Citation path="src/lib/wiki/runtime/layout.ts" symbol="scoutCacheDir" /> (a gitignored dot-dir under the wiki directory).
 </Step>
 <Step number={3} title="Hit: re-stamp identity, skip the agent">
 If a cached entry is found and `withinSliceScope` accepts it, its `candidates` and `handoffs` are reused as-is, but `sliceId`, `kind`, `areaIds`, `areaTitles`, `nearbyPages`, and `evidenceHash` are re-stamped from the *live* slice — so a reused proposal always carries the current slice's identity, bounded nearby-page context, and evidence stamp even if slice-id derivation or surrounding context changes between runs. No agent call happens.
 </Step>
 <Step number={4} title="Miss: call the agent, then cache on success">
-If the key is absent, unreadable, oversized, the JSON doesn't parse into a shape with `candidates`/`handoffs` arrays, or the cached result fails `withinSliceScope`, it's treated as a miss — never an error. `inner` (`proposeSliceScout`) runs the live agent call, and only a *successful* (`ok: true`) outcome is passed to <Citation path="src/lib/wiki/scout-cache.ts" symbol="writeScoutCache" />; the writer validates and size-bounds the serialized result, so an invalid or oversized result is simply skipped. A failed scout is never cached, so it retries live on the next run.
+If the key is absent, unreadable, oversized, the JSON doesn't parse into a shape with `candidates`/`handoffs` arrays, or the cached result fails `withinSliceScope`, it's treated as a miss — never an error. `inner` (`proposeSliceScout`) runs the live agent call, and only a *successful* (`ok: true`) outcome is passed to <Citation path="src/lib/wiki/planning/scout-cache.ts" symbol="writeScoutCache" />; the writer validates and size-bounds the serialized result, so an invalid or oversized result is simply skipped. A failed scout is never cached, so it retries live on the next run.
 </Step>
 </StepList>
 
@@ -162,7 +162,7 @@ Both cache reads and writes are **advisory only**: a missing, unreadable, malfor
 
 ## Wiring into the planning batch
 
-The cache is wired into the coverage-planning and Area-scoped paths. <Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" /> passes `withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) })` as the `propose` function to `runScouts` for prepared `batch` and `area` runs, so every selected slice is fingerprint-checked before it costs an agent call.
+The cache is wired into the coverage-planning and Area-scoped paths. <Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" /> passes `withScoutCache(proposeSliceScout, { dir: scoutCacheDir(wikiDir) })` as the `propose` function to `runScouts` for prepared `batch` and `area` runs, so every selected slice is fingerprint-checked before it costs an agent call.
 
 ## Interaction with the scout-call budget
 

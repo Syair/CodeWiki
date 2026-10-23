@@ -1,8 +1,8 @@
 import { revalidationFailureMessage } from "@/components/wiki/refresh-failure";
 import { systemGit, type GitPort } from "@/lib/git";
-import { confirmationFor } from "@/lib/wiki/checkout-refusal";
-import { revalidatePage } from "@/lib/wiki/page-refresh";
-import { isValidSlug } from "@/lib/wiki/read";
+import { confirmationFor } from "@/lib/wiki/publish/checkout-refusal";
+import { revalidatePage } from "@/lib/wiki/page/page-refresh";
+import { isValidSlug } from "@/lib/wiki/page/read";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";

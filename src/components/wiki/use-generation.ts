@@ -7,12 +7,12 @@ import {
   type GenOutcome,
   type GenProgress,
   type GenRequest,
-} from "@/lib/wiki/gen-events";
-import { genRunClient, isGenRunTransportError } from "@/lib/wiki/gen-run-client";
+} from "@/lib/wiki/generate/gen-events";
+import { genRunClient, isGenRunTransportError } from "@/lib/wiki/generate/gen-run-client";
 import {
   genOutcomeFromSnapshot,
   type GenRunSnapshot,
-} from "@/lib/wiki/gen-run-snapshot";
+} from "@/lib/wiki/generate/gen-run-snapshot";
 import { useProcessRun } from "./use-process-run";
 
 const DETACHED: GenOutcome = {

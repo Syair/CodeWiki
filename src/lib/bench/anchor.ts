@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/page/read";
 
 const execFile = promisify(execFileCb);
 

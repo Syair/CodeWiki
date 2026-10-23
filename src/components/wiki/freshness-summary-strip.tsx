@@ -5,9 +5,9 @@ import {
   type FreshnessFigures,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/lag";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/freshness/lag";
+import type { CheckoutRemedy } from "@/lib/wiki/citations/placement-summary";
 import { LAG_UNKNOWN_CAUSE_NAME, REMEDY_NAME } from "./vocab";
 
 /** Loudest first, matching the dashboard chips beneath the strip. */

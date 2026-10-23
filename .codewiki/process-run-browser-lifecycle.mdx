@@ -2,13 +2,13 @@
 title: Process run browser lifecycle
 type: module
 capabilities:
-  - path: src/lib/wiki/run-client.ts
+  - path: src/lib/wiki/runtime/run-client.ts
     symbol: createRunClient
     purpose: create a POST, GET, and DELETE browser client for a process-owned run
     status: exported
     body_hash: fcbe981b5fcb83af
     signature_hash: a80c71637f5cd61b
-  - path: src/lib/wiki/run-client.ts
+  - path: src/lib/wiki/runtime/run-client.ts
     symbol: isRunTransportError
     purpose: identify a run transport error result
     status: exported
@@ -20,13 +20,13 @@ capabilities:
     status: exported
     body_hash: 37b4f074fe06a9e3
     signature_hash: 231156b038b859de
-  - path: src/lib/wiki/run-store.ts
+  - path: src/lib/wiki/runtime/run-store.ts
     symbol: isRunInFlight
     purpose: check whether a process-owned run is running or cancelling
     status: exported
     body_hash: 1b539035d04f68e2
     signature_hash: b317598e731f7dab
-  - path: src/lib/wiki/gen-run-snapshot.ts
+  - path: src/lib/wiki/generate/gen-run-snapshot.ts
     symbol: genOutcomeFromSnapshot
     purpose: convert a generation run snapshot into a terminal outcome
     status: exported
@@ -39,7 +39,7 @@ generated_by:
   version: codex-cli 0.156.0
 references:
   - kind: symbol
-    path: src/lib/wiki/run-client.ts
+    path: src/lib/wiki/runtime/run-client.ts
     symbol: createRunClient
     body_hash: fcbe981b5fcb83af
     signature_hash: a80c71637f5cd61b
@@ -49,12 +49,12 @@ references:
     body_hash: 37b4f074fe06a9e3
     signature_hash: 231156b038b859de
   - kind: symbol
-    path: src/lib/wiki/run-client.ts
+    path: src/lib/wiki/runtime/run-client.ts
     symbol: isRunTransportError
     body_hash: e70a5750fe145371
     signature_hash: f1fa8ba9a20ff2b2
   - kind: symbol
-    path: src/lib/wiki/run-store.ts
+    path: src/lib/wiki/runtime/run-store.ts
     symbol: isRunInFlight
     body_hash: 1b539035d04f68e2
     signature_hash: b317598e731f7dab
@@ -64,7 +64,7 @@ references:
     body_hash: b083b33e6290f857
     signature_hash: 11cde6f7e8949f5b
   - kind: symbol
-    path: src/lib/wiki/gen-run-snapshot.ts
+    path: src/lib/wiki/generate/gen-run-snapshot.ts
     symbol: genOutcomeFromSnapshot
     body_hash: 9ebebcf2be48f1f2
     signature_hash: d630949a4b5a0d87
@@ -89,7 +89,7 @@ references:
     body_hash: 63ae4958fd6fe2bb
     signature_hash: 6c605318b4bfb566
   - kind: symbol
-    path: src/lib/wiki/run-store.ts
+    path: src/lib/wiki/runtime/run-store.ts
     symbol: createRunStore
     body_hash: 87f87e246e07ac44
     signature_hash: 48e083149e0b3b99
@@ -99,13 +99,13 @@ purpose: Document the shared browser transport and lifecycle for process-owned r
 parent: 01M35YPN55960HBHAWD7WNQ5ZX
 ---
 
-The shared browser layer follows runs owned by the server process. `createRunClient` provides the HTTP transport; `useProcessRun` manages the browser's attachment to a run and its terminal callback. The server snapshot remains authoritative when a component unmounts or remounts. <Citation path="src/lib/wiki/run-client.ts" symbol="createRunClient" /> <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" />
+The shared browser layer follows runs owned by the server process. `createRunClient` provides the HTTP transport; `useProcessRun` manages the browser's attachment to a run and its terminal callback. The server snapshot remains authoritative when a component unmounts or remounts. <Citation path="src/lib/wiki/runtime/run-client.ts" symbol="createRunClient" /> <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" />
 
 ## Transport and attachment
 
-`createRunClient(endpoint)` sends JSON with `POST` to start, uses `GET` to read `{ run }`, and sends `DELETE` to cancel. Requests use `cache: "no-store"`. Non-success HTTP responses and network failures become `RunTransportError` values; an HTTP error retains its status, including the `409` used for a conflicting start. The client does not throw transport failures for the caller to catch. <Citation path="src/lib/wiki/run-client.ts" symbol="createRunClient" /> <Citation path="src/lib/wiki/run-client.ts" symbol="isRunTransportError" />
+`createRunClient(endpoint)` sends JSON with `POST` to start, uses `GET` to read `{ run }`, and sends `DELETE` to cancel. Requests use `cache: "no-store"`. Non-success HTTP responses and network failures become `RunTransportError` values; an HTTP error retains its status, including the `409` used for a conflicting start. The client does not throw transport failures for the caller to catch. <Citation path="src/lib/wiki/runtime/run-client.ts" symbol="createRunClient" /> <Citation path="src/lib/wiki/runtime/run-client.ts" symbol="isRunTransportError" />
 
-On mount, `useProcessRun` reads once and adopts a snapshot only if `attach` accepts it. The default predicate accepts runs in `running` or `cancelling`; a feature bound to one target can supply a stricter predicate. A mount read that fails or returns no run leaves the hook unattached. While attached to an in-flight run, the hook polls every second. `running` also covers the interval before a start response arrives. <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" /> <Citation path="src/lib/wiki/run-store.ts" symbol="isRunInFlight" />
+On mount, `useProcessRun` reads once and adopts a snapshot only if `attach` accepts it. The default predicate accepts runs in `running` or `cancelling`; a feature bound to one target can supply a stricter predicate. A mount read that fails or returns no run leaves the hook unattached. While attached to an in-flight run, the hook polls every second. `running` also covers the interval before a start response arrives. <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" /> <Citation path="src/lib/wiki/runtime/run-store.ts" symbol="isRunInFlight" />
 
 ## Losses, conflicts, and controls
 
@@ -119,8 +119,8 @@ A start clears the prior error and keeps `starting` true through its response. O
 
 For a live start, poll, refresh, or cancel response, `useProcessRun` invokes `onTerminal` at most once per run ID. A terminal snapshot adopted on mount may be displayed, but its callback is suppressed and its ID is marked observed so a later read cannot replay the effect. Each feature interprets the snapshot and owns any resulting UI action. <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" />
 
-- **Generation** renders the snapshot's `progress` and uses `genOutcomeFromSnapshot` to settle its `run()` promise. That mapping returns no outcome in flight, distinguishes cancellation, requires a result for success, and reports a missing result as failure. A lost run becomes an error outcome. <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> <Citation path="src/lib/wiki/gen-run-snapshot.ts" symbol="genOutcomeFromSnapshot" />
+- **Generation** renders the snapshot's `progress` and uses `genOutcomeFromSnapshot` to settle its `run()` promise. That mapping returns no outcome in flight, distinguishes cancellation, requires a result for success, and reports a missing result as failure. A lost run becomes an error outcome. <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> <Citation path="src/lib/wiki/generate/gen-run-snapshot.ts" symbol="genOutcomeFromSnapshot" />
 - **Categorization** maps phases to running, done, idle after cancellation, or error. On a live completed result it refreshes the router; it also calls `onApplied` when the result says `applied`, so a client-held forest view can reload. <Citation path="src/components/wiki/categorize-wiki-control.tsx" symbol="CategorizeWikiControl" /> <Citation path="src/components/wiki/categorize-wiki-control.tsx" symbol="stateFromSnapshot" />
 - **Batch page refresh** adopts even a finished snapshot because its per-page results remain useful to display. Its terminal callback refreshes the route. `displayStateForRun` maps queued and running pages directly, classifies recorded page results, and marks a finished page without a result as failed. <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="displayStateForRun" />
 
-The operation stores and their retention rules sit behind this browser boundary; the hook follows the snapshots their endpoints return. <Citation path="src/lib/wiki/run-store.ts" symbol="createRunStore" />
+The operation stores and their retention rules sit behind this browser boundary; the hook follows the snapshots their endpoints return. <Citation path="src/lib/wiki/runtime/run-store.ts" symbol="createRunStore" />

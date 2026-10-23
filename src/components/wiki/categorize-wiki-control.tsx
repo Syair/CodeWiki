@@ -7,9 +7,9 @@ import { AlertCircle, CheckCircle2, FolderTree, Loader2 } from "lucide-react";
 import type {
   CategorizeRunResult,
   CategorizeRunSnapshot,
-} from "@/lib/wiki/categorize-run-store";
-import { createRunClient } from "@/lib/wiki/run-client";
-import { isRunInFlight } from "@/lib/wiki/run-store";
+} from "@/lib/wiki/coverage/categorize-run-store";
+import { createRunClient } from "@/lib/wiki/runtime/run-client";
+import { isRunInFlight } from "@/lib/wiki/runtime/run-store";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
 import { useProcessRun } from "./use-process-run";

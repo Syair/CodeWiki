@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { RunAskTurnInput } from "@/lib/wiki/ask";
+import type { RunAskTurnInput } from "@/lib/wiki/search/ask";
 
 const mocks = vi.hoisted(() => ({
   agent: { id: "deepseek", model: "deepseek-v4-flash", effort: null },
@@ -22,7 +22,7 @@ vi.mock("@/app/api/http", () => ({
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/ask", () => ({ runAskTurn: mocks.runAskTurn }));
+vi.mock("@/lib/wiki/search/ask", () => ({ runAskTurn: mocks.runAskTurn }));
 
 const { POST } = await import("./route");
 

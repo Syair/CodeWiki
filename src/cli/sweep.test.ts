@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
 import { systemGit } from "@/lib/git";
-import type { RefreshPagesOptions, RefreshPagesResult } from "@/lib/wiki/page-refresh";
+import type { RefreshPagesOptions, RefreshPagesResult } from "@/lib/wiki/page/page-refresh";
 import { planBetween } from "@/lib/drift/impact-io";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
 import { CliError, EXIT, type CliIo } from "./io";

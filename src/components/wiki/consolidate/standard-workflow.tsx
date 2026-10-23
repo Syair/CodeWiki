@@ -4,14 +4,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Combine, Loader2, AlertCircle, RefreshCw } from "lucide-react";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
+import type { CandidateVerdict } from "@/lib/wiki/coverage/consolidate-judge";
 import {
   applyConsolidationOps,
   judgeConsolidationProposal,
   markConsolidated,
   readConsolidation,
   type ConsolidationApplyResult,
-} from "@/lib/wiki/consolidate-client";
+} from "@/lib/wiki/coverage/consolidate-client";
 import { CategorizeWikiControl } from "../categorize-wiki-control";
 import { useAgents } from "../use-agents";
 import {

@@ -3,7 +3,7 @@ import {
   cancelCategorizeRun,
   getCategorizeRun,
   startCategorizeRun,
-} from "@/lib/wiki/categorize-run-store";
+} from "@/lib/wiki/coverage/categorize-run-store";
 import {
   handle,
   HttpError,

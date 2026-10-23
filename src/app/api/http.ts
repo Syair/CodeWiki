@@ -26,8 +26,8 @@ import {
 } from "@/lib/projects/registry";
 import { resolveAgent, type ResolveAgentInput } from "@/lib/agents/resolve";
 import { type Agent } from "@/lib/agents/agent";
-import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
-import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/target";
+import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publish/publication-errors";
+import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/runtime/target";
 
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`

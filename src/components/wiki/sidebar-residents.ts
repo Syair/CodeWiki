@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { PageDriftSummary, RefStatus } from "@/lib/drift/check";
-import type { PageSummary } from "@/lib/wiki/read";
+import type { PageSummary } from "@/lib/wiki/page/read";
 import type {
   OutlinePhase,
   OutlineStateSnapshot,

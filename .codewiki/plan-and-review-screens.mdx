@@ -161,10 +161,10 @@ references:
     path: src/lib/http/security-headers.ts
     body_hash: d0cec6c421a00048
   - kind: file
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/coverage/coverage-estimate.ts
     body_hash: 964f0d59aae72070
   - kind: file
-    path: src/lib/wiki/planning-queue.ts
+    path: src/lib/wiki/planning/planning-queue.ts
     body_hash: a986074dda6596e5
   - kind: file
     path: src/proxy.ts
@@ -179,7 +179,7 @@ references:
     path: src/app/(app)/wiki/ask/page.tsx
     body_hash: 263ec15547ee77f4
 capabilities:
-  - path: src/lib/wiki/outline-phase.ts
+  - path: src/lib/wiki/planning/outline-phase.ts
     symbol: canTransition
     purpose: check whether a wiki outline run is allowed to move from one phase to another (state machine transition guard)
     status: exported
@@ -226,7 +226,7 @@ The phases and their legal moves are the server's own state machine (`ALLOWED` /
 `PlanShell` fetches `/api/outline/state` on mount, then sets a **1-second `setInterval`** poll while the run is non-terminal. When <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> reports the phase has settled into `idle`, `summary`, or `error`, the poll is cleared.
 
 <Note type="info" title="Why the snapshot lives in server memory">
-The outline run's state is an ephemeral per-process singleton (<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" />) — there is no disk persistence, so the screens are a thin read-through of that in-memory state. The <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> flow owns the server side.
+The outline run's state is an ephemeral per-process singleton (<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="OutlineState" />) — there is no disk persistence, so the screens are a thin read-through of that in-memory state. The <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> flow owns the server side.
 </Note>
 
 Every user action is a `POST` to a matching endpoint — `start`, `approve`, `re-propose`, `cancel`, `edit`, `retry` — and each handler in `PlanShell` re-fetches state immediately afterward so the UI repaints without waiting for the next poll tick.

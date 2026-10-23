@@ -8,32 +8,32 @@ generated_by:
   version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/related.ts
+    path: src/lib/wiki/links/related.ts
     symbol: relatedPagesForReader
     body_hash: 1e39af1effedcf44
     signature_hash: 4b7334973765dfdf
   - kind: symbol
-    path: src/lib/wiki/wiki-index.ts
+    path: src/lib/wiki/page/wiki-index.ts
     symbol: ensureRoutingMap
     body_hash: eedf510a3df4bedc
     signature_hash: cef99fb662c72f3c
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: crossLinkEdges
     body_hash: 87d1bb64e62a2f2a
     signature_hash: 42418e658f8af09f
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: linkedPairsFromEdges
     body_hash: eb0ceca38f8ea74b
     signature_hash: 4cfb717fb32ff24e
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: relatedPages
     body_hash: 572c806d986b634e
     signature_hash: 2b57faee76e51bcb
   - kind: symbol
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/links/relevance.ts
     symbol: overlapEdges
     body_hash: b495f6afbce14f04
     signature_hash: 152e25af52959404
@@ -43,7 +43,7 @@ references:
     body_hash: f41f4a3e31aededd
     signature_hash: 4613e58b1b2e66f4
 capabilities:
-  - path: src/lib/wiki/related.ts
+  - path: src/lib/wiki/links/related.ts
     symbol: relatedPagesForReader
     purpose: get the ranked, render-ready related-pages list for a wiki page, including slug/title/type, for a reader rail or similar UI
     status: exported
@@ -67,17 +67,17 @@ parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 
 ## `relatedPagesForReader`
 
-<Citation path="src/lib/wiki/related.ts" symbol="relatedPagesForReader" /> takes a `wikiDir`, the `pageId` being read, optional `RelevanceOpts`, and an optional preloaded `pages` array (so a caller that already has pages in hand — like a page render — doesn't force a second disk read). It runs four steps in sequence:
+<Citation path="src/lib/wiki/links/related.ts" symbol="relatedPagesForReader" /> takes a `wikiDir`, the `pageId` being read, optional `RelevanceOpts`, and an optional preloaded `pages` array (so a caller that already has pages in hand — like a page render — doesn't force a second disk read). It runs four steps in sequence:
 
 <StepList>
 <Step number={1} title="Load the routing map">
-Calls <Citation path="src/lib/wiki/wiki-index.ts" symbol="ensureRoutingMap" />, the request-cached wrapper that materializes `.codewiki/index.json` if it hasn't been built yet. Every downstream step reads from this map — see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
+Calls <Citation path="src/lib/wiki/page/wiki-index.ts" symbol="ensureRoutingMap" />, the request-cached wrapper that materializes `.codewiki/index.json` if it hasn't been built yet. Every downstream step reads from this map — see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 </Step>
 <Step number={2} title="Derive the same cross-link edges the graph uses">
-Calls <Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" />, the one `<CrossLink>` scan every graph consumer shares, then reduces it to an undirected pair set with <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />. This is the exact same derivation <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> uses for its own graph edges — `related.ts` doesn't re-scan page bodies, it reuses the scan's output.
+Calls <Citation path="src/lib/wiki/links/page-graph.ts" symbol="crossLinkEdges" />, the one `<CrossLink>` scan every graph consumer shares, then reduces it to an undirected pair set with <Citation path="src/lib/wiki/links/relevance.ts" symbol="linkedPairsFromEdges" />. This is the exact same derivation <CrossLink id="01KX7PFNH95EF42Y5ZBTCSN8FF" page="The knowledge graph view" /> uses for its own graph edges — `related.ts` doesn't re-scan page bodies, it reuses the scan's output.
 </Step>
 <Step number={3} title="Score with the pure scorer">
-Calls <Citation path="src/lib/wiki/relevance.ts" symbol="relatedPages" /> with the source `map`, the `pageId`, and `opts` extended with `linkedPairs` from step 2. The overlap math, Adamic-Adar weighting, and blended `score` (overlap + link bonus) are entirely `relevance.ts`'s concern — see <CrossLink id="01KXMS913A8YAN2CTSFSYTM17V" page="Citation-overlap scoring" /> for how that scorer works. If it returns no results, `relatedPagesForReader` short-circuits to `[]`.
+Calls <Citation path="src/lib/wiki/links/relevance.ts" symbol="relatedPages" /> with the source `map`, the `pageId`, and `opts` extended with `linkedPairs` from step 2. The overlap math, Adamic-Adar weighting, and blended `score` (overlap + link bonus) are entirely `relevance.ts`'s concern — see <CrossLink id="01KXMS913A8YAN2CTSFSYTM17V" page="Citation-overlap scoring" /> for how that scorer works. If it returns no results, `relatedPagesForReader` short-circuits to `[]`.
 </Step>
 <Step number={4} title="Enrich with what the UI needs">
 For each scored `RelatedPage`, looks up the candidate's `slug`, `title`, and `type` in a `Map` built from `map.pages`, and spreads them onto the scored result to produce a `RelatedPageView`. A scored id that no longer resolves in the map is dropped with `flatMap`'s empty-array trick rather than rendered as a broken link.
@@ -86,9 +86,9 @@ For each scored `RelatedPage`, looks up the candidate's `slug`, `title`, and `ty
 
 ## Why linked pairs are kept here — unlike the graph's overlap layer
 
-`related.ts` passes `linkedPairs` into `relatedPages` so that an already-cross-linked neighbour still shows up, and ranks higher: `relatedPages` adds `opts.linkBonus` to any candidate whose pair key is in `linkedPairs` (see <Citation path="src/lib/wiki/relevance.ts" symbol="relatedPages" />, the `linked ? linkBonus : 0` term). A page you already link to that *also* shares cited code is the strongest possible kind of related — the reader rail wants to surface it, with a "linked" chip explaining why.
+`related.ts` passes `linkedPairs` into `relatedPages` so that an already-cross-linked neighbour still shows up, and ranks higher: `relatedPages` adds `opts.linkBonus` to any candidate whose pair key is in `linkedPairs` (see <Citation path="src/lib/wiki/links/relevance.ts" symbol="relatedPages" />, the `linked ? linkBonus : 0` term). A page you already link to that *also* shares cited code is the strongest possible kind of related — the reader rail wants to surface it, with a "linked" chip explaining why.
 
-<Citation path="src/lib/wiki/page-graph.ts" symbol="crossLinkEdges" /> feeds <Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" /> — the graph's separate shared-citation layer — with the *opposite* policy: `overlapEdges` explicitly excludes any pair already in `linkedPairs` (`if (linkedPairs.has(pairKey(...))) continue`). That layer exists to add edges the graph doesn't already have — "related but unlinked" kinship — so drawing an overlap edge on top of an existing cross-link edge would be redundant ink on the canvas. `related.ts` has no such redundancy problem: it renders one flat ranked list, not a graph with edges of two kinds, so keeping the linked pair is pure signal, not clutter.
+<Citation path="src/lib/wiki/links/page-graph.ts" symbol="crossLinkEdges" /> feeds <Citation path="src/lib/wiki/links/relevance.ts" symbol="overlapEdges" /> — the graph's separate shared-citation layer — with the *opposite* policy: `overlapEdges` explicitly excludes any pair already in `linkedPairs` (`if (linkedPairs.has(pairKey(...))) continue`). That layer exists to add edges the graph doesn't already have — "related but unlinked" kinship — so drawing an overlap edge on top of an existing cross-link edge would be redundant ink on the canvas. `related.ts` has no such redundancy problem: it renders one flat ranked list, not a graph with edges of two kinds, so keeping the linked pair is pure signal, not clutter.
 
 Both consumers build `linkedPairs` from the identical `crossLinkEdges` scan via the identical `linkedPairsFromEdges` helper — same set, two policies, as the comment on `linkedPairsFromEdges` puts it.
 

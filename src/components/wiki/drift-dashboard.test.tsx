@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
-import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
-import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+import type { RefreshRunSnapshot } from "@/lib/wiki/freshness/refresh-run";
+import { driftDashboardPages } from "@/lib/wiki/freshness/drift-payload";
+import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness/freshness-summary";
+import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/citations/placement-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/runtime/policy";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import { notComparedReason } from "@/lib/drift/classify";
 import { DriftDashboard } from "./drift-dashboard";
@@ -32,7 +32,7 @@ vi.mock("./use-agents", () => ({
 }));
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
-vi.mock("@/lib/wiki/page-refresh-client", () => ({
+vi.mock("@/lib/wiki/page/page-refresh-client", () => ({
   pageBatchRefreshClient: {
     read: refreshApi.read,
     start: refreshApi.start,

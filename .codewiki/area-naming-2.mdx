@@ -43,12 +43,12 @@ references:
     body_hash: 8b01ea419387879d
     signature_hash: 97242aa85c8ed67e
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
+    path: src/lib/wiki/links/title-rule.ts
     symbol: flagRunbookTitle
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
+    path: src/lib/wiki/links/title-rule.ts
     symbol: TITLE_RULE_PROMPT
     body_hash: 9edb8912258bd350
     signature_hash: 8483910fd8de24b2
@@ -86,7 +86,7 @@ capabilities:
     status: exported
     body_hash: 8b01ea419387879d
     signature_hash: 97242aa85c8ed67e
-  - path: src/lib/wiki/title-rule.ts
+  - path: src/lib/wiki/links/title-rule.ts
     symbol: flagRunbookTitle
     purpose: detect whether a page or Area title reads like a runbook/how-to instead of a topic noun phrase
     status: exported
@@ -186,7 +186,7 @@ The agent must reply with a single JSON object matching `AreaNamesSchema` — an
 
 ## Validating titles against the topic-noun rule
 
-Schema validity does not mean a title is good prose. `validateAreaNames` runs every returned `AreaName.title` through `flagRunbookTitle` (from <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />) — the same rule the rest of the wiki uses to keep page titles as subjects, not instructions.
+Schema validity does not mean a title is good prose. `validateAreaNames` runs every returned `AreaName.title` through `flagRunbookTitle` (from <Citation path="src/lib/wiki/links/title-rule.ts" symbol="flagRunbookTitle" />) — the same rule the rest of the wiki uses to keep page titles as subjects, not instructions.
 
 `flagRunbookTitle` flags three runbook smells: a leading process word (from a fixed set like "how", "finding", "generating", "detecting" — the `LEADING_PROCESS` set), a trailing "flow" or "works", or a parenthetical qualifier anywhere in the title. It returns `null` for a clean topic noun phrase.
 

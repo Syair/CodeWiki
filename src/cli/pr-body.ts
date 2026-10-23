@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-summary";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-summary";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { boundedList, SweepReportSchema, type SweepReport } from "./sweep-schema";

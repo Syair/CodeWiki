@@ -68,27 +68,27 @@ references:
     body_hash: 27a9bfb9d098accd
     signature_hash: df099f6c455e0050
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: EnrichedProposal
     body_hash: d5cedcd0b29f011f
     signature_hash: 44d97121f037e6ec
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: EnrichedMerge
     body_hash: bcf7d087f222c106
     signature_hash: 1bf63a4b092cdedd
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: EnrichedReparent
     body_hash: b2c99841c96615cc
     signature_hash: fb1d946f175f41c8
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: ConsolidationStatus
     body_hash: 7b3821455ccbcb05
     signature_hash: cf7020af0b76ddb3
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: ApplyResults
     body_hash: ab0cdb8092cfa364
     signature_hash: df9a7524fd68d356
@@ -203,7 +203,7 @@ Both standard actions hit the same `/api/consolidate` `POST` handler; the `op` f
 
 The footer bar computes `selectedCount` across both lists and disables the Apply button at zero — a user cannot apply an empty selection, though they can still Dismiss with nothing checked.
 
-<Citation path="src/components/wiki/consolidate-view.tsx" symbol="DoneView" /> renders once `state.kind === "done"`. It reads `result.results` (the <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="ApplyResults" /> the API returned) and reports counts of `merged`, `reparented`, and `failed` ops. A non-empty `failed` list — partial failures the apply engine collects rather than throws — renders as its own error block underneath the success banner, so a mixed outcome (some ops applied, some didn't) is visible in one screen rather than surfaced as an all-or-nothing error.
+<Citation path="src/components/wiki/consolidate-view.tsx" symbol="DoneView" /> renders once `state.kind === "done"`. It reads `result.results` (the <Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="ApplyResults" /> the API returned) and reports counts of `merged`, `reparented`, and `failed` ops. A non-empty `failed` list — partial failures the apply engine collects rather than throws — renders as its own error block underneath the success banner, so a mixed outcome (some ops applied, some didn't) is visible in one screen rather than surfaced as an all-or-nothing error.
 
 <DataShape name="ApplyResult" description="What POST {op:'apply'} resolves to, driving the done state.">
 | Field | Type | Meaning | Example |

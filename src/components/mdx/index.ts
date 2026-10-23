@@ -55,4 +55,4 @@ export const MDX_COMPONENTS: Record<string, ComponentType<any>> = {
   h2: H2,
 };
 
-export { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/component-vocabulary";
+export { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/render/component-vocabulary";

@@ -4,15 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileWarning, Loader2, ShieldCheck, Wrench } from "lucide-react";
-import type { MalformedPage } from "@/lib/wiki/format-health";
-import { runGeneration } from "@/lib/wiki/gen-events";
+import type { MalformedPage } from "@/lib/wiki/render/format-health";
+import { runGeneration } from "@/lib/wiki/generate/gen-events";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/publish/checkout-refusal";
 import type { Agent } from "./use-agents";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 import { confirmMissingEvidenceLabel } from "./vocab";

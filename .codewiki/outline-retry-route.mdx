@@ -28,37 +28,37 @@ references:
     body_hash: 926bb85aac56becb
     signature_hash: fb335ce7f13e3b3f
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/planning-lifecycle.ts
+    path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: retryOutlinePage
     body_hash: a795ea9e6d2ff68a
     signature_hash: 7976a3dcdbb6f4f2
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: getAbortController
     body_hash: fef08aee40a8cc3a
     signature_hash: 784add437c7cafd4
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: newAbortController
     body_hash: 3d9b024688e8fac7
     signature_hash: 06337f3783e76e5a
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: retryOnePage
     body_hash: bd1d31d2f79cb42b
     signature_hash: 9ffcf87d713b1ea6
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: patchBatchPage
     body_hash: 8642047f267456ed
     signature_hash: 62c3deb76ba33523
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runOnePage
     body_hash: 797cc0c06c9f427d
     signature_hash: 46746d3059c4a86e
@@ -73,19 +73,19 @@ references:
     body_hash: 28aa35a5f2f97e80
     signature_hash: 2c38a42399a31626
 capabilities:
-  - path: src/lib/wiki/planning-lifecycle.ts
+  - path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: retryOutlinePage
     purpose: re-run a single failed batch page in place, guarded by phase and page status
     status: exported
     body_hash: a795ea9e6d2ff68a
     signature_hash: 7976a3dcdbb6f4f2
-  - path: src/lib/wiki/outline-batch.ts
+  - path: src/lib/wiki/planning/outline-batch.ts
     symbol: retryOnePage
     purpose: re-invoke page generation for one batch entry outside the main batch pump
     status: exported
     body_hash: bd1d31d2f79cb42b
     signature_hash: 9ffcf87d713b1ea6
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve the active codebase and wiki directory for the current GUI project selection, tolerating an ungenerated wiki
     status: exported
@@ -97,7 +97,7 @@ capabilities:
     status: exported
     body_hash: a26a3a380a2692a8
     signature_hash: 8f4889d101efeea0
-  - path: src/lib/wiki/outline-state.ts
+  - path: src/lib/wiki/planning/outline-state.ts
     symbol: patchBatchPage
     purpose: merge a partial update into one batch page's state by id
     status: exported
@@ -149,7 +149,7 @@ throws its own 400 first.
 
 Unlike most mutating routes, `outline/retry` does **not** call
 <Citation path="src/app/api/http.ts" symbol="requireProjectTarget" />. It calls
-<Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> directly:
+<Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" /> directly:
 
 ```ts
 const { cwd, wikiDir } = await resolveAppWikiTarget();
@@ -175,7 +175,7 @@ registration.
 
 ## `retryOutlinePage`: the phase/status guards
 
-<Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="retryOutlinePage" /> is
+<Citation path="src/lib/wiki/planning/planning-lifecycle.ts" symbol="retryOutlinePage" /> is
 asynchronous at the boundary because agent resolution is awaited, but does all its phase and page validation before dispatching the retry. It runs three checks
 in order, each short-circuiting with a distinct `OpErrorCode`:
 
@@ -211,8 +211,8 @@ though the phase gate would have passed.
 </WorkedExample>
 
 Once both gates pass, `retryOutlinePage` checks the project's live
-<Citation path="src/lib/wiki/outline-state.ts" symbol="getAbortController" />. It calls
-<Citation path="src/lib/wiki/outline-state.ts" symbol="newAbortController" /> only when no live
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="getAbortController" />. It calls
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="newAbortController" /> only when no live
 controller exists (or the current one is aborted); replacing a controller during
 `batching` would abort unrelated in-flight pages. It then patches `runAgent`,
 since a retry may pick a different model or effort than the original batch used.
@@ -238,21 +238,21 @@ return ok(cwd); // accepted snapshot, taken before retryOnePage does anything
 ```
 
 The `OpResult` the route receives back is a snapshot taken **before**
-<Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> has done
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="retryOnePage" /> has done
 any work — the client learns the retry was accepted, then polls `/api/outline/state`
 to watch the page's status change.
 
-<Citation path="src/lib/wiki/outline-batch.ts" symbol="retryOnePage" /> itself:
+<Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="retryOnePage" /> itself:
 
 1. Reads the live `AbortController` for the project (the one `newAbortController`
    just installed) and throws if none exists — a defensive check, since
    `retryOutlinePage` always installs one first.
 2. Looks up the batch page by id again (throws if it's gone).
-3. Calls <Citation path="src/lib/wiki/outline-state.ts" symbol="patchBatchPage" />
+3. Calls <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="patchBatchPage" />
    to reset the row to `status: "running"`, clearing `error`, `errors`,
    `stdout`, and `finishedAt` — visually, the failed row flips back to running
    in place. **Phase stays `"summary"`** — this never re-enters `"batching"`.
-4. Calls the shared <Citation path="src/lib/wiki/outline-batch.ts" symbol="runOnePage" /> `runOnePage` helper (the same per-page routine the main
+4. Calls the shared <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runOnePage" /> `runOnePage` helper (the same per-page routine the main
    batch pump uses) with the project's abort signal, which drives
    `generatePage` and patches the row to its final `"done"` or `"failed"`
    state when generation completes.

@@ -8,7 +8,7 @@ generated_by:
   version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
+    path: src/lib/wiki/planning/outline-phase.ts
     symbol: canTransition
     body_hash: 745b6491a71834f9
     signature_hash: 30653ba7fd14500c
@@ -23,7 +23,7 @@ references:
     body_hash: 9b1fd6c13ba8a2d0
     signature_hash: 9271dc2114ae7c1e
   - kind: symbol
-    path: src/lib/wiki/planning-queue.ts
+    path: src/lib/wiki/planning/planning-queue.ts
     symbol: summarizePlanningQueue
     body_hash: 12574bf5f2515461
     signature_hash: cbdfa81c8323e163
@@ -33,7 +33,7 @@ references:
     body_hash: 23432126d3ba643a
     signature_hash: b44911bf50140193
 capabilities:
-  - path: src/lib/wiki/planning-queue.ts
+  - path: src/lib/wiki/planning/planning-queue.ts
     symbol: summarizePlanningQueue
     purpose: count ready/stale/updating proposals in the planning backlog for a set of eligible slices and live gap files, for a "ready to review" queue summary
     status: exported
@@ -45,7 +45,7 @@ capabilities:
     status: exported
     body_hash: 7b454152b8ac213b
     signature_hash: 5b1d39bb7dd88990
-  - path: src/lib/wiki/outline-phase.ts
+  - path: src/lib/wiki/planning/outline-phase.ts
     symbol: canTransition
     purpose: check whether moving the outline/planning state machine from one phase to another is a legal transition
     status: exported
@@ -95,7 +95,7 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
   note right of error : ErrorView`}
 />
 
-`ActionErrorBanner` and `CoverageScopeBanner` are not part of this phase switch — `PlanShell` overlays them above whichever view is active whenever their trigger condition holds (a failed action call, or a scope-carrying run outside `idle`), so a reader should think of them as banners, not states. Legal `from → to` moves are enforced by <Citation path="src/lib/wiki/outline-phase.ts" symbol="canTransition" />; `types.ts`'s <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> tells `PlanShell` when to stop polling (`idle`, `summary`, `error`).
+`ActionErrorBanner` and `CoverageScopeBanner` are not part of this phase switch — `PlanShell` overlays them above whichever view is active whenever their trigger condition holds (a failed action call, or a scope-carrying run outside `idle`), so a reader should think of them as banners, not states. Legal `from → to` moves are enforced by <Citation path="src/lib/wiki/planning/outline-phase.ts" symbol="canTransition" />; `types.ts`'s <Citation path="src/components/wiki/plan/types.ts" symbol="isTerminalPhase" /> tells `PlanShell` when to stop polling (`idle`, `summary`, `error`).
 
 ## ScopedPlanSkeleton
 
@@ -152,7 +152,7 @@ The top of the screen is an `AgentModelField` (<CrossLink id="01KY3W7ERDJ41J7TE0
 
 ### Ready-queue metrics and batch-size preset
 
-For a regeneration (`isRegen && queueSummary`), `IdleView` renders a queue panel backed by `PlanningQueueSummary` (`src/lib/wiki/planning-queue.ts`) — the aggregate `PlanShell`'s caller computes ahead of time via <Citation path="src/lib/wiki/planning-queue.ts" symbol="summarizePlanningQueue" /> from the persisted proposal backlog. Four of its seven fields are rendered through the small internal `QueueMetric` helper (label + `tabular-nums` value):
+For a regeneration (`isRegen && queueSummary`), `IdleView` renders a queue panel backed by `PlanningQueueSummary` (`src/lib/wiki/planning/planning-queue.ts`) — the aggregate `PlanShell`'s caller computes ahead of time via <Citation path="src/lib/wiki/planning/planning-queue.ts" symbol="summarizePlanningQueue" /> from the persisted proposal backlog. Four of its seven fields are rendered through the small internal `QueueMetric` helper (label + `tabular-nums` value):
 
 <DataShape name="PlanningQueueSummary" description="Aggregate counts over the proposal backlog, scoped to the slices eligible for the current wiki. IdleView renders four of these seven fields as QueueMetric tiles; remainingLiveGaps is shown separately as a header caption.">
 | Field | Type | Meaning | Shown as |

@@ -13,7 +13,7 @@ import {
 import { getJson } from "@/lib/http/action-result";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
-import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
+import type { CoveragePlanResult } from "@/lib/wiki/coverage/coverage-result";
 import type { Agent } from "../use-agents";
 import { ThroughputSummary } from "./ThroughputSummary";
 

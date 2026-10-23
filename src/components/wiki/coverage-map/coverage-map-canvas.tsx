@@ -11,7 +11,7 @@
  */
 
 import { useMemo, useState } from "react";
-import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage-map";
+import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage/coverage-map";
 import { TIER, shorten, tierOf } from "./coverage-map-theme";
 
 type PositionedNode = CoverageMapNode & { x: number; y: number };

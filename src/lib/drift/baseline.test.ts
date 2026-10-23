@@ -5,8 +5,8 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+import { openEvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
+import type { Placement } from "@/lib/wiki/citations/placement-summary";
 import { checkPageDrift } from "./check";
 import {
   baselineChangedSet,

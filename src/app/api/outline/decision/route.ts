@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 import {
   clearAllPlanningDecisions,
   hidePlanningProposal,
   restorePlanningDecision,
-} from "@/lib/wiki/planning-decision-ops";
+} from "@/lib/wiki/planning/planning-decision-ops";
 import { handle, parseJson } from "@/app/api/http";
 import { opResponse } from "../respond";
 

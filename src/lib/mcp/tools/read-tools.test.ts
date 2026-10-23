@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { PageFreshness } from "@/lib/wiki/page-freshness";
-import type { CapabilityHit } from "@/lib/wiki/capability-search";
-import { remedyInstruction } from "@/lib/wiki/placement-summary";
+import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
+import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
+import { remedyInstruction } from "@/lib/wiki/citations/placement-summary";
 import { capabilitySummary, freshnessNotice } from "./read-tools";
 
 const base: PageFreshness = {

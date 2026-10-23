@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { planningSnapshot } from "@/lib/wiki/planning-ops";
+import { planningSnapshot } from "@/lib/wiki/planning/planning-ops";
 import { handle, requireProjectTarget } from "@/app/api/http";
 
 export const runtime = "nodejs";

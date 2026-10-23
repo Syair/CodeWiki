@@ -8,12 +8,12 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: proposeConsolidation
     body_hash: 96975f32644d591e
     signature_hash: a1413c7f91df9afc
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyConsolidation
     body_hash: 4e2729f37bfcf134
     signature_hash: 1b7a0620cd95e034
@@ -28,42 +28,42 @@ references:
     body_hash: c1de7b8acdeccc8a
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: enrichProposal
     body_hash: a2e8460b68c4eb8c
     signature_hash: 2b5164ef2aee1122
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: consolidationStatus
     body_hash: de94b00c4963e31f
     signature_hash: 1282337a11401333
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyMerge
     body_hash: 7aee7e5e76f87935
     signature_hash: a7e42c3d69ece672
   - kind: symbol
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/links/crosslinks.ts
     symbol: rewriteCrossLinkId
     body_hash: 51c8e10d802b308b
     signature_hash: 3eb70c9c69cd79fc
   - kind: symbol
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publish/commit.ts
     symbol: commitStructuralChange
     body_hash: af9d5ce745d0cb76
     signature_hash: f7ec6f5d905e683c
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyReparent
     body_hash: 6336bb374f655915
     signature_hash: c4ed70a840c6ad98
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: isAncestor
     body_hash: 3601816e3d0f26a2
     signature_hash: 353c6e6108d03a06
   - kind: symbol
-    path: src/lib/wiki/consolidate.ts
+    path: src/lib/wiki/coverage/consolidate.ts
     symbol: pickParentByReferences
     body_hash: ef5a506761251f78
     signature_hash: d1da2e8b3b95636b
@@ -73,25 +73,25 @@ references:
     body_hash: b22dc669e89907c8
     signature_hash: 378b9eee931d0b4b
 capabilities:
-  - path: src/lib/wiki/consolidate.ts
+  - path: src/lib/wiki/coverage/consolidate.ts
     symbol: proposeConsolidation
     purpose: find duplicate and misfiled wiki pages to merge or re-file, based on which code files they cite
     status: exported
     body_hash: 96975f32644d591e
     signature_hash: a1413c7f91df9afc
-  - path: src/lib/wiki/consolidate-apply.ts
+  - path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyConsolidation
     purpose: apply an approved set of page merges and re-parents in the safe order, collecting per-op failures
     status: exported
     body_hash: 4e2729f37bfcf134
     signature_hash: 1b7a0620cd95e034
-  - path: src/lib/wiki/consolidate-apply.ts
+  - path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyMerge
     purpose: merge one wiki page into another — fold references, repoint inbound links and children, then delete the loser
     status: exported
     body_hash: 7aee7e5e76f87935
     signature_hash: a7e42c3d69ece672
-  - path: src/lib/wiki/consolidate-apply.ts
+  - path: src/lib/wiki/coverage/consolidate-apply.ts
     symbol: applyReparent
     purpose: move a wiki page under a new parent, rejecting moves that would create a cycle in the forest
     status: exported
@@ -109,13 +109,13 @@ capabilities:
     status: exported
     body_hash: a9142e7b86c3feed
     signature_hash: 6f58bb5485f6399c
-  - path: src/lib/wiki/commit.ts
+  - path: src/lib/wiki/publish/commit.ts
     symbol: commitStructuralChange
     purpose: persist changed wiki pages, delete removed slugs, and rebuild the routing map with writes-before-deletes ordering
     status: exported
     body_hash: af9d5ce745d0cb76
     signature_hash: f7ec6f5d905e683c
-  - path: src/lib/wiki/consolidate.ts
+  - path: src/lib/wiki/coverage/consolidate.ts
     symbol: pickParentByReferences
     purpose: pick the best forest parent for a page by finding the existing page whose citations most contain it
     status: exported
@@ -128,7 +128,7 @@ parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 
 Expansion grows leaf pages on demand; left unchecked the forest sprawls with near-duplicates and orphans. **Consolidation** is the counter-pressure. Three structural ops reshape the page forest without losing content: **merge** folds one page into another, **re-parent** files an orphan under a better parent, and **discard** throws away a page the reviewer rejected outright. Detection is cheap and pure; applying is serialized under the wiki write lock and commits writes before deletes, so a crash never dangles a link.
 
-The engine splits cleanly across three files: <Citation path="src/lib/wiki/consolidate.ts" symbol="proposeConsolidation" /> *detects* candidates from the routing map, <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" /> *applies* the ones the user approved, and <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> handles the human-initiated delete. The thin HTTP + marker layer is <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> (ADR-0015).
+The engine splits cleanly across three files: <Citation path="src/lib/wiki/coverage/consolidate.ts" symbol="proposeConsolidation" /> *detects* candidates from the routing map, <Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="applyConsolidation" /> *applies* the ones the user approved, and <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> handles the human-initiated delete. The thin HTTP + marker layer is <Citation path="src/app/api/consolidate/route.ts" symbol="POST" /> (ADR-0015).
 
 <Mermaid chart={`flowchart TD
   A[Routing map] --> B{proposeConsolidation}
@@ -155,32 +155,32 @@ The engine splits cleanly across three files: <Citation path="src/lib/wiki/conso
 
 Merges are resolved greedily, highest-score-first, so no page appears in two merges; pages consumed by a merge are excluded from re-parenting as both source and target, so the two op-sets never contradict. Re-parent uses a two-tier bar: matches at or above the default `reparentThreshold` (`0.6`) are pre-selected (`confident: true`); weaker matches above the `suggestThreshold` floor (default `0.35`, capped so it never exceeds the confident bar) still surface as unchecked suggestions. Already-parented pages must also clear the configured improvement margin before moving; root pages do not.
 
-The detector is pure and deterministic — it only *proposes*, and it filters the ranked re-parent list to cycle-free edges before returning it. Candidates feed <Citation path="src/lib/wiki/consolidate.ts" symbol="enrichProposal" />, which resolves ids to page refs (title/slug/url) for the review UI, and an agent judges + the user approves before anything is applied (the proposal-gate).
+The detector is pure and deterministic — it only *proposes*, and it filters the ranked re-parent list to cycle-free edges before returning it. Candidates feed <Citation path="src/lib/wiki/coverage/consolidate.ts" symbol="enrichProposal" />, which resolves ids to page refs (title/slug/url) for the review UI, and an agent judges + the user approves before anything is applied (the proposal-gate).
 
 <Note type="info" title="When is consolidation due?">
-<Citation path="src/lib/wiki/consolidate.ts" symbol="consolidationStatus" /> tracks accumulation: it compares the current page count against the baseline recorded at the last consolidation, and reports <code>due: true</code> once enough pages have piled up (default threshold `5`). A freshly-generated wiki has no baseline, so its first consolidation doubles as the id/parent migration.
+<Citation path="src/lib/wiki/coverage/consolidate.ts" symbol="consolidationStatus" /> tracks accumulation: it compares the current page count against the baseline recorded at the last consolidation, and reports <code>due: true</code> once enough pages have piled up (default threshold `5`). A freshly-generated wiki has no baseline, so its first consolidation doubles as the id/parent migration.
 </Note>
 
 ## Applying merges and re-parents
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" /> runs an approved proposal end to end. **Merges run first** — a merge consumes a page that a later re-parent might target, so doing them first keeps re-parent targets valid. Per-operation failures are recorded in `failed` and later approved operations still run; one bad op must not abort the approved remainder. Before the batch commit, the publication gate can reject a rewritten Page; that failure is reported as `publication` with no writes landed.
+<Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="applyConsolidation" /> runs an approved proposal end to end. **Merges run first** — a merge consumes a page that a later re-parent might target, so doing them first keeps re-parent targets valid. Per-operation failures are recorded in `failed` and later approved operations still run; one bad op must not abort the approved remainder. Before the batch commit, the publication gate can reject a rewritten Page; that failure is reported as `publication` with no writes landed.
 
 ### The merge ordering invariant
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> folds `dissolve` into `keep` in a **crash-safe order** — every write lands before the delete:
+<Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="applyMerge" /> folds `dissolve` into `keep` in a **crash-safe order** — every write lands before the delete:
 
 <StepList>
   <Step number={1} title="Union references">
     The dissolved page's citations are folded into the survivor with <code>unionReferences</code>, deduplicated so nothing is cited twice.
   </Step>
   <Step number={2} title="Repoint inbound links">
-    Every cross-link pointing at the dissolved id is rewritten to the keep id via <Citation path="src/lib/wiki/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
+    Every cross-link pointing at the dissolved id is rewritten to the keep id via <Citation path="src/lib/wiki/links/crosslinks.ts" symbol="rewriteCrossLinkId" /> — including links on the keep page itself.
   </Step>
   <Step number={3} title="Re-parent children">
     A child whose <code>parent</code> was the dissolved page is moved under the survivor, except when the survivor itself was that child: it inherits the dissolved page's parent (or becomes a root) to avoid a cycle.
   </Step>
   <Step number={4} title="Commit, delete last">
-    <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" /> writes the survivors, *then* deletes the dissolved slug, *then* rebuilds the routing map.
+    <Citation path="src/lib/wiki/publish/commit.ts" symbol="commitStructuralChange" /> writes the survivors, *then* deletes the dissolved slug, *then* rebuilds the routing map.
   </Step>
 </StepList>
 
@@ -188,10 +188,10 @@ The <CrossLink id="01KX0BCKHTK190XXT58G5H045G" page="Dissolve" /> glossary cover
 
 ### Re-parent rejects cycles
 
-<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyReparent" /> moves a page under a new parent, then commits just that one page. It refuses moves that would break the forest: a page can't be re-parented under itself, or under any of its own descendants. The guard is <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="isAncestor" />, which walks the parent chain looking for a cycle.
+<Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="applyReparent" /> moves a page under a new parent, then commits just that one page. It refuses moves that would break the forest: a page can't be re-parented under itself, or under any of its own descendants. The guard is <Citation path="src/lib/wiki/coverage/consolidate-apply.ts" symbol="isAncestor" />, which walks the parent chain looking for a cycle.
 
 <Note type="tip" title="Auto-filing new pages">
-The same subset signal is reused at generation time. <Citation path="src/lib/wiki/consolidate.ts" symbol="pickParentByReferences" /> picks the best forest parent for a freshly generated ad-hoc page — the existing page whose references most contain the new page's — instead of dropping it at the root.
+The same subset signal is reused at generation time. <Citation path="src/lib/wiki/coverage/consolidate.ts" symbol="pickParentByReferences" /> picks the best forest parent for a freshly generated ad-hoc page — the existing page whose references most contain the new page's — instead of dropping it at the root.
 </Note>
 
 ## Discard — the human's reject path
@@ -205,6 +205,6 @@ git is the undo for the delete itself, consistent with the consolidation merge �
 
 ## The shared structural tail
 
-All three ops end the same way. Each caller prepares changed Pages through the publication gate before entering <Citation path="src/lib/wiki/commit.ts" symbol="commitStructuralChange" />, the single home for the write-loop + map-rebuild idiom. Its load-bearing rule is **all writes land before any delete**, so a crash mid-commit never leaves an inbound link pointing at a page already gone. The map rebuild is awaited (not best-effort) so a write failure surfaces instead of silently returning success with a stale map.
+All three ops end the same way. Each caller prepares changed Pages through the publication gate before entering <Citation path="src/lib/wiki/publish/commit.ts" symbol="commitStructuralChange" />, the single home for the write-loop + map-rebuild idiom. Its load-bearing rule is **all writes land before any delete**, so a crash mid-commit never leaves an inbound link pointing at a page already gone. The map rebuild is awaited (not best-effort) so a write failure surfaces instead of silently returning success with a stale map.
 
 For how the repointed links and re-parented children relate as two distinct structures, see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />. For where consolidation sits in the broader lifecycle, see <CrossLink id="01KVVYBRAN5G7VRZAWZ8GA52H4" page="Page Generation, Growth & Indexing" />.

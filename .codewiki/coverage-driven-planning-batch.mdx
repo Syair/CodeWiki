@@ -18,46 +18,46 @@ references:
     body_hash: d35776fae331be5b
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     symbol: runOutlinePipeline
     body_hash: f0920220c5a179db
     signature_hash: 0e7d801cea84bdb4
   - kind: symbol
-    path: src/lib/wiki/outline-phase.ts
+    path: src/lib/wiki/planning/outline-phase.ts
     symbol: ALLOWED
     body_hash: c4ea0c939e6d7a24
     signature_hash: db9dd01548a5d885
 capabilities:
-  - path: src/lib/wiki/planning-ops.ts
+  - path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     purpose: start lifecycle-aware wiki Planning from a default, Coverage, Area, or Discovery intent
     status: exported
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
-  - path: src/lib/wiki/planning-slices.ts
+  - path: src/lib/wiki/planning/planning-slices.ts
     symbol: buildPlanningSlices
     purpose: enumerate deterministic planning slices from live Coverage gaps, import edges, Areas, and the Routing map
     status: exported
     body_hash: 50cd78299ec72b28
     signature_hash: d5ff94b1e926b49d
-  - path: src/lib/wiki/planning-slices.ts
+  - path: src/lib/wiki/planning/planning-slices.ts
     symbol: selectPlanningSlices
     purpose: select a budget-bounded Area-diverse set of planning slices with novelty-aware fill
     status: exported
     body_hash: 09da68cac7e7138e
     signature_hash: 67a78bbf000f78da
-  - path: src/lib/wiki/scout-run.ts
+  - path: src/lib/wiki/planning/scout-run.ts
     symbol: runScouts
     purpose: run Planning slices through scout Agents with bounded concurrency and per-slice results
     status: exported
     body_hash: 1b34f04c47f98411
     signature_hash: 00e0f027d171166f
-  - path: src/lib/wiki/merge-run.ts
+  - path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     purpose: merge scout candidates and Handoffs into a deduplicated budget-capped Page proposal set
     status: exported
@@ -119,7 +119,7 @@ The pieces this page stitches together each have their own dedicated page: <Cros
 On `/wiki/coverage`, <Citation path="src/components/wiki/coverage-dashboard.tsx" symbol="CoverageDashboard" /> renders the live Gap list and, whenever `gaps.length > 0`, a **Plan next coverage batch** link pointing at `/wiki/plan?scope=coverage`. The action's whole premise is that it considers the *entire* Gap list rather than a manually scoped subset — the plan screen posts straight to the coverage-batch endpoint with no file selection step.
 </Step>
 <Step number={2} title="The server starts the batch">
-`/wiki/plan` posts to <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> with the tagged Coverage intent. The route forwards optional `scoutBudget` and `pageBudget` overrides into the Planning Module's <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> interface. Budgets default to eight slices and eight Pages and are clamped server-side — the client never asserts which files or tiers to target.
+`/wiki/plan` posts to <Citation path="src/app/api/outline/start/route.ts" symbol="POST" /> with the tagged Coverage intent. The route forwards optional `scoutBudget` and `pageBudget` overrides into the Planning Module's <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> interface. Budgets default to eight slices and eight Pages and are clamped server-side — the client never asserts which files or tiers to target.
 </Step>
 <Step number={3} title="Live Coverage is recomputed, not read from a cache">
 `startPlanning` calls `buildCoverageGraph`, the same core traced in <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />, to get a fresh Coverage report plus the import edges and Routing map the slice builder needs. `startPlanning` also refreshes the proposal backlog against the live gaps. When ready backlog proposals cover the current scope, it seeds them into state, moves through `outlining` to `review`, and queues eligible `aheadSlices` for non-blocking scout-ahead work; otherwise it prepares the selected slices for the pipeline. If there are no gaps, Planning returns an intentional no-work outcome rather than stranding the UI mid-run.
@@ -137,7 +137,7 @@ The Planning Module derives the frozen Coverage target set from the distinct see
 
 ## Scouting and merge
 
-`runOutlinePipeline` (<Citation path="src/lib/wiki/outline-run.ts" symbol="runOutlinePipeline" />) uses `preparedRun.kind` to recognize a `batch` (or `area`) run and takes the explicit-target branch: it skips the survey pass entirely (the target set is already explicit), seeds one `queued` `ScoutState` per selected slice, and calls `runScouts` — bounded to at most three concurrent Area/Boundary scout agents, each turning one slice into page candidates plus opportunistic Handoffs. Full detail on that wave, its cache, and the scout/merge contract lives in <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Scout run over planning slices" /> and <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />.
+`runOutlinePipeline` (<Citation path="src/lib/wiki/planning/outline-run.ts" symbol="runOutlinePipeline" />) uses `preparedRun.kind` to recognize a `batch` (or `area`) run and takes the explicit-target branch: it skips the survey pass entirely (the target set is already explicit), seeds one `queued` `ScoutState` per selected slice, and calls `runScouts` — bounded to at most three concurrent Area/Boundary scout agents, each turning one slice into page candidates plus opportunistic Handoffs. Full detail on that wave, its cache, and the scout/merge contract lives in <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Scout run over planning slices" /> and <CrossLink id="01KYY6TRGDWKX64M41SMTRDM0Z" page="Merge synthesis" />.
 
 Once every scout settles, the successful results (failures are dropped — they were already surfaced live via each slice's `status`) go to a single `mergeScoutProposals` call, which dedups candidates across scouts, joins matching Handoffs into cross-Area Flow proposals, and caps the output to the batch's `pageBudget` — 6 to 10 proposals by default, so the reviewer never faces a raw dump of every scout's candidates. The completed run then best-effort folds the scouts' Handoffs into the persistent frontier and persists the merged proposals; if no draft Pages remain, it records a `no-proposals` outcome and transitions to `summary` instead of `review`.
 
@@ -147,7 +147,7 @@ Once every scout settles, the successful results (failures are dropped — they 
 
 ## Landing in the unchanged state machine
 
-This is the deliberate design point: the batch introduces **no new phase**. <Citation path="src/lib/wiki/outline-phase.ts" symbol="ALLOWED" /> is untouched — `idle -> surveying -> outlining -> review -> batching -> summary` stays exactly what COD-11's outline pipeline already had. A coverage batch is distinguished from a flat outline run purely by *data*: a prepared run whose `kind` is `batch`, together with the pipeline's `scouts: ScoutState[]` progress sub-state; the same prepared-run distinction handles Area-scoped runs.
+This is the deliberate design point: the batch introduces **no new phase**. <Citation path="src/lib/wiki/planning/outline-phase.ts" symbol="ALLOWED" /> is untouched — `idle -> surveying -> outlining -> review -> batching -> summary` stays exactly what COD-11's outline pipeline already had. A coverage batch is distinguished from a flat outline run purely by *data*: a prepared run whose `kind` is `batch`, together with the pipeline's `scouts: ScoutState[]` progress sub-state; the same prepared-run distinction handles Area-scoped runs.
 
 Concretely, `runOutlinePipeline` transitions `surveying -> outlining` as usual, runs the scout wave and merge pass entirely inside the `outlining` phase (scouting is informational progress, not a phase of its own — see the note below), and persists the merged proposals. If `draftPages` is non-empty, it calls `transitionPhase(projectPath, "review")`; if no draft Pages remain, it records a `no-proposals` outcome and transitions directly to `summary`. The review path's approve-subset, `batching`, and `summary` are exactly the machinery every other outline run already uses — cancellation, retry, estimated impact, and the live actual-Coverage delta all apply unmodified.
 

@@ -23,12 +23,12 @@ references:
     body_hash: 9e220ce7c4a3a6e1
     signature_hash: fbe4db647f9b9158
   - kind: symbol
-    path: src/lib/wiki/coverage-result.ts
+    path: src/lib/wiki/coverage/coverage-result.ts
     symbol: CoveragePlanResult
     body_hash: 38f722d11242279f
     signature_hash: 41fffc02bb129ca9
   - kind: symbol
-    path: src/lib/wiki/coverage-result.ts
+    path: src/lib/wiki/coverage/coverage-result.ts
     symbol: computeCoveragePlanResult
     body_hash: 2096d816c24230c7
     signature_hash: 9480dcab54c22ebc
@@ -38,7 +38,7 @@ references:
     body_hash: 86150d6ff0a32a6a
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: PlanningOutcome
     body_hash: ab5de91bd5c0a302
     signature_hash: a04a1d1341d19e68
@@ -53,7 +53,7 @@ references:
     body_hash: 23432126d3ba643a
     signature_hash: b44911bf50140193
 capabilities:
-  - path: src/lib/wiki/coverage-result.ts
+  - path: src/lib/wiki/coverage/coverage-result.ts
     symbol: computeCoveragePlanResult
     purpose: compute the actual Coverage delta (closed/remaining/vanished targets, before/after Documented totals) for a scoped plan run against a freshly built CoverageReport
     status: exported
@@ -108,7 +108,7 @@ parent: 01KVVYE87WH82JZ5H6F9FZ3025
 
 ### Fetch and re-fetch
 
-On mount, and again whenever it needs to re-measure, the panel calls `GET /api/outline/coverage-result` with `cache: "no-store"`. That route (<Citation path="src/app/api/outline/coverage-result/route.ts" symbol="GET" />) accepts an optional `cwd` query parameter, resolves that project target (or the active `WikiTarget` when `cwd` is omitted), and calls the server-side `coveragePlanResult` op, which recomputes live Coverage from current source and diffs it against the run's snapshotted baseline via <Citation path="src/lib/wiki/coverage-result.ts" symbol="computeCoveragePlanResult" />. A non-OK response (for example, 400 if the current run wasn't launched from Coverage) sets an error string instead of a result; any thrown error (network failure, bad JSON) falls back to the same generic "Couldn't measure Coverage impact." message.
+On mount, and again whenever it needs to re-measure, the panel calls `GET /api/outline/coverage-result` with `cache: "no-store"`. That route (<Citation path="src/app/api/outline/coverage-result/route.ts" symbol="GET" />) accepts an optional `cwd` query parameter, resolves that project target (or the active `WikiTarget` when `cwd` is omitted), and calls the server-side `coveragePlanResult` op, which recomputes live Coverage from current source and diffs it against the run's snapshotted baseline via <Citation path="src/lib/wiki/coverage/coverage-result.ts" symbol="computeCoveragePlanResult" />. A non-OK response (for example, 400 if the current run wasn't launched from Coverage) sets an error string instead of a result; any thrown error (network failure, bad JSON) falls back to the same generic "Couldn't measure Coverage impact." message.
 
 The re-fetch trigger is a derived string, `batchSig`, built by mapping every page in `state.batch` to `` `${p.id}:${p.status}` `` and joining them. `batchSig` is a dependency of the `useEffect` that calls `load()`, alongside `load` itself (which is memoized with `useCallback` and has no other dependencies). Because `batchSig` only changes when some page's `id:status` pair changes — not on every render — the effect only re-fires when a queued page's status actually transitions, most commonly when a **retry** flips a `failed` page to `done`. This is why the panel is described as "live": the reader can retry a failed page from `BatchProgressView` below and watch the impact numbers above update to reflect that Retry, without a manual refresh.
 
@@ -118,7 +118,7 @@ The re-fetch is keyed on *terminal composition change*, not on time or polling. 
 
 ### The CoveragePlanResult shape
 
-The panel renders directly off the fetched `CoveragePlanResult` (defined in <Citation path="src/lib/wiki/coverage-result.ts" symbol="CoveragePlanResult" />):
+The panel renders directly off the fetched `CoveragePlanResult` (defined in <Citation path="src/lib/wiki/coverage/coverage-result.ts" symbol="CoveragePlanResult" />):
 
 <DataShape name="CoveragePlanResult" description="The actual Coverage delta for a scoped Plan run, computed server-side after the batch reaches its terminal state.">
 | Field | Type | Meaning | Example |
@@ -151,7 +151,7 @@ When `remaining > 0` and `canReplan` is true, the panel renders a "Plan `N` rema
 
 ## NoWorkSummary
 
-<Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="NoWorkSummary" /> renders when `state.outcome` is set — the run's `PlanningOutcome` (defined in <Citation path="src/lib/wiki/outline-state.ts" symbol="PlanningOutcome" />) is a discriminated union with two `kind`s, each producing a distinct terminal message:
+<Citation path="src/components/wiki/plan/SummaryView.tsx" symbol="NoWorkSummary" /> renders when `state.outcome` is set — the run's `PlanningOutcome` (defined in <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="PlanningOutcome" />) is a discriminated union with two `kind`s, each producing a distinct terminal message:
 
 - **`"no-gaps"`** (`caughtUp = true`) — heading "Coverage is caught up". Body: "All `{files}` source files are accounted for; `{documented}` are Documented." This is the state where every file in the universe is `documented`, `mapped`, or intentionally excluded — there is nothing left for Coverage-driven Planning to target.
 - **`"no-proposals"`** (`caughtUp = false`) — heading "No coherent new Pages found". Body: "Planning considered `{gapsConsidered}` gap(s), but scouts found no useful new Page or every candidate was already covered" plus, if `hiddenByDecisions > 0`, a parenthetical "(`N` hidden by your decisions)". This is the state where gaps existed but scouting/synthesis produced nothing worth generating, or the reader had already dismissed the remaining candidates.

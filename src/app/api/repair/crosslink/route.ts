@@ -9,8 +9,8 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { repairCrossLink } from "@/lib/wiki/crosslink-repair";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
+import { repairCrossLink } from "@/lib/wiki/freshness/crosslink-repair";
 import { internalError, jsonError } from "@/app/api/http";
 
 export const runtime = "nodejs";

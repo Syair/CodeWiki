@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { jsonError } from "@/app/api/http";
 

@@ -15,11 +15,11 @@ import {
   CrossLinkProvider,
   type CitationRef,
 } from "@/components/mdx";
-import type { PageSummary } from "@/lib/wiki/read";
-import type { Frontmatter } from "@/lib/wiki/schema";
-import { roleOf } from "@/lib/wiki/schema";
+import type { PageSummary } from "@/lib/wiki/page/read";
+import type { Frontmatter } from "@/lib/wiki/page/schema";
+import { roleOf } from "@/lib/wiki/page/schema";
 import type { DriftReport } from "@/lib/drift/check";
-import type { RelatedPageView } from "@/lib/wiki/related";
+import type { RelatedPageView } from "@/lib/wiki/links/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
 import { OrganizeModal } from "./organize-modal";
@@ -28,16 +28,16 @@ import { CategoryIndex } from "./category-index";
 import { SelectionToolbar } from "./selection-toolbar";
 import { SCROLL_HEADING_EVENT } from "./command-palette";
 import { STATE_BADGE, STATE_DOT } from "./vocab";
-import { pageFileLabel } from "@/lib/wiki/page-location";
+import { pageFileLabel } from "@/lib/wiki/page/page-location";
 import { DriftBanner } from "./drift-banner";
-import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness-summary";
-import { freshnessAnchor } from "@/lib/wiki/lag";
-import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import type { FreshnessVerdict } from "@/lib/wiki/freshness/freshness-verdict";
+import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness/freshness-summary";
+import { freshnessAnchor } from "@/lib/wiki/freshness/lag";
+import type { CheckoutRemedyNotice } from "@/lib/wiki/citations/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
-import { pageUrl } from "@/lib/wiki/page-url";
-import { headingSlug } from "@/lib/wiki/heading-anchor";
+import { pageUrl } from "@/lib/wiki/page/page-url";
+import { headingSlug } from "@/lib/wiki/render/heading-anchor";
 
 type Props = {
   slug: string;

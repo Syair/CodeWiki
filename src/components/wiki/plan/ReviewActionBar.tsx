@@ -7,7 +7,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { PlanImpactEstimate } from "@/lib/wiki/coverage-estimate";
+import type { PlanImpactEstimate } from "@/lib/wiki/coverage/coverage-estimate";
 import type { Agent } from "../use-agents";
 import type { OutlineStateSnapshot } from "./types";
 

@@ -9,10 +9,10 @@ let dir = "";
 // The route resolves its target through the multi-project registry and the
 // reverse index; neither is under test here, so both are stubbed to keep this
 // about the highlighting payload the reader consumes.
-vi.mock("@/lib/wiki/target", () => ({
+vi.mock("@/lib/wiki/runtime/target", () => ({
   resolveAppWikiTarget: async () => ({ cwd: dir, wikiDir: join(dir, ".codewiki") }),
 }));
-vi.mock("@/lib/wiki/routing-map", () => ({
+vi.mock("@/lib/wiki/page/routing-map", () => ({
   citingPagesFor: async () => [],
 }));
 

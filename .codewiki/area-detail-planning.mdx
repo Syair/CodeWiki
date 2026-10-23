@@ -18,7 +18,7 @@ references:
     body_hash: 980f38fa43d922fd
     signature_hash: 2deb2841372927ed
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
@@ -33,94 +33,94 @@ references:
     body_hash: 011abac33c89f76e
     signature_hash: bbdf28b05e77f975
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: PlanningScope
     body_hash: 812c4dd0d65bf41b
     signature_hash: 6a545002be1bdf7e
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
   - kind: symbol
-    path: src/lib/wiki/area-files.ts
+    path: src/lib/wiki/coverage/area-files.ts
     symbol: areaFilesFromReferences
     body_hash: 205facdedc8d7148
     signature_hash: 2d374d56d18143ca
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: CoverageSnapshot
     body_hash: 7f2528f215e2ed24
     signature_hash: f1a1a4d32f8cf9d0
   - kind: symbol
-    path: src/lib/wiki/planning-lifecycle.ts
+    path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: approveOutlineWithBacklog
     body_hash: e2abdf629902aa0e
     signature_hash: 7c3f9e913acf1513
   - kind: symbol
-    path: src/lib/wiki/planning-lifecycle.ts
+    path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: approveOutline
     body_hash: f4676c52ef2068a6
     signature_hash: 479121b636460c6c
   - kind: symbol
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
 capabilities:
-  - path: src/lib/wiki/schema.ts
+  - path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     purpose: resolve a Page's structural role from frontmatter
     status: exported
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
-  - path: src/lib/wiki/area-files.ts
+  - path: src/lib/wiki/coverage/area-files.ts
     symbol: areaFilesFromReferences
     purpose: recover the source files an Area overview claims from its citations
     status: exported
     body_hash: 205facdedc8d7148
     signature_hash: 2d374d56d18143ca
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     purpose: compute live Coverage with import graph and routing-map data for planning
     status: exported
     body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
-  - path: src/lib/wiki/planning-ops.ts
+  - path: src/lib/wiki/planning/planning-ops.ts
     symbol: startPlanning
     purpose: start Area-scoped planning from an Area slug and live Coverage gaps
     status: exported
     body_hash: 9b2650fb19e013e5
     signature_hash: e9bc2139e0fef0c3
-  - path: src/lib/wiki/planning-lifecycle.ts
+  - path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: approveOutlineWithBacklog
     purpose: recheck planning evidence before generating selected pages
     status: exported
     body_hash: e2abdf629902aa0e
     signature_hash: 7c3f9e913acf1513
-  - path: src/lib/wiki/planning-lifecycle.ts
+  - path: src/lib/wiki/planning/planning-lifecycle.ts
     symbol: approveOutline
     purpose: queue selected reviewed pages under their Area parent
     status: exported
     body_hash: f4676c52ef2068a6
     signature_hash: 479121b636460c6c
-  - path: src/lib/wiki/outline-batch.ts
+  - path: src/lib/wiki/planning/outline-batch.ts
     symbol: runBatch
     purpose: run approved outline pages through bounded-concurrency generation
     status: exported
     body_hash: bd468b69c5aec9ef
     signature_hash: d51718a48b07b95e
-  - path: src/lib/wiki/generate-page.ts
+  - path: src/lib/wiki/generate/generate-page.ts
     symbol: generatePage
     purpose: generate and publish a validated Page with parent and provenance identity
     status: exported
@@ -164,7 +164,7 @@ An Area overview exposes `AreaDetailPanel` as its round-two deepening affordance
 
 ## Area-only placement
 
-`ReaderShell` inserts the panel after the page metadata and before the rendered body. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> Its branch renders the affordance only when `roleOf(frontmatter)` returns `area`; Category pages take their index path, while content Pages render neither structural affordance. <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" />
+`ReaderShell` inserts the panel after the page metadata and before the rendered body. <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" /> Its branch renders the affordance only when `roleOf(frontmatter)` returns `area`; Category pages take their index path, while content Pages render neither structural affordance. <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" />
 
 Because `roleOf` gives an explicit role precedence and infers `area` only for a legacy unstamped `overview`, placement is role-driven rather than based on a particular reading type. A detail `Page` can be a flow, module, or glossary and still remains content. See <CrossLink id="01KXKQA7NBYE51F3R847PF27KR" page="Role vs. type — the ADR-0032 split" /> for the structural distinction.
 
@@ -176,17 +176,17 @@ The panel builds this launch-only URL, URL-encoding the current reader slug:
 
 `PlanPage` parses `scope` and `slug` and passes an Area-scoped launch descriptor to `PlanShell`. <Citation path="src/app/(app)/wiki/plan/page.tsx" symbol="PlanPage" /> When the Plan client has loaded its state and an Agent is available, `PlanShell` posts `{ kind: "area", slug }` to `/api/outline/start`. It latches the launch once and removes the query with `history.replaceState`, so a refresh does not start the same run again. <Citation path="src/components/wiki/plan/PlanShell.tsx" symbol="PlanShell" />
 
-The active scope then lives in the server-side `PlanningScope`, not in the URL. <Citation path="src/lib/wiki/outline-state.ts" symbol="PlanningScope" /> The URL therefore selects the planning intent; it does not authorize or invoke Page generation.
+The active scope then lives in the server-side `PlanningScope`, not in the URL. <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="PlanningScope" /> The URL therefore selects the planning intent; it does not authorize or invoke Page generation.
 
 ## Live Coverage scope
 
-`startPlanning` resolves the supplied slug to an existing Area overview, verifies its Area role and immutable Page id, and recovers its claimed source files from the overview’s references through `areaFilesFromReferences`. <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> <Citation path="src/lib/wiki/area-files.ts" symbol="areaFilesFromReferences" /> The underlying jurisdiction record is explained in <CrossLink id="01M0JDW1N771R8MQNHQK7B10EB" page="Area file-reference ledger" />.
+`startPlanning` resolves the supplied slug to an existing Area overview, verifies its Area role and immutable Page id, and recovers its claimed source files from the overview’s references through `areaFilesFromReferences`. <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> <Citation path="src/lib/wiki/coverage/area-files.ts" symbol="areaFilesFromReferences" /> The underlying jurisdiction record is explained in <CrossLink id="01M0JDW1N771R8MQNHQK7B10EB" page="Area file-reference ledger" />.
 
-The planner then calls `buildCoverageGraph`, which computes the current Coverage report together with the import graph and routing map. <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageGraph" /> The Area target is the intersection of the overview’s claimed files and the report’s non-Documented `gaps`: both `mapped` files, claimed only by the Area overview, and `unmapped` files, claimed by no Page, are eligible. The Area target is capped at 40 files and does not widen into cross-Area flow work.
+The planner then calls `buildCoverageGraph`, which computes the current Coverage report together with the import graph and routing map. <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="buildCoverageGraph" /> The Area target is the intersection of the overview’s claimed files and the report’s non-Documented `gaps`: both `mapped` files, claimed only by the Area overview, and `unmapped` files, claimed by no Page, are eligible. The Area target is capped at 40 files and does not widen into cross-Area flow work.
 
 An Area reference is jurisdiction, not authored documentation. A file cited only by the overview remains `mapped`; after an approved detail Page publishes an authored citation for it, live Coverage can classify it as `documented`. The full tier computation belongs to <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" />.
 
-That launch contract is the `CoverageSnapshot` type. <Citation path="src/lib/wiki/outline-state.ts" symbol="CoverageSnapshot" />
+That launch contract is the `CoverageSnapshot` type. <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="CoverageSnapshot" />
 
 <DataShape name="CoverageSnapshot" description="The launch-time Coverage facts carried through an Area-scoped planning run.">
 | Field | Type | Meaning | Example |
@@ -200,9 +200,9 @@ That launch contract is the `CoverageSnapshot` type. <Citation path="src/lib/wik
 
 ## Review boundary and published parentage
 
-Planning produces draft proposals, not wiki Pages. Before generation, `approveOutlineWithBacklog` refreshes the proposal evidence against a newly computed Coverage graph and refuses selections whose evidence is no longer ready. <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutlineWithBacklog" /> This is the server-side enforcement of the panel’s review-before-generation promise.
+Planning produces draft proposals, not wiki Pages. Before generation, `approveOutlineWithBacklog` refreshes the proposal evidence against a newly computed Coverage graph and refuses selections whose evidence is no longer ready. <Citation path="src/lib/wiki/planning/planning-lifecycle.ts" symbol="approveOutlineWithBacklog" /> This is the server-side enforcement of the panel’s review-before-generation promise.
 
-After the reviewer selects Page ids, `approveOutline` seeds only those rows, assigns the Area overview’s id as each row’s `parent`, and moves the run into batching. <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" /> `runBatch` then invokes the approved generation work, passing the explicit parent through to `generatePage`. <Citation path="src/lib/wiki/outline-batch.ts" symbol="runBatch" /> <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+After the reviewer selects Page ids, `approveOutline` seeds only those rows, assigns the Area overview’s id as each row’s `parent`, and moves the run into batching. <Citation path="src/lib/wiki/planning/planning-lifecycle.ts" symbol="approveOutline" /> `runBatch` then invokes the approved generation work, passing the explicit parent through to `generatePage`. <Citation path="src/lib/wiki/planning/outline-batch.ts" symbol="runBatch" /> <Citation path="src/lib/wiki/generate/generate-page.ts" symbol="generatePage" />
 
 For a newly generated detail Page, the generator resolves that explicit parent and defaults its publication identity to `provenance: "outline"`. The durable result is therefore an authored child of the Area overview whose origin records the top-down outline path. Opening the panel prepares evidence, approval creates the generation queue, and publication creates the actual `outline`-provenanced child `Page`.
 

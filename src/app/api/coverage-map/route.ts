@@ -4,9 +4,9 @@ import {
   buildCoverageGraph,
   createCoverageGraphSnapshot,
   getCoverageGraphSnapshot,
-} from "@/lib/wiki/coverage";
-import { buildCoverageMapView } from "@/lib/wiki/coverage-map";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+} from "@/lib/wiki/coverage/coverage";
+import { buildCoverageMapView } from "@/lib/wiki/coverage/coverage-map";
+import { resolveAppWikiTarget } from "@/lib/wiki/runtime/target";
 
 export const dynamic = "force-dynamic";
 

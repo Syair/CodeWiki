@@ -13,22 +13,22 @@ references:
     body_hash: 2af829eed27dae9f
     signature_hash: 42f9fc4fa89aa740
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/wiki-index.ts
+    path: src/lib/wiki/page/wiki-index.ts
     symbol: loadWikiPagesCached
     body_hash: 23c6b13e09b2e6ad
     signature_hash: 2d9be39da3565396
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/page/wiki-pages.ts
     symbol: loadWikiPages
     body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/page/wiki-pages.ts
     symbol: listPagesWithFrontmatter
     body_hash: bd1f2ccd80771ff2
     signature_hash: 4d93f1b49079d089
@@ -53,19 +53,19 @@ references:
     body_hash: 0fb9c3fe5e1db31f
     signature_hash: cfb30a63ddab31ce
 capabilities:
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase and wiki directory the current GUI request targets
     status: exported
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
-  - path: src/lib/wiki/wiki-index.ts
+  - path: src/lib/wiki/page/wiki-index.ts
     symbol: loadWikiPagesCached
     purpose: read every wiki page's frontmatter+body once per server render, shared across components
     status: exported
     body_hash: 23c6b13e09b2e6ad
     signature_hash: 2d9be39da3565396
-  - path: src/lib/wiki/wiki-pages.ts
+  - path: src/lib/wiki/page/wiki-pages.ts
     symbol: listPagesWithFrontmatter
     purpose: derive the flat sidebar-ready page list (title, type, role, parent) from a page read
     status: exported
@@ -99,17 +99,17 @@ This is the **nested** layout beneath the app's top-bar chrome. For the logo, gl
 
 ## Resolving the target
 
-The layout's first step is <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" />, which returns a `WikiTarget` — `{ cwd, wikiDir }` plus the selected `project` when available — for the process's currently selected project. It reads the registry-current project (honoring an `outputPath` override), or falls back to an in-repo `.codewiki/` for dev mode. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution contract and its sibling agent-facing adapter.
+The layout's first step is <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" />, which returns a `WikiTarget` — `{ cwd, wikiDir }` plus the selected `project` when available — for the process's currently selected project. It reads the registry-current project (honoring an `outputPath` override), or falls back to an in-repo `.codewiki/` for dev mode. See <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution contract and its sibling agent-facing adapter.
 
 `wikiDir` feeds the shared page read, while the resolved `project` supplies review-queue history; `cwd` isn't used directly by this layout.
 
 ## One shared page read (COD-47)
 
-`WikiLayout` reads the wiki page corpus through <Citation path="src/lib/wiki/wiki-index.ts" symbol="loadWikiPagesCached" /> instead of the plain <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> core. `loadWikiPagesCached` is `loadWikiPages` wrapped in React's `cache()`, which memoizes the result per server render (not per process) — every component that calls it during the same request/response cycle gets the identical array without re-walking the wiki directory.
+`WikiLayout` reads the wiki page corpus through <Citation path="src/lib/wiki/page/wiki-index.ts" symbol="loadWikiPagesCached" /> instead of the plain <Citation path="src/lib/wiki/page/wiki-pages.ts" symbol="loadWikiPages" /> core. `loadWikiPagesCached` is `loadWikiPages` wrapped in React's `cache()`, which memoizes the result per server render (not per process) — every component that calls it during the same request/response cycle gets the identical array without re-walking the wiki directory.
 
 This matters because the sidebar isn't the only consumer in the same render. `src/app/(app)/wiki/[slug]/page.tsx` — the routed page rendered as `children` right beside the sidebar — also calls `loadWikiPagesCached` to build its **related-pages rail**. Without the shared cache, a single page load would trigger two independent full-directory reads and parses of every `.mdx` file; with it, the disk walk happens once and both the sidebar and the rail derive from the same in-memory snapshot, so they can never disagree about which pages exist mid-render.
 
-The layout then derives the sidebar's flat list from that shared read via <Citation path="src/lib/wiki/wiki-pages.ts" symbol="listPagesWithFrontmatter" />, passing the already-loaded `pages` array so it reuses the read rather than triggering another one:
+The layout then derives the sidebar's flat list from that shared read via <Citation path="src/lib/wiki/page/wiki-pages.ts" symbol="listPagesWithFrontmatter" />, passing the already-loaded `pages` array so it reuses the read rather than triggering another one:
 
 ```ts
 const { wikiDir } = await resolveAppWikiTarget();

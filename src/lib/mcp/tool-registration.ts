@@ -1,6 +1,6 @@
 import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { WikiNotGeneratedError } from "@/lib/wiki/target";
+import { WikiNotGeneratedError } from "@/lib/wiki/runtime/target";
 import { McpUserError } from "@/lib/mcp/operations";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 

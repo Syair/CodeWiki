@@ -20,7 +20,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 
-vi.mock("@/lib/wiki/planning-ops", () => ({ planningSnapshot: ops.planningSnapshot }));
+vi.mock("@/lib/wiki/planning/planning-ops", () => ({ planningSnapshot: ops.planningSnapshot }));
 
 const { GET } = await import("./route");
 

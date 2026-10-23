@@ -8,35 +8,35 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: file
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/links/import-graph-cache.ts
     body_hash: 59f2a4925ac0ce7b
   - kind: symbol
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/links/import-graph-cache.ts
     symbol: ImportGraphArtifact
     body_hash: a0cb13ce0a398508
     signature_hash: 997ae1e7efb6343d
   - kind: symbol
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/links/import-graph-cache.ts
     symbol: readImportGraphArtifact
     body_hash: e10f68910dae16da
     signature_hash: 976e63f441c5677c
   - kind: symbol
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/links/import-graph-cache.ts
     symbol: writeImportGraphArtifact
     body_hash: e9014a0c6d7fdd93
     signature_hash: 832968bd7034d67f
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/runtime/layout.ts
     symbol: importGraphCachePath
     body_hash: 7b4188c0b05ec1b2
     signature_hash: 931eabfa4b00e655
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: loadImportGraph
     body_hash: 19dfcb503ff718c6
     signature_hash: c0fb570c1fb490a1
   - kind: symbol
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/wiki/citations/repository-content.ts
     symbol: importGraphContentIdentity
     body_hash: 416f93c672ee8d37
     signature_hash: 6b00f553d43c7792
@@ -51,25 +51,25 @@ references:
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
 capabilities:
-  - path: src/lib/wiki/import-graph-cache.ts
+  - path: src/lib/wiki/links/import-graph-cache.ts
     symbol: readImportGraphArtifact
     purpose: read and validate a persisted import-graph cache, returning null for missing or invalid data
     status: exported
     body_hash: e10f68910dae16da
     signature_hash: 976e63f441c5677c
-  - path: src/lib/wiki/import-graph-cache.ts
+  - path: src/lib/wiki/links/import-graph-cache.ts
     symbol: writeImportGraphArtifact
     purpose: write an import graph and per-file extraction memo to the local cache atomically
     status: exported
     body_hash: e9014a0c6d7fdd93
     signature_hash: 832968bd7034d67f
-  - path: src/lib/wiki/layout.ts
+  - path: src/lib/wiki/runtime/layout.ts
     symbol: importGraphCachePath
     purpose: locate the machine-local import-graph cache file for a wiki directory
     status: exported
     body_hash: 7b4188c0b05ec1b2
     signature_hash: 931eabfa4b00e655
-  - path: src/lib/wiki/repository-content.ts
+  - path: src/lib/wiki/citations/repository-content.ts
     symbol: importGraphContentIdentity
     purpose: compute the repository identity used to reuse an import-graph build
     status: exported
@@ -93,7 +93,7 @@ purpose: "Explains the machine-local import-graph persistence boundary: the v2 J
 parent: 01KWBCVHEZAJFWGD4V9XQKK929
 ---
 
-**Import-graph persistence** is the machine-local boundary for storing the file graph used by Coverage. `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="readImportGraphArtifact" />` validates and reads an artifact, while `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="writeImportGraphArtifact" />` serializes and publishes one.
+**Import-graph persistence** is the machine-local boundary for storing the file graph used by Coverage. `<Citation path="src/lib/wiki/links/import-graph-cache.ts" symbol="readImportGraphArtifact" />` validates and reads an artifact, while `<Citation path="src/lib/wiki/links/import-graph-cache.ts" symbol="writeImportGraphArtifact" />` serializes and publishes one.
 
 <AtAGlance
   purpose="Persist and reload the source import graph without making cache validity decisions."
@@ -105,7 +105,7 @@ parent: 01KWBCVHEZAJFWGD4V9XQKK929
 
 ## V2 artifact contract
 
-The runtime shape is `ImportGraphArtifact` <Citation path="src/lib/wiki/import-graph-cache.ts" symbol="ImportGraphArtifact" />. Its JSON representation is deliberately explicit so the finished graph and the extraction work needed to rebuild it can survive independently.
+The runtime shape is `ImportGraphArtifact` <Citation path="src/lib/wiki/links/import-graph-cache.ts" symbol="ImportGraphArtifact" />. Its JSON representation is deliberately explicit so the finished graph and the extraction work needed to rebuild it can survive independently.
 
 <DataShape name="ImportGraphArtifact v2" description="The on-disk import-graph cache contract.">
 | Field | Type | Meaning | Example |
@@ -117,7 +117,7 @@ The runtime shape is `ImportGraphArtifact` <Citation path="src/lib/wiki/import-g
 | `extraction` | record keyed by path | Per-file identity, extractor policy, language kind, and raw specifiers | `{"src/a.ts":{"identity":"blob:...","policy":"6","kind":"js","specifiers":["./b"]}}` |
 </DataShape>
 
-The in-memory `extraction` value is a `Map` keyed by repository path. On write, `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="writeImportGraphArtifact" />` converts that map with `Object.fromEntries`; on read, `<Citation path="src/lib/wiki/import-graph-cache.ts" symbol="readImportGraphArtifact" />` reconstructs it with `new Map(Object.entries(...))`. A path such as `__proto__` therefore remains ordinary map data rather than becoming prototype access.
+The in-memory `extraction` value is a `Map` keyed by repository path. On write, `<Citation path="src/lib/wiki/links/import-graph-cache.ts" symbol="writeImportGraphArtifact" />` converts that map with `Object.fromEntries`; on read, `<Citation path="src/lib/wiki/links/import-graph-cache.ts" symbol="readImportGraphArtifact" />` reconstructs it with `new Map(Object.entries(...))`. A path such as `__proto__` therefore remains ordinary map data rather than becoming prototype access.
 
 ## Fail-closed reads
 
@@ -131,7 +131,7 @@ The adapter validates that `policy` is present as a string, but it does not deci
 
 ## Cache location and publication
 
-`importGraphCachePath` <Citation path="src/lib/wiki/layout.ts" symbol="importGraphCachePath" /> resolves the artifact beneath the wiki directory's derived cache directory:
+`importGraphCachePath` <Citation path="src/lib/wiki/runtime/layout.ts" symbol="importGraphCachePath" /> resolves the artifact beneath the wiki directory's derived cache directory:
 
 `<wikiDir>/.cache/import-graph.json`
 
@@ -139,7 +139,7 @@ The adapter validates that `policy` is present as a string, but it does not deci
 
 ## Coverage-owned identity and reuse
 
-The adapter does not accept an expected key and does not compare one. `loadImportGraph` <Citation path="src/lib/wiki/coverage.ts" symbol="loadImportGraph" /> owns that decision: it obtains a graph-input identity from `importGraphContentIdentity` <Citation path="src/lib/wiki/repository-content.ts" symbol="importGraphContentIdentity" />, checks its process cache, and then compares the persisted artifact's `repositoryKey` with the current key.
+The adapter does not accept an expected key and does not compare one. `loadImportGraph` <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="loadImportGraph" /> owns that decision: it obtains a graph-input identity from `importGraphContentIdentity` <Citation path="src/lib/wiki/citations/repository-content.ts" symbol="importGraphContentIdentity" />, checks its process cache, and then compares the persisted artifact's `repositoryKey` with the current key.
 
 A matching key means the persisted `nodes` and `edges` describe the current graph inputs, so Coverage reuses the whole graph. A missing artifact or a key mismatch is a graph-cache miss, but a mismatched artifact can still supply its `extraction` map to `buildImportEdges`. Unchanged files whose identity, kind, and policy still match reuse their extracted specifiers; edited files are parsed again, while import resolution runs globally to account for additions, deletions, or changed targets.
 

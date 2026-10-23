@@ -6,7 +6,7 @@
  */
 
 import { parse, stringify } from "yaml";
-import { FrontmatterSchema, type Frontmatter } from "@/lib/wiki/schema";
+import { FrontmatterSchema, type Frontmatter } from "@/lib/wiki/page/schema";
 
 export type SplitPage = {
   /** Schema-validated view of the frontmatter. */

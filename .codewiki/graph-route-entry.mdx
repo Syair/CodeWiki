@@ -19,32 +19,32 @@ references:
       - 5
     body_hash: 085177ef1d0cedc4
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: buildPageGraphData
     body_hash: 71b8ff5a3d08e80e
     signature_hash: 09e4dc069e8e4872
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: PageGraphData
     body_hash: a8f51003c8c3dc46
     signature_hash: c0a2d1ca81d8b603
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: GraphNode
     body_hash: 5f67a489b34fe69b
     signature_hash: a8a2f2bd03564d5f
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: GraphEdge
     body_hash: dbc104f71c83fa17
     signature_hash: e1371435125d33fd
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: CitedFile
     body_hash: 0d96154d94e9de14
     signature_hash: 9e824c7b2315f45a
@@ -54,13 +54,13 @@ references:
     body_hash: 935cbb55e99f8031
     signature_hash: 4ae1b85fb11cd285
 capabilities:
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/runtime/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase/wiki directory the running app process is currently pointed at, honouring the project switcher and outputPath overrides
     status: exported
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/links/page-graph.ts
     symbol: buildPageGraphData
     purpose: compute the whole page-to-page link graph (nodes, edges, cited files, overlap edges) fresh from disk for a given wiki directory
     status: exported
@@ -86,13 +86,13 @@ parent: 01KX7PFNH95EF42Y5ZBTCSN8FF
 
 <StepList>
 <Step number={1} title="Resolve the WikiTarget">
-`GraphPage` calls <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> once at the request/render boundary to get a frozen `{ cwd, wikiDir }` snapshot for whichever codebase the app process is currently pointed at via the top-bar project switcher. In the no-override path, the resolver reads the current project once, so a later project-switcher change in another tab cannot move downstream readers onto a different target during this render; it still honours any `outputPath` override. This is the same GUI-facing resolver every other `/wiki/*` route uses; see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution chain.
+`GraphPage` calls <Citation path="src/lib/wiki/runtime/target.ts" symbol="resolveAppWikiTarget" /> once at the request/render boundary to get a frozen `{ cwd, wikiDir }` snapshot for whichever codebase the app process is currently pointed at via the top-bar project switcher. In the no-override path, the resolver reads the current project once, so a later project-switcher change in another tab cannot move downstream readers onto a different target during this render; it still honours any `outputPath` override. This is the same GUI-facing resolver every other `/wiki/*` route uses; see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" /> for the full resolution chain.
 </Step>
 <Step number={2} title="Read the URL view state">
 In parallel with step 1, the component awaits `searchParams` as a `Record<string, string | string[] | undefined>`. It converts that record with `searchParamsFrom` and parses the complete URL state — `focus`, `file`, `query`, type filters, drift, overlap, and hull toggles — with `parseGraphState(..., TYPE_ORDER)`. Both awaits still run together via `Promise.all`, so target resolution and request-state reading are concurrent.
 </Step>
 <Step number={3} title="Compute the page graph">
-Once `wikiDir` is known, `GraphPage` calls <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" />`(wikiDir)`, which loads the wiki's pages and routing map, scans every `<CrossLink>` in every page body, and returns a complete `PageGraphData` payload. The route then passes that result through `packGraphPayload` before handing it to the client — see the shape below.
+Once `wikiDir` is known, `GraphPage` calls <Citation path="src/lib/wiki/links/page-graph.ts" symbol="buildPageGraphData" />`(wikiDir)`, which loads the wiki's pages and routing map, scans every `<CrossLink>` in every page body, and returns a complete `PageGraphData` payload. The route then passes that result through `packGraphPayload` before handing it to the client — see the shape below.
 </Step>
 <Step number={4} title="Hand off to GraphView">
 The packed graph and parsed URL state render as the `GraphView` component, passed `data={data}` and `initialView={initialView}`, inside a `relative min-h-0 flex-1` wrapper `div` that gives the client shell a sized, positioned container to fill. The route also adds an `sr-only` `<h1>` labelled `Page graph` so the full-bleed canvas has a document-outline name. From here, `GraphPage`'s job is done.
@@ -127,7 +127,7 @@ The packed graph and parsed URL state render as the `GraphView` component, passe
 
 The file sets `export const dynamic = "force-dynamic"` at module scope. Next.js would otherwise be free to statically render this route at build time (or cache the render). The route reads request-specific URL view state, while the graph inputs come from the filesystem via `wikiDir`; `force-dynamic` keeps both the view state and filesystem-derived graph aligned on every request.
 
-That default would be wrong here. The page graph is a live derivative of whatever's currently on disk: pages get generated, merged, dissolved, and re-linked continuously (see <CrossLink id="01KYHE0H93E44PVDGBNQPC65DA" page="Content generation and indexing" />), and each of those writes should be visible on the very next graph load — not after a rebuild. <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> itself is documented as "computed at view time from the pages on disk," the same server-rendered-human-view rationale ADR-0016 gives for *not* materializing the graph into the committed routing map. `force-dynamic` is the route-level enforcement of that same decision: it opts the whole page out of static generation and full-route caching so every request re-runs steps 1–3 against the current filesystem state.
+That default would be wrong here. The page graph is a live derivative of whatever's currently on disk: pages get generated, merged, dissolved, and re-linked continuously (see <CrossLink id="01KYHE0H93E44PVDGBNQPC65DA" page="Content generation and indexing" />), and each of those writes should be visible on the very next graph load — not after a rebuild. <Citation path="src/lib/wiki/links/page-graph.ts" symbol="buildPageGraphData" /> itself is documented as "computed at view time from the pages on disk," the same server-rendered-human-view rationale ADR-0016 gives for *not* materializing the graph into the committed routing map. `force-dynamic` is the route-level enforcement of that same decision: it opts the whole page out of static generation and full-route caching so every request re-runs steps 1–3 against the current filesystem state.
 
 <Note type="info">
 This mirrors the drift dashboard's route, documented in <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />, which faces the identical problem — a view whose correctness depends on reflecting the *current* wiki, not a snapshot from whenever the app last built.
@@ -135,14 +135,14 @@ This mirrors the drift dashboard's route, documented in <CrossLink id="01KXMSHZZ
 
 ## The `PageGraphData` payload
 
-<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> builds the rich `PageGraphData` once per request. Before crossing the server/client boundary, `GraphPage` packs it with `packGraphPayload`; `GraphView` expands it with `unpackGraphPayload` once:
+<Citation path="src/lib/wiki/links/page-graph.ts" symbol="buildPageGraphData" /> builds the rich `PageGraphData` once per request. Before crossing the server/client boundary, `GraphPage` packs it with `packGraphPayload`; `GraphView` expands it with `unpackGraphPayload` once:
 
 <DataShape name="PageGraphData" description="The full page-graph shape before compact server/client packing.">
 | Field | Type | Meaning | Example |
 | --- | --- | --- | --- |
 | nodes | `GraphNode[]` | One entry per page in the routing map: id, slug, title, type, forest parent id, and whether it's an orphan (no inbound cross-link, Overview exempt) | `{ id: "01K...", slug: "graph-route-entry", title: "Graph route entry", type: "flow", parent: null, isOrphan: false }` |
 | edges | `GraphEdge[]` | Resolved, deduped, self-link-free `<CrossLink>` edges between page ids — the same scan `scanCrossLinks` produces for drift's graph-health check | `{ source: "01KA...", target: "01KB..." }` |
-| files | `CitedFile[]` | Code files cited by ≥1 graphed page, each with the ids of its citing pages — the reverse index powering the on-demand "code neighborhood" when a file is focused in `GraphView` | `{ path: "src/lib/wiki/page-graph.ts", pageIds: ["01KA...", "01KB..."] }` |
+| files | `CitedFile[]` | Code files cited by ≥1 graphed page, each with the ids of its citing pages — the reverse index powering the on-demand "code neighborhood" when a file is focused in `GraphView` | `{ path: "src/lib/wiki/links/page-graph.ts", pageIds: ["01KA...", "01KB..."] }` |
 | overlapEdges | `OverlapEdge[]` | Shared-citation pairs (cite the same code) that are *not* already cross-linked — a separate, toggleable "related but unlinked" layer | `{ a: "01KA...", b: "01KC...", weight: 3 }` |
 </DataShape>
 

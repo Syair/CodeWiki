@@ -2,13 +2,13 @@ import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import type { PlanningDecision } from "@/lib/wiki/planning/planning-decisions";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   acquireExpandLock,
   releaseExpandLock,
   withExpandLock,
-} from "../wiki/expand-lock";
+} from "@/lib/wiki/runtime/expand-lock";
 
 /**
  * `samePath` backs the ADR-0023 collision guard and migrate no-op check. These

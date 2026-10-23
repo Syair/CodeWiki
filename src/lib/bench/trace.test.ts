@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentToolObservation } from "@/lib/agents/agent";
 import { impactTraceSummary, planImpact } from "@/lib/drift/impact";
-import { decideAskRoute, FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
+import { decideAskRoute, FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/search/ask-routing";
 import { evidencePackSummary, selectEvidencePack } from "@/lib/evidence/pack";
 
 import {

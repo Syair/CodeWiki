@@ -4,7 +4,7 @@ import { Activity, AlertTriangle } from "lucide-react";
 import type {
   PlanningRunSummary,
   PlanningStageCost,
-} from "@/lib/wiki/planning-throughput";
+} from "@/lib/wiki/planning/planning-throughput";
 
 function duration(ms: number): string {
   if (ms < 1_000) return `${ms}ms`;

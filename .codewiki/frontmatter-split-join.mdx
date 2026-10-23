@@ -34,26 +34,26 @@ references:
       - 38
     body_hash: 4dec69f04e4f8918
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: FrontmatterSchema
     body_hash: fe079372c0b67e05
     signature_hash: 70dfa3e26592e101
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/page/read.ts
     symbol: parseFrontmatterScalars
     body_hash: c782ba6bd26800b6
     signature_hash: c0a5e2982c7cf69a
   - kind: file
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/page/save-page.ts
     body_hash: a20b44b33d7bb0ab
   - kind: file
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/page/routing-map.ts
     body_hash: 943e9465bac36459
   - kind: file
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generate/generate-page.ts
     body_hash: 3b773ca9ec1828b2
   - kind: file
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publish/commit.ts
     body_hash: 1108a8a285e0f608
   - kind: file
     path: src/lib/mcp/operations.ts
@@ -92,7 +92,7 @@ parent: 01KXKQG9NYZMYFR8BXY97PVZBV
 
 ## Why not the reader's scalar parser
 
-`src/lib/wiki/read.ts` exports `parseFrontmatterScalars`, a regex-based scrape that returns a flat `Record<string, string>` of top-level scalars. It's deliberately not a real YAML parser — it exists only so the sidebar and page-title lookups can cheaply read `title`/`type` without paying for a full parse.
+`src/lib/wiki/page/read.ts` exports `parseFrontmatterScalars`, a regex-based scrape that returns a flat `Record<string, string>` of top-level scalars. It's deliberately not a real YAML parser — it exists only so the sidebar and page-title lookups can cheaply read `title`/`type` without paying for a full parse.
 
 Drift, save, and indexing work need more than scalars: the full `references:` array (with nested `kind`/`path`/`symbol`/`lines` objects), the complete field set for schema validation, and — critically — the ability to **write the frontmatter back** after editing one field. `parseFrontmatterScalars` can't do any of that; it only reads. `frontmatter.ts` exists to cover that gap with the real `yaml` package (`parse`/`stringify`), wrapped so callers still get a "no valid frontmatter" signal instead of a thrown exception.
 

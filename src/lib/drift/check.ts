@@ -25,17 +25,17 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/citations/evidence-placement";
 import {
   summarizePagePlacement,
   UNPLACED,
   type CloneIdentity,
   type PagePlacementSummary,
   type Placement,
-} from "@/lib/wiki/placement-summary";
-import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+} from "@/lib/wiki/citations/placement-summary";
+import { roleOf, type Frontmatter, type Reference, type Role } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/runtime/target";
+import type { LoadedPage } from "@/lib/wiki/page/wiki-pages";
 import {
   baselineChangedSet,
   changedEntry,
@@ -680,7 +680,7 @@ export async function checkAllPagesDetailed(
 /** Read the wiki corpus lazily, so `drift/` keeps no eager edge into the page
  *  reader (the barrel is imported by the Live endpoint's bundle). */
 async function loadCorpus(wikiDir: string): Promise<LoadedPage[]> {
-  const { loadWikiPages } = await import("@/lib/wiki/wiki-pages");
+  const { loadWikiPages } = await import("@/lib/wiki/page/wiki-pages");
   return loadWikiPages(wikiDir);
 }
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement-summary";
+import { CHECKOUT_REMEDIES } from "@/lib/wiki/citations/placement-summary";
 
 /**
  * The shape `codewiki status --json` prints: the reading `/wiki/drift` shows

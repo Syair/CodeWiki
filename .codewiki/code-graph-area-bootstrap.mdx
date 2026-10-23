@@ -8,22 +8,22 @@ generated_by:
   version: null
 references:
   - kind: file
-    path: src/lib/wiki/page-completeness.ts
+    path: src/lib/wiki/render/page-completeness.ts
     body_hash: fc50c42454711212
   - kind: file
-    path: src/lib/wiki/page-structure.ts
+    path: src/lib/wiki/render/page-structure.ts
     body_hash: 49c4052fcd17d9a9
   - kind: file
-    path: src/lib/wiki/renderability.ts
+    path: src/lib/wiki/render/renderability.ts
     body_hash: bf850560047fbcb6
   - kind: file
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/page/save-page.ts
     body_hash: b6dc13e467d9ea35
   - kind: file
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/render/validate.ts
     body_hash: 41b76369a9ad3eb8
   - kind: file
-    path: src/lib/wiki/citation-references.ts
+    path: src/lib/wiki/citations/citation-references.ts
     body_hash: f30b6956836c965e
 id: 01KVVYDKKCYH7BVQH2V7XA6S04
 provenance: outline
@@ -82,13 +82,13 @@ capabilities:
     status: exported
     body_hash: 8b01ea419387879d
     signature_hash: 97242aa85c8ed67e
-  - path: src/lib/wiki/title-rule.ts
+  - path: src/lib/wiki/links/title-rule.ts
     symbol: flagRunbookTitle
     purpose: reject Page titles that read like runbooks instead of topic noun phrases
     status: exported
     body_hash: 1a8f65f6c51beaac
     signature_hash: ed2f3bf1aee3a24a
-  - path: src/lib/wiki/validate.ts
+  - path: src/lib/wiki/render/validate.ts
     symbol: validateComponents
     purpose: validate that generated MDX uses only the locked Component vocabulary
     status: exported
@@ -120,11 +120,11 @@ The pipeline has three structural stages, tied together by the one deep-module o
 
 ### Stage 3 — naming
 
-After `bootstrapCodeGraph` persists the `.clusters.json` artifact, <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> drives a naming agent through <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />, retrying on extraction, schema, or title-rule failures via the shared validate/retry loop. Valid names become `overview`-typed <Citation path="src/lib/wiki/outline-schema.ts" symbol="ProposedPage" /> roots via <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />, so Round 1 reuses the existing review and batch machinery rather than a parallel pipeline. Two shared rules guard quality throughout: <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" /> enforces topic-noun titles ("Page generation", not "Page generation flow"), and <Citation path="src/lib/wiki/validate.ts" symbol="validateComponents" /> gates generated MDX against the locked component allowlist.
+After `bootstrapCodeGraph` persists the `.clusters.json` artifact, <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> drives a naming agent through <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />, retrying on extraction, schema, or title-rule failures via the shared validate/retry loop. Valid names become `overview`-typed <Citation path="src/lib/wiki/planning/outline-schema.ts" symbol="ProposedPage" /> roots via <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />, so Round 1 reuses the existing review and batch machinery rather than a parallel pipeline. Two shared rules guard quality throughout: <Citation path="src/lib/wiki/links/title-rule.ts" symbol="flagRunbookTitle" /> enforces topic-noun titles ("Page generation", not "Page generation flow"), and <Citation path="src/lib/wiki/render/validate.ts" symbol="validateComponents" /> gates generated MDX against the locked component allowlist.
 
 ### Area Planning after bootstrap
 
-Once an Area overview exists, <Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> opens `/wiki/plan?scope=area&slug=...`. The unified <Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> interface validates that the target Page has `role: area`, recovers the Area's file set from the overview's References, derives live Coverage and Planning slices, and sends proposals through the shared review gate. Approved Pages inherit the Area overview's Page id as their `parent`.
+Once an Area overview exists, <Citation path="src/components/wiki/area-detail-panel.tsx" symbol="AreaDetailPanel" /> opens `/wiki/plan?scope=area&slug=...`. The unified <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> interface validates that the target Page has `role: area`, recovers the Area's file set from the overview's References, derives live Coverage and Planning slices, and sends proposals through the shared review gate. Approved Pages inherit the Area overview's Page id as their `parent`.
 
 <Note type="info" title="Validating the whole loop">
 <Citation path="scripts/validate-area-bootstrap.ts" symbol="snapshot" /> (COD-41) is the non-destructive bootstrap harness: it archives the repo into a throwaway git directory, then drives a real Agent through partitioning and naming, asserting the Area-count band, topic-noun titles, and overview roots.

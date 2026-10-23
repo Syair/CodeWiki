@@ -9,9 +9,9 @@ import type { Agent, AgentResult } from "@/lib/agents/agent";
 import { resolveDecisionProvider } from "@/lib/decisions/resolve";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import { evaluateDecisionChoices } from "@/lib/decisions/choices";
-import { buildFrontierDecisionRequest, compareFrontierAliases } from "@/lib/wiki/frontier-update";
-import { buildScoutPrompt, proposeSliceScout } from "@/lib/wiki/scout-run";
-import { prepareScoutContext } from "@/lib/wiki/scout-context-decisions";
+import { buildFrontierDecisionRequest, compareFrontierAliases } from "@/lib/wiki/planning/frontier-update";
+import { buildScoutPrompt, proposeSliceScout } from "@/lib/wiki/planning/scout-run";
+import { prepareScoutContext } from "@/lib/wiki/planning/scout-context-decisions";
 import { sha256Hex } from "@/lib/util/hash";
 import { fixturePairs, fixtureSlice, frontierCases, sourceFiles } from "./planning-decision-fixture";
 

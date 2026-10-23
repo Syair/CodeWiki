@@ -8,17 +8,17 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/expand-service.ts
+    path: src/lib/wiki/generate/expand-service.ts
     symbol: expandConcept
     body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - kind: symbol
-    path: src/lib/wiki/expand.ts
+    path: src/lib/wiki/generate/expand.ts
     symbol: findDuplicate
     body_hash: 3011766fa0988c33
     signature_hash: 99c4cbddb925de93
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
+    path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withExpandLock
     body_hash: a370a908bf247c3b
     signature_hash: 046b9b5e1372e2e9
@@ -28,12 +28,12 @@ references:
     body_hash: b2d021af897927b4
     signature_hash: 677eb0f9f3f5ba34
   - kind: symbol
-    path: src/lib/wiki/expand-lock.ts
+    path: src/lib/wiki/runtime/expand-lock.ts
     symbol: tryAcquireExpandLock
     body_hash: e81fae239439de38
     signature_hash: f212c4e71c220c4a
   - kind: symbol
-    path: src/lib/wiki/expand-service.ts
+    path: src/lib/wiki/generate/expand-service.ts
     symbol: ExpandConceptOptions
     body_hash: 442f39ad984967ec
     signature_hash: 6483c6012d254a63
@@ -43,7 +43,7 @@ references:
     body_hash: b18a58075d18fe34
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/page/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
@@ -53,29 +53,29 @@ references:
     body_hash: e37941d551ea5639
     signature_hash: 4452ee1499fffc8e
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/runtime/layout.ts
     symbol: expandLockDir
     body_hash: c30eced93973040c
     signature_hash: 73cb00c879abdfbf
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/runtime/layout.ts
     symbol: expandBudgetPath
     body_hash: c5bcfd2dac44c3fc
     signature_hash: 95fdad27e1781bdd
 capabilities:
-  - path: src/lib/wiki/expand-service.ts
+  - path: src/lib/wiki/generate/expand-service.ts
     symbol: expandConcept
     purpose: retrieve an existing page covering a concept or generate a new one as a child page, with cross-process dedup, locking, and rate limiting
     status: exported
     body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
-  - path: src/lib/wiki/expand.ts
+  - path: src/lib/wiki/generate/expand.ts
     symbol: findDuplicate
     purpose: check whether the wiki already has a page covering a concept by fuzzy title match before generating a duplicate
     status: exported
     body_hash: 3011766fa0988c33
     signature_hash: 99c4cbddb925de93
-  - path: src/lib/wiki/expand-lock.ts
+  - path: src/lib/wiki/runtime/expand-lock.ts
     symbol: withExpandLock
     purpose: run a critical section under a cross-process lock so independent wiki writers cannot race
     status: exported
@@ -92,7 +92,7 @@ provenance: outline
 parent: 01KVVYBRAN5G7VRZAWZ8GA52H4
 ---
 
-Every path that grows the wiki bottom-up — on demand, one concept at a time, anchored under a parent page — funnels through the same **retrieve-or-generate** critical section instead of each caller reimplementing dedup and locking. That shared section is `expandConcept` in <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />, plus a small family of primitives it composes (`findDuplicate`, `withExpandLock`, `chargeGenerationBudget`) that other write paths reuse individually.
+Every path that grows the wiki bottom-up — on demand, one concept at a time, anchored under a parent page — funnels through the same **retrieve-or-generate** critical section instead of each caller reimplementing dedup and locking. That shared section is `expandConcept` in <Citation path="src/lib/wiki/generate/expand-service.ts" symbol="expandConcept" />, plus a small family of primitives it composes (`findDuplicate`, `withExpandLock`, `chargeGenerationBudget`) that other write paths reuse individually.
 
 <Note type="warning" title="One full caller of expandConcept today">
 Before ADR-0027, the MCP live endpoint also exposed this generation path. An Agent talking to the live endpoint now writes directly via `save_page` (<CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />), which shares the **lock** and **dedup rule** with `expandConcept` but never spawns a nested Agent or charges the generation budget. The remaining full caller is the packaged fallback endpoint, `POST /api/expand`.
@@ -145,21 +145,21 @@ This bottom-up, on-demand growth contrasts with the top-down passes documented i
   end
 `} />
 
-The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (lines 85-148):
+The five steps, all inside <Citation path="src/lib/wiki/generate/expand-service.ts" symbol="expandConcept" /> (lines 85-148):
 
-1. **Dedup-at-source, no lock.** `findDuplicate` (<Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" />) delegates to `findDuplicates` with the supplied threshold and a limit of one, returning its first match or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
-2. **Acquire the global expand lock.** `withExpandLock` (<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" />) serializes the rest of the critical section across *processes*, not just within one — the web server and an MCP process both write to the same `.codewiki/` directory, so an in-memory mutex wouldn't help.
+1. **Dedup-at-source, no lock.** `findDuplicate` (<Citation path="src/lib/wiki/generate/expand.ts" symbol="findDuplicate" />) delegates to `findDuplicates` with the supplied threshold and a limit of one, returning its first match or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
+2. **Acquire the global expand lock.** `withExpandLock` (<Citation path="src/lib/wiki/runtime/expand-lock.ts" symbol="withExpandLock" />) serializes the rest of the critical section across *processes*, not just within one — the web server and an MCP process both write to the same `.codewiki/` directory, so an in-memory mutex wouldn't help.
 3. **Re-check dedup under the lock.** A second caller that lost the race to step 2 may have generated the same concept while this caller waited; re-running `findDuplicate` catches that instead of creating a near-duplicate.
 4. **Charge the shared generation budget.** `chargeGenerationBudget` (<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />) enforces a sliding-window cap (default 10 generations per 10 minutes, overridable via `CODEWIKI_EXPAND_CAP` / `CODEWIKI_EXPAND_WINDOW_MS`) so one agent can't spam generations through either entry point. Dedup hits never count against this budget — only real generations do.
 5. **Generate, write, rebuild.** `generatePage` (imported lazily so the live endpoint's module graph stays free of the Next MDX/RSC runtime unless a generation actually happens) is the same page-writing machinery documented in <CrossLink id="01KWBCFNGSTZC2VHQZ77Z1T5WE" page="Page generation lifecycle" />. It rebuilds the routing map itself; `expandConcept` re-reads it afterward to build the `PageRef` for the response.
 
 <Note type="info" title="Why a directory, not an in-memory lock">
-`withExpandLock` uses an atomic `mkdir` at a path derived from a hash of the wiki identity as the mutex — directory creation is exclusive across processes on every platform, which an in-memory `Promise`-based lock is not. A `meta.json` records the holder's PID and host so a crashed holder's lock can be detected and broken (dead PID on the same host, or a generous TTL as a cross-host backstop). See <Citation path="src/lib/wiki/expand-lock.ts" symbol="tryAcquireExpandLock" />.
+`withExpandLock` uses an atomic `mkdir` at a path derived from a hash of the wiki identity as the mutex — directory creation is exclusive across processes on every platform, which an in-memory `Promise`-based lock is not. A `meta.json` records the holder's PID and host so a crashed holder's lock can be detected and broken (dead PID on the same host, or a generous TTL as a cross-host backstop). See <Citation path="src/lib/wiki/runtime/expand-lock.ts" symbol="tryAcquireExpandLock" />.
 </Note>
 
 ## Inputs and outputs
 
-`ExpandConceptOptions` (<Citation path="src/lib/wiki/expand-service.ts" symbol="ExpandConceptOptions" />) takes `cwd`, `wikiDir`, `concept`, an optional `parentId` (the forest parent the caller was reading when it hit a gap — see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />), a resolved `agent` (used only if generation actually happens), an `onEvent` callback for progress notifications, and overrides for the budget window and lock wait. `now` and `generate` are injectable for tests.
+`ExpandConceptOptions` (<Citation path="src/lib/wiki/generate/expand-service.ts" symbol="ExpandConceptOptions" />) takes `cwd`, `wikiDir`, `concept`, an optional `parentId` (the forest parent the caller was reading when it hit a gap — see <CrossLink id="01KWBD0M78DAZ7PTKXF46MTHV4" page="Link graph vs. navigation forest" />), a resolved `agent` (used only if generation actually happens), an `onEvent` callback for progress notifications, and overrides for the budget window and lock wait. `now` and `generate` are injectable for tests.
 
 `ExpandOutcome` is a discriminated union: `"exists"` (with the matched page and its match `score`), `"created"` (with the new `PageRef`), `"busy"` (lock contention timed out), `"rate-limited"` (with `retryAfterMs`), or `"generation-failed"` (with a `phase` and `errors`). Each caller maps this union onto its own transport.
 
@@ -169,7 +169,7 @@ The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbo
 
 ## What `save_page` shares — and doesn't
 
-<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (the MCP `save_page` tool behind <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />) is a *different* write path: an agent authors the page's full content itself rather than asking `expandConcept` to spawn a generation. It still reuses two of the same primitives directly:
+<Citation path="src/lib/wiki/page/save-page.ts" symbol="savePage" /> (the MCP `save_page` tool behind <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />) is a *different* write path: an agent authors the page's full content itself rather than asking `expandConcept` to spawn a generation. It still reuses two of the same primitives directly:
 
 - `withExpandLock` wraps its entire create/update integration (dedup re-check, slug claim, write, routing-map rebuild) — the same lock directory `expandConcept` uses, so a direct-authoring write and an `expandConcept` generation can never race each other.
 - `findDuplicate(lockedMap, input.title)`, run under that lock, is the authoritative duplicate check for direct authoring — the exact same dedup rule `expandConcept` uses in its own re-check step.
@@ -190,6 +190,6 @@ A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/mcp/operations.
 
 ## Runtime state, not committed pages
 
-`expandLockDir` and `expandBudgetPath` provide runtime lock and budget state — see <Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/layout.ts" symbol="expandBudgetPath" />; the lock path is derived from a hash of the wiki identity rather than directly from `<wikiDir>/.locks/`. That coordination state is gitignored and ephemeral, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
+`expandLockDir` and `expandBudgetPath` provide runtime lock and budget state — see <Citation path="src/lib/wiki/runtime/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/runtime/layout.ts" symbol="expandBudgetPath" />; the lock path is derived from a hash of the wiki identity rather than directly from `<wikiDir>/.locks/`. That coordination state is gitignored and ephemeral, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 
 When growth through this path produces overlapping or near-duplicate pages despite the dedup checks, <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> is the cleanup counterpart that merges or re-parents them after the fact.

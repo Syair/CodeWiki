@@ -8,77 +8,77 @@ generated_by:
   version: 2.1.216 (Claude Code)
 references:
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: GraphPayloadNode
     body_hash: 0e2cbaba4fd4007b
     signature_hash: 9534d59a3ce24763
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: GraphPayloadEdge
     body_hash: e3ec4295dbfd3720
     signature_hash: a18a2741aeca371a
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: GraphPayload
     body_hash: 7e7d7ec54f99fbc7
     signature_hash: fe278068adc91cb6
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: GraphRenderData
     body_hash: 36e7e8f5f8693ff7
     signature_hash: c25d194377b6516f
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: packGraphPayload
     body_hash: 5e560648f9fa4575
     signature_hash: f7c33ba5efb38e23
   - kind: symbol
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/links/graph-payload.ts
     symbol: unpackGraphPayload
     body_hash: d5ef98255737eda4
     signature_hash: dc4a25494c8a2c30
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: GraphNode
     body_hash: 5f67a489b34fe69b
     signature_hash: a8a2f2bd03564d5f
   - kind: symbol
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/links/page-graph.ts
     symbol: PageGraphData
     body_hash: a8f51003c8c3dc46
     signature_hash: c0a2d1ca81d8b603
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: SearchEntry
     body_hash: 7f0b438f89422832
     signature_hash: 4b8bc081de7045eb
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: SearchPageRow
     body_hash: 29b7bb8be067fb8c
     signature_hash: 2141bcb6a7742a17
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: SearchDetailRow
     body_hash: f47976e0ce253d3f
     signature_hash: 3a72f37b0741dfb0
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: SearchIndexPayload
     body_hash: dcb2dbfe75fcac03
     signature_hash: 429b1372d0e64605
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: packSearchIndex
     body_hash: 10023b54ab2c88d6
     signature_hash: dc9a426a65b14147
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: unpackSearchIndex
     body_hash: d6b56a615c720fe3
     signature_hash: 3f32cbe44a1d6f2c
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: PageType
     body_hash: 37b274f96f43c0ed
     signature_hash: 0dd13991cf858b16
@@ -111,25 +111,25 @@ references:
     path: src/lib/wiki/payload-budget.test.ts
     body_hash: 2dae958f249b4e5c
 capabilities:
-  - path: src/lib/wiki/graph-payload.ts
+  - path: src/lib/wiki/links/graph-payload.ts
     symbol: packGraphPayload
     purpose: compact a page graph (nodes/edges/files/overlap edges) into an index-based wire payload before sending it to the client
     status: exported
     body_hash: 5e560648f9fa4575
     signature_hash: f7c33ba5efb38e23
-  - path: src/lib/wiki/graph-payload.ts
+  - path: src/lib/wiki/links/graph-payload.ts
     symbol: unpackGraphPayload
     purpose: expand a compacted graph payload back into id-keyed nodes and edges for rendering
     status: exported
     body_hash: d5ef98255737eda4
     signature_hash: dc4a25494c8a2c30
-  - path: src/lib/wiki/search-payload.ts
+  - path: src/lib/wiki/search/search-payload.ts
     symbol: packSearchIndex
     purpose: compact a flat list of search entries (pages/headings/references) into a deduped page table plus index-referencing detail rows
     status: exported
     body_hash: 10023b54ab2c88d6
     signature_hash: dc9a426a65b14147
-  - path: src/lib/wiki/search-payload.ts
+  - path: src/lib/wiki/search/search-payload.ts
     symbol: unpackSearchIndex
     purpose: reconstruct the flat, typed search entry list from a packed search index payload
     status: exported
@@ -177,9 +177,9 @@ Both `packGraphPayload` and `packSearchIndex` build their index map from the *sa
 | `overlapEdges` | `GraphPayloadEdge[]` | `Array<{ source, target }>` |
 </DataShape>
 
-`GraphPayloadNode` is already a narrower shape than the domain `GraphNode` (`src/lib/wiki/page-graph.ts`): the graph route only needs `id`, `slug`, `title`, `type`, and `isOrphan` to render the canvas, so `packGraphPayload` drops the domain node's `parent` field on the way out — the same destructuring pass that later builds the index map. `GraphPayloadEdge` is the compaction itself: a plain two-element tuple of node-table indexes, used for both the authored `edges` array and the separate `overlapEdges` layer (shared-citation kinship that isn't a cross-link — see the domain `OverlapEdge` type). Packing an overlap edge also strips its evidence fields (`overlapScore`, `sharedUnits`) entirely, since the graph view only ever draws the edge, never the evidence behind it.
+`GraphPayloadNode` is already a narrower shape than the domain `GraphNode` (`src/lib/wiki/links/page-graph.ts`): the graph route only needs `id`, `slug`, `title`, `type`, and `isOrphan` to render the canvas, so `packGraphPayload` drops the domain node's `parent` field on the way out — the same destructuring pass that later builds the index map. `GraphPayloadEdge` is the compaction itself: a plain two-element tuple of node-table indexes, used for both the authored `edges` array and the separate `overlapEdges` layer (shared-citation kinship that isn't a cross-link — see the domain `OverlapEdge` type). Packing an overlap edge also strips its evidence fields (`overlapScore`, `sharedUnits`) entirely, since the graph view only ever draws the edge, never the evidence behind it.
 
-<Citation path="src/lib/wiki/graph-payload.ts" symbol="packGraphPayload" /> builds the id→index map once, up front, then reuses one closure — `edge()` — for both `edges` and `overlapEdges`:
+<Citation path="src/lib/wiki/links/graph-payload.ts" symbol="packGraphPayload" /> builds the id→index map once, up front, then reuses one closure — `edge()` — for both `edges` and `overlapEdges`:
 
 ```ts
 const indexById = new Map(nodes.map((node, index) => [node.id, index]));
@@ -194,7 +194,7 @@ const edge = ({ source, target }) => {
 
 `edge()` returns `null` when either endpoint isn't in `indexById` — i.e. the edge cites a page id that either never existed or was already excluded from `nodes` — and the surrounding `.flatMap` turns that `null` into "drop this edge" rather than emitting a malformed tuple. `files` goes through the identical filter-on-lookup: each cited file's `pageIds` maps through `indexById` and any id that misses is dropped from that file's `pages` list, one id at a time, rather than dropping the whole file.
 
-<Citation path="src/lib/wiki/graph-payload.ts" symbol="unpackGraphPayload" /> reverses this with the mirror-image lookup — `payload.nodes[index]?.id` — walking every index back to the id at that table position. The same "drop, don't throw" discipline applies on the way back: `id()` can return `undefined` for an out-of-range index, and every consumer of it (`edges()`, the `files` map) filters that case out via `flatMap` before it can produce a half-populated edge or file entry.
+<Citation path="src/lib/wiki/links/graph-payload.ts" symbol="unpackGraphPayload" /> reverses this with the mirror-image lookup — `payload.nodes[index]?.id` — walking every index back to the id at that table position. The same "drop, don't throw" discipline applies on the way back: `id()` can return `undefined` for an out-of-range index, and every consumer of it (`edges()`, the `files` map) filters that case out via `flatMap` before it can produce a half-populated edge or file entry.
 
 <WorkedExample title="An edge that outlives its node" takeaway="A dangling reference disappears from the wire payload instead of becoming a corrupt edge, and never resurfaces on unpack.">
 Input `PageGraphData`: three nodes `A`, `B`, `C` and one edge `{ source: A, target: "ghost" }` — `"ghost"` isn't in `nodes` (perhaps the page it pointed at was deleted between when the edge was recorded and when the graph was built).
@@ -214,7 +214,7 @@ The unpack side lives in <Citation path="src/components/wiki/graph/graph-view.ts
 
 ## search-payload.ts
 
-<Citation path="src/lib/wiki/search-payload.ts" symbol="SearchEntry" /> is a discriminated union on `kind`, and every variant depends on <Citation path="src/lib/wiki/schema.ts" symbol="PageType" /> — directly for `kind: "page"` (`type: PageType`), and indirectly for the other two variants, which carry a `pageTitle` but no type of their own:
+<Citation path="src/lib/wiki/search/search-payload.ts" symbol="SearchEntry" /> is a discriminated union on `kind`, and every variant depends on <Citation path="src/lib/wiki/page/schema.ts" symbol="PageType" /> — directly for `kind: "page"` (`type: PageType`), and indirectly for the other two variants, which carry a `pageTitle` but no type of their own:
 
 <DataShape name="SearchEntry" description="One row of the flat, in-memory search corpus the command palette matches against.">
 | `kind` | Fields | Meaning |
@@ -237,7 +237,7 @@ The wire format flips this from a flat list of self-describing rows into a two-t
 
 ### packSearchIndex's two passes
 
-<Citation path="src/lib/wiki/search-payload.ts" symbol="packSearchIndex" /> walks `entries` twice. The first pass keeps only `kind: "page"` entries and builds the page table, keying each one on `` `${entry.id ?? ""}\u0000${entry.slug}` `` (the `id` is nullable, so the NUL-joined key falls back to slug-only identity when `id` is `null`) and recording that key's row index in a `Map`. The second pass keeps everything *else* — headings and references — and looks each one's owning page up by the same key:
+<Citation path="src/lib/wiki/search/search-payload.ts" symbol="packSearchIndex" /> walks `entries` twice. The first pass keeps only `kind: "page"` entries and builds the page table, keying each one on `` `${entry.id ?? ""}\u0000${entry.slug}` `` (the `id` is nullable, so the NUL-joined key falls back to slug-only identity when `id` is `null`) and recording that key's row index in a `Map`. The second pass keeps everything *else* — headings and references — and looks each one's owning page up by the same key:
 
 ```ts
 const pageIndex = indexByKey.get(key(entry));
@@ -246,7 +246,7 @@ if (pageIndex === undefined) continue;
 
 A detail entry whose page key isn't in the map is skipped outright — the loop's `continue` is the same "drop, don't throw" move as the `null`-returning `edge()` helper in `graph-payload.ts`. The comment beside it is explicit about why: this is a defensive stance against an *upstream* truncation, not an error path that should never fire. The one caller of `packSearchIndex` — the `/api/search-index` route — bounds an oversized corpus before packing (see below), and a heading or reference whose page got shed by that bound must vanish along with it rather than pack as an orphan pointing at a table position with no page.
 
-<Citation path="src/lib/wiki/search-payload.ts" symbol="unpackSearchIndex" /> is the join back: it maps `p` straight into `kind: "page"` entries, then walks `i`, looking up `payload.p[pageIndex]` for each detail row. A `pageIndex` that's out of range (defensive — a hand-rolled or corrupted payload) yields `undefined`, and `flatMap` drops that detail the same way. The final list is `[...pages, ...details]` — page entries first, then headings and references in whatever order they were packed, which is the same page-then-its-headings-then-its-references order `buildSearchIndex` originally produced them in.
+<Citation path="src/lib/wiki/search/search-payload.ts" symbol="unpackSearchIndex" /> is the join back: it maps `p` straight into `kind: "page"` entries, then walks `i`, looking up `payload.p[pageIndex]` for each detail row. A `pageIndex` that's out of range (defensive — a hand-rolled or corrupted payload) yields `undefined`, and `flatMap` drops that detail the same way. The final list is `[...pages, ...details]` — page entries first, then headings and references in whatever order they were packed, which is the same page-then-its-headings-then-its-references order `buildSearchIndex` originally produced them in.
 
 <WorkedExample title="Packing three pages' worth of entries" takeaway="Detail rows shrink to a discriminant, a small integer, and their own text — the page's slug/title/type is spelled out exactly once, in the table, no matter how many headings or references cite it.">
 Input `entries` (abbreviated): page `A` (`id: "p1"`, `slug: "auth"`), one heading on `A` ("Login flow"), page `B` (`id: "p2"`, `slug: "search"`), one reference on `B` ("src/search.ts # rank").
