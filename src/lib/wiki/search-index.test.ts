@@ -1,17 +1,17 @@
-import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { _clearSearchIndexCache, buildSearchIndex } from "./search-index";
 import { loadWikiPages } from "./wiki-pages";
 import { WIKI_DIR } from "./read";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("buildSearchIndex", () => {
   let dir: string;
 
   beforeEach(async () => {
     _clearSearchIndexCache();
-    dir = await mkdtemp(join(tmpdir(), "codewiki-search-"));
+    dir = await scratchDir("codewiki-search-");
     await mkdir(join(dir, ".codewiki"), { recursive: true });
   });
 

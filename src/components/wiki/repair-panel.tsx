@@ -3,7 +3,7 @@
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Loader2, SearchX, ShieldCheck, Wrench } from "lucide-react";
-import type { PageRepairs, RepairCandidate, RefRepair } from "@/lib/drift";
+import type { PageRepairs, RepairCandidate, RefRepair } from "@/lib/drift/repair";
 import { readActionResponse } from "@/lib/http/action-result";
 import {
   confirmationFor,

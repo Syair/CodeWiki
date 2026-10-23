@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { createRefreshTiming, type RefreshRunReport } from "./refresh-timing";
+import { scratchDir } from "@/test/scratch-dir";
 
 let wikiDir: string;
 beforeEach(async () => {
-  wikiDir = await mkdtemp(join(tmpdir(), "refresh-timing-"));
+  wikiDir = await scratchDir("refresh-timing-");
 });
 afterEach(async () => {
   await rm(wikiDir, { recursive: true, force: true });

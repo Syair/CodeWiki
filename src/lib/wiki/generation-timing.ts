@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 
 export type GenerationTimingStage = "anchor" | "source-evidence" | "model" | "queue" | "agent-execution" | "references" | "validation" | "evidence-check" | "prepare-publication" | "publish" | "batch-commit" | "categorize";
 export type GenerationTiming = { stage: GenerationTimingStage; durationMs: number; attempt?: number };

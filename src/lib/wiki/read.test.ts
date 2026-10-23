@@ -1,9 +1,9 @@
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { isValidSlug, listPageFiles, listSlugs, readPage, RESERVED_SLUGS } from "./read";
 import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("isValidSlug", () => {
   // This is the containment guard between a wire-supplied slug and
@@ -64,7 +64,7 @@ describe("listPageFiles", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "codewiki-read-"));
+    wikiDir = await scratchDir("codewiki-read-");
   });
 
   afterEach(async () => {
@@ -128,7 +128,7 @@ describe("readPage", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "codewiki-read-"));
+    wikiDir = await scratchDir("codewiki-read-");
   });
 
   afterEach(async () => {

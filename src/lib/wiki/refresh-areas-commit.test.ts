@@ -11,14 +11,14 @@
  * classification are the real ones.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { buildRoutingMap } from "./routing-map";
 import type { CoverageGraph } from "./coverage";
+import { scratchDir } from "@/test/scratch-dir";
 
 const coverage = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
 vi.mock("./coverage", async (importOriginal) => ({
@@ -84,7 +84,7 @@ function graph(): CoverageGraph {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  cwd = await mkdtemp(join(tmpdir(), "refresh-areas-commit-"));
+  cwd = await scratchDir("refresh-areas-commit-");
   git = stampingGit({ cwd }).git;
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });

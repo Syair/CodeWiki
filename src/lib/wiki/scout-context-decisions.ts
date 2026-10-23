@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { z } from "zod";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { decisionPolicy, evaluateDecisionChoices } from "@/lib/decisions/choices";
 import type { DecisionProvider, DecisionRequest } from "@/lib/decisions/provider";
 import type { DecisionReviewReport } from "@/lib/decisions/report";

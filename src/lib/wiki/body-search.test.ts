@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./body-search";
 import { foldCase } from "./text-fold";
 import type { LoadedPage } from "./wiki-pages";
+import { scratchDir } from "@/test/scratch-dir";
 
 function loaded(slug: string, title: string, body: string): LoadedPage {
   const source = `---\nid: ${slug.toUpperCase()}\ntitle: ${title}\ntype: flow\n---\n\n${body}`;
@@ -449,7 +450,7 @@ describe("loadPageBodyCorpus", () => {
     );
 
   const withWiki = async (run: () => Promise<void>) => {
-    wikiDir = await mkdtemp(join(tmpdir(), "body-corpus-"));
+    wikiDir = await scratchDir("body-corpus-");
     try {
       await run();
     } finally {

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { findRelated, findRelatedHits } from "./find-related";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import { WIKI_DIR } from "./read";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = (id: string, slug: string, title: string): PageInput => ({
   id,
@@ -44,7 +44,7 @@ describe("findRelatedHits", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "find-related-"));
+    cwd = await scratchDir("find-related-");
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     const source = (id: string, title: string) =>

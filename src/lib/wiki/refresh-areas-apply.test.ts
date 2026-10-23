@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import * as publication from "./publication";
 import { readPage, WIKI_DIR } from "./read";
 import { applyAreaRefresh } from "./refresh-areas-apply";
 import type { AreaRefreshPlan } from "./refresh-areas";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Called through, so a test can see which prior each Area write names.
 vi.mock("./publication", async (importOriginal) => {
@@ -44,7 +45,7 @@ function page(input: {
 }
 
 async function seed(files: Record<string, string>): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "codewiki-refresh-areas-"));
+  const root = await scratchDir("codewiki-refresh-areas-");
   const wikiDir = join(root, WIKI_DIR);
   await mkdir(wikiDir, { recursive: true });
   for (const [slug, source] of Object.entries(files)) {

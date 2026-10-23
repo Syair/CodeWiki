@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { mkdtemp, readFile, readdir, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, readdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { createGenerationTiming } from "./generation-timing";
+import { scratchDir } from "@/test/scratch-dir";
 let wikiDir: string;
-beforeEach(async () => { wikiDir = await mkdtemp(join(tmpdir(), "generation-timing-")); });
+beforeEach(async () => { wikiDir = await scratchDir("generation-timing-"); });
 afterEach(async () => { await rm(wikiDir, { recursive: true, force: true }); });
 it("records failed stages and updates the same prepared report after publication", async () => {
  const timing = createGenerationTiming({ wikiDir, agent: { id: "fake", model: null, effort: null }, onTiming() { throw new Error("observer failure"); } });

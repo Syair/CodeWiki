@@ -1,4 +1,4 @@
-import { sweepDrift } from "@/lib/drift";
+import { sweepDrift } from "@/lib/drift/sweep";
 import type { GitPort } from "@/lib/git";
 import { driftDashboardPages, type DriftDashboardRow } from "./drift-payload";
 import { LABEL_SHA_LENGTH, type EvidencePlacement } from "./evidence-placement";

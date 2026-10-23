@@ -17,7 +17,7 @@
  * here now, and both are adapters over it.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { systemGit, type GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
 import { ensureRoles } from "./routing-map";

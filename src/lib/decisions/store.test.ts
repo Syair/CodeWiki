@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, readFile, rm, writeFile, mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { readFile, rm, writeFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DEFAULT_DECISION_SETTINGS } from "./settings";
+import { scratchDir } from "@/test/scratch-dir";
 const location = vi.hoisted(() => ({ home: "" }));
 vi.mock("node:os", async (original) => ({ ...await original<typeof import("node:os")>(), homedir: () => location.home }));
-beforeEach(async () => { location.home = await mkdtemp(join(tmpdir(), "codewiki-decisions-")); vi.resetModules(); });
+beforeEach(async () => { location.home = await scratchDir("codewiki-decisions-"); vi.resetModules(); });
 afterEach(async () => { await rm(location.home, { recursive: true, force: true }); vi.unstubAllEnvs(); });
 
 describe("machine-local decision configuration and credentials", () => {

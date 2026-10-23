@@ -4,10 +4,9 @@ vi.mock("@/lib/decisions/store", async () => {
   return { readDecisionSettings: async () => DEFAULT_DECISION_SETTINGS, recordDecisionReview: async () => {} };
 });
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { CoverageGraph } from "./coverage";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { FoldScoutsInput } from "./scout-pipeline";
@@ -21,6 +20,7 @@ import {
   type ScoutAheadDeps,
 } from "./scout-ahead";
 import { scoutEvidenceHashForSlice, type ScoutResult } from "./scout-run";
+import { scratchDir } from "@/test/scratch-dir";
 
 let cwd: string;
 let wikiDir: string;
@@ -79,7 +79,7 @@ const graph = (withDuplicate = false): CoverageGraph => ({
 });
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "scout-ahead-"));
+  cwd = await scratchDir("scout-ahead-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(join(cwd, "src"), { recursive: true });
   await writeFile(join(cwd, "src/next.ts"), "export const next = true;", "utf8");

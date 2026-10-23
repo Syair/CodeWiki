@@ -1,6 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { WIKI_DIR } from "./read";
 import {
@@ -15,6 +14,7 @@ import {
 } from "./page-graph";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "./routing-map";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   _getCrossLinkResolverStats,
   _resetCrossLinkResolverStats,
@@ -60,7 +60,7 @@ function injectedPage(
 describe("buildPageGraphData", () => {
   let cwd: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "kg-graph-"));
+    cwd = await scratchDir("kg-graph-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
@@ -150,7 +150,7 @@ describe("buildPageGraphData", () => {
 describe("checkPageGraph", () => {
   let cwd: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "kg-health-"));
+    cwd = await scratchDir("kg-health-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
@@ -299,7 +299,7 @@ describe("suggestRepoint", () => {
 describe("crossLinkEdges injected pages (COD-47)", () => {
   let cwd: string;
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "kg-xlink-"));
+    cwd = await scratchDir("kg-xlink-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {

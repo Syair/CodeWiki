@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { findRelatedHits } from "./find-related";
 import {
@@ -9,6 +8,7 @@ import {
   writeRoutingMap,
 } from "./routing-map";
 import { routingMapPath } from "./layout";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = (id: string, slug: string, title: string, path = "src/auth.ts") =>
   [
@@ -34,7 +34,7 @@ describe("read-only routing-map readers", () => {
   });
 
   it("does not create a missing wiki directory or index", async () => {
-    root = await mkdtemp(join(tmpdir(), "routing-readonly-"));
+    root = await scratchDir("routing-readonly-");
     const wikiDir = join(root, "custom-output");
 
     expect(await citingPagesFor(wikiDir, "src/auth.ts")).toEqual([]);
@@ -43,7 +43,7 @@ describe("read-only routing-map readers", () => {
   });
 
   it("rebuilds a stale map ephemerally and leaves the persisted bytes untouched", async () => {
-    root = await mkdtemp(join(tmpdir(), "routing-readonly-stale-"));
+    root = await scratchDir("routing-readonly-stale-");
     const wikiDir = join(root, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
     await writeFile(join(wikiDir, "auth.mdx"), page("AUTH", "auth", "Auth"), "utf8");
@@ -57,7 +57,7 @@ describe("read-only routing-map readers", () => {
   });
 
   it("uses a current persisted map without rewriting it", async () => {
-    root = await mkdtemp(join(tmpdir(), "routing-readonly-valid-"));
+    root = await scratchDir("routing-readonly-valid-");
     const wikiDir = join(root, ".codewiki");
     await mkdir(wikiDir, { recursive: true });
     await writeFile(join(wikiDir, "auth.mdx"), page("AUTH", "auth", "Auth"), "utf8");

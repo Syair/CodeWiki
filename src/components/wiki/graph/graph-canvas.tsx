@@ -17,7 +17,7 @@ import FA2Layout from "graphology-layout-forceatlas2/worker";
 import louvain from "graphology-communities-louvain";
 import { createNodeBorderProgram } from "@sigma/node-border";
 import type { PageType } from "@/lib/wiki/schema";
-import type { RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift/check";
 import type { GraphRenderData } from "@/lib/wiki/graph-payload";
 import {
   TYPE_COLOR,

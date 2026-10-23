@@ -6,7 +6,7 @@
  */
 
 import type { PageType } from "@/lib/wiki/schema";
-import type { RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift/check";
 
 /**
  * Node fill per page type. Chosen to stay legible on both the light and dark

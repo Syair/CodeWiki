@@ -15,6 +15,7 @@ import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
   existsSync,
+  statSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -230,10 +231,21 @@ describe("test artifacts excluded from the tarball", () => {
   }
 
   // dist/ is assembled by `pnpm build:dist` and shared across local runs — this
-  // test reads whatever is already there rather than building it, so it only
-  // proves something once a build has run after the excludes above were fixed.
-  // Rebuild with: pnpm build:dist
-  it.skipIf(!existsSync(distDir))(
+  // test reads whatever is already there rather than building it. A tree left
+  // by an older layout therefore says nothing about the excludes above, and
+  // failing on it sends the reader after a defect that is not in their working
+  // copy. prepare-standalone stamps each build, so staleness is a skip (with a
+  // rebuild to run) and only a current dist/ is held to the assertions.
+  const stamp = join(distDir, ".codewiki-build.json");
+  /** Inputs that decide what lands in dist/: a stamp older than these proves nothing. */
+  const excludeInputs = ["next.config.ts", "package.json", "scripts/prepare-standalone.mjs"];
+  const distIsCurrent = (() => {
+    if (!existsSync(distDir) || !existsSync(stamp)) return false;
+    const builtAt = statSync(stamp).mtimeMs;
+    return excludeInputs.every((rel) => statSync(join(root, rel)).mtimeMs <= builtAt);
+  })();
+
+  it.skipIf(!distIsCurrent)(
     "leaves e2e specs, screenshots, and Playwright config out of dist/",
     () => {
       expect(existsSync(join(distDir, "e2e"))).toBe(false);

@@ -13,13 +13,8 @@ import { createHash } from "node:crypto";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  createFakeGit,
-  systemGit,
-  TRUNK_REMOTE_ENV,
-  type FakeCommitGraph,
-  type GitPort,
-} from "@/lib/git";
+import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import {
   bareServer,
   cloneVia,

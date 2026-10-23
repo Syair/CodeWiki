@@ -14,10 +14,9 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { readPage } from "@/lib/wiki/read";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
@@ -28,6 +27,7 @@ import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { checkAllPagesDetailed, checkPageDrift } from "./check";
 import type { RefStatus } from "./classify";
+import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -41,7 +41,7 @@ describe("every Drift surface reports one state per Page (COD-167)", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "rollup-consistency-"));
+    cwd = await scratchDir("rollup-consistency-");
     wikiDir = join(cwd, ".codewiki");
     await mkdir(join(cwd, "src"), { recursive: true });
     await mkdir(wikiDir, { recursive: true });

@@ -14,7 +14,7 @@
  */
 
 import { join } from "node:path";
-import { resolveAgent } from "@/lib/agents";
+import { resolveAgent } from "@/lib/agents/resolve";
 import { runCategorization } from "@/lib/wiki/categorize-run";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 

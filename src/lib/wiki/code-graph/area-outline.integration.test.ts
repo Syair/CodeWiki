@@ -1,12 +1,12 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { bootstrapCodeGraph } from "./area-outline";
 import { WIKI_DIR } from "../read";
+import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
 
@@ -27,7 +27,7 @@ async function git(cwd: string, args: string): Promise<void> {
 
 /** Two clusters: a/* import each other, b/* import each other; one weak bridge. */
 async function makeRepo(): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "cw-area-e2e-"));
+  const dir = await scratchDir("cw-area-e2e-");
   await mkdir(join(dir, "src/a"), { recursive: true });
   await mkdir(join(dir, "src/b"), { recursive: true });
   const files: Record<string, string> = {
@@ -111,7 +111,7 @@ describe("bootstrapCodeGraph (end-to-end, fake LLM)", { timeout: 20_000 }, () =>
   });
 
   it("fails explicitly when Go/Rust files produce no resolvable imports", async () => {
-    const nativeDir = await mkdtemp(join(tmpdir(), "cw-area-native-"));
+    const nativeDir = await scratchDir("cw-area-native-");
     try {
       await writeFile(join(nativeDir, "main.go"), "package main\n", "utf8");
       await writeFile(join(nativeDir, "lib.rs"), "pub fn run() {}\n", "utf8");

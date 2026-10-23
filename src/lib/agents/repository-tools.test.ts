@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { MAX_BYTES } from "@/lib/source/window";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   createRepositoryToolExecutor,
   normalizeRepositoryPath,
@@ -15,7 +15,7 @@ describe("DeepSeek repository tools", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-deepseek-tools-"));
+    cwd = await scratchDir("codewiki-deepseek-tools-");
     await writeFile(join(cwd, "a.ts"), "export const alpha = 1;\n", "utf8");
     await writeFile(
       join(cwd, "late.ts"),
@@ -417,7 +417,7 @@ describe("DeepSeek repository tools", () => {
   });
 
   it("rejects candidates escaping the root via link or traversal, without leaking content", async () => {
-    const outside = await mkdtemp(join(tmpdir(), "codewiki-deepseek-out-"));
+    const outside = await scratchDir("codewiki-deepseek-out-");
     try {
       await writeFile(join(outside, "leak.ts"), "const escapeNeedle = 'PRIVATE';", "utf8");
       // A junction needs no elevation on Windows and is a plain symlink
@@ -463,7 +463,7 @@ describe("repository tool observations (COD-209)", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-tool-observe-"));
+    cwd = await scratchDir("codewiki-tool-observe-");
     await writeFile(join(cwd, "a.ts"), "export const alpha = 1;\nexport const beta = 2;\n", "utf8");
   });
 

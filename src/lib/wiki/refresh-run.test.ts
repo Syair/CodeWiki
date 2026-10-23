@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import type { RefreshPagesOptions, RefreshPagesResult } from "./page-refresh";
 import type { RefreshRunSnapshot } from "./refresh-run";
 import {

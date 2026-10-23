@@ -22,7 +22,7 @@ import {
   type GitCause,
   type GitPort,
 } from "@/lib/git";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 
 export const WIKI_POLICY_FILE = "policy.json";
 

@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { readFile, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import { planningRunHistoryPath } from "./layout";
 import {
   PLANNING_RUN_HISTORY_LIMIT,
@@ -16,6 +15,7 @@ import {
   type PlanningRunSummary,
 } from "./planning-throughput";
 import { emptyUsage } from "./token-usage";
+import { scratchDir } from "@/test/scratch-dir";
 
 let wikiDir: string;
 
@@ -47,7 +47,7 @@ const summary = (index: number): PlanningRunSummary => ({
 });
 
 beforeEach(async () => {
-  wikiDir = await mkdtemp(join(tmpdir(), "planning-throughput-history-"));
+  wikiDir = await scratchDir("planning-throughput-history-");
 });
 
 afterEach(async () => {

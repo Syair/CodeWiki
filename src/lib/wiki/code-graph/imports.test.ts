@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   buildImportEdges,
   extractSpecifiers,
@@ -159,7 +159,7 @@ describe("resolveSpecifier", () => {
   });
 
   it("loads JSONC tsconfig paths through a relative extends chain", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cw-module-config-"));
+    const dir = await scratchDir("cw-module-config-");
     try {
       await writeFile(
         join(dir, "base.json"),
@@ -185,7 +185,7 @@ describe("resolveSpecifier", () => {
   });
 
   it("keeps a root-relative baseUrl usable for bare imports", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cw-root-config-"));
+    const dir = await scratchDir("cw-root-config-");
     try {
       await writeFile(
         join(dir, "jsconfig.json"),
@@ -635,7 +635,7 @@ describe("buildImportEdges", () => {
 
 describe("readImportSourceFile", () => {
   it("rejects a file over the fixed resource limit before parsing", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "cw-import-limit-"));
+    const dir = await scratchDir("cw-import-limit-");
     const path = join(dir, "large.ts");
     try {
       await writeFile(path, Buffer.alloc(MAX_IMPORT_SOURCE_BYTES + 1, 0x78));

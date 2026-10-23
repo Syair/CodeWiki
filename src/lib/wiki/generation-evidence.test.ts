@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, MAX_GENERATION_EVIDENCE_CHARS } from "./generation-evidence";
+import { scratchDir } from "@/test/scratch-dir";
 let cwd: string;
-beforeEach(async () => { cwd = await mkdtemp(join(tmpdir(), "generation-evidence-")); });
+beforeEach(async () => { cwd = await scratchDir("generation-evidence-"); });
 afterEach(async () => { await rm(cwd, { recursive: true, force: true }); });
 const count = (text: string, needle: string) => text.split(needle).length - 1;
 it("deduplicates approved locations and detects changed or deleted excerpts", async () => {

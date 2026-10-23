@@ -7,13 +7,13 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { execSync, spawnSync } from "node:child_process";
-import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { WIKI_DIR } from "@/lib/wiki/read";
 import { createCodewikiMcpServer } from "./server";
+import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -49,7 +49,7 @@ describe("drift repair sweep over MCP (ADR-0028)", () => {
   const prevTarget = process.env.CODEWIKI_TARGET;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "drift-repair-"));
+    cwd = await scratchDir("drift-repair-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "auth.ts"), TS_FILE, "utf8");
@@ -165,7 +165,7 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "drift-nudge-"));
+    cwd = await scratchDir("drift-nudge-");
   });
   afterEach(async () => {
     await rm(cwd, { recursive: true, force: true });
@@ -230,7 +230,7 @@ describe("codewiki-drift-nudge (nudge-only hook)", () => {
   });
 
   it("reads an out-of-repo wiki from the paired env configuration", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "drift-nudge-wiki-"));
+    const wikiDir = await scratchDir("drift-nudge-wiki-");
     try {
       await mkdir(join(cwd, "src"), { recursive: true });
       await writeFile(join(cwd, "src", "auth.ts"), "export const a = 1;\n", "utf8");

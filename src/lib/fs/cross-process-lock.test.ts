@@ -1,8 +1,8 @@
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { scratchDir } from "@/test/scratch-dir";
 
 const roots: string[] = [];
 
@@ -50,7 +50,7 @@ function runWorker(env: Record<string, string>): Promise<void> {
 
 describe("withCrossProcessLock", () => {
   it("serializes read-modify-write cycles in independent processes", async () => {
-    const root = await mkdtemp(join(tmpdir(), "codewiki-process-lock-"));
+    const root = await scratchDir("codewiki-process-lock-");
     roots.push(root);
     const readyDir = join(root, "ready");
     const counterPath = join(root, "counter.txt");

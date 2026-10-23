@@ -14,7 +14,7 @@
  * correctness property, not tidiness.
  */
 
-import type { ResolveAgentResult } from "@/lib/agents";
+import type { ResolveAgentResult } from "@/lib/agents/resolve";
 import { publicSnapshot, type OutlineStateSnapshot } from "./outline-state";
 
 export type PlanningErrorCode = "bad-request" | "not-found" | "conflict" | "internal";

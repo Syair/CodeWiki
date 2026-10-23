@@ -1,11 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import {
-  getDeepSeekCredentialStatus,
-  invalidateAgentCache,
-  removeStoredDeepSeekCredential,
-  saveDeepSeekCredential,
-} from "@/lib/agents";
+import { getDeepSeekCredentialStatus, removeStoredDeepSeekCredential, saveDeepSeekCredential } from "@/lib/agents/credentials";
+import { invalidateAgentCache } from "@/lib/agents/detect-cache";
 import { handle, HttpError, parseJson } from "@/app/api/http";
 
 export const runtime = "nodejs";

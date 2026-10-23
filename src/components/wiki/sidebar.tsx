@@ -24,7 +24,7 @@ import {
 } from "lucide-react";
 import type { PageSummary } from "@/lib/wiki/read";
 import { roleOf } from "@/lib/wiki/schema";
-import type { RefStatus } from "@/lib/drift";
+import type { RefStatus } from "@/lib/drift/check";
 import type { OutlinePhase } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL, TYPE_ACCENT, PAGE_TYPE_LABEL } from "./vocab";
 import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";

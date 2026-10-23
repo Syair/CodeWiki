@@ -37,7 +37,7 @@ import {
 } from "./gen-run-snapshot";
 import { regeneratePage } from "./regenerate-page";
 import { createRunStore, type RunContext } from "./run-store";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 

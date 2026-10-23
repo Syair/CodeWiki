@@ -4,10 +4,10 @@
  * concurrency behind it are covered by `check.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeGit, TRUNK_REMOTE_ENV, type FakeCommitGraph, type GitPort } from "@/lib/git";
+import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import {
   _resetPlacementMemoForTests,
   fixedPlacement,
@@ -17,6 +17,7 @@ import {
 import type { Placement } from "@/lib/wiki/placement-summary";
 import { contentHash } from "./hash";
 import { sweepDrift, type DriftSelection } from "./sweep";
+import { scratchDir } from "@/test/scratch-dir";
 
 let cwd: string;
 let wikiDir: string;
@@ -38,7 +39,7 @@ const page = (slug: string, paths: string[]) =>
   ].join("\n");
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "drift-sweep-"));
+  cwd = await scratchDir("drift-sweep-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(join(cwd, "src"), { recursive: true });
   await mkdir(wikiDir, { recursive: true });

@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * Counts how many page reads are in flight at once — the observable that says
@@ -104,7 +104,7 @@ describe("loadWikiPages", () => {
   beforeEach(async () => {
     _clearPageParseCache();
     readTracker.reset();
-    dir = await mkdtemp(join(tmpdir(), "codewiki-wikipages-"));
+    dir = await scratchDir("codewiki-wikipages-");
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
@@ -180,7 +180,7 @@ describe("loadWikiPages", () => {
 describe("loadPageDocs + doc helpers", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-pagedocs-"));
+    dir = await scratchDir("codewiki-pagedocs-");
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
     _clearPageParseCache();
     readTracker.reset();
@@ -377,7 +377,7 @@ describe("loadPageDocs + doc helpers", () => {
 describe("listPagesWithFrontmatter", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-listpages-"));
+    dir = await scratchDir("codewiki-listpages-");
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
@@ -416,7 +416,7 @@ describe("listPagesWithFrontmatter", () => {
 describe("loadOrBuildRoutingMap", () => {
   let dir: string;
   beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-loadorbuild-"));
+    dir = await scratchDir("codewiki-loadorbuild-");
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {

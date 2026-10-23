@@ -24,7 +24,8 @@ import {
   getProjectByPath,
   type Project,
 } from "@/lib/projects/registry";
-import { resolveAgent, type Agent, type ResolveAgentInput } from "@/lib/agents";
+import { resolveAgent, type ResolveAgentInput } from "@/lib/agents/resolve";
+import { type Agent } from "@/lib/agents/agent";
 import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
 import { resolveAppWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 

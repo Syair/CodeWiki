@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { nameAreas } from "./area-outline";
 import type { Area } from "./cluster";
 

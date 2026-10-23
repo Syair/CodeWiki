@@ -15,13 +15,8 @@
  * stays thin.
  */
 
-import {
-  agentFailureDetail,
-  isTransientAgentFailure,
-  sleepUnlessAborted,
-  TRANSIENT_RETRY_DELAY_MS,
-  type Agent,
-} from "@/lib/agents";
+import { agentFailureDetail, isTransientAgentFailure, sleepUnlessAborted, TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
+import { type Agent } from "@/lib/agents/agent";
 import {
   buildPagePrompt,
   buildPageRetryPrompt,
@@ -96,7 +91,7 @@ class CancelledError extends Error {
 }
 
 // The retry pause is shared with Page refresh; it lives beside the classifier.
-export { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents";
+export { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
 
 /**
  * The References a Page already carries, read item by item: a Page sent for

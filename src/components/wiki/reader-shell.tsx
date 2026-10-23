@@ -18,7 +18,7 @@ import {
 import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import { roleOf } from "@/lib/wiki/schema";
-import type { DriftReport } from "@/lib/drift";
+import type { DriftReport } from "@/lib/drift/check";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";

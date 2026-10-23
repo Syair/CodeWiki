@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { planningBacklogPath } from "./layout";
 import { makePlanningDecision } from "./planning-decisions";
@@ -18,6 +17,7 @@ import {
 } from "./proposal-backlog";
 import { buildRoutingMap } from "./routing-map";
 import type { ScoutResult } from "./scout-run";
+import { scratchDir } from "@/test/scratch-dir";
 
 let cwd: string;
 let wikiDir: string;
@@ -71,7 +71,7 @@ const scout = (id: string): ScoutResult => ({
 });
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "proposal-backlog-"));
+  cwd = await scratchDir("proposal-backlog-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(join(cwd, "src"), { recursive: true });
   await writeFile(join(cwd, "src/a.ts"), "a", "utf8");

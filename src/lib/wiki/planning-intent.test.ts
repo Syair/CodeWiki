@@ -6,10 +6,9 @@
  * write and run, and resolving on its own writes nothing.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
@@ -22,6 +21,7 @@ import {
 import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
 import { resolvePlanningIntent, startPlanning, type PlanningDeps } from "./planning-ops";
+import { scratchDir } from "@/test/scratch-dir";
 
 const existing = {
   slug: "existing",
@@ -65,7 +65,7 @@ let calls: RunPipelineOptions[];
 let deps: PlanningDeps;
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "codewiki-intent-"));
+  cwd = await scratchDir("codewiki-intent-");
   wikiDir = join(cwd, ".codewiki");
   calls = [];
   deps = {

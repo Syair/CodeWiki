@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { rm, writeFile } from "node:fs/promises";
 import { clustersPath } from "./layout";
 import { readCachedBootstrap, writeBootstrapCache } from "./bootstrap-cache";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = {
   title: "Core area",
@@ -17,7 +16,7 @@ describe("bootstrap proposal cache", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "bootstrap-cache-"));
+    wikiDir = await scratchDir("bootstrap-cache-");
     await writeFile(clustersPath(wikiDir), "{\"version\":1,\"areas\":[]}", "utf8");
   });
 

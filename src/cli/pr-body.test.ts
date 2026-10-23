@@ -1,11 +1,11 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sweepRecord, type RefreshRecord } from "@/test/sweep-record";
 import { run } from "./main";
 import { renderPrBody } from "./pr-body";
 import { SweepReportSchema } from "./sweep-schema";
+import { scratchDir } from "@/test/scratch-dir";
 
 const SHA = "0123456789abcdef0123456789abcdef01234567";
 const BASE = "fedcba9876543210fedcba9876543210fedcba98";
@@ -130,7 +130,7 @@ describe("codewiki pr-body", () => {
   };
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-pr-body-"));
+    dir = await scratchDir("codewiki-pr-body-");
     await writeFile(join(dir, "sweep.json"), JSON.stringify(sweepRecord(SHA)), "utf8");
     await writeFile(
       join(dir, "dry.json"),

@@ -35,7 +35,7 @@ import {
   publish,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";

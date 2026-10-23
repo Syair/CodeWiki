@@ -12,7 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
-import type { DriftReport, RefDrift } from "@/lib/drift";
+import type { DriftReport, RefDrift } from "@/lib/drift/check";
 import type { Reference } from "@/lib/wiki/schema";
 import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
 import { describeLag, formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";

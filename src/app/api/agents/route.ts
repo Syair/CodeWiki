@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { detectAgents, rescan, type AgentStatus } from "@/lib/agents";
+import { detectAgents, rescan } from "@/lib/agents/detect-cache";
+import { type AgentStatus } from "@/lib/agents/detect";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

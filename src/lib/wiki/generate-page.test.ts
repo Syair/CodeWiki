@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
-import { createFakeGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeAgent } from "@/lib/agents/agent";
+import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { computeCoverage } from "./coverage";
@@ -18,6 +18,7 @@ import { roleOf } from "./schema";
 import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 import { checkDriftForPaths } from "@/lib/drift/affected";
+import { scratchDir } from "@/test/scratch-dir";
 
 const AMBIGUOUS_HANDLE = `export const api = {
   handle(req: string) { return req; },
@@ -80,7 +81,7 @@ describe("generatePage (fake agent)", () => {
   let wikiDir: string;
   beforeEach(async () => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
-    cwd = await mkdtemp(join(tmpdir(), "gen-page-"));
+    cwd = await scratchDir("gen-page-");
     wikiDir = join(cwd, WIKI_DIR);
     await mkdir(wikiDir, { recursive: true });
     ({ git: fakeGit, stamp } = stampingGit({ cwd }));

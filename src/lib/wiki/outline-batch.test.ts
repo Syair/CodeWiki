@@ -1,9 +1,8 @@
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
 import {
   runBatch,
@@ -32,6 +31,7 @@ import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { stampingGit } from "@/test/stamping-git";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import { readPlanningRunHistory } from "./planning-throughput-history";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. A CrossLink reconciliation judges nothing against its prior,
 // so only the prior it hands Publication shows that it names the Page it read
@@ -43,7 +43,7 @@ vi.mock("./publication", async (importOriginal) => {
 
 /** Grouped generation returns a Publication-minted anchor; fakes must too. */
 async function mintTestAnchor(): Promise<ResolvedAnchor> {
-  const dir = await mkdtemp(join(tmpdir(), "codewiki-anchor-"));
+  const dir = await scratchDir("codewiki-anchor-");
   const minted = await resolveAnchor({
     cwd: dir,
     wikiDir: join(dir, ".codewiki"),
@@ -288,7 +288,7 @@ describe("runBatch", () => {
   });
 
   it("categorizes an area-bootstrap batch and lands on the new Category (ADR-0032)", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-"));
+    const wikiDir = await scratchDir("codewiki-batch-cat-");
     try {
       seedBatch([queued("core", "overview"), queued("ui", "overview")]);
       patchState(PROJECT, { scope: { kind: "bootstrap" } });
@@ -315,7 +315,7 @@ describe("runBatch", () => {
   });
 
   it("reconciles Categories after an ordinary batch creates a root Page", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-rebalance-"));
+    const wikiDir = await scratchDir("codewiki-batch-rebalance-");
     try {
       seedBatch([queued("a", "overview")]);
       let calls = 0;
@@ -358,7 +358,7 @@ describe("runBatch", () => {
   });
 
   it("keeps the Summary when Categorization fails but Pages landed (ADR-0032)", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-rebalance-fail-"));
+    const wikiDir = await scratchDir("codewiki-batch-rebalance-fail-");
     try {
       seedBatch([queued("root-page")]);
       const categorize: CategorizeFn = async () => ({
@@ -388,7 +388,7 @@ describe("runBatch", () => {
   });
 
   it("fails the run when Categorization fails and nothing was published", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-nothing-landed-"));
+    const wikiDir = await scratchDir("codewiki-batch-nothing-landed-");
     try {
       seedBatch([queued("root-page")]);
       patchState(PROJECT, { scope: { kind: "bootstrap" } });
@@ -423,7 +423,7 @@ describe("runBatch", () => {
   });
 
   it("clears a stale Category notice on a batch whose pass succeeded", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-batch-cat-clear-"));
+    const wikiDir = await scratchDir("codewiki-batch-cat-clear-");
     try {
       seedBatch([queued("root-page")]);
       patchState(PROJECT, { categoryError: "left over from an earlier batch" });
@@ -631,7 +631,7 @@ describe("runBatch", () => {
   });
 
   it("unwraps a link to a Page whose generation failed, without leaving A dangling", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-generation-fail-"));
+    const wikiDir = await scratchDir("codewiki-cod119-generation-fail-");
     try {
       seedBatch([queued("a"), queued("b")]);
       const generate: GenerateFn = async (opts) => {
@@ -676,7 +676,7 @@ describe("runBatch", () => {
   });
 
   it("reconciles a link against the Page's bytes on disk (ADR-0059)", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-prior-"));
+    const wikiDir = await scratchDir("codewiki-cod119-prior-");
     const prepare = vi.mocked(publication.prepare);
     const original = prepare.getMockImplementation()!;
     const seen: Array<{ slug: string | null | undefined; prior: string | null; onDisk: string }> = [];
@@ -725,7 +725,7 @@ describe("runBatch", () => {
   });
 
   it("keeps links to existing and successful same-batch targets", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-targets-"));
+    const wikiDir = await scratchDir("codewiki-cod119-targets-");
     try {
       await publishPage(wikiDir, "existing", pageSource("ID_EXISTING", "Existing", "An existing page."));
       seedBatch([queued("a"), queued("b")]);
@@ -775,7 +775,7 @@ describe("runBatch", () => {
   });
 
   it("unwraps a link when the target publish mutation fails", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-publish-fail-"));
+    const wikiDir = await scratchDir("codewiki-cod119-publish-fail-");
     try {
       seedBatch([queued("a"), queued("b")]);
       const generate: GenerateFn = async (opts) => {
@@ -814,7 +814,7 @@ describe("runBatch", () => {
   });
 
   it("rolls back fresh pages when CrossLink reconciliation fails", async () => {
-    const wikiDir = await mkdtemp(join(tmpdir(), "codewiki-cod119-reconcile-fail-"));
+    const wikiDir = await scratchDir("codewiki-cod119-reconcile-fail-");
     try {
       seedBatch([queued("a")]);
       const generate: GenerateFn = async () => ({
@@ -866,7 +866,7 @@ describe("runBatch", () => {
     // moment the user cancels, then this runner drains and closes it again.
     // With a landed page, inference reads a partly-successful batch — and the
     // history dedups by runId, so the cancellation used to be replaced.
-    const wikiDir = await mkdtemp(join(tmpdir(), "outline-batch-cancel-"));
+    const wikiDir = await scratchDir("outline-batch-cancel-");
     try {
       seedBatch([queued("landed"), queued("cancelled")]);
       const generate: GenerateFn = async (opts) => {

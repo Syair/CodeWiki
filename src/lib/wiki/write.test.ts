@@ -1,9 +1,9 @@
-import { access, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { access, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deletePage, PageExistsError, resolveSlug, slugify, writePage } from "./write";
 import { WIKI_DIR } from "./read";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("slugify", () => {
   it("kebab-cases and lowercases", () => {
@@ -23,7 +23,7 @@ describe("writePage", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-write-"));
+    cwd = await scratchDir("codewiki-write-");
   });
 
   afterEach(async () => {
@@ -82,7 +82,7 @@ describe("resolveSlug", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-slug-"));
+    cwd = await scratchDir("codewiki-slug-");
   });
 
   afterEach(async () => {
@@ -136,7 +136,7 @@ describe("deletePage", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "codewiki-delete-"));
+    cwd = await scratchDir("codewiki-delete-");
     wikiDir = join(cwd, WIKI_DIR);
   });
 

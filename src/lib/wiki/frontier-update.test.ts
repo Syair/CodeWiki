@@ -1,15 +1,15 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { mkdir } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { buildAliasPrompt, resolveFrontierAliases, updateFrontierAfterScouts } from "./frontier-update";
 import {
   _frontierInternals,
   readHandoffFrontier,
   writeHandoffFrontier,
 } from "./handoff-frontier";
+import { scratchDir } from "@/test/scratch-dir";
 
 // See handoff-frontier.test.ts: the steps are internals; these tests set up
 // fixtures with them rather than asserting on the module's interface.
@@ -48,8 +48,8 @@ let wikiDir: string;
 let cwd: string;
 
 beforeEach(async () => {
-  wikiDir = await mkdtemp(join(tmpdir(), "codewiki-frontier-int-"));
-  cwd = await mkdtemp(join(tmpdir(), "codewiki-frontier-src-"));
+  wikiDir = await scratchDir("codewiki-frontier-int-");
+  cwd = await scratchDir("codewiki-frontier-src-");
 });
 
 afterEach(async () => {

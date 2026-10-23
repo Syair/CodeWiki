@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { DriftReport } from "@/lib/drift";
+import type { DriftReport } from "@/lib/drift/check";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
 import { lagUnknown, type PageLag } from "@/lib/wiki/lag";

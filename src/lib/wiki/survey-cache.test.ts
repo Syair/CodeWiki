@@ -1,15 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { surveyPath } from "./layout";
 import { readCachedSurvey, writeSurveyCache } from "./survey-cache";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("Survey cache", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "survey-cache-"));
+    wikiDir = await scratchDir("survey-cache-");
     await mkdir(wikiDir, { recursive: true });
   });
 

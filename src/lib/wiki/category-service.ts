@@ -7,7 +7,7 @@
  * change.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";

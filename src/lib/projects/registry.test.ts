@@ -1,20 +1,9 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  realpath,
-  rename,
-  rm,
-  stat,
-  symlink,
-  writeFile,
-} from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse, sep } from "node:path";
 import { samePath } from "./registry";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   acquireExpandLock,
   releaseExpandLock,
@@ -64,8 +53,8 @@ describe("registry file handling", () => {
   const env = { ...process.env };
 
   beforeEach(async () => {
-    home = await mkdtemp(join(tmpdir(), "codewiki-home-"));
-    workspace = await mkdtemp(join(tmpdir(), "codewiki-work-"));
+    home = await scratchDir("codewiki-home-");
+    workspace = await scratchDir("codewiki-work-");
     projectDir = join(workspace, "repo");
     await mkdir(projectDir, { recursive: true });
   });

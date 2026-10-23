@@ -5,7 +5,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { execFileSync } from "node:child_process";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { Agent, AgentResult } from "@/lib/agents";
+import type { Agent, AgentResult } from "@/lib/agents/agent";
 import { resolveDecisionProvider } from "@/lib/decisions/resolve";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import { evaluateDecisionChoices } from "@/lib/decisions/choices";

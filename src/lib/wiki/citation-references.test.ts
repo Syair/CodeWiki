@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 import { codeWrappedCitationErrors } from "./citation-references";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("codeWrappedCitationErrors", () => {
   const files = ["src/components/wiki/ask-store.ts", "src/lib/wiki/import-graph-cache.ts"];
@@ -13,7 +13,7 @@ describe("codeWrappedCitationErrors", () => {
     codeWrappedCitationErrors(body, cwd, () => createRepositoryPathResolver(cwd, createFakeGit({ files })));
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "wrapped-citations-"));
+    cwd = await scratchDir("wrapped-citations-");
     for (const file of files) {
       await mkdir(join(cwd, dirname(file)), { recursive: true });
       await writeFile(join(cwd, file), "export const x = 1;\n", "utf8");

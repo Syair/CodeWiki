@@ -10,13 +10,16 @@
  * Run via: pnpm build:dist
  */
 
-import { cp, rm, mkdir, access } from "node:fs/promises";
+import { cp, rm, mkdir, access, writeFile } from "node:fs/promises";
 import { join, resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const standalone = join(root, ".next", "standalone");
 const dist = join(root, "dist");
+
+/** Names the build that produced this dist/ — see the stamp written below. */
+const BUILD_STAMP = ".codewiki-build.json";
 
 async function exists(p) {
   try {
@@ -60,5 +63,14 @@ if (await exists(join(root, "public"))) {
 for (const pkg of ["sharp", "@img"]) {
   await rm(join(dist, "node_modules", pkg), { recursive: true, force: true });
 }
+
+// A stamp, so a test can tell a dist/ built from the current excludes from one
+// left by an older layout. Without it a stale tree fails the exclusion test for
+// a reason that has nothing to do with the working copy.
+await writeFile(
+  join(dist, BUILD_STAMP),
+  `${JSON.stringify({ builtAt: new Date().toISOString() }, null, 2)}\n`,
+  "utf8",
+);
 
 console.log(`prepare-standalone: assembled ${dist}`);

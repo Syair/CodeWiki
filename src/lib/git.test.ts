@@ -1,34 +1,15 @@
 import { exec as execCb, execFile as execFileCb } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rename, rm, utimes, writeFile } from "node:fs/promises";
+import { mkdir, rename, rm, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
-import {
-  _resetGitVersionMemoForTests,
-  createFakeGit,
-  DIFF_MERGES_FLOOR,
-  entryPathspec,
-  fetchHeadUrl,
-  gitAtLeast,
-  GIT_HISTORY_TIMEOUT_ENV,
-  historyTimeoutMs,
-  indexFirstParentLine,
-  isBranchName,
-  LAZY_FETCH_GUARD_FLOOR,
-  mainCheckoutOf,
-  parseGitVersion,
-  runGit,
-  systemGit,
-  TRUNK_REMOTE_ENV,
-  UNRECORDED_PARTIAL_FILTER,
-  type FakeCommitGraph,
-  type GitAnswer,
-  type GitPort,
-} from "./git";
+import { _resetGitVersionMemoForTests, DIFF_MERGES_FLOOR, entryPathspec, fetchHeadUrl, gitAtLeast, GIT_HISTORY_TIMEOUT_ENV, historyTimeoutMs, indexFirstParentLine, isBranchName, LAZY_FETCH_GUARD_FLOOR, mainCheckoutOf, parseGitVersion, runGit, systemGit, TRUNK_REMOTE_ENV, UNRECORDED_PARTIAL_FILTER, type GitAnswer, type GitPort } from "./git";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
 const execFile = promisify(execFileCb);
@@ -93,7 +74,7 @@ let baseSha: string;
 let baseFullSha: string;
 
 beforeAll(async () => {
-  dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-")));
+  dir = await scratchDir("codewiki-git-");
   await git(dir, "init -q");
   await mkdir(join(dir, "src"), { recursive: true });
   await writeFile(join(dir, "src/login.ts"), "export const login = 1;\n");
@@ -112,7 +93,7 @@ beforeAll(async () => {
   await writeFile(join(dir, "README.md"), "# Repo (edited)\n");
   await writeFile(join(dir, "scratch.txt"), "untracked\n");
 
-  plainDir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-plain-")));
+  plainDir = await scratchDir("codewiki-git-plain-");
 }, FIXTURE_HOOK_MS);
 
 afterAll(async () => {
@@ -330,7 +311,7 @@ describe("systemGit", () => {
     // Paired, a rename prints only its new path: check_drift's dirty default
     // would miss the Pages citing the old one, and a file moved into an
     // in-repo wiki dir would drop out of the Revalidation's clean check.
-    const repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-mv-")));
+    const repo = await scratchDir("codewiki-git-mv-");
     try {
       await git(repo, "init -q");
       await mkdir(join(repo, "src"), { recursive: true });
@@ -363,7 +344,7 @@ describe("systemGit trunk operations", () => {
   let mergedFull: string;
 
   beforeAll(async () => {
-    repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-trunk-")));
+    repo = await scratchDir("codewiki-trunk-");
     await git(repo, "init -q -b main");
     await writeFile(join(repo, "a.txt"), "a\n");
     await git(repo, "add -A");
@@ -491,7 +472,7 @@ describe("systemGit placement primitives", () => {
   let orphan: string;
 
   beforeAll(async () => {
-    repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-place-")));
+    repo = await scratchDir("codewiki-place-");
     await git(repo, "init -q -b main");
     // A contributor's global config could turn reflogs off, and the orphan
     // below exists only in one.
@@ -568,7 +549,7 @@ describe("systemGit placement primitives", () => {
     // tmpdir() is itself an 8.3 spelling on Windows runners
     // (C:\Users\RUNNER~1\...), and git prints the long form with forward
     // slashes: the same directory, never the same string.
-    const spelled = await mkdtemp(join(tmpdir(), "codewiki-toplevel-"));
+    const spelled = await scratchDir("codewiki-toplevel-");
     try {
       await git(spelled, "init -q");
       const top = valueOf(await systemGit.showToplevel(spelled));
@@ -741,7 +722,7 @@ describe("systemGit partialCloneFilters", { timeout: 30_000 }, () => {
   let server: string;
 
   beforeAll(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-partial-")));
+    root = await scratchDir("codewiki-partial-");
     const seed = join(root, "seed");
     await mkdir(seed);
     await git(seed, "init -q -b main");
@@ -875,7 +856,7 @@ describe("systemGit tracking-ref comparison", () => {
 
   beforeAll(async () => {
     startedAt = Date.now();
-    root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-origin-")));
+    root = await scratchDir("codewiki-origin-");
     seed = join(root, "seed");
     const origin = join(root, "origin.git");
     const upstream = join(root, "upstream.git");
@@ -1980,7 +1961,7 @@ describe("fake-graph parity", () => {
   let graph: FakeCommitGraph;
 
   beforeAll(async () => {
-    root = await realpath(await mkdtemp(join(tmpdir(), "codewiki-parity-")));
+    root = await scratchDir("codewiki-parity-");
     const seed = join(root, "seed");
     const origin = join(root, "origin.git");
     work = join(root, "work");
@@ -2153,7 +2134,7 @@ describe("systemGit path fidelity", () => {
   let tipFull: string;
 
   beforeAll(async () => {
-    repo = await realpath(await mkdtemp(join(tmpdir(), "codewiki-git-utf8-")));
+    repo = await scratchDir("codewiki-git-utf8-");
     await git(repo, "init -q -b main");
     await git(repo, "config core.quotePath true");
     await mkdir(join(repo, "src/中文"), { recursive: true });

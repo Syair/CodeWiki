@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { createHermeticGit, type GitResult, type HermeticGit } from "@/test/hermetic-git";
+import { scratchDir } from "@/test/scratch-dir";
 import {
   CACHE_DIR_GITIGNORE,
   HYGIENE_BLOCK_BEGIN,
@@ -113,7 +113,7 @@ describe("ensureWikiDirHygiene (on disk)", () => {
   });
 
   it("creates both files once, then leaves them untouched", async () => {
-    root = await mkdtemp(join(tmpdir(), "wiki-hygiene-"));
+    root = await scratchDir("wiki-hygiene-");
     const wikiDir = join(root, "wiki");
 
     expect(await ensureWikiDirHygiene(wikiDir)).toEqual({ gitignore: true, gitattributes: true });
@@ -128,7 +128,7 @@ describe("ensureWikiDirHygiene (on disk)", () => {
   });
 
   it("checkWikiDirHygiene reports what ensure would write, and writes nothing", async () => {
-    root = await mkdtemp(join(tmpdir(), "wiki-hygiene-check-"));
+    root = await scratchDir("wiki-hygiene-check-");
     await writeFile(join(root, ".gitignore"), "drafts/\n", "utf8");
 
     expect(await checkWikiDirHygiene(root)).toEqual({ gitignore: true, gitattributes: true });
@@ -140,7 +140,7 @@ describe("ensureWikiDirHygiene (on disk)", () => {
   });
 
   it("extends a user's existing files without dropping their lines", async () => {
-    root = await mkdtemp(join(tmpdir(), "wiki-hygiene-user-"));
+    root = await scratchDir("wiki-hygiene-user-");
     await writeFile(join(root, ".gitignore"), "drafts/\n", "utf8");
     await writeFile(join(root, ".gitattributes"), "*.png binary\n", "utf8");
 
@@ -162,7 +162,7 @@ describe("ensureWikiCacheDir (on disk)", () => {
   });
 
   it("creates .cache/ ignoring itself, writes nothing beside it, and keeps a user's edit", async () => {
-    root = await mkdtemp(join(tmpdir(), "wiki-cache-dir-"));
+    root = await scratchDir("wiki-cache-dir-");
     const wikiDir = join(root, "wiki");
 
     expect(await ensureWikiCacheDir(wikiDir)).toBe(cacheDir(wikiDir));
@@ -191,7 +191,7 @@ describe.each([
   });
 
   it("ignores machine-local state and never the committed audit trails", async () => {
-    repo = await realpath(await mkdtemp(join(tmpdir(), "wiki-hygiene-git-")));
+    repo = await scratchDir("wiki-hygiene-git-");
     expect((await git(repo, "init", "-q")).code).toBe(0);
     const wikiDir = wikiSubdir ? join(repo, wikiSubdir) : repo;
     await ensureWikiDirHygiene(wikiDir);
@@ -248,7 +248,7 @@ describe.each([
   it("keeps a self-ignoring .cache/ out of git status when the wiki dir has no block", async () => {
     // A wiki committed before the hygiene block existed: a read still writes
     // under `.cache/` (the Routing map's trust key, the import-graph snapshot).
-    repo = await realpath(await mkdtemp(join(tmpdir(), "wiki-cache-git-")));
+    repo = await scratchDir("wiki-cache-git-");
     expect((await git(repo, "init", "-q")).code).toBe(0);
     const wikiDir = wikiSubdir ? join(repo, wikiSubdir) : repo;
     await mkdir(wikiDir, { recursive: true });

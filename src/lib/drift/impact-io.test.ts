@@ -1,6 +1,5 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rename, rm, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -19,6 +18,7 @@ import {
   resolveRevision,
   withoutComments,
 } from "./impact-io";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Spies over the real drift sweep and graph build, so the ceiling test can see
 // that a bounded plan never ran them; a plan id alone cannot, since the
@@ -198,7 +198,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
 
   beforeAll(async () => {
     vi.stubEnv(TRUNK_REMOTE_ENV, "");
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-")));
+    dir = await scratchDir("codewiki-impact-");
     await git(dir, "init -q -b main");
     await writeFile(join(dir, "pool.ts"), POOL, "utf8");
     await writeFile(join(dir, "user.ts"), USER, "utf8");
@@ -399,7 +399,7 @@ describe("changedFiles under a nested source root", { timeout: 30_000 }, () => {
   let after: string;
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-nested-")));
+    dir = await scratchDir("codewiki-impact-nested-");
     await git(dir, "init -q -b main");
     await mkdir(join(dir, "pkg", ".codewiki"), { recursive: true });
     await writeFile(join(dir, "pkg", "lib.ts"), "export function f(): number {\n  return 1;\n}\n", "utf8");
@@ -460,7 +460,7 @@ describe("changedFiles attributes a change inside a function to the function", {
   let after: string;
 
   beforeAll(async () => {
-    dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-impact-factory-")));
+    dir = await scratchDir("codewiki-impact-factory-");
     await git(dir, "init -q -b main");
     await writeFile(join(dir, "factory.ts"), BEFORE, "utf8");
     await git(dir, "add -A");

@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
 import type { revalidatePage, RevalidatePageResult } from "@/lib/wiki/page-refresh";
 import { CliError, EXIT, type CliIo } from "./io";
 import { revalidateCommand } from "./revalidate";
+import { scratchDir } from "@/test/scratch-dir";
 
 /**
  * The command's own decisions: who may run it, what it passes on, and what it
@@ -16,7 +16,7 @@ describe("codewiki revalidate", () => {
   let dir: string;
 
   beforeAll(async () => {
-    dir = await mkdtemp(join(tmpdir(), "codewiki-revalidate-"));
+    dir = await scratchDir("codewiki-revalidate-");
     await mkdir(join(dir, ".codewiki"));
     await writeFile(join(dir, ".codewiki", "alpha.mdx"), "---\nid: A\ntitle: Alpha\n---\n", "utf8");
   });

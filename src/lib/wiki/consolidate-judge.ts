@@ -18,7 +18,7 @@
  */
 
 import { z } from "zod";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { extractJson } from "./extract";
 import { generateValidatedJson } from "./agent-json";
 import type { EnrichedMerge, EnrichedProposal, EnrichedReparent, PageRef } from "./consolidate";

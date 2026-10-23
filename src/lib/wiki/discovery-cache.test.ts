@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
 import type { PageSummary } from "./read";
 import { discoveryCachePath } from "./layout";
 import { readCachedDiscovery, writeDiscoveryCache } from "./discovery-cache";
+import { scratchDir } from "@/test/scratch-dir";
 
 const page = {
   title: "Request lifecycle",
@@ -29,7 +29,7 @@ describe("Discovery proposal cache", () => {
   let wikiDir: string;
 
   beforeEach(async () => {
-    wikiDir = await mkdtemp(join(tmpdir(), "discovery-cache-"));
+    wikiDir = await scratchDir("discovery-cache-");
   });
 
   afterEach(async () => {

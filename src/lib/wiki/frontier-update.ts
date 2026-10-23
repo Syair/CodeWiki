@@ -15,7 +15,7 @@ import { evaluateDecisionChoices } from "@/lib/decisions/choices";
 import { DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "@/lib/decisions/settings";
 import { recordDecisionReview } from "@/lib/decisions/store";
 import type { DecisionReviewReport } from "@/lib/decisions/report";
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "./agent-json";
 import { extractJson } from "./extract";
 import type { PlanningSlice } from "./planning-slices";

@@ -12,7 +12,7 @@
  * themselves now, so nothing here needs a caller-supplied fallback.
  */
 
-import type { AgentCall } from "@/lib/agents";
+import type { AgentCall } from "@/lib/agents/metered";
 import { currentRunId, getState } from "./outline-state";
 import { invocationRecordFromCall } from "./planning-throughput";
 import { recordPlanningThroughput } from "./planning-throughput-service";

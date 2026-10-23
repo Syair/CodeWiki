@@ -1,3 +1,12 @@
+/**
+ * Agent discovery: CLI Agents are detected on PATH; API Agents are enabled by
+ * server-side environment or machine-local credentials.
+ *
+ * Importing this module performs no scan and mutates no environment — nothing
+ * here runs until a caller asks for it. The invariant lives on this file
+ * because this is the module that would do the scanning.
+ */
+
 import { constants } from "node:fs";
 import { access, stat } from "node:fs/promises";
 import { delimiter, join } from "node:path";

@@ -7,17 +7,17 @@
  * at the start.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { generatePage, type GenEvent } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";
+import { scratchDir } from "@/test/scratch-dir";
 
 /** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
 let fakeGit: GitPort;
@@ -59,7 +59,7 @@ let cwd: string;
 let wikiDir: string;
 
 beforeEach(async () => {
-  cwd = await mkdtemp(join(tmpdir(), "regenerate-page-"));
+  cwd = await scratchDir("regenerate-page-");
   wikiDir = join(cwd, ".codewiki");
   await mkdir(wikiDir, { recursive: true });
   fakeGit = stampingGit({ cwd }).git;

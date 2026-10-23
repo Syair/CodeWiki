@@ -7,7 +7,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
-import type { PageDriftDetail } from "@/lib/drift";
+import type { PageDriftDetail } from "@/lib/drift/check";
 import { fixedPlacement, type TrunkBasis } from "@/lib/wiki/evidence-placement";
 import { lagUnknown } from "@/lib/wiki/lag";
 import { UNPLACED } from "@/lib/wiki/placement-summary";
@@ -21,7 +21,7 @@ const deps = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/wiki/target", () => ({ resolveAppWikiTarget: deps.resolveTarget }));
-vi.mock("@/lib/drift", () => ({ sweepDrift: deps.sweepDrift }));
+vi.mock("@/lib/drift/sweep", () => ({ sweepDrift: deps.sweepDrift }));
 vi.mock("@/lib/wiki/lag-trunk", () => ({
   measureWikiLag: deps.measureWikiLag,
   readTrunkBasis: deps.readTrunkBasis,

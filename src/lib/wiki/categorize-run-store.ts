@@ -17,7 +17,7 @@
  * anything is written rather than tearing a half-applied forest.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { appendBoundedStdout } from "./bounded-stdout";
 import { runCategorization } from "./categorize-run";
 import type { RebalanceResult } from "./category-service";

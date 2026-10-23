@@ -14,7 +14,7 @@
  * records its failure and drops out; it never halts the batch.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "@/lib/decisions/settings";
 import { prepareScoutContext, recordScoutContext, type ScoutContextSelection } from "./scout-context-decisions";
 import { shortSha } from "@/lib/util/hash";

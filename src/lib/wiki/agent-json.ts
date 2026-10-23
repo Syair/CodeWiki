@@ -17,18 +17,8 @@
  */
 
 import type { ZodType } from "zod";
-import {
-  agentFailureDetail,
-  isTransientAgentFailure,
-  transientAgentCause,
-  type Agent,
-  type AgentAttribution,
-  type AgentResult,
-  type AgentTerminalReason,
-  type AgentToolset,
-  type AgentTransientCause,
-  type RepositoryAccessPolicy,
-} from "@/lib/agents";
+import { agentFailureDetail, isTransientAgentFailure, transientAgentCause } from "@/lib/agents/failure";
+import { type Agent, type AgentAttribution, type AgentResult, type AgentTerminalReason, type AgentToolset, type AgentTransientCause, type RepositoryAccessPolicy } from "@/lib/agents/agent";
 
 /** Transport retries before a busy provider is reported as a failure. */
 const DEFAULT_TRANSIENT_RETRIES = 2;

@@ -8,7 +8,7 @@
  * test for that too.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents";
+import { createFakeAgent } from "@/lib/agents/agent";
 import { buildRoutingMap } from "./routing-map";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { PlanningSlice } from "./planning-slices";

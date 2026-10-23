@@ -15,7 +15,7 @@
 
 import { readFile, mkdir } from "node:fs/promises";
 import type { GitPort } from "@/lib/git";
-import { atomicReplace } from "@/lib/wiki/atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { clustersPath } from "@/lib/wiki/layout";
 import {
   buildImportEdges,

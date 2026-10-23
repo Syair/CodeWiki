@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdtemp, mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
   codeGraphOp,
@@ -9,14 +8,15 @@ import {
   McpUserError,
   savePageOp,
 } from "./operations";
-import { createFakeGit } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { WIKI_DIR } from "@/lib/wiki/read";
+import { scratchDir } from "@/test/scratch-dir";
 
 describe("getSourceOp", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "get-source-"));
+    cwd = await scratchDir("get-source-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(
@@ -84,7 +84,7 @@ describe("savePageOp authority (ADR-0059)", () => {
   let cwd: string;
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "save-page-op-"));
+    cwd = await scratchDir("save-page-op-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
   });
   afterEach(async () => {
@@ -120,7 +120,7 @@ describe("import-graph ops (ADR-0053)", () => {
   const git = createFakeGit({ files: ["src/a.ts", "src/b.ts", "src/c.ts"] });
 
   beforeEach(async () => {
-    cwd = await mkdtemp(join(tmpdir(), "graph-ops-"));
+    cwd = await scratchDir("graph-ops-");
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
     await mkdir(join(cwd, "src"), { recursive: true });
     await writeFile(join(cwd, "src", "a.ts"), 'import { b } from "./b";\nexport const a = b;\n', "utf8");

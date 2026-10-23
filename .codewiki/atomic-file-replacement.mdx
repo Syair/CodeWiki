@@ -8,22 +8,22 @@ generated_by:
   version: null
 references:
   - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
+    path: src/lib/fs/atomic-file.ts
     symbol: atomicReplace
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
   - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
+    path: src/lib/fs/atomic-file.ts
     symbol: AtomicReplaceOps
     body_hash: ee500dc3f0894aaa
     signature_hash: 1037121534046d70
   - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
+    path: src/lib/fs/atomic-file.ts
     symbol: defaultOps
     body_hash: 56941801aad62551
     signature_hash: a883dd5c917fb665
   - kind: symbol
-    path: src/lib/wiki/atomic-file.ts
+    path: src/lib/fs/atomic-file.ts
     symbol: syncFile
     body_hash: 0fab0299fc19fb87
     signature_hash: f6912ea49b364c6d
@@ -46,13 +46,13 @@ references:
     path: src/lib/projects/registry.ts
     body_hash: ebf880d0207b1c13
 capabilities:
-  - path: src/lib/wiki/atomic-file.ts
+  - path: src/lib/fs/atomic-file.ts
     symbol: atomicReplace
     purpose: replace a text file on disk without ever leaving a torn, half-written, or zero-length file behind, even across a crash or power loss
     status: exported
     body_hash: 3cb5316a5d2324b3
     signature_hash: 4efd77d2d3a7bfe0
-  - path: src/lib/wiki/atomic-file.ts
+  - path: src/lib/fs/atomic-file.ts
     symbol: syncFile
     purpose: fsync an already-written file's bytes to stable storage by reopening its path
     status: internal
@@ -64,7 +64,7 @@ purpose: Explains atomicReplace in atomic-file.ts, the single primitive every wi
 parent: 01M06TJKST6414H2HC8Y1BR3B1
 ---
 
-`atomicReplace` is the one function every wiki write path calls instead of writing a file directly. It lives in **src/lib/wiki/atomic-file.ts** and does one job: replace the contents of a text file at `path` such that a reader — or a crash — never observes anything other than the old complete file or the new complete file.
+`atomicReplace` is the one function every wiki write path calls instead of writing a file directly. It lives in **src/lib/fs/atomic-file.ts** and does one job: replace the contents of a text file at `path` such that a reader — or a crash — never observes anything other than the old complete file or the new complete file.
 
 <AtAGlance
   purpose="Replace a text file on disk without ever exposing a torn, half-written, or missing file to a reader or a crash."
@@ -76,7 +76,7 @@ parent: 01M06TJKST6414H2HC8Y1BR3B1
 
 ## Signature
 
-<Citation path="src/lib/wiki/atomic-file.ts" symbol="atomicReplace" />
+<Citation path="src/lib/fs/atomic-file.ts" symbol="atomicReplace" />
 
 ```ts
 export async function atomicReplace(
@@ -168,7 +168,7 @@ Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still hol
 
 ## The AtomicReplaceOps seam
 
-<Citation path="src/lib/wiki/atomic-file.ts" symbol="AtomicReplaceOps" /> is a small dependency-injection interface — five operations, each one step of the write→sync→rename→cleanup sequence:
+<Citation path="src/lib/fs/atomic-file.ts" symbol="AtomicReplaceOps" /> is a small dependency-injection interface — five operations, each one step of the write→sync→rename→cleanup sequence:
 
 <DataShape name="AtomicReplaceOps" description="Every filesystem-touching step atomicReplace performs, injectable so a caller or test can fail any single step in isolation.">
 | Field | Type | Meaning | Default implementation |
@@ -180,7 +180,7 @@ Output: the promise rejects with `"rename failed"`; `/wiki/index.json` still hol
 | randomId | `() => string` | Produce the unique suffix for the staging filename | `node:crypto` `randomUUID` |
 </DataShape>
 
-`atomicReplace` takes an `ops` argument defaulting to <Citation path="src/lib/wiki/atomic-file.ts" symbol="defaultOps" />, the object that wires all five operations to their real `node:fs/promises` (and `node:crypto`) implementations. `defaultOps.sync` is <Citation path="src/lib/wiki/atomic-file.ts" symbol="syncFile" />, a small helper that opens the already-written staging file in `"r+"` mode just to call `handle.sync()` on it — the file's bytes are already on disk from the `writeFile` call; this step exists purely to force those bytes past any OS write cache.
+`atomicReplace` takes an `ops` argument defaulting to <Citation path="src/lib/fs/atomic-file.ts" symbol="defaultOps" />, the object that wires all five operations to their real `node:fs/promises` (and `node:crypto`) implementations. `defaultOps.sync` is <Citation path="src/lib/fs/atomic-file.ts" symbol="syncFile" />, a small helper that opens the already-written staging file in `"r+"` mode just to call `handle.sync()` on it — the file's bytes are already on disk from the `writeFile` call; this step exists purely to force those bytes past any OS write cache.
 
 Because every step is swappable, tests can substitute fakes to reproduce failure at any point in the sequence — a `sync` that throws mid-write, a `rename` that fails the way Windows can when a file is briefly locked, an `unlink` that never gets called if the process is fake-killed before the `finally` block runs. `atomicReplace`'s own test suite in
 

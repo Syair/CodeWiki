@@ -9,12 +9,11 @@
 
 import { exec as execCb } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, realpath, rm, utimes, writeFile, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, utimes, writeFile, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkPageDrift } from "@/lib/drift";
+import { checkPageDrift } from "@/lib/drift/check";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   _resetPlacementMemoForTests,
@@ -39,6 +38,7 @@ import {
 } from "@/test/scratch-clones";
 import * as publication from "./publication";
 import { applyRepair, type ApplyRepairOptions } from "./repair-apply";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. The prior a repair hands Publication shows that it names
 // the Page it read under its lock (ADR-0059); a publish can be made to race an
@@ -83,7 +83,7 @@ const GIT_REPO = { timeout: 20_000 };
 const GIT_REPO_HOOK_MS = 20_000;
 
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-repair-")));
+  const dir = await scratchDir("codewiki-repair-");
   await git(dir, "init -q");
   await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   await git(dir, "add login.ts");

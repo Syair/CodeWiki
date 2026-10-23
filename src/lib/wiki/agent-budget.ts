@@ -1,4 +1,4 @@
-import { agentIdentity, type Agent, type AgentResult } from "@/lib/agents";
+import { agentIdentity, type Agent, type AgentResult } from "@/lib/agents/agent";
 import { estimateTokens } from "./token-usage";
 
 /** What a budgeted run may spend; an absent field is no limit. */

@@ -1,10 +1,10 @@
 import { exec as execCb } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeGit, type GitPort } from "@/lib/git";
+import { type GitPort } from "@/lib/git";
+import { createFakeGit } from "@/test/fake-git";
 import { fixedPlacement } from "@/lib/wiki/evidence-placement";
 import {
   MAX_PARSED_FILES,
@@ -17,6 +17,7 @@ import { resolveSymbol } from "./symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { WIKI_DIR } from "@/lib/wiki/read";
+import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);
 
@@ -62,7 +63,7 @@ const GIT_REPO = { timeout: 30_000 };
 const GIT_REPO_HOOK_MS = 20_000;
 
 async function makeRepo(): Promise<{ dir: string; sha: string }> {
-  const dir = await realpath(await mkdtemp(join(tmpdir(), "codewiki-repair-")));
+  const dir = await scratchDir("codewiki-repair-");
   await git(dir, "init -q");
   await writeFile(join(dir, "login.ts"), TS_FILE, "utf8");
   await git(dir, "add login.ts");

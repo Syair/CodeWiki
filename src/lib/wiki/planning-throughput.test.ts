@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { AgentCall } from "@/lib/agents";
+import type { AgentCall } from "@/lib/agents/metered";
 import { emptyUsage } from "./token-usage";
 import {
   aggregateStageCosts,
@@ -302,8 +302,8 @@ describe("invocation cost attribution (COD-106)", () => {
 
   it("attributes a multi-round DeepSeek invocation end to end (fake provider → summary)", async () => {
     // Deterministic fake provider: two tool rounds, then a final answer.
-    const { createDeepSeekAgent } = await import("@/lib/agents");
-    const { meteredAgent } = await import("@/lib/agents");
+    const { createDeepSeekAgent } = await import("@/lib/agents/deepseek");
+    const { meteredAgent } = await import("@/lib/agents/metered");
     let request = 0;
     const fetchImpl = (async () => {
       request += 1;

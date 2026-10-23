@@ -4,7 +4,7 @@ import { repoFileReader } from "@/lib/util/repo-file";
 import { normalizeTitleKey } from "@/lib/util/title-key";
 import { findDuplicate } from "./expand";
 import { planningBacklogLockDir, planningBacklogPath } from "./layout";
-import { atomicReplace } from "./atomic-file";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";

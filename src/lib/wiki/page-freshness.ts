@@ -22,7 +22,7 @@
  */
 
 import type { GitPort } from "@/lib/git";
-import { checkPageDrift, type RefDrift, type RefStatus } from "@/lib/drift";
+import { checkPageDrift, type RefDrift, type RefStatus } from "@/lib/drift/check";
 import type { PageDriftInput, PageDriftReport } from "@/lib/drift/check";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import {

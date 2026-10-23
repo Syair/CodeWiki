@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { applyMerge, applyReparent, applyConsolidation } from "./consolidate-apply";
 import * as publication from "./publication";
@@ -12,6 +11,7 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
 import { validateForest } from "./categories";
 import { _setAfterLockAcquireForTests } from "./expand-lock";
+import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. Consolidation only carries evidence, so nothing is judged
 // against a draft's prior: only the prior it hands Publication shows that
@@ -54,7 +54,7 @@ function pageFile(o: {
 }
 
 async function seed(files: Record<string, string>): Promise<string> {
-  const dir = await mkdtemp(join(tmpdir(), "codewiki-apply-"));
+  const dir = await scratchDir("codewiki-apply-");
   await mkdir(join(dir, ".codewiki"), { recursive: true });
   for (const [slug, contents] of Object.entries(files)) {
     await writeFile(join(dir, ".codewiki", `${slug}.mdx`), contents);

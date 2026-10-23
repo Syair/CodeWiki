@@ -1,7 +1,7 @@
 "use client";
 
 import { getJson } from "@/lib/http/action-result";
-import type { PageDriftSummary, RefStatus } from "@/lib/drift";
+import type { PageDriftSummary, RefStatus } from "@/lib/drift/check";
 
 /**
  * The per-page drift sweep, keyed by slug — the same endpoint the sidebar dots

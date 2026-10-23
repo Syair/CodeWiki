@@ -38,7 +38,7 @@
  * `.codewiki/`.
  */
 
-import type { Agent } from "@/lib/agents";
+import type { Agent } from "@/lib/agents/agent";
 import { createRunOwnership, type RunRetentionOptions } from "./run-ownership";
 
 /**

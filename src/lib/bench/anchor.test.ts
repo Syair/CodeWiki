@@ -1,10 +1,10 @@
 import { execFile as execFileCb } from "node:child_process";
-import { mkdtemp, mkdir, readFile, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
+import { scratchDir } from "@/test/scratch-dir";
 
 import {
   AnchorError,
@@ -18,7 +18,7 @@ const execFile = promisify(execFileCb);
 
 /** A throwaway repo with two commits, so anchoring can be observed to differ. */
 async function fixtureRepo(): Promise<{ root: string; first: string; second: string }> {
-  const root = await mkdtemp(join(tmpdir(), "codewiki-anchor-fixture-"));
+  const root = await scratchDir("codewiki-anchor-fixture-");
   const run = async (...args: string[]) => {
     const { stdout } = await execFile("git", args, { cwd: root, windowsHide: true });
     return stdout.trim();
@@ -149,7 +149,7 @@ describe("withAnchor", GIT_WORKTREES, () => {
 
 /** Commit 1 is the wiki's baseline; commit 2 changes code and the wiki; commit 3 changes code only. */
 async function diffFixture(): Promise<{ root: string; first: string; second: string; third: string }> {
-  const root = await mkdtemp(join(tmpdir(), "codewiki-diff-fixture-"));
+  const root = await scratchDir("codewiki-diff-fixture-");
   const run = async (...args: string[]) => {
     const { stdout } = await execFile("git", args, { cwd: root, windowsHide: true });
     return stdout.trim();
