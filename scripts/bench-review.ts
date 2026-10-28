@@ -31,6 +31,7 @@ import { compareCandidates, discoverCandidates } from "@/lib/review/discover";
 import { explainCandidate, type ReviewExplanation } from "@/lib/review/explain";
 import { AUTO_EXPLAIN_COUNT } from "@/lib/review/reasons";
 import type { ReviewSession } from "@/lib/review/session";
+import type { WikiTarget } from "@/lib/wiki/target";
 import { withReviewSnapshot, type OpenReviewSnapshot } from "@/lib/review/snapshot";
 import { REVIEW_POLICY_VERSION, type ReviewCandidate, type ReviewDiscovery } from "@/lib/review/types";
 
@@ -61,8 +62,8 @@ function withFanOut(list: readonly ReviewCandidate[]): ReviewCandidate[] {
 }
 
 /** The top of one arm's list, explained by one Agent configuration, in parallel. */
-async function explainTop(open: OpenReviewSnapshot, discovery: ReviewDiscovery, agent: Agent): Promise<ReviewExplanation[]> {
-  const session: ReviewSession = { id: "bench", cwd: open.headRoot, open, discovery, lastUsed: Date.now(), controllers: new Set(), memo: new Map() };
+async function explainTop(target: WikiTarget, open: OpenReviewSnapshot, discovery: ReviewDiscovery, agent: Agent): Promise<ReviewExplanation[]> {
+  const session: ReviewSession = { id: "bench", target, open, discovery, lastUsed: Date.now(), controllers: new Set(), memo: new Map() };
   return Promise.all(discovery.candidates.slice(0, AUTO_EXPLAIN_COUNT).map((candidate) => explainCandidate({ session, agent, candidate })));
 }
 
@@ -105,7 +106,7 @@ async function main() {
           const found = await discoverCandidates(open, { sources });
           const ms = Date.now() - t;
           // Discovery time stops before any Agent call; explanations run once, on the first repeat.
-          if (agent && i === 0) explanations = await explainTop(open, found, agent);
+          if (agent && i === 0) explanations = await explainTop(target, open, found, agent);
           return { found, ms };
         });
         if (!first) first = { ms: result.ms, discovery: result.found };

@@ -16,6 +16,9 @@ import { langForPath } from "@/lib/drift/treesitter";
 import { openSourceWindow, type OpenSourceWindowResult, type SourceWindowRequest } from "@/lib/source/window";
 import { deriveReferences } from "@/lib/wiki/citation-references";
 import { roleOf, type Reference } from "@/lib/wiki/schema";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
+import { describeLag } from "@/lib/wiki/lag";
+import { pageLag } from "@/lib/wiki/page-freshness";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
 import { unitKey } from "./discover";
 import type { ReviewSession } from "./session";
@@ -102,7 +105,29 @@ export type WikiPageContext = {
   references: WikiReference[];
   body: string;
   bodyTruncated: boolean;
+  /**
+   * The Page's Lag, a Page-level figure counted on the person's own clone,
+   * not on the snapshot, and named with that Trunk basis (ADR-0070). Shown
+   * only in expanded detail; it is not any one Reference's status.
+   */
+  lag: { text: string; basis: string | null };
 };
+
+/** The person's clone's placement, opened once per session; null when it cannot be. */
+function placementOf(session: ReviewSession): Promise<EvidencePlacement | null> {
+  const held = session.memo.get("placement") as Promise<EvidencePlacement | null> | undefined;
+  if (held) return held;
+  const opened = openEvidencePlacement(session.target).catch(() => null);
+  session.memo.set("placement", opened);
+  return opened;
+}
+
+async function lagOf(session: ReviewSession, page: LoadedPage): Promise<WikiPageContext["lag"]> {
+  const placement = await placementOf(session);
+  if (!placement || !page.frontmatter) return { text: "Lag unknown: the clone's Trunk basis could not be read", basis: null };
+  const lag = await pageLag(placement, page.slug, page.frontmatter);
+  return { text: describeLag(lag, { underRemedy: false }), basis: placement.facts.basis?.label ?? null };
+}
 
 /** The snapshot wiki's Pages, read once per session. */
 export async function snapshotPages(session: ReviewSession): Promise<LoadedPage[]> {
@@ -173,6 +198,7 @@ export async function candidateWikiContext(session: ReviewSession, candidate: Re
       references,
       body: body.slice(0, MAX_PAGE_BODY_CHARS),
       bodyTruncated: body.length > MAX_PAGE_BODY_CHARS,
+      lag: await lagOf(session, page),
     });
   }
   return out.sort((a, b) => Number(b.why === "shared-page") - Number(a.why === "shared-page") || a.slug.localeCompare(b.slug));

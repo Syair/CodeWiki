@@ -20,8 +20,11 @@ export const REVIEW_IDLE_MS = 30 * 60_000;
 
 export type ReviewSession = {
   id: string;
-  /** The source root the session was opened for. */
-  cwd: string;
+  /**
+   * The project the session was opened for: the person's own clone. Only Lag
+   * reads it, on that clone's Trunk basis; everything else reads the snapshot.
+   */
+  target: WikiTarget;
   open: OpenReviewSnapshot;
   discovery: ReviewDiscovery;
   lastUsed: number;
@@ -61,7 +64,7 @@ export async function createReviewSession(target: WikiTarget, request: ReviewReq
   }
   const session: ReviewSession = {
     id: randomUUID(),
-    cwd: target.cwd,
+    target,
     open,
     discovery,
     lastUsed: Date.now(),

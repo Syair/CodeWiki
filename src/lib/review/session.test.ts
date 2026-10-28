@@ -114,6 +114,8 @@ describe("Review context", () => {
       const roles = Object.fromEntries(page.references.map((r) => [r.key, [r.role, r.status.changedByChange]]));
       expect(roles["src/renewal.ts#INTERVAL"]).toEqual(["candidate", false]);
       expect(roles["src/session.ts#createSession"]).toEqual(["trigger", true]);
+      // Lag is the Page's, on the person's clone; this fixture has no trunk, so it says why it is unknown.
+      expect(page.lag.text).toMatch(/\S/);
     },
     SLOW,
   );

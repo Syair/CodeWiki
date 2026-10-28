@@ -190,6 +190,10 @@ function WikiPages({ session, candidate, onError }: { session: string; candidate
             <summary className="cursor-pointer text-[11px] text-muted-foreground">
               Whole Page{page.bodyTruncated ? " (cut)" : ""}
             </summary>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              Page Lag: {page.lag.text}
+              {page.lag.basis ? ` (on ${page.lag.basis}, your clone's trunk, not the snapshot)` : ""}
+            </p>
             <div className="mt-1 max-h-80 overflow-y-auto whitespace-pre-wrap text-muted-foreground">{plainPassage(page.body)}</div>
           </details>
         </li>
