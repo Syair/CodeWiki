@@ -18,6 +18,7 @@ import { toPosixPath } from "@/lib/util/path";
 import { deriveDeploymentShape } from "@/lib/wiki/deployment-shape";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { REVIEW_POLICY_VERSION, type ReviewRequest, type ReviewSnapshot, type ReviewWiki } from "./types";
+import { reviewWorktreeOptions, sweepOrphanedReviewWorktrees } from "./worktrees";
 
 const execFile = promisify(execFileCb);
 
@@ -119,6 +120,9 @@ export async function openReviewSnapshot(
   const before = request.comparison === "branch" ? await mergeBase(target.cwd, named, head) : named;
   cancelled();
 
+  // A server killed with a review open left its worktrees behind; take them back first.
+  await sweepOrphanedReviewWorktrees(repository).catch(() => []);
+
   const held: Anchor[] = [];
   const release = async () => {
     const all = held.splice(0);
@@ -126,7 +130,7 @@ export async function openReviewSnapshot(
   };
   const take = async (repo: string, sha: string) => {
     try {
-      const anchor = await acquireAnchor(repo, sha);
+      const anchor = await acquireAnchor(repo, sha, reviewWorktreeOptions());
       held.push(anchor);
       return anchor;
     } catch (err) {

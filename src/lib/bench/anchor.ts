@@ -15,7 +15,7 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
@@ -68,18 +68,28 @@ async function git(cwd: string, args: string[]): Promise<string> {
  * the parent repo's metadata, so `git worktree list` accumulates entries that
  * outlive the process.
  */
-export async function acquireAnchor(repoRoot: string, sha: string): Promise<Anchor> {
+export async function acquireAnchor(
+  repoRoot: string,
+  sha: string,
+  /**
+   * `prefix` names the temp directory, so an owner can find its own leaks;
+   * `marker` is written beside the tree as `owner.json` before checkout, for
+   * an owner that sweeps worktrees a dead process left (Review, ADR-0070).
+   */
+  opts: { prefix?: string; marker?: string } = {},
+): Promise<Anchor> {
   if (!SHA_PATTERN.test(sha)) {
     throw new AnchorError(
       `anchor "${sha}" is not a hex git object name — refusing to pass it to git`,
     );
   }
 
-  const parent = await mkdtemp(join(tmpdir(), "codewiki-anchor-"));
+  const parent = await mkdtemp(join(tmpdir(), opts.prefix ?? "codewiki-anchor-"));
   // `worktree add` requires a path that does not yet exist.
   const root = join(parent, "tree");
 
   try {
+    if (opts.marker !== undefined) await writeFile(join(parent, "owner.json"), opts.marker, "utf8");
     await git(repoRoot, ["worktree", "add", "--detach", root, sha]);
   } catch (err) {
     await rm(parent, { recursive: true, force: true });

@@ -24,7 +24,14 @@ function smallChange(): { before: string; head: string } {
   throw new Error("no small src/lib change in recent history");
 }
 
-const run = { agent: { id: "fake", model: null, effort: null }, channel: "api", tools: [{ name: "read_file", outcome: "ok", ms: 4, read: [] }], ms: 900, usage: null };
+const run = {
+  agent: { id: "fake", model: null, effort: null },
+  channel: "api",
+  revision: "0".repeat(40),
+  tools: [{ name: "read_file", args: '{"path":"README.md"}', outcome: "ok", truncated: false, items: null, ms: 4, read: [] }],
+  ms: 900,
+  usage: null,
+};
 
 test("compares two commits, reads around a candidate, and cancels a follow-up, leaving the checkout alone", async ({ page }) => {
   test.setTimeout(180_000);
@@ -132,4 +139,7 @@ test("narrow screens show one column at a time", async ({ page }) => {
   await page.getByRole("tab", { name: "Context" }).click();
   await expect(page.getByRole("region", { name: "Context", exact: true })).toBeVisible();
   await page.screenshot({ path: "screenshots/review-workbench-phone.png" });
+  // Close it, so its worktrees go now rather than at the next sweep.
+  await page.getByRole("button", { name: "Close review" }).click();
+  await expect(page.getByRole("button", { name: "Compare" })).toBeVisible();
 });
