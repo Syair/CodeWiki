@@ -6,6 +6,9 @@
  *   pnpm bench:review --case R04           one case
  *   pnpm bench:review --repeat 2           discover twice; ids and order must match
  *   pnpm bench:review --cases <file> --gold <file> --out <dir>
+ *   pnpm bench:review --explain deepseek/deepseek-v4-flash/high
+ *                                          also explain each arm's top 3 with
+ *                                          that Agent (calls a model)
  *
  * Each case pins `before` and `head` as a Review snapshot of this repository
  * (code at each commit, the wiki at `before`) and runs discovery in two arms
@@ -22,8 +25,13 @@ import process from "node:process";
 import { z } from "zod";
 
 import { pairArms, scoreDiscovery, summarizeArm, type ReviewCaseScore, type ReviewGoldCase } from "@/lib/bench/review-eval";
+import type { Agent } from "@/lib/agents/agent";
+import { resolveAgent } from "@/lib/agents/resolve";
 import { compareCandidates, discoverCandidates } from "@/lib/review/discover";
-import { withReviewSnapshot } from "@/lib/review/snapshot";
+import { explainCandidate, type ReviewExplanation } from "@/lib/review/explain";
+import { AUTO_EXPLAIN_COUNT } from "@/lib/review/reasons";
+import type { ReviewSession } from "@/lib/review/session";
+import { withReviewSnapshot, type OpenReviewSnapshot } from "@/lib/review/snapshot";
 import { REVIEW_POLICY_VERSION, type ReviewCandidate, type ReviewDiscovery } from "@/lib/review/types";
 
 const caseSchema = z.object({
@@ -52,6 +60,12 @@ function withFanOut(list: readonly ReviewCandidate[]): ReviewCandidate[] {
   return [...list].sort((a, b) => compareCandidates(a, b, { fanOut: true }));
 }
 
+/** The top of one arm's list, explained by one Agent configuration, in parallel. */
+async function explainTop(open: OpenReviewSnapshot, discovery: ReviewDiscovery, agent: Agent): Promise<ReviewExplanation[]> {
+  const session: ReviewSession = { id: "bench", cwd: open.headRoot, open, discovery, lastUsed: Date.now(), controllers: new Set(), memo: new Map() };
+  return Promise.all(discovery.candidates.slice(0, AUTO_EXPLAIN_COUNT).map((candidate) => explainCandidate({ session, agent, candidate })));
+}
+
 const signature = (d: ReviewDiscovery) => d.candidates.map((c) => `${c.id} ${c.unit.key} ${c.sources.join("+")}`).join("\n");
 
 async function main() {
@@ -60,6 +74,7 @@ async function main() {
   const goldFile = flag("gold") ?? join("bench", "experiments", "review-v1", "gold.json");
   const only = flag("case");
   const repeat = Math.max(1, Number(flag("repeat") ?? "1"));
+  const explainWith = flag("explain");
   const outDir = flag("out") ?? join(repoRoot, "bench", "local", `review-${new Date().toISOString().replace(/[:.]/g, "-")}`);
 
   const cases = z
@@ -68,22 +83,35 @@ async function main() {
     .cases.filter((c) => !only || c.id === only);
   const target = { cwd: repoRoot, wikiDir: join(repoRoot, ".codewiki") };
 
-  type Run = { id: string; arm: string; ms: number; discovery: ReviewDiscovery; stable: boolean };
+  let agent: Agent | null = null;
+  if (explainWith) {
+    const [agentId, model, effort] = explainWith.split("/");
+    const resolved = await resolveAgent({ agentId, model: model || undefined, effort: effort || undefined, policy: { capacityKey: repoRoot } });
+    if (!resolved.ok) throw new Error(`cannot resolve Agent "${explainWith}": ${resolved.message}`);
+    agent = resolved.agent;
+    process.stdout.write(`explaining with ${agent.id} · ${agent.model ?? "default"} · ${agent.effort ?? "default"} (${agent.toolChannel ?? "no"} tool channel)\n`);
+  }
+
+  type Run = { id: string; arm: string; ms: number; discovery: ReviewDiscovery; stable: boolean; explanations: ReviewExplanation[] };
   const runs: Run[] = [];
   for (const c of cases) {
     for (const { arm, sources } of ARMS) {
       let first: { ms: number; discovery: ReviewDiscovery } | null = null;
       let stable = true;
+      let explanations: ReviewExplanation[] = [];
       for (let i = 0; i < repeat; i++) {
         const t = Date.now();
-        const discovery = await withReviewSnapshot(target, { comparison: "commits", before: c.before, head: c.head }, (open) =>
-          discoverCandidates(open, { sources }),
-        );
-        const ms = Date.now() - t;
-        if (!first) first = { ms, discovery };
-        else if (signature(discovery) !== signature(first.discovery)) stable = false;
+        const result = await withReviewSnapshot(target, { comparison: "commits", before: c.before, head: c.head }, async (open) => {
+          const found = await discoverCandidates(open, { sources });
+          const ms = Date.now() - t;
+          // Discovery time stops before any Agent call; explanations run once, on the first repeat.
+          if (agent && i === 0) explanations = await explainTop(open, found, agent);
+          return { found, ms };
+        });
+        if (!first) first = { ms: result.ms, discovery: result.found };
+        else if (signature(result.found) !== signature(first.discovery)) stable = false;
       }
-      runs.push({ id: c.id, arm, ms: first!.ms, discovery: first!.discovery, stable });
+      runs.push({ id: c.id, arm, ms: first!.ms, discovery: first!.discovery, stable, explanations });
       process.stdout.write(`${c.id} ${arm}: ${first!.discovery.candidates.length} candidates, ${first!.ms} ms${repeat > 1 ? (stable ? ", stable" : ", UNSTABLE") : ""}\n`);
     }
   }
@@ -106,6 +134,30 @@ async function main() {
     fanOut: pairArms(scores.all, scores["all-with-fan-out"]),
   };
 
+  // Explanation measures (pre-registration): a hit needs a counted gold location in the top 3,
+  // and then a reading of whether the explanation names the gold problem, which is left to a person.
+  const explanation = agent
+    ? runs.map((run) => {
+        const score = scores[run.arm].find((s) => s.id === run.id)!;
+        const goldInTop = score.locations.filter((l) => !l.inDiff && l.rank !== null && l.rank <= AUTO_EXPLAIN_COUNT).map((l) => l.location);
+        const done = run.explanations.flatMap((e) => (e.status === "explained" ? [e] : []));
+        return {
+          id: run.id,
+          arm: run.arm,
+          goldInTop,
+          hit: goldInTop.length ? "needs a person to read" : 0,
+          calls: run.explanations.length,
+          failed: run.explanations.length - done.length,
+          concreteQuestions: done.filter((e) => e.verdict === "concrete-question").length,
+          unverifiedRefs: done.reduce((n, e) => n + [...e.supporting, ...e.against].filter((r) => !r.verified).length, 0),
+          refs: done.reduce((n, e) => n + e.supporting.length + e.against.length, 0),
+          toolCalls: run.explanations.reduce((n, e) => n + (e.tools?.length ?? 0), 0),
+          ms: run.explanations.map((e) => e.ms),
+          usage: run.explanations.map((e) => e.usage),
+        };
+      })
+    : null;
+
   await mkdir(outDir, { recursive: true });
   await writeFile(
     join(outDir, "results.json"),
@@ -121,11 +173,16 @@ async function main() {
         scores,
         timing: runs.map((r) => ({ id: r.id, arm: r.arm, ms: r.ms })),
         sources: runs.map((r) => ({ id: r.id, arm: r.arm, reports: r.discovery.sources })),
+        ...(agent ? { agent: { id: agent.id, model: agent.model, effort: agent.effort, toolChannel: agent.toolChannel }, explanation } : {}),
       },
       null,
       2,
     ) + "\n",
   );
+  if (agent) {
+    const records = runs.map((r) => ({ id: r.id, arm: r.arm, explanations: r.explanations.map((e, i) => ({ rank: i + 1, unit: r.discovery.candidates[i]?.unit.key, ...e })) }));
+    await writeFile(join(outDir, "explanations.json"), JSON.stringify(records, null, 1) + "\n");
+  }
   for (const run of runs.filter((r) => r.arm === "all")) {
     await writeFile(join(outDir, `${run.id}.candidates.json`), JSON.stringify(run.discovery.candidates, null, 1) + "\n");
   }
@@ -136,6 +193,11 @@ async function main() {
   }
   for (const s of scores.all) {
     process.stdout.write(`  ${s.id}: ${s.locations.map((l) => `${l.location.symbol}${l.inDiff ? " (in diff)" : ""} @${l.rank ?? "-"} [${l.sources.join("+")}]`).join(", ")}\n`);
+  }
+  for (const e of explanation ?? []) {
+    process.stdout.write(
+      `  explain ${e.id} ${e.arm}: ${e.calls - e.failed}/${e.calls} explained, ${e.concreteQuestions} questions, ${e.unverifiedRefs}/${e.refs} refs unverified, gold in top ${AUTO_EXPLAIN_COUNT}: ${e.goldInTop.length}\n`,
+    );
   }
   process.stdout.write(`wrote ${outDir}\n`);
 }
