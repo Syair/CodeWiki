@@ -19,6 +19,8 @@ A person reviewing a change can read the diff. What they miss is the code the di
   The surface always says which comparison it used. A moved branch does not change an open snapshot.
 - Code at `before` and at `head` is read from detached worktrees of those commits, never from the person's checkout. Their uncommitted edits, branch and stash are never touched. The worktrees are Review's own temporary resources: they are released on success, failure and cancellation.
 
+  A server killed with a review open cannot release anything. Each worktree therefore records its owning process, and the next snapshot opened on the repository removes the worktrees whose owner is gone.
+
   Creating a worktree writes git metadata. Review claims no zero-write property, only that it changes nothing the person owns: target code, Pages, the Routing map, branches.
 - **The wiki is read at `before`.** The Pages a reviewer reads are the ones that described the code before the change.
   - **In-repo shape:** the wiki dir inside `before`'s worktree. A Page the change edits still shows in the full change list.

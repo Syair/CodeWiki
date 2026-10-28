@@ -160,6 +160,26 @@ describe("discoverCandidates", () => {
     },
     SLOW,
   );
+
+  it(
+    "pins a Wiki repository's HEAD apart from the code, ignoring its uncommitted Pages",
+    async () => {
+      const code = await sessionRepo({ wiki: false });
+      const wiki = await repo();
+      await wiki.write({ "pages/session-lifecycle.mdx": page("Session lifecycle", ["src/session.ts#createSession", "src/renewal.ts#INTERVAL"]) });
+      const wikiHead = await wiki.commit("wiki");
+      // Uncommitted: a Page the pinned commit does not hold.
+      await wiki.write({ "pages/login-flow.mdx": page("Login flow", ["src/session.ts#createSession", "src/login.ts#login"]) });
+
+      const d = await withReviewSnapshot({ cwd: code.root, wikiDir: join(wiki.root, "pages") }, commits(code.before, code.head), (open) => discoverCandidates(open));
+      expect(d.snapshot.wiki).toEqual({ kind: "wiki-repository", commit: wikiHead, wikiRel: "pages" });
+      expect(find(d, "src/renewal.ts#INTERVAL")?.sources).toEqual(["shared-page"]);
+      const slugs = d.candidates.flatMap((c) => c.evidence.flatMap((e) => (e.source === "shared-page" ? [e.page.slug] : [])));
+      expect(slugs).not.toContain("login-flow");
+      expect(await wiki.git("worktree", "list", "--porcelain")).not.toContain("detached");
+    },
+    SLOW,
+  );
 });
 
 describe("openReviewSnapshot", () => {
@@ -215,6 +235,26 @@ describe("openReviewSnapshot", () => {
       controller.abort();
       await expect(openReviewSnapshot(target(r.root), commits(r.before, r.head), { signal: controller.signal })).rejects.toMatchObject({ code: "cancelled" });
       expect(await r.git("worktree", "list", "--porcelain")).not.toContain("detached");
+    },
+    SLOW,
+  );
+
+  it(
+    "pins a Wiki repository's HEAD apart from the code, ignoring its uncommitted Pages",
+    async () => {
+      const code = await sessionRepo({ wiki: false });
+      const wiki = await repo();
+      await wiki.write({ "pages/session-lifecycle.mdx": page("Session lifecycle", ["src/session.ts#createSession", "src/renewal.ts#INTERVAL"]) });
+      const wikiHead = await wiki.commit("wiki");
+      // Uncommitted: a Page the pinned commit does not hold.
+      await wiki.write({ "pages/login-flow.mdx": page("Login flow", ["src/session.ts#createSession", "src/login.ts#login"]) });
+
+      const d = await withReviewSnapshot({ cwd: code.root, wikiDir: join(wiki.root, "pages") }, commits(code.before, code.head), (open) => discoverCandidates(open));
+      expect(d.snapshot.wiki).toEqual({ kind: "wiki-repository", commit: wikiHead, wikiRel: "pages" });
+      expect(find(d, "src/renewal.ts#INTERVAL")?.sources).toEqual(["shared-page"]);
+      const slugs = d.candidates.flatMap((c) => c.evidence.flatMap((e) => (e.source === "shared-page" ? [e.page.slug] : [])));
+      expect(slugs).not.toContain("login-flow");
+      expect(await wiki.git("worktree", "list", "--porcelain")).not.toContain("detached");
     },
     SLOW,
   );
