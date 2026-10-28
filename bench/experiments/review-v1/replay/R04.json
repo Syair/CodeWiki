@@ -1,0 +1,4743 @@
+{
+  "case": {
+    "id": "R04",
+    "before": "330f3d8454ccbc60b79bf68df03b847ddfe0b8f8",
+    "head": "4fdaa5da70e7adac079075c1bdf967ca54edbea3",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "R04",
+  "ms": 9556,
+  "changedFiles": 24,
+  "candidates": 185,
+  "perSource": {
+    "wiki": 112,
+    "import": 41,
+    "occurrence": 68
+  },
+  "wikiOnly": 92,
+  "hits": [
+    {
+      "location": {
+        "path": "src/lib/wiki/save-page.ts",
+        "symbol": "savePage"
+      },
+      "present": true,
+      "inDiff": false,
+      "exact": true,
+      "exactSources": [
+        "import",
+        "occurrence",
+        "wiki"
+      ],
+      "sameFile": true,
+      "sameFileSources": [
+        "import",
+        "occurrence",
+        "wiki"
+      ]
+    }
+  ],
+  "pageStats": {
+    "content": 101,
+    "skippedRole": 25,
+    "triggered": 16,
+    "bodyCitations": 92,
+    "frontmatterOnly": 9,
+    "mismatched": 56
+  },
+  "occurrence": {
+    "names": 19,
+    "truncated": 0,
+    "incomplete": 0,
+    "notFound": 0
+  },
+  "hopTwoImporters": 6,
+  "notes": [
+    "import: 6 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": ".gitattributes",
+      "status": "added",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "docs/adr/0039-incremental-page-refresh-and-explicit-revalidation.md",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "src/app/api/refresh/page/route.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "Body",
+          "POST",
+          "dynamic",
+          "runtime"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/refresh/pages/route.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "Body",
+          "POST",
+          "dynamic",
+          "runtime"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/revalidate/page/route.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "Body",
+          "POST",
+          "dynamic",
+          "runtime"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/drift-banner.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "DriftBanner"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "DriftDashboard",
+          "PageRow",
+          "RunIndicator",
+          "RunStatus"
+        ],
+        "added": [
+          "classifyRunResult",
+          "formatElapsed"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/reader-shell.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ReaderShell"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/regenerate-modal.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ConfirmView",
+          "RegenerateModal"
+        ],
+        "added": [
+          "LocalState"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/capture.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/capture.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "captureReferenceHashes",
+          "hasCapturedHash"
+        ],
+        "added": [
+          "StrictCaptureResult",
+          "capture",
+          "captureReferenceHashesStrict"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/check.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "checkPageDrift",
+          "checkReference"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/classify.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/classify.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "Detail",
+          "classifyReference"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/frontmatter.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "STRING_SCALAR_KEYS"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/index.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/operations.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "revalidatePageOp"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "createCodewikiMcpServer"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/authoring-guide.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "buildAuthoringGuide"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "post",
+          "runPageBatchRefresh",
+          "runPageRefresh",
+          "runPageRevalidation"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/page-refresh.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "CHANGED_SOURCE",
+          "INITIAL_SOURCE",
+          "groupedResponse",
+          "invoke",
+          "pageSource",
+          "patch"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/page-refresh.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "AnchoredEdit",
+          "MAX_EDITS",
+          "MAX_EDIT_TEXT_CHARS",
+          "MAX_EVIDENCE_CHARS",
+          "MAX_GROUPED_REFRESH_PAGES",
+          "MAX_ONE_EVIDENCE_CHARS",
+          "PreparedBatchPage",
+          "PreparedRefresh",
+          "RefreshPageOptions",
+          "RefreshPageResult",
+          "RefreshPagesOptions",
+          "RefreshPagesResult",
+          "RefreshProposal",
+          "RefreshRunMetrics",
+          "RevalidatePageOptions",
+          "RevalidatePageResult",
+          "SourceSnapshot",
+          "applyAnchoredEdits",
+          "buildRefreshPrompt",
+          "buildRetryPrompt",
+          "componentContract",
+          "count",
+          "escapeRegExp",
+          "evidenceFor",
+          "extractGroupedRefreshProposals",
+          "groupedRefreshPrompt",
+          "invokeProposal",
+          "metricsFor",
+          "parseProposal",
+          "prepareRefresh",
+          "refLabel",
+          "referencedPaths",
+          "refreshPage",
+          "refreshPages",
+          "revalidatePage",
+          "revision",
+          "sourceSnapshot",
+          "truncate",
+          "validateCandidate"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/schema.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "FrontmatterSchema",
+          "ReferenceSchema"
+        ],
+        "added": [],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftBanner at line 7457",
+          "via": [
+            "DriftBanner"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftBanner at line 11535",
+          "via": [
+            "DriftBanner"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 1895",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 2452",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 3080",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 7458",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 7590",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 7607",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 10060",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 2860",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 4219",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 6663",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 6822",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 10415",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 1370",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 2457",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 6015",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 7461",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 9824",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 291",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 3894",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 9206",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 7266",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 7273",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 11505",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 2198",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 2227",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 2459",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 2475",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 2565",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 4915",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 5015",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 10191",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 88",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 1040",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 2567",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 9089",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 2461",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 2483",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 2568",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 10273",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 2243",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 2570",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 10289",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 3530",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 3540",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 3648",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 3660",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 4357",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 10653",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of hasCapturedHash at line 2235",
+          "via": [
+            "hasCapturedHash"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.test.ts",
+      "path": "src/lib/drift/check.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 7",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 70",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 89",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 106",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 123",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 139",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 151",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 160",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 170",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 187",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 201",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 217",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 236",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 252",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 265",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 272",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 280",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 297",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 309",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/drift-detection-the-reader-shell.mdx",
+      "path": ".codewiki/drift-detection-the-reader-shell.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Detail at line 188",
+          "via": [
+            "Detail"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftBanner at line 172",
+          "via": [
+            "DriftBanner"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 54",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 174",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 34",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 172",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 14",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 103",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 158",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 163",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 191",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 165",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 19",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 109",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 160",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 190",
+          "via": [
+            "checkReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/drift-lifecycle-capture-to-view.mdx",
+      "path": ".codewiki/drift-lifecycle-capture-to-view.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 17",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 100",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 106",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 127",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 129",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 42",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 100",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 109",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 143",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 149",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 171",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 52",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 155",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 82",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 110",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 161",
+          "via": [
+            "classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/frontmatter-split-join.mdx",
+      "path": ".codewiki/frontmatter-split-join.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 38",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 95",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 104",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 106",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 126",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 135",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 144",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 150",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 156",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 163",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of STRING_SCALAR_KEYS at line 97",
+          "via": [
+            "STRING_SCALAR_KEYS"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of STRING_SCALAR_KEYS at line 102",
+          "via": [
+            "STRING_SCALAR_KEYS"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/wiki-wide-drift-dashboard.mdx",
+      "path": ".codewiki/wiki-wide-drift-dashboard.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 17",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 82",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 105",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 113",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 157",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 161",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 179",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of PageRow at line 113",
+          "via": [
+            "PageRow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of PageRow at line 157",
+          "via": [
+            "PageRow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RunIndicator at line 157",
+          "via": [
+            "RunIndicator"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RunStatus at line 157",
+          "via": [
+            "RunStatus"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RunStatus at line 161",
+          "via": [
+            "RunStatus"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/digest-computation.mdx",
+      "path": ".codewiki/digest-computation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 38",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 55",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 191",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 67",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 179",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 182",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 219",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of hasCapturedHash at line 61",
+          "via": [
+            "hasCapturedHash"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/the-shared-authoring-contract.mdx",
+      "path": ".codewiki/the-shared-authoring-contract.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 12",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 17",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 53",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 80",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 102",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 154",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 170",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 178",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mcp-server-request-handling.mdx",
+      "path": ".codewiki/mcp-server-request-handling.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 125",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 132",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 12",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 41",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 51",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 120",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 150",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+      "path": "src/app/(app)/wiki/[slug]/page.tsx",
+      "symbol": "WikiPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/reader-shell.tsx and names ReaderShell",
+          "via": [
+            "src/components/wiki/reader-shell.tsx"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/index.ts and names checkPageDrift",
+          "via": [
+            "src/lib/drift/index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReaderShell at line 90",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReaderShell at line 100",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 76",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#generatePage",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": "generatePage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/index.ts and names captureReferenceHashes",
+          "via": [
+            "src/lib/drift/index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 393",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#savePage",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "savePage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/index.ts and names captureReferenceHashes",
+          "via": [
+            "src/lib/drift/index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 544",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 584",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mcp-live-endpoint-src-lib-mcp.mdx",
+      "path": ".codewiki/mcp-live-endpoint-src-lib-mcp.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 175",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 17",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 82",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 166",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 196",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/modalshell-and-generationprogress.mdx",
+      "path": ".codewiki/modalshell-and-generationprogress.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 47",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 83",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 159",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 162",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 167",
+          "via": [
+            "RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/the-capability-reuse-loop.mdx",
+      "path": ".codewiki/the-capability-reuse-loop.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 17",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 150",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkReference at line 218",
+          "via": [
+            "checkReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 128",
+          "via": [
+            "classifyReference"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 218",
+          "via": [
+            "classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/per-page-generation-lifecycle.mdx",
+      "path": ".codewiki/per-page-generation-lifecycle.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 56",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 136",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 175",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 227",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/vocab-presentation-module.mdx",
+      "path": ".codewiki/vocab-presentation-module.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftBanner at line 87",
+          "via": [
+            "DriftBanner"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 77",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 67",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 192",
+          "via": [
+            "ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/drift/route.ts#GET",
+      "path": "src/app/api/drift/route.ts",
+      "symbol": "GET",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/index.ts and names checkPageDrift",
+          "via": [
+            "src/lib/drift/index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 45",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/agent-model-selection-controls.mdx",
+      "path": ".codewiki/agent-model-selection-controls.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 62",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 149",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 203",
+          "via": [
+            "RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/graphhealthsection.mdx",
+      "path": ".codewiki/graphhealthsection.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 72",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 118",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 216",
+          "via": [
+            "DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-compile-pipeline.mdx",
+      "path": ".codewiki/page-compile-pipeline.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 57",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 163",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 211",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/role-vs-type-the-adr-0032-split.mdx",
+      "path": ".codewiki/role-vs-type-the-adr-0032-split.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 37",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 116",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 122",
+          "via": [
+            "ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0025-capability-reuse-index.md",
+      "path": "docs/adr/0025-capability-reuse-index.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReferenceSchema at line 15",
+          "via": [
+            "ReferenceSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 15",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 15",
+          "via": [
+            "classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/drift/page.tsx#DriftPage",
+      "path": "src/app/(app)/wiki/drift/page.tsx",
+      "symbol": "DriftPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx#DriftDashboard"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/drift-dashboard.tsx and names DriftDashboard",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of DriftDashboard at line 21",
+          "via": [
+            "DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/repair/apply/route.ts#BodySchema",
+      "path": "src/app/api/repair/apply/route.ts",
+      "symbol": "BodySchema",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/schema.ts and names ReferenceSchema",
+          "via": [
+            "src/lib/wiki/schema.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 21",
+          "via": [
+            "ReferenceSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 22",
+          "via": [
+            "ReferenceSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#computeCatchup",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "computeCatchup",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/check.ts and names checkPageDrift",
+          "via": [
+            "src/lib/drift/check.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 198",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/affected.ts#checkDriftForPaths",
+      "path": "src/lib/drift/affected.ts",
+      "symbol": "checkDriftForPaths",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/check.ts and names checkPageDrift",
+          "via": [
+            "src/lib/drift/check.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 74",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkAllPagesDetailed",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkAllPagesDetailed",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx#DriftDashboard"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/classify.ts and names Detail, classifyReference",
+          "via": [
+            "src/lib/drift/classify.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#probeSymbol",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "probeSymbol",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/classify.ts and names Detail, classifyReference",
+          "via": [
+            "src/lib/drift/classify.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Detail at line 62",
+          "via": [
+            "Detail"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#REF_STATUS_SEVERITY",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "REF_STATUS_SEVERITY",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page vocab-presentation-module also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx#DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/frontmatter.ts#splitPage",
+      "path": "src/lib/drift/frontmatter.ts",
+      "symbol": "splitPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/schema.ts and names FrontmatterSchema",
+          "via": [
+            "src/lib/wiki/schema.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 95",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#applyRepair",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "applyRepair",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/schema.ts and names ReferenceSchema",
+          "via": [
+            "src/lib/wiki/schema.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 365",
+          "via": [
+            "ReferenceSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#proposeRepairsForPage",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "proposeRepairsForPage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/check.ts and names checkPageDrift",
+          "via": [
+            "src/lib/drift/check.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 296",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/main.ts#main",
+      "path": "src/lib/mcp/main.ts",
+      "symbol": "main",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/mcp/server.ts and names createCodewikiMcpServer",
+          "via": [
+            "src/lib/mcp/server.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 14",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.ts#capabilitySearchHits",
+      "path": "src/lib/wiki/capability-search.ts",
+      "symbol": "capabilitySearchHits",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/check.ts and names checkPageDrift, checkReference, classifyReference",
+          "via": [
+            "src/lib/drift/check.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkReference at line 144",
+          "via": [
+            "checkReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
+      "path": "src/lib/wiki/compile-core.tsx",
+      "symbol": "compilePageWithComponents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/schema.ts and names FrontmatterSchema",
+          "via": [
+            "src/lib/wiki/schema.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 69",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/agent-driven-drift-repair.mdx",
+      "path": ".codewiki/agent-driven-drift-repair.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 37",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 116",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/broken-reference-repair.mdx",
+      "path": ".codewiki/broken-reference-repair.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of captureReferenceHashes at line 215",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 215",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/citation-and-crosslink-chips.mdx",
+      "path": ".codewiki/citation-and-crosslink-chips.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 42",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 128",
+          "via": [
+            "ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/coverage-dashboard-2.mdx",
+      "path": ".codewiki/coverage-dashboard-2.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 37",
+          "via": [
+            "DriftDashboard"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of DriftDashboard at line 114",
+          "via": [
+            "DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-generation-growth-indexing.mdx",
+      "path": ".codewiki/page-generation-growth-indexing.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 67",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 122",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/the-immutable-page-id.mdx",
+      "path": ".codewiki/the-immutable-page-id.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 24",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of FrontmatterSchema at line 121",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/[slug]/page.tsx",
+      "path": "src/app/(app)/wiki/[slug]/page.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReaderShell at line 16",
+          "via": [
+            "ReaderShell"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 14",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/drift/route.ts",
+      "path": "src/app/api/drift/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 12",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/index.ts#MDX_COMPONENTS",
+      "path": "src/components/mdx/index.ts",
+      "symbol": "MDX_COMPONENTS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkOnePageDetailed",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkOnePageDetailed",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/classify.ts and names Detail, classifyReference",
+          "via": [
+            "src/lib/drift/classify.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 228",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#RefStatus",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "RefStatus",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page vocab-presentation-module also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/frontmatter.ts#requoteStringScalars",
+      "path": "src/lib/drift/frontmatter.ts",
+      "symbol": "requoteStringScalars",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STRING_SCALAR_KEYS at line 61",
+          "via": [
+            "STRING_SCALAR_KEYS"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/hash.ts#contentHash",
+      "path": "src/lib/drift/hash.ts",
+      "symbol": "contentHash",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page digest-computation also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#L61-79",
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.test.ts",
+      "path": "src/lib/drift/repair.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 8",
+          "via": [
+            "checkPageDrift"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 300",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 23",
+          "via": [
+            "ReferenceSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 27",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#resolveSymbol",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "resolveSymbol",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page digest-computation also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#L61-79",
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#getPageOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "getPageOp",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/authoring-guide.test.ts",
+      "path": "src/lib/wiki/authoring-guide.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of buildAuthoringGuide at line 3",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of buildAuthoringGuide at line 7",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.test.ts",
+      "path": "src/lib/wiki/capability-search.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 7",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 38",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
+      "path": "src/lib/wiki/component-vocabulary.ts",
+      "symbol": "ALLOWED_COMPONENT_NAMES",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#checkAllPagesFormat",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "checkAllPagesFormat",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx#DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "GEN_PHASE_LABELS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page modalshell-and-generationprogress also cites it (body)",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx#RegenerateModal"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 35",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#startPlanning",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "startPlanning",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page role-vs-type-the-adr-0032-split also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#buildRoutingMap",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "buildRoutingMap",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#stampIdentity",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "stampIdentity",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 27",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#capabilityReference",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "capabilityReference",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page digest-computation also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#L61-79",
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/catch-up-delta-engine.mdx",
+      "path": ".codewiki/catch-up-delta-engine.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkPageDrift at line 64",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mdx-ui-component-library.mdx",
+      "path": ".codewiki/mdx-ui-component-library.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ReaderShell at line 171",
+          "via": [
+            "ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki-drift-nudge.mjs",
+      "path": "bin/codewiki-drift-nudge.mjs",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0002-drift-detection-per-symbol-hash.md",
+      "path": "docs/adr/0002-drift-detection-per-symbol-hash.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of classifyReference at line 13",
+          "via": [
+            "classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0013-hierarchical-identity-forest-and-routing-map.md",
+      "path": "docs/adr/0013-hierarchical-identity-forest-and-routing-map.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "path": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
+      "path": "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/drift/page.tsx",
+      "path": "src/app/(app)/wiki/drift/page.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of DriftDashboard at line 6",
+          "via": [
+            "DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/generate/page/route.ts",
+      "path": "src/app/api/generate/page/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/repair/apply/route.ts",
+      "path": "src/app/api/repair/apply/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 10",
+          "via": [
+            "ReferenceSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/repair/apply/route.ts#POST",
+      "path": "src/app/api/repair/apply/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/schema.ts and names ReferenceSchema",
+          "via": [
+            "src/lib/wiki/schema.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/Citation.tsx#Citation",
+      "path": "src/components/mdx/Citation.tsx",
+      "symbol": "Citation",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/Citation.tsx#CitationRef",
+      "path": "src/components/mdx/Citation.tsx",
+      "symbol": "CitationRef",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/CrossLink.tsx#CrossLink",
+      "path": "src/components/mdx/CrossLink.tsx",
+      "symbol": "CrossLink",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/CrossLink.tsx#CrossLinkTarget",
+      "path": "src/components/mdx/CrossLink.tsx",
+      "symbol": "CrossLinkTarget",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/generate-modal.tsx#GenerateModal",
+      "path": "src/components/wiki/generate-modal.tsx",
+      "symbol": "GenerateModal",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page modalshell-and-generationprogress also cites it (body)",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx#RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/generation-progress.tsx#GenerationProgress",
+      "path": "src/components/wiki/generation-progress.tsx",
+      "symbol": "GenerationProgress",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page modalshell-and-generationprogress also cites it (body)",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx#RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/modal-shell.tsx#ModalShell",
+      "path": "src/components/wiki/modal-shell.tsx",
+      "symbol": "ModalShell",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page modalshell-and-generationprogress also cites it (body)",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx#RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/plan/types.ts#formatRef",
+      "path": "src/components/wiki/plan/types.ts",
+      "symbol": "formatRef",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page vocab-presentation-module also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/reader-shell.tsx#L77-82",
+      "path": "src/components/wiki/reader-shell.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page citation-and-crosslink-chips also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/use-agents.ts#useAgents",
+      "path": "src/components/wiki/use-agents.ts",
+      "symbol": "useAgents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/components/wiki/drift-dashboard.tsx#DriftDashboard"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/use-generation.ts#useGeneration",
+      "path": "src/components/wiki/use-generation.ts",
+      "symbol": "useGeneration",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/vocab.ts#refLabel",
+      "path": "src/components/wiki/vocab.ts",
+      "symbol": "refLabel",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page vocab-presentation-module also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 18",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#dropWikiPaths",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "dropWikiPaths",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#emptyReport",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "emptyReport",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#groupBlindSpots",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "groupBlindSpots",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#L22-28",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#L65-65",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#loadPages",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "loadPages",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#modalGeneratedSha",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "modalGeneratedSha",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/compute.ts#topDir",
+      "path": "src/lib/catchup/compute.ts",
+      "symbol": "topDir",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/load.ts#loadCatchup",
+      "path": "src/lib/catchup/load.ts",
+      "symbol": "loadCatchup",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/affected.test.ts",
+      "path": "src/lib/drift/affected.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 6",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/affected.test.ts#writeCapturedPage",
+      "path": "src/lib/drift/affected.test.ts",
+      "symbol": "writeCapturedPage",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of captureReferenceHashes at line 37",
+          "via": [
+            "captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/affected.ts",
+      "path": "src/lib/drift/affected.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkPageDrift at line 17",
+          "via": [
+            "checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkAllPages",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkAllPages",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/classify.ts and names Detail, classifyReference",
+          "via": [
+            "src/lib/drift/classify.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#Probe",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "Probe",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Detail at line 51",
+          "via": [
+            "Detail"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#rollUpState",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "rollUpState",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/frontmatter.ts#joinPage",
+      "path": "src/lib/drift/frontmatter.ts",
+      "symbol": "joinPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/frontmatter.ts#SplitPage",
+      "path": "src/lib/drift/frontmatter.ts",
+      "symbol": "SplitPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/hash.ts#normalizeForHash",
+      "path": "src/lib/drift/hash.ts",
+      "symbol": "normalizeForHash",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/read-source.ts#readProjectFile",
+      "path": "src/lib/drift/read-source.ts",
+      "symbol": "readProjectFile",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/read-source.ts#sliceLines",
+      "path": "src/lib/drift/read-source.ts",
+      "symbol": "sliceLines",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#hashTarget",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "hashTarget",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page digest-computation also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#L61-79",
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#langForPath",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "langForPath",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/git.ts#changedFilesSince",
+      "path": "src/lib/git.ts",
+      "symbol": "changedFilesSince",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page drift-lifecycle-capture-to-view also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes",
+            "src/lib/drift/check.ts#checkPageDrift",
+            "src/lib/drift/check.ts#checkReference",
+            "src/lib/drift/classify.ts#classifyReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/git.ts#dirtyFiles",
+      "path": "src/lib/git.ts",
+      "symbol": "dirtyFiles",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/git.ts#GitPort",
+      "path": "src/lib/git.ts",
+      "symbol": "GitPort",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page catch-up-delta-engine also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/drift-repair.test.ts",
+      "path": "src/lib/mcp/drift-repair.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 16",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/drift-repair.test.ts#connect",
+      "path": "src/lib/mcp/drift-repair.test.ts",
+      "symbol": "connect",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 26",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/main.ts",
+      "path": "src/lib/mcp/main.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 11",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#capabilitySearchOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "capabilitySearchOp",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#checkDriftOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "checkDriftOp",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#savePageOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "savePageOp",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page agent-driven-drift-repair also cites it (body)",
+          "via": [
+            "src/lib/drift/check.ts#checkPageDrift"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.test.ts#connect",
+      "path": "src/lib/mcp/server.test.ts",
+      "symbol": "connect",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 18",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#addTool",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "addTool",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#errorResult",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "errorResult",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#guard",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "guard",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.ts",
+      "path": "src/lib/wiki/capability-search.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of checkReference at line 28",
+          "via": [
+            "checkReference"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.ts#searchCapabilities",
+      "path": "src/lib/wiki/capability-search.ts",
+      "symbol": "searchCapabilities",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.ts#symbolWords",
+      "path": "src/lib/wiki/capability-search.ts",
+      "symbol": "symbolWords",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/category-service.ts#categorizeAreas",
+      "path": "src/lib/wiki/category-service.ts",
+      "symbol": "categorizeAreas",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page role-vs-type-the-adr-0032-split also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/commit.ts",
+      "path": "src/lib/wiki/commit.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-cache.ts#_clearCompileCache",
+      "path": "src/lib/wiki/compile-cache.ts",
+      "symbol": "_clearCompileCache",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-cache.ts#compilePageCached",
+      "path": "src/lib/wiki/compile-cache.ts",
+      "symbol": "compilePageCached",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-core.tsx",
+      "path": "src/lib/wiki/compile-core.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 4",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions",
+      "path": "src/lib/wiki/compile-core.tsx",
+      "symbol": "rejectBareMdxExpressions",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-validation.ts#validatePageCompiles",
+      "path": "src/lib/wiki/compile-validation.ts",
+      "symbol": "validatePageCompiles",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/coverage.ts#computeCoverage",
+      "path": "src/lib/wiki/coverage.ts",
+      "symbol": "computeCoverage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page role-vs-type-the-adr-0032-split also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/extract.ts#extractFencedBlock",
+      "path": "src/lib/wiki/extract.ts",
+      "symbol": "extractFencedBlock",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/extract.ts#extractMdx",
+      "path": "src/lib/wiki/extract.ts",
+      "symbol": "extractMdx",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#checkPageFormat",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "checkPageFormat",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#salvageIdentity",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "salvageIdentity",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#GenProgress",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "GenProgress",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page modalshell-and-generationprogress also cites it (body)",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx#RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#readGenEvents",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "readGenEvents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#reduceGenEvent",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "reduceGenEvent",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#runGeneration",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "runGeneration",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#CancelledError",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": "CancelledError",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#L157-182",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#L315-412",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/lib/drift/capture.ts#captureReferenceHashes"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/id-format.ts#isValidPageId",
+      "path": "src/lib/wiki/id-format.ts",
+      "symbol": "isValidPageId",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/id.ts#newPageId",
+      "path": "src/lib/wiki/id.ts",
+      "symbol": "newPageId",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#approveOutline",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "approveOutline",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#approveOutlineWithBacklog",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "approveOutlineWithBacklog",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#coveragePlanResult",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "coveragePlanResult",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#defaultDeps",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "defaultDeps",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#defaultLoadAreaOverview",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "defaultLoadAreaOverview",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#reproposeOutline",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "reproposeOutline",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#retryOutlinePage",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "retryOutlinePage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#startAreaPlan",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "startAreaPlan",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#startCoveragePlan",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "startCoveragePlan",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-ops.ts#startOutline",
+      "path": "src/lib/wiki/outline-ops.ts",
+      "symbol": "startOutline",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-graph.ts#GraphNode",
+      "path": "src/lib/wiki/page-graph.ts",
+      "symbol": "GraphNode",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-graph.ts#scanCrossLinks",
+      "path": "src/lib/wiki/page-graph.ts",
+      "symbol": "scanCrossLinks",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#defaultDeps",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "defaultDeps",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#inspectPlanningQueue",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "inspectPlanningQueue",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#loadAreaOverview",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "loadAreaOverview",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#PlanningDeps",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "PlanningDeps",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#reproposePlanning",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "reproposePlanning",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#spawnPipeline",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "spawnPipeline",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-slices.ts#areaMembership",
+      "path": "src/lib/wiki/planning-slices.ts",
+      "symbol": "areaMembership",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page role-vs-type-the-adr-0032-split also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/read.ts#parseFrontmatterScalars",
+      "path": "src/lib/wiki/read.ts",
+      "symbol": "parseFrontmatterScalars",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/read.ts#readPage",
+      "path": "src/lib/wiki/read.ts",
+      "symbol": "readPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/render.tsx#compilePage",
+      "path": "src/lib/wiki/render.tsx",
+      "symbol": "compilePage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page frontmatter-split-join also cites it (frontmatter)",
+          "via": [
+            "src/lib/drift/frontmatter.ts#L30-38",
+            "src/lib/wiki/schema.ts#FrontmatterSchema",
+            "src/lib/mcp/operations.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#ensurePageIds",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "ensurePageIds",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#symbolUnit",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "symbolUnit",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#writeRoutingMap",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "writeRoutingMap",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-immutable-page-id also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#ALLOWED_JSX_TAGS",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "ALLOWED_JSX_TAGS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#CAPABILITY_STATUS",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "CAPABILITY_STATUS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#CapabilitySchema",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "CapabilitySchema",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-capability-reuse-loop also cites it (body)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#Frontmatter",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "Frontmatter",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FrontmatterSchema at line 176",
+          "via": [
+            "FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#Reference",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "Reference",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ReferenceSchema at line 84",
+          "via": [
+            "ReferenceSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#roleOf",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "roleOf",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page role-vs-type-the-adr-0032-split also cites it (body)",
+          "via": [
+            "src/components/wiki/reader-shell.tsx#ReaderShell"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/title-rule.ts#flagRunbookTitle",
+      "path": "src/lib/wiki/title-rule.ts",
+      "symbol": "flagRunbookTitle",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/title-rule.ts#validateTitle",
+      "path": "src/lib/wiki/title-rule.ts",
+      "symbol": "validateTitle",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/validate.ts#validateComponents",
+      "path": "src/lib/wiki/validate.ts",
+      "symbol": "validateComponents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page page-compile-pipeline also cites it (frontmatter)",
+          "via": [
+            "src/lib/wiki/schema.ts#FrontmatterSchema"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/wiki-pages.ts#listPagesWithFrontmatter",
+      "path": "src/lib/wiki/wiki-pages.ts",
+      "symbol": "listPagesWithFrontmatter",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/wiki-pages.ts#loadPageDocs",
+      "path": "src/lib/wiki/wiki-pages.ts",
+      "symbol": "loadPageDocs",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/wiki-pages.ts#loadWikiPages",
+      "path": "src/lib/wiki/wiki-pages.ts",
+      "symbol": "loadWikiPages",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/frontmatter.ts and names splitPage",
+          "via": [
+            "src/lib/drift/frontmatter.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

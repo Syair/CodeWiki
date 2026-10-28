@@ -1,0 +1,608 @@
+[
+  {
+    "id": "R01",
+    "ms": 24000,
+    "changedFiles": 33,
+    "candidates": 434,
+    "perSource": {
+      "wiki": 193,
+      "import": 138,
+      "occurrence": 199
+    },
+    "wikiOnly": 166,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/wiki/commit.ts",
+          "symbol": "commitChange"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      },
+      {
+        "location": {
+          "path": "src/app/api/http.ts",
+          "symbol": "toResponse"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": true,
+        "sameFileSources": [
+          "wiki"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 176,
+      "skippedRole": 40,
+      "triggered": 18,
+      "bodyCitations": 167,
+      "frontmatterOnly": 8,
+      "mismatched": 75
+    },
+    "occurrence": {
+      "names": 41,
+      "truncated": 3,
+      "incomplete": 0,
+      "notFound": 0
+    },
+    "hopTwoImporters": 32,
+    "notes": [
+      "import: 15 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R02",
+    "ms": 19429,
+    "changedFiles": 21,
+    "candidates": 219,
+    "perSource": {
+      "wiki": 41,
+      "import": 15,
+      "occurrence": 177
+    },
+    "wikiOnly": 39,
+    "hits": [
+      {
+        "location": {
+          "path": "src/components/wiki/regenerate-modal.tsx",
+          "symbol": "RegenerateModal"
+        },
+        "present": true,
+        "inDiff": true,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": false,
+        "sameFileSources": []
+      }
+    ],
+    "pageStats": {
+      "content": 167,
+      "skippedRole": 39,
+      "triggered": 6,
+      "bodyCitations": 159,
+      "frontmatterOnly": 8,
+      "mismatched": 75
+    },
+    "occurrence": {
+      "names": 53,
+      "truncated": 3,
+      "incomplete": 0,
+      "notFound": 8
+    },
+    "hopTwoImporters": 5,
+    "notes": [
+      "import: 5 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R03",
+    "ms": 38740,
+    "changedFiles": 101,
+    "candidates": 554,
+    "perSource": {
+      "wiki": 263,
+      "import": 145,
+      "occurrence": 322
+    },
+    "wikiOnly": 179,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/drift/capture.ts",
+          "symbol": "capture"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import",
+          "occurrence"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      },
+      {
+        "location": {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "resolveCapabilityAnchors"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      },
+      {
+        "location": {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "resolveReferencesStrictly"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      },
+      {
+        "location": {
+          "path": "src/lib/drift/repair.ts",
+          "symbol": "proposeForSymbol"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import",
+          "occurrence"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 101,
+      "skippedRole": 25,
+      "triggered": 48,
+      "bodyCitations": 92,
+      "frontmatterOnly": 9,
+      "mismatched": 56
+    },
+    "occurrence": {
+      "names": 96,
+      "truncated": 6,
+      "incomplete": 0,
+      "notFound": 2
+    },
+    "hopTwoImporters": 61,
+    "notes": [
+      "import: 43 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R04",
+    "ms": 9556,
+    "changedFiles": 24,
+    "candidates": 185,
+    "perSource": {
+      "wiki": 112,
+      "import": 41,
+      "occurrence": 68
+    },
+    "wikiOnly": 92,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "savePage"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 101,
+      "skippedRole": 25,
+      "triggered": 16,
+      "bodyCitations": 92,
+      "frontmatterOnly": 9,
+      "mismatched": 56
+    },
+    "occurrence": {
+      "names": 19,
+      "truncated": 0,
+      "incomplete": 0,
+      "notFound": 0
+    },
+    "hopTwoImporters": 6,
+    "notes": [
+      "import: 6 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R05",
+    "ms": 6106,
+    "changedFiles": 20,
+    "candidates": 57,
+    "perSource": {
+      "wiki": 35,
+      "import": 5,
+      "occurrence": 28
+    },
+    "wikiOnly": 29,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/wiki/read.ts",
+          "symbol": "RESERVED_SLUGS"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": false,
+        "sameFileSources": []
+      }
+    ],
+    "pageStats": {
+      "content": 27,
+      "skippedRole": 17,
+      "triggered": 6,
+      "bodyCitations": 27,
+      "frontmatterOnly": 0,
+      "mismatched": 21
+    },
+    "occurrence": {
+      "names": 9,
+      "truncated": 0,
+      "incomplete": 0,
+      "notFound": 1
+    },
+    "hopTwoImporters": 1,
+    "notes": [
+      "import: 8 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R06",
+    "ms": 2894,
+    "changedFiles": 14,
+    "candidates": 23,
+    "perSource": {
+      "wiki": 16,
+      "import": 0,
+      "occurrence": 7
+    },
+    "wikiOnly": 16,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/drift/treesitter.ts",
+          "symbol": "appNodeModules"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": false,
+        "sameFileSources": []
+      }
+    ],
+    "pageStats": {
+      "content": 26,
+      "skippedRole": 1,
+      "triggered": 1,
+      "bodyCitations": 25,
+      "frontmatterOnly": 1,
+      "mismatched": 22
+    },
+    "occurrence": {
+      "names": 4,
+      "truncated": 1,
+      "incomplete": 0,
+      "notFound": 0
+    },
+    "hopTwoImporters": 0,
+    "notes": [
+      "import: 5 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R07",
+    "ms": 6203,
+    "changedFiles": 22,
+    "candidates": 58,
+    "perSource": {
+      "wiki": 10,
+      "import": 11,
+      "occurrence": 51
+    },
+    "wikiOnly": 6,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/drift/treesitter.ts",
+          "symbol": "appNodeModules"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": false,
+        "sameFileSources": []
+      }
+    ],
+    "pageStats": {
+      "content": 16,
+      "skippedRole": 16,
+      "triggered": 2,
+      "bodyCitations": 15,
+      "frontmatterOnly": 1,
+      "mismatched": 15
+    },
+    "occurrence": {
+      "names": 13,
+      "truncated": 0,
+      "incomplete": 0,
+      "notFound": 0
+    },
+    "hopTwoImporters": 6,
+    "notes": [
+      "import: 8 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R08",
+    "ms": 37184,
+    "changedFiles": 101,
+    "candidates": 554,
+    "perSource": {
+      "wiki": 263,
+      "import": 145,
+      "occurrence": 322
+    },
+    "wikiOnly": 179,
+    "hits": [
+      {
+        "location": {
+          "path": "src/components/wiki/command-palette.tsx",
+          "symbol": "CommandPalette"
+        },
+        "present": true,
+        "inDiff": true,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": true,
+        "sameFileSources": [
+          "wiki"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 101,
+      "skippedRole": 25,
+      "triggered": 48,
+      "bodyCitations": 92,
+      "frontmatterOnly": 9,
+      "mismatched": 56
+    },
+    "occurrence": {
+      "names": 96,
+      "truncated": 6,
+      "incomplete": 0,
+      "notFound": 2
+    },
+    "hopTwoImporters": 61,
+    "notes": [
+      "import: 43 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R09",
+    "ms": 38065,
+    "changedFiles": 51,
+    "candidates": 683,
+    "perSource": {
+      "wiki": 226,
+      "import": 224,
+      "occurrence": 372
+    },
+    "wikiOnly": 185,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/git.ts",
+          "symbol": "resolveTrackingRef"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "occurrence"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "occurrence"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 176,
+      "skippedRole": 40,
+      "triggered": 25,
+      "bodyCitations": 167,
+      "frontmatterOnly": 8,
+      "mismatched": 75
+    },
+    "occurrence": {
+      "names": 64,
+      "truncated": 10,
+      "incomplete": 0,
+      "notFound": 3
+    },
+    "hopTwoImporters": 56,
+    "notes": [
+      "import: 24 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R10",
+    "ms": 22747,
+    "changedFiles": 25,
+    "candidates": 315,
+    "perSource": {
+      "wiki": 78,
+      "import": 46,
+      "occurrence": 234
+    },
+    "wikiOnly": 64,
+    "hits": [
+      {
+        "location": {
+          "path": "src/components/wiki/drift-dashboard.tsx",
+          "symbol": "measuredAt"
+        },
+        "present": true,
+        "inDiff": true,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      },
+      {
+        "location": {
+          "path": "src/components/wiki/freshness-summary-strip.tsx",
+          "symbol": "CountedAtLine"
+        },
+        "present": true,
+        "inDiff": true,
+        "exact": false,
+        "exactSources": [],
+        "sameFile": false,
+        "sameFileSources": []
+      }
+    ],
+    "pageStats": {
+      "content": 176,
+      "skippedRole": 40,
+      "triggered": 11,
+      "bodyCitations": 167,
+      "frontmatterOnly": 8,
+      "mismatched": 75
+    },
+    "occurrence": {
+      "names": 41,
+      "truncated": 5,
+      "incomplete": 0,
+      "notFound": 2
+    },
+    "hopTwoImporters": 28,
+    "notes": [
+      "import: 14 changed files outside the graph"
+    ]
+  },
+  {
+    "id": "R11",
+    "ms": 15577,
+    "changedFiles": 25,
+    "candidates": 267,
+    "perSource": {
+      "wiki": 135,
+      "import": 56,
+      "occurrence": 137
+    },
+    "wikiOnly": 108,
+    "hits": [
+      {
+        "location": {
+          "path": "src/lib/drift/check.ts",
+          "symbol": "probeSymbol"
+        },
+        "present": true,
+        "inDiff": false,
+        "exact": true,
+        "exactSources": [
+          "wiki"
+        ],
+        "sameFile": true,
+        "sameFileSources": [
+          "import",
+          "occurrence",
+          "wiki"
+        ]
+      }
+    ],
+    "pageStats": {
+      "content": 136,
+      "skippedRole": 34,
+      "triggered": 12,
+      "bodyCitations": 127,
+      "frontmatterOnly": 8,
+      "mismatched": 52
+    },
+    "occurrence": {
+      "names": 30,
+      "truncated": 2,
+      "incomplete": 0,
+      "notFound": 0
+    },
+    "hopTwoImporters": 18,
+    "notes": [
+      "import: 11 changed files outside the graph"
+    ]
+  }
+]

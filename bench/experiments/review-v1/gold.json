@@ -1,0 +1,201 @@
+{
+  "note": "Scoring only. Never an analyzer input or prompt.",
+  "cases": [
+    {
+      "id": "R01",
+      "x": "d74c084584f22af27b22a5ec15e563c1e7e794e5",
+      "fix": "667cc36fb8b8046be95c5f2c43beea6a86361bb5",
+      "problem": "Monotone capture: publish() re-reads the Page under the lock and throws the new PageRevisionConflict; the structural commit still overwrote disk unchecked, and the route boundary turned the new error into a 500.",
+      "locations": [
+        {
+          "path": "src/lib/wiki/commit.ts",
+          "symbol": "commitChange"
+        },
+        {
+          "path": "src/app/api/http.ts",
+          "symbol": "toResponse"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R02",
+      "x": "aa8011755f27f9b7c3c325412d7dc0e74e984980",
+      "fix": "372dec20df9143dd4a9a5844e64edd62935fadd7",
+      "problem": "useGeneration().cancel now DELETEs the project's generation run; RegenerateModal's close effect still called it whenever the dialog sat closed, so every reader mount cancelled the in-flight run.",
+      "locations": [
+        {
+          "path": "src/components/wiki/regenerate-modal.tsx",
+          "symbol": "RegenerateModal"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R03",
+      "x": "dcec0dfcfa7f22b8052262664e7eb348f218e93f",
+      "fix": "28917ceba6dc3d3c5e767b3f619e00f09298923f",
+      "problem": "Symbol resolution started returning a tied declaration flagged ambiguous; capture, strict Reference/Capability resolution and repair kept treating the flagged pick as a clean match.",
+      "locations": [
+        {
+          "path": "src/lib/drift/capture.ts",
+          "symbol": "capture"
+        },
+        {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "resolveCapabilityAnchors"
+        },
+        {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "resolveReferencesStrictly"
+        },
+        {
+          "path": "src/lib/drift/repair.ts",
+          "symbol": "proposeForSymbol"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R04",
+      "x": "4fdaa5da70e7adac079075c1bdf967ca54edbea3",
+      "fix": "2c094d9a05ff0acea5419f2f807094b8901365dd",
+      "problem": "Revalidation stamps (verified_*) were added and cleared on Page refresh; the Direct-authoring update in savePage kept them, so a rewritten Page still claimed its old verification.",
+      "locations": [
+        {
+          "path": "src/lib/wiki/save-page.ts",
+          "symbol": "savePage"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R05",
+      "x": "aae31fa77267f45f818ee1ce6fbab03f583db173",
+      "fix": "6cdf5f8f96ac79737a8994edd6776ea5bea6fc77",
+      "problem": "A new static /wiki/coverage route was added without reserving its slug, so a generated Page with that slug was hidden behind the route.",
+      "locations": [
+        {
+          "path": "src/lib/wiki/read.ts",
+          "symbol": "RESERVED_SLUGS"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R06",
+      "x": "6f67aae9928c7cab19be98e9d18a55f26884f6a9",
+      "fix": "77e5eba7c4345581164e6b7058228210506726a5",
+      "problem": "The MCP server runs with cwd at the target repository; tree-sitter WASM was still located only under process.cwd(), so the packaged server could not parse.",
+      "locations": [
+        {
+          "path": "src/lib/drift/treesitter.ts",
+          "symbol": "appNodeModules"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R07",
+      "x": "d9c0c236d05810e6e0e97fd68df92b0d2461dd52",
+      "fix": "dcec0dfcfa7f22b8052262664e7eb348f218e93f",
+      "problem": "build-mcp moved the vendored tree-sitter packages from dist/mcp/node_modules to dist/node_modules; the WASM lookup still searched next to the bundle.",
+      "locations": [
+        {
+          "path": "src/lib/drift/treesitter.ts",
+          "symbol": "appNodeModules"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R08",
+      "x": "dcec0dfcfa7f22b8052262664e7eb348f218e93f",
+      "fix": "898d1339fef1e3576949e5f737f62dd9bc19c4d9",
+      "problem": "/api/search-index gained an ETag and no-cache; the command palette kept fetching with cache: no-store, so the 304 path could never be reached.",
+      "locations": [
+        {
+          "path": "src/components/wiki/command-palette.tsx",
+          "symbol": "CommandPalette"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R09",
+      "x": "77b7793f6f31c2504e5d0e558a94c08111f150e8",
+      "fix": "fdb93586f374400aa0f22e1b32c5e811bf4cd866",
+      "problem": "Stamping writes started choosing their line from resolveTrackingRef, whose null meant both 'no Tracking ref' and 'git could not answer'; a failed probe let a write stamp an unpushed commit.",
+      "locations": [
+        {
+          "path": "src/lib/git.ts",
+          "symbol": "resolveTrackingRef"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R10",
+      "x": "7a5947a01918ed01c2528542755ec9d85e49432f",
+      "fix": "6ec4c8d72db0199a01656e7ddaa9280c7498e7a0",
+      "problem": "The shown tip became the Trunk basis tip (possibly the Tracking ref's); the dashboard and strip labels still printed the local trunk name beside it.",
+      "locations": [
+        {
+          "path": "src/components/wiki/drift-dashboard.tsx",
+          "symbol": "measuredAt"
+        },
+        {
+          "path": "src/components/wiki/freshness-summary-strip.tsx",
+          "symbol": "CountedAtLine"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    },
+    {
+      "id": "R11",
+      "x": "9f9ff737b5aa644a3ecd59e8f81886009e7d5160",
+      "fix": "4e2d12096602fa5aa242ffa51f22c362366a83a4",
+      "problem": "The drift sweep began caching results unless a sweep was degraded; probeSymbol swallowed resolver errors as an ordinary failure, so transient infrastructure failures were cached as Unknown.",
+      "locations": [
+        {
+          "path": "src/lib/drift/check.ts",
+          "symbol": "probeSymbol"
+        }
+      ],
+      "acceptable": "exact: a candidate naming the same path and symbol (bare name match); same-file hits are reported apart and never counted as exact",
+      "status": "confirmed",
+      "confirmedBy": "Agent-confirmed (triage subagent, then re-read of X and Y by Claude); not human-confirmed",
+      "partition": "dev"
+    }
+  ]
+}

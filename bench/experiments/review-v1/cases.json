@@ -1,0 +1,83 @@
+{
+  "note": "Analyzer input only. Development set (stage-0 exploration); never reuse as held-out.",
+  "policy": "review-v1-explore-0",
+  "cases": [
+    {
+      "id": "R01",
+      "before": "fdb93586f374400aa0f22e1b32c5e811bf4cd866",
+      "head": "d74c084584f22af27b22a5ec15e563c1e7e794e5",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R02",
+      "before": "4d62a6f5270a512b3309b8ba464a16fbfb7e9405",
+      "head": "aa8011755f27f9b7c3c325412d7dc0e74e984980",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R03",
+      "before": "fd6883019b36d023800dad9b355557d0621b2970",
+      "head": "dcec0dfcfa7f22b8052262664e7eb348f218e93f",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R04",
+      "before": "330f3d8454ccbc60b79bf68df03b847ddfe0b8f8",
+      "head": "4fdaa5da70e7adac079075c1bdf967ca54edbea3",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R05",
+      "before": "ebf8548bee3a8de85e9c76f34ef97718efe21fe9",
+      "head": "aae31fa77267f45f818ee1ce6fbab03f583db173",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R06",
+      "before": "1b326a4f18b1b01795a709e2bab89c4352bc1e58",
+      "head": "6f67aae9928c7cab19be98e9d18a55f26884f6a9",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R07",
+      "before": "77e5eba7c4345581164e6b7058228210506726a5",
+      "head": "d9c0c236d05810e6e0e97fd68df92b0d2461dd52",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R08",
+      "before": "fd6883019b36d023800dad9b355557d0621b2970",
+      "head": "dcec0dfcfa7f22b8052262664e7eb348f218e93f",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R09",
+      "before": "27ce0456e42c15d7885c5b81b65ca211995d8502",
+      "head": "77b7793f6f31c2504e5d0e558a94c08111f150e8",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R10",
+      "before": "bd389529911e16f83a238521fe3449b59211fdbc",
+      "head": "7a5947a01918ed01c2528542755ec9d85e49432f",
+      "compare": "commits",
+      "wiki": "before"
+    },
+    {
+      "id": "R11",
+      "before": "50873faada6f2869ddc2762a8f5ed18a84628c9c",
+      "head": "9f9ff737b5aa644a3ecd59e8f81886009e7d5160",
+      "compare": "commits",
+      "wiki": "before"
+    }
+  ]
+}

@@ -1,0 +1,1155 @@
+{
+  "case": {
+    "id": "R06",
+    "before": "1b326a4f18b1b01795a709e2bab89c4352bc1e58",
+    "head": "6f67aae9928c7cab19be98e9d18a55f26884f6a9",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "R06",
+  "ms": 2894,
+  "changedFiles": 14,
+  "candidates": 23,
+  "perSource": {
+    "wiki": 16,
+    "import": 0,
+    "occurrence": 7
+  },
+  "wikiOnly": 16,
+  "hits": [
+    {
+      "location": {
+        "path": "src/lib/drift/treesitter.ts",
+        "symbol": "appNodeModules"
+      },
+      "present": true,
+      "inDiff": false,
+      "exact": false,
+      "exactSources": [],
+      "sameFile": false,
+      "sameFileSources": []
+    }
+  ],
+  "pageStats": {
+    "content": 26,
+    "skippedRole": 1,
+    "triggered": 1,
+    "bodyCitations": 25,
+    "frontmatterOnly": 1,
+    "mismatched": 22
+  },
+  "occurrence": {
+    "names": 4,
+    "truncated": 1,
+    "incomplete": 0,
+    "notFound": 0
+  },
+  "hopTwoImporters": 0,
+  "notes": [
+    "import: 5 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": "bin/codewiki-mcp.mjs",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "scripts/build-mcp.mjs",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "EXTERNAL_PACKAGES",
+          "from",
+          "outdir",
+          "outfile",
+          "root",
+          "to",
+          "vendorDir"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/expand/route.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "POST"
+        ],
+        "added": [],
+        "removed": [
+          "envInt",
+          "expandLimiter",
+          "pageRef"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/mcp/main.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "main"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/operations.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "McpUserError",
+          "PageView",
+          "RelatedHit",
+          "availableIds",
+          "constructor",
+          "findRelatedOp",
+          "getPageOp",
+          "getRoutingMapOp",
+          "listPageSlugs",
+          "resolveAgent",
+          "resolveTarget"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "connect",
+          "page"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "SERVER_NAME",
+          "SERVER_VERSION",
+          "ToolExtra",
+          "ToolHandler",
+          "ToolResult",
+          "addTool",
+          "createCodewikiMcpServer",
+          "errorResult",
+          "guard",
+          "makeProgressForwarder",
+          "text"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-budget.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "BUDGET_PATH"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-budget.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "BUDGET_FILE",
+          "BudgetDecision",
+          "budgetPath",
+          "chargeGenerationBudget",
+          "readHits"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-lock.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "LOCK_DIR"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-lock.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "DEFAULT_TTL_MS",
+          "DEFAULT_WAIT_MS",
+          "LOCK_DIR",
+          "LockMeta",
+          "LockResult",
+          "META_FILE",
+          "POLL_MS",
+          "breakIfStale",
+          "lockPath",
+          "metaPath",
+          "pidAlive",
+          "readMeta",
+          "releaseExpandLock",
+          "sleep",
+          "tryAcquireExpandLock",
+          "withExpandLock",
+          "writeAcquiredMeta"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-service.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "FAKE_AGENT",
+          "page"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-service.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "ExpandConceptOptions",
+          "ExpandOutcome",
+          "PageRef",
+          "envInt",
+          "expandConcept",
+          "loadOrBuild",
+          "pageRef"
+        ],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 196",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 241",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 328",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 329",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 369",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 371",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 418",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 420",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 421",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 422",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 423",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 424",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 425",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 426",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 428",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 431",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 432",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 606",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 790",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 907",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 908",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 911",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1060",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1062",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1063",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1148",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1198",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1199",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1200",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1201",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1202",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1203",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 1919",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 2087",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 2093",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 2164",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 2168",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/http-api-surface-src-app-api.mdx",
+      "path": ".codewiki/http-api-surface-src-app-api.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 26",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 40",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 47",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 61",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 68",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 75",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 82",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 89",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 101",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 113",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 127",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 155",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 156",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 161",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 162",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 163",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 171",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 174",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 175",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 176",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 178",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 181",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 186",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 188",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 189",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 190",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 191",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 192",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/how-the-multi-project-switch-works.mdx",
+      "path": ".codewiki/how-the-multi-project-switch-works.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 57",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 62",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 86",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 95",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 96",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 104",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 109",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 127",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 169",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/how-npx-codewiki-boots.mdx",
+      "path": ".codewiki/how-npx-codewiki-boots.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 93",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 98",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 135",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 137",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 182",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 186",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 190",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/finding-and-running-local-agent-clis.mdx",
+      "path": ".codewiki/finding-and-running-local-agent-clis.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 93",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 124",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 188",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/flow-page-generation.mdx",
+      "path": ".codewiki/flow-page-generation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 82",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 97",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#fail",
+      "path": "bin/codewiki.mjs",
+      "symbol": "fail",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#findFreePort",
+      "path": "bin/codewiki.mjs",
+      "symbol": "findFreePort",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#openBrowser",
+      "path": "bin/codewiki.mjs",
+      "symbol": "openBrowser",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#probePort",
+      "path": "bin/codewiki.mjs",
+      "symbol": "probePort",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#selectTarget",
+      "path": "bin/codewiki.mjs",
+      "symbol": "selectTarget",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#shouldOpenBrowser",
+      "path": "bin/codewiki.mjs",
+      "symbol": "shouldOpenBrowser",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#waitForReady",
+      "path": "bin/codewiki.mjs",
+      "symbol": "waitForReady",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "path": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandLimiter at line 17",
+          "via": [
+            "expandLimiter"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "next.config.ts#nextConfig",
+      "path": "next.config.ts",
+      "symbol": "nextConfig",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/projects/current/route.ts#POST",
+      "path": "src/app/api/projects/current/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/projects/route.ts#POST",
+      "path": "src/app/api/projects/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/agents/invoke.ts#invokeAgent",
+      "path": "src/lib/agents/invoke.ts",
+      "symbol": "invokeAgent",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/projects/registry.ts#addProject",
+      "path": "src/lib/projects/registry.ts",
+      "symbol": "addProject",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/projects/registry.ts#loadRegistry",
+      "path": "src/lib/projects/registry.ts",
+      "symbol": "loadRegistry",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/projects/registry.ts#Registry",
+      "path": "src/lib/projects/registry.ts",
+      "symbol": "Registry",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/projects/registry.ts#setCurrentProject",
+      "path": "src/lib/projects/registry.ts",
+      "symbol": "setCurrentProject",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/target.ts#getTargetCwd",
+      "path": "src/lib/wiki/target.ts",
+      "symbol": "getTargetCwd",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page how-npx-codewiki-boots also cites it (body)",
+          "via": [
+            "package.json#bin"
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+d43c18dcae57dee3603548e2977d691af6978418	2026-10-18	refactor: drop the lib/drift and lib/agents barrels for one import path
+c386317882e5a9dc780b2742367f0e2a0ac2f878	2026-10-18	chore: drop unreferenced devDependencies and unwind the registry cycle
+def7d7fd92fd8ca9e2f618a8a18bf2ba4393ddf3	2026-10-07	Fix a merged test fixture name, and confirm the routing decisions under pack v3 (COD-208)
+92d957571467fe53db5637c21314ed3df1e4cdb8	2026-10-07	Report the COD-210 study with its real-Agent run, and correct its claims
+c6e1c37caa160a7143f54373a8e84b979216d484	2026-10-07	ADR-0067: the COD-204 re-run has measured the pack, so the strict check no longer waits on it
+a2fe29cebec1749386f0c793e57f95a50c5e669b	2026-10-07	Correct the COD-211 report against its run data
+098a686c54c0689dcd98027a66b22fb809a49bb5	2026-10-07	Correct the COD-204 report against its run data
+7d97bcb1b8883a84bf3fe3bb5cce4ea03b903e1a	2026-10-07	Follow changed importers, keep the review list past the ceiling, and credit a function's body to the function (COD-210)
+05d0859e16ebefd88238fe085c45f43d1e31ab4a	2026-10-07	Correct the COD-207 report against its run data
+35f3b4dbe61327fe062e107d5e0c2ccf84d3f72a	2026-10-07	Re-run the COD-204 arms under the fixed quote check and report them
+14941aa9cbdbf38598adf7bfaae04d67942b7ad0	2026-10-07	Re-run the COD-211 A/B on the fixed symbol tools and report it
+df347991337d776fdc68f0909ec6f8e45fb29024	2026-10-07	Complete review fixes (COD-211)
+1d06e700a714cf79f47b3aa45e9634bf5a9ef045	2026-10-07	Complete review fixes (COD-204)
+6084084b371dbdf9691323ea107e3a1ffdd4c093	2026-09-25	Judge a fence-less Page by the stamps it still names instead of refusing it
+0815f1dd7cd043e30b3c196b2654e704fb1292bc	2026-09-25	Print the no-main-checkout fetch so every shell keeps it, and prove it counts
+667cc36fb8b8046be95c5f2c43beea6a86361bb5	2026-09-25	Judge a structural write against the Pages it read, and answer its refusal with the remedy
+c0a0777d21433016dd09a2a3866ef2da9560196f	2026-09-25	Answer a refused reformat's missing evidence where the malformed Page is shown
+3e14d12623f171545a9a208bbfc6bf91522d8cf8	2026-09-25	Let a human confirm missing evidence from the reader, and word every new refusal
+44561e1fefefb57361ed018bca1d01ec9836346e	2026-09-25	Keep the wiki's own files from clearing verified_source_clean
+6398377eaaca9f6de5bc88fa997318d9b2f135d9	2026-09-25	Bind a Missing-evidence confirmation to the tip placement judged
+3cc8fd70178aff963a061a575637ef14f0c8dcb0	2026-09-25	Ship fetch-then-confirm with the Missing-evidence confirmation, validated against the common dir's FETCH_HEAD only
+1b069ae284b6d9991c1504149fa591a07ffec428	2026-09-25	Judge a refresh's publication against the clone as it then is
+6a91c9800d6379637aef798f75173dc1d199e30d	2026-09-25	Refuse Checkout-behind Pages before a refresh or regeneration pays an Agent
+d74c084584f22af27b22a5ec15e563c1e7e794e5	2026-09-25	Judge every stamping write against the Page on disk (Monotone capture)
+fdb93586f374400aa0f22e1b32c5e811bf4cd866	2026-09-25	Refuse a stamp when git cannot settle the Tracking ref
+1a3366d58e94ec1f00b7026c5691647d9a9743ff	2026-10-04	refactor: remove audited dead code and strengthen regression tests
+67479373eb4c339aeee3fabc237d92b97150f906	2026-09-25	Pin the upstream fixture's remote HEAD across git versions
+92cf0864ca4eec31259f1921a6f46fed5d769ba4	2026-09-25	Word the remedy and the missing basis where the dashboard shows them
+e1375420758492930b56380f6788980eafda1f16	2026-09-25	Keep stamping advice out of Lag's words under a Checkout remedy
+3671b9f0e0b72c34cd0b8c2c84e1383f2d14d2a2	2026-09-25	Give each heavy real-git test and fixture hook an explicit timeout
+1eb0fc361b44c920afcb80391d4c5628a9e56a26	2026-09-25	Word Checkout behind once, and stop the shallow reason denying a known Lag
+6ec4c8d72db0199a01656e7ddaa9280c7498e7a0	2026-09-24	Keep Lag's walk retry and name the basis ref beside its tip
+00223e99fba5ba7e1cc4961619ebe5d202208b0e	2026-09-24	Name git 2.45 as the first release that honours GIT_NO_LAZY_FETCH
+2198516a2a7473fdebda639e5b1db516981e746c	2026-09-24	Stop the root ignore rule hiding the dogfood wiki's committed dot-files
+372dec20df9143dd4a9a5844e64edd62935fadd7	2026-09-24	Stop the reader's freshness dialog cancelling runs while it sits closed
+e32fe540e139ef96191b16f966843030e37c43f6	2026-09-24	Date fetches by the Tracking ref, keep Area reasons true, and fail refresh closed
+5c2f1eafcba584193edf1c7a1eacec4b38c8c288	2026-09-24	State the Routing map's real conflict scope and keep .cache/ self-ignoring
+5b255bb90d19b5f6a00bfaee9ca25aadc16f26c3	2026-09-23	Measure against the clone's tracking ref, split Areas out, and refuse dirty refreshes
+f352be5c8880d153a305a96e7bafda31d3c97680	2026-09-23	Keep unreadable Pages in the freshness summary and pin its tip
+a49c84de1d42ca13e99e15fde344468bdef302d7	2026-09-20	fix: allow disabling individual decisions after key removal
+41298fbffd9a0d61d451f789263da69268b48fca	2026-09-03	refactor: structure audit follow-ups — dead code, shared utils, drift split, UI consistency
+e95d56d8be9f055d1ea12e34f01d012b6cb30cba	2026-09-02	fix: break the drift barrel → repair → publication import cycle
+6e570c3c2fb4142f194a1c781576b42540246226	2026-08-30	test: restore localStorage in the jsdom environment on Node >= 24
+798679b7a0cb368b75db27411cd90dd8af70048f	2026-08-21	fix: keep the fence probe on its own line in maskCode
+dd897361bd9ef4d603ec6b4a91876707545c4d3a	2026-08-20	Revert "docs(adr): define coverage campaign scheduling"
+6240f3de6e151e6be9798f18dea7d9540aae7f19	2026-08-20	Revert "feat(planning): persist exhausted slices (COD-184)"
+ac6557113a3e6a832daa37a69921cef2114cf4e7	2026-08-20	Revert "feat(planning): explain coverage residue (COD-185)"
+69baa836f2725e21a43cfe348668ec825736b3f2	2026-08-20	Revert "feat(planning): run bounded coverage campaigns (COD-186)"
+a30d4fa0c4f5077ddbc2b89d7936b92d76019414	2026-08-20	Revert "feat(planning): drain async campaign approvals (COD-187)"
+006a5b5b37727f77fa8e85ade9f057279ac9ed98	2026-08-20	Revert "feat(planning): refill campaign proposal stock (COD-188)"
+6d1feb46b5fe5816ffea135c443873550c8fa06b	2026-08-20	Revert "feat(planning): resume stopped coverage campaigns (COD-189)"
+23283c058065a4f0f4ad4ce86f67e08787051a81	2026-08-20	fix(a11y): restore reader metadata contrast
+a52ce37d9192d4d8509a260846d3209b2dcedd4b	2026-08-20	feat(planning): resume stopped coverage campaigns (COD-189)
+f89766b1e0bd15a47341adcf3f437f2c53901e0c	2026-08-15	fix: green the pipeline — client bundle, case collision, path separator
+17292cf5a5e2cbbfe4ecea3b653f7b49ea219d09	2026-08-15	fix(wiki): intent precedence, failure accounting, and one anchor per change
+18581226eac0bb25878b4ffd020d37c4f6564b34	2026-08-15	fix(wiki): decide role from the emitted type, and make acceptance unforgeable
+6da7c8eaba4ae241487c0e3e5d2a752a237e576b	2026-08-14	fix(COD-165): enforce canonical scoped access
+5e59818a34b3fb6175bf1d1ebf0440c9f428d836	2026-08-14	fix(COD-164): optimize API and MCP reads
+649545347368113f5557f1843b99b3b6189f33e3	2026-08-14	fix(COD-163): harden reader and compile paths
+3af36ae071a2130dca495ea2e72e5733c7c6e4cd	2026-08-14	fix wiki routing and map publication minors
+bb0a263cf1ec0bfcd6ed179dc290777826c37055	2026-08-14	fix: harden cited source drift checks
+0bba2a7843481ab42774f32bfed4f67b32e5d0ce	2026-08-13	fix(drift): bound repair candidate corpus (COD-156)
+fda7618bbbb9ea5ebd2662efec2ad4159ddb27cd	2026-08-13	fix(catchup): keep review queue creates-only (COD-155)
+70a2bf4e01df3dd4c4c76c71b5ba33135eacd759	2026-08-13	fix: validate MDX props before render (COD-154)
+31496f3085f676e30c304d1e0de061d687bd547e	2026-08-13	fix: fingerprint routing map and surface rebuild failures (COD-153)
+89011df7ef7e3e7087b907580b9081c7cb798283	2026-08-13	fix: exclude cross-language generated files from coverage (COD-152)
+3755c8127a61552d5012848b893695040ab85c8e	2026-08-13	feat: resolve imports and guard edgeless bootstrap (COD-151)
+3555041d3892b18b17c2440641ed64985c564385	2026-08-13	fix: stamp bootstrap Area jurisdictions (COD-150)
+4e2d12096602fa5aa242ffa51f22c362366a83a4	2026-08-13	fix: retry tree-sitter infrastructure failures (COD-149)
+ed79b61143aeff7fc738eeaae286fe6f7a49470e	2026-08-13	fix: isolate grouped symbol evidence targets (COD-148)
+28917ceba6dc3d3c5e767b3f619e00f09298923f	2026-08-13	fix: unify ambiguous symbol evidence semantics (COD-147)
+b38ea28bfbf7fff2c2cb856ec1d6565dd7415079	2026-08-13	fix: classify unlisted hashless references as unknown (COD-146)
+05a4fc410daeb30030fff30f36ec7858c34bc858	2026-08-12	fix: canonicalize repository reference paths (COD-145)
+74000cb03f527b0dc1a63c914371743497f63ce0	2026-08-12	fix: serialize stale-snapshot structural writes (COD-144)
+2c094d9a05ff0acea5419f2f807094b8901365dd	2026-08-12	fix: clear verification stamps on direct updates (COD-143)
+86e464682475749e64e5da618a0789557c16eb8f	2026-08-12	fix: validate generation parents (COD-142)
+c04c74490d08a5e164ecf4763c1d958216458bc8	2026-08-12	fix: own structural page roles (COD-141)
+d26719ba961969b660f53aa8cf122f50b1b8d6cd	2026-08-12	fix: attest repair evidence server-side (COD-140)
+736c955fd46cefe7d181ba8e56cf2330da05a6e0	2026-08-12	fix: migrate DeepSeek credentials to owned store (COD-139)
+3a39089f13c4090255d50df18c99879a39a82ec8	2026-08-12	fix: preserve fenced MDX envelopes (COD-138)
+8cc9d8d4e4be459d89655ac6f1589e0af3dea135	2026-08-12	fix: trust generation freshness stamps (COD-137)
+7514c60f368c5201d07395bdaf2d9b3a0d839469	2026-08-12	fix: persist failed backlog status once (COD-136)
+a67f7e37154016e8287840307801aad9430aad56	2026-08-12	fix: validate complete scout cache entries (COD-135)
+6cdf5f8f96ac79737a8994edd6776ea5bea6fc77	2026-08-12	fix: reserve all static wiki route slugs (COD-133)
+c631100a0255e5b73821d08552ec1f0561d9ba41	2026-08-12	fix: make graph layout teardown idempotent (COD-132)
+99c0b07ae0e1e9fe55de56d3ad9175c424bd0209	2026-08-12	fix: protect CLI discovery ownership (COD-130)
+83533cd32f8e7525eebc6f54fa12d9a928aef806	2026-08-12	fix: show effective wiki page locations (COD-129)
+eec03c45be186d9c908b732ec3f186c41521fdc0	2026-08-12	fix: bind wiki requests to project snapshot (COD-128)
+584581377f910ab2d964e4c19a02a02f63fb5387	2026-08-12	fix: abort CLI on target selection failure (COD-127)
+895fb1bb4f7f59fe800ca83a81d320c2d4ed2bbc	2026-08-11	fix: bound scout inputs and hashing (COD-125)
+03986be34dc34b757fc4861ba11b4a8c600943f9	2026-08-11	fix: evict terminal wiki run state (COD-124)
+09f7c860f2c137353ea16c3ebb5ba6a87467d158	2026-08-11	fix: reconcile failed batch cross-links (COD-119)
+589c3ee1cc58ac92944e69928e3dd3a37a9e89cf	2026-08-11	fix: scan complete files in repository search (COD-118)
+3807059276a09bb1c4c9a0cdb6cd88edbc772847	2026-08-11	fix: atomically protect CLI server token file (COD-117)
+2714c2b6322dcb607cc1b73ec437e5dc279dd934	2026-08-11	fix: serialize wiki output migration with generation (COD-116)
+73222b586145c1ec74d9b7bea3a9acab5bb5ff20	2026-08-11	fix: resolve Python and modern TypeScript imports (COD-115)
+990ccc260377d6053140f12b34a8f035bf1c7bc5	2026-08-06	feat: update defaultMaxAreas function to increase fragmentation backstop to 64
+f5522b3d262db8f3bf15335d76dce1e2b5fb2191	2026-08-05	perf: stop agent detection from blocking the event loop
+50be25e8a79b84c9bacf9fba45badca1a4bf75d4	2026-08-05	perf: one corpus read per render, and stop shipping drift evidence to the UI
+c3cdb5e4ddb7dd7954c28be7edf852ea84e5c596	2026-08-05	fix: drop worktree-deleted files from the import graph's node set
+2668add47e4b1fca2b3e7b587109699349f91cba	2026-08-05	fix: refuse to cache drift and graph results their own evidence contradicts
+8065ed9270bbc8640a0ced434495d0ee13598eac	2026-08-05	fix: content-check the drift sweep's in-flight dedup against cited-file stamps
+7f8ada2e0557f994e4be2e07b1b25a12b0615b78	2026-08-02	fix stale pages
+9f7ba51bb035883178e2b5fff8e295aafa47b6e8	2026-07-31	fix: type the DeepSeek fetch mock so typecheck passes
+ad2e50f47357179d9dada5e973d4ea998874ff5d	2026-07-31	fix: make wiki pages scannable — measure, chips, and a structure gate
+2bb6e2126df824bdf8a911cba5d159c86a70d558	2026-07-31	fix: reuse planning evidence for unchanged repositories
+3ef7d3ec6176b9dde8e6d0582e81b9384a5f7e81	2026-07-30	Document route boundaries and packaging safeguards
+ac05818ef7855f186112318f588651798338e004	2026-07-30	fix: surface refresh area ownership changes
+af065250aa2e5906c5cad9365f419ef29a017b5c	2026-07-30	fix: filter models by installed CLI support
+62d27ae591e96ec24015f403a8c1dad73460467c	2026-07-26	fix(projects): resolve project identity through real paths (AUD-007)
+898d1339fef1e3576949e5f737f62dd9bc19c4d9	2026-07-25	perf: stop the resident poll and the repeat index download (AUD-014)
+8caf557581aa2a0af9cb0f4fa6a7b24ca340e302	2026-07-25	fix(ux): make navigation in the reader actual links (AUD-011)
+6f33a98fa2e1e16b95c98852cd89cf70f42ee957	2026-07-25	fix(a11y): give the path and graph-search fields a real contract (AUD-016)
+7571283712ad62253132b1e4057560cee61504db	2026-07-25	fix(a11y): make plan editing and map nodes work without a mouse (AUD-005)
+7640a833cbe3f868a73dffdb8af46c91ef5b34bf	2026-07-25	fix(a11y): add a skip link and name the Plan and Graph routes (AUD-010)
+057563242446c6810d8d4ba2f829243b8242b137	2026-07-25	fix(security): send security response headers, drop X-Powered-By (AUD-009)
+1f4a972f4623d16444997d51a919492efa48923a	2026-07-25	fix(security): keep unexpected server failures out of the response (AUD-008)
+6d4b1b72784b7deeab69425d00d9dd03887b184a	2026-07-25	fix(projects): make project path identity filesystem-aware (AUD-007)
+bee62b8d1e80d0a18809ce1c38300eb63bbcec7a	2026-07-25	fix(build): stop reaching for Google Fonts at build time (AUD-006)
+bb9aad0e83b7a550f3f0d80650e741a7f3469f73	2026-07-25	fix(ux): give small screens a real way into wiki navigation (AUD-003)
+d800e369dcc7b806c77f5a07d8c7289e94e75e11	2026-07-25	fix(reliability): lock shared JSON writes across processes (AUD-002)
+ca2ded5ec38e3d8227dd07ae5209331148ef44fe	2026-07-25	fix(security): harden local API request boundary (AUD-001)
+7481028a9ac3a88c5402794e3e43985b7288a703	2026-07-24	fix(audit): normalize line endings so the published CLI runs on POSIX
+591dde75825edbe1ced7739dcbd7d1ba1edeb676	2026-07-24	test(audit): cover the guards and artifacts nothing was testing
+2cd4c7b01ec58de00ab24f0ad8b0595ba0ff7c60	2026-07-24	fix(audit): make the wiki write lock unavoidable, single-home the snapshot redaction
+dcec0dfcfa7f22b8052262664e7eb348f218e93f	2026-07-24	fix(audit): resolve 54 verified findings across nine subsystems
+47e57573da830fd6ccdc1b417ca595724cfe46d8	2026-07-14	Fix all drifts
+ac1f6be57990668bc962b1af1f01e76351fa873c	2026-07-14	fix(consolidate): stop proposing cyclic re-parents
+a45b674120535e1f238b101284a8e0779cf15888	2026-07-12	chore(cod-94): drop unused ProposedPage import in scout-run
+359ca7b9775ad441b0930f671de0919e2bda6863	2026-07-12	fix(cod-94): scope Area-plan prompt to exact measured target files (AC#1)
+83839cd29c81ed350edc48e3ba4d2186d0f7a4e2	2026-07-10	Fix Windows path-containment check when cwd uses forward slashes
+77e5eba7c4345581164e6b7058228210506726a5	2026-07-10	fix(publish): shrink the tarball 23→14.6 MB and make the packaged MCP server actually work from a target repo
+3df53d2fb5aeda05f7a36de40d2689185d5af216	2026-07-09	feat(mcp)!: remove expand from the MCP surface; drop the CODEWIKI_AGENT requirement (COD-66, ADR-0027)
+03da432a3ed1fb13d83d2f96a4e049e277f03bb0	2026-07-08	fix(mcp): stop esbuild tree-shaking zod v4 classes out of the bundle
+315cb7833ed74f53217095781e13972122d20112	2026-07-01	refactor(wiki): three architecture quick wins — layout seam, one extractor, drop dead limiter
+09af614322636c97bf3f722e4c9fee1287eda4d2	2026-06-26	fix(registry): case-insensitive wiki-dir comparison for Windows/macOS
+de26f1bcd33af14e2ca5f498e2a79f0d5815f782	2026-06-23	fix(regen): preserve forest parent and provenance on regenerate-in-place
+35eab70a80fddcbf588e431073eb0724dbed58d0	2026-06-20	fix(graph): make density toggles clickable; de-binary graph-canvas
+7d2aea40313e45a49e3fbd77fec8b82576dcbc0c	2026-06-14	Fix: pages with sci-notation-shaped shas were silently dropped
+6f7498acd85f63795bc6f4773518a4ba84004701	2026-06-11	Add a repair flow for Broken references: propose and accept new anchors
+205b6082250a60b51c8c5d4f0487e03b281bed9b	2026-06-09	Fix outline-state split brain: anchor the store on globalThis
+8606eeefad32457c3b048f18bf1415a6e60125f6	2026-06-09	chore: drop stray bash.exe.stackdump and gitignore stackdumps
+558d7d362ef9dcace08690b6be3b2542036e837c	2026-06-09	Fix project-switch 404 and finish the reader chrome
+e8b8f031e7540c647684c356270ca0491769840d	2026-06-09	Fix the reader's first-run experience: home redirect, prose styles, GFM
+c892fd3f5d00fc0445f69b098ad8a9ce1a2dca0d	2026-06-09	Implement drift detection: per-symbol hashes + Fresh/Stale/Broken (ADR-0001/0002)

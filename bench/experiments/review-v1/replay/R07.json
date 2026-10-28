@@ -1,0 +1,2016 @@
+{
+  "case": {
+    "id": "R07",
+    "before": "77e5eba7c4345581164e6b7058228210506726a5",
+    "head": "d9c0c236d05810e6e0e97fd68df92b0d2461dd52",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "R07",
+  "ms": 6203,
+  "changedFiles": 22,
+  "candidates": 58,
+  "perSource": {
+    "wiki": 10,
+    "import": 11,
+    "occurrence": 51
+  },
+  "wikiOnly": 6,
+  "hits": [
+    {
+      "location": {
+        "path": "src/lib/drift/treesitter.ts",
+        "symbol": "appNodeModules"
+      },
+      "present": true,
+      "inDiff": false,
+      "exact": false,
+      "exactSources": [],
+      "sameFile": false,
+      "sameFileSources": []
+    }
+  ],
+  "pageStats": {
+    "content": 16,
+    "skippedRole": 16,
+    "triggered": 2,
+    "bodyCitations": 15,
+    "frontmatterOnly": 1,
+    "mismatched": 15
+  },
+  "occurrence": {
+    "names": 13,
+    "truncated": 0,
+    "incomplete": 0,
+    "notFound": 0
+  },
+  "hopTwoImporters": 6,
+  "notes": [
+    "import: 8 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": ".npmrc",
+      "status": "deleted",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "eslint.config.mjs",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "eslintConfig"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "package.json",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "status": "added",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "scripts/build-mcp.mjs",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "EXTERNAL_PACKAGES",
+          "vendorDir"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/mdx/Screenshot.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ScreenshotAnnotation"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/mdx/Tabs.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "Tab"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/mdx/index.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": [
+          "ALLOWED_COMPONENT_NAMES"
+        ]
+      }
+    },
+    {
+      "path": "src/components/theme-toggle.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ThemeToggle"
+        ],
+        "added": [
+          "THEME_CHANGE_EVENT",
+          "readStoredTheme",
+          "subscribeTheme"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/consolidate-view.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ConsolidateView"
+        ],
+        "added": [
+          "defaultSelection",
+          "fetchConsolidation"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/authoring-guide.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/authoring-guide.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/compile-core.tsx",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "CompiledPage",
+          "compilePageWithComponents"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/compile-validation.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "StubComponent",
+          "VALIDATION_COMPONENTS",
+          "validatePageCompiles"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/component-vocabulary.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "ALLOWED_COMPONENT_NAMES"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/deepen-area.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/render.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "compilePage"
+        ],
+        "added": [],
+        "removed": [
+          "CompiledPage"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/wiki/save-page.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "resolveCapabilityAnchors",
+          "resolveReferencesStrictly",
+          "savePage"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/schema.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/proxy.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "request"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/proxy.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "LOOPBACK_HOSTS",
+          "SAFE_METHODS",
+          "config",
+          "forbidden",
+          "proxy"
+        ],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": "src/lib/wiki/save-page.test.ts",
+      "path": "src/lib/wiki/save-page.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 10",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 94",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 104",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 132",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 142",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 157",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 166",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 177",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 188",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 199",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 207",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 213",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 216",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 227",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 234",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 238",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 252",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 253",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 262",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 274",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 292",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 326",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 347",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 363",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 376",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 381",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 426",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 442",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 443",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 451",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 461",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 470",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 479",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 484",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 497",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 503",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 515",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 692",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 1097",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 2635",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of EXTERNAL_PACKAGES at line 184",
+          "via": [
+            "EXTERNAL_PACKAGES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of EXTERNAL_PACKAGES at line 2352",
+          "via": [
+            "EXTERNAL_PACKAGES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 1093",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 2818",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 1095",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 2824",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 30",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 242",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 2238",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 1295",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 2989",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/generated-page-validation-gate.mdx",
+      "path": ".codewiki/generated-page-validation-gate.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 38",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 139",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 139",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 139",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 116",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 127",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 167",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mdx-ui-component-library.mdx",
+      "path": ".codewiki/mdx-ui-component-library.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 17",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 101",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ALLOWED_COMPONENT_NAMES at line 114",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 52",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 103",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 57",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 103",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/design-sync-bundle-configuration.mdx",
+      "path": ".codewiki/design-sync-bundle-configuration.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 127",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 127",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 141",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 144",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 145",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 148",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Tabs.tsx#InstallTargets",
+      "path": ".design-sync/previews/Tabs.tsx",
+      "symbol": "InstallTargets",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 7",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 9",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 10",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 12",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 13",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 15",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/prototype/page-shape/variants/VariantMDX.tsx#VariantMDX",
+      "path": "src/app/prototype/page-shape/variants/VariantMDX.tsx",
+      "symbol": "VariantMDX",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/mdx/index.ts and names Tab",
+          "via": [
+            "src/components/mdx/index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 242",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 255",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 256",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 264",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/render.test.ts",
+      "path": "src/lib/wiki/render.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 3",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 18",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 31",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 40",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 48",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/area-clustering-louvain-guardrails.mdx",
+      "path": ".codewiki/area-clustering-louvain-guardrails.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 213",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 217",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 218",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 222",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/link-graph-vs-navigation-forest.mdx",
+      "path": ".codewiki/link-graph-vs-navigation-forest.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 129",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 138",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 139",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 148",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-relatedness-citation-derived-links.mdx",
+      "path": ".codewiki/page-relatedness-citation-derived-links.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 161",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 165",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 166",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 170",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/wikitarget-cwd-wikidir.mdx",
+      "path": ".codewiki/wikitarget-cwd-wikidir.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 88",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 98",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 99",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 109",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/config.json",
+      "path": ".design-sync/config.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 32",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 57",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 29",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 54",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Tab.tsx#TabInContext",
+      "path": ".design-sync/previews/Tab.tsx",
+      "symbol": "TabInContext",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 8",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 14",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 15",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 17",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Tabs.tsx#GenerationModes",
+      "path": ".design-sync/previews/Tabs.tsx",
+      "symbol": "GenerationModes",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 25",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 28",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 29",
+          "via": [
+            "Tab"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 32",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/index.ts#MDX_COMPONENTS",
+      "path": "src/components/mdx/index.ts",
+      "symbol": "MDX_COMPONENTS",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/mdx/Screenshot.tsx and names ScreenshotAnnotation",
+          "via": [
+            "src/components/mdx/Screenshot.tsx"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/components/mdx/Tabs.tsx and names Tab",
+          "via": [
+            "src/components/mdx/Tabs.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 36",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 39",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/app-shell-and-project-switcher.mdx",
+      "path": ".codewiki/app-shell-and-project-switcher.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 32",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 75",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 83",
+          "via": [
+            "ThemeToggle"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/per-page-generation-lifecycle.mdx",
+      "path": ".codewiki/per-page-generation-lifecycle.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 49",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 90",
+          "via": [
+            "compilePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of compilePage at line 136",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
+      "path": "src/app/(app)/wiki/[slug]/page.tsx",
+      "symbol": "WikiPage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names CompiledPage, compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CompiledPage at line 33",
+          "via": [
+            "CompiledPage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 36",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#checkPageFormat",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "checkPageFormat",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 39",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#generatePage",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": "generatePage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 254",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/build-packaging-design-sync-tooling.mdx",
+      "path": ".codewiki/build-packaging-design-sync-tooling.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of EXTERNAL_PACKAGES at line 29",
+          "via": [
+            "EXTERNAL_PACKAGES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of EXTERNAL_PACKAGES at line 214",
+          "via": [
+            "EXTERNAL_PACKAGES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/catch-up-project-registry.mdx",
+      "path": ".codewiki/catch-up-project-registry.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 82",
+          "via": [
+            "ThemeToggle"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ThemeToggle at line 155",
+          "via": [
+            "ThemeToggle"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/NOTES.md",
+      "path": ".design-sync/NOTES.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 46",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 46",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Screenshot.tsx#AnnotatedReader",
+      "path": ".design-sync/previews/Screenshot.tsx",
+      "symbol": "AnnotatedReader",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 17",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 25",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/ScreenshotAnnotation.tsx#AnnotationMarkers",
+      "path": ".design-sync/previews/ScreenshotAnnotation.tsx",
+      "symbol": "AnnotationMarkers",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 18",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 26",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".playwright-cli/page-2026-05-26T02-03-27-492Z.yml",
+      "path": ".playwright-cli/page-2026-05-26T02-03-27-492Z.yml",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ScreenshotAnnotation at line 205",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 211",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/build-mcp.mjs#vendorWasmOnly",
+      "path": "scripts/build-mcp.mjs",
+      "symbol": "vendorWasmOnly",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of vendorDir at line 55",
+          "via": [
+            "vendorDir"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of vendorDir at line 57",
+          "via": [
+            "vendorDir"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/layout.tsx#AppLayout",
+      "path": "src/app/(app)/layout.tsx",
+      "symbol": "AppLayout",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/theme-toggle.tsx and names ThemeToggle",
+          "via": [
+            "src/components/theme-toggle.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ThemeToggle at line 33",
+          "via": [
+            "ThemeToggle"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/[slug]/page.tsx",
+      "path": "src/app/(app)/wiki/[slug]/page.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CompiledPage at line 10",
+          "via": [
+            "CompiledPage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 10",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/[slug]/page.tsx#generateMetadata",
+      "path": "src/app/(app)/wiki/[slug]/page.tsx",
+      "symbol": "generateMetadata",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names CompiledPage, compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 85",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/consolidate/page.tsx#ConsolidatePage",
+      "path": "src/app/(app)/wiki/consolidate/page.tsx",
+      "symbol": "ConsolidatePage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/consolidate-view.tsx and names ConsolidateView",
+          "via": [
+            "src/components/wiki/consolidate-view.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ConsolidateView at line 8",
+          "via": [
+            "ConsolidateView"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/generate/page/route.ts#POST",
+      "path": "src/app/api/generate/page/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 81",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#savePageOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "savePageOp",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/save-page.ts and names savePage",
+          "via": [
+            "src/lib/wiki/save-page.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 232",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#checkAllPagesFormat",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "checkAllPagesFormat",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/render.tsx and names compilePage",
+          "via": [
+            "src/lib/wiki/render.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#ALLOWED_JSX_TAGS",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": "ALLOWED_JSX_TAGS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ALLOWED_COMPONENT_NAMES at line 129",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Screenshot.tsx",
+      "path": ".design-sync/previews/Screenshot.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 1",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/ScreenshotAnnotation.tsx",
+      "path": ".design-sync/previews/ScreenshotAnnotation.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 1",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Tab.tsx",
+      "path": ".design-sync/previews/Tab.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 1",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".design-sync/previews/Tabs.tsx",
+      "path": ".design-sync/previews/Tabs.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 1",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0011-outline-pass-pipeline-and-review-surface.md",
+      "path": "docs/adr/0011-outline-pass-pipeline-and-review-surface.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Tab at line 15",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "next.config.ts#nextConfig",
+      "path": "next.config.ts",
+      "symbol": "nextConfig",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page standalone-output-file-tracing-config also cites it (body)",
+          "via": [
+            ".npmrc",
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/build-mcp.mjs#to",
+      "path": "scripts/build-mcp.mjs",
+      "symbol": "to",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of vendorDir at line 107",
+          "via": [
+            "vendorDir"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/prepare-standalone.mjs",
+      "path": "scripts/prepare-standalone.mjs",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page standalone-output-file-tracing-config also cites it (body)",
+          "via": [
+            ".npmrc",
+            "package.json"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/layout.tsx",
+      "path": "src/app/(app)/layout.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ThemeToggle at line 5",
+          "via": [
+            "ThemeToggle"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/consolidate/page.tsx",
+      "path": "src/app/(app)/wiki/consolidate/page.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ConsolidateView at line 1",
+          "via": [
+            "ConsolidateView"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/generate/page/route.ts",
+      "path": "src/app/api/generate/page/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 5",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/prototype/page-shape/variants/VariantMDX.tsx",
+      "path": "src/app/prototype/page-shape/variants/VariantMDX.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 12",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/Screenshot.tsx#Screenshot",
+      "path": "src/components/mdx/Screenshot.tsx",
+      "symbol": "Screenshot",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ScreenshotAnnotation at line 53",
+          "via": [
+            "ScreenshotAnnotation"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/mdx/Tabs.tsx#Tabs",
+      "path": "src/components/mdx/Tabs.tsx",
+      "symbol": "Tabs",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Tab at line 30",
+          "via": [
+            "Tab"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 34",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/authoring-guide.ts#componentRulesSection",
+      "path": "src/lib/wiki/authoring-guide.ts",
+      "symbol": "componentRulesSection",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ALLOWED_COMPONENT_NAMES at line 35",
+          "via": [
+            "ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 21",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#salvageIdentity",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "salvageIdentity",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of compilePage at line 28",
+          "via": [
+            "compilePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/title-rule.ts#flagRunbookTitle",
+      "path": "src/lib/wiki/title-rule.ts",
+      "symbol": "flagRunbookTitle",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/title-rule.ts#validateTitle",
+      "path": "src/lib/wiki/title-rule.ts",
+      "symbol": "validateTitle",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/validate.ts#validateComponents",
+      "path": "src/lib/wiki/validate.ts",
+      "symbol": "validateComponents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page generated-page-validation-gate also cites it (body)",
+          "via": [
+            "src/components/mdx/index.ts#ALLOWED_COMPONENT_NAMES"
+          ]
+        }
+      ]
+    }
+  ]
+}

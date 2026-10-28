@@ -1,0 +1,5479 @@
+{
+  "case": {
+    "id": "R02",
+    "before": "4d62a6f5270a512b3309b8ba464a16fbfb7e9405",
+    "head": "aa8011755f27f9b7c3c325412d7dc0e74e984980",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "R02",
+  "ms": 19429,
+  "changedFiles": 21,
+  "candidates": 219,
+  "perSource": {
+    "wiki": 41,
+    "import": 15,
+    "occurrence": 177
+  },
+  "wikiOnly": 39,
+  "hits": [
+    {
+      "location": {
+        "path": "src/components/wiki/regenerate-modal.tsx",
+        "symbol": "RegenerateModal"
+      },
+      "present": true,
+      "inDiff": true,
+      "exact": false,
+      "exactSources": [],
+      "sameFile": false,
+      "sameFileSources": []
+    }
+  ],
+  "pageStats": {
+    "content": 167,
+    "skippedRole": 39,
+    "triggered": 6,
+    "bodyCitations": 159,
+    "frontmatterOnly": 8,
+    "mismatched": 75
+  },
+  "occurrence": {
+    "names": 53,
+    "truncated": 3,
+    "incomplete": 0,
+    "notFound": 8
+  },
+  "hopTwoImporters": 5,
+  "notes": [
+    "import: 5 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": "next.config.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "nextConfig"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/categorize/route.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "mocks"
+        ],
+        "added": [
+          "CWD",
+          "applied",
+          "get",
+          "post",
+          "primeHappyPath",
+          "{ DELETE, GET, POST }",
+          "{ clearCategorizeRuns }"
+        ],
+        "removed": [
+          "{ POST }"
+        ]
+      }
+    },
+    {
+      "path": "src/app/api/categorize/route.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "POST"
+        ],
+        "added": [
+          "DELETE",
+          "GET"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/generate/page/route.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "POST",
+          "start"
+        ],
+        "added": [],
+        "removed": [
+          "Body"
+        ]
+      }
+    },
+    {
+      "path": "src/app/api/generate/run/route.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "DELETE",
+          "GET",
+          "POST",
+          "dynamic",
+          "runtime"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/app/api/generate/target.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "GenerateBody",
+          "ResolvedGeneration",
+          "resolveGenerationTarget"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/categorize-wiki-control.test.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "NOW",
+          "applied",
+          "snapshot",
+          "stubRunEndpoint"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/categorize-wiki-control.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "CategorizeResult",
+          "CategorizeWikiControl"
+        ],
+        "added": [
+          "MAX_POLL_FAILURES",
+          "POLL_MS",
+          "client",
+          "stateFromSnapshot"
+        ],
+        "removed": [
+          "CategorizeResponse"
+        ]
+      }
+    },
+    {
+      "path": "src/components/wiki/regenerate-modal.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "RegenerateModal"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/use-generation.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "useGeneration"
+        ],
+        "added": [
+          "MAX_POLL_FAILURES",
+          "POLL_MS"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/bounded-stdout.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "STDOUT_TRUNCATION_MARKER",
+          "appendBoundedStdout",
+          "utf8Bytes",
+          "utf8Tail"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/categorize-run-store.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "CATEGORIZE_RUN_STDOUT_BYTES",
+          "CategorizeRunDetail",
+          "CategorizeRunPhase",
+          "CategorizeRunResult",
+          "CategorizeRunSnapshot",
+          "CategorizeRunner",
+          "StartCategorizeRunInput",
+          "StartCategorizeRunResult",
+          "cancelCategorizeRun",
+          "clearCategorizeRuns",
+          "executeWith",
+          "getCategorizeRun",
+          "startCategorizeRun",
+          "store"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/gen-run-client.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "cancelGenRunRequest",
+          "client",
+          "readGenRun",
+          "startGenRunRequest"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/gen-run-snapshot.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "GenRunPhase",
+          "GenRunSnapshot",
+          "GenRunTarget",
+          "genOutcomeFromSnapshot",
+          "isGenRunInFlight"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/gen-run.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "PROJECT",
+          "agent",
+          "controllableRunner",
+          "doneEvent",
+          "input",
+          "target"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/gen-run.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "GEN_RUN_STDOUT_BYTES",
+          "GenRunDetail",
+          "GenRunner",
+          "StartGenRunInput",
+          "StartGenRunResult",
+          "cancelGenRun",
+          "clearGenRuns",
+          "defaultRunner",
+          "executeWith",
+          "foldGenEvent",
+          "getGenRun",
+          "startGenRun",
+          "store"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/outline-state.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": [
+          "STDOUT_TRUNCATION_MARKER",
+          "appendBoundedStdout",
+          "utf8Bytes",
+          "utf8Tail"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/wiki/refresh-run.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "InternalRefreshStore",
+          "internalStore"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/refresh-run.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "REFRESH_RUN_MAX_TERMINAL_RUNS",
+          "REFRESH_RUN_RETENTION_GRACE_MS",
+          "REFRESH_RUN_RETENTION_TTL_MS",
+          "RefreshRunPhase",
+          "RefreshRunRetentionOptions",
+          "RefreshRunSnapshot",
+          "cancelRefreshRun",
+          "clearRefreshRuns",
+          "configureRefreshRunRetention",
+          "getRefreshRun",
+          "resetRefreshRunRetention",
+          "startRefreshRun",
+          "store"
+        ],
+        "added": [
+          "RefreshRunDetail",
+          "RefreshRunner",
+          "executeWith"
+        ],
+        "removed": [
+          "DEFAULT_HEARTBEAT_MS",
+          "InternalRun",
+          "RefreshRunRetention",
+          "RefreshRunStore",
+          "applyProgress",
+          "defaultRetention",
+          "disposeRun",
+          "executeRun",
+          "finiteNonNegative",
+          "finitePositiveInteger",
+          "globalStore",
+          "isInFlight",
+          "isTerminal",
+          "isTerminalPhase",
+          "markTerminal",
+          "migrateRunMetadata",
+          "nextAccessOrder",
+          "normalizeRetention",
+          "nowIso",
+          "pruneRefreshRuns",
+          "retentionNow",
+          "snapshotOf",
+          "stopHeartbeat",
+          "touchAccess",
+          "touchActivity"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/wiki/run-client.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "RunClient",
+          "RunTransportError",
+          "createRunClient",
+          "isRunTransportError"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/run-store.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "DEFAULT_HEARTBEAT_MS",
+          "DEFAULT_MAX_TERMINAL_RUNS",
+          "DEFAULT_RETENTION_GRACE_MS",
+          "DEFAULT_RETENTION_TTL_MS",
+          "InternalRun",
+          "Retention",
+          "RunContext",
+          "RunCore",
+          "RunPhase",
+          "RunRetentionOptions",
+          "RunSnapshot",
+          "RunStore",
+          "StartRunResult",
+          "StoreState",
+          "baseRetention",
+          "cancel",
+          "clear",
+          "configureRetention",
+          "createRunStore",
+          "finiteNonNegative",
+          "finitePositiveInteger",
+          "get",
+          "globalStores",
+          "isRunInFlight",
+          "isRunTerminal",
+          "normalizeRetention",
+          "registry",
+          "resetRetention",
+          "start"
+        ],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": "src/app/api/refresh/pages/route.test.ts",
+      "path": "src/app/api/refresh/pages/route.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 76",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 88",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 95",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 101",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 102",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 109",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 117",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 122",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 123",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 128",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 136",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 146",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 163",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 194",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 71",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 181",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 190",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 70",
+          "via": [
+            "getRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 172",
+          "via": [
+            "getRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 177",
+          "via": [
+            "getRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 61",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 79",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 91",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 97",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 103",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 113",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 124",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 131",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 138",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 158",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeResult at line 13164",
+          "via": [
+            "CategorizeResult"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeResult at line 19458",
+          "via": [
+            "CategorizeResult"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeWikiControl at line 13165",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeWikiControl at line 19461",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 388",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 7620",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 15944",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 9103",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 9192",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 9209",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 18670",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 11978",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 19303",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of startRefreshRun at line 13402",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of startRefreshRun at line 19467",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 237",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 238",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 239",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 240",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 242",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 3097",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 6880",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 7621",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 8858",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 8951",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 18339",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/body-search.ts#passageAround",
+      "path": "src/lib/wiki/body-search.ts",
+      "symbol": "passageAround",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 431",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 432",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 433",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 434",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 438",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 439",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 440",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 447",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 449",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/code-graph/cycles.ts#findImportCycles",
+      "path": "src/lib/wiki/code-graph/cycles.ts",
+      "symbol": "findImportCycles",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 86",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 92",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 97",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 100",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 107",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 108",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 109",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 110",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 112",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.test.ts",
+      "path": "src/lib/wiki/outline-state.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 20",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 93",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 95",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 152",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 163",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 176",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of STDOUT_TRUNCATION_MARKER at line 187",
+          "via": [
+            "STDOUT_TRUNCATION_MARKER"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 62",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 64",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/consolidate-review-screen.mdx",
+      "path": ".codewiki/consolidate-review-screen.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 102",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 123",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 161",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 194",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 197",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 208",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 159",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/generate/page/route.test.ts",
+      "path": "src/app/api/generate/page/route.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 72",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 91",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 100",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 109",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 122",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 129",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 138",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#markTerminal",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "markTerminal",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 610",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 619",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 623",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 608",
+          "via": [
+            "retentionNow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 611",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 614",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#touchTerminal",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "touchTerminal",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 628",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 638",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 642",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 635",
+          "via": [
+            "retentionNow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 629",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 632",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/agent-model-preference-store.mdx",
+      "path": ".codewiki/agent-model-preference-store.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 2",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 153",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 157",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 211",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 285",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/bottom-up-expansion-the-shared-expand-path.mdx",
+      "path": ".codewiki/bottom-up-expansion-the-shared-expand-path.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 42",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 98",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 110",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 168",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 185",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/deepseek-credential-lifecycle.mdx",
+      "path": ".codewiki/deepseek-credential-lifecycle.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 261",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 173",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 241",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 279",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 308",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/wiki-categorization-control.mdx",
+      "path": ".codewiki/wiki-categorization-control.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeResult at line 20",
+          "via": [
+            "CategorizeResult"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeResult at line 146",
+          "via": [
+            "CategorizeResult"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeResult at line 148",
+          "via": [
+            "CategorizeResult"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeWikiControl at line 15",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of CategorizeWikiControl at line 78",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/expand/route.test.ts",
+      "path": "src/app/api/expand/route.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 58",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 66",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 75",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 104",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 115",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/repair/crosslink/route.test.ts",
+      "path": "src/app/api/repair/crosslink/route.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 44",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 61",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 71",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 77",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 92",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/read-source.ts#sliceLines",
+      "path": "src/lib/drift/read-source.ts",
+      "symbol": "sliceLines",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 122",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 124",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 126",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 127",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 136",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#proposeForLines",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "proposeForLines",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 382",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 383",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 389",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 394",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 395",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/source/window.ts#scanSourceFile",
+      "path": "src/lib/source/window.ts",
+      "symbol": "scanSourceFile",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 344",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 345",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 346",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 348",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 358",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/crosslinks.ts#mapOutsideBackticks",
+      "path": "src/lib/wiki/crosslinks.ts",
+      "symbol": "mapOutsideBackticks",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 37",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 39",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 41",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 48",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 50",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#pruneOutlineStates",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "pruneOutlineStates",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 660",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 672",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 678",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 650",
+          "via": [
+            "retentionNow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 652",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/per-page-generation-lifecycle.mdx",
+      "path": ".codewiki/per-page-generation-lifecycle.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 20",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 131",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 151",
+          "via": [
+            "useGeneration"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 248",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/planning-throughput-state.mdx",
+      "path": ".codewiki/planning-throughput-state.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of markTerminal at line 264",
+          "via": [
+            "markTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of retentionNow at line 264",
+          "via": [
+            "retentionNow"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 209",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 216",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/standalone-output-file-tracing-config.mdx",
+      "path": ".codewiki/standalone-output-file-tracing-config.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 15",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 40",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 44",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 57",
+          "via": [
+            "nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0011-outline-pass-pipeline-and-review-surface.md",
+      "path": "docs/adr/0011-outline-pass-pipeline-and-review-surface.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminal at line 64",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 60",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 64",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 66",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/packaging.test.ts",
+      "path": "scripts/packaging.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextConfig at line 21",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextConfig at line 147",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextConfig at line 156",
+          "via": [
+            "nextConfig"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextConfig at line 164",
+          "via": [
+            "nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/agents/repository-tools.ts#execute",
+      "path": "src/lib/agents/repository-tools.ts",
+      "symbol": "execute",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 298",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 299",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 300",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 305",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/body-search.ts#tightestWindow",
+      "path": "src/lib/wiki/body-search.ts",
+      "symbol": "tightestWindow",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 399",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 407",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 409",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 420",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-phase.test.ts",
+      "path": "src/lib/wiki/outline-phase.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 2",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 54",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 55",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 66",
+          "via": [
+            "isTerminal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#nextAccessOrder",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "nextAccessOrder",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 584",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 585",
+          "via": [
+            "nextAccessOrder"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 584",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 585",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#normalizeRetention",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "normalizeRetention",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of defaultRetention at line 521",
+          "via": [
+            "defaultRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of defaultRetention at line 524",
+          "via": [
+            "defaultRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of defaultRetention at line 527",
+          "via": [
+            "defaultRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of defaultRetention at line 532",
+          "via": [
+            "defaultRetention"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-intent.test.ts",
+      "path": "src/lib/wiki/planning-intent.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 137",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 142",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 147",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 159",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-slices.ts#connectedComponents",
+      "path": "src/lib/wiki/planning-slices.ts",
+      "symbol": "connectedComponents",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 488",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 489",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 490",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 492",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/refresh-areas.ts#connectedComponents",
+      "path": "src/lib/wiki/refresh-areas.ts",
+      "symbol": "connectedComponents",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 133",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 134",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 135",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 137",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/agent-model-selection-controls.mdx",
+      "path": ".codewiki/agent-model-selection-controls.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 62",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 149",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 205",
+          "via": [
+            "RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/api-request-hardening.mdx",
+      "path": ".codewiki/api-request-hardening.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 82",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 93",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 95",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/app-shell-and-project-switcher.mdx",
+      "path": ".codewiki/app-shell-and-project-switcher.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 68",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 84",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 94",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/broken-reference-repair.mdx",
+      "path": ".codewiki/broken-reference-repair.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 47",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 91",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 164",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/categorization-operation.mdx",
+      "path": ".codewiki/categorization-operation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 42",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 178",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 179",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/category-rebalance-request.mdx",
+      "path": ".codewiki/category-rebalance-request.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 12",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 153",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 168",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/cli-boot-sequence.mdx",
+      "path": ".codewiki/cli-boot-sequence.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 141",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 142",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 179",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/coverage-driven-planning-batch.mdx",
+      "path": ".codewiki/coverage-driven-planning-batch.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 17",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 82",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 122",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-generation-controls.mdx",
+      "path": ".codewiki/page-generation-controls.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 64",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RegenerateModal at line 99",
+          "via": [
+            "RegenerateModal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 94",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/plan-shell-views.mdx",
+      "path": ".codewiki/plan-shell-views.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 17",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 43",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 98",
+          "via": [
+            "isTerminalPhase"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/summaryview.mdx",
+      "path": ".codewiki/summaryview.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 156",
+          "via": [
+            "Body"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 157",
+          "via": [
+            "Body"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 111",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/wiki-wide-drift-dashboard.mdx",
+      "path": ".codewiki/wiki-wide-drift-dashboard.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RefreshRunSnapshot at line 148",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of startRefreshRun at line 47",
+          "via": [
+            "startRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of startRefreshRun at line 123",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "bin/codewiki.mjs#findFreePort",
+      "path": "bin/codewiki.mjs",
+      "symbol": "findFreePort",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 109",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 110",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 113",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/pages/route.test.ts#runs",
+      "path": "src/app/api/refresh/pages/route.test.ts",
+      "symbol": "runs",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 27",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 26",
+          "via": [
+            "getRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 25",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/pages/route.ts",
+      "path": "src/app/api/refresh/pages/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 5",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 6",
+          "via": [
+            "getRefreshRun"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 7",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/pages/route.ts#POST",
+      "path": "src/app/api/refresh/pages/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names cancelRefreshRun, getRefreshRun, startRefreshRun",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 34",
+          "via": [
+            "Body"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of startRefreshRun at line 50",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.tsx#DriftDashboard",
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "symbol": "DriftDashboard",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 80",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/highlight.ts#highlightParts",
+      "path": "src/components/wiki/highlight.ts",
+      "symbol": "highlightParts",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 66",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 67",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 69",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/highlight.ts#matchedRanges",
+      "path": "src/components/wiki/highlight.ts",
+      "symbol": "matchedRanges",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 38",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 42",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 47",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/repository-path.ts#canonicalizeCitationBody",
+      "path": "src/lib/repository-path.ts",
+      "symbol": "canonicalizeCitationBody",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 291",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 306",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 315",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#configureOutlineStateRetention",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "configureOutlineStateRetention",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of normalizeRetention at line 737",
+          "via": [
+            "normalizeRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 733",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 737",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#setError",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "setError",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of markTerminal at line 1104",
+          "via": [
+            "markTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1093",
+          "via": [
+            "nowIso"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 1104",
+          "via": [
+            "retentionNow"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#transitionPhase",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "transitionPhase",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of markTerminal at line 1087",
+          "via": [
+            "markTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1083",
+          "via": [
+            "nowIso"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 1087",
+          "via": [
+            "retentionNow"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh-client.ts#readRun",
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "symbol": "readRun",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot, store",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 59",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 72",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh-client.ts#runPageBatchRefresh",
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "symbol": "runPageBatchRefresh",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot, store",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 54",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#startPlanning",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "startPlanning",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 644",
+          "via": [
+            "isTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 664",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 670",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/ambiguity-components.mdx",
+      "path": ".codewiki/ambiguity-components.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 200",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 204",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/catch-up-project-registry.mdx",
+      "path": ".codewiki/catch-up-project-registry.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 48",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 70",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/consolidation-judge.mdx",
+      "path": ".codewiki/consolidation-judge.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 290",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 323",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/consolidation-merge-re-parent-discard.mdx",
+      "path": ".codewiki/consolidation-merge-re-parent-discard.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 27",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 131",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/deepseek-agent-adapter.mdx",
+      "path": ".codewiki/deepseek-agent-adapter.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 142",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 190",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/model-setup.mdx",
+      "path": ".codewiki/model-setup.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 132",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 136",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/outline-pipeline-plan-phase.mdx",
+      "path": ".codewiki/outline-pipeline-plan-phase.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 110",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 173",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-refresh-and-revalidation.mdx",
+      "path": ".codewiki/page-refresh-and-revalidation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of RefreshRunSnapshot at line 427",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of startRefreshRun at line 416",
+          "via": [
+            "startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/plan-and-review-screens.mdx",
+      "path": ".codewiki/plan-and-review-screens.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 180",
+          "via": [
+            "isTerminalPhase"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of isTerminalPhase at line 217",
+          "via": [
+            "isTerminalPhase"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/projects-api-route-handlers.mdx",
+      "path": ".codewiki/projects-api-route-handlers.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 122",
+          "via": [
+            "Body"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 168",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "pnpm-lock.yaml",
+      "path": "pnpm-lock.yaml",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 191",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 4759",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/pages/route.ts#DELETE",
+      "path": "src/app/api/refresh/pages/route.ts",
+      "symbol": "DELETE",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names cancelRefreshRun, getRefreshRun, startRefreshRun",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of cancelRefreshRun at line 81",
+          "via": [
+            "cancelRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/pages/route.ts#GET",
+      "path": "src/app/api/refresh/pages/route.ts",
+      "symbol": "GET",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names cancelRefreshRun, getRefreshRun, startRefreshRun",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 70",
+          "via": [
+            "getRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/repair/apply/route.test.ts",
+      "path": "src/app/api/repair/apply/route.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 44",
+          "via": [
+            "POST"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 58",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/consolidate-view.tsx#StandardConsolidateView",
+      "path": "src/components/wiki/consolidate-view.tsx",
+      "symbol": "StandardConsolidateView",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/categorize-wiki-control.tsx and names CategorizeWikiControl",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeWikiControl at line 262",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.test.tsx",
+      "path": "src/components/wiki/drift-dashboard.test.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 3",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 31",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.tsx#displayStateForRun",
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "symbol": "displayStateForRun",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 437",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.tsx#isRefreshRunInFlight",
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "symbol": "isRefreshRunInFlight",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 433",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.tsx#RefreshRunProgress",
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "symbol": "RefreshRunProgress",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 464",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/generate-modal.tsx#GenerateModal",
+      "path": "src/components/wiki/generate-modal.tsx",
+      "symbol": "GenerateModal",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/use-generation.ts and names useGeneration",
+          "via": [
+            "src/components/wiki/use-generation.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of useGeneration at line 35",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/reader-shell.tsx#ReaderShell",
+      "path": "src/components/wiki/reader-shell.tsx",
+      "symbol": "ReaderShell",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/regenerate-modal.tsx and names RegenerateModal",
+          "via": [
+            "src/components/wiki/regenerate-modal.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RegenerateModal at line 405",
+          "via": [
+            "RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/use-agents.ts#useAgents",
+      "path": "src/components/wiki/use-agents.ts",
+      "symbol": "useAgents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-categorization-control also cites it (body)",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeWikiControl",
+            "src/app/api/categorize/route.ts#POST",
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeResult"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.test.ts#sliceForTest",
+      "path": "src/lib/drift/repair.test.ts",
+      "symbol": "sliceForTest",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 721",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 722",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/body-search.ts#occurrences",
+      "path": "src/lib/wiki/body-search.ts",
+      "symbol": "occurrences",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 355",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 365",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/category-service.ts#rebalanceCategories",
+      "path": "src/lib/wiki/category-service.ts",
+      "symbol": "rebalanceCategories",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page categorization-operation also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-run.ts#runOutlinePipeline",
+      "path": "src/lib/wiki/outline-run.ts",
+      "symbol": "runOutlinePipeline",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of stopHeartbeat at line 157",
+          "via": [
+            "stopHeartbeat"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of stopHeartbeat at line 775",
+          "via": [
+            "stopHeartbeat"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#appendBatchStdout",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "appendBatchStdout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 1016",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1021",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#appendCategoryStdout",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "appendCategoryStdout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 1046",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1051",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#appendOutlineStdout",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "appendOutlineStdout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 1031",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1036",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#appendSurveyMarkdown",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "appendSurveyMarkdown",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 1061",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1066",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#clearOutlineStates",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "clearOutlineStates",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 759",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 771",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#mintRunId",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "mintRunId",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 553",
+          "via": [
+            "store"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 554",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#patchState",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "patchState",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of markTerminal at line 933",
+          "via": [
+            "markTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 928",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#resetOutlineStateRetention",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "resetOutlineStateRetention",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of defaultRetention at line 743",
+          "via": [
+            "defaultRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 743",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#resetState",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "resetState",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of markTerminal at line 824",
+          "via": [
+            "markTerminal"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 820",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#resumePlanningRun",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "resumePlanningRun",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1110",
+          "via": [
+            "nowIso"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1112",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#retentionPolicy",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "retentionPolicy",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of normalizeRetention at line 592",
+          "via": [
+            "normalizeRetention"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 592",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#resolvePlanningIntent",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "resolvePlanningIntent",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 314",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 325",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/refresh-proposal.ts#parseProposal",
+      "path": "src/lib/wiki/refresh-proposal.ts",
+      "symbol": "parseProposal",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 43",
+          "via": [
+            "start"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 45",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/refresh-run.test.ts#waitForPhase",
+      "path": "src/lib/wiki/refresh-run.test.ts",
+      "symbol": "waitForPhase",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 34",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of getRefreshRun at line 35",
+          "via": [
+            "getRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#ensureRoles",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "ensureRoles",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page categorization-operation also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/collapsible-primitive.mdx",
+      "path": ".codewiki/collapsible-primitive.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 98",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/digest-computation.mdx",
+      "path": ".codewiki/digest-computation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 106",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/drift-detection-the-reader-shell.mdx",
+      "path": ".codewiki/drift-detection-the-reader-shell.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of POST at line 124",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/frontmatter-split-join.mdx",
+      "path": ".codewiki/frontmatter-split-join.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 143",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/generationprogress.mdx",
+      "path": ".codewiki/generationprogress.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of useGeneration at line 95",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/graphcanvas.mdx",
+      "path": ".codewiki/graphcanvas.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 172",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/jsdom-scrollintoview-shim.mdx",
+      "path": ".codewiki/jsdom-scrollintoview-shim.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of mocks at line 54",
+          "via": [
+            "mocks"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/outline-proposal-reuse.mdx",
+      "path": ".codewiki/outline-proposal-reuse.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 243",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/outline-retry-route.mdx",
+      "path": ".codewiki/outline-retry-route.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 134",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-body-prose-search.mdx",
+      "path": ".codewiki/page-body-prose-search.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 291",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/planning-lifecycle-operations.mdx",
+      "path": ".codewiki/planning-lifecycle-operations.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 306",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/refresh-proposal-contract.mdx",
+      "path": ".codewiki/refresh-proposal-contract.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Body at line 166",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/reviewtree-component.mdx",
+      "path": ".codewiki/reviewtree-component.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 131",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/scout-ahead-speculation.mdx",
+      "path": ".codewiki/scout-ahead-speculation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 291",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/scout-result-caching.mdx",
+      "path": ".codewiki/scout-result-caching.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 130",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/search-index-and-command-palette.mdx",
+      "path": ".codewiki/search-index-and-command-palette.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 184",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/wikisidebar.mdx",
+      "path": ".codewiki/wikisidebar.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 221",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".github/workflows/ci.yml",
+      "path": ".github/workflows/ci.yml",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 29",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "CONTEXT.md",
+      "path": "CONTEXT.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 268",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "path": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 40",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0025-capability-reuse-index.md",
+      "path": "docs/adr/0025-capability-reuse-index.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 40",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0026-widen-capability-authoring-beyond-module-pages.md",
+      "path": "docs/adr/0026-widen-capability-authoring-beyond-module-pages.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of nextConfig at line 9",
+          "via": [
+            "nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0042-api-backed-agents-use-bounded-repository-tools.md",
+      "path": "docs/adr/0042-api-backed-agents-use-bounded-repository-tools.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 51",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0046-cross-batch-handoff-frontier.md",
+      "path": "docs/adr/0046-cross-batch-handoff-frontier.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 13",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0049-the-frontier-owns-its-batch-orderings.md",
+      "path": "docs/adr/0049-the-frontier-owns-its-batch-orderings.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of store at line 19",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "package.json#L41-53",
+      "path": "package.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page standalone-output-file-tracing-config also cites it (body)",
+          "via": [
+            "next.config.ts#nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "pnpm-workspace.yaml",
+      "path": "pnpm-workspace.yaml",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page standalone-output-file-tracing-config also cites it (body)",
+          "via": [
+            "next.config.ts#nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/prepare-standalone.mjs",
+      "path": "scripts/prepare-standalone.mjs",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page standalone-output-file-tracing-config also cites it (body)",
+          "via": [
+            "next.config.ts#nextConfig"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/drift/page.tsx#DriftPage",
+      "path": "src/app/(app)/wiki/drift/page.tsx",
+      "symbol": "DriftPage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/consolidate/route-refresh-apply.test.ts#post",
+      "path": "src/app/api/consolidate/route-refresh-apply.test.ts",
+      "symbol": "post",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 37",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/consolidate/route.ts#POST",
+      "path": "src/app/api/consolidate/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 95",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/expand/route.ts#POST",
+      "path": "src/app/api/expand/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 48",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/http.ts#handle",
+      "path": "src/app/api/http.ts",
+      "symbol": "handle",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/http.ts#HttpError",
+      "path": "src/app/api/http.ts",
+      "symbol": "HttpError",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/http.ts#parseJson",
+      "path": "src/app/api/http.ts",
+      "symbol": "parseJson",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/http.ts#requireAgent",
+      "path": "src/app/api/http.ts",
+      "symbol": "requireAgent",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/http.ts#requireProjectTarget",
+      "path": "src/app/api/http.ts",
+      "symbol": "requireProjectTarget",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/outline/approve/route.ts#POST",
+      "path": "src/app/api/outline/approve/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 31",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/outline/categorize/route.ts#POST",
+      "path": "src/app/api/outline/categorize/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 30",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/outline/re-propose/route.ts#POST",
+      "path": "src/app/api/outline/re-propose/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 25",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/outline/retry/route.ts#POST",
+      "path": "src/app/api/outline/retry/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 26",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/outline/start/route.ts#POST",
+      "path": "src/app/api/outline/start/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 40",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/read-only-routes.test.ts#{ POST: findRelatedPOST }",
+      "path": "src/app/api/read-only-routes.test.ts",
+      "symbol": "{ POST: findRelatedPOST }",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of POST at line 21",
+          "via": [
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/refresh/page/route.ts#POST",
+      "path": "src/app/api/refresh/page/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 20",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/revalidate/page/route.ts#POST",
+      "path": "src/app/api/revalidate/page/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of Body at line 17",
+          "via": [
+            "Body"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/agent-model-control.tsx#AgentModelBadge",
+      "path": "src/components/wiki/agent-model-control.tsx",
+      "symbol": "AgentModelBadge",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-categorization-control also cites it (body)",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeWikiControl",
+            "src/app/api/categorize/route.ts#POST",
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/categorize-wiki-control.tsx#CategorizeDone",
+      "path": "src/components/wiki/categorize-wiki-control.tsx",
+      "symbol": "CategorizeDone",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeResult at line 244",
+          "via": [
+            "CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/categorize-wiki-control.tsx#State",
+      "path": "src/components/wiki/categorize-wiki-control.tsx",
+      "symbol": "State",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeResult at line 30",
+          "via": [
+            "CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/consolidate-view.test.tsx",
+      "path": "src/components/wiki/consolidate-view.test.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeWikiControl at line 26",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/consolidate-view.tsx",
+      "path": "src/components/wiki/consolidate-view.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeWikiControl at line 38",
+          "via": [
+            "CategorizeWikiControl"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/consolidate-view.tsx#ConsolidateView",
+      "path": "src/components/wiki/consolidate-view.tsx",
+      "symbol": "ConsolidateView",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/categorize-wiki-control.tsx and names CategorizeWikiControl",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.test.tsx#activeRun",
+      "path": "src/components/wiki/drift-dashboard.test.tsx",
+      "symbol": "activeRun",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 35",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.test.tsx#refreshApi",
+      "path": "src/components/wiki/drift-dashboard.test.tsx",
+      "symbol": "refreshApi",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 11",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/drift-dashboard.tsx",
+      "path": "src/components/wiki/drift-dashboard.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 34",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/generate-modal.tsx",
+      "path": "src/components/wiki/generate-modal.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of useGeneration at line 9",
+          "via": [
+            "useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/graph/graph-canvas.tsx#startLayout",
+      "path": "src/components/wiki/graph/graph-canvas.tsx",
+      "symbol": "startLayout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 132",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/highlight.ts#Range",
+      "path": "src/components/wiki/highlight.ts",
+      "symbol": "Range",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 16",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/plan/PlanShell.tsx",
+      "path": "src/components/wiki/plan/PlanShell.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminalPhase at line 11",
+          "via": [
+            "isTerminalPhase"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/plan/PlanShell.tsx#PlanShell",
+      "path": "src/components/wiki/plan/PlanShell.tsx",
+      "symbol": "PlanShell",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminalPhase at line 114",
+          "via": [
+            "isTerminalPhase"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/reader-shell.tsx",
+      "path": "src/components/wiki/reader-shell.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RegenerateModal at line 24",
+          "via": [
+            "RegenerateModal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/agents/preferences.ts#AGENT_FEATURE_PROFILES",
+      "path": "src/lib/agents/preferences.ts",
+      "symbol": "AGENT_FEATURE_PROFILES",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-categorization-control also cites it (body)",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeWikiControl",
+            "src/app/api/categorize/route.ts#POST",
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/capture.ts#captureReferenceHashes",
+      "path": "src/lib/drift/capture.ts",
+      "symbol": "captureReferenceHashes",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkAllPagesDetailed",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkAllPagesDetailed",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#REF_STATUS_SEVERITY",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "REF_STATUS_SEVERITY",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/git.ts#GitPort",
+      "path": "src/lib/git.ts",
+      "symbol": "GitPort",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/git.ts#systemGit",
+      "path": "src/lib/git.ts",
+      "symbol": "systemGit",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/http/action-result.ts#ActionResult",
+      "path": "src/lib/http/action-result.ts",
+      "symbol": "ActionResult",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-categorization-control also cites it (body)",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeWikiControl",
+            "src/app/api/categorize/route.ts#POST",
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/http/action-result.ts#readActionResponse",
+      "path": "src/lib/http/action-result.ts",
+      "symbol": "readActionResponse",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-categorization-control also cites it (body)",
+          "via": [
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeWikiControl",
+            "src/app/api/categorize/route.ts#POST",
+            "src/components/wiki/categorize-wiki-control.tsx#CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/agent-json.ts#generateValidatedJson",
+      "path": "src/lib/wiki/agent-json.ts",
+      "symbol": "generateValidatedJson",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/body-search.ts#Occurrence",
+      "path": "src/lib/wiki/body-search.ts",
+      "symbol": "Occurrence",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 322",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/body-search.ts#Window",
+      "path": "src/lib/wiki/body-search.ts",
+      "symbol": "Window",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 384",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/categories-rebalance.ts#matchCategories",
+      "path": "src/lib/wiki/categories-rebalance.ts",
+      "symbol": "matchCategories",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/categorize-run.ts#runCategorization",
+      "path": "src/lib/wiki/categorize-run.ts",
+      "symbol": "runCategorization",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page categorization-operation also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/category-rollup.ts#rollUpCategories",
+      "path": "src/lib/wiki/category-rollup.ts",
+      "symbol": "rollUpCategories",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/category-service.ts#categorizeTopLevelPages",
+      "path": "src/lib/wiki/category-service.ts",
+      "symbol": "categorizeTopLevelPages",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of CategorizeResult at line 122",
+          "via": [
+            "CategorizeResult"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/category-service.ts#RebalanceResult",
+      "path": "src/lib/wiki/category-service.ts",
+      "symbol": "RebalanceResult",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-core.tsx#MdxNode",
+      "path": "src/lib/wiki/compile-core.tsx",
+      "symbol": "MdxNode",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 11",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions",
+      "path": "src/lib/wiki/compile-core.tsx",
+      "symbol": "rejectBareMdxExpressions",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 35",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/extract.ts#extractFencedBlock",
+      "path": "src/lib/wiki/extract.ts",
+      "symbol": "extractFencedBlock",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/extract.ts#extractMdx",
+      "path": "src/lib/wiki/extract.ts",
+      "symbol": "extractMdx",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/format-health.ts#checkAllPagesFormat",
+      "path": "src/lib/wiki/format-health.ts",
+      "symbol": "checkAllPagesFormat",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#GEN_PHASE_LABELS",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "GEN_PHASE_LABELS",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#readGenEvents",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "readGenEvents",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#reduceGenEvent",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "reduceGenEvent",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/gen-events.ts#runGeneration",
+      "path": "src/lib/wiki/gen-events.ts",
+      "symbol": "runGeneration",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#CancelledError",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": "CancelledError",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#generatePage",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": "generatePage",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#L157-182",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generate-page.ts#L315-412",
+      "path": "src/lib/wiki/generate-page.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page per-page-generation-lifecycle also cites it (body)",
+          "via": [
+            "src/app/api/generate/page/route.ts",
+            "src/components/wiki/use-generation.ts#useGeneration"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#ABORTS",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "ABORTS",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 539",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#addDraftPage",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "addDraftPage",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 967",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#capSurveyMarkdown",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "capSurveyMarkdown",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 59",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#freshState",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "freshState",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 559",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#getState",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "getState",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of markTerminal at line 785",
+          "via": [
+            "markTerminal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#heartbeatPlanningProgress",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "heartbeatPlanningProgress",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 877",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#HEARTBEATS",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "HEARTBEATS",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 540",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#newAbortController",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "newAbortController",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 1157",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#normalizeBatchStdout",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "normalizeBatchStdout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of appendBoundedStdout at line 71",
+          "via": [
+            "appendBoundedStdout"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#nowIso",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "nowIso",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of retentionNow at line 549",
+          "via": [
+            "retentionNow"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#OutlineStore",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "OutlineStore",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nextAccessOrder at line 457",
+          "via": [
+            "nextAccessOrder"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#patchBatchPage",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "patchBatchPage",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 981",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#patchDraftPage",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "patchDraftPage",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 946",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#patchScout",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "patchScout",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 995",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#removeDraftPage",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "removeDraftPage",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 955",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#retentionNow",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "retentionNow",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 543",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#startPlanningProgress",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "startPlanningProgress",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 839",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#STATE",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "STATE",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of store at line 538",
+          "via": [
+            "store"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#store",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "store",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of globalStore at line 465",
+          "via": [
+            "globalStore"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#terminalPlanningThroughput",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "terminalPlanningThroughput",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 1118",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/outline-state.ts#updatePlanningProgress",
+      "path": "src/lib/wiki/outline-state.ts",
+      "symbol": "updatePlanningProgress",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of nowIso at line 864",
+          "via": [
+            "nowIso"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh-client.ts",
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of RefreshRunSnapshot at line 6",
+          "via": [
+            "RefreshRunSnapshot"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh-client.ts#cancelPageBatchRefresh",
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "symbol": "cancelPageBatchRefresh",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot, store",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh-client.ts#readPageBatchRefresh",
+      "path": "src/lib/wiki/page-refresh-client.ts",
+      "symbol": "readPageBatchRefresh",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/refresh-run.ts and names RefreshRunSnapshot, store",
+          "via": [
+            "src/lib/wiki/refresh-run.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/page-refresh.ts#refreshPages",
+      "path": "src/lib/wiki/page-refresh.ts",
+      "symbol": "refreshPages",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page wiki-wide-drift-dashboard also cites it (body)",
+          "via": [
+            "src/lib/wiki/refresh-run.ts#startRefreshRun"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of isTerminal at line 51",
+          "via": [
+            "isTerminal"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/planning-ops.ts#ResolvedPlanningIntent",
+      "path": "src/lib/wiki/planning-ops.ts",
+      "symbol": "ResolvedPlanningIntent",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 266",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/proposal-status.test.ts#TABLE",
+      "path": "src/lib/wiki/proposal-status.test.ts",
+      "symbol": "TABLE",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 22",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/proposal-status.ts#TRANSITIONS",
+      "path": "src/lib/wiki/proposal-status.ts",
+      "symbol": "TRANSITIONS",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of start at line 92",
+          "via": [
+            "start"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/routing-map.ts#writeRoutingMap",
+      "path": "src/lib/wiki/routing-map.ts",
+      "symbol": "writeRoutingMap",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page category-rebalance-request also cites it (body)",
+          "via": [
+            "src/app/api/categorize/route.ts#POST"
+          ]
+        }
+      ]
+    }
+  ]
+}

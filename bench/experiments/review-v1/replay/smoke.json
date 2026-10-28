@@ -1,0 +1,1943 @@
+{
+  "case": {
+    "id": "smoke",
+    "before": "d69adca3533a83626f85ef495043a9caafb53501",
+    "head": "7d97bcb1b8883a84bf3fe3bb5cce4ea03b903e1a",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "smoke",
+  "ms": 6314,
+  "changedFiles": 7,
+  "candidates": 89,
+  "perSource": {
+    "wiki": 9,
+    "import": 69,
+    "occurrence": 34
+  },
+  "wikiOnly": 4,
+  "hits": null,
+  "pageStats": {
+    "content": 176,
+    "skippedRole": 40,
+    "triggered": 1,
+    "bodyCitations": 167,
+    "frontmatterOnly": 8,
+    "mismatched": 75
+  },
+  "occurrence": {
+    "names": 6,
+    "truncated": 0,
+    "incomplete": 0,
+    "notFound": 0
+  },
+  "hopTwoImporters": 13,
+  "notes": [
+    "import: 2 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": "src/lib/drift/impact-io.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/impact-io.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "declarations",
+          "gatherImpactInput"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/impact.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/impact.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "planImpact"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/languages.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "FUNCTION_SCOPE_TYPES"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/symbol-index.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "indexSymbolsUncached"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/drift/symbol.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "ResolvedSymbol"
+        ],
+        "added": [],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": "src/lib/agents/symbol-tools.ts#findSymbol",
+      "path": "src/lib/agents/symbol-tools.ts",
+      "symbol": "findSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 191",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 195",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 206",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 216",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 219",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 224",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 225",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 230",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/symbol-ambiguity.mdx",
+      "path": ".codewiki/symbol-ambiguity.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ResolvedSymbol at line 12",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ResolvedSymbol at line 121",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 69",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 117",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 121",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 145",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 151",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0068-diff-refresh-plans-its-pages-from-a-versioned-impact-policy.md",
+      "path": "docs/adr/0068-diff-refresh-plans-its-pages-from-a-versioned-impact-policy.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 5",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 17",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 23",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 35",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of gatherImpactInput at line 15",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of planImpact at line 15",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ResolvedSymbol at line 12997",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ResolvedSymbol at line 18389",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 12980",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 13017",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 13087",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#dump",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "dump",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of gatherImpactInput at line 200",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 203",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#main",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "main",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of gatherImpactInput at line 382",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 385",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#plans",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "plans",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of gatherImpactInput at line 119",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 122",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/impact-io.ts#declarationReach",
+      "path": "src/lib/drift/impact-io.ts",
+      "symbol": "declarationReach",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 200",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 206",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 211",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/impact-io.ts#planBetween",
+      "path": "src/lib/drift/impact-io.ts",
+      "symbol": "planBetween",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of gatherImpactInput at line 377",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 378",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#indexSymbols",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "indexSymbols",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/languages.ts and names FUNCTION_SCOPE_TYPES",
+          "via": [
+            "src/lib/drift/languages.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 95",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of indexSymbolsUncached at line 108",
+          "via": [
+            "indexSymbolsUncached"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkPageDrift",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkPageDrift",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#createSweepResolver",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "createSweepResolver",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 558",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/impact-io.ts#changedFiles",
+      "path": "src/lib/drift/impact-io.ts",
+      "symbol": "changedFiles",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 161",
+          "via": [
+            "declarations"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 162",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/index.ts",
+      "path": "src/lib/drift/index.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, defaultSymbolResolver, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 32",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#CandidateCorpus",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "CandidateCorpus",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 98",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#resolveCorpusSymbol",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "resolveCorpusSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 232",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#resolveSymbol",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "resolveSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/languages.ts and names FUNCTION_SCOPE_TYPES",
+          "via": [
+            "src/lib/drift/languages.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 222",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#selectDeclaration",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "selectDeclaration",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 180",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 182",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/digest-computation.mdx",
+      "path": ".codewiki/digest-computation.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of ResolvedSymbol at line 151",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 162",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts",
+      "path": "scripts/bench-impact.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of gatherImpactInput at line 26",
+          "via": [
+            "gatherImpactInput"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 25",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#evaluate",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "evaluate",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#explore",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "explore",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-impact.ts#scan",
+      "path": "scripts/bench-impact.ts",
+      "symbol": "scan",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names gatherImpactInput, planImpact",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact.ts and names planImpact",
+          "via": [
+            "src/lib/drift/impact.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/bench/trace.test.ts",
+      "path": "src/lib/bench/trace.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 4",
+          "via": [
+            "planImpact"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 335",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/capture.ts#captureReferenceHashes",
+      "path": "src/lib/drift/capture.ts",
+      "symbol": "captureReferenceHashes",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/capture.ts#captureReferenceHashesStrict",
+      "path": "src/lib/drift/capture.ts",
+      "symbol": "captureReferenceHashesStrict",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkAllPagesDetailed",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkAllPagesDetailed",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkAllPagesDetailedCached",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkAllPagesDetailedCached",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkOnePageDetailed",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkOnePageDetailed",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkPageDriftWithMetadata",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkPageDriftWithMetadata",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkReference",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkReference",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#sweepAllPages",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "sweepAllPages",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#classifyReference",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "classifyReference",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#SymbolResolution",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "SymbolResolution",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 64",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/impact.test.ts#plan",
+      "path": "src/lib/drift/impact.test.ts",
+      "symbol": "plan",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 39",
+          "via": [
+            "planImpact"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of planImpact at line 40",
+          "via": [
+            "planImpact"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#proposeForLines",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "proposeForLines",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#proposeForSymbol",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "proposeForSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#proposeRepairsForPage",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "proposeRepairsForPage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts#readCandidateCorpus",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": "readCandidateCorpus",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#defaultSymbolResolver",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "defaultSymbolResolver",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/languages.ts and names FUNCTION_SCOPE_TYPES",
+          "via": [
+            "src/lib/drift/languages.ts"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#indexCache",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "indexCache",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 68",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#SymbolResolver",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "SymbolResolver",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 34",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generation-evidence.ts#outlineOf",
+      "path": "src/lib/wiki/generation-evidence.ts",
+      "symbol": "outlineOf",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of declarations at line 206",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/intent-marker-scanner.mdx",
+      "path": ".codewiki/intent-marker-scanner.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 77",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/tailwind-v4-styling-pipeline-css-transform.mdx",
+      "path": ".codewiki/tailwind-v4-styling-pipeline-css-transform.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 43",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0061-new-dependents-are-an-import-bound-facts-first-signal.md",
+      "path": "docs/adr/0061-new-dependents-are-an-import-bound-facts-first-signal.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of declarations at line 11",
+          "via": [
+            "declarations"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-drivers.ts#driveCase",
+      "path": "scripts/bench-drivers.ts",
+      "symbol": "driveCase",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-drivers.ts#driveDiff",
+      "path": "scripts/bench-drivers.ts",
+      "symbol": "driveDiff",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "scripts/bench-drivers.ts#refreshAffected",
+      "path": "scripts/bench-drivers.ts",
+      "symbol": "refreshAffected",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/cli/sweep.ts#defaultDeps",
+      "path": "src/cli/sweep.ts",
+      "symbol": "defaultDeps",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/cli/sweep.ts#sweepCommand",
+      "path": "src/cli/sweep.ts",
+      "symbol": "sweepCommand",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/cli/sweep.ts#SweepDeps",
+      "path": "src/cli/sweep.ts",
+      "symbol": "SweepDeps",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/impact-io.ts and names planBetween",
+          "via": [
+            "src/lib/drift/impact-io.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/agents/symbol-tools.ts#readSymbol",
+      "path": "src/lib/agents/symbol-tools.ts",
+      "symbol": "readSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/capture.ts#capture",
+      "path": "src/lib/drift/capture.ts",
+      "symbol": "capture",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/capture.ts#captureSymbolHashes",
+      "path": "src/lib/drift/capture.ts",
+      "symbol": "captureSymbolHashes",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts",
+      "path": "src/lib/drift/check.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 59",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkReferencesBounded",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkReferencesBounded",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#checkReferenceWithMetadata",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "checkReferenceWithMetadata",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#probeSymbol",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "probeSymbol",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/check.ts#SweepOptions",
+      "path": "src/lib/drift/check.ts",
+      "symbol": "SweepOptions",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names ResolvedSymbol, SymbolResolver, indexSymbols, selectDeclaration",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.test.ts",
+      "path": "src/lib/drift/classify.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 12",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.test.ts#resolved",
+      "path": "src/lib/drift/classify.test.ts",
+      "symbol": "resolved",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 36",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 24",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#Detail",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "Detail",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#drift",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "drift",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#Probe",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "Probe",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/classify.ts#RefDrift",
+      "path": "src/lib/drift/classify.ts",
+      "symbol": "RefDrift",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/fallback-locate.ts#locateSymbolLine",
+      "path": "src/lib/drift/fallback-locate.ts",
+      "symbol": "locateSymbolLine",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/languages.ts#isInsideFunctionScope",
+      "path": "src/lib/drift/languages.ts",
+      "symbol": "isInsideFunctionScope",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of FUNCTION_SCOPE_TYPES at line 105",
+          "via": [
+            "FUNCTION_SCOPE_TYPES"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/repair.ts",
+      "path": "src/lib/drift/repair.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of ResolvedSymbol at line 46",
+          "via": [
+            "ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#citingSlugs",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "citingSlugs",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#DriftSweepInput",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "DriftSweepInput",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#readSelected",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "readSelected",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#resolveTargets",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "resolveTargets",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#runSweep",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "runSweep",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/sweep.ts#sweepDrift",
+      "path": "src/lib/drift/sweep.ts",
+      "symbol": "sweepDrift",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#_clearSymbolIndexCache",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "_clearSymbolIndexCache",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol-index.ts#_symbolIndexCacheSizeForTests",
+      "path": "src/lib/drift/symbol-index.ts",
+      "symbol": "_symbolIndexCacheSizeForTests",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol.ts and names ResolvedSymbol",
+          "via": [
+            "src/lib/drift/symbol.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/symbol.ts#symbolAmbiguityGuidance",
+      "path": "src/lib/drift/symbol.ts",
+      "symbol": "symbolAmbiguityGuidance",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#indexSymbols",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "indexSymbols",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#resolveSymbol",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "resolveSymbol",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/drift/treesitter.ts#selectDeclaration",
+      "path": "src/lib/drift/treesitter.ts",
+      "symbol": "selectDeclaration",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page symbol-ambiguity also cites it (body)",
+          "via": [
+            "src/lib/drift/symbol.ts#ResolvedSymbol"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/capability-search.ts#capabilitySearchHits",
+      "path": "src/lib/wiki/capability-search.ts",
+      "symbol": "capabilitySearchHits",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names SymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generation-evidence.ts#buildFileEvidence",
+      "path": "src/lib/wiki/generation-evidence.ts",
+      "symbol": "buildFileEvidence",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generation-evidence.ts#buildGenerationEvidence",
+      "path": "src/lib/wiki/generation-evidence.ts",
+      "symbol": "buildGenerationEvidence",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/generation-evidence.ts#symbolSpan",
+      "path": "src/lib/wiki/generation-evidence.ts",
+      "symbol": "symbolSpan",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names indexSymbols, resolveSymbol",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#resolveCapabilityAnchors",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "resolveCapabilityAnchors",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#resolveReferencesStrictly",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "resolveReferencesStrictly",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#savePage",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "savePage",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/lib/drift/symbol-index.ts and names defaultSymbolResolver",
+          "via": [
+            "src/lib/drift/symbol-index.ts"
+          ]
+        }
+      ]
+    }
+  ]
+}

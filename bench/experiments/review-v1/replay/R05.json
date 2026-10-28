@@ -1,0 +1,2319 @@
+{
+  "case": {
+    "id": "R05",
+    "before": "ebf8548bee3a8de85e9c76f34ef97718efe21fe9",
+    "head": "aae31fa77267f45f818ee1ce6fbab03f583db173",
+    "compare": "commits",
+    "wiki": "before"
+  },
+  "id": "R05",
+  "ms": 6106,
+  "changedFiles": 20,
+  "candidates": 57,
+  "perSource": {
+    "wiki": 35,
+    "import": 5,
+    "occurrence": 28
+  },
+  "wikiOnly": 29,
+  "hits": [
+    {
+      "location": {
+        "path": "src/lib/wiki/read.ts",
+        "symbol": "RESERVED_SLUGS"
+      },
+      "present": true,
+      "inDiff": false,
+      "exact": false,
+      "exactSources": [],
+      "sameFile": false,
+      "sameFileSources": []
+    }
+  ],
+  "pageStats": {
+    "content": 27,
+    "skippedRole": 17,
+    "triggered": 6,
+    "bodyCitations": 27,
+    "frontmatterOnly": 0,
+    "mismatched": 21
+  },
+  "occurrence": {
+    "names": 9,
+    "truncated": 0,
+    "incomplete": 0,
+    "notFound": 1
+  },
+  "hopTwoImporters": 1,
+  "notes": [
+    "import: 8 changed files outside the graph"
+  ],
+  "changes": [
+    {
+      "path": "skills/codewiki-drift-repair/SKILL.md",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "skills/codewiki-wiki/SKILL.md",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": null
+    },
+    {
+      "path": "src/app/(app)/wiki/coverage/page.tsx",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "CoveragePage",
+          "dynamic",
+          "metadata"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/coverage-dashboard.tsx",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "AreaRow",
+          "CoverageDashboard",
+          "GAPS_ABOVE_FOLD",
+          "GapRow",
+          "TIER_CHIP",
+          "TIER_LABEL",
+          "TierStat",
+          "pct"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/components/wiki/sidebar.tsx",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "WikiSidebar"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/operations.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "DedupResult",
+          "checkDedupOp",
+          "coverageOp"
+        ],
+        "removed": [
+          "CoverageResult",
+          "checkCoverageOp"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/mcp/server.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "createCodewikiMcpServer"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/authoring-guide.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/authoring-guide.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "buildAuthoringGuide"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/coverage.test.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "edge",
+          "page"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/coverage.ts",
+      "status": "added",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "AreaCoverage",
+          "CoverageGap",
+          "CoveragePageStub",
+          "CoverageReport",
+          "CoverageTier",
+          "FileCoverage",
+          "buildCoverageReport",
+          "computeCoverage",
+          "stub"
+        ],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-lock.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand-service.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "expandConcept"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/expand.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [
+          "findDuplicate"
+        ],
+        "removed": [
+          "Coverage",
+          "findCoverage"
+        ]
+      }
+    },
+    {
+      "path": "src/lib/wiki/find-related.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/save-page.test.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/save-page.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [
+          "savePage"
+        ],
+        "added": [],
+        "removed": []
+      }
+    },
+    {
+      "path": "src/lib/wiki/title-match.ts",
+      "status": "modified",
+      "oldPath": null,
+      "symbols": {
+        "changed": [],
+        "added": [],
+        "removed": []
+      }
+    }
+  ],
+  "list": [
+    {
+      "unit": ".codewiki/bottom-up-expansion-the-shared-expand-path.mdx",
+      "path": ".codewiki/bottom-up-expansion-the-shared-expand-path.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 210",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 77",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 201",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 210",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 12",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 82",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 116",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 118",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 119",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 124",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 132",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 169",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 175",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 190",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 194",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 196",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 197",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 205",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 212",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 32",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 88",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 116",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 139",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 149",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 171",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 173",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 197",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 201",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 205",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 212",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 72",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 194",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/index.json",
+      "path": ".codewiki/index.json",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 2969",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 2983",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 4905",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 155",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 1459",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 1524",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 3900",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 1466",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 1476",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 1582",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 1594",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 1742",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 4469",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 162",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 174",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 1750",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 2085",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 2438",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 3928",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 164",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 182",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 789",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 849",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 1751",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 3937",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 167",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 797",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 809",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 1468",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 1556",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 2441",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 3949",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "CONTEXT.md",
+      "path": "CONTEXT.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 54",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 90",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 94",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 136",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 137",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 176",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 178",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 179",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 180",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 183",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 187",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 190",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 193",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 197",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 198",
+          "via": [
+            "Coverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/direct-authoring-write-path.mdx",
+      "path": ".codewiki/direct-authoring-write-path.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 199",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 52",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 116",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 167",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 199",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 12",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 86",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 137",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 156",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 173",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 199",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mcp-live-endpoint-src-lib-mcp.mdx",
+      "path": ".codewiki/mcp-live-endpoint-src-lib-mcp.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 173",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 67",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 118",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 180",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 17",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 82",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 164",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 194",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 62",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 142",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 180",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/the-global-write-lock.mdx",
+      "path": ".codewiki/the-global-write-lock.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 53",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 86",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 163",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 177",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 84",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 96",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 164",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 58",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 86",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 169",
+          "via": [
+            "savePage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of savePage at line 180",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/page-generation-growth-indexing.mdx",
+      "path": ".codewiki/page-generation-growth-indexing.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 92",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 126",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 17",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 126",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 130",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 159",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 22",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 126",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 135",
+          "via": [
+            "findCoverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 140",
+          "via": [
+            "findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/the-shared-authoring-contract.mdx",
+      "path": ".codewiki/the-shared-authoring-contract.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 156",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 12",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 61",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 96",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 123",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 145",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 197",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 213",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 221",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/mcp-server-request-handling.mdx",
+      "path": ".codewiki/mcp-server-request-handling.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 125",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of buildAuthoringGuide at line 132",
+          "via": [
+            "buildAuthoringGuide"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of checkCoverageOp at line 133",
+          "via": [
+            "checkCoverageOp"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 12",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 41",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 51",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 120",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of createCodewikiMcpServer at line 149",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0029-live-file-tier-coverage.md",
+      "path": "docs/adr/0029-live-file-tier-coverage.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 1",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 5",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 9",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 13",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 17",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 19",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 24",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 27",
+          "via": [
+            "Coverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/round-2-area-deepening-api-area-detail.mdx",
+      "path": ".codewiki/round-2-area-deepening-api-area-detail.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 47",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 79",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 88",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 118",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 137",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 147",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 149",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
+      "path": "docs/adr/0027-direct-authoring-replaces-expansion-on-the-live-endpoint.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 11",
+          "via": [
+            "Coverage"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 3",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 11",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 11",
+          "via": [
+            "findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-service.test.ts",
+      "path": "src/lib/wiki/expand-service.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 8",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 34",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 50",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 65",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 72",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 89",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/deepen-area.ts#deepenArea",
+      "path": "src/lib/wiki/deepen-area.ts",
+      "symbol": "deepenArea",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/expand-service.ts and names expandConcept",
+          "via": [
+            "src/lib/wiki/expand-service.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 126",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": ".codewiki/project-apis.mdx",
+      "path": ".codewiki/project-apis.mdx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 129",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 134",
+          "via": [
+            "expandConcept"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of expandConcept at line 161",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/expand/route.ts#POST",
+      "path": "src/app/api/expand/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/expand-service.ts and names expandConcept",
+          "via": [
+            "src/lib/wiki/expand-service.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 42",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/main.ts#main",
+      "path": "src/lib/mcp/main.ts",
+      "symbol": "main",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/mcp/server.ts and names createCodewikiMcpServer",
+          "via": [
+            "src/lib/mcp/server.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 14",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/operations.ts#savePageOp",
+      "path": "src/lib/mcp/operations.ts",
+      "symbol": "savePageOp",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        },
+        {
+          "source": "import",
+          "reason": "imports src/lib/wiki/save-page.ts and names savePage",
+          "via": [
+            "src/lib/wiki/save-page.ts"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of savePage at line 249",
+          "via": [
+            "savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-lock.ts#withExpandLock",
+      "path": "src/lib/wiki/expand-lock.ts",
+      "symbol": "withExpandLock",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "path": "docs/adr/0020-live-agent-endpoint-is-a-stdio-mcp-server.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "lexical match of findCoverage at line 9",
+          "via": [
+            "findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/layout.tsx#WikiLayout",
+      "path": "src/app/(app)/wiki/layout.tsx",
+      "symbol": "WikiLayout",
+      "sources": [
+        {
+          "source": "import",
+          "reason": "imports src/components/wiki/sidebar.tsx and names WikiSidebar",
+          "via": [
+            "src/components/wiki/sidebar.tsx"
+          ]
+        },
+        {
+          "source": "occurrence",
+          "reason": "syntax use of WikiSidebar at line 23",
+          "via": [
+            "WikiSidebar"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/layout.ts#expandLockDir",
+      "path": "src/lib/wiki/layout.ts",
+      "symbol": "expandLockDir",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        },
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "docs/adr/0016-knowledge-graph-view-is-page-centric.md",
+      "path": "docs/adr/0016-knowledge-graph-view-is-page-centric.md",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "lexical match of Coverage at line 14",
+          "via": [
+            "Coverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/(app)/wiki/layout.tsx",
+      "path": "src/app/(app)/wiki/layout.tsx",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of WikiSidebar at line 5",
+          "via": [
+            "WikiSidebar"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/area/detail/route.ts#POST",
+      "path": "src/app/api/area/detail/route.ts",
+      "symbol": "POST",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/app/api/expand/route.ts",
+      "path": "src/app/api/expand/route.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 13",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/components/wiki/area-detail-panel.tsx#AreaDetailPanel",
+      "path": "src/components/wiki/area-detail-panel.tsx",
+      "symbol": "AreaDetailPanel",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/review-queue.ts#buildReviewQueue",
+      "path": "src/lib/catchup/review-queue.ts",
+      "symbol": "buildReviewQueue",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/catchup/review-queue.ts#L19-54",
+      "path": "src/lib/catchup/review-queue.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/drift-repair.test.ts",
+      "path": "src/lib/mcp/drift-repair.test.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 16",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/drift-repair.test.ts#connect",
+      "path": "src/lib/mcp/drift-repair.test.ts",
+      "symbol": "connect",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 26",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/main.ts",
+      "path": "src/lib/mcp/main.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 11",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.test.ts#connect",
+      "path": "src/lib/mcp/server.test.ts",
+      "symbol": "connect",
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of createCodewikiMcpServer at line 17",
+          "via": [
+            "createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#addTool",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "addTool",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#errorResult",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "errorResult",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/mcp/server.ts#guard",
+      "path": "src/lib/mcp/server.ts",
+      "symbol": "guard",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page mcp-server-request-handling also cites it (body)",
+          "via": [
+            "src/lib/mcp/server.ts#createCodewikiMcpServer"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/code-graph/area-detail.ts#areaFilesFromReferences",
+      "path": "src/lib/wiki/code-graph/area-detail.ts",
+      "symbol": "areaFilesFromReferences",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/code-graph/area-detail.ts#buildAreaDetailPrompt",
+      "path": "src/lib/wiki/code-graph/area-detail.ts",
+      "symbol": "buildAreaDetailPrompt",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/code-graph/area-detail.ts#proposeAreaDetail",
+      "path": "src/lib/wiki/code-graph/area-detail.ts",
+      "symbol": "proposeAreaDetail",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/code-graph/intent-markers.ts#collectIntentMarkers",
+      "path": "src/lib/wiki/code-graph/intent-markers.ts",
+      "symbol": "collectIntentMarkers",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page round-2-area-deepening-api-area-detail also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/consolidate-apply.ts#applyConsolidation",
+      "path": "src/lib/wiki/consolidate-apply.ts",
+      "symbol": "applyConsolidation",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/deepen-area.ts",
+      "path": "src/lib/wiki/deepen-area.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "occurrence",
+          "reason": "syntax use of expandConcept at line 31",
+          "via": [
+            "expandConcept"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-budget.ts#chargeGenerationBudget",
+      "path": "src/lib/wiki/expand-budget.ts",
+      "symbol": "chargeGenerationBudget",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-lock.ts#breakIfStale",
+      "path": "src/lib/wiki/expand-lock.ts",
+      "symbol": "breakIfStale",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-lock.ts#pidAlive",
+      "path": "src/lib/wiki/expand-lock.ts",
+      "symbol": "pidAlive",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-lock.ts#tryAcquireExpandLock",
+      "path": "src/lib/wiki/expand-lock.ts",
+      "symbol": "tryAcquireExpandLock",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/expand-service.ts#ExpandConceptOptions",
+      "path": "src/lib/wiki/expand-service.ts",
+      "symbol": "ExpandConceptOptions",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/layout.ts#expandBudgetPath",
+      "path": "src/lib/wiki/layout.ts",
+      "symbol": "expandBudgetPath",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page bottom-up-expansion-the-shared-expand-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/expand.ts#findCoverage",
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/mcp/operations.ts#checkCoverageOp"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/layout.ts#locksDir",
+      "path": "src/lib/wiki/layout.ts",
+      "symbol": "locksDir",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page the-global-write-lock also cites it (body)",
+          "via": [
+            "src/lib/wiki/expand-service.ts#expandConcept",
+            "src/lib/wiki/save-page.ts#savePage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#deriveReferences",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "deriveReferences",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#overlapWarnings",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "overlapWarnings",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#resolveCapabilityAnchors",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "resolveCapabilityAnchors",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#resolveReferencesStrictly",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "resolveReferencesStrictly",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#SavePageError",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "SavePageError",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#SavePageInput",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "SavePageInput",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/save-page.ts#SavePageOutcome",
+      "path": "src/lib/wiki/save-page.ts",
+      "symbol": "SavePageOutcome",
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    },
+    {
+      "unit": "src/lib/wiki/schema.ts#L27-28",
+      "path": "src/lib/wiki/schema.ts",
+      "symbol": null,
+      "sources": [
+        {
+          "source": "wiki",
+          "reason": "Page direct-authoring-write-path also cites it (body)",
+          "via": [
+            "src/lib/wiki/save-page.ts#savePage",
+            "src/lib/wiki/expand.ts#findCoverage"
+          ]
+        }
+      ]
+    }
+  ]
+}
