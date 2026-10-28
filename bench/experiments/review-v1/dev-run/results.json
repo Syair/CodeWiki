@@ -1,0 +1,1732 @@
+{
+  "policy": "review-1",
+  "cases": "bench\\experiments\\review-v1\\cases.json",
+  "gold": "bench\\experiments\\review-v1\\gold.json",
+  "repeat": 1,
+  "stable": true,
+  "summary": {
+    "all": {
+      "arm": "all",
+      "cases": 11,
+      "countable": 12,
+      "found": 8,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 23,
+        "median": 267,
+        "max": 679
+      }
+    },
+    "no-shared-page": {
+      "arm": "no-shared-page",
+      "cases": 11,
+      "countable": 12,
+      "found": 7,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 7,
+        "median": 180,
+        "max": 498
+      }
+    },
+    "all-with-fan-out": {
+      "arm": "all-with-fan-out",
+      "cases": 11,
+      "countable": 12,
+      "found": 8,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 23,
+        "median": 267,
+        "max": 679
+      }
+    }
+  },
+  "paired": {
+    "sharedPage": [
+      {
+        "id": "R01",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 162
+      },
+      {
+        "id": "R02",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 39
+      },
+      {
+        "id": "R03",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 180
+      },
+      {
+        "id": "R04",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 92
+      },
+      {
+        "id": "R05",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 29
+      },
+      {
+        "id": "R06",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 16
+      },
+      {
+        "id": "R07",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 6
+      },
+      {
+        "id": "R08",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 180
+      },
+      {
+        "id": "R09",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 181
+      },
+      {
+        "id": "R10",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 64
+      },
+      {
+        "id": "R11",
+        "foundDelta": 1,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 108
+      }
+    ],
+    "fanOut": [
+      {
+        "id": "R01",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R02",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R03",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R04",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R05",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R06",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R07",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R08",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R09",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R10",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R11",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      }
+    ]
+  },
+  "scores": {
+    "all": [
+      {
+        "id": "R01",
+        "arm": "all",
+        "candidates": 430,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 144,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "all",
+        "candidates": 219,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "all",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 72,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 40,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 41,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 79,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "all",
+        "candidates": 185,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 12,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "all",
+        "candidates": 57,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "all",
+        "candidates": 23,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "all",
+        "candidates": 58,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "all",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "all",
+        "candidates": 679,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 241,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "all",
+        "candidates": 315,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "all",
+        "candidates": 267,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": 76,
+            "sources": [
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ],
+    "no-shared-page": [
+      {
+        "id": "R01",
+        "arm": "no-shared-page",
+        "candidates": 268,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 90,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "no-shared-page",
+        "candidates": 180,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "no-shared-page",
+        "candidates": 375,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 29,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 81,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 82,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 34,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "no-shared-page",
+        "candidates": 93,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 16,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "no-shared-page",
+        "candidates": 28,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "no-shared-page",
+        "candidates": 7,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "no-shared-page",
+        "candidates": 52,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "no-shared-page",
+        "candidates": 375,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "no-shared-page",
+        "candidates": 498,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 189,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "no-shared-page",
+        "candidates": 251,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "no-shared-page",
+        "candidates": 159,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ],
+    "all-with-fan-out": [
+      {
+        "id": "R01",
+        "arm": "all-with-fan-out",
+        "candidates": 430,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 108,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "all-with-fan-out",
+        "candidates": 219,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "all-with-fan-out",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 86,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 39,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 40,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 89,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "all-with-fan-out",
+        "candidates": 185,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 11,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "all-with-fan-out",
+        "candidates": 57,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "all-with-fan-out",
+        "candidates": 23,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "all-with-fan-out",
+        "candidates": 58,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "all-with-fan-out",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "all-with-fan-out",
+        "candidates": 679,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 543,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "all-with-fan-out",
+        "candidates": 315,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "all-with-fan-out",
+        "candidates": 267,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": 144,
+            "sources": [
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ]
+  },
+  "timing": [
+    {
+      "id": "R01",
+      "arm": "all",
+      "ms": 22202
+    },
+    {
+      "id": "R01",
+      "arm": "no-shared-page",
+      "ms": 23620
+    },
+    {
+      "id": "R02",
+      "arm": "all",
+      "ms": 20056
+    },
+    {
+      "id": "R02",
+      "arm": "no-shared-page",
+      "ms": 19328
+    },
+    {
+      "id": "R03",
+      "arm": "all",
+      "ms": 32593
+    },
+    {
+      "id": "R03",
+      "arm": "no-shared-page",
+      "ms": 30756
+    },
+    {
+      "id": "R04",
+      "arm": "all",
+      "ms": 7885
+    },
+    {
+      "id": "R04",
+      "arm": "no-shared-page",
+      "ms": 8138
+    },
+    {
+      "id": "R05",
+      "arm": "all",
+      "ms": 8326
+    },
+    {
+      "id": "R05",
+      "arm": "no-shared-page",
+      "ms": 5467
+    },
+    {
+      "id": "R06",
+      "arm": "all",
+      "ms": 2961
+    },
+    {
+      "id": "R06",
+      "arm": "no-shared-page",
+      "ms": 2611
+    },
+    {
+      "id": "R07",
+      "arm": "all",
+      "ms": 5510
+    },
+    {
+      "id": "R07",
+      "arm": "no-shared-page",
+      "ms": 5383
+    },
+    {
+      "id": "R08",
+      "arm": "all",
+      "ms": 29329
+    },
+    {
+      "id": "R08",
+      "arm": "no-shared-page",
+      "ms": 29738
+    },
+    {
+      "id": "R09",
+      "arm": "all",
+      "ms": 33819
+    },
+    {
+      "id": "R09",
+      "arm": "no-shared-page",
+      "ms": 32776
+    },
+    {
+      "id": "R10",
+      "arm": "all",
+      "ms": 22591
+    },
+    {
+      "id": "R10",
+      "arm": "no-shared-page",
+      "ms": 26064
+    },
+    {
+      "id": "R11",
+      "arm": "all",
+      "ms": 12913
+    },
+    {
+      "id": "R11",
+      "arm": "no-shared-page",
+      "ms": 12339
+    }
+  ],
+  "sources": [
+    {
+      "id": "R01",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read.",
+            "4 cited units name a file absent at head and were left out."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "15 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R01",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "15 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "6 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "6 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "21 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "22 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "1 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "1 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "15 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read.",
+            "4 cited units name a file absent at head and were left out."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "24 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "10 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "24 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "10 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "14 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "5 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "14 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "5 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "52 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "11 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "2 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "11 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "2 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    }
+  ]
+}

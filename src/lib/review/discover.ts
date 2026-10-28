@@ -298,7 +298,7 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
       },
     };
   });
-  candidates.sort(compareCandidates);
+  candidates.sort((a, b) => compareCandidates(a, b));
 
   const reported = new Map(reports.map((r) => [r.source, r]));
   const changes: ChangedFile[] = raw.map((c) => {
@@ -315,12 +315,16 @@ export async function discoverCandidates(open: OpenReviewSnapshot, opts: Discove
   };
 }
 
-/** ADR-0070's order: sources, fan-out, granularity, tests last, key. */
-export function compareCandidates(a: ReviewCandidate, b: ReviewCandidate): number {
+/**
+ * ADR-0070's order: sources, granularity, tests last, key. Fan-out is kept
+ * as evidence and offered by `opts.fanOut` for comparison only: on the
+ * stage-0 development cases it ranked six of eight found locations lower.
+ */
+export function compareCandidates(a: ReviewCandidate, b: ReviewCandidate, opts: { fanOut?: boolean } = {}): number {
   const grain = { symbol: 0, lines: 1, file: 2 } as const;
   return (
     b.order.sources - a.order.sources ||
-    a.order.fanOut - b.order.fanOut ||
+    (opts.fanOut ? a.order.fanOut - b.order.fanOut : 0) ||
     grain[a.order.granularity] - grain[b.order.granularity] ||
     Number(a.order.test) - Number(b.order.test) ||
     (a.unit.key < b.unit.key ? -1 : a.unit.key > b.unit.key ? 1 : 0)

@@ -43,15 +43,18 @@ A source that cannot run says so: no wiki, no import graph, an unsupported langu
 
 ### Order
 
-**The full list is returned. Its order is deterministic and explained, and it is not a score.** In order of precedence:
+**The full list is returned. Its order is deterministic and explained, and it is not a score.** The rules, in order of precedence (policy `review-1`):
 
 1. More distinct sources first.
-2. Then lower **fan-out**: the fewest candidates produced by any one piece of evidence that listed this one. A Page citing four units is more specific evidence than a Page citing forty. A name used twice is more specific than one used eighty times.
-3. Then symbol and line units before whole files.
-4. Then non-test code before tests.
-5. Then the unit key.
+2. Then symbol and line units before whole files.
+3. Then non-test code before tests.
+4. Then the unit key.
 
-No number from this order is shown as a probability or a confidence. The rules were chosen on the stage-0 development cases. Changing them is a new policy version, measured as its own comparison, never mixed with turning a source on or off.
+Each piece of evidence also carries its **fan-out**: how many candidates it listed. A Page citing four units is more specific evidence than a Page citing forty, and a name used twice is more specific than one used eighty times. The surface shows fan-out, but the order does not use it.
+
+Fan-out was tried as rule 2 on the stage-0 development cases. It ranked 6 of the 8 found locations lower, and the sum of their ranks went from 705 to 1060. It stays a separate comparison (`pnpm bench:review` reports `all-with-fan-out`) and is not part of the policy.
+
+No number from this order is shown as a probability or a confidence. The rules were chosen on the development cases alone. A change to them is a new policy version, measured as its own comparison and never mixed with turning a source on or off.
 
 ### State
 
@@ -73,11 +76,11 @@ A status says the code changed. It never says the Page's sentence is now false. 
 - **Long lists.** The stage-0 lists ran from 23 to 683 entries. The order puts specific evidence first, but a person may still read many entries.
 - **Relations outside code structure are invisible.** A route directory against a reserved-slug list, a build output path, an error class mapped at the HTTP boundary: stage 0 missed 4 of 12 locations this way. Finding them is the Agent's follow-up work, recorded as such.
 - **A stale line inside a changed symbol is not a candidate.** The diff already shows that symbol. Finding the line is explanation work.
-- **A Shared Page can link unrelated code** when the Page is broad. Fan-out ordering lowers it, and the Area and Category exclusion removes the broadest Pages.
+- **A Shared Page can link unrelated code** when the Page is broad. The Area and Category exclusion removes the broadest Pages; fan-out is shown so a reader can discount the rest, but it does not reorder them.
 
 ## Considered and rejected
 
 - **Extending Ask with source reads.** ADR-0052 keeps Ask wiki-only so that its answers land on Pages. Review reads code by charter. Joining the two would weaken both charters.
-- **Down-weighting by ADR-0061's Σ 1/ln(2 + citers).** There `citers` counts the Pages citing a file and weights the file. Down-weighting a broad Page is the opposite direction. Fan-out is the rule here, and it is its own policy.
+- **Down-weighting by ADR-0061's Σ 1/ln(2 + citers).** There `citers` counts the Pages citing a file and weights the file. Down-weighting a broad Page is the opposite direction, and fan-out, the rule that measures it, did not help on the development cases.
 - **Requiring the Page to turn Stale.** A Page already Stale before the change still describes how the two units relate.
 - **A call graph.** ADR-0061 and ADR-0068 already rejected parsing calls. Review's sources stay textual and import-bound.
