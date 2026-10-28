@@ -5,7 +5,7 @@
 
 import type { SourceWindow } from "@/lib/source/window";
 import type { CitationStatus, ReviewFileDiff, WikiPageContext } from "./context";
-import type { ReviewAnswer, ReviewExplanation, ReviewTurn } from "./explain";
+import type { ReviewAgentRun, ReviewAnswer, ReviewEvidenceRef, ReviewExplanation, ReviewTurn } from "./explain";
 import type { ReviewCandidate, ReviewDiscovery } from "./types";
 
 export type ReviewPayload = Omit<ReviewDiscovery, "candidates"> & {
@@ -28,4 +28,4 @@ export type ReviewDiffWire = ReviewFileDiff;
 
 export type ReviewWikiWire = { candidate: string; pages: WikiPageContext[] };
 
-export type { CitationStatus, ReviewAnswer, ReviewExplanation, ReviewTurn };
+export type { CitationStatus, ReviewAgentRun, ReviewAnswer, ReviewEvidenceRef, ReviewExplanation, ReviewTurn };

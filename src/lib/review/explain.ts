@@ -32,8 +32,6 @@ import { describeEvidence } from "./reasons";
 import { sessionWork, type ReviewSession } from "./session";
 import type { ReviewCandidate } from "./types";
 
-/** Candidates explained without being asked, in list order. */
-export const AUTO_EXPLAIN_COUNT = 3;
 /** One explanation or answer may run this long before it is cancelled. */
 export const REVIEW_AGENT_TIMEOUT_MS = 5 * 60_000;
 /** Prompt budgets; each cut is said in the prompt. */

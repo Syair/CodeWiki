@@ -14,6 +14,7 @@ import {
   Gauge,
   Loader2,
   Combine,
+  GitCompareArrows,
   MessageCircleQuestion,
   Network,
   Search,
@@ -447,6 +448,17 @@ export function WikiSidebar({
         >
           <MessageCircleQuestion className="size-3.5 shrink-0" />
           <span className="flex-1 truncate">Ask</span>
+        </NavLink>
+
+        {/* Review lives outside /wiki, so this rail is never on its route and
+            the link is never the active one. */}
+        <NavLink
+          href="/review"
+          active={false}
+          title="Compare two revisions and list the untouched code worth reading beside the diff"
+        >
+          <GitCompareArrows className="size-3.5 shrink-0" />
+          <span className="flex-1 truncate">Review</span>
         </NavLink>
 
         <NavLink

@@ -171,7 +171,8 @@ export function CitationModal({
 const SHIKI_THEME_CLASS =
   "[&_span]:text-[var(--shiki-light)] dark:[&_span]:text-[var(--shiki-dark)]";
 
-function SourceView({ data }: { data: SourceWireResponse }) {
+/** The highlighted lines of one Source window; also the Review workbench's source view. */
+export function SourceView({ data }: { data: Pick<SourceWireResponse, "body" | "startLine" | "symbolLine" | "linesHtml"> }) {
   const lines = data.body.split("\n");
   // Shiki output is per-line HTML built server-side from token colors only
   // (see /api/source) — safe to inject, falls back to plain text.
@@ -197,7 +198,7 @@ function SourceView({ data }: { data: SourceWireResponse }) {
           >
             <span
               className={`mr-4 inline-block w-10 shrink-0 text-right select-none ${
-                isSymbol ? "font-medium text-primary" : "text-muted-foreground/50"
+                isSymbol ? "font-medium text-primary" : "text-muted-foreground"
               }`}
             >
               {lineNo}

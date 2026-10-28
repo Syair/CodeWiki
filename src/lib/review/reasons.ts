@@ -6,6 +6,9 @@
 
 import type { CandidateEvidence, ChangedFile } from "./types";
 
+/** Candidates explained without being asked, in list order; the rest wait for a click. */
+export const AUTO_EXPLAIN_COUNT = 3;
+
 export const SOURCE_LABEL: Record<CandidateEvidence["source"], string> = {
   "shared-page": "Shared Page",
   import: "Import mention",
