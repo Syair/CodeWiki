@@ -39,7 +39,7 @@ function RefList({ refs }: { refs: readonly ReviewEvidenceRef[] }) {
           <span className={`font-mono ${r.verified ? "" : "line-through decoration-muted-foreground/60"}`}>
             {r.kind === "code" ? `${r.path}:${r.lines[0]}-${r.lines[1]} (${r.side})` : `Page ${r.slug}`}
           </span>{" "}
-          {!r.verified && <span className="rounded bg-destructive/10 px-1 text-[10px] text-destructive">unverified: {r.problem}</span>}
+          {!r.verified && <span className="rounded bg-red-500/10 px-1 text-[10px] text-red-800 dark:text-red-300">unverified: {r.problem}</span>}
           <div className="text-muted-foreground">{r.note}</div>
         </li>
       ))}
