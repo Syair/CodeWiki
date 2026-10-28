@@ -61,19 +61,22 @@ const refSchema = z.union([
   z.object({ page: z.string().min(1), note: z.string().min(1) }),
 ]);
 
+/** One unknown sent as a bare string is still one unknown (seen in the stage-4 run), not a malformed answer. */
+const unknownsSchema = z.union([z.array(z.string()), z.string().transform((one) => [one])]);
+
 const explanationSchema = z.object({
   verdict: z.enum(["concrete-question", "no-question-yet"]),
   question: z.string().nullable(),
   impact: z.string().min(1),
   supporting: z.array(refSchema),
   against: z.array(refSchema),
-  unknowns: z.array(z.string()),
+  unknowns: unknownsSchema,
 });
 
 const answerSchema = z.object({
   answer: z.string().min(1),
   evidence: z.array(refSchema),
-  unknowns: z.array(z.string()),
+  unknowns: unknownsSchema,
 });
 
 /** A location the Agent cited, after CodeWiki checked it against the snapshot. */

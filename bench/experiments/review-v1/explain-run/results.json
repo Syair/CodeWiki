@@ -1,0 +1,2554 @@
+{
+  "policy": "review-1",
+  "cases": "bench\\experiments\\review-v1\\cases.json",
+  "gold": "bench\\experiments\\review-v1\\gold.json",
+  "repeat": 1,
+  "stable": true,
+  "summary": {
+    "all": {
+      "arm": "all",
+      "cases": 11,
+      "countable": 12,
+      "found": 8,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 23,
+        "median": 267,
+        "max": 679
+      }
+    },
+    "no-shared-page": {
+      "arm": "no-shared-page",
+      "cases": 11,
+      "countable": 12,
+      "found": 7,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 7,
+        "median": 180,
+        "max": 498
+      }
+    },
+    "all-with-fan-out": {
+      "arm": "all-with-fan-out",
+      "cases": 11,
+      "countable": 12,
+      "found": 8,
+      "foundAtK": 0,
+      "k": 10,
+      "candidates": {
+        "min": 23,
+        "median": 267,
+        "max": 679
+      }
+    }
+  },
+  "paired": {
+    "sharedPage": [
+      {
+        "id": "R01",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 162
+      },
+      {
+        "id": "R02",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 39
+      },
+      {
+        "id": "R03",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 180
+      },
+      {
+        "id": "R04",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 92
+      },
+      {
+        "id": "R05",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 29
+      },
+      {
+        "id": "R06",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 16
+      },
+      {
+        "id": "R07",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 6
+      },
+      {
+        "id": "R08",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 180
+      },
+      {
+        "id": "R09",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 181
+      },
+      {
+        "id": "R10",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 64
+      },
+      {
+        "id": "R11",
+        "foundDelta": 1,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 108
+      }
+    ],
+    "fanOut": [
+      {
+        "id": "R01",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R02",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R03",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R04",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R05",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R06",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R07",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R08",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R09",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R10",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      },
+      {
+        "id": "R11",
+        "foundDelta": 0,
+        "foundAtKDelta": 0,
+        "candidatesDelta": 0
+      }
+    ]
+  },
+  "scores": {
+    "all": [
+      {
+        "id": "R01",
+        "arm": "all",
+        "candidates": 430,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 144,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "all",
+        "candidates": 219,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "all",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 72,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 40,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 41,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 79,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "all",
+        "candidates": 185,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 12,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "all",
+        "candidates": 57,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "all",
+        "candidates": 23,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "all",
+        "candidates": 58,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "all",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "all",
+        "candidates": 679,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 241,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "all",
+        "candidates": 315,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "all",
+        "candidates": 267,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": 76,
+            "sources": [
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ],
+    "no-shared-page": [
+      {
+        "id": "R01",
+        "arm": "no-shared-page",
+        "candidates": 268,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 90,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "no-shared-page",
+        "candidates": 180,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "no-shared-page",
+        "candidates": 375,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 29,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 81,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 82,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 34,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "no-shared-page",
+        "candidates": 93,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 16,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "no-shared-page",
+        "candidates": 28,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "no-shared-page",
+        "candidates": 7,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "no-shared-page",
+        "candidates": 52,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "no-shared-page",
+        "candidates": 375,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "no-shared-page",
+        "candidates": 498,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 189,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "no-shared-page",
+        "candidates": 251,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "no-shared-page",
+        "candidates": 159,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ],
+    "all-with-fan-out": [
+      {
+        "id": "R01",
+        "arm": "all-with-fan-out",
+        "candidates": 430,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/commit.ts",
+              "symbol": "commitChange"
+            },
+            "inDiff": false,
+            "rank": 108,
+            "sources": [
+              "import"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/app/api/http.ts",
+              "symbol": "toResponse"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 2,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R02",
+        "arm": "all-with-fan-out",
+        "candidates": 219,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/regenerate-modal.tsx",
+              "symbol": "RegenerateModal"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R03",
+        "arm": "all-with-fan-out",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/capture.ts",
+              "symbol": "capture"
+            },
+            "inDiff": false,
+            "rank": 86,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveCapabilityAnchors"
+            },
+            "inDiff": false,
+            "rank": 39,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "resolveReferencesStrictly"
+            },
+            "inDiff": false,
+            "rank": 40,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          },
+          {
+            "location": {
+              "path": "src/lib/drift/repair.ts",
+              "symbol": "proposeForSymbol"
+            },
+            "inDiff": false,
+            "rank": 89,
+            "sources": [
+              "import",
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 4,
+        "found": 4,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R04",
+        "arm": "all-with-fan-out",
+        "candidates": 185,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/save-page.ts",
+              "symbol": "savePage"
+            },
+            "inDiff": false,
+            "rank": 11,
+            "sources": [
+              "import",
+              "occurrence",
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R05",
+        "arm": "all-with-fan-out",
+        "candidates": 57,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/wiki/read.ts",
+              "symbol": "RESERVED_SLUGS"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R06",
+        "arm": "all-with-fan-out",
+        "candidates": 23,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R07",
+        "arm": "all-with-fan-out",
+        "candidates": 58,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/treesitter.ts",
+              "symbol": "appNodeModules"
+            },
+            "inDiff": false,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 1,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R08",
+        "arm": "all-with-fan-out",
+        "candidates": 555,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/command-palette.tsx",
+              "symbol": "CommandPalette"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R09",
+        "arm": "all-with-fan-out",
+        "candidates": 679,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/git.ts",
+              "symbol": "resolveTrackingRef"
+            },
+            "inDiff": false,
+            "rank": 543,
+            "sources": [
+              "occurrence"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R10",
+        "arm": "all-with-fan-out",
+        "candidates": 315,
+        "locations": [
+          {
+            "location": {
+              "path": "src/components/wiki/drift-dashboard.tsx",
+              "symbol": "measuredAt"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          },
+          {
+            "location": {
+              "path": "src/components/wiki/freshness-summary-strip.tsx",
+              "symbol": "CountedAtLine"
+            },
+            "inDiff": true,
+            "rank": null,
+            "sources": []
+          }
+        ],
+        "countable": 0,
+        "found": 0,
+        "foundAtK": 0,
+        "k": 10
+      },
+      {
+        "id": "R11",
+        "arm": "all-with-fan-out",
+        "candidates": 267,
+        "locations": [
+          {
+            "location": {
+              "path": "src/lib/drift/check.ts",
+              "symbol": "probeSymbol"
+            },
+            "inDiff": false,
+            "rank": 144,
+            "sources": [
+              "shared-page"
+            ]
+          }
+        ],
+        "countable": 1,
+        "found": 1,
+        "foundAtK": 0,
+        "k": 10
+      }
+    ]
+  },
+  "timing": [
+    {
+      "id": "R01",
+      "arm": "all",
+      "ms": 22072
+    },
+    {
+      "id": "R01",
+      "arm": "no-shared-page",
+      "ms": 23412
+    },
+    {
+      "id": "R02",
+      "arm": "all",
+      "ms": 84709
+    },
+    {
+      "id": "R02",
+      "arm": "no-shared-page",
+      "ms": 27174
+    },
+    {
+      "id": "R03",
+      "arm": "all",
+      "ms": 30096
+    },
+    {
+      "id": "R03",
+      "arm": "no-shared-page",
+      "ms": 29454
+    },
+    {
+      "id": "R04",
+      "arm": "all",
+      "ms": 7898
+    },
+    {
+      "id": "R04",
+      "arm": "no-shared-page",
+      "ms": 7555
+    },
+    {
+      "id": "R05",
+      "arm": "all",
+      "ms": 4974
+    },
+    {
+      "id": "R05",
+      "arm": "no-shared-page",
+      "ms": 4779
+    },
+    {
+      "id": "R06",
+      "arm": "all",
+      "ms": 3108
+    },
+    {
+      "id": "R06",
+      "arm": "no-shared-page",
+      "ms": 2631
+    },
+    {
+      "id": "R07",
+      "arm": "all",
+      "ms": 5428
+    },
+    {
+      "id": "R07",
+      "arm": "no-shared-page",
+      "ms": 5203
+    },
+    {
+      "id": "R08",
+      "arm": "all",
+      "ms": 30441
+    },
+    {
+      "id": "R08",
+      "arm": "no-shared-page",
+      "ms": 30900
+    },
+    {
+      "id": "R09",
+      "arm": "all",
+      "ms": 34760
+    },
+    {
+      "id": "R09",
+      "arm": "no-shared-page",
+      "ms": 36335
+    },
+    {
+      "id": "R10",
+      "arm": "all",
+      "ms": 28789
+    },
+    {
+      "id": "R10",
+      "arm": "no-shared-page",
+      "ms": 22125
+    },
+    {
+      "id": "R11",
+      "arm": "all",
+      "ms": 15513
+    },
+    {
+      "id": "R11",
+      "arm": "no-shared-page",
+      "ms": 13135
+    }
+  ],
+  "sources": [
+    {
+      "id": "R01",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read.",
+            "4 cited units name a file absent at head and were left out."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "15 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R01",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "15 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "3 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "6 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "6 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "21 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "22 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "1 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "5 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "1 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "15 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "8 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": []
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "56 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "43 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "6 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read.",
+            "4 cited units name a file absent at head and were left out."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "24 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "10 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "24 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "10 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "75 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "14 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "5 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "14 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "5 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "all",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "ran",
+          "notes": [
+            "52 Pages' body Citations differ from their stored References; body Citations were read."
+          ]
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "11 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "2 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "no-shared-page",
+      "reports": [
+        {
+          "source": "shared-page",
+          "status": "disabled",
+          "notes": []
+        },
+        {
+          "source": "import",
+          "status": "ran",
+          "notes": [
+            "11 changed files are outside the import graph."
+          ]
+        },
+        {
+          "source": "occurrence",
+          "status": "ran",
+          "notes": [
+            "2 names had more uses than one search returns; the rest were not listed."
+          ]
+        }
+      ]
+    }
+  ],
+  "agent": {
+    "id": "deepseek",
+    "model": "deepseek-v4-flash",
+    "effort": "high",
+    "toolChannel": "api"
+  },
+  "explanation": [
+    {
+      "id": "R01",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 23,
+      "toolCalls": 78,
+      "ms": [
+        59606,
+        89115,
+        56599
+      ],
+      "usage": [
+        {
+          "inputTokens": 330188,
+          "outputTokens": 7225,
+          "cachedInputTokens": 302080,
+          "reasoningTokens": 4688
+        },
+        {
+          "inputTokens": 362143,
+          "outputTokens": 10831,
+          "cachedInputTokens": 341376,
+          "reasoningTokens": 8412
+        },
+        {
+          "inputTokens": 249449,
+          "outputTokens": 7434,
+          "cachedInputTokens": 227328,
+          "reasoningTokens": 5344
+        }
+      ]
+    },
+    {
+      "id": "R01",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 26,
+      "toolCalls": 89,
+      "ms": [
+        103263,
+        65033,
+        40813
+      ],
+      "usage": [
+        {
+          "inputTokens": 568464,
+          "outputTokens": 12850,
+          "cachedInputTokens": 510720,
+          "reasoningTokens": 8762
+        },
+        {
+          "inputTokens": 330117,
+          "outputTokens": 8624,
+          "cachedInputTokens": 304128,
+          "reasoningTokens": 5539
+        },
+        {
+          "inputTokens": 124506,
+          "outputTokens": 5245,
+          "cachedInputTokens": 111232,
+          "reasoningTokens": 3468
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 69,
+      "ms": [
+        104866,
+        65564,
+        88311
+      ],
+      "usage": [
+        {
+          "inputTokens": 433537,
+          "outputTokens": 15069,
+          "cachedInputTokens": 405760,
+          "reasoningTokens": 12541
+        },
+        {
+          "inputTokens": 176197,
+          "outputTokens": 10188,
+          "cachedInputTokens": 154240,
+          "reasoningTokens": 8248
+        },
+        {
+          "inputTokens": 377492,
+          "outputTokens": 12029,
+          "cachedInputTokens": 351616,
+          "reasoningTokens": 9415
+        }
+      ]
+    },
+    {
+      "id": "R02",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 26,
+      "toolCalls": 97,
+      "ms": [
+        87597,
+        97648,
+        135735
+      ],
+      "usage": [
+        {
+          "inputTokens": 635663,
+          "outputTokens": 10485,
+          "cachedInputTokens": 604544,
+          "reasoningTokens": 7439
+        },
+        {
+          "inputTokens": 375610,
+          "outputTokens": 14692,
+          "cachedInputTokens": 344320,
+          "reasoningTokens": 11975
+        },
+        {
+          "inputTokens": 685440,
+          "outputTokens": 19613,
+          "cachedInputTokens": 657280,
+          "reasoningTokens": 16122
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 22,
+      "toolCalls": 90,
+      "ms": [
+        82755,
+        76243,
+        297506
+      ],
+      "usage": [
+        {
+          "inputTokens": 291434,
+          "outputTokens": 12320,
+          "cachedInputTokens": 266624,
+          "reasoningTokens": 10095
+        },
+        {
+          "inputTokens": 314453,
+          "outputTokens": 11230,
+          "cachedInputTokens": 283776,
+          "reasoningTokens": 8971
+        },
+        {
+          "inputTokens": 363247,
+          "outputTokens": 19846,
+          "cachedInputTokens": 336384,
+          "reasoningTokens": 17393
+        }
+      ]
+    },
+    {
+      "id": "R03",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 57,
+      "ms": [
+        39661,
+        86093,
+        51881
+      ],
+      "usage": [
+        {
+          "inputTokens": 147369,
+          "outputTokens": 5329,
+          "cachedInputTokens": 128128,
+          "reasoningTokens": 3258
+        },
+        {
+          "inputTokens": 310178,
+          "outputTokens": 12905,
+          "cachedInputTokens": 279168,
+          "reasoningTokens": 10737
+        },
+        {
+          "inputTokens": 266417,
+          "outputTokens": 6655,
+          "cachedInputTokens": 239872,
+          "reasoningTokens": 4603
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 78,
+      "ms": [
+        109002,
+        44130,
+        72732
+      ],
+      "usage": [
+        {
+          "inputTokens": 730556,
+          "outputTokens": 15311,
+          "cachedInputTokens": 698496,
+          "reasoningTokens": 11749
+        },
+        {
+          "inputTokens": 152935,
+          "outputTokens": 5816,
+          "cachedInputTokens": 135936,
+          "reasoningTokens": 4014
+        },
+        {
+          "inputTokens": 246435,
+          "outputTokens": 10553,
+          "cachedInputTokens": 231936,
+          "reasoningTokens": 7951
+        }
+      ]
+    },
+    {
+      "id": "R04",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 27,
+      "toolCalls": 64,
+      "ms": [
+        83623,
+        58800,
+        82044
+      ],
+      "usage": [
+        {
+          "inputTokens": 421156,
+          "outputTokens": 12040,
+          "cachedInputTokens": 391424,
+          "reasoningTokens": 9235
+        },
+        {
+          "inputTokens": 163140,
+          "outputTokens": 8569,
+          "cachedInputTokens": 142848,
+          "reasoningTokens": 6883
+        },
+        {
+          "inputTokens": 224661,
+          "outputTokens": 12387,
+          "cachedInputTokens": 208896,
+          "reasoningTokens": 9620
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 20,
+      "toolCalls": 54,
+      "ms": [
+        36614,
+        46409,
+        60354
+      ],
+      "usage": [
+        {
+          "inputTokens": 96282,
+          "outputTokens": 5099,
+          "cachedInputTokens": 81280,
+          "reasoningTokens": 3763
+        },
+        {
+          "inputTokens": 153116,
+          "outputTokens": 6283,
+          "cachedInputTokens": 137344,
+          "reasoningTokens": 4379
+        },
+        {
+          "inputTokens": 275698,
+          "outputTokens": 8501,
+          "cachedInputTokens": 249088,
+          "reasoningTokens": 6282
+        }
+      ]
+    },
+    {
+      "id": "R05",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 14,
+      "toolCalls": 33,
+      "ms": [
+        34730,
+        30681,
+        12952
+      ],
+      "usage": [
+        {
+          "inputTokens": 134716,
+          "outputTokens": 4350,
+          "cachedInputTokens": 120320,
+          "reasoningTokens": 2630
+        },
+        {
+          "inputTokens": 51773,
+          "outputTokens": 4578,
+          "cachedInputTokens": 42880,
+          "reasoningTokens": 3465
+        },
+        {
+          "inputTokens": 27617,
+          "outputTokens": 1755,
+          "cachedInputTokens": 20224,
+          "reasoningTokens": 832
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 61,
+      "ms": [
+        33367,
+        56775,
+        51162
+      ],
+      "usage": [
+        {
+          "inputTokens": 84980,
+          "outputTokens": 5062,
+          "cachedInputTokens": 71808,
+          "reasoningTokens": 3136
+        },
+        {
+          "inputTokens": 76825,
+          "outputTokens": 4516,
+          "cachedInputTokens": 64000,
+          "reasoningTokens": 2843
+        },
+        {
+          "inputTokens": 125130,
+          "outputTokens": 7658,
+          "cachedInputTokens": 107776,
+          "reasoningTokens": 5580
+        }
+      ]
+    },
+    {
+      "id": "R06",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 13,
+      "toolCalls": 53,
+      "ms": [
+        41247,
+        99596,
+        16927
+      ],
+      "usage": [
+        {
+          "inputTokens": 160663,
+          "outputTokens": 5743,
+          "cachedInputTokens": 142592,
+          "reasoningTokens": 4162
+        },
+        {
+          "inputTokens": 106126,
+          "outputTokens": 7098,
+          "cachedInputTokens": 98176,
+          "reasoningTokens": 5591
+        },
+        {
+          "inputTokens": 51041,
+          "outputTokens": 2439,
+          "cachedInputTokens": 40064,
+          "reasoningTokens": 1349
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 21,
+      "toolCalls": 72,
+      "ms": [
+        75988,
+        29851,
+        37368
+      ],
+      "usage": [
+        {
+          "inputTokens": 353171,
+          "outputTokens": 10516,
+          "cachedInputTokens": 330752,
+          "reasoningTokens": 7100
+        },
+        {
+          "inputTokens": 103054,
+          "outputTokens": 4189,
+          "cachedInputTokens": 88576,
+          "reasoningTokens": 2261
+        },
+        {
+          "inputTokens": 34213,
+          "outputTokens": 2678,
+          "cachedInputTokens": 27904,
+          "reasoningTokens": 1624
+        }
+      ]
+    },
+    {
+      "id": "R07",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 19,
+      "toolCalls": 37,
+      "ms": [
+        32680,
+        36343,
+        35939
+      ],
+      "usage": [
+        {
+          "inputTokens": 65098,
+          "outputTokens": 4389,
+          "cachedInputTokens": 57216,
+          "reasoningTokens": 2900
+        },
+        {
+          "inputTokens": 71630,
+          "outputTokens": 4883,
+          "cachedInputTokens": 61696,
+          "reasoningTokens": 3692
+        },
+        {
+          "inputTokens": 82712,
+          "outputTokens": 4744,
+          "cachedInputTokens": 72448,
+          "reasoningTokens": 3286
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 2,
+      "unverifiedRefs": 0,
+      "refs": 26,
+      "toolCalls": 80,
+      "ms": [
+        143655,
+        109787,
+        82371
+      ],
+      "usage": [
+        {
+          "inputTokens": 112985,
+          "outputTokens": 8751,
+          "cachedInputTokens": 99200,
+          "reasoningTokens": 7213
+        },
+        {
+          "inputTokens": 603786,
+          "outputTokens": 15404,
+          "cachedInputTokens": 570875,
+          "reasoningTokens": 13007
+        },
+        {
+          "inputTokens": 239586,
+          "outputTokens": 12602,
+          "cachedInputTokens": 221056,
+          "reasoningTokens": 9982
+        }
+      ]
+    },
+    {
+      "id": "R08",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 3,
+      "unverifiedRefs": 0,
+      "refs": 28,
+      "toolCalls": 54,
+      "ms": [
+        51215,
+        66073,
+        77362
+      ],
+      "usage": [
+        {
+          "inputTokens": 246053,
+          "outputTokens": 6303,
+          "cachedInputTokens": 226176,
+          "reasoningTokens": 4223
+        },
+        {
+          "inputTokens": 98395,
+          "outputTokens": 10315,
+          "cachedInputTokens": 85504,
+          "reasoningTokens": 8537
+        },
+        {
+          "inputTokens": 343802,
+          "outputTokens": 10807,
+          "cachedInputTokens": 317568,
+          "reasoningTokens": 8133
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 20,
+      "toolCalls": 107,
+      "ms": [
+        62090,
+        133820,
+        105650
+      ],
+      "usage": [
+        {
+          "inputTokens": 172851,
+          "outputTokens": 8726,
+          "cachedInputTokens": 155776,
+          "reasoningTokens": 6752
+        },
+        {
+          "inputTokens": 871423,
+          "outputTokens": 18446,
+          "cachedInputTokens": 779008,
+          "reasoningTokens": 15496
+        },
+        {
+          "inputTokens": 636388,
+          "outputTokens": 13268,
+          "cachedInputTokens": 561664,
+          "reasoningTokens": 9988
+        }
+      ]
+    },
+    {
+      "id": "R09",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 22,
+      "toolCalls": 136,
+      "ms": [
+        73507,
+        159714,
+        99111
+      ],
+      "usage": [
+        {
+          "inputTokens": 468637,
+          "outputTokens": 8757,
+          "cachedInputTokens": 436736,
+          "reasoningTokens": 5716
+        },
+        {
+          "inputTokens": 315688,
+          "outputTokens": 8860,
+          "cachedInputTokens": 296320,
+          "reasoningTokens": 6178
+        },
+        {
+          "inputTokens": 514812,
+          "outputTokens": 12717,
+          "cachedInputTokens": 483712,
+          "reasoningTokens": 9561
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 103,
+      "ms": [
+        76184,
+        90307,
+        121994
+      ],
+      "usage": [
+        {
+          "inputTokens": 426350,
+          "outputTokens": 11881,
+          "cachedInputTokens": 392960,
+          "reasoningTokens": 8946
+        },
+        {
+          "inputTokens": 675807,
+          "outputTokens": 10731,
+          "cachedInputTokens": 596224,
+          "reasoningTokens": 7765
+        },
+        {
+          "inputTokens": 807209,
+          "outputTokens": 16228,
+          "cachedInputTokens": 721536,
+          "reasoningTokens": 13293
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 1,
+      "concreteQuestions": 0,
+      "unverifiedRefs": 0,
+      "refs": 17,
+      "toolCalls": 134,
+      "ms": [
+        170683,
+        67671,
+        97544
+      ],
+      "usage": [
+        {
+          "inputTokens": 526194,
+          "outputTokens": 10568,
+          "cachedInputTokens": 489472,
+          "reasoningTokens": 7553
+        },
+        {
+          "inputTokens": 319318,
+          "outputTokens": 8837,
+          "cachedInputTokens": 291456,
+          "reasoningTokens": 6265
+        },
+        {
+          "inputTokens": 336941,
+          "outputTokens": 16342,
+          "cachedInputTokens": 311296,
+          "reasoningTokens": 13050
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "all",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 26,
+      "toolCalls": 70,
+      "ms": [
+        164235,
+        36649,
+        91034
+      ],
+      "usage": [
+        {
+          "inputTokens": 598295,
+          "outputTokens": 24652,
+          "cachedInputTokens": 559104,
+          "reasoningTokens": 21430
+        },
+        {
+          "inputTokens": 72366,
+          "outputTokens": 5348,
+          "cachedInputTokens": 57088,
+          "reasoningTokens": 3916
+        },
+        {
+          "inputTokens": 428888,
+          "outputTokens": 11876,
+          "cachedInputTokens": 401280,
+          "reasoningTokens": 9020
+        }
+      ]
+    },
+    {
+      "id": "R11",
+      "arm": "no-shared-page",
+      "goldInTop": [],
+      "hit": 0,
+      "calls": 3,
+      "failed": 0,
+      "concreteQuestions": 1,
+      "unverifiedRefs": 0,
+      "refs": 25,
+      "toolCalls": 51,
+      "ms": [
+        121567,
+        30090,
+        86073
+      ],
+      "usage": [
+        {
+          "inputTokens": 368538,
+          "outputTokens": 19297,
+          "cachedInputTokens": 340480,
+          "reasoningTokens": 16727
+        },
+        {
+          "inputTokens": 58866,
+          "outputTokens": 4363,
+          "cachedInputTokens": 44544,
+          "reasoningTokens": 3110
+        },
+        {
+          "inputTokens": 290032,
+          "outputTokens": 12337,
+          "cachedInputTokens": 271232,
+          "reasoningTokens": 9768
+        }
+      ]
+    }
+  ]
+}

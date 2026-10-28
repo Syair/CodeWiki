@@ -184,7 +184,7 @@ describe("Review explanations", () => {
   );
 
   it(
-    "cut a long reference list and say so, instead of rejecting a thorough answer",
+    "cut a long reference list and take a lone unknown, instead of rejecting either answer",
     async () => {
       const session = await open();
       const many = Array.from({ length: 8 }, (_, i) => ({ path: "src/renewal.ts", side: "head", lines: [1, 1], note: `ref ${i}` }));
@@ -194,6 +194,10 @@ describe("Review explanations", () => {
       if (result.status !== "explained") throw new Error(result.message);
       expect(result.against).toHaveLength(6);
       expect(result.unknowns).toContain("2 more references against not shown");
+
+      const single = createFakeAgent({ respond: explanation({ unknowns: "whether 25 was chosen against 30" }) });
+      const one = await explainCandidate({ session, agent: single, candidate: candidate(session, "src/renewal.ts#INTERVAL") });
+      expect(one).toMatchObject({ status: "explained", unknowns: ["whether 25 was chosen against 30"] });
     },
     SLOW,
   );
