@@ -57,13 +57,14 @@ function RunLine({ run }: { run: ReviewAgentRun }) {
         {run.tools ? ` · ${run.tools.length} tool calls` : ""}
       </summary>
       {run.tools === null ? (
-        <p className="mt-1">This Agent&apos;s tool calls are not visible to CodeWiki.</p>
+        <p className="mt-1">This Agent&apos;s tool calls are not visible to CodeWiki. It read the snapshot at {run.revision.slice(0, 8)}.</p>
       ) : (
-        <ol className="mt-1 list-decimal space-y-0.5 pl-5 font-mono">
+        <ol className="mt-1 list-decimal space-y-0.5 pl-5 font-mono break-all" aria-label={`Tool calls at ${run.revision.slice(0, 8)}`}>
           {run.tools.map((t, i) => (
             <li key={i}>
-              {t.name} → {t.outcome}
-              {t.read.length ? ` (${t.read.map((r) => `${r.path}:${r.lines[0]}-${r.lines[1]}`).join(", ")})` : ""}
+              {t.name}({t.args}) → {t.outcome}
+              {t.truncated ? " (partial)" : ""}
+              {t.read.length ? ` read ${t.read.map((r) => `${r.path}:${r.lines[0]}-${r.lines[1]}`).join(", ")}` : ""}
             </li>
           ))}
         </ol>

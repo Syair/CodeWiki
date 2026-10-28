@@ -54,7 +54,8 @@ const explained = (id: string): ReviewExplanation => ({
   unknowns: [],
   agent: { id: "deepseek", model: "flash", effort: "high" },
   channel: "api",
-  tools: [{ name: "read_file", outcome: "ok", ms: 3, read: [{ path: "src/user0.ts", lines: [1, 9] }] }],
+  revision: HEAD,
+  tools: [{ name: "read_file", args: '{"path":"src/user0.ts"}', outcome: "ok", truncated: false, items: null, ms: 3, read: [{ path: "src/user0.ts", lines: [1, 9] }] }],
   ms: 1200,
   usage: null,
 });

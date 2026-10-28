@@ -82,13 +82,31 @@ export type ReviewEvidenceRef = (
   | { kind: "page"; slug: string }
 ) & { note: string; verified: boolean; problem: string | null };
 
-/** One tool call the Agent made: name, outcome and what it read, never its query text. */
-export type ReviewToolCall = { name: string; outcome: string; ms: number; read: { path: string; lines: [number, number] }[] };
+/** Arguments are kept for the reviewer to see, cut here. */
+const MAX_TRACE_ARGS_CHARS = 300;
+
+/**
+ * One tool call the Agent made, for the reviewer and for evaluation: what it
+ * asked, how it ended, whether the answer was complete, and what it read. The
+ * revision is the run's (`ReviewAgentRun.revision`): every call reads it.
+ */
+export type ReviewToolCall = {
+  name: string;
+  args: string;
+  outcome: string;
+  /** The tool reported a partial answer: a listing or search past its limit. */
+  truncated: boolean;
+  items: number | null;
+  ms: number;
+  read: { path: string; lines: [number, number] }[];
+};
 
 export type ReviewAgentRun = {
   agent: { id: string; model: string | null; effort: string | null };
   /** How the Agent reached the repository: see the module comment. */
   channel: "api" | "mcp" | "none";
+  /** The commit every tool call read: the snapshot's `head`. */
+  revision: string;
   /** Null when the channel cannot observe the Agent's calls. */
   tools: ReviewToolCall[] | null;
   ms: number;
@@ -236,7 +254,15 @@ async function openChannel(session: ReviewSession, agent: Agent): Promise<Channe
       const t = Date.now();
       const content = await executor.execute(name, rawArguments);
       const seen = observeRepositoryToolCall(name, content);
-      tools.push({ name, outcome: seen.outcome, ms: Date.now() - t, read: seen.read ?? [] });
+      tools.push({
+        name,
+        args: rawArguments.slice(0, MAX_TRACE_ARGS_CHARS),
+        outcome: seen.outcome,
+        truncated: seen.truncated === true,
+        items: seen.items ?? null,
+        ms: Date.now() - t,
+        read: seen.read ?? [],
+      });
       return content;
     },
     observe: (name, _raw, content) => observeRepositoryToolCall(name, content),
@@ -338,7 +364,14 @@ async function runAgent<S extends object>(
       attribution: { stage: "review" },
       ...(input.signal ? { signal: input.signal } : {}),
     });
-    const run: ReviewAgentRun = { agent: identity(input.agent), channel: channel.channel, tools: channel.tools, ms: Date.now() - started, usage };
+    const run: ReviewAgentRun = {
+      agent: identity(input.agent),
+      channel: channel.channel,
+      revision: input.session.discovery.snapshot.head,
+      tools: channel.tools,
+      ms: Date.now() - started,
+      usage,
+    };
     return { outcome, run };
   } finally {
     await channel.cleanup();

@@ -170,6 +170,9 @@ pnpm dev
 | `/wiki/ask` | Ask a question the wiki answers across several Pages, with quotes and links back to them. |
 | `/wiki/graph` | Explore the page-centric knowledge graph. |
 | `/wiki/models` | Inspect local Agents and configure the optional DeepSeek credential. |
+| `/review` | Compare a branch with its base, or two commits, and read the untouched code worth checking beside the diff. |
+
+**Review** is read-only and experimental (ADR-0070). It pins both revisions in temporary worktrees, so your checkout, branches and wiki are never touched. It lists *candidates*, not findings: code the diff did not change but that a Page describes alongside the changed code (Shared Page), that imports and names it (Import mention), or that uses a changed name (Occurrence). Each candidate keeps every reason. The Agent selected for maintenance in `/wiki/models` explains the first three candidates, and any other on request; every location it cites is checked against the pinned revision. Nothing is saved: closing the page closes the review. Whether the Shared Page source finds more than the other two is not yet shown (`bench/experiments/review-v1/`).
 
 ## Agents and models
 

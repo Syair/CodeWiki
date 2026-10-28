@@ -157,6 +157,8 @@ export function ReviewWorkbench() {
   const askRef = useRef<AbortController | null>(null);
   const [asking, setAsking] = useState(false);
   const keyRef = useRef(0);
+  // The session answers may land in: a late answer for a closed one is dropped.
+  const liveSession = useRef<string | null>(null);
 
   useEffect(() => {
     fetchRefs().then(setRefs, (err: unknown) => setError(err instanceof Error ? err.message : String(err)));
@@ -180,11 +182,15 @@ export function ReviewWorkbench() {
   }, []);
 
   const explain = useCallback(
-    (sessionId: string, candidateId: string) => {
+    (review: ReviewPayload, candidateId: string) => {
+      const sessionId = review.session;
       setExplanations((m) => ({ ...m, [candidateId]: { status: "running" } }));
       requestExplanation(sessionId, candidateId, agent).then(
-        (result) => setExplanations((m) => ({ ...m, [candidateId]: result })),
+        (result) => {
+          if (liveSession.current === sessionId) setExplanations((m) => ({ ...m, [candidateId]: result }));
+        },
         (err: unknown) => {
+          if (liveSession.current !== sessionId) return;
           onError(err);
           setExplanations((m) => ({
             ...m,
@@ -195,6 +201,7 @@ export function ReviewWorkbench() {
               cancelled: false,
               agent: { id: agent.agentId, model: agent.model || null, effort: agent.effort || null },
               channel: "none",
+              revision: review.snapshot.head,
               tools: null,
               ms: 0,
               usage: null,
@@ -211,6 +218,7 @@ export function ReviewWorkbench() {
     setError(null);
     try {
       const next = await openReview(range);
+      liveSession.current = next.session;
       setPayload(next);
       setGone(false);
       setExplanations({});
@@ -219,7 +227,7 @@ export function ReviewWorkbench() {
       setChange(next.changes[0]?.path ?? null);
       setSelected(next.candidates[0]?.id ?? null);
       // The first few are explained without a click; the rest wait for one.
-      for (const c of next.candidates.slice(0, AUTO_EXPLAIN_COUNT)) explain(next.session, c.id);
+      for (const c of next.candidates.slice(0, AUTO_EXPLAIN_COUNT)) explain(next, c.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -228,6 +236,7 @@ export function ReviewWorkbench() {
   };
 
   const close = () => {
+    liveSession.current = null;
     setPayload(null);
     setSelected(null);
     setGone(false);
@@ -244,7 +253,8 @@ export function ReviewWorkbench() {
     const controller = new AbortController();
     askRef.current = controller;
     setAsking(true);
-    const settle = (patch: Partial<FollowUp>) => setFollowUps((m) => ({ ...m, [id]: (m[id] ?? []).map((f) => (f.key === key ? { ...f, ...patch } : f)) }));
+    const asked = payload.session;
+    const settle = (patch: Partial<FollowUp>) => liveSession.current === asked && setFollowUps((m) => ({ ...m, [id]: (m[id] ?? []).map((f) => (f.key === key ? { ...f, ...patch } : f)) }));
     try {
       settle({ answer: await askFollowUp(payload.session, id, question, transcript, agent, controller.signal) });
     } catch (err) {
@@ -354,7 +364,7 @@ export function ReviewWorkbench() {
                   session={payload.session}
                   candidate={candidate}
                   explanation={explanations[candidate.id]}
-                  onExplain={() => explain(payload.session, candidate.id)}
+                  onExplain={() => explain(payload, candidate.id)}
                   onCancelExplain={() => void cancelExplanation(payload.session, candidate.id).catch(onError)}
                   followUps={followUps[candidate.id] ?? []}
                   asking={asking}
