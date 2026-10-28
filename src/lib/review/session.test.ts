@@ -182,6 +182,21 @@ describe("Review explanations", () => {
   );
 
   it(
+    "cut a long reference list and say so, instead of rejecting a thorough answer",
+    async () => {
+      const session = await open();
+      const many = Array.from({ length: 8 }, (_, i) => ({ path: "src/renewal.ts", side: "head", lines: [1, 1], note: `ref ${i}` }));
+      const agent = createFakeAgent({ respond: explanation({ against: many }) });
+      const result = await explainCandidate({ session, agent, candidate: candidate(session, "src/renewal.ts#INTERVAL") });
+      expect(agent.calls).toHaveLength(1);
+      if (result.status !== "explained") throw new Error(result.message);
+      expect(result.against).toHaveLength(6);
+      expect(result.unknowns).toContain("2 more references against not shown");
+    },
+    SLOW,
+  );
+
+  it(
     "run degraded with no tools when the Agent has no tool channel, and report a cancel as a cancel",
     async () => {
       const session = await open();

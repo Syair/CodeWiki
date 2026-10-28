@@ -65,15 +65,15 @@ const explanationSchema = z.object({
   verdict: z.enum(["concrete-question", "no-question-yet"]),
   question: z.string().nullable(),
   impact: z.string().min(1),
-  supporting: z.array(refSchema).max(6),
-  against: z.array(refSchema).max(6),
-  unknowns: z.array(z.string()).max(6),
+  supporting: z.array(refSchema),
+  against: z.array(refSchema),
+  unknowns: z.array(z.string()),
 });
 
 const answerSchema = z.object({
   answer: z.string().min(1),
-  evidence: z.array(refSchema).max(8),
-  unknowns: z.array(z.string()).max(6),
+  evidence: z.array(refSchema),
+  unknowns: z.array(z.string()),
 });
 
 /** A location the Agent cited, after CodeWiki checked it against the snapshot. */
@@ -265,6 +265,14 @@ async function openChannel(session: ReviewSession, agent: Agent): Promise<Channe
 
 type RawRef = z.infer<typeof refSchema>;
 
+/** References and unknowns shown per list. A longer list is cut and the cut said, not sent back: a thorough answer is not an invalid one. */
+const MAX_LISTED = 6;
+
+function capped<T>(items: readonly T[], what: string, notes: string[]): T[] {
+  if (items.length > MAX_LISTED) notes.push(`${items.length - MAX_LISTED} more ${what} not shown`);
+  return items.slice(0, MAX_LISTED);
+}
+
 /** Check each cited location against the snapshot; a failed check is shown, never dropped. */
 export async function verifyRefs(session: ReviewSession, refs: readonly RawRef[]): Promise<ReviewEvidenceRef[]> {
   const slugs = new Set((await snapshotPages(session)).map((p) => p.slug));
@@ -344,6 +352,9 @@ export async function explainCandidate(input: RunInput): Promise<ReviewExplanati
   );
   if (!outcome.ok) return { ...run, status: "failed", candidate: input.candidate.id, message: outcome.error, cancelled: outcome.cause === "cancelled" };
   const data = outcome.value;
+  const notes: string[] = [];
+  const supporting = capped(data.supporting, "supporting references", notes);
+  const against = capped(data.against, "references against", notes);
   return {
     ...run,
     status: "explained",
@@ -351,9 +362,9 @@ export async function explainCandidate(input: RunInput): Promise<ReviewExplanati
     verdict: data.verdict,
     question: data.verdict === "concrete-question" ? data.question : null,
     impact: data.impact,
-    supporting: await verifyRefs(input.session, data.supporting),
-    against: await verifyRefs(input.session, data.against),
-    unknowns: data.unknowns,
+    supporting: await verifyRefs(input.session, supporting),
+    against: await verifyRefs(input.session, against),
+    unknowns: [...capped(data.unknowns, "unknowns", notes), ...notes],
   };
 }
 
@@ -364,14 +375,15 @@ export async function askAboutCandidate(input: RunInput & { question: string; tr
   if (!outcome.ok) {
     return { ...run, status: "failed", candidate: input.candidate.id, question: input.question, message: outcome.error, cancelled: outcome.cause === "cancelled" };
   }
+  const notes: string[] = [];
   return {
     ...run,
     status: "answered",
     candidate: input.candidate.id,
     question: input.question,
     answer: outcome.value.answer,
-    evidence: await verifyRefs(input.session, outcome.value.evidence),
-    unknowns: outcome.value.unknowns,
+    evidence: await verifyRefs(input.session, capped(outcome.value.evidence, "references", notes)),
+    unknowns: [...capped(outcome.value.unknowns, "unknowns", notes), ...notes],
   };
 }
 

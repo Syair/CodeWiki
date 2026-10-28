@@ -9,8 +9,12 @@ Named 2026-10-28, before any explanation was run, as the pre-registration requir
 | Tool channel | `api`: the bounded repository tools with the symbol set (ADR-0042, COD-211), bound to the snapshot's `head` worktree |
 | Runtime limits | the native runtime's frozen defaults (`DEFAULT_RUNTIME_POLICY`) |
 | What is explained | each arm's top 3 candidates (`AUTO_EXPLAIN_COUNT`), once per (case, arm, candidate) |
-| Prompt | `candidateBrief` + the explanation task in `src/lib/review/explain.ts` at the commit that adds this file |
+| Prompt | `candidateBrief` + the explanation task in `src/lib/review/explain.ts`, as of the commit that adds the "Change before the run" note below |
 | Command | `pnpm bench:review --explain deepseek/deepseek-v4-flash/high --out bench/experiments/review-v1/explain-run` |
+
+## Change before the run
+
+A pipeline smoke on R04 alone (6 calls, `bench/local/`, not kept as a result) failed one explanation. The cause was the response schema, not the answer: it capped `against` at 6 references, and the Agent listed more twice. The schema now accepts any number. The workbench shows the first 6 of each list and records the rest as an unknown ("N more … not shown"). The prompt text did not change. This file was amended before the full run, and the smoke's outcomes are not reported as results.
 
 ## What this run can and cannot show
 
