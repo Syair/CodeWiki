@@ -350,6 +350,33 @@ export async function gatherImpactInput(input: {
       : [],
   );
 
+  const cited = new Map<string, Set<string>>();
+  for (const page of pages) {
+    for (const ref of page.refs) {
+      if (!ref.symbol) continue;
+      const set = cited.get(ref.path) ?? new Set<string>();
+      set.add(ref.symbol);
+      cited.set(ref.path, set);
+    }
+  }
+  const { importers, outsideGraph } = await gatherImporters(root, changes, cited);
+  return { changes, pages, importers, outsideGraph };
+}
+
+/**
+ * Who imports each changed file and which changed names they use, from the
+ * import graph of the checkout at `root`, which should stand at the change's
+ * `after`. Two hops at most: the importers of changed files, keyed by the
+ * changed path, and theirs, keyed by the hop-one importer. `cited` names the
+ * symbols Pages cite per path, whose mentions and reach each importer
+ * reports. `importers` is null when the graph could not be built.
+ * {@link gatherImpactInput} and Review (ADR-0070) both read through here.
+ */
+export async function gatherImporters(
+  root: string,
+  changes: readonly ChangedFile[],
+  cited: ReadonlyMap<string, ReadonlySet<string>> = new Map(),
+): Promise<{ importers: Map<string, Importer[]> | null; outsideGraph: string[] }> {
   let importers: Map<string, Importer[]> | null;
   let outsideGraph: string[] = [];
   try {
@@ -371,15 +398,6 @@ export async function gatherImpactInput(input: {
       reverse.set(edge.to, list);
     }
     importers = new Map();
-    const cited = new Map<string, Set<string>>();
-    for (const page of pages) {
-      for (const ref of page.refs) {
-        if (!ref.symbol) continue;
-        const set = cited.get(ref.path) ?? new Set<string>();
-        set.add(ref.symbol);
-        cited.set(ref.path, set);
-      }
-    }
     const describe = async (path: string, searched: readonly string[]): Promise<Importer> => {
       const text = await readFile(join(root, path), "utf8").catch(() => "");
       const used = mentions(text, searched);
@@ -436,7 +454,7 @@ export async function gatherImpactInput(input: {
     importers = null;
     outsideGraph = [];
   }
-  return { changes, pages, importers, outsideGraph };
+  return { importers, outsideGraph };
 }
 
 /**

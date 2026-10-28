@@ -328,6 +328,24 @@ _Avoid_: No-regress check, freshness gate, stamp guard
 A human's per-call attestation, `{shas, readAt}`, that evidence values a Page holds and a **Wiki repository**'s code clone lacks were never on the **Trunk**, which lets one stamping write go ahead over them (ADR-0059). It answers the refusal that issued `readAt`, after a fetch in the code repository's main checkout (or `git --git-dir=<git common dir> fetch <remote>` where there is none) still does not bring them. CodeWiki accepts it only from human authority, only when it names every missing value, and only when `<git-common-dir>/FETCH_HEAD` records a fetch of the **Tracking ref**'s own remote and branch, at the tip judged, at or after `readAt`; a fetch run from a linked worktree writes its own FETCH_HEAD and never counts, and `fetch.writeFetchHEAD=false` leaves nothing to count. Never a policy flag, never persisted, and never an Agent's: no Live endpoint schema accepts one. Unneeded in the **In-repo shape**, where the clone proves an absent value off-trunk. A repair's Location stamp goes ahead under one but replaces only its own Reference's value, so other missing values stay.
 _Avoid_: Override, force, missing-evidence flag (a call-site flag that lifts **Monotone capture** is the policy override ADR-0047 rejects)
 
+### Review
+
+**Review**:
+The read-only surface that, for one **Review snapshot**, lists the code a change did not touch but a person should read beside it (**Review candidate**s), shows the diff, that code and the Pages that described it, and lets an **Agent** explain a candidate and answer follow-up questions about it. It writes nothing to the target: no code, Page, **Routing map** or branch. v1 keeps its state in memory only (ADR-0070). Separate from **Ask**, which reads only the wiki (ADR-0052).
+_Avoid_: PR review (v1 reviews any two revisions, with no pull request), code review bot, Review queue (a retired growth surface)
+
+**Review snapshot**:
+The pinned comparison one **Review** reads. The requested refs are resolved once to full shas: `before` (the merge-base in branch comparison, the chosen commit in commits comparison) and `head`. It also pins the wiki version read for both (`before`'s Pages in the **In-repo shape**, a pinned HEAD commit of a **Wiki repository**) and the policy version. Code is read from detached worktrees of the two commits, never from the person's checkout.
+_Avoid_: Diff (the snapshot also pins the wiki and the policy), PR
+
+**Review candidate**:
+One untouched **Citation unit** a **Review** lists beside a change, with every changed unit that reached it and every source that listed it, each with its reason. The three deterministic sources are a **Shared Page**, an import mention (ADR-0068's import edges) and an identifier occurrence. An Agent's follow-up can add more, labelled as such. A candidate is a place to read, never a finding: whether it needs a change is the Agent's explanation and the person's judgment.
+_Avoid_: Finding, issue, impact, affected code (each claims a verdict a candidate does not make)
+
+**Shared Page**:
+A content Page that cites both a unit a change touched and another, untouched unit. That makes the untouched unit a **Review candidate** (ADR-0070). It says the two are described together, not that one calls the other. Area and Category Pages never count. The code-to-code dual of **Source overlap**, which relates two Pages through the code they share.
+_Avoid_: Co-citation (avoided for **Source overlap** already), dependency
+
 ## Coverage
 
 **Coverage**:
