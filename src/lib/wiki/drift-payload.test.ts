@@ -66,7 +66,7 @@ describe("driftDashboardPages", () => {
     expect(JSON.stringify(projected)).not.toMatch(/hash/);
   });
 
-  it("keeps everything refLabel renders", () => {
+  it("keeps everything referenceDisplayLabel renders", () => {
     const [projected] = driftDashboardPages([
       page([
         {

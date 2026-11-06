@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift/check";
-import type { Reference } from "@/lib/wiki/schema";
+import { referenceDisplayLabel, type Reference } from "@/lib/wiki/schema";
 import {
   mayRefresh,
   type FreshnessVerdict,
@@ -29,7 +29,6 @@ import {
   REMEDY_STEP,
   REPAIR_ACTION_LABEL,
   STATE_DOT,
-  refLabel,
 } from "./vocab";
 import { RepairPanel } from "./repair-panel";
 
@@ -406,9 +405,9 @@ function RefGroup({
             <button
               onClick={() => onOpenRef(refToCitation(r.ref))}
               className="block max-w-full truncate text-left font-mono text-xs hover:underline"
-              title={`Open source · ${refLabel(r.ref)}`}
+              title={`Open source · ${referenceDisplayLabel(r.ref)}`}
             >
-              {refLabel(r.ref)}
+              {referenceDisplayLabel(r.ref)}
             </button>
             <p className="text-[11px] opacity-75">{r.reason}</p>
           </li>

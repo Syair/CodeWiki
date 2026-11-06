@@ -4,6 +4,7 @@ import { useMemo, useReducer } from "react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { PAGE_TYPE_ORDER } from "./types";
+import { isScoutPlan } from "@/lib/wiki/planning-contract";
 import {
   estimatePlanImpact,
   proposalTargetHits,
@@ -82,18 +83,11 @@ export function ReviewView({
   // Estimated Coverage impact (COD-72) — only for runs launched from Coverage.
   // Recomputes as the kept selection / drafts change, so the reviewer sees the
   // effect of checking, unchecking, deleting, or editing a proposal live.
-  // Read off the tagged Planning Scope: `batch` and `area` are the two scopes
+  // Read off the tagged Planning Scope: the Scout plans are the scopes
   // launched from Coverage, and both carry the frozen snapshot and the batch
-  // breadth. Written as two narrowing ternaries because a shared boolean alias
-  // does not narrow an optional property path.
-  const coverageScope =
-    state.scope?.kind === "batch" || state.scope?.kind === "area"
-      ? state.scope.coverage
-      : undefined;
-  const planBatchInfo =
-    state.scope?.kind === "batch" || state.scope?.kind === "area"
-      ? state.scope.batch
-      : undefined;
+  // breadth.
+  const coverageScope = isScoutPlan(state.scope) ? state.scope.coverage : undefined;
+  const planBatchInfo = isScoutPlan(state.scope) ? state.scope.batch : undefined;
   const keptIds = useMemo(
     () =>
       new Set(

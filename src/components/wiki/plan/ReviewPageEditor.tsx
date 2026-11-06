@@ -13,7 +13,8 @@ import {
 import type { PageType } from "@/lib/wiki/schema";
 import type { DraftPage, OutlineStateSnapshot } from "./types";
 import type { PlanningEditAction } from "@/lib/wiki/planning-client";
-import { formatReference, PAGE_TYPE_ORDER } from "./types";
+import { PAGE_TYPE_ORDER } from "./types";
+import { referenceDisplayLabel } from "@/lib/wiki/schema";
 import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
 import { EditTrigger } from "./edit-trigger";
@@ -244,7 +245,7 @@ export function ReviewPageEditor({
                         const isTarget = targetSet.has(ref.path);
                         return (
                           <li
-                            key={`${formatReference(ref)}-${idx}`}
+                            key={`${referenceDisplayLabel(ref)}-${idx}`}
                             className={`flex items-center gap-2 rounded-md border px-3 py-2 ${
                               isTarget
                                 ? "border-indigo-300 bg-indigo-50/60 dark:border-indigo-800 dark:bg-indigo-950/30"

@@ -3,7 +3,7 @@
  * with `import type` — which the compiler erases before bundling, so nothing
  * runtime is pulled into the client (outline-state's only value dependency is
  * the pure `canTransition` anyway). Only the presentation-side helpers (type
- * ordering, reference formatting) live here as values.
+ * ordering) live here as values.
  *
  * This used to be a hand-typed shadow of the lib shapes that had to be kept
  * byte-identical by hand; re-exporting the source of truth removes that drift
@@ -12,8 +12,6 @@
  */
 
 import type { PageType } from "@/lib/wiki/schema";
-import type { CandidateReference } from "@/lib/wiki/outline-schema";
-import { refLabel } from "@/components/wiki/vocab";
 import type {
   OutlinePhase,
   DraftPage,
@@ -23,6 +21,7 @@ import type {
   PlanningScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
+import type { CandidateReference } from "@/lib/wiki/outline-schema";
 import type { PlanningIntent } from "@/lib/wiki/planning-contract";
 import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
@@ -53,12 +52,3 @@ export const PAGE_TYPE_ORDER: PageType[] = [
   "module",
   "glossary",
 ];
-
-/**
- * Format a candidate reference for display. A CandidateReference is a Reference
- * without the optional hash fields, so this delegates to the one home for that
- * formatting ({@link refLabel} in vocab.ts) rather than keeping a second copy.
- */
-export function formatReference(ref: CandidateReference): string {
-  return refLabel(ref);
-}

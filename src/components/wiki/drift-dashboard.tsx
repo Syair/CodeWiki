@@ -36,8 +36,8 @@ import {
   REMEDY_STEP,
   STATE_BADGE,
   STATE_DOT,
-  refLabel,
 } from "./vocab";
+import { referenceDisplayLabel } from "@/lib/wiki/schema";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import type { GraphHealth } from "@/lib/wiki/page-graph";
 import type { MalformedPage } from "@/lib/wiki/format-health";
@@ -757,8 +757,8 @@ function RefList({
           <li key={i} className="flex items-start gap-2">
             <span className={`mt-1.5 size-1.5 shrink-0 rounded-full ${dotFor(r)}`} />
             <div className="min-w-0">
-              <p className="truncate font-mono text-xs" title={refLabel(r.ref)}>
-                {refLabel(r.ref)}
+              <p className="truncate font-mono text-xs" title={referenceDisplayLabel(r.ref)}>
+                {referenceDisplayLabel(r.ref)}
               </p>
               <p className="text-[11px] text-muted-foreground">{r.reason}</p>
             </div>

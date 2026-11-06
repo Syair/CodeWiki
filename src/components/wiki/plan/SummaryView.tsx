@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { readCoveragePlanResult } from "@/lib/wiki/planning-client";
 import { planUrl } from "@/lib/wiki/page-url";
+import { isScoutPlan } from "@/lib/wiki/planning-contract";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
@@ -47,7 +48,7 @@ export function SummaryView(props: {
       </div>
     );
   }
-  if (state.scope?.kind !== "batch" && state.scope?.kind !== "area") {
+  if (!isScoutPlan(state.scope)) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
         <ThroughputSummary
@@ -118,10 +119,7 @@ function CoveragePlanResultPanel({
   }, [load, batchSig]);
 
   const closed = result?.closed.length ?? 0;
-  const coverage =
-    state.scope?.kind === "batch" || state.scope?.kind === "area"
-      ? state.scope.coverage
-      : undefined;
+  const coverage = isScoutPlan(state.scope) ? state.scope.coverage : undefined;
   const total = result?.targetTotal ?? coverage?.targetFiles.length ?? 0;
   const remaining = result?.remaining.length ?? 0;
   const delta = result ? result.after - result.before : 0;

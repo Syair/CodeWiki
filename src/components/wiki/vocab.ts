@@ -18,19 +18,7 @@ import type { RepairAction } from "@/lib/wiki/freshness-verdict";
 import type { GenPhase, GenUiPhase } from "@/lib/wiki/gen-events";
 import type { LagUnknownCause } from "@/lib/wiki/lag";
 import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
-import type { PageType, Reference } from "@/lib/wiki/schema";
-
-/**
- * How a **Reference** (CONTEXT.md — a page→code citation) reads in the UI:
- * `path # symbol` for a symbol anchor, `path:start-end` for a line range, the
- * bare `path` for a whole-file citation. One home for what used to be copy-pasted
- * across the reader shell, repair panel, and drift dashboard.
- */
-export function refLabel(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
-  if (ref.kind === "lines") return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
-  return ref.path;
-}
+import type { PageType } from "@/lib/wiki/schema";
 
 /** Freshness dot per drift state. */
 export const STATE_DOT: Record<RefStatus, string> = {

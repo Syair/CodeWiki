@@ -6,7 +6,7 @@ import { Check, Loader2, SearchX, Wrench } from "lucide-react";
 import type { RepairCandidate, RefRepair } from "@/lib/drift/repair";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import { applyRepair, proposeRepairs } from "@/lib/wiki/repair-client";
-import { refLabel } from "./vocab";
+import { referenceDisplayLabel } from "@/lib/wiki/schema";
 import { MissingEvidenceConfirm } from "./missing-evidence-step";
 import { useConfirmableAction } from "./use-confirmable-action";
 
@@ -87,7 +87,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
     candidate: RepairCandidate,
     confirmation?: MissingEvidenceConfirmation,
   ) => {
-    const key = `${repair.refIndex}:${refLabel(candidate.ref)}`;
+    const key = `${repair.refIndex}:${referenceDisplayLabel(candidate.ref)}`;
     setApplying(key);
     try {
       const outcome = await applyRepair({
@@ -157,8 +157,8 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
         const step = confirmable.refusalFor(repair.refIndex);
         return (
           <div key={repair.refIndex} className="text-xs">
-            <p className="truncate font-mono" title={refLabel(repair.ref)}>
-              {refLabel(repair.ref)}
+            <p className="truncate font-mono" title={referenceDisplayLabel(repair.ref)}>
+              {referenceDisplayLabel(repair.ref)}
             </p>
             {current?.kind === "applied" ? (
               <p className="mt-1 flex items-start gap-1.5 opacity-80">
@@ -189,8 +189,8 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                 busy={applying !== null}
                 className="flex items-center gap-1.5 rounded border border-current/30 px-2 py-1 text-[11px] font-medium hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <p className="truncate font-mono opacity-80" title={refLabel(current.candidate.ref)}>
-                  → {refLabel(current.candidate.ref)}
+                <p className="truncate font-mono opacity-80" title={referenceDisplayLabel(current.candidate.ref)}>
+                  → {referenceDisplayLabel(current.candidate.ref)}
                 </p>
               </MissingEvidenceConfirm>
             ) : repair.candidates.length === 0 ? (
@@ -208,7 +208,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                 )}
                 <ul className="mt-1 space-y-1.5">
                   {repair.candidates.map((c) => {
-                    const key = `${repair.refIndex}:${refLabel(c.ref)}`;
+                    const key = `${repair.refIndex}:${referenceDisplayLabel(c.ref)}`;
                     const badge = CONFIDENCE_BADGE[c.confidence];
                     return (
                       <li
@@ -217,9 +217,9 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                       >
                         <span
                           className="min-w-0 flex-1 truncate font-mono"
-                          title={refLabel(c.ref)}
+                          title={referenceDisplayLabel(c.ref)}
                         >
-                          → {refLabel(c.ref)}
+                          → {referenceDisplayLabel(c.ref)}
                         </span>
                         <span
                           className={`rounded-full px-1.5 py-0.5 text-[10px] font-medium ${badge.cls}`}
