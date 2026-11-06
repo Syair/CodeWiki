@@ -30,7 +30,7 @@ import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
-import { userStateDir } from "@/lib/util/user-state-dir";
+import { userStateDir } from "@/lib/util/user-state";
 import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export type Project = {
