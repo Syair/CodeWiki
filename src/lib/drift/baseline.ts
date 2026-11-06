@@ -164,9 +164,9 @@ export async function gitFileListings(
     git.listFiles(cwd, { untracked: true }),
     git.listFiles(cwd),
   ]);
-  if (!withUntracked || !tracked) return null;
-  const trackedSet = new Set(tracked.map(toPosixPath));
-  const visibleSet = new Set(withUntracked.map(toPosixPath));
+  if (!withUntracked.ok || !tracked.ok) return null;
+  const trackedSet = new Set(tracked.value.map(toPosixPath));
+  const visibleSet = new Set(withUntracked.value.map(toPosixPath));
   const untracked = new Set(
     [...visibleSet].filter((path) => !trackedSet.has(path)),
   );

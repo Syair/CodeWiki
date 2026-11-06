@@ -40,6 +40,19 @@ describe("DeepSeek repository tools", () => {
     expect(output.files).toEqual(["a.ts", "late.ts"]);
   });
 
+  it("says the file universe is unknown when git cannot list it, never that the repository is empty", async () => {
+    const tools = createRepositoryToolExecutor(cwd, createFakeGit({}));
+    for (const [name, args] of [
+      ["list_files", "{}"],
+      ["read_file", '{"path":"a.ts"}'],
+      ["search_text", '{"query":"alpha"}'],
+    ] as const) {
+      const output = JSON.parse(await tools.execute(name, args));
+      expect(output).toMatchObject({ ok: false });
+      expect(output.error).toContain("git could not list");
+    }
+  });
+
   it("reads bounded tracked files and rejects anything outside the universe", async () => {
     const tools = createRepositoryToolExecutor(cwd, createFakeGit({ files: ["a.ts"] }));
     const opened = JSON.parse(

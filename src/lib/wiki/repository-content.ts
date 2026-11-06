@@ -55,14 +55,14 @@ export async function repositoryContentKey(
     git.listFiles(cwd, { untracked: true }),
   ]);
   if (!head.ok || !dirty.ok) return null;
-  if (tracked === null || visible === null) return null;
+  if (!tracked.ok || !visible.ok) return null;
   // Matched case-exactly on every platform: a root that misses a path spelled
   // in other case only moves the key, a cache miss, and never hides an edit.
   const excluded = normalizedRoots(options.excludeRoots ?? []);
-  const trackedSet = new Set(tracked);
+  const trackedSet = new Set(tracked.value);
   const changed = new Set([
     ...dirty.value,
-    ...visible.filter((path) => !trackedSet.has(path)),
+    ...visible.value.filter((path) => !trackedSet.has(path)),
   ].filter((path) => !belowRoot(path, excluded)));
   const stamps = await Promise.all(
     [...changed].sort().map(async (path) =>
@@ -135,7 +135,7 @@ export async function importGraphContentIdentity(
     git.listFilesWithShas(cwd),
     git.listFiles(cwd, { untracked: true }),
   ]);
-  if (shas === null || visible === null) return null;
+  if (shas === null || !visible.ok) return null;
 
   const identities = new Map<string, string>();
   const digestPaths: string[] = [];
@@ -146,7 +146,7 @@ export async function importGraphContentIdentity(
     if (sha === null) digestPaths.push(path);
     else identities.set(path, `blob:${sha}`);
   }
-  for (const path of visible) {
+  for (const path of visible.value) {
     if (!shas.has(path) && isGraphNodePath(path)) digestPaths.push(path);
   }
   await Promise.all(

@@ -406,7 +406,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
         // The first two calls are repositoryContentKey's, so the content key
         // still resolves; the sweep's own untracked listing is what fails.
         listCalls += 1;
-        return listCalls <= 2 ? fake.listFiles(c, opts) : null;
+        return listCalls <= 2 ? fake.listFiles(c, opts) : GIT_FAILED;
       },
       async changedFilesSince(_c, since) {
         asked.push(since);
