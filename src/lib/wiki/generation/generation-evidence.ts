@@ -1,3 +1,4 @@
+import { readEnvFlag } from "@/lib/util/fail-closed-env";
 import { resolveSymbol, indexSymbols } from "@/lib/code/symbol-index";
 import { locateSymbolLine } from "@/lib/code/fallback-locate";
 import { langForPath } from "@/lib/code/treesitter";
@@ -45,14 +46,14 @@ type FileRequest = { path: string; whole: boolean; lines: Range[]; symbols: stri
 
 /**
  * ADR-0056's one switch: generation reuses the approved source locations
- * unless the server runs with `CODEWIKI_GENERATION_EVIDENCE=0`, for a
- * controlled baseline measurement. Per-Page and grouped generation both ask
- * here, so the two never disagree on what `0` means.
+ * unless the server runs with `CODEWIKI_GENERATION_EVIDENCE=0` (or any off
+ * spelling, `readEnvFlag`), for a controlled baseline measurement. Per-Page
+ * and grouped generation both ask here, so the two never disagree on it.
  */
 export function generationEvidenceEnabled(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): boolean {
-  return env.CODEWIKI_GENERATION_EVIDENCE !== "0";
+  return readEnvFlag("CODEWIKI_GENERATION_EVIDENCE", env.CODEWIKI_GENERATION_EVIDENCE, true);
 }
 
 /**

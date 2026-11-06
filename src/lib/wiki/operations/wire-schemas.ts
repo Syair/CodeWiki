@@ -12,11 +12,13 @@
 import { z } from "zod";
 import type { RefStatus } from "@/lib/drift/classify";
 import type { CoverageReport } from "@/lib/wiki/coverage/coverage";
-import { CHECKOUT_REFUSAL_CODES, SHA_PATTERN } from "@/lib/wiki/placement/checkout-refusal";
+import { STORED_SHA_PATTERN } from "@/lib/git-object-name";
+import { CHECKOUT_REFUSAL_CODES } from "@/lib/wiki/placement/checkout-refusal";
 import { REPAIR_ACTIONS, type FreshnessTone } from "@/lib/wiki/freshness/freshness-verdict";
 import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement/placement-summary";
-import { ROLES } from "@/lib/wiki/page/schema";
+import { CapabilitySchema, ROLES } from "@/lib/wiki/page/schema";
+import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
 
 /** True only when `A` and `B` are the same type, both ways. */
 export type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
@@ -31,7 +33,7 @@ export const RefStatusSchema = z.enum(REF_STATUSES);
 export const RepairActionSchema = z.enum(REPAIR_ACTIONS);
 export const CheckoutRemedySchema = z.enum(CHECKOUT_REMEDIES);
 
-export const ShaSchema = z.string().regex(SHA_PATTERN);
+export const ShaSchema = z.string().regex(STORED_SHA_PATTERN);
 
 /** A Page as results name it (ADR-0020): identity, title and its canonical URL. */
 export const PageRefSchema = z.object({
@@ -85,3 +87,21 @@ export const CheckoutRefusalFieldsShape = {
   values: z.array(z.string()).optional(),
   readAt: z.number().nullable().optional(),
 };
+
+/**
+ * A Capability as a caller writes one and a search returns one: the authored
+ * fields of {@link CapabilitySchema}, without the hashes CodeWiki stamps at
+ * capture and never takes from a caller (ADR-0025, ADR-0057).
+ */
+export const CapabilityWireSchema = CapabilitySchema.omit({ body_hash: true, signature_hash: true });
+
+/** A capability search hit: the Capability, where it is documented, and its drift. */
+export const CapabilityHitSchema = CapabilityWireSchema.extend({
+  page: z.object({ slug: z.string(), title: z.string() }),
+  score: z.number(),
+  stale: z.boolean(),
+  driftState: RefStatusSchema,
+  verifiable: z.boolean(),
+  checkoutBehind: z.boolean(),
+});
+true satisfies Same<z.infer<typeof CapabilityHitSchema>, CapabilityHit>;

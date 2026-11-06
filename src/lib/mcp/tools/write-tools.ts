@@ -13,7 +13,7 @@ import {
   revalidationOutcome,
   WIKI_WRITE_BUSY,
 } from "@/lib/wiki/refresh/refresh-failure";
-import { CheckoutRefusalFieldsShape, PageRefSchema } from "@/lib/wiki/operations/wire-schemas";
+import { CapabilityWireSchema, CheckoutRefusalFieldsShape, PageRefSchema } from "@/lib/wiki/operations/wire-schemas";
 import type { SavePageOutcome } from "@/lib/wiki/generation/save-page";
 import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
 import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
@@ -280,14 +280,10 @@ export function registerWriteTools(
             .describe("MDX body without frontmatter"),
           capabilities: z
             .array(
-              z.object({
-                path: z.string().min(1),
-                symbol: z.string().min(1),
-                purpose: z
-                  .string()
-                  .min(1)
-                  .describe("What it does, in the words a searcher would type"),
-                status: z.enum(["exported", "internal"]),
+              CapabilityWireSchema.extend({
+                purpose: CapabilityWireSchema.shape.purpose.describe(
+                  "What it does, in the words a searcher would type",
+                ),
               }),
             )
             .optional()

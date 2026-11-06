@@ -1,4 +1,11 @@
 /**
+ * The on/off and whole-number readers every other `CODEWIKI_*` setting takes
+ * its value through, under one spelling rule; dependency-free in bin/ so the
+ * launcher reads `CODEWIKI_NO_OPEN` the same way.
+ */
+export { FLAG_SPELLINGS, readEnvFlag, readEnvInt } from "../../../bin/env-flag.mjs";
+
+/**
  * Read an environment variable that gates a privilege, failing closed: a
  * blank or unset variable takes its `unset` reading, a recognized spelling
  * (trimmed, case-insensitive) its value, and anything else the `closed`
@@ -8,7 +15,8 @@
  * write gate keeps the gate closed (ADR-0059).
  *
  * The one parse behind `CODEWIKI_MCP_AUTHORITY`, `CODEWIKI_MCP_READONLY` and
- * `CODEWIKI_AUTHORITY`, so the three cannot read the same spelling three ways.
+ * `CODEWIKI_AUTHORITY`, so the three cannot read the same spelling three ways;
+ * an on/off gate accepts {@link FLAG_SPELLINGS}, as every flag does.
  */
 export function readFailClosedEnv<V>(
   name: string,

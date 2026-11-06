@@ -16,7 +16,7 @@
 
 import { realpath, stat } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
+import { gitCauseText, systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 import { containsPath, samePath, toPosixPath } from "@/lib/util/path";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 
@@ -79,7 +79,7 @@ function unknown(why: string, cause: "git" | "layout"): DeploymentShape {
 }
 
 function causeOf(answer: Extract<GitAnswer<unknown>, { ok: false }>): string {
-  return answer.cause === "git-timed-out" ? "git timed out" : "git failed";
+  return gitCauseText(answer.cause);
 }
 
 /**

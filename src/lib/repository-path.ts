@@ -20,7 +20,7 @@
 import { readdir, realpath } from "node:fs/promises";
 import { isAbsolute, join, normalize, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
-import { containsPath, toPosixPath } from "@/lib/util/path";
+import { containsPath, extensionOf, toPosixPath } from "@/lib/util/path";
 
 /** A lexical path after repository-relative normalization. */
 export function normalizeRepositoryPath(path: string): string | null {
@@ -235,12 +235,6 @@ type ContainedPathResult =
   | { ok: false; reason: "escapes-root" }
   | { ok: false; reason: "extension-not-allowed"; ext: string }
   | { ok: false; reason: "io-error"; error: NodeJS.ErrnoException };
-
-/** Lowercased extension including the dot, or `""` when there is none. */
-function extensionOf(path: string): string {
-  const dot = path.lastIndexOf(".");
-  return dot === -1 ? "" : path.slice(dot).toLowerCase();
-}
 
 /**
  * The containment gate three seams had each written out: a lexical rule, then

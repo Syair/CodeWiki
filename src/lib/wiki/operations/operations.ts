@@ -309,7 +309,7 @@ export async function listPageSlugs(target: WikiTarget): Promise<string[]> {
   return listSlugs(target.wikiDir);
 }
 
-export type DedupResult =
+type DedupResult =
   | {
       duplicate: true;
       page: PageRef;

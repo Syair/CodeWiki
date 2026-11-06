@@ -44,6 +44,7 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readEnvInt } from "@/lib/util/fail-closed-env";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, win32 } from "node:path";
@@ -64,7 +65,6 @@ import {
   refsDigestOf,
   REMOTE_PATTERN,
   resolveTrackingRef,
-  SHA_PATTERN,
   trunkRemoteFromEnv,
   shallowKeyOf,
   unanswered,
@@ -76,10 +76,13 @@ import {
 
 /** The shared vocabulary is this module's public surface too — see {@link ./git-internal}. */
 export {
+  FULL_SHA_PATTERN,
+  gitCauseText,
   isBranchName,
   isFullSha,
   isRevisionName,
   isSha,
+  STORED_SHA_PATTERN,
   TRUNK_REMOTE_ENV,
   type GitAnswer,
   type GitCause,
@@ -109,10 +112,10 @@ const HISTORY_TIMEOUT_MS = 120_000;
  * the default.
  */
 export function historyTimeoutMs(): number {
-  const raw = process.env[GIT_HISTORY_TIMEOUT_ENV]?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return HISTORY_TIMEOUT_MS;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1_000 ? value : HISTORY_TIMEOUT_MS;
+  return readEnvInt(GIT_HISTORY_TIMEOUT_ENV, process.env[GIT_HISTORY_TIMEOUT_ENV], {
+    fallback: HISTORY_TIMEOUT_MS,
+    min: 1_000,
+  });
 }
 
 /** {@link runGit} under {@link historyTimeoutMs}. */
@@ -393,7 +396,7 @@ export function indexFirstParentLine(commits: readonly string[]): FirstParentLin
     commits,
     lookup(value) {
       const needle = value.trim().toLowerCase();
-      if (!SHA_PATTERN.test(needle)) return { kind: "non-member" };
+      if (!isSha(needle)) return { kind: "non-member" };
       const exact = position.get(needle);
       if (exact !== undefined) return { kind: "member", full: needle, index: exact };
       sorted ??= [...position.keys()].sort();

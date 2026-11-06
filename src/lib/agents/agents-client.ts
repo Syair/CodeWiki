@@ -14,7 +14,7 @@ import { credentialClient, type CredentialClient } from "@/lib/credentials/crede
  * the server resolves no browser preference, and every route refuses an empty
  * string (`AgentSelectionFields`) — so absence is the only spelling the wire has.
  */
-export type AgentSelectionBody = {
+type AgentSelectionBody = {
   agentId?: string;
   model?: string;
   effort?: string;

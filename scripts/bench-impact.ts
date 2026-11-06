@@ -30,7 +30,7 @@ import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } 
 import { percentile } from "@/lib/bench/stats";
 import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/wiki/freshness/impact";
 import { gatherImpactInput } from "@/lib/wiki/freshness/impact-io";
-import { createSystemGit } from "@/lib/git";
+import { createSystemGit, STORED_SHA_PATTERN } from "@/lib/git";
 
 const execFile = promisify(execFileCb);
 /** Every preset but `default`, which plans the same as `closure-review`. */
@@ -41,8 +41,8 @@ const CASES_FILE = join("bench", "impact-cases.yaml");
 
 const caseSchema = z.object({
   id: z.string().min(1),
-  before: z.string().regex(/^[0-9a-f]{7,40}$/),
-  after: z.string().regex(/^[0-9a-f]{7,40}$/),
+  before: z.string().regex(STORED_SHA_PATTERN),
+  after: z.string().regex(STORED_SHA_PATTERN),
   covers: z.array(z.string()).min(1),
   note: z.string().min(1),
   gold: z.object({

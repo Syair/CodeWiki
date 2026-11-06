@@ -1,5 +1,5 @@
 import { mkdir, readFile } from "node:fs/promises";
-import { userStateDir } from "@/lib/util/user-state";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import { join } from "node:path";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { atomicReplace } from "@/lib/fs/atomic-file";
@@ -73,7 +73,7 @@ function onlyDisables(previous: DecisionSettings, next: DecisionSettings): boole
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {
   const validated = DecisionSettingsSchema.parse(value);
   const { provider, credential } = await decisionProviderStatus(validated);
-  await withCrossProcessLock(join(userStateDir(), ".locks", "decisions"), async () => {
+  await withCrossProcessLock(userStateLockDir("decisions"), async () => {
     if (decisionsEnabled(validated) && !credential.configured &&
       !onlyDisables(await readDecisionSettings(), validated)) {
       throw new OperationError("conflict", `Configure a ${provider.name} API key before enabling decision acceleration.`);
@@ -85,7 +85,7 @@ export async function saveDecisionSettings(value: DecisionSettings): Promise<voi
 
 /** Only bounded counters are persisted; never page content, prompts, or credentials. */
 export async function recordDecisionReview(report: DecisionReviewReport): Promise<void> {
-  await withCrossProcessLock(join(userStateDir(), ".locks", "decision-history"), async () => {
+  await withCrossProcessLock(userStateLockDir("decision-history"), async () => {
     const history = await readDecisionHistory();
     await mkdir(userStateDir(), { recursive: true });
     const safe = DecisionReviewReportSchema.parse(report);

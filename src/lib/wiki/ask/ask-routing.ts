@@ -15,6 +15,8 @@
  * of one Agent for one workflow, and widening it needs its own evidence.
  */
 
+import { readEnvFlag } from "@/lib/util/fail-closed-env";
+
 /**
  * Bumped whenever the decision function changes, since the policy object does
  * not capture the classifier. v1 is what the COD-208 study and evaluation ran
@@ -70,8 +72,12 @@ export function isFrozenAskConfiguration(requested: {
  * - `locate`: where something lives ("where is", "which function");
  * - `symbol`: what a named piece of code does or returns;
  * - `behavior`: how or why the system acts ("what happens", "how does").
+ *
+ * The one list: the benchmark annotates each question with one of these
+ * kinds, and `routedKinds` is calibrated on that annotation (ADR-0069).
  */
-type QuestionKind = "locate" | "symbol" | "behavior";
+export const QUESTION_KINDS = ["locate", "symbol", "behavior"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export type AskRoutingPolicy = {
   /** The kinds the evidence showed the routed configuration answers at the floor. */
@@ -114,12 +120,13 @@ export const DEFAULT_ASK_ROUTING_POLICY: Readonly<AskRoutingPolicy> = Object.fre
 });
 
 /**
- * Routing is on unless `CODEWIKI_ASK_ROUTING=off`, which reproduces the
+ * Routing is on unless `CODEWIKI_ASK_ROUTING=off` (or any off spelling,
+ * `readEnvFlag`), which reproduces the
  * pre-routing Ask exactly. It applies only when the caller asked for the
  * frozen configuration in the first place.
  */
 export function askRoutingEnabled(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  return env.CODEWIKI_ASK_ROUTING !== "off";
+  return readEnvFlag("CODEWIKI_ASK_ROUTING", env.CODEWIKI_ASK_ROUTING, true);
 }
 
 export type AskRoutingInput = {

@@ -36,7 +36,7 @@
 import { join } from "node:path";
 import { pageEvidenceValues } from "@/lib/drift/baseline";
 import { frontmatterBlock, readFrontmatterScalar, splitPageRaw } from "@/lib/wiki/page/frontmatter";
-import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { gitCauseText, mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
@@ -195,9 +195,8 @@ function isGitCause(cause: Extract<Placement, { class: "unknown" }>["cause"]): c
 function causeText(cause: GitCause, stamp: string): string {
   switch (cause) {
     case "git-timed-out":
-      return "git timed out";
     case "git-failed":
-      return "git failed";
+      return gitCauseText(cause);
     case "no-head":
       return `${stamp} is not a commit this clone reaches`;
   }
@@ -603,7 +602,7 @@ export async function checkMonotoneCapture(input: {
         message:
           `Git could not read whether ${facts.tracking.ref} was fetched since this ` +
           `Missing-evidence confirmation's refusal was read (${
-            fetched.cause === "git-timed-out" ? "git timed out" : "git failed"
+            gitCauseText(fetched.cause)
           }), so CodeWiki cannot accept it (ADR-0059). Nothing was written. Retry.`,
       },
     };

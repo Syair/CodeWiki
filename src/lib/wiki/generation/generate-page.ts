@@ -624,10 +624,7 @@ async function runGenerationEngine(
     });
   }
 
-  let attempt = 1;
-  let source: string | null;
-  let complete = false;
-  let valid:
+  type Judgement =
     | { ok: true; errors: string[]; frontmatterTitle?: string }
     | { ok: false; errors: string[] };
 
@@ -680,25 +677,6 @@ async function runGenerationEngine(
     return stamped.ok ? canonicalizeGeneratedSource(stamped.source) : stamped;
   };
 
-  try {
-    if (opts.initialOutput) {
-      source = opts.initialOutput.source;
-      complete = opts.initialOutput.complete;
-    } else {
-      const r = await runOnce(firstPrompt);
-      source = r.source;
-      complete = r.complete;
-    }
-  } catch (err) {
-    if (isCancellation(err)) {
-      emit({ kind: "cancelled" });
-      return { ok: false, phase: "cancelled", errors: [], attempts: attempt, message: CANCELLED_MESSAGE };
-    }
-    const message = err instanceof Error ? err.message : String(err);
-    emit({ kind: "error", phase: "agent", message });
-    return { ok: false, phase: "agent", errors: [message], attempts: attempt, message };
-  }
-
   // Which row of the write-intent table this Page is accepted under: its
   // authoring rules feed the one retry (ADR-0007) exactly as Publication will
   // judge the final bytes.
@@ -709,7 +687,7 @@ async function runGenerationEngine(
     : "generate";
   const tryValidate = async (
     src: string,
-  ): Promise<{ ok: true; errors: string[]; frontmatterTitle?: string } | { ok: false; errors: string[] }> => {
+  ): Promise<Judgement> => {
     emit({ kind: "phase", phase: "validating" });
     try {
       const accepted = await checkAcceptance(intentKind, src, {
@@ -728,64 +706,88 @@ async function runGenerationEngine(
     }
   };
 
-  if (!source) {
-    valid = { ok: false, errors: ["Could not extract MDX from agent output."] };
-  } else if (!complete) {
-    valid = {
-      ok: false,
-      errors: [
-        `Agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. Regenerate the complete page and place that marker after the closing MDX fence.`,
-      ],
-    };
-  } else {
-    const canonical = await timing.measure("references", () => codeOwnedThenCanonical(source!), attempt);
-    if (!canonical.ok) {
-      valid = canonical;
-    } else {
-      source = canonical.source;
-      valid = await timing.measure("validation", () => tryValidate(source!), attempt);
-    }
-  }
-
-  if (!valid.ok) {
-    emit({ kind: "validation-error", attempt, errors: valid.errors });
-    attempt = 2;
-    const retryPrompt = buildPageRetryPrompt({
-      firstPrompt,
-      errors: valid.errors,
-      rejectedSource: source,
-    });
+  /**
+   * One attempt: run the Agent (or take the output it already produced), then
+   * judge what it wrote — extracted, complete, stamped and canonical, accepted.
+   * Both sides of the one validation retry (ADR-0007) are this function, so a
+   * cancel, an Agent failure and a judgement are reported the same way on
+   * either; only a retry's own failure wording names it as the retry.
+   */
+  const runAttempt = async (
+    attempt: number,
+    input: string | { source: string | null; complete: boolean },
+  ): Promise<
+    | { done: GenerateExecutionResult }
+    | { source: string | null; judgement: Judgement }
+  > => {
+    let output: { source: string | null; complete: boolean };
     try {
-      const r = await runOnce(retryPrompt);
-      source = r.source;
-      complete = r.complete;
+      output = typeof input === "string" ? await runOnce(input) : input;
     } catch (err) {
       if (isCancellation(err)) {
-        return { ok: false, phase: "cancelled", errors: [], attempts: attempt, message: CANCELLED_MESSAGE };
+        emit({ kind: "cancelled" });
+        return {
+          done: { ok: false, phase: "cancelled", errors: [], attempts: attempt, message: CANCELLED_MESSAGE },
+        };
       }
       const message = err instanceof Error ? err.message : String(err);
       emit({ kind: "error", phase: "agent", message });
-      return { ok: false, phase: "agent", errors: [message], attempts: attempt, message };
+      return { done: { ok: false, phase: "agent", errors: [message], attempts: attempt, message } };
     }
-    if (!source) {
-      valid = { ok: false, errors: ["Retry: could not extract MDX from agent output."] };
-    } else if (!complete) {
-      valid = {
-        ok: false,
-        errors: [
-          `Retry: agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. The incomplete source was preserved but not written.`,
-        ],
+    const isRetry = attempt > 1;
+    const extracted = output.source;
+    if (!extracted) {
+      return {
+        source: null,
+        judgement: {
+          ok: false,
+          errors: [
+            isRetry
+              ? "Retry: could not extract MDX from agent output."
+              : "Could not extract MDX from agent output.",
+          ],
+        },
       };
-    } else {
-      const canonical = await timing.measure("references", () => codeOwnedThenCanonical(source!), attempt);
-      if (!canonical.ok) {
-        valid = canonical;
-      } else {
-        source = canonical.source;
-        valid = await timing.measure("validation", () => tryValidate(source!), attempt);
-      }
     }
+    if (!output.complete) {
+      return {
+        source: extracted,
+        judgement: {
+          ok: false,
+          errors: [
+            isRetry
+              ? `Retry: agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. The incomplete source was preserved but not written.`
+              : `Agent output did not end with ${CODEWIKI_PAGE_COMPLETE}. Regenerate the complete page and place that marker after the closing MDX fence.`,
+          ],
+        },
+      };
+    }
+    const canonical = await timing.measure("references", () => codeOwnedThenCanonical(extracted), attempt);
+    if (!canonical.ok) return { source: extracted, judgement: canonical };
+    return {
+      source: canonical.source,
+      judgement: await timing.measure("validation", () => tryValidate(canonical.source), attempt),
+    };
+  };
+
+  let attempt = 1;
+  let outcome = await runAttempt(attempt, opts.initialOutput ?? firstPrompt);
+  if ("done" in outcome) return outcome.done;
+  if (!outcome.judgement.ok) {
+    emit({ kind: "validation-error", attempt, errors: outcome.judgement.errors });
+    attempt = 2;
+    outcome = await runAttempt(
+      attempt,
+      buildPageRetryPrompt({
+        firstPrompt,
+        errors: outcome.judgement.errors,
+        rejectedSource: outcome.source,
+      }),
+    );
+    if ("done" in outcome) return outcome.done;
   }
+  let { source } = outcome;
+  const valid = outcome.judgement;
 
   if (!valid.ok || !source) {
     const errors = valid.ok ? [] : valid.errors;

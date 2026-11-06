@@ -1,3 +1,4 @@
+import { isSha } from "@/lib/git-object-name";
 import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";
 
@@ -25,11 +26,8 @@ const FIXED_FACTS: CloneFacts = {
   identityError: null,
 };
 
-/** The shape placement asks git about: hex, 4 to 64 characters. */
-const SHA_SHAPED = /^[0-9a-f]{4,64}$/;
-
 function fixedClass(value: string): Placement {
-  return SHA_SHAPED.test(value.toLowerCase())
+  return isSha(value)
     ? { class: "line", full: value, line: "local" }
     : { class: "unknown", cause: "malformed" };
 }

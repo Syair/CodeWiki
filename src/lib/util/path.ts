@@ -17,6 +17,19 @@ export function toPosixPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
+/**
+ * Lowercased extension of a path's file name, including the dot; "" when it
+ * has none. A dotfile (`.ts`) has none, and a dot in a directory name is not
+ * the file's: the one rule the extension table (`code/extensions`) and the
+ * containment gate that admits by it (`repository-path`) both read, so the
+ * gate cannot open a file the table rejects.
+ */
+export function extensionOf(path: string): string {
+  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+  const dot = name.lastIndexOf(".");
+  return dot <= 0 ? "" : name.slice(dot).toLowerCase();
+}
+
 // Path identity (CASE_INSENSITIVE_FS, pathIdentity, samePath, containsPath)
 // is dependency-free ESM beside the bins, which compare paths before any
 // bundle loads; this module is its home for the library.

@@ -31,7 +31,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { OperationError } from "@/lib/outcome";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
-import { userStateDir } from "@/lib/util/user-state";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export type Project = {
@@ -95,7 +95,7 @@ export type EnrichedRegistry = {
 // Resolved per call, like every store under the user-state dir, so a moved
 // HOME moves the registry with it.
 const configPath = () => join(userStateDir(), "config.json");
-const registryLockDir = () => join(userStateDir(), ".locks", "registry");
+const registryLockDir = () => userStateLockDir("registry");
 
 const EMPTY: Registry = { projects: [], currentPath: null };
 

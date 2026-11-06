@@ -15,6 +15,8 @@
 
 import { mkdir, readFile, stat } from "node:fs/promises";
 import {
+  FULL_SHA_PATTERN,
+  gitCauseText,
   isBranchName,
   systemGit,
   type GitCause,
@@ -50,9 +52,6 @@ export type CodeRootReading =
   | { kind: "valid"; value: string }
   | { kind: "invalid"; raw: unknown };
 
-/** A recorded code.root: a full SHA-1 or SHA-256 name, lowercase as git prints it. */
-const CODE_ROOT_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-
 /**
  * Read `code.root` from a policy already read from disk. A `code` that is not
  * an object, or a `root` that is not a full lowercase sha, is `invalid`: an
@@ -67,7 +66,7 @@ export function readCodeRoot(policy: Partial<WikiPolicy> | null): CodeRootReadin
   }
   const root: unknown = (code as { root?: unknown }).root;
   if (root === undefined) return { kind: "absent" };
-  return typeof root === "string" && CODE_ROOT_PATTERN.test(root)
+  return typeof root === "string" && FULL_SHA_PATTERN.test(root)
     ? { kind: "valid", value: root }
     : { kind: "invalid", raw: root };
 }
@@ -319,7 +318,7 @@ export async function resolveTrunk(opts: ResolveTrunkInput): Promise<TrunkResolu
   const unanswered = (cause: GitCause, what: string): TrunkResolution => ({
     ok: false,
     error:
-      `Git could not ${what} in ${opts.cwd} (${cause === "git-timed-out" ? "git timed out" : "git failed"}), ` +
+      `Git could not ${what} in ${opts.cwd} (${gitCauseText(cause)}), ` +
       `so the trunk cannot be resolved this time. Retry.`,
     notFound: false,
     unanswered: cause,

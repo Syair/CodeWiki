@@ -417,7 +417,7 @@ describe("runAskTurn", () => {
     expect(() => readFileSync(toolset!.cli!.mcpConfigPath)).toThrow(/ENOENT/);
   });
 
-  it("pins the spawned Live endpoint to unattended authority, whatever CI says (ADR-0059)", async () => {
+  it("spawns its Live endpoint read-only and Unattended, whatever CI says (ADR-0052, ADR-0059)", async () => {
     const { config } = await mcpTurn();
     const servers = Object.values(
       (config as { mcpServers: Record<string, { env: Record<string, string> }> }).mcpServers,
@@ -426,6 +426,7 @@ describe("runAskTurn", () => {
     expect(servers[0].env).toMatchObject({
       CODEWIKI_TARGET: cwd,
       CODEWIKI_WIKI_DIR: wikiDir,
+      CODEWIKI_MCP_READONLY: "1",
       CODEWIKI_MCP_AUTHORITY: "unattended",
     });
   });

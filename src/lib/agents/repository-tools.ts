@@ -1,10 +1,10 @@
 import { realpath, stat } from "node:fs/promises";
-import { extname, relative, resolve } from "node:path";
+import { relative, resolve } from "node:path";
+import { sourceExtension } from "@/lib/code/extensions";
 import type { GitPort } from "@/lib/git";
 import type { AgentToolObservation, AgentToolOutcome } from "./agent";
 import { systemGit } from "@/lib/git";
 import {
-  ALLOWED_SOURCE_EXTENSIONS,
   MAX_LINES,
   openSourceWindow,
   readSourceText,
@@ -184,7 +184,7 @@ function result(value: unknown): string {
 }
 
 function searchable(path: string): boolean {
-  return ALLOWED_SOURCE_EXTENSIONS.has(extname(path).toLowerCase());
+  return sourceExtension(path) !== undefined;
 }
 
 /** True when `file` is `entry` itself or lives under `entry` as a directory. */

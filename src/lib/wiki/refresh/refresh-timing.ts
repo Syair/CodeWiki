@@ -26,13 +26,11 @@
 
 import { decorateAgent, type Agent } from "@/lib/agents/agent";
 import { persistTimingReport, timingReportId } from "@/lib/wiki/generation/generation-timing";
+import { refreshTimingDir } from "@/lib/wiki/store/layout";
 
 type RefreshPhase = "prepare" | "agent" | "validate" | "publish";
 
 type PhaseTotals = Record<RefreshPhase, number>;
-
-/** Folder under the wiki cache dir; a sibling of `generation-runs`. */
-const REFRESH_TIMING_FOLDER = "refresh-runs";
 
 /** Groups kept per report. The route caps a run at 500 Pages, i.e. 167 groups. */
 const MAX_GROUP_REPORTS = 200;
@@ -247,7 +245,7 @@ export function createRefreshTiming(input: {
       report.outcomes = tally(outcomes);
       // Groups finish concurrently; the report reads in dispatch order.
       report.groups.sort((left, right) => left.index - right.index);
-      await persistTimingReport(input.wikiDir, REFRESH_TIMING_FOLDER, id, report);
+      await persistTimingReport(input.wikiDir, refreshTimingDir(input.wikiDir), id, report);
     },
   };
 }

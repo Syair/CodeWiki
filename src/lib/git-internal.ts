@@ -14,20 +14,9 @@
 
 import { createHash } from "node:crypto";
 
-/**
- * An abbreviated-or-full git object name — the only shape allowed onto a git
- * argv. Shas arrive from `.codewiki/*.mdx` frontmatter, i.e. from whatever
- * repo the user pointed CodeWiki at, and an argv element beginning with `-` is
- * still an *option* to git no matter that no shell saw it: a
- * `generated_at_sha` of `--output=<path>` makes `git diff` truncate that path.
- * Hex-only admits no option token at all. Four is git's own minimum
- * abbreviation length, so nothing this rejects could have resolved anyway.
- */
-export const SHA_PATTERN = /^[0-9a-f]{4,64}$/i;
+import { isFullSha } from "./git-object-name";
 
-export function isSha(sha: string): boolean {
-  return SHA_PATTERN.test(sha);
-}
+export { FULL_SHA_PATTERN, isFullSha, isSha, STORED_SHA_PATTERN } from "./git-object-name";
 
 /**
  * A revision name a person typed (`origin/main`, `HEAD~3`, a sha), allowed
@@ -36,20 +25,6 @@ export function isSha(sha: string): boolean {
  */
 export function isRevisionName(revision: string): boolean {
   return revision !== "" && !revision.startsWith("-") && !/[\s\0]/.test(revision);
-}
-
-/**
- * A full object name: 40 hex digits (SHA-1) or 64 (SHA-256). The placement
- * primitives take nothing shorter. A stored abbreviation is a value placement
- * has not resolved yet, and git would resolve it against every object in the
- * store, reachable or not; placement resolves it against a first-parent line
- * or the reachable set first and hands git only the full name git printed
- * (ADR-0059: no stored sha reaches argv unplaced).
- */
-const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
-
-export function isFullSha(sha: string): boolean {
-  return FULL_SHA_PATTERN.test(sha);
 }
 
 /**
@@ -140,6 +115,16 @@ export function unanswered(result: Extract<GitRun, { ok: false }>): GitUnanswere
 
 /** Why git could not answer a probe: {@link GitAnswer}'s failure causes. */
 export type GitCause = GitUnanswered["cause"];
+
+const GIT_CAUSE_TEXT: Record<GitCause, string> = {
+  "git-timed-out": "git timed out",
+  "git-failed": "git failed",
+};
+
+/** How a message names a {@link GitCause}: one table, so a new cause cannot read as another. */
+export function gitCauseText(cause: GitCause): string {
+  return GIT_CAUSE_TEXT[cause];
+}
 
 /**
  * A clone's **Tracking ref** for its trunk, or why it cannot be named. `ref`

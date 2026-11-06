@@ -1,3 +1,4 @@
+import { readEnvInt } from "@/lib/util/fail-closed-env";
 import { decorateAgent, type Agent } from "./agent";
 import { AgentCancelledError } from "./cancellation";
 import { acquireCapacity, CapacityWaitAborted } from "@/lib/util/keyed-capacity";
@@ -57,6 +58,7 @@ export function capacityLimitedAgent(
 }
 
 export function configuredAgentCapacity(): number {
-  const parsed = Number.parseInt(process.env.CODEWIKI_AGENT_CONCURRENCY ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : DEFAULT_GLOBAL_AGENT_CAPACITY;
+  return readEnvInt("CODEWIKI_AGENT_CONCURRENCY", process.env.CODEWIKI_AGENT_CONCURRENCY, {
+    fallback: DEFAULT_GLOBAL_AGENT_CAPACITY,
+  });
 }

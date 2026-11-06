@@ -8,6 +8,7 @@ import type { DecisionSettings } from "@/lib/decisions/settings";
 import { recordDecisionReview } from "@/lib/decisions/store";
 import { sha256Hex, shortSha } from "@/lib/util/hash";
 import { boundScoutSliceEvidence, serializeScoutSliceEvidence, type PlanningSlice } from "./planning-slices";
+import { scoutContextDecisionsDir } from "@/lib/wiki/store/layout";
 import { versionedArtifact } from "@/lib/wiki/store/versioned-artifact";
 
 /** Existing page identities remain visible for deduplication, even if their prose is irrelevant. */
@@ -49,7 +50,7 @@ export async function prepareScoutContext(input: {
   const key = sha256Hex(JSON.stringify({ provider: input.settings.provider, model: input.settings.model,
     policy, request, originalEvidence: boundScoutSliceEvidence(input.slice), evidenceHash: input.evidenceHash }));
   const artifact = input.cacheDir ? versionedArtifact({
-    path: join(input.cacheDir, "context-decisions", `${shortSha(input.slice.id)}.json`),
+    path: join(scoutContextDecisionsDir(input.cacheDir), `${shortSha(input.slice.id)}.json`),
     version: 1, schema: cacheSchema, accept: (raw) => raw.length < 4_096,
   }) : undefined;
   const cached = await artifact?.read((entry) => entry.key === key &&

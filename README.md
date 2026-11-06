@@ -93,7 +93,7 @@ npx @syair/codewiki /absolute/path/to/repo --port 3010
 npx @syair/codewiki /absolute/path/to/repo --no-open
 ```
 
-`--port` names the first port to try; the shim walks forward until it finds a free one. `--no-open` prints the URL instead of launching a browser, as does setting `CODEWIKI_NO_OPEN` to any value. Browser opening is also suppressed automatically on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so a headless or WSL session prints the URL rather than hanging on `xdg-open`.
+`--port` names the first port to try; the shim walks forward until it finds a free one. `--no-open` prints the URL instead of launching a browser, as does setting `CODEWIKI_NO_OPEN=1`. Every on/off `CODEWIKI_*` variable reads the same spellings, trimmed and in any case: `1`, `true`, `yes` or `on` for on, `0`, `false`, `no` or `off` for off; any other value keeps the default and warns. Browser opening is also suppressed automatically on Linux when neither `DISPLAY` nor `WAYLAND_DISPLAY` is set, so a headless or WSL session prints the URL rather than hanging on `xdg-open`.
 
 The shim forwards its environment to the server, so `CODEWIKI_TARGET` seeds the target when no path argument is given, and `CODEWIKI_WIKI_DIR` reaches the server process. Note that the app resolves its own wiki directory from the project registry (including a project's `outputPath` override), so `CODEWIKI_WIKI_DIR` is the binding honored by the headless surfaces — `codewiki-mcp` and `codewiki-drift-nudge` — where it must be an absolute path paired with an absolute `CODEWIKI_TARGET`.
 
