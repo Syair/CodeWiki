@@ -56,7 +56,7 @@ describe("buildForest", () => {
   });
 
   it("does not mutate the pages it was given", () => {
-    // It is memoized on `pages` identity now, so re-sorting the caller's array
+    // It is memoized on `pages` identity, so re-sorting the caller's array
     // in place would make a second call disagree with the first.
     const pages = [
       page({ slug: "b", type: "module" }),
@@ -107,7 +107,7 @@ describe("filterPages", () => {
 });
 
 /**
- * COD-199 — the Sidebar's two ancestor walks and the Planning Brief's now read
+ * COD-199 — the Sidebar's two ancestor walks and the Planning Brief's read
  * one traversal policy, so what the reader sees expanded and what the Planning
  * Agent is told about a Page's lineage are the same chain.
  */

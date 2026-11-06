@@ -80,9 +80,9 @@ export function SelectionToolbar({
 
   // Capture a selection inside the article.
   //
-  // `mouseup` alone meant the toolbar existed only for a mouse: selecting with
-  // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all, so
-  // ADR-0014's two actions were unreachable from the keyboard. `keyup` covers
+  // `mouseup` alone would make the toolbar mouse-only: selecting with
+  // Shift-Arrow, or Ctrl-A inside the article, fires no mouse event at all,
+  // leaving ADR-0014's two actions unreachable from the keyboard. `keyup` covers
   // the deliberate case and `selectionchange` the rest (a caret drag, a
   // programmatic selection, Select-All from a menu).
   //

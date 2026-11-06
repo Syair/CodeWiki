@@ -457,8 +457,8 @@ export function ProjectSwitcher({ initial }: Props) {
 }
 
 /**
- * The confirmation `window.confirm` used to give: same question, but as a real
- * dialog — focus moves into it, Escape and Cancel both dismiss, Tab stays
+ * The removal confirmation as a real dialog rather than `window.confirm`:
+ * focus moves into it, Escape and Cancel both dismiss, Tab stays
  * inside, and focus returns to the trash button that opened it.
  */
 function RemoveProjectDialog({

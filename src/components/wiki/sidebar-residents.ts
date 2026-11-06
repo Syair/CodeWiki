@@ -104,10 +104,10 @@ export function useResidentConsolidationDue(input: {
  * Follow Planning state so the nav button can offer "Resume planning →" when a
  * run is in flight.
  *
- * This rail is resident on every wiki route, so a flat 5s interval was a
- * request every five seconds for the entire time the app was open — in a
+ * This rail is resident on every wiki route, so a flat 5s interval would be a
+ * request every five seconds for the entire time the app is open — in a
  * background tab, on an idle wiki, forever, to learn "still idle" (AUD-014).
- * Two things fix that without losing responsiveness where it matters:
+ * Two rules avoid that without losing responsiveness where it matters:
  *
  *   - Nothing polls while the tab is hidden. A hidden tab cannot show the
  *     button, and the state is re-read the moment it comes back.

@@ -4,7 +4,7 @@ import { planUrl } from "@/lib/wiki/page/page-url";
 
 /**
  * Round-2 deepening affordance (ADR-0022, COD-40/COD-71). Shown only on Area
- * overview pages. As of COD-71 this no longer generates immediately: it enters
+ * overview pages. It does not generate immediately (COD-71): it enters
  * the shared Plan review workflow (`/wiki/plan?scope=area`), where the server
  * derives the Area's non-Documented files from live Coverage, proposes detail
  * pages, and the user reviews before any generation runs. Approved pages are

@@ -147,7 +147,7 @@ describe("RegenerateModal Code freshness", () => {
   });
 
   it("reads a 12-character HEAD and a 7-character anchor of one commit as one commit", () => {
-    // HEAD now arrives at the basis label's length; the anchor is stored short.
+    // HEAD arrives at the basis label's length; the anchor is stored short.
     renderModal({ anchorSha: "784ade4", revalidated: false, headSha: "784ade4f0a1b" });
 
     expect(panelValue("Current HEAD")).toHaveTextContent("784ade4f0a1b");

@@ -58,9 +58,9 @@ const COMMAND_GROUP_LABEL = "Commands";
 /**
  * Non-search destinations the palette offers.
  *
- * Ask was reachable only from its floating button, which is the least
- * discoverable control in the reader (ADR-0052 asks for a synthesis surface, not
- * a hidden one). It navigates like every other palette row rather than raising
+ * Ask is listed because its floating button is the least discoverable control
+ * in the reader (ADR-0052 asks for a synthesis surface, not a hidden one). It
+ * navigates like every other palette row rather than raising
  * the overlay: the palette's whole vocabulary is "pick a place, go there", and
  * the chord in `keys` is the affordance for readers who want the panel instead.
  *

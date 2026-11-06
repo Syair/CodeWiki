@@ -71,10 +71,10 @@ function PageLink({
       {/* A Category reads as a section header, not a page: a small icon +
           bolder title set it apart from the ordinary 3px type tick (ADR-0032). */}
       {roleOf(page) === "category" ? (
-        // Decorative: an `aria-label` here named the icon *inside* the link,
-        // so the row's accessible name led with "Category" before the title it
-        // is actually about. The icon is hidden and the role is spoken as
-        // visually-hidden text after the title instead.
+        // Decorative: an `aria-label` here would name the icon *inside* the
+        // link, so the row's accessible name would lead with "Category" before
+        // the title it is actually about. The icon is hidden and the role is
+        // spoken as visually-hidden text after the title instead.
         <Boxes
           className="size-3.5 shrink-0 text-violet-500 dark:text-violet-400"
           aria-hidden="true"
@@ -312,9 +312,9 @@ export function WikiSidebar({
       </div>
       {mobileOpen ? (
         // Tap-outside-to-close, and nothing more. Kept out of the accessibility
-        // tree on purpose: exposed as a button it was a second control with the
-        // same name as the X inside the drawer, so assistive tech offered two
-        // identical "Close wiki navigation" targets. A keyboard user closes with
+        // tree on purpose: exposed as a button it would be a second control with
+        // the same name as the X inside the drawer, so assistive tech would offer
+        // two identical "Close wiki navigation" targets. A keyboard user closes with
         // Escape or that X; this exists for the thumb.
         <button
           type="button"
@@ -400,9 +400,9 @@ export function WikiSidebar({
           <span className="flex-1 truncate">
             Drift{" "}
             {/* Plain `text-muted-foreground`, not a /70 of it: muted already
-                sits at 4.6:1 on the sidebar, and knocking it down took this to
-                2.9:1 — the axe scan's only finding, on every route, since this
-                rail is on all of them. */}
+                sits at 4.6:1 on the sidebar, and knocking it down takes this to
+                2.9:1 — an axe finding on every route, since this rail is on
+                all of them. */}
             <span className="font-normal text-muted-foreground">
               · Freshness
             </span>

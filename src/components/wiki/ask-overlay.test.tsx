@@ -195,8 +195,8 @@ describe("AskOverlay", () => {
   });
 
   /**
-   * ADR-0052's discoverability problem: the floating button was the only way
-   * in. It stays, but the chord and the palette's Ask command both have to
+   * ADR-0052's discoverability problem: the floating button alone is too
+   * hidden a way in. It stays, but the chord and the open event both have to
    * raise the same panel — and neither may fire on `/wiki/ask`, where the page
    * itself owns the conversation.
    */

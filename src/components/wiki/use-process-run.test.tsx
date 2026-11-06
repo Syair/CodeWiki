@@ -11,11 +11,10 @@ import {
 } from "./use-process-run";
 
 /**
- * COD-196 — the lifecycle contract every process-owned run surface now shares.
- * Generation, Categorization, and Drift batch refresh each used to own a copy
- * of this, and disagreed: Drift tolerated zero dropped polls where the others
- * tolerated five. These tests are the contract; the feature tests cover only
- * how each maps a snapshot into its own view.
+ * COD-196 — the lifecycle contract every process-owned run surface shares:
+ * Generation, Categorization, and Drift batch refresh. These tests are the
+ * contract; the feature tests cover only how each maps a snapshot into its
+ * own view.
  */
 
 type Snapshot = { id: string; phase: RunPhase; note?: string };

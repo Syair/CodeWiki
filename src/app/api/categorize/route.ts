@@ -27,9 +27,8 @@ type Body = {
  * operation writes Pages and the derived Routing map directly to the selected
  * project's wiki; git remains the undo.
  *
- * The run outlives this request, so navigating away no longer discards it: the
- * control polls GET below and reattaches. The old synchronous response is gone
- * because there was nowhere to put a result the caller might never collect.
+ * The run outlives this request, so navigating away does not discard it: the
+ * control polls GET below and reattaches.
  */
 export async function POST(req: Request) {
   return handle(async () => {

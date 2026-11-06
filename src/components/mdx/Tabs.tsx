@@ -12,8 +12,7 @@ type TabProps = MdxProps<"Tab">;
 
 export function Tab(props: TabProps): null {
   void props;
-  // Tab is a marker component — Tabs reads its props directly. Returning null
-  // means Tab is never rendered outside a <Tabs> parent.
+  // Tab is a marker component — Tabs reads its props directly.
   return null;
 }
 

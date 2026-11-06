@@ -42,7 +42,7 @@ export async function GET(req: Request) {
   });
 }
 
-/** Explicit cancellation replaces accidental request-disconnect cancellation. */
+/** Cancellation is explicit: a request disconnect does not stop the run. */
 export async function DELETE(req: Request) {
   return handle(async () => {
     const url = new URL(req.url);

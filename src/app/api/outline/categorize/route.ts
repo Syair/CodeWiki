@@ -24,8 +24,8 @@ const Body = z.object({
  *
  * Distinct from `/api/categorize`, which categorizes a wiki with no run in
  * view: this one is run-scoped, so it clears the Summary's notice and re-points
- * the "Back to wiki" landing when the pass mints a new shelf. Like that route,
- * it runs the pass to completion inside the request.
+ * the "Back to wiki" landing when the pass mints a new shelf. Unlike that
+ * route's process-owned run, it runs the pass to completion inside the request.
  */
 export async function POST(req: Request) {
   return handle(async () => {

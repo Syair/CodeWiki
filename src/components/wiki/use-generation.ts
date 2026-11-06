@@ -28,9 +28,8 @@ const DETACHED: GenOutcome = {
  * One generation run as React state, backed by the process-owned store
  * (COD-195). Transport, reattachment, polling tolerance, eviction, and
  * cancellation belong to `useProcessRun` (COD-196); this Adapter maps the
- * snapshot into what a modal renders — `progress`, unchanged from the
- * streaming implementation because the server folds events with the same
- * reducer — and resolves the promise `run` handed out.
+ * snapshot into what a modal renders — `progress`, which the server folds
+ * from the run's events — and resolves the promise `run` handed out.
  *
  * The run outlives this hook. Unmounting stops the polling, not the agent —
  * navigate away and back and the reattach picks the run back up mid-flight,

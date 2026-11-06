@@ -2,7 +2,7 @@
 
 /**
  * Markdown-lite for **Ask** answers (ADR-0052). Agents write plain markdown;
- * rendering it raw put literal `**` and backticks in front of the reader.
+ * rendering it raw would put literal `**` and backticks in front of the reader.
  *
  * Deliberately not the MDX pipeline: answers are transient agent text, not
  * authored Pages — no components, no HTML, no links (Page links arrive

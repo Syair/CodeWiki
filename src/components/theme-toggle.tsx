@@ -57,8 +57,8 @@ export function ThemeToggle() {
 
   // Reconcile <html> with whatever the store now says. `choose` applies its own
   // pick, but a `storage` event from another tab changes this snapshot without
-  // going through it — without this the toggle's icon flipped while the page
-  // stayed in the old theme. Idempotent, and the boot script has already set the
+  // going through it — without this the toggle's icon flips while the page
+  // stays in the old theme. Idempotent, and the boot script has already set the
   // same class before first paint, so this never causes a flash.
   useEffect(() => {
     apply(theme);

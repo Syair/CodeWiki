@@ -4,8 +4,7 @@ import { clickUntil } from "./helpers";
 /**
  * Journey — the maintenance surfaces. ADR-0041 calls Drift "the one
  * maintenance surface"; Coverage, the Coverage Map, Model setup, and Ask sit
- * alongside it, and none of the five had any browser-level coverage before
- * this spec. Each check here is content-agnostic (no page is addressed by
+ * alongside it. Each check here is content-agnostic (no page is addressed by
  * title) and agent-agnostic (no assertion requires `claude`/`codex`/DeepSeek
  * to be installed or configured) — these routes render and behave the same
  * whether or not a coding Agent is on PATH.
@@ -170,7 +169,7 @@ test.describe("Model setup", () => {
     // Not environment-managed: the key form renders, whether or not a key is
     // already stored. Interaction: focus the field without entering
     // anything into it — this exercises the control without ever typing a
-    // credential (the task forbids that).
+    // credential (this suite must never type one).
     // The field's label reads "API key" the first time and "Replace stored
     // key" once one is already saved — match on "key" so either state works.
     // Scoped to the DeepSeek region: the Decision acceleration section below

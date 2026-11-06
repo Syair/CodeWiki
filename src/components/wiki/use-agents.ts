@@ -38,8 +38,7 @@ export async function fetchAgents(rescan = false): Promise<Agent[]> {
   const result = await readAgents({ rescan });
   if (!result.ok) {
     throw new Error(
-      // The bare status line was the whole message before; keep naming
-      // detection so the surfaced string still says what failed.
+      // Name detection, so the surfaced string says what failed.
       result.status === undefined
         ? result.error
         : `Agent detection failed (${result.status})`,

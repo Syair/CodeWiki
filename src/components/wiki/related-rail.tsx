@@ -78,13 +78,13 @@ export function RelatedRail({
  */
 function unitLabel(unit: string): string {
   const i = unit.lastIndexOf("#");
-  if (i === -1) return unit.split("/").pop() ?? unit; // whole file → basename
+  if (i === -1) return unit.split("/").pop() ?? unit;
   const frag = unit.slice(i + 1);
   if (/^L\d+-\d+$/.test(frag)) {
     const base = unit.slice(0, i).split("/").pop() ?? unit.slice(0, i);
-    return `${base}:${frag.slice(1)}`; // line range → file:start-end
+    return `${base}:${frag.slice(1)}`;
   }
-  return frag; // symbol name
+  return frag;
 }
 
 /** Full, plain-English relatedness explanation for a row's hover title. */

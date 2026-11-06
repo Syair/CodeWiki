@@ -10,7 +10,7 @@ import { GenerateModal } from "./generate-modal";
  * The wiki's two global actions — search and "New page" — promoted into the
  * top app header (the nav-only sidebar holds views + the page tree). Search
  * dispatches the same event the command palette listens for; New page owns the
- * generate modal here so the sidebar no longer has to.
+ * generate modal here.
  */
 export function HeaderActions() {
   const [generateOpen, setGenerateOpen] = useState(false);

@@ -25,8 +25,8 @@ type Body = {
  * this body is caller-supplied, so an unbounded list is an unbounded run. The
  * legitimate caller is the drift dashboard's "refresh all stale", which sends
  * one slug per stale Page — so the bound has to sit far above a real wiki's
- * page count (this repo's own is 126) or it would break that flow. Anything
- * past it is a malformed or hostile request, not a large wiki.
+ * page count (this repo's own is in the low hundreds) or it would break that
+ * flow. Anything past it is a malformed or hostile request, not a large wiki.
  */
 const MAX_SLUGS = 500;
 
@@ -75,7 +75,7 @@ export async function GET(req: Request) {
   });
 }
 
-/** Explicit cancellation replaces accidental request-disconnect cancellation. */
+/** Cancellation is explicit: a request disconnect does not stop the run. */
 export async function DELETE(req: Request) {
   return handle(async () => {
     const url = new URL(req.url);

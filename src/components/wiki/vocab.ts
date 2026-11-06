@@ -2,9 +2,7 @@
  * The one place domain vocabulary maps to presentation. Every surface that
  * shows a drift state (CONTEXT.md "Freshness": Fresh/Stale/Broken + the
  * unchecked "unknown") or a page type imports these maps instead of
- * re-declaring them — before this file existed, four components each carried
- * their own copy and the `unknown` dot had drifted to three different
- * opacities.
+ * re-declaring them, so no two surfaces draw one state differently.
  *
  * Severity *ordering* is domain, not presentation: import
  * `REF_STATUS_SEVERITY` from `@/lib/drift` for sorting. The knowledge graph's
@@ -176,7 +174,7 @@ type PageTypeStyle = {
 
 /**
  * Each page type's colour, wherever it is drawn: the sidebar tick that lets
- * the eye group by kind without reading titles (the forest no longer groups
+ * the eye group by kind without reading titles (the forest does not group
  * by type, ADR-0013), Plan review's groups and badge, and the knowledge
  * graph's node fill. Deliberately clear of the freshness palette
  * (emerald/amber/rose/fuchsia), so a type colour is never misread as a drift

@@ -25,15 +25,9 @@ import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 /**
  * The client half of Planning (COD-198).
  *
- * The server side is one deep Module behind a handful of review-gated routes.
- * The client side was not: PlanShell held nine hand-written `fetch` calls, an
- * ETag ref, a self-scheduling poll, and — because each call site had made its
- * own choice — three different answers to "what happens when this fails". A
- * start refetched, an approve did not, and a Coverage start had its own catch
- * with its own message. Which recovery you got depended on which button you
- * pressed.
- *
- * One policy now, stated here:
+ * The server side is one deep Module behind a handful of review-gated routes;
+ * this hook is the client side, with one answer to "what happens when this
+ * fails" whichever button was pressed:
  *
  *   - **one request path per verb.** Default, Coverage, Area, and Discovery
  *     starts differ only by their tagged {@link PlanningIntent}, so they are
