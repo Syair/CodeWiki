@@ -330,7 +330,7 @@ function refreshGroupConcurrency(
   return Math.min(Math.max(1, capacity - 1), Math.max(1, wanted));
 }
 
-export type RevalidatePageOptions = {
+type RevalidatePageOptions = {
   slug: string;
   /** Only human or direct authority may Revalidate (ADR-0039, ADR-0059). */
   authority: CallerAuthority;

@@ -17,7 +17,7 @@ import type { GRAMMAR_WASM } from "./grammars.mjs";
 /** A language CodeWiki parses: one key of the grammar manifest. */
 export type LangId = keyof typeof GRAMMAR_WASM;
 
-export type SourceExtension = {
+type SourceExtension = {
   /** The grammar that parses it; absent = openable and citable by line, never parsed. */
   readonly grammar?: LangId;
   /** The highlighter language the reader renders it in (a Shiki id); absent renders plain text. */

@@ -53,7 +53,7 @@ import {
 import { StructuralRefusal } from "./publication-errors";
 
 /** Who a structural change acts for and where it writes: the same for every Page of it. */
-export type StructuralTarget = {
+type StructuralTarget = {
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
   wikiDir: string;
