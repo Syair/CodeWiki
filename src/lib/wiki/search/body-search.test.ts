@@ -523,10 +523,12 @@ describe("loadPageBodyCorpus", () => {
   });
 
   it("answers a blank query without loading anything", async () => {
-    const loadPages = vi.fn();
-    await expect(
-      pageBodyHits("/nowhere", "   ", {}),
-    ).resolves.toEqual([]);
-    expect(loadPages).not.toHaveBeenCalled();
+    await withWiki(async () => {
+      // A file where the wiki dir should be: any load of it fails.
+      const notADir = join(wikiDir, "not-a-dir");
+      await writeFile(notADir, "", "utf8");
+      await expect(pageBodyHits(notADir, "word")).rejects.toThrow();
+      await expect(pageBodyHits(notADir, "   ")).resolves.toEqual([]);
+    });
   });
 });

@@ -21,27 +21,6 @@ import { planUrl } from "@/lib/wiki/page/page-url";
 export const DIRECT_FILE_LIMIT = 36;
 const MAX_DRAWN_EDGES = 72;
 
-// Instrumentation is intentionally test-only: community grouping is pure, but
-// a drill-down should not rebuild its parent grouping as a hidden side effect.
-let communityGroupCallsForTests: number | null = null;
-
-export function _coverageMapCommunityGroupCallsForTests(reset = false): number {
-  if (reset) communityGroupCallsForTests = 0;
-  return communityGroupCallsForTests ?? 0;
-}
-
-export function _disableCoverageMapCommunityGroupCallsForTests(): void {
-  communityGroupCallsForTests = null;
-}
-
-/** Instrumentation for the one-pass membership build (COD-176). */
-let membershipPassesForTests: number | null = null;
-
-export function _coverageMapMembershipPassesForTests(reset = false): number {
-  if (reset) membershipPassesForTests = 0;
-  return membershipPassesForTests ?? 0;
-}
-
 type CoverageMapCounts = Record<CoverageTier, number>;
 export type CoverageMapTier = CoverageTier;
 type CoverageMapNodeKind =
@@ -139,7 +118,6 @@ function context(graph: CoverageGraph): MapContext {
   }
   // Node-to-file membership, built in **one** pass (COD-176), so opening any
   // level costs one walk of the file list, not one per Area.
-  if (membershipPassesForTests !== null) membershipPassesForTests += 1;
   const aggregateFiles = new Map<string, string[]>();
   aggregateFiles.set("outside:all", []);
   for (const areaId of areaEntries.keys()) aggregateFiles.set(`area:${areaId}`, []);
@@ -432,7 +410,6 @@ function communityGroups(
   parentId: string,
   paths: readonly string[],
 ): InternalNode[] {
-  if (communityGroupCallsForTests !== null) communityGroupCallsForTests += 1;
   const buckets: { key: string; files: string[] }[] = [];
   const split = (files: string[], depth: number) => {
     if (files.length <= DIRECT_FILE_LIMIT) {

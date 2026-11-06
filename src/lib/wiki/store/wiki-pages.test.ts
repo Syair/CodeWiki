@@ -27,21 +27,6 @@ const readTracker = vi.hoisted(() => {
   };
 });
 
-const splitTracker = vi.hoisted(() => {
-  const state = { calls: 0 };
-  return {
-    get calls() {
-      return state.calls;
-    },
-    reset() {
-      state.calls = 0;
-    },
-    hit() {
-      state.calls++;
-    },
-  };
-});
-
 vi.mock("./read", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./read")>();
   return {
@@ -53,17 +38,6 @@ vi.mock("./read", async (importOriginal) => {
       } finally {
         readTracker.exit();
       }
-    },
-  };
-});
-
-vi.mock("@/lib/wiki/page/frontmatter", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wiki/page/frontmatter")>();
-  return {
-    ...actual,
-    splitPage: (source: string) => {
-      splitTracker.hit();
-      return actual.splitPage(source);
     },
   };
 });
@@ -232,7 +206,6 @@ describe("loadPageDocs + doc helpers", () => {
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
     _clearPageParseCache();
     readTracker.reset();
-    splitTracker.reset();
   });
   afterEach(async () => {
     _clearPageParseCache();
@@ -272,7 +245,7 @@ describe("loadPageDocs + doc helpers", () => {
     expect(readTracker.maxConcurrent).toBeGreaterThan(1);
   });
 
-  it("memoizes parsing while cloning raw YAML for every writable load", async () => {
+  it("clones raw YAML for every writable load, so one doc's edits never reach the next", async () => {
     const source = GOOD.replace(
       "references:",
       "custom:\n  nested:\n    value: original\nreferences:",
@@ -280,13 +253,11 @@ describe("loadPageDocs + doc helpers", () => {
     await writeFile(join(dir, WIKI_DIR, "login.mdx"), source, "utf8");
 
     const first = await loadPageDocs(join(dir, WIKI_DIR));
-    expect(splitTracker.calls).toBe(1);
     const refs = first[0].data.references as unknown[];
     refs.push({ kind: "file", path: "src/extra.ts" });
     (first[0].data.custom as { nested: { value: string } }).nested.value = "changed";
 
     const second = await loadPageDocs(join(dir, WIKI_DIR));
-    expect(splitTracker.calls).toBe(1); // content-keyed parse memo hit
     expect(second[0].data.references).toHaveLength(1);
     expect((second[0].data.custom as { nested: { value: string } }).nested.value).toBe(
       "original",

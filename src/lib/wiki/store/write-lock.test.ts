@@ -5,7 +5,6 @@ import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross
 import { scratchDir } from "@/test/scratch-dir";
 import { WIKI_DIR, wikiWriteLockDir } from "./layout";
 import {
-  _setAfterLockAcquireForTests,
   withWikiCacheWrite,
   withWikiWrite,
   withWikiWriteOrBusy,
@@ -21,7 +20,6 @@ describe("wiki write lock", () => {
     await mkdir(wikiDir, { recursive: true });
   });
   afterEach(async () => {
-    _setAfterLockAcquireForTests(null);
     vi.restoreAllMocks();
     await rm(wikiWriteLockDir(wikiDir), { recursive: true, force: true });
     await rm(cwd, { recursive: true, force: true });
@@ -56,14 +54,13 @@ describe("wiki write lock", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const holder = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
     try {
-      const started = Date.now();
-      await expect(withWikiCacheWrite(wikiDir, async () => "rebuilt")).resolves.toBe("rebuilt");
-      expect(Date.now() - started).toBeLessThan(2_000);
+      // Ordered, not timed: the mutation starts waiting first, yet the rebuild
+      // gives up on the held lock and finishes while the mutation still waits.
       let settled = false;
       const write = withWikiWrite(wikiDir, async () => "written").finally(() => {
         settled = true;
       });
-      await new Promise((resolve) => setTimeout(resolve, 800));
+      await expect(withWikiCacheWrite(wikiDir, async () => "rebuilt")).resolves.toBe("rebuilt");
       expect(settled).toBe(false);
       await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
       await expect(write).resolves.toBe("written");
@@ -77,14 +74,6 @@ describe("wiki write lock", () => {
       withWikiWrite(wikiDir, async () => "nested", { waitMs: 0 }),
     );
     expect(result).toEqual({ ok: true, value: "nested" });
-  });
-
-  it("runs the test seam once per top-level lease, never for nested frames", async () => {
-    const hook = vi.fn();
-    _setAfterLockAcquireForTests(hook);
-    await withWikiWrite(wikiDir, () => withWikiWrite(wikiDir, async () => {}));
-    expect(hook).toHaveBeenCalledTimes(1);
-    expect(hook).toHaveBeenCalledWith(wikiDir);
   });
 
   it("leases several wiki dirs at once, busy when any is held", async () => {

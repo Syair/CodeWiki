@@ -50,7 +50,7 @@ import { WIKI_READ_TOOLS, type WikiReadTool } from "@/lib/wiki/operations/wiki-r
 
 /** Turns of history resent per invocation. Tool traces are never resent —
  * only questions, answers, and cited slugs, so the window stays cheap. */
-export const ASK_TRANSCRIPT_WINDOW = 6;
+const ASK_TRANSCRIPT_WINDOW = 6;
 /** Pages one answer may land on. */
 const MAX_ANSWER_PAGES = 8;
 /** Quotes one answer may carry. */
@@ -110,7 +110,7 @@ const MCP_SERVER_KEY = "codewiki";
  * (ADR-0052). */
 const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
 
-export const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
+const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
   (name) => `mcp__${MCP_SERVER_KEY}__${name}`,
 );
 
@@ -178,7 +178,7 @@ function parametersOf(input: z.ZodRawShape): Record<string, unknown> {
  * endpoint's, so the CLI transport's Agent and this one are told the same
  * things and held to the same limits.
  */
-export function buildAskToolset(target: WikiTarget): AgentToolset {
+function buildAskToolset(target: WikiTarget): AgentToolset {
   const byName = new Map<string, WikiReadTool>(
     WIKI_READ_TOOLS.map((tool) => [tool.name, tool as unknown as WikiReadTool]),
   );
@@ -230,7 +230,7 @@ export function buildAskToolset(target: WikiTarget): AgentToolset {
  * keeps the user's own MCP servers out of the run. Returns the config path
  * and a cleanup that best-effort deletes it.
  */
-export async function writeAskMcpConfig(target: {
+async function writeAskMcpConfig(target: {
   cwd: string;
   wikiDir: string;
   /** The CodeWiki app root (where dist/ and scripts/ live). */
@@ -290,7 +290,7 @@ const askResponseSchema = z.object({
 
 type AskResponse = z.infer<typeof askResponseSchema>;
 
-export function askWindow(turns: readonly AskTurn[]): AskTurn[] {
+function askWindow(turns: readonly AskTurn[]): AskTurn[] {
   return turns.slice(-ASK_TRANSCRIPT_WINDOW);
 }
 
@@ -330,7 +330,7 @@ const RESPONSE_CONTRACT = [
   "- If the wiki does not answer the question, say so in `answer`, return the closest pages, and do not guess.",
 ].join("\n");
 
-export function buildAskPrompt(input: {
+function buildAskPrompt(input: {
   question: string;
   window: readonly AskTurn[];
   map: RoutingMap | null;
@@ -399,7 +399,7 @@ function foldWhitespace(text: string): string {
  * whitespace-folded containment check against the same prose corpus
  * `search_wiki` serves.
  */
-export async function validateAskResponse(
+async function validateAskResponse(
   response: AskResponse,
   target: { cwd: string; wikiDir: string },
   map: RoutingMap | null,

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_PARAGRAPH_CHARS,
   MAX_UNSECTIONED_CHARS,
-  proseParagraphs,
   validatePageStructure,
 } from "./page-structure";
 
@@ -74,15 +73,20 @@ describe("validatePageStructure", () => {
     expect(validatePageStructure(body)).toEqual({ ok: true });
   });
 
-  it("measures a citation-dense sentence by its prose, not its markup", () => {
-    const dense =
-      "It builds the prompt with " +
-      '<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" /> and extracts with ' +
-      '<Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" />.';
-    const paragraphs = proseParagraphs(dense);
-    expect(paragraphs).toHaveLength(1);
-    expect(paragraphs[0]).not.toContain("<Citation");
-    expect(paragraphs[0]).toContain("It builds the prompt with");
+  it("measures a citation-dense paragraph by its prose, not its markup", () => {
+    const citations = Array.from(
+      { length: 12 },
+      (_, i) => `<Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt${i}" />`,
+    ).join(" and ");
+    const dense = `## S\n\nIt builds the prompt with ${citations}.`;
+    expect(dense.length).toBeGreaterThan(MAX_PARAGRAPH_CHARS);
+    expect(validatePageStructure(dense)).toEqual({ ok: true });
+
+    // The same markup around prose that is itself too long still fails, and
+    // the error quotes the prose, not the tag.
+    const long = validatePageStructure(`## S\n\n${prose(MAX_PARAGRAPH_CHARS + 50)} ${citations}`);
+    expect(long.ok).toBe(false);
+    if (!long.ok) expect(long.errors[0]).not.toContain("<Citation");
   });
 
   it("ignores frontmatter when measuring", () => {

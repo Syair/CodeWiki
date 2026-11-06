@@ -10,7 +10,6 @@ import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { stampingGit } from "@/test/stamping-git";
 import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests, fixedPlacement } from "@/lib/wiki/placement/evidence-placement";
-import { applyPolicyWrites } from "@/lib/wiki/placement/policy";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
@@ -30,13 +29,6 @@ import {
   type PublicationIntent,
   type PublicationIntentKind,
 } from "./publication";
-
-// Called through, so every write persists as it would; spied so a batch can
-// be seen to apply its detected policy exactly once.
-vi.mock("@/lib/wiki/placement/policy", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wiki/placement/policy")>();
-  return { ...actual, applyPolicyWrites: vi.fn(actual.applyPolicyWrites) };
-});
 
 const IDENTITY: PageIdentity = {
   id: "01TESTTESTTESTTESTTESTTEST",
@@ -1317,7 +1309,7 @@ describe("Publication", () => {
       expect(result.ok && result.page.policyWrites).toEqual({});
     });
 
-    it("applies a structural batch's detected trunk once, after its writes", async () => {
+    it("persists a structural batch's detected trunk once its writes land", async () => {
       const category = (id: string, title: string) => ({
         slug: title.toLowerCase(),
         source: draft({ title }),
@@ -1337,15 +1329,14 @@ describe("Publication", () => {
         { trunk: "main" },
         { trunk: "main" },
       ]);
-      vi.mocked(applyPolicyWrites).mockClear();
+      // Preparing writes nothing: the value waits for the batch.
+      await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
 
       await withStructuralChange(wikiDir, async () => ({
         change: { write: batch.pages },
         result: null,
       }));
 
-      expect(vi.mocked(applyPolicyWrites)).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(applyPolicyWrites)).toHaveBeenCalledWith(wikiDir, { trunk: "main" });
       expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({ trunk: "main" });
     });
 

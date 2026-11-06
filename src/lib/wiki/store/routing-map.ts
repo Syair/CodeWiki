@@ -162,13 +162,11 @@ const LegacyRoutingMapSchema = z.object({
  * callers can mutate the returned object. Retain only a few recent source
  * versions and clone every result so one consumer cannot poison another.
  */
-export const ROUTING_MAP_VALIDATION_CACHE_MAX = 16;
+const ROUTING_MAP_VALIDATION_CACHE_MAX = 16;
 const routingMapValidationCache = new LruMap<string, RoutingMapValidationCacheEntry>(
   ROUTING_MAP_VALIDATION_CACHE_MAX,
 );
-let routingMapValidationCalls = 0;
 const routingMapIndexMetadata = new WeakMap<RoutingMap, RoutingMapIndexMetadata>();
-let routingMapIndexPageVisits = 0;
 
 function buildRoutingMapIndexMetadata(
   map: RoutingMap,
@@ -176,7 +174,6 @@ function buildRoutingMapIndexMetadata(
   const byId = new Map<string, number>();
   const all = new Map<string, number[]>();
   for (let index = 0; index < map.pages.length; index++) {
-    routingMapIndexPageVisits++;
     const id = map.pages[index]?.id;
     if (!id) continue;
     const key = pageIdKey(id);
@@ -189,7 +186,6 @@ function buildRoutingMapIndexMetadata(
 }
 
 function validateRoutingMapSource(raw: string): RoutingMapValidationCacheEntry {
-  routingMapValidationCalls++;
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -239,29 +235,6 @@ export function parseRoutingMap(raw: string): RoutingMap | null {
   const cloned = structuredClone(parsed.map);
   if (parsed.index) routingMapIndexMetadata.set(cloned, parsed.index);
   return cloned;
-}
-
-/** Test/diagnostic hooks for exact-source validation cache behavior. */
-export function _clearRoutingMapValidationCache(): void {
-  routingMapValidationCache.clear();
-  routingMapValidationCalls = 0;
-}
-
-export function _routingMapValidationStatsForTests(): {
-  calls: number;
-  size: number;
-} {
-  return { calls: routingMapValidationCalls, size: routingMapValidationCache.size };
-}
-
-export function _clearRoutingMapIndexStatsForTests(): void {
-  routingMapIndexPageVisits = 0;
-}
-
-export function _routingMapIndexStatsForTests(): {
-  pageVisits: number;
-} {
-  return { pageVisits: routingMapIndexPageVisits };
 }
 
 /**

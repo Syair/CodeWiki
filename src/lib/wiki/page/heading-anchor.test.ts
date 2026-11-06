@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { extractH2Headings } from "@/lib/wiki/store/read";
-import { headingSlug, plainHeadingText } from "./heading-anchor";
+import { headingSlug } from "./heading-anchor";
 
 describe("headingSlug", () => {
   it("slugifies a plain heading", () => {
@@ -39,15 +39,12 @@ describe("headingSlug", () => {
   });
 });
 
-describe("plainHeadingText", () => {
-  it("leaves an unformatted heading alone", () => {
-    expect(plainHeadingText("Reading a page")).toBe("Reading a page");
-  });
-
-  it("does not eat an underscore inside an identifier", () => {
-    expect(plainHeadingText("`generated_at_sha` and drift")).toBe(
-      "generated_at_sha and drift",
-    );
+describe("headingSlug over inline markup", () => {
+  it("does not eat an underscore inside an identifier as emphasis", () => {
+    expect(headingSlug("`generated_at_sha` and drift")).toBe("generated-at-sha-and-drift");
+    expect(headingSlug("generated_at_sha and drift")).toBe("generated-at-sha-and-drift");
+    // A word-boundary underscore still delimits emphasis.
+    expect(headingSlug("_Why_ it drifts")).toBe("why-it-drifts");
   });
 });
 

@@ -112,7 +112,7 @@ export function rootId(parents: ParentIndex, id: string): string {
  * so one corruption yields one finding per looping node rather than one per
  * descendant.
  */
-export function isOnParentCycle(parents: ParentIndex, id: string): boolean {
+function isOnParentCycle(parents: ParentIndex, id: string): boolean {
   const seen = new Set<string>([id]);
   let cur = parents.get(id) ?? null;
   while (cur !== null) {

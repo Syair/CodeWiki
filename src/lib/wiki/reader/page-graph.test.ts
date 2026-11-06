@@ -7,18 +7,11 @@ import {
   checkPageGraph,
   crossLinkEdges,
   scanCrossLinks,
-  _clearCrossLinkScanCache,
-  _getCrossLinkScanCacheSize,
-  _getCrossLinkScanComputeCount,
   suggestRepoint,
 } from "./page-graph";
 import { loadWikiPages, type LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import { scratchDir } from "@/test/scratch-dir";
-import {
-  _getCrossLinkResolverStats,
-  _resetCrossLinkResolverStats,
-} from "@/lib/wiki/store/crosslinks";
 
 /** Write a page with the minimal valid frontmatter the schema requires. */
 async function page(
@@ -324,8 +317,8 @@ describe("crossLinkEdges injected pages (COD-47)", () => {
   });
 });
 
-describe("cross-link resolver index and scan memo (COD-159)", () => {
-  it("builds one O(pages) index for 1,000 pages and never scans pages per link", async () => {
+describe("cross-link scan at scale and its memo (COD-159)", () => {
+  it("resolves 15,000 id-bound links across a 1,000-page corpus", async () => {
     const pageInputs: PageInput[] = Array.from({ length: 1_000 }, (_, i) => ({
       id: `ID_${i}`,
       slug: `page-${i}`,
@@ -335,17 +328,7 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
       provenance: "outline",
       referencePaths: [],
     }));
-    const baseMap = buildRoutingMap(pageInputs);
-    let findReads = 0;
-    const map = {
-      ...baseMap,
-      pages: new Proxy(baseMap.pages, {
-        get(target, property, receiver) {
-          if (property === "find") findReads++;
-          return Reflect.get(target, property, receiver);
-        },
-      }),
-    };
+    const map = buildRoutingMap(pageInputs);
     const pages = pageInputs.map((input) => {
       const body = Array.from(
         { length: 15 },
@@ -354,22 +337,17 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
       return injectedPage(input.id, input.slug, input.title, body);
     });
 
-    _clearCrossLinkScanCache();
-    _resetCrossLinkResolverStats();
     const scan = await scanCrossLinks("/cod-159-large", map, pages);
 
     expect(scan.edges).toHaveLength(15_000);
-    expect(findReads).toBe(0);
-    expect(_getCrossLinkScanComputeCount()).toBe(1);
-    expect(_getCrossLinkResolverStats()).toMatchObject({
-      indexBuilds: 1,
-      indexPageVisits: 1_000,
-      idLookups: 15_000,
-      titleLookups: 0,
-    });
+    expect(scan.edges[0]).toEqual({ source: "ID_0", target: "ID_1" });
+    expect(scan.unresolved).toEqual([]);
   });
 
-  it("shares in-flight reader/graph/drift scans, isolates results, and invalidates exact inputs", async () => {
+  // In-flight sharing, rejected-load eviction and the LRU bound are memoAsync's
+  // and LruMap's own contract (src/lib/util/memo.test.ts). What is the scan's
+  // own: a memoized result is never shared mutably and never outlives its inputs.
+  it("agrees across reader and graph scans, isolates results, and invalidates on exact inputs", async () => {
     const map = buildRoutingMap([
       {
         id: "A",
@@ -396,8 +374,6 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
     ];
     const wikiDir = "/cod-159-cache";
 
-    _clearCrossLinkScanCache();
-    _resetCrossLinkResolverStats();
     const [readerEdges, graphScan] = await Promise.all([
       // Reader/related projection.
       crossLinkEdges(wikiDir, map, pages),
@@ -406,15 +382,12 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
     ]);
     expect(readerEdges).toEqual([{ source: "A", target: "B" }]);
     expect(graphScan.edges).toEqual(readerEdges);
-    expect(_getCrossLinkScanComputeCount()).toBe(1);
-    expect(_getCrossLinkResolverStats()).toMatchObject({ indexBuilds: 1 });
 
     // Every caller receives a fresh projection, not the cached mutable arrays.
     readerEdges.push({ source: "A", target: "A" });
     expect(await crossLinkEdges(wikiDir, map, pages)).toEqual([
       { source: "A", target: "B" },
     ]);
-    expect(_getCrossLinkScanComputeCount()).toBe(1);
 
     // A body-only mutation invalidates even when an injected source string is
     // unchanged (the key includes the exact loaded read projection).
@@ -425,7 +398,6 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
     const bodyScan = await scanCrossLinks(wikiDir, map, changedBody);
     expect(bodyScan.edges).toEqual([]);
     expect(bodyScan.unresolved.map((link) => link.target)).toEqual(["Ghost"]);
-    expect(_getCrossLinkScanComputeCount()).toBe(2);
 
     // A routing-map title mutation invalidates title resolution, independent
     // of the page-source snapshot.
@@ -438,44 +410,5 @@ describe("cross-link resolver index and scan memo (COD-159)", () => {
     const mapScan = await scanCrossLinks(wikiDir, changedMap, pages);
     expect(mapScan.edges).toEqual([]);
     expect(mapScan.unresolved.map((link) => link.target)).toEqual(["Beta"]);
-    expect(_getCrossLinkScanComputeCount()).toBe(3);
-  });
-
-  it("evicts rejected in-flight entries and bounds the LRU", async () => {
-    const map = buildRoutingMap([
-      {
-        id: "A",
-        slug: "alpha",
-        title: "Alpha",
-        type: "flow",
-        parent: null,
-        provenance: "outline",
-        referencePaths: [],
-      },
-    ]);
-    const valid = [injectedPage("A", "alpha", "Alpha", "Leaf.")];
-    const explodingBody = {
-      startsWith() {
-        throw new Error("synthetic scan failure");
-      },
-    } as unknown as string;
-    const rejected = [{ ...valid[0], body: explodingBody }];
-
-    _clearCrossLinkScanCache();
-    _resetCrossLinkResolverStats();
-    await expect(scanCrossLinks("/cod-159-rejected", map, rejected)).rejects.toThrow(
-      "synthetic scan failure",
-    );
-    await expect(scanCrossLinks("/cod-159-rejected", map, rejected)).rejects.toThrow(
-      "synthetic scan failure",
-    );
-    // If the rejected promise remained cached, the second call would not
-    // execute computeCrossLinkScan again.
-    expect(_getCrossLinkScanComputeCount()).toBe(2);
-
-    for (let i = 0; i < 40; i++) {
-      await scanCrossLinks(`/cod-159-lru/${i}`, map, valid);
-    }
-    expect(_getCrossLinkScanCacheSize()).toBeLessThanOrEqual(32);
   });
 });

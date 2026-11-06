@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildRoutingMap } from "@/lib/wiki/store/routing-map";
-import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
-import {
-  DEFAULT_PAGE_ROUTE_DEPS,
-  resolvePageRequest,
-  type PageRouteDeps,
-} from "./page-route";
+import { resolvePageRequest, type PageRouteDeps } from "./page-route";
 
 const ID = "01KVX7VWB4F86C0BWZD2EKVRKK";
 const SLUG = "old-storage-name";
@@ -21,10 +16,6 @@ const SOURCE = [
 ].join("\n");
 
 describe("resolvePageRequest", () => {
-  it("uses the request-scoped cached corpus seam for fallback reads", () => {
-    expect(DEFAULT_PAGE_ROUTE_DEPS.loadCorpus).toBe(loadWikiPagesCached);
-  });
-
   it("resolves an id-bearing URL without scanning every page", async () => {
     const map = buildRoutingMap([
       {

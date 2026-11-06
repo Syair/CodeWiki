@@ -6,16 +6,9 @@ import { scratchDir } from "@/test/scratch-dir";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import type { WrittenPage } from "./publication";
 
-// Called through, and spied, so the batch's one rebuild can be counted.
+// Called through: the mock only reports another holder's lock as busy, which a
+// real holder would take a transaction's whole wait to produce.
 const lock = vi.hoisted(() => ({ busy: false }));
-vi.mock("@/lib/wiki/store/routing-map", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wiki/store/routing-map")>();
-  return {
-    ...actual,
-    writeRoutingMap: vi.fn(actual.writeRoutingMap),
-    reportRoutingMapRebuildFailure: vi.fn(),
-  };
-});
 vi.mock("@/lib/wiki/store/write-lock", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/wiki/store/write-lock")>();
   return {
@@ -26,7 +19,6 @@ vi.mock("@/lib/wiki/store/write-lock", async (importOriginal) => {
   };
 });
 
-const routing = await import("@/lib/wiki/store/routing-map");
 const { commitWikiBatch } = await import("./batch-commit");
 
 let cwd: string;
@@ -41,8 +33,12 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  vi.restoreAllMocks();
   await rm(cwd, { recursive: true, force: true });
 });
+
+/** A rebuild that cannot write: `index.json` is a directory. */
+const breakTheMap = () => mkdir(join(wikiDir, "index.json"), { recursive: true });
 
 const pages = async () => (await readdir(wikiDir)).filter((file) => file.endsWith(".mdx")).sort();
 
@@ -53,7 +49,7 @@ const create = (title: string) => async () => ({
 });
 
 describe("commitWikiBatch", () => {
-  it("lands every member's Page under one lock and rebuilds once", async () => {
+  it("lands every member's Page and publishes one map that holds them all", async () => {
     const result = await commitWikiBatch(wikiDir, ["Alpha", "Beta", "Gamma"].map(create));
 
     expect(result).toEqual({
@@ -61,8 +57,11 @@ describe("commitWikiBatch", () => {
       results: ["alpha", "beta", "gamma"].map((value) => ({ ok: true, value, changed: true })),
     });
     expect(await pages()).toEqual(["alpha.mdx", "beta.mdx", "gamma.mdx"]);
-    expect(routing.writeRoutingMap).toHaveBeenCalledTimes(1);
-    expect((await readCommittedRoutingMap(wikiDir))?.pages).toHaveLength(3);
+    expect((await readCommittedRoutingMap(wikiDir))?.pages.map((page) => page.slug)).toEqual([
+      "alpha",
+      "beta",
+      "gamma",
+    ]);
   });
 
   it("isolates one failed member and lands its siblings", async () => {
@@ -78,14 +77,17 @@ describe("commitWikiBatch", () => {
     if (!result.ok) return;
     expect(result.results.map((entry) => entry.ok)).toEqual([true, false, true]);
     expect(await pages()).toEqual(["alpha.mdx", "gamma.mdx"]);
-    expect(routing.writeRoutingMap).toHaveBeenCalledTimes(1);
+    expect((await readCommittedRoutingMap(wikiDir))?.pages.map((page) => page.slug)).toEqual([
+      "alpha",
+      "gamma",
+    ]);
   });
 
   it("records a member that decided against writing, and rebuilds nothing for it", async () => {
     const result = await commitWikiBatch(wikiDir, [async () => ({ page: null, value: "conflict" })]);
 
     expect(result).toEqual({ ok: true, results: [{ ok: true, value: "conflict", changed: false }] });
-    expect(routing.writeRoutingMap).not.toHaveBeenCalled();
+    expect(await readCommittedRoutingMap(wikiDir)).toBeNull();
   });
 
   it("returns busy without running a member", async () => {
@@ -98,16 +100,19 @@ describe("commitWikiBatch", () => {
   });
 
   it("surfaces a failed best-effort rebuild without failing the landed Pages", async () => {
-    vi.mocked(routing.writeRoutingMap).mockRejectedValueOnce(new Error("locked index"));
-    const result = await commitWikiBatch(wikiDir, [create("Alpha")]);
+    const reported = vi.spyOn(console, "error").mockImplementation(() => {});
+    // Broken once the member has prepared, so only the rebuild meets it.
+    const result = await commitWikiBatch(wikiDir, [
+      async () => {
+        const decision = await create("Alpha")();
+        await breakTheMap();
+        return decision;
+      },
+    ]);
 
     expect(result).toMatchObject({ ok: true });
     expect(await pages()).toEqual(["alpha.mdx"]);
-    expect(routing.reportRoutingMapRebuildFailure).toHaveBeenCalledWith(
-      "batch commit",
-      expect.any(Error),
-      undefined,
-    );
+    expect(reported).toHaveBeenCalledWith(expect.stringContaining("batch commit"), expect.any(Error));
   });
 
   it("reports a hook failure instead of marking the batch done, and still rebuilds what landed", async () => {
@@ -123,7 +128,6 @@ describe("commitWikiBatch", () => {
     ).resolves.toMatchObject({ ok: false, reason: "hook-error" });
     expect(afterMembers).toHaveBeenCalledTimes(1);
     expect(await pages()).toEqual([]);
-    expect(routing.writeRoutingMap).toHaveBeenCalledTimes(1);
     expect((await readCommittedRoutingMap(wikiDir))?.pages).toEqual([]);
     expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
   });

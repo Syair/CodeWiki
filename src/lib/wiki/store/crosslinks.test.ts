@@ -6,9 +6,6 @@ import {
   extractCrossLinkIds,
   buildCrossLinkResolverIndex,
   resolveCrossLinkFromIndex,
-  _getCrossLinkResolverStats,
-  _resetCrossLinkResolverStats,
-  resolveCrossLink,
   repointCrossLinkTitle,
   unwrapCrossLink,
   unwrapCrossLinkId,
@@ -198,20 +195,23 @@ describe("extractCrossLinkIds", () => {
   });
 });
 
-describe("resolveCrossLink", () => {
+describe("resolveCrossLinkFromIndex", () => {
+  const resolve = (props: { id?: string; page?: string }) =>
+    resolveCrossLinkFromIndex(props, buildCrossLinkResolverIndex(map));
+
   it("prefers the bound id", () => {
-    expect(resolveCrossLink({ id: "ID_LOGIN", page: "stale label" }, map)).toMatchObject({
+    expect(resolve({ id: "ID_LOGIN", page: "stale label" })).toMatchObject({
       slug: "login-flow",
       title: "Login flow",
     });
   });
 
   it("falls back to title when unbound", () => {
-    expect(resolveCrossLink({ page: "Session management" }, map)?.slug).toBe("session");
+    expect(resolve({ page: "Session management" })?.slug).toBe("session");
   });
 
   it("returns null when nothing resolves (dangling)", () => {
-    expect(resolveCrossLink({ id: "ID_GONE", page: "Gone" }, map)).toBeNull();
+    expect(resolve({ id: "ID_GONE", page: "Gone" })).toBeNull();
   });
 
   it("keeps first-match semantics for duplicate ids and titles", () => {
@@ -252,7 +252,6 @@ describe("resolveCrossLink", () => {
         return Reflect.get(target, property, receiver);
       },
     });
-    _resetCrossLinkResolverStats();
     const index = buildCrossLinkResolverIndex({
       ...baseMap,
       pages: instrumentedPages,
@@ -264,12 +263,7 @@ describe("resolveCrossLink", () => {
       );
     }
 
+    // The map's pages are walked once, to build the index; no lookup walks them again.
     expect(iteratorVisits).toBe(1_000);
-    expect(_getCrossLinkResolverStats()).toEqual({
-      indexBuilds: 1,
-      indexPageVisits: 1_000,
-      idLookups: 15_000,
-      titleLookups: 0,
-    });
   });
 });

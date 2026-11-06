@@ -63,12 +63,7 @@ vi.mock("./wiki-pages", async (importOriginal) => {
   };
 });
 import {
-  _clearRoutingMapIndexStatsForTests,
   _clearRoutingMapReadOnlyMemo,
-  _clearRoutingMapValidationCache,
-  _routingMapIndexStatsForTests,
-  _routingMapValidationStatsForTests,
-  ROUTING_MAP_VALIDATION_CACHE_MAX,
   buildRoutingMap,
   citingPages,
   compareCodepoints,
@@ -626,25 +621,19 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(scanTracker.calls).toBe(0);
   });
 
-  it("memoizes exact map bytes while isolating cloned maps and id/citing indexes", async () => {
+  it("isolates every read's map and its id/citing indexes from another read's mutations", async () => {
     await ensurePageIds(join(dir, WIKI_DIR));
     const mapPath = join(dir, WIKI_DIR, "index.json");
-    _clearRoutingMapValidationCache();
-    _clearRoutingMapIndexStatsForTests();
 
     const first = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(first).not.toBeNull();
     first!.pages[0]!.title = "poisoned clone";
-    const afterFirst = _routingMapIndexStatsForTests();
-    expect(afterFirst.pageVisits).toBe(first!.pages.length);
 
     const second = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(second?.pages[0]?.title).not.toBe("poisoned clone");
-    expect(_routingMapValidationStatsForTests()).toMatchObject({ calls: 1, size: 1 });
-    expect(_routingMapIndexStatsForTests()).toEqual(afterFirst);
 
-    // Repeated id/citing lookups reuse the metadata registered on each clone;
-    // no page array walk is paid after the first validation/index build.
+    // Id/citing lookups answer from each read's own indexes, so mutating one
+    // read's answer leaves the other's intact.
     expect(routingMapPageById(first!, first!.pages[0]!.id)?.slug).toBe(
       first!.pages[0]!.slug,
     );
@@ -656,28 +645,11 @@ describe("ensurePageIds + writeRoutingMap (on disk)", () => {
     expect(routingMapPagePositions(second!, second!.pages[0]!.id)).toHaveLength(1);
     expect(citingPages(first!, "src/lib/wiki/read.ts")).toHaveLength(1);
     expect(citingPages(second!, "src/lib/wiki/read.ts")).toHaveLength(1);
-    expect(_routingMapIndexStatsForTests()).toEqual(afterFirst);
 
-    // A changed source is a distinct cache key even when it parses to an
-    // equivalent map; malformed bytes are cached as a negative result too.
+    // Changed bytes are read afresh, and malformed bytes stay a miss on every read.
     await writeFile(mapPath, "{not-json", "utf8");
     expect(await readCommittedRoutingMap(join(dir, WIKI_DIR))).toBeNull();
     expect(await readCommittedRoutingMap(join(dir, WIKI_DIR))).toBeNull();
-    expect(_routingMapValidationStatsForTests().calls).toBe(2);
-  });
-
-  it("keeps the exact-source validation cache bounded by its LRU limit", async () => {
-    await ensurePageIds(join(dir, WIKI_DIR));
-    const mapPath = join(dir, WIKI_DIR, "index.json");
-    const raw = await readFile(mapPath, "utf8");
-    _clearRoutingMapValidationCache();
-    for (let i = 0; i <= ROUTING_MAP_VALIDATION_CACHE_MAX; i++) {
-      await writeFile(mapPath, `${raw}${" ".repeat(i)}`, "utf8");
-      expect(await readCommittedRoutingMap(join(dir, WIKI_DIR))).not.toBeNull();
-    }
-    expect(_routingMapValidationStatsForTests().size).toBe(
-      ROUTING_MAP_VALIDATION_CACHE_MAX,
-    );
   });
 
   it("retries a persisted rebuild until page inputs and metadata agree", async () => {

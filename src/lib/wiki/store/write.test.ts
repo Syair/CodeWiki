@@ -43,9 +43,7 @@ describe("resolveSlug", () => {
     expect(await resolveSlug("My Page", join(cwd, WIKI_DIR))).toBe("my-page-2");
   });
 
-  it("rejects titles that produce no usable slug characters", async () => {
-    // slugify falls back to "page", which is valid — but an empty string
-    // after an explicit invalid candidate should still throw cleanly.
+  it("falls back to the 'page' slug for a title with no usable slug characters", async () => {
     await expect(resolveSlug("", join(cwd, WIKI_DIR))).resolves.toBe("page");
   });
 
