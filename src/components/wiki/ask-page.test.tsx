@@ -5,18 +5,12 @@ import type { AskAnswer } from "@/lib/wiki/ask/ask";
 import { _resetAskConversation } from "./ask-store";
 import { AskPage } from "./ask-page";
 
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [],
-    agentId: "claude",
-    model: "sonnet",
-    effort: "medium",
-    setAgentId: () => {},
-    setModel: () => {},
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ agents: [], selection: { agentId: "claude", model: "sonnet", effort: "medium" } }),
+  };
+});
 
 const PAGE_A = {
   id: "p-a",

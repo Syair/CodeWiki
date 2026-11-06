@@ -13,10 +13,9 @@ import {
   Unlink,
   XCircle,
 } from "lucide-react";
-// Import the severity map from the pure classify module, not the `@/lib/drift`
-// barrel: the barrel re-exports repair.ts, which drags web-tree-sitter (a
-// node-only module) into this client bundle. Types are erased, so the type
-// imports below can stay on the barrel.
+// Values come only from the pure classify module: `check` and `repair` reach
+// web-tree-sitter (a node-only module), which must stay out of this client
+// bundle. Type imports are erased, so they may name any drift module.
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import type { DriftDashboardRow } from "@/lib/wiki/freshness/drift-payload";
@@ -49,7 +48,6 @@ import type { RefreshPageResult } from "@/lib/wiki/refresh/page-refresh";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh/refresh-run";
 import { describeRunLiveness, isRunInFlight } from "@/lib/runs/run-model";
 import { ageMs, formatAge, formatDuration } from "@/lib/format";
-import { agentSelectionBody } from "@/lib/agents/agents-client";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
@@ -124,9 +122,8 @@ export function DriftDashboard({
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const { agents, agentId, model, effort } = useAgents({
-    profile: "maintenance",
-  });
+  const choice = useAgents({ profile: "maintenance" });
+  const { agents, selection, canRun, unavailableReason } = choice;
   // Reattachment, poll-failure tolerance, eviction, cancellation, and
   // terminal-once are the shared process-run client (COD-196); this view only
   // decides what a snapshot looks like and what a finished run must refresh.
@@ -148,13 +145,7 @@ export function DriftDashboard({
   const runInFlight = refreshRun ? isRunInFlight(refreshRun.phase) : false;
   const running = process.running;
   const runMetrics = refreshRun?.metrics ?? null;
-  const activeRunAgent = refreshRun && runInFlight
-    ? {
-        id: refreshRun.agent.id,
-        model: refreshRun.agent.model ?? "",
-        effort: refreshRun.agent.effort ?? "",
-      }
-    : null;
+  const activeRunAgent = refreshRun && runInFlight ? refreshRun.agent : null;
   const { state: runState, errors: runErrors } = displayStateForRun(refreshRun);
 
   const sorted = [...pages].sort(
@@ -178,11 +169,9 @@ export function DriftDashboard({
   const stalePages = pages.filter((page) => bulkRefreshable(page.verdict));
 
   const runBulk = async (slugs: string[]) => {
-    if (running || !agentId || slugs.length === 0) return;
-    await process.start({ slugs, ...agentSelectionBody({ agentId, model, effort }) });
+    if (running || !canRun || slugs.length === 0) return;
+    await process.start({ slugs, agent: selection });
   };
-
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
 
   return (
     // Same scroll-container reasoning as model-setup.tsx: this is the route's
@@ -229,12 +218,10 @@ export function DriftDashboard({
             </span>
           ))}
           <span className="flex-1" />
-          {agentId ? (
+          {canRun ? (
             <AgentModelBadge
               agents={agents}
-              agentId={activeRunAgent?.id ?? agentId}
-              model={activeRunAgent?.model ?? model}
-              effort={activeRunAgent?.effort ?? effort}
+              selection={activeRunAgent ?? selection}
               prefix={running ? "Run" : "Using"}
             />
           ) : null}
@@ -242,7 +229,7 @@ export function DriftDashboard({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => setConfirmingBulk(true)}
-                disabled={!agentId || availableAgents.length === 0}
+                disabled={!canRun}
                 className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
@@ -294,9 +281,7 @@ export function DriftDashboard({
             </p>
             <AgentModelBadge
               agents={agents}
-              agentId={agentId}
-              model={model}
-              effort={effort}
+              selection={selection}
               prefix="Will use"
               className="mt-2"
             />
@@ -344,12 +329,10 @@ export function DriftDashboard({
           </div>
         )}
 
-        {agents !== null &&
-          availableAgents.length === 0 &&
+        {unavailableReason &&
           (stalePages.length > 0 || malformed.length > 0) && (
             <p className="mt-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-              No coding agents detected on PATH — install <code>claude</code> or{" "}
-              <code>codex</code> to refresh from here.
+              {unavailableReason}
             </p>
           )}
 
@@ -357,10 +340,7 @@ export function DriftDashboard({
             louder than any freshness state below. */}
         <MalformedSection
           malformed={malformed}
-          agents={agents}
-          agentId={agentId}
-          model={model}
-          effort={effort}
+          choice={choice}
           disabled={running}
           // The trunk a reformat's Missing-evidence confirmation names.
           trunk={trunk?.trunk ?? null}
@@ -381,8 +361,7 @@ export function DriftDashboard({
                 canRegen={
                   mayRefresh(p.verdict) &&
                   !running &&
-                  availableAgents.length > 0 &&
-                  !!agentId
+                  canRun
                 }
                 onRegen={() => runBulk([p.slug])}
                 wikiLocationBase={wikiLocationBase}
@@ -394,10 +373,7 @@ export function DriftDashboard({
         {pages.length > 0 && (
           <GraphHealthSection
             graph={graph}
-            agents={agents}
-            agentId={agentId}
-            model={model}
-            effort={effort}
+            choice={choice}
           />
         )}
       </div>

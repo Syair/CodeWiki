@@ -6,7 +6,7 @@
 
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { postJson, type ActionResult } from "@/lib/http/action-result";
-import { agentSelectionBody, type AgentSelectionBody } from "@/lib/agents/agents-client";
+import { agentSelectionBody } from "@/lib/agents/agents-client";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
 import type { RefreshRunSnapshot } from "./refresh-run";
@@ -72,7 +72,8 @@ export function runPageRefresh(
   );
 }
 
-export type PageBatchRefreshStart = { slugs: string[] } & AgentSelectionBody;
+/** A batch, with the Maintenance selection the surface shows. */
+export type PageBatchRefreshStart = { slugs: string[]; agent: AgentSelection };
 
 /**
  * Batch refresh is a process-owned run like generation and Categorization, so
@@ -83,7 +84,7 @@ export type PageBatchRefreshStart = { slugs: string[] } & AgentSelectionBody;
 export const pageBatchRefreshClient = createRunClient<
   RefreshRunSnapshot,
   PageBatchRefreshStart
->("/api/refresh/pages");
+>("/api/refresh/pages", ({ slugs, agent }) => ({ slugs, ...agentSelectionBody(agent) }));
 
 /**
  * Revalidate one Page. `confirmation` is a human's Missing-evidence

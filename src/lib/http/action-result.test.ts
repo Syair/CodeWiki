@@ -1,5 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import {
+  describeFailure,
   fetchJson,
   getJson,
   getJsonIfChanged,
@@ -165,5 +166,28 @@ describe("sharedRead", () => {
     const read = sharedRead(async () => ++calls);
     expect(await Promise.all([read(), read()])).toEqual([1, 1]);
     expect(await read()).toBe(2);
+  });
+});
+
+describe("describeFailure", () => {
+  it("keeps the server's own message", async () => {
+    const failure = await readActionResponse(json({ error: "Key rejected" }, 400));
+    expect(!failure.ok && describeFailure(failure, "Saving the API key")).toBe("Key rejected");
+  });
+
+  it("names the request when the server sent only a status", async () => {
+    const failure = await readActionResponse(new Response(null, { status: 502 }));
+    expect(!failure.ok && describeFailure(failure, "Saving the API key")).toBe(
+      "Saving the API key failed (502)",
+    );
+  });
+
+  it("names the request that never reached the server, and reads an abort as cancelled", () => {
+    expect(describeFailure({ ok: false, error: "Failed to fetch" }, "Agent detection")).toBe(
+      "Agent detection failed: Failed to fetch",
+    );
+    expect(
+      describeFailure({ ok: false, error: "Cancelled", aborted: true }, "Agent detection"),
+    ).toBe("Cancelled");
   });
 });

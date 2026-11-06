@@ -15,18 +15,12 @@ vi.mock("next/navigation", () => ({
 // The Agent selection is the "ask" feature profile's business, not this
 // overlay's — stubbed to a fixed choice so the cases below are about what gets
 // sent and rendered.
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [],
-    agentId: "claude",
-    model: "sonnet",
-    effort: "medium",
-    setAgentId: () => {},
-    setModel: () => {},
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ agents: [], selection: { agentId: "claude", model: "sonnet", effort: "medium" } }),
+  };
+});
 
 const PAGE = {
   id: "p-drift",

@@ -18,7 +18,7 @@ export function askQuestion(
   input: {
     question: string;
     transcript: AskTurn[];
-    agent: Partial<AgentSelection>;
+    agent: AgentSelection;
   },
   signal?: AbortSignal,
 ): Promise<ActionResult<AskResponse>> {

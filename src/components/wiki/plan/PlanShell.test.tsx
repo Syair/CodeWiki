@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { emptyUsage } from "@/lib/agents/token-usage";
-import type { OutlineStateSnapshot } from "./types";
 import { PlanShell } from "./PlanShell";
 import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * COD-198 — the Planning client Adapter, exercised through the actions a
@@ -20,23 +20,28 @@ vi.mock("next/navigation", () => ({
  * Both of PlanShell's Agent selections — planning and generation — come from
  * the one profile-resolving hook, so the mock supplies that shape.
  */
-const SELECTION = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
-vi.mock("../use-agents", () => ({
-  useAgentSettings: () => ({
-    agents: [{ id: "codex", available: true, models: [] }],
+vi.mock("../use-agents", async (importOriginal) => {
+  const { detectedAgent } = await import("@/test/agent-choice");
+  const selection = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
+  const settings: import("../use-agents").AgentSettings = {
+    agents: [detectedAgent()],
     selections: {
-      planning: SELECTION,
-      generation: SELECTION,
-      maintenance: SELECTION,
-      ask: SELECTION,
+      planning: selection,
+      generation: selection,
+      maintenance: selection,
+      ask: selection,
     },
     setAgentId: () => {},
     setModel: () => {},
     setEffort: () => {},
-    refreshAgents: async () => {},
+    refreshAgents: async () => null,
     loadError: null,
-  }),
-}));
+  };
+  return {
+    ...(await importOriginal<typeof import("../use-agents")>()),
+    useAgentSettings: () => settings,
+  };
+});
 
 function snapshot(over: Partial<OutlineStateSnapshot> = {}): OutlineStateSnapshot {
   return {

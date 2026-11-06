@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { emptyUsage } from "@/lib/agents/token-usage";
-import type { OutlineStateSnapshot } from "./types";
 import { ErrorView } from "./plan-shell-views";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * The error screen is the only place a failed run explains itself, and a failing

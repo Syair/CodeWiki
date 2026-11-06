@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { planUrl } from "@/lib/wiki/page/page-url";
+import { consolidateUrl, planUrl } from "@/lib/wiki/page/page-url";
 import { pct } from "@/lib/format";
 import { TIER_STYLE } from "./vocab";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
@@ -197,7 +197,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                   has drifted and re-clustering is due.
                 </p>
                 <Link
-                  href="/wiki/consolidate?refresh=areas"
+                  href={consolidateUrl("refresh-areas")}
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-amber-400 bg-background px-2.5 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted"
                 >
                   <RefreshCw className="size-3.5" />

@@ -4,19 +4,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { Cpu, Loader2, SlidersHorizontal } from "lucide-react";
 import { AGENTS } from "@/lib/agents/catalog";
+import type { AgentSelection } from "@/lib/agents/preferences";
 import { describeAgentSelection } from "@/lib/agents/selection-display";
+import type { RunAgentRef } from "@/lib/runs/run-model";
 import { AgentPicker } from "./agent-picker";
-import { useAgents, type Agent } from "./use-agents";
-
-type SelectionProps = {
-  agents: Agent[] | null;
-  agentId: string;
-  model: string;
-  effort: string;
-  setAgentId: (id: string) => void;
-  setModel: (model: string) => void;
-  setEffort: (effort: string) => void;
-};
+import { useAgents, type Agent, type AgentChoice } from "./use-agents";
 
 function displayFor(
   agents: readonly Agent[] | null | undefined,
@@ -32,27 +24,25 @@ function displayFor(
   );
 }
 
-/** Read-only identity for either the next global run or an immutable recorded
- * run. An unpinned CLI default is deliberately visible instead of "default". */
+/** Read-only identity for either the next run (a profile's
+ * {@link AgentSelection}) or an immutable recorded run ({@link RunAgentRef}).
+ * An unpinned CLI default is deliberately visible instead of "default". */
 export function AgentModelBadge({
   agents,
-  agentId,
-  model,
-  effort,
+  selection,
   prefix = "Using",
   framed = true,
   className = "",
 }: {
   agents?: readonly Agent[] | null;
-  agentId: string;
-  model: string | null | undefined;
-  effort?: string | null;
+  selection: AgentSelection | RunAgentRef;
   prefix?: string;
   framed?: boolean;
   className?: string;
 }) {
+  const agentId = "agentId" in selection ? selection.agentId : selection.id;
   if (!agentId) return null;
-  const display = displayFor(agents, agentId, model, effort);
+  const display = displayFor(agents, agentId, selection.model, selection.effort);
 
   return (
     <div
@@ -84,22 +74,18 @@ export function AgentModelBadge({
 /** Editable feature profile embedded in an invocation form. It starts compact
  * so every dialog says what will run without repeating the full picker. */
 export function AgentModelField({
-  agents,
-  agentId,
-  model,
-  effort,
-  setAgentId,
-  setModel,
-  setEffort,
+  choice,
   label,
   availableOnly = false,
   disabled = false,
-}: SelectionProps & {
+}: {
+  choice: AgentChoice;
   label?: string;
   availableOnly?: boolean;
   disabled?: boolean;
 }) {
   const [editing, setEditing] = useState(false);
+  const { agents, selection, set, canRun, unavailableReason } = choice;
 
   return (
     <div>
@@ -114,17 +100,11 @@ export function AgentModelField({
             <span className="flex items-center gap-2 text-xs text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" /> Detecting Agents…
             </span>
-          ) : agentId ? (
-            <AgentModelBadge
-              agents={agents}
-              agentId={agentId}
-              model={model}
-              effort={effort}
-              framed={false}
-            />
+          ) : canRun ? (
+            <AgentModelBadge agents={agents} selection={selection} framed={false} />
           ) : (
             <span className="text-xs text-amber-700 dark:text-amber-400">
-              No coding Agent available on PATH.
+              {unavailableReason}
             </span>
           )}
         </div>
@@ -142,13 +122,13 @@ export function AgentModelField({
         <div className="mt-2 rounded-md border border-border bg-background p-3">
           <AgentPicker
             agents={agents}
-            agentId={agentId}
-            onSelect={setAgentId}
+            agentId={selection.agentId}
+            onSelect={set.agent}
             availableOnly={availableOnly}
-            model={model}
-            onSelectModel={setModel}
-            effort={effort}
-            onSelectEffort={setEffort}
+            model={selection.model}
+            onSelectModel={set.model}
+            effort={selection.effort}
+            onSelectEffort={set.effort}
           />
           <p className="mt-2 text-[10px] text-muted-foreground">
             Saved for this feature. Changes apply to future CLI runs; an active
@@ -162,10 +142,10 @@ export function AgentModelField({
 
 /** Header summary and entry point for feature-scoped model setup. */
 export function GlobalAgentControl() {
-  const { agents, agentId, model, effort } = useAgents({
-    profile: "generation",
-  });
-  const display = agentId ? displayFor(agents, agentId, model, effort) : null;
+  const { agents, selection, canRun } = useAgents({ profile: "generation" });
+  const display = canRun
+    ? displayFor(agents, selection.agentId, selection.model, selection.effort)
+    : null;
 
   return (
     <Link

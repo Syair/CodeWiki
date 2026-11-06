@@ -14,10 +14,9 @@ import { readCoveragePlanResult } from "@/lib/wiki/planning/planning-client";
 import { planUrl } from "@/lib/wiki/page/page-url";
 import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
 import { BatchProgressView } from "./BatchProgressView";
-import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/planning/coverage-result";
-import type { Agent } from "../use-agents";
 import { ThroughputSummary } from "./ThroughputSummary";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /**
  * The summary state reuses the batch two-pane shell (BatchProgressView). For a
@@ -27,7 +26,8 @@ import { ThroughputSummary } from "./ThroughputSummary";
  */
 export function SummaryView(props: {
   state: OutlineStateSnapshot;
-  agent: Agent | null;
+  /** The Page writing Agent can run. */
+  canRun: boolean;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver: () => Promise<void>;
@@ -35,8 +35,8 @@ export function SummaryView(props: {
   /** Re-run the Category pass when this run's pass failed (ADR-0032). */
   onRetryCategorize?: () => Promise<void>;
 }) {
-  const { state, agent, onReplan, ...rest } = props;
-  const batchProps = { state, agent, ...rest };
+  const { state, canRun, onReplan, ...rest } = props;
+  const batchProps = { state, canRun, ...rest };
   if (state.outcome) {
     return (
       <div className="flex min-h-0 flex-1 flex-col">
@@ -67,7 +67,7 @@ export function SummaryView(props: {
       />
       <CoveragePlanResultPanel
         state={state}
-        canReplan={Boolean(agent && onReplan)}
+        canReplan={canRun && Boolean(onReplan)}
         onReplan={onReplan}
       />
       <BatchProgressView {...batchProps} />

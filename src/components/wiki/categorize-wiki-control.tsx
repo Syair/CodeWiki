@@ -8,7 +8,7 @@ import type {
   CategorizeRunResult,
   CategorizeRunSnapshot,
 } from "@/lib/wiki/categories/categorize-run-store";
-import { agentSelectionBody, type AgentSelectionBody } from "@/lib/agents/agents-client";
+import type { AgentSelection } from "@/lib/agents/preferences";
 import { categorizeRunClient } from "@/lib/wiki/categories/categorize-client";
 import { isRunInFlight } from "@/lib/runs/run-model";
 import { AgentModelBadge } from "./agent-model-control";
@@ -51,7 +51,7 @@ export function CategorizeWikiControl({
   onApplied?: () => void;
 } = {}) {
   const router = useRouter();
-  const { agents, agentId, model, effort, loadError } = useAgents({
+  const { agents, selection, canRun, unavailableReason } = useAgents({
     profile: "maintenance",
   });
   const onAppliedRef = useRef(onApplied);
@@ -62,7 +62,7 @@ export function CategorizeWikiControl({
   // Lifecycle — reattachment, poll tolerance, eviction, terminal-once — is the
   // shared process-run client (COD-196). What is left here is the mapping:
   // which snapshot means which button, and what an applied pass must refresh.
-  const process = useProcessRun<CategorizeRunSnapshot, AgentSelectionBody>({
+  const process = useProcessRun<CategorizeRunSnapshot, AgentSelection>({
     client: categorizeRunClient,
     label: "categorization run",
     onTerminal: (snapshot) => {
@@ -83,11 +83,11 @@ export function CategorizeWikiControl({
         : { kind: "idle" };
 
   const run = async () => {
-    if (!agentId) return;
-    await process.start(agentSelectionBody({ agentId, model, effort }));
+    if (!canRun) return;
+    await process.start(selection);
   };
 
-  const disabled = agents === null || !agentId || state.kind === "running";
+  const disabled = !canRun || state.kind === "running";
 
   return (
     <section
@@ -111,18 +111,16 @@ export function CategorizeWikiControl({
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" /> Detecting Maintenance Agent...
               </span>
-            ) : agentId ? (
+            ) : canRun ? (
               <AgentModelBadge
                 agents={agents}
-                agentId={agentId}
-                model={model}
-                effort={effort}
+                selection={selection}
                 prefix="Maintenance"
                 framed={false}
               />
             ) : (
               <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                No configured Agent is available.
+                {unavailableReason}
               </span>
             )}
             <Link
@@ -132,11 +130,6 @@ export function CategorizeWikiControl({
               Configure Model Setup
             </Link>
           </div>
-          {loadError ? (
-            <p className="mt-2 text-[11px] text-red-700 dark:text-red-300">
-              {loadError}
-            </p>
-          ) : null}
         </div>
 
         <button

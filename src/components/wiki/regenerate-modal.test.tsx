@@ -66,19 +66,13 @@ vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({
 }));
 // The dialog's Agent and generation hooks talk to API routes; these cases only
 // read what its Code freshness panel says about the Freshness anchor.
-vi.mock("./use-agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-agents")>()),
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    setAgentId: () => {},
-    model: "",
-    setModel: () => {},
-    effort: "",
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async (importOriginal) => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    ...(await importOriginal<typeof import("./use-agents")>()),
+    useAgents: () => stubAgentChoice(),
+  };
+});
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
   AgentModelField: () => <p>Agent picker</p>,

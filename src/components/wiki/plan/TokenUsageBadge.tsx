@@ -1,9 +1,9 @@
 "use client";
 
 import { Coins } from "lucide-react";
-import type { TokenUsage, TokenBucket } from "./types";
 
 import { formatTokens as fmt } from "@/lib/format";
+import type { TokenBucket, TokenUsage } from "@/lib/agents/token-usage";
 
 const bucketTotal = (b: TokenBucket) => b.promptTokens + b.outputTokens;
 

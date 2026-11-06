@@ -13,6 +13,7 @@ import {
   previewAreaRefreshRequest,
   type AreaRefreshResult,
 } from "@/lib/wiki/consolidation/consolidate-client";
+import { describeAgentSelection } from "@/lib/agents/selection-display";
 import { useAgents } from "../use-agents";
 import { StrategyCard } from "./refresh-areas-rows";
 import { RefreshPreviewView } from "./refresh-areas-preview-view";
@@ -50,7 +51,7 @@ function toggled(values: Set<string>, key: string): Set<string> {
 
 export function RefreshAreasView() {
   const router = useRouter();
-  const { agents, agentId, model, effort, loadError } = useAgents({
+  const { agents, selection, canRun, unavailableReason } = useAgents({
     profile: "maintenance",
   });
   const [strategy, setStrategy] = useState<AreaRefreshStrategy>("assign");
@@ -86,7 +87,7 @@ export function RefreshAreasView() {
     setState({ kind: "loading" });
     const parsed = await previewAreaRefreshRequest({
       strategy,
-      agent: agentId ? { agentId, model, effort } : null,
+      agent: canRun ? selection : null,
     });
     if (version !== requestVersionRef.current) return;
     if (!parsed.ok) {
@@ -165,10 +166,9 @@ export function RefreshAreasView() {
         <div className="text-xs text-muted-foreground">
           {agents === null
             ? "Detecting the Maintenance Agent..."
-            : agentId
-              ? `New Area naming: ${agentId}${model ? ` / ${model}` : " / CLI default"}${effort ? ` / ${effort}` : ""}`
-              : "No Maintenance Agent is available. Mechanical previews work unless a new Area needs a name."}
-          {loadError ? ` ${loadError}` : ""}
+            : canRun
+              ? `New Area naming: ${describeAgentSelection(agents, selection.agentId, selection.model, selection.effort).summary}`
+              : `${unavailableReason} Mechanical previews work unless a new Area needs a name.`}
         </div>
         <button
           type="button"

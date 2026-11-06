@@ -5,9 +5,10 @@
  * re-declaring them, so no two surfaces draw one state differently.
  *
  * Severity *ordering* is domain, not presentation: import
- * `REF_STATUS_SEVERITY` from `@/lib/drift` for sorting. The knowledge graph's
- * WebGL fills take each page type's hue as hex (sigma cannot read Tailwind
- * classes), so {@link PAGE_TYPE_STYLE} carries that too.
+ * `REF_STATUS_SEVERITY` from `@/lib/drift/classify` for sorting. Page-type
+ * *display* order is presentation, so it lives here ({@link PAGE_TYPE_ORDER}).
+ * The knowledge graph's WebGL fills take each page type's hue as hex (sigma
+ * cannot read Tailwind classes), so {@link PAGE_TYPE_STYLE} carries that too.
  */
 
 import { REF_STATUS_SEVERITY, type RefStatus } from "@/lib/drift/classify";
@@ -16,7 +17,7 @@ import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
 import type { GenPhase, GenUiPhase } from "@/lib/wiki/generation/gen-events";
 import type { LagUnknownCause } from "@/lib/wiki/freshness/lag";
 import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
-import type { PageType } from "@/lib/wiki/page/schema";
+import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
 
 /** Freshness dot per drift state. */
 export const STATE_DOT: Record<RefStatus, string> = {
@@ -150,13 +151,36 @@ export const LAG_UNKNOWN_CAUSE_NAME: Record<LagUnknownCause, string> = {
 export const MALFORMED_BADGE =
   "bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100";
 
-/** Display label per page type. */
 export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   flow: "Flow",
   overview: "Overview",
   module: "Module",
   glossary: "Glossary",
 };
+
+/**
+ * Where each page type sits wherever types are listed or sorted: the sidebar's
+ * roots and siblings, the graph's legend and filters, the Plan review's
+ * groups and type picker. A `Record`, so a new {@link PageType} does not
+ * compile until it is placed. Overview leads because Category and Area hubs
+ * are Overview Pages, and a reader navigates from a hub (ADR-0013 keeps type
+ * out of navigation's *structure*, not its sibling order); VISION's Flow-first
+ * priority is a generation bias, applied in the Outline prompt (ADR-0011).
+ */
+const PAGE_TYPE_RANK: Record<PageType, number> = {
+  overview: 0,
+  flow: 1,
+  module: 2,
+  glossary: 3,
+};
+
+/** Display order of two page types, for `Array.prototype.sort`. */
+export function comparePageTypes(a: PageType, b: PageType): number {
+  return PAGE_TYPE_RANK[a] - PAGE_TYPE_RANK[b];
+}
+
+/** Every page type, in display order. */
+export const PAGE_TYPE_ORDER: readonly PageType[] = [...PAGE_TYPES].sort(comparePageTypes);
 
 /** One page type's hue in every shape a surface draws it. */
 type PageTypeStyle = {

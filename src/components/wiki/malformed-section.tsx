@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileWarning, Loader2, Wrench } from "lucide-react";
 import type { MalformedPage } from "@/lib/wiki/store/format-health";
-import type { Agent } from "./use-agents";
+import type { AgentChoice } from "./use-agents";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceConfirm } from "./missing-evidence-step";
@@ -25,18 +25,13 @@ import { useReformat } from "./use-reformat";
  */
 export function MalformedSection({
   malformed,
-  agents,
-  agentId,
-  model,
-  effort,
+  choice,
   disabled,
   trunk = null,
 }: {
   malformed: MalformedPage[];
-  agents: Agent[] | null;
-  agentId: string;
-  model: string;
-  effort: string;
+  /** The Agent that reformats. */
+  choice: AgentChoice;
   /** True while the dashboard's bulk regen is running — don't compete. */
   disabled: boolean;
   /** The trunk a Missing-evidence confirmation names; null names "the trunk". */
@@ -45,7 +40,7 @@ export function MalformedSection({
   const router = useRouter();
   const reformatting = useReformat({
     slugs: malformed.map((p) => p.slug),
-    agent: { agentId, model, effort },
+    agent: choice.selection,
   });
   // A bulk reformat stops with the section: the run in flight carries on in
   // the store, but no further Page is started for a view nobody is watching.
@@ -57,8 +52,7 @@ export function MalformedSection({
     };
   }, []);
   const [bulkBusy, setBulkBusy] = useState(false);
-  const canReformat =
-    !!agentId && (agents?.some((a) => a.available) ?? false) && !disabled;
+  const canReformat = choice.canRun && !disabled;
   const activeSlug = reformatting.activeSlug;
 
   if (malformed.length === 0) return null;
@@ -88,12 +82,7 @@ export function MalformedSection({
         </p>
         <span className="flex-1" />
         {canReformat ? (
-          <AgentModelBadge
-            agents={agents}
-            agentId={agentId}
-            model={model}
-            effort={effort}
-          />
+          <AgentModelBadge agents={choice.agents} selection={choice.selection} />
         ) : null}
         {malformed.length > 1 && canReformat && (
           <button

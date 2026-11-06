@@ -196,7 +196,27 @@ function errorMessage(raw: string, parsed: unknown, status: number): string {
   }
   const trimmed = raw.trim();
   if (trimmed) return trimmed;
+  return bareStatus(status);
+}
+
+/** The message of a failure whose server sent no words of its own. */
+function bareStatus(status: number): string {
   return `Request failed (${status})`;
+}
+
+/**
+ * The one wording of a failed request for a person to read. The server's own
+ * message stands when it sent one, since a route's `{ error }` already says
+ * what went wrong; where it sent none — a bare status, or a request that
+ * never reached it — `what` names the request, so the reader is not left with
+ * "Request failed (500)" or "Failed to fetch". An abort reads as cancelled.
+ */
+export function describeFailure(failure: ActionFailure, what: string): string {
+  if (failure.aborted) return failure.error;
+  if (failure.status === undefined) return `${what} failed: ${failure.error}`;
+  return failure.error === bareStatus(failure.status)
+    ? `${what} failed (${failure.status})`
+    : failure.error;
 }
 
 function safeJson(raw: string): unknown {

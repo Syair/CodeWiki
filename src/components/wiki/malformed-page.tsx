@@ -38,19 +38,17 @@ export function MalformedPageView({
    */
   trunk?: string | null;
 }) {
-  const { agents, agentId, model, effort } = useAgents({
+  const { agents, selection, canRun: canReformat, unavailableReason } = useAgents({
     profile: "maintenance",
   });
   const { progress, running, reformat, errorFor, refusalFor, confirm } = useReformat({
     slugs: [slug],
-    agent: { agentId, model, effort },
+    agent: selection,
   });
   const error = errorFor(slug);
   const pending = refusalFor(slug);
   const [showSource, setShowSource] = useState(false);
 
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
-  const canReformat = !!agentId && availableAgents.length > 0;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -88,12 +86,10 @@ export function MalformedPageView({
           )}
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {agentId ? (
+            {canReformat ? (
               <AgentModelBadge
                 agents={agents}
-                agentId={progress.runAgent?.id ?? agentId}
-                model={progress.runAgent?.model ?? model}
-                effort={progress.runAgent?.effort ?? effort}
+                selection={progress.runAgent ?? selection}
                 prefix={running ? "Run" : "Using"}
               />
             ) : null}
@@ -136,11 +132,9 @@ export function MalformedPageView({
             </Link>
           </div>
 
-          {agents !== null && availableAgents.length === 0 && (
+          {unavailableReason && (
             <p className="mt-3 text-xs text-fuchsia-900/80 dark:text-fuchsia-100/80">
-              No coding agents detected on PATH — install <code>claude</code>{" "}
-              or <code>codex</code> to reformat from here, or fix the file by
-              hand.
+              {unavailableReason} You can also fix the file by hand.
             </p>
           )}
 

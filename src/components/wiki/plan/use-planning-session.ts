@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentSelection } from "@/lib/agents/preferences";
-import type { ActionResult } from "@/lib/http/action-result";
+import { describeFailure, type ActionResult } from "@/lib/http/action-result";
 import { isWorkingPhase } from "@/lib/wiki/planning/outline-phase";
 import {
   approvePlan,
@@ -20,7 +20,8 @@ import {
   type PlanningEditAction,
 } from "@/lib/wiki/planning/planning-client";
 import type { PlanningBatchPreset } from "@/lib/wiki/planning/planning-contract";
-import type { OutlineStateSnapshot, PlanningIntent } from "./types";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import type { PlanningIntent } from "@/lib/wiki/page/page-url";
 
 /**
  * The client half of Planning (COD-198).
@@ -89,17 +90,17 @@ type PlanningSession = {
   decide: (action: PlanningDecisionAction) => Promise<boolean>;
 };
 
-/** What a start is called when its network attempt never reached the server. */
-function startFailureMessage(intent: PlanningIntent): string {
+/** What a start is called when its failure names the request. */
+function startRequestName(intent: PlanningIntent): string {
   switch (intent.kind) {
     case "coverage":
-      return "Couldn’t start Coverage planning.";
+      return "Starting Coverage planning";
     case "area":
-      return "Couldn’t start Area planning.";
+      return "Starting Area planning";
     case "discovery":
-      return "Couldn’t start Discovery planning.";
+      return "Starting Discovery planning";
     default:
-      return "Couldn’t start planning.";
+      return "Starting planning";
   }
 }
 
@@ -138,11 +139,7 @@ export function usePlanningSession(): PlanningSession {
         // the first one, surface a retryable state instead of spinning
         // forever on the loading screen.
         if (stateRef.current) return;
-        setLoadError(
-          failure.status === undefined
-            ? "Unable to load planning state."
-            : `Unable to load planning state (HTTP ${failure.status}).`,
-        );
+        setLoadError(describeFailure(failure, "Loading the planning state"));
       },
     });
     return () => {
@@ -160,17 +157,13 @@ export function usePlanningSession(): PlanningSession {
   const mutate = useCallback(
     async (
       call: () => Promise<ActionResult<OutlineStateSnapshot>>,
-      /** Shown when the request never reached the server. */
-      networkError: string,
+      /** Names the request when the server sent no message of its own. */
+      what: string,
     ): Promise<boolean> => {
       setError(null);
       const result = await call();
       if (!result.ok) {
-        // A request that never reached the server has no server message; the
-        // per-verb wording stands in for it. `status` is absent exactly then.
-        if (mountedRef.current) {
-          setError(result.status === undefined ? networkError : result.error);
-        }
+        if (mountedRef.current) setError(describeFailure(result, what));
         // Refusals are usually about server state this view is behind on —
         // a 409 names an in-flight run it never saw. Re-read so the UI
         // reattaches to the authoritative run (where Cancel lives).
@@ -190,43 +183,43 @@ export function usePlanningSession(): PlanningSession {
   // — PlanShell's scoped auto-start among them — and an inline closure per
   // render turns such an effect into a per-render request.
   const start = useCallback<PlanningSession["start"]>(
-    (input) => mutate(() => startPlanning(input), startFailureMessage(input.intent)),
+    (input) => mutate(() => startPlanning(input), startRequestName(input.intent)),
     [mutate],
   );
 
   const approve = useCallback<PlanningSession["approve"]>(
-    (input) => mutate(() => approvePlan(input), "Couldn’t approve the plan."),
+    (input) => mutate(() => approvePlan(input), "Approving the plan"),
     [mutate],
   );
 
   const repropose = useCallback<PlanningSession["repropose"]>(
-    (agent) => mutate(() => reproposePlan(agent), "Couldn’t re-propose the plan."),
+    (agent) => mutate(() => reproposePlan(agent), "Re-proposing the plan"),
     [mutate],
   );
 
   const cancel = useCallback<PlanningSession["cancel"]>(
-    () => mutate(cancelPlanning, "Couldn’t cancel the run."),
+    () => mutate(cancelPlanning, "Cancelling the run"),
     [mutate],
   );
 
   const retry = useCallback<PlanningSession["retry"]>(
-    (input) => mutate(() => retryPlannedPage(input), "Couldn’t retry the Page."),
+    (input) => mutate(() => retryPlannedPage(input), "Retrying the Page"),
     [mutate],
   );
 
   const retryCategorize = useCallback<PlanningSession["retryCategorize"]>(
     (agent) =>
-      mutate(() => retryPlanningCategorization(agent), "Couldn’t retry categorization."),
+      mutate(() => retryPlanningCategorization(agent), "Retrying categorization"),
     [mutate],
   );
 
   const edit = useCallback<PlanningSession["edit"]>(
-    (action) => mutate(() => editPlan(action), "Couldn’t save the edit."),
+    (action) => mutate(() => editPlan(action), "Saving the edit"),
     [mutate],
   );
 
   const decide = useCallback<PlanningSession["decide"]>(
-    (action) => mutate(() => decidePlan(action), "Couldn’t save the decision."),
+    (action) => mutate(() => decidePlan(action), "Saving the decision"),
     [mutate],
   );
 

@@ -8,6 +8,7 @@ import {
   saveDecisionSettings,
   type DecisionSetupView,
 } from "@/lib/decisions/decisions-client";
+import { describeFailure } from "@/lib/http/action-result";
 import { ProviderCredentialControl } from "./provider-credential-control";
 
 const tasks = [
@@ -22,17 +23,19 @@ export function DecisionSetup() {
   const [data, setData] = useState<Setup | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** Re-read the setup; answers the failure, worded, or null. */
   const refresh = useCallback(async () => {
     const result = await readDecisionSetup();
-    if (!result.ok) throw new Error(result.error);
+    if (!result.ok) return describeFailure(result, "Reading decision settings");
     setData(result.data);
+    return null;
   }, []);
   useEffect(() => {
     const controller = new AbortController();
     void readDecisionSetup(controller.signal).then((result) => {
       if (controller.signal.aborted) return;
       if (result.ok) setData(result.data);
-      else setError(result.error);
+      else setError(describeFailure(result, "Reading decision settings"));
     });
     return () => controller.abort();
   }, []);
@@ -40,15 +43,13 @@ export function DecisionSetup() {
   async function save(settings: DecisionSettings) {
     setBusy(true);
     setError(null);
-    try {
-      const result = await saveDecisionSettings(settings);
-      if (!result.ok) throw new Error(result.error);
+    const result = await saveDecisionSettings(settings);
+    if (result.ok) {
       setData((current) => current ? { ...current, settings: result.data.settings } : current);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save decision settings");
-    } finally {
-      setBusy(false);
+    } else {
+      setError(describeFailure(result, "Saving decision settings"));
     }
+    setBusy(false);
   }
   const provider = data?.providers.find((p) => p.id === data.settings.provider);
   const history = data?.history ?? [];
@@ -101,7 +102,7 @@ export function DecisionSetup() {
       {history.length ? <div className="mt-5 border-t border-border pt-4">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-medium">Recent decision reviews</h3>
-          <button type="button" className="text-xs text-primary underline" onClick={() => void refresh().catch(() => setError("Could not refresh review history"))}>Refresh history</button>
+          <button type="button" className="text-xs text-primary underline" onClick={() => void refresh().then((failure) => setError(failure))}>Refresh history</button>
         </div>
         <p className="mt-1 text-xs text-muted-foreground">Across this server. Agreement compares reviewers; it is not an accuracy score.</p>
         <ul className="mt-2 space-y-2 text-xs text-muted-foreground">

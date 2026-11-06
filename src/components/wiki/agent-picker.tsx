@@ -1,7 +1,7 @@
 "use client";
 
 import { Loader2 } from "lucide-react";
-import type { Agent } from "./use-agents";
+import { NO_AGENT_MESSAGE, type Agent } from "./use-agents";
 import type {
   AgentEffortOption,
   AgentModelOption,
@@ -52,8 +52,7 @@ export function AgentPicker({
   if (listed.length === 0) {
     return (
       <p className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-100">
-        No Agents are configured. Install <code>claude</code> or{" "}
-        <code>codex</code>, or save a DeepSeek API key above.
+        {NO_AGENT_MESSAGE}
       </p>
     );
   }

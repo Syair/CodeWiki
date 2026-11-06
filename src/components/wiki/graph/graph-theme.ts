@@ -6,7 +6,7 @@
  */
 
 import type { PageType } from "@/lib/wiki/page/schema";
-import { PAGE_TYPE_STYLE } from "../vocab";
+import { PAGE_TYPE_ORDER, PAGE_TYPE_STYLE } from "../vocab";
 import type { RefStatus } from "@/lib/drift/check";
 
 /**
@@ -17,8 +17,11 @@ export const TYPE_COLOR = Object.fromEntries(
   Object.entries(PAGE_TYPE_STYLE).map(([type, style]) => [type, style.hex]),
 ) as Record<PageType, string>;
 
-/** Legend/filter order — Overview and Flow first, mirroring the sidebar. */
-export const TYPE_ORDER: PageType[] = ["overview", "flow", "module", "glossary"];
+/**
+ * Legend/filter order: the one page-type display order, which the graph route
+ * also parses its type filter against.
+ */
+export const TYPE_ORDER = PAGE_TYPE_ORDER;
 
 /** Ring color for an orphan page (no inbound links, unreachable in-graph). */
 export const ORPHAN_RING = "#f43f5e"; // rose

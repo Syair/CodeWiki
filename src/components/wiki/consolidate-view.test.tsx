@@ -11,15 +11,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [{ id: "codex", name: "Codex", transport: "cli", available: true }],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 // Stubbed to a bare button so the re-read wiring can be driven directly; the
 // real control's own behaviour is covered in categorize-wiki-control.test.tsx.
 vi.mock("./categorize-wiki-control", () => ({
