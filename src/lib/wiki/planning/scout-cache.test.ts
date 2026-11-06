@@ -7,9 +7,7 @@ import {
   computeScoutCacheKey,
   computeScoutEvidenceHash,
   readScoutCache,
-  pruneScoutCache,
   _setScoutCachePruneHookForTests,
-  SCOUT_CACHE_MAX_ENTRIES,
   SCOUT_CACHE_VERSION,
   writeScoutCache,
 } from "./scout-cache";
@@ -342,12 +340,14 @@ describe("readScoutCache / writeScoutCache", () => {
   });
 
   it("prunes by deterministic age and count order without deleting the key just written", async () => {
-    const now = Date.now();
+    // The write's clock runs a minute ahead of the file system, so the entry it
+    // just wrote is both the oldest and stale by age — and must still survive.
+    const base = Date.now();
+    const now = base + 60_000;
     const fixtures = [
-      ["old", now - 10_000],
-      ["middle", now - 5_000],
-      ["fresh", now - 1_000],
-      ["new", now - 20_000], // stale by age, but explicitly retained as the write key
+      ["old", base - 100_000], // stale by age
+      ["middle", base + 40_000], // the oldest of the rest, and malformed
+      ["fresh", base + 50_000],
     ] as const;
     for (const [key, mtime] of fixtures) {
       const path = join(dir, `${key}.json`);
@@ -355,30 +355,30 @@ describe("readScoutCache / writeScoutCache", () => {
       await utimes(path, mtime / 1_000, mtime / 1_000);
     }
 
-    await pruneScoutCache(dir, "new", {
+    await writeScoutCache(dir, "new", result({ sliceId: "new" }), {
       now,
-      maxAgeMs: Infinity,
+      maxAgeMs: 30_000,
       maxEntries: 2,
     });
 
-    // The oldest eligible entry is removed first; `new.json` is retained even
-    // though it sorts first and the malformed body is treated as a file only.
+    // Age removes `old`; the count budget then removes the oldest eligible
+    // entry, judged by its file alone, never `new.json`.
     expect((await readdir(dir)).sort()).toEqual(["fresh.json", "new.json"]);
+    expect(await readScoutCache(dir, "new")).toEqual(result({ sliceId: "new" }));
   });
 
   it("removes stale entries below the count cap and tolerates malformed bodies", async () => {
     const now = Date.now();
-    for (const [key, age] of [["stale", 10_000], ["fresh", 100]] as const) {
+    for (const [key, age] of [["stale", 10_000], ["unreadable", 100]] as const) {
       const path = join(dir, `${key}.json`);
       await writeFile(path, key === "stale" ? "not json" : "{}", "utf8");
       await utimes(path, (now - age) / 1_000, (now - age) / 1_000);
     }
 
-    await expect(
-      pruneScoutCache(dir, undefined, { now, maxAgeMs: 1_000, maxEntries: 20 }),
-    ).resolves.toBeUndefined();
-    expect(await readdir(dir)).toEqual(["fresh.json"]);
-    expect(await readScoutCache(dir, "fresh")).toBeNull();
+    await writeScoutCache(dir, "fresh", result(), { now, maxAgeMs: 1_000, maxEntries: 20 });
+    expect((await readdir(dir)).sort()).toEqual(["fresh.json", "unreadable.json"]);
+    expect(await readScoutCache(dir, "unreadable")).toBeNull();
+    expect(await readScoutCache(dir, "fresh")).toEqual(result());
   });
 
   it("serializes concurrent writers and leaves a bounded, readable tail", async () => {
@@ -412,10 +412,6 @@ describe("readScoutCache / writeScoutCache", () => {
     } finally {
       _setScoutCachePruneHookForTests(null);
     }
-  });
-
-  it("keeps the published budget explicit", () => {
-    expect(SCOUT_CACHE_MAX_ENTRIES).toBe(256);
   });
 });
 

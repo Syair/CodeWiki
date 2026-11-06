@@ -49,7 +49,7 @@ import {
 export const SCOUT_CACHE_VERSION = 8;
 
 /** Maximum number of entries retained in one persistent scout-cache directory. */
-export const SCOUT_CACHE_MAX_ENTRIES = 256;
+const SCOUT_CACHE_MAX_ENTRIES = 256;
 /** Entries older than this are stale even when the count budget is not full. */
 const SCOUT_CACHE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1_000;
 
@@ -164,15 +164,6 @@ async function pruneScoutCacheDirectory(
   for (const name of remove) {
     await unlink(join(dir, name)).catch(() => {});
   }
-}
-
-/** Best-effort deterministic count/age pruning for a scout-cache directory. */
-export async function pruneScoutCache(
-  dir: string,
-  keyToKeep?: string,
-  options?: ScoutCachePruneOptions,
-): Promise<void> {
-  await enqueueDirectoryTask(dir, () => pruneScoutCacheDirectory(dir, keyToKeep, options)).catch(() => {});
 }
 
 /** Sentinel hash for a scoped file that is confirmed missing. */
