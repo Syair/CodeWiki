@@ -55,4 +55,23 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+/**
+ * The compact action button the wiki's dialogs, banners and dashboards draw
+ * on a plain <button> or <Link>: smaller than `Button`, and borderless when
+ * primary, so it sits in a dense footer or toolbar row. One definition for
+ * what used to be the same class string copied into every surface.
+ */
+const actionButtonVariants = cva(
+  "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-50",
+  {
+    variants: {
+      variant: {
+        primary: "bg-primary text-primary-foreground hover:bg-primary/90",
+        secondary: "border border-border hover:bg-muted",
+      },
+    },
+    defaultVariants: { variant: "primary" },
+  }
+)
+
+export { Button, buttonVariants, actionButtonVariants }

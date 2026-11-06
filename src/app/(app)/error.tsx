@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { AlertTriangle, RotateCcw } from "lucide-react";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /**
  * Segment boundary for every app route — the graph canvas, the coverage map,
@@ -43,7 +44,7 @@ export default function AppError({
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
             onClick={reset}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+            className={actionButtonVariants()}
           >
             <RotateCcw className="size-3" />
             Try again

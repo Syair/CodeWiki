@@ -38,14 +38,10 @@ import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-fai
 import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
 import { REPAIR_ACTION_LABEL } from "./vocab";
 import { useConfirmableAction } from "./use-confirmable-action";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
-
-const PRIMARY_BUTTON =
-  "flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50";
-const SECONDARY_BUTTON =
-  "flex items-center gap-1.5 rounded-md border border-border px-3 py-1.5 text-xs font-medium hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50";
 
 /**
  * The action the Freshness verdict recommends, when this dialog can run it
@@ -396,7 +392,7 @@ export function RegenerateModal({
               {permits("revalidate") && (
                 <button
                   onClick={() => void revalidate()}
-                  className={primary === "revalidate" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  className={actionButtonVariants({ variant: primary === "revalidate" ? "primary" : "secondary" })}
                 >
                   <FileCheck2 className="size-3" />
                   Content is still accurate
@@ -406,7 +402,7 @@ export function RegenerateModal({
                 <button
                   onClick={() => void refresh()}
                   disabled={!canRunAgent}
-                  className={primary === "refresh" ? PRIMARY_BUTTON : SECONDARY_BUTTON}
+                  className={actionButtonVariants({ variant: primary === "refresh" ? "primary" : "secondary" })}
                 >
                   <RefreshCw className="size-3" />
                   Refresh affected content
@@ -416,7 +412,7 @@ export function RegenerateModal({
                 <button
                   onClick={() => rebuild()}
                   disabled={!canRunAgent}
-                  className={PRIMARY_BUTTON}
+                  className={actionButtonVariants()}
                 >
                   <RotateCcw className="size-3" />
                   Rebuild full Page
@@ -438,7 +434,7 @@ export function RegenerateModal({
                 trunk={trunk}
                 onConfirm={confirm}
                 disabled={confirmNeedsAgent && !canRunAgent}
-                className={PRIMARY_BUTTON}
+                className={actionButtonVariants()}
               />
             </>
           )}
@@ -462,7 +458,7 @@ export function RegenerateModal({
               </button>
               <button
                 onClick={() => void revalidate(local.confirmation ?? undefined)}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                className={actionButtonVariants()}
               >
                 <FileCheck2 className="size-3" />
                 Confirm and Revalidate
@@ -473,7 +469,7 @@ export function RegenerateModal({
           {local.phase === "done" && (
             <button
               onClick={finishAndRefresh}
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              className={actionButtonVariants()}
             >
               Done — show Page
             </button>
@@ -491,7 +487,7 @@ export function RegenerateModal({
                 <button
                   onClick={() => rebuild()}
                   disabled={!agentId || availableAgents.length === 0}
-                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                  className={actionButtonVariants()}
                 >
                   <RotateCcw className="size-3" />
                   Rebuild full Page
@@ -523,7 +519,7 @@ export function RegenerateModal({
           {generationDone && (
             <button
               onClick={finishAndRefresh}
-              className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+              className={actionButtonVariants()}
             >
               Done — show rebuilt Page
             </button>
@@ -542,7 +538,7 @@ export function RegenerateModal({
               {!withheld && !progress.refusal && (
                 <button
                   onClick={() => rebuild()}
-                  className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                  className={actionButtonVariants()}
                 >
                   <RotateCcw className="size-3" />
                   Try rebuild again

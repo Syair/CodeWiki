@@ -10,6 +10,7 @@ import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
+import { actionButtonVariants } from "@/components/ui/button";
 
 export function GenerateModal({
   open,
@@ -100,7 +101,7 @@ export function GenerateModal({
                   !topic.trim() ||
                   availableAgents.length === 0
                 }
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className={actionButtonVariants()}
               >
                 <Sparkles className="size-3" />
                 Generate
@@ -148,7 +149,7 @@ export function GenerateModal({
               </button>
               <button
                 onClick={reset}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
                 Try again

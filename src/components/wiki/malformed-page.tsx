@@ -8,6 +8,7 @@ import { useAgents } from "./use-agents";
 import { useReformat } from "./use-reformat";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /**
  * The reader's fallback when a page file no longer compiles — usually an
@@ -102,7 +103,7 @@ export function MalformedPageView({
                   if (!running) void reformat(slug);
                 }}
                 disabled={running || !canReformat}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className={actionButtonVariants()}
               >
                 {running ? (
                   <Loader2 className="size-3 animate-spin" />
@@ -124,7 +125,7 @@ export function MalformedPageView({
                 disabled={running || !canReformat}
                 busy={running}
                 busyLabel={GEN_PHASE_LABEL[progress.phase] ?? "Reformatting…"}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className={actionButtonVariants()}
               />
             )}
             <Link

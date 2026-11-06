@@ -58,6 +58,7 @@ import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
 import { refreshFailureMessage } from "./refresh-failure";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
 type RunStatus =
@@ -242,7 +243,7 @@ export function DriftDashboard({
               <button
                 onClick={() => setConfirmingBulk(true)}
                 disabled={!agentId || availableAgents.length === 0}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+                className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
                 Refresh {stalePages.length} stale page
@@ -305,7 +306,7 @@ export function DriftDashboard({
                   setConfirmingBulk(false);
                   runBulk(stalePages.map((p) => p.slug));
                 }}
-                className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+                className={actionButtonVariants()}
               >
                 <RefreshCw className="size-3" />
                 Yes, refresh {stalePages.length} page

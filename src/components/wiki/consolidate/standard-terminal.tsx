@@ -17,6 +17,7 @@ import { AgentModelBadge } from "../agent-model-control";
 import type { Agent as DetectedAgent } from "../use-agents";
 import type { ConsolidationApplyResult } from "@/lib/wiki/consolidate-client";
 import type { JudgeState } from "./standard-proposal";
+import { actionButtonVariants } from "@/components/ui/button";
 
 /**
  * The judge control (ADR-0015's "an agent judges the proposal"). Runs the
@@ -168,7 +169,7 @@ export function DoneView({
 
       <button
         onClick={onBack}
-        className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90"
+        className={actionButtonVariants()}
       >
         Done — back to wiki <ArrowRight className="size-3" />
       </button>
