@@ -20,9 +20,8 @@ import type { StartBatchOptions } from "./outline-batch";
 import type { CoverageGap, CoverageReport, CoverageGraph } from "@/lib/wiki/coverage/coverage";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 import {
-  approveOutline,
   approveOutlineWithBacklog,
-  cancelOutline,
+  cancelOutlineWithThroughput,
   coveragePlanResult,
   editOutline,
   retryOutlineCategorization,
@@ -140,12 +139,12 @@ describe("Planning lifecycle ops", () => {
     await rm(cwd, { recursive: true, force: true });
   });
 
-  describe("approveOutline", () => {
+  describe("approveOutlineWithBacklog", () => {
     it("seeds the selected pages, moves to batching, fires the runner", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a"), draft("b")] });
       const { deps, calls } = makeDeps();
 
-      const r = await approveOutline({ authority: "direct", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const r = await approveOutlineWithBacklog({ authority: "direct", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("batching");
@@ -199,7 +198,7 @@ describe("Planning lifecycle ops", () => {
         },
       });
 
-      const result = await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
+      const result = await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, deps);
 
       expect(result.ok).toBe(true);
       expect(order).toEqual(["generation", "scout-ahead"]);
@@ -230,20 +229,20 @@ describe("Planning lifecycle ops", () => {
           },
         },
       });
-      await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
+      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a", "b"] }, makeDeps().deps);
       expect(getState(cwd).batch.every((p) => p.parent === "area-1")).toBe(true);
     });
 
     it("leaves parent unset for an ordinary (non-Area) plan", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
-      await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
+      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps);
       expect(getState(cwd).batch[0].parent).toBeUndefined();
     });
 
     it("400s when no selected id matches a draft page", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
       const { deps, calls } = makeDeps();
-      const r = await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
+      const r = await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["zzz"] }, deps);
 
       expect(errCode(r)).toBe("bad-request");
       expect(calls.runBatch).toHaveLength(0);
@@ -252,7 +251,7 @@ describe("Planning lifecycle ops", () => {
     it("409s outside review", async () => {
       patchState(cwd, { phase: "idle", draftPages: [draft("a")] });
       expect(
-        errCode(await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
+        errCode(await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] }, makeDeps().deps)),
       ).toBe("conflict");
     });
 
@@ -402,7 +401,7 @@ describe("Planning lifecycle ops", () => {
           map: emptyMap,
         },
       });
-      await approveOutline({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["p"] }, deps);
+      await approveOutlineWithBacklog({ authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["p"] }, deps);
       expect(lane).toBeDefined();
 
       // A spent project token with the lane still speculating: the state a
@@ -599,10 +598,10 @@ describe("Planning lifecycle ops", () => {
     });
   });
 
-  describe("cancelOutline", () => {
+  describe("cancelOutlineWithThroughput", () => {
     it("aborts an in-flight survey/outline into error", async () => {
       patchState(cwd, { phase: "surveying" });
-      const r = cancelOutline({ cwd });
+      const r = await cancelOutlineWithThroughput({ cwd, wikiDir });
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("error");
       expect(getState(cwd).errorMessage).toBe("Cancelled");
@@ -610,7 +609,7 @@ describe("Planning lifecycle ops", () => {
 
     it("discards the draft from review back to idle", async () => {
       patchState(cwd, { phase: "review", draftPages: [draft("a")] });
-      cancelOutline({ cwd });
+      await cancelOutlineWithThroughput({ cwd, wikiDir });
       expect(getState(cwd).phase).toBe("idle");
       expect(getState(cwd).draftPages).toEqual([]);
     });
@@ -623,7 +622,7 @@ describe("Planning lifecycle ops", () => {
           { id: "b", title: "B", type: "module", topic: "t", status: "done", stdout: "", attempts: 1, slug: "b" },
         ],
       });
-      cancelOutline({ cwd });
+      await cancelOutlineWithThroughput({ cwd, wikiDir });
       const s = getState(cwd);
       expect(s.phase).toBe("summary");
       expect(s.batch.find((p) => p.id === "a")!.status).toBe("failed");
@@ -647,7 +646,7 @@ describe("Planning lifecycle ops", () => {
         ],
         doneRedirectSlug: "a",
       });
-      const r = cancelOutline({ cwd });
+      const r = await cancelOutlineWithThroughput({ cwd, wikiDir });
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("idle");
       expect(getState(cwd).batch).toEqual([]);
@@ -656,13 +655,13 @@ describe("Planning lifecycle ops", () => {
 
     it("clears an errored run back to idle", async () => {
       patchState(cwd, { phase: "error", errorMessage: "boom" });
-      cancelOutline({ cwd });
+      await cancelOutlineWithThroughput({ cwd, wikiDir });
       expect(getState(cwd).phase).toBe("idle");
       expect(getState(cwd).errorMessage).toBeUndefined();
     });
 
     it("is a no-op when already idle", async () => {
-      const r = cancelOutline({ cwd }); // fresh state = idle
+      const r = await cancelOutlineWithThroughput({ cwd, wikiDir }); // fresh state = idle
       expect(r.ok).toBe(true);
       expect(getState(cwd).phase).toBe("idle");
     });
@@ -692,7 +691,7 @@ describe("Planning lifecycle ops", () => {
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("preparedRun");
 
-      const approved = await approveOutline(
+      const approved = await approveOutlineWithBacklog(
         { authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );
@@ -717,7 +716,7 @@ describe("Planning lifecycle ops", () => {
       if (!edited.ok) return;
       expect(Object.keys(edited.snapshot)).not.toContain("runId");
 
-      const approved = await approveOutline(
+      const approved = await approveOutlineWithBacklog(
         { authority: "human", cwd, wikiDir, agentId: "c", pageIds: ["a"] },
         makeDeps().deps,
       );

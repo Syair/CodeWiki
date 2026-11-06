@@ -902,7 +902,7 @@ export type EditAction =
  * Accept the chosen subset of draft pages, seed the batch queue, move to
  * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
  */
-export async function approveOutline(
+async function approveOutline(
   input: {
     cwd: string;
     wikiDir: string;
@@ -1184,7 +1184,7 @@ export async function retryOutlineCategorization(
  * the finished run → idle so the Plan page can start again. Idle is a no-op.
  * Never fails.
  */
-export function cancelOutline(input: { cwd: string }): PlanningResult {
+function cancelOutline(input: { cwd: string }): PlanningResult {
   const { cwd } = input;
   cancelScoutAhead(cwd);
   const state = getState(cwd);
