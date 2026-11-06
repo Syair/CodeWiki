@@ -21,6 +21,7 @@ import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
 import { extractJson } from "./extract";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import type { EnrichedMerge, EnrichedProposal, EnrichedReparent, PageRef } from "./consolidate";
 
 export type CandidateVerdict = {
@@ -163,12 +164,6 @@ export function buildJudgePrompt(input: {
   const candidateBlocks = input.candidates
     .map((c) => `- [${c.handle}] ${c.line}`)
     .join("\n");
-  const retryBlock =
-    input.validationErrors && input.validationErrors.length > 0
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Respond with the fenced JSON block only.`
-      : "";
 
   return `You are reviewing a proposed reorganization of a code wiki for CodeWiki. A deterministic heuristic already selected these candidates by comparing which source files pages cite — the overlap numbers are settled and are not your concern. Your job is ONLY the semantic sniff test: **judged by meaning, is each proposed destination a sensible home?**
 
@@ -194,20 +189,12 @@ For **each** candidate emit a JSON object with:
 
 Every candidate handle above must appear **exactly once** — do not drop or duplicate any.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block**. No prose before or after.
-
-\`\`\`json
-{
+${jsonOutputDiscipline(`{
   "judgements": [
     { "candidate": "C0", "verdict": "endorse" },
     { "candidate": "C1", "verdict": "flag", "reason": "A credentials flow is not a sensible parent for the model-catalog module." }
   ]
-}
-\`\`\`
-
-Make sure the JSON parses, with no trailing commas.${retryBlock}`;
+}`)}${retryBlock(input.validationErrors)}`;
 }
 
 /**

@@ -99,6 +99,7 @@ export const MAX_OUTLINE_PAGES = MAX_PAGE_BUDGET;
 /** A page may cite at most one slice's worth of context files. */
 export const MAX_CANDIDATE_REFERENCES = MAX_SLICE_CONTEXT_FILES;
 export const MAX_REFERENCE_PATH_CHARS = 1_024;
+export const MAX_PROPOSED_TITLE_CHARS = 120;
 export const MAX_REFERENCE_SYMBOL_CHARS = 512;
 export const MAX_PROPOSED_PAGE_PURPOSE_CHARS = 4_000;
 export const MAX_PROPOSED_PAGE_TOPIC_CHARS = 8_000;

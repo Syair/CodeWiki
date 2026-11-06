@@ -21,8 +21,10 @@ import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { foldTitleCase } from "@/lib/util/title-key";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import { extractJson } from "./extract";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
+import { PAGE_TYPES } from "./schema";
 import {
   boundScoutSliceEvidence,
   type PlanningSlice,
@@ -85,6 +87,9 @@ function extractScoutJson(stdout: string): string | null {
 /* Prompt                                                                    */
 /* ------------------------------------------------------------------------ */
 
+/** Overview Pages are Area roots minted by bootstrap; a scout proposes the rest. */
+const SCOUT_PAGE_TYPES = PAGE_TYPES.filter((type) => type !== "overview");
+
 const fileList = (files: readonly string[]) =>
   files.length ? files.map((f) => `- ${f}`).join("\n") : "- (none)";
 
@@ -137,12 +142,6 @@ export function buildScoutPrompt(input: {
     ? slice.edges.map((e) => `- ${e.from} → ${e.to}`).join("\n")
     : "- (none)";
 
-  const retry =
-    input.validationErrors && input.validationErrors.length
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
-      : "";
   const planningBrief = evidence.planningBrief
     ? `\n## Local Planning Brief\n\n\`\`\`json\n${evidence.planningBrief}\n\`\`\``
     : "";
@@ -173,7 +172,7 @@ Inspect the target and context files. Propose the pages that would best document
 
 For each candidate page emit:
 - **title** — ${TITLE_RULE_PROMPT}
-- **type** — one of \`flow\`, \`module\`, \`glossary\`.
+- **type** — one of ${SCOUT_PAGE_TYPES.map((type) => `\`${type}\``).join(", ")}.
 - **purpose** — one paragraph for a reviewer.
 - **topic** — a complete instruction for the per-page generator.
 - **candidate_references** — advisory citations, each \`{ "kind": "symbol"|"lines"|"file", ... }\`.
@@ -181,12 +180,7 @@ For each candidate page emit:
 
 For each handoff emit \`{ "direction": ${quotedAlternatives(HANDOFF_DIRECTIONS)}, "kind": ${quotedAlternatives(HANDOFF_KINDS)}, "key": "<normalized id, e.g. POST /api/login>" }\`.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block** — no prose.
-
-\`\`\`json
-{
+${jsonOutputDiscipline(`{
   "candidates": [
     {
       "title": "Login handling",
@@ -198,10 +192,7 @@ Respond with **ONLY a single fenced JSON code block** — no prose.
     }
   ],
   "handoffs": []
-}
-\`\`\`
-
-Make sure the JSON parses, with no trailing commas.${retry}`;
+}`)}${retryBlock(input.validationErrors)}`;
 
   // Keep the final prompt (the exact value folded into the cache key) bounded
   // even for directly-constructed slices with unusually long evidence. Keep

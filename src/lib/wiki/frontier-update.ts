@@ -17,6 +17,7 @@ import { recordDecisionReview } from "@/lib/decisions/store";
 import type { DecisionReviewReport } from "@/lib/decisions/report";
 import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import { extractJson } from "./extract";
 import type { PlanningSlice } from "./planning-slices";
 import {
@@ -47,23 +48,14 @@ export function buildAliasPrompt(input: {
         `${index}. kind \`${a.kind}\`\n   A: \`${a.key}\` (${a.direction}, areas: ${a.sourceAreaIds.join(", ") || "?"}; evidence: ${a.citedPaths.join(", ") || "-"})\n   B: \`${b.key}\` (${b.direction}, areas: ${b.sourceAreaIds.join(", ") || "?"}; evidence: ${b.citedPaths.join(", ") || "-"})`,
     )
     .join("\n");
-  const retry =
-    input.validationErrors && input.validationErrors.length
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
-      : "";
   return `You are comparing endpoint keys from CodeWiki's planning frontier. For each numbered pair below, decide whether key A and key B name the SAME concrete endpoint (one emits it, one consumes it) or different endpoints. Judge only from the keys and evidence shown — do not assume unstated context. When unsure, answer false.
 
 ${rows}
 
-Respond with **ONLY a single fenced JSON code block**:
-
-\`\`\`json
-{ "matches": [ { "pair": 0, "same": false } ] }
-\`\`\`
-
-One verdict object per pair, in order. No trailing commas.${retry}`;
+${jsonOutputDiscipline(
+    '{ "matches": [ { "pair": 0, "same": false } ] }',
+    "One verdict object per pair, in order.",
+  )}${retryBlock(input.validationErrors)}`;
 }
 
 /** Run the bounded semantic alias comparison — one no-tools call, hard-capped

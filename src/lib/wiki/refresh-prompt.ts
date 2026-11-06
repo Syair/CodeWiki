@@ -11,7 +11,7 @@
 
 import type { Reference } from "./schema";
 import { groupedResponseContract } from "./prompts";
-import { MAX_EDITS } from "./refresh-proposal";
+import { GROUPED_REFRESHES, MAX_EDITS } from "./refresh-proposal";
 import type { PreparedRefresh } from "./refresh-evidence";
 
 /** Most Pages one grouped Agent call may cover. */
@@ -114,17 +114,15 @@ export function groupedRefreshPrompt(
 ): string {
   return groupedResponseContract({
     lead: `Assess ${pages.length} Stale CodeWiki Pages in one bounded response.`,
-    manifest: JSON.stringify({
-      pages: pages.map(({ slug }) => ({ slug })),
-    }),
-    entryShape: `   <CODEWIKI_REFRESH slug="PAGE_SLUG">
+    manifest: GROUPED_REFRESHES.manifest(pages.map(({ slug }) => ({ id: slug }))),
+    entryShape: `   ${GROUPED_REFRESHES.open("PAGE_SLUG")}
    {"disposition":"patch","edits":[{"find":"exact current text","replaceWith":"replacement text"}],"summary":"short reason"}
-   </CODEWIKI_REFRESH>`,
+   ${GROUPED_REFRESHES.close}`,
     rules: [
       `An unchanged Page uses:
-   <CODEWIKI_REFRESH slug="PAGE_SLUG">
+   ${GROUPED_REFRESHES.open("PAGE_SLUG")}
    {"disposition":"unchanged","summary":"why the current prose remains accurate"}
-   </CODEWIKI_REFRESH>`,
+   ${GROUPED_REFRESHES.close}`,
       "Keep each result independent. Never copy prose, edits, or evidence between Pages.",
     ],
     framing: `Each Page below contains its own exact revision, current source, bounded stale
