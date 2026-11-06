@@ -1,9 +1,8 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents/agent";
+import { type Agent, type AgentResult } from "@/lib/agents/agent";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
-import { answer, callTools, createScriptedModel } from "@/lib/agents/runtime/scripted-model";
 import { askEvidencePack } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { captureReferenceHashes } from "@/lib/drift/capture";
@@ -31,6 +30,7 @@ import {
 } from "./ask-routing";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent, answer, callTools, createScriptedModel } from "@/test/agents";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
 import { createDeepSeekAgent } from "@/lib/agents/deepseek";
-import { createFakeAgent } from "@/lib/agents/agent";
 import {
   joinableHandoffs,
   buildMergePrompt,
@@ -10,6 +9,7 @@ import {
 } from "./merge-run";
 import { planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-run";
+import { createFakeAgent } from "@/test/agents";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 

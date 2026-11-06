@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { nameAreas } from "./area-outline";
 import type { Area } from "./cluster";
+import { createFakeAgent } from "@/test/agents";
 
 const areas: Area[] = [
   { id: 0, files: ["src/lib/wiki/generate-page.ts"] },

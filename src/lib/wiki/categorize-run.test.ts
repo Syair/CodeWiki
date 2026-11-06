@@ -8,9 +8,9 @@
  * before the Agent sees the candidate set.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { GIT_TIMED_OUT } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
+import { createFakeAgent } from "@/test/agents";
 
 const order: string[] = [];
 const stubs = vi.hoisted(() => ({ ensureRoles: vi.fn(), rebalanceCategories: vi.fn() }));

@@ -8,7 +8,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
@@ -22,6 +21,7 @@ import { buildPlanningSlices } from "./planning-slices";
 import { persistMergedProposals } from "./proposal-backlog";
 import { resolvePlanningIntent, startPlanning, type PlanningDeps } from "./planning-ops";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 const existing = {
   slug: "existing",

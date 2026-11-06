@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import {
   buildCategoryRollupPrompt,
   rollUpCategories,
@@ -7,6 +6,7 @@ import {
   CategoryPlanRawSchema,
 } from "./category-rollup";
 import type { CategorizationPageSummary } from "./categories";
+import { createFakeAgent } from "@/test/agents";
 
 const pages: CategorizationPageSummary[] = [
   { id: "ID_A", title: "Coverage dashboard", purpose: "Shows what's covered.", role: "area" },

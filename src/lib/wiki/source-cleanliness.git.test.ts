@@ -14,7 +14,6 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import { systemGit, TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
@@ -29,6 +28,7 @@ import { _resetPlacementMemoForTests } from "./evidence-placement";
 import { refreshPage } from "./page-refresh";
 import { savePage } from "./save-page";
 import { readSourceCleanliness, uncleanSource } from "./source-cleanliness";
+import { createFakeAgent } from "@/test/agents";
 
 const T = 1_700_000_000;
 

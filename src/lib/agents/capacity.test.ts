@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "./agent";
 import { acquireAgentCapacity, capacityLimitedAgent } from "./capacity";
+import { createFakeAgent } from "@/test/agents";
 
 describe("global Agent capacity", () => {
   it("bounds combined foreground and speculative work by project", async () => {

@@ -6,7 +6,6 @@ vi.mock("@/lib/decisions/store", async () => {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
@@ -15,6 +14,7 @@ import { buildRoutingMap, type PageInput } from "./routing-map";
 import { buildPlanningBrief } from "./planning-brief";
 import { createFakeGit } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam

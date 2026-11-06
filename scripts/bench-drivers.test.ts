@@ -5,7 +5,6 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import type { Agent, AgentInvokeOptions, AgentResult, AgentTraceEvent } from "@/lib/agents/agent";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { ResolveAgentInput } from "@/lib/agents/resolve";
 import { TRACES_DIR } from "@/lib/bench/serialize";
 import { createTraceRecorder, parseTrace } from "@/lib/bench/trace";
@@ -23,6 +22,7 @@ import {
   toCall,
   writeTrace,
 } from "./bench-drivers";
+import { createFakeAgent } from "@/test/agents";
 
 const toolEvent: AgentTraceEvent = {
   kind: "tool",

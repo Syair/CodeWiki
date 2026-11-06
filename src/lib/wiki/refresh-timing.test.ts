@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { createRefreshTiming, type RefreshRunReport } from "./refresh-timing";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 let wikiDir: string;
 beforeEach(async () => {

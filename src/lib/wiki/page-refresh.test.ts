@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createFakeAgent, type Agent, type AgentResult } from "@/lib/agents/agent";
+import { type Agent, type AgentResult } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { splitPage } from "@/lib/drift/frontmatter";
@@ -22,6 +22,7 @@ import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
 import { fixedPlacement } from "./evidence-placement";
 import type { RefreshRunReport } from "./refresh-timing";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 /** Every source file these fixtures cite, all committed at HEAD. */
 const TRACKED_SOURCES = ["src/auth.ts", "src/admin.ts", "src/session.ts"];

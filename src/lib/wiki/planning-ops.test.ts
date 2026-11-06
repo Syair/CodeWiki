@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import type { CoverageGap, CoverageGraph, CoverageReport } from "./coverage";
 import { buildRoutingMap } from "./routing-map";
 import type { RunPipelineOptions } from "./outline-run";
@@ -16,6 +15,7 @@ import {
   startPlanning,
   type PlanningDeps,
 } from "./planning-ops";
+import { createFakeAgent } from "@/test/agents";
 
 const existing = {
   slug: "existing",

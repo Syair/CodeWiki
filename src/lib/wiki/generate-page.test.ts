@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { createFakeAgent } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";
@@ -19,6 +18,7 @@ import { loadRoutingMap, writeRoutingMap } from "./routing-map";
 import { extractMdx } from "./extract";
 import { checkDriftForPaths } from "@/lib/drift/affected";
 import { scratchDir } from "@/test/scratch-dir";
+import { createFakeAgent } from "@/test/agents";
 
 const AMBIGUOUS_HANDLE = `export const api = {
   handle(req: string) { return req; },

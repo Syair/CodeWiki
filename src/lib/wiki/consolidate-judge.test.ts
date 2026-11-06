@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { createFakeAgent } from "@/lib/agents/agent";
 import {
   buildJudgePrompt,
   judgeCandidates,
@@ -8,6 +7,7 @@ import {
   JudgePlanRawSchema,
 } from "./consolidate-judge";
 import type { EnrichedProposal, PageRef } from "./consolidate";
+import { createFakeAgent } from "@/test/agents";
 
 const ref = (id: string, title: string, purpose: string): PageRef => ({
   id,
