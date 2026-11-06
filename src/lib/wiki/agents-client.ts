@@ -4,7 +4,7 @@
  * an Agent selection into a request body that every Agent-backed route reads.
  */
 
-import type { AgentEffortConfig, AgentModelConfig } from "@/lib/agents/catalog";
+import type { DetectedAgent } from "@/lib/agents/detect";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import {
   deleteJson,
@@ -14,29 +14,7 @@ import {
   type ActionResult,
 } from "@/lib/http/action-result";
 
-/** A detected Agent, as `/api/agents` reports it. */
-export type DetectedAgent = {
-  id: string;
-  name: string;
-  transport: "cli" | "api";
-  binary: string | null;
-  available: boolean;
-  path?: string | null;
-  version?: string | null;
-  model?: AgentModelConfig;
-  modelCompatibility?: {
-    source: "static" | "runtime" | "cli-default";
-    warning?: string;
-  };
-  effort?: AgentEffortConfig;
-  api?: {
-    provider: "deepseek";
-    baseUrl: string;
-    credentialEnv: string;
-    defaultModel: string;
-    credentialSource: "environment" | "stored" | null;
-  };
-};
+export type { DetectedAgent };
 
 /**
  * The Agent fields of a request body. Absent means "the Agent's own default":

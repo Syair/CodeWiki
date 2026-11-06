@@ -14,9 +14,6 @@ import { spawn } from "node:child_process";
 import {
   AGENTS,
   type AgentCatalogEntry,
-  type AgentEffortConfig,
-  type AgentMcpConfig,
-  type AgentModelConfig,
   type AgentModelDiscovery,
 } from "./catalog";
 import {
@@ -25,10 +22,12 @@ import {
 } from "./model-compat";
 import { getProviderCredential } from "@/lib/credentials/store";
 
-export type AgentStatus = {
-  id: string;
-  name: string;
-  transport: "cli" | "api";
+/**
+ * A catalog entry as detection found it on this machine. The catalog-carried
+ * fields are the entry's own (`model` is narrowed to what the runtime accepts,
+ * never widened); detection adds only what it probed.
+ */
+export type AgentStatus = Pick<AgentCatalogEntry, "id" | "name" | "transport" | "model" | "effort" | "mcp"> & {
   binary: string | null;
   available: boolean;
   path: string | null;
@@ -37,19 +36,20 @@ export type AgentStatus = {
   api?: NonNullable<AgentCatalogEntry["api"]> & {
     credentialSource: "environment" | "stored" | null;
   };
-  /** The agent's `--model` selector, if it offers one (catalog-carried). */
-  model?: AgentModelConfig;
   /** Whether pinned choices came from the live CLI or CodeWiki had to fall
    * back to omitting --model. */
   modelCompatibility?: {
     source: ModelCompatibilitySource;
     warning?: string;
   };
-  /** Provider-specific effort argv fragments (catalog-carried). */
-  effort?: AgentEffortConfig;
-  /** MCP toolset-attachment argv (catalog-carried; ADR-0052). */
-  mcp?: AgentMcpConfig;
 };
+
+/**
+ * What `/api/agents` reports: an {@link AgentStatus} without its execution
+ * argv. API credentials never enter `AgentStatus`, so a client sees only the
+ * environment variable's name.
+ */
+export type DetectedAgent = Omit<AgentStatus, "invokeArgs">;
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
 /** Matches the old `spawnSync` maxBuffer; a runaway probe can't grow unbounded. */
