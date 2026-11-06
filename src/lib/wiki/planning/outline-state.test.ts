@@ -56,15 +56,13 @@ describe("outline-state store", () => {
     expect(s.batch).toEqual([]);
   });
 
-  it("is a per-process singleton anchored on globalThis", () => {
-    // Ownership lives in the shared registry (COD-201), keyed by operation.
-    const store = (
-      globalThis as unknown as { __codewikiRunOwnership?: Map<string, unknown> }
-    ).__codewikiRunOwnership?.get("outline");
-    expect(store).toBeDefined();
+  it("is a per-process singleton that outlives a module reload", async () => {
     patchState(P, { surveyMarkdown: "hello" });
-    // A second read returns the same mutated object, not a fresh copy.
-    expect(getState(P).surveyMarkdown).toBe("hello");
+    // A dev-server hot reload evaluates the module afresh; the run it was
+    // tracking must still be there for the next poll.
+    vi.resetModules();
+    const reloaded = await import("./outline-state");
+    expect(reloaded.getState(P).surveyMarkdown).toBe("hello");
   });
 
   it("patchBatchPage returns false for an unknown page id", () => {
