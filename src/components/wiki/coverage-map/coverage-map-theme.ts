@@ -75,10 +75,6 @@ export function tierOf(node: CoverageMapNode): CoverageMapTier {
   return node.counts.documented >= node.counts.mapped ? "documented" : "mapped";
 }
 
-export function pct(part: number, total: number): string {
-  return total === 0 ? "0%" : `${Math.round((part / total) * 100)}%`;
-}
-
 export function shorten(value: string, max: number): string {
   return value.length <= max ? value : `${value.slice(0, max - 1)}…`;
 }

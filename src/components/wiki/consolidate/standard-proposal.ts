@@ -35,8 +35,6 @@ export const reparentKey = (r: Reparent) => `r:${r.page.id}->${r.newParent.id}`;
 export const verdictKey = (v: CandidateVerdict) =>
   `${v.kind === "merge" ? "m" : "r"}:${v.id}->${v.target}`;
 
-export const pct = (s: number) => `${Math.round(s * 100)}%`;
-
 export type JudgeState =
   | { kind: "idle" }
   | { kind: "running" }

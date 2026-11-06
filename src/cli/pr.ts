@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { promisify } from "node:util";
 import { isBranchName, runGit, systemGit, type GitPort, type GitRun } from "@/lib/git";
+import { formatCount } from "@/lib/format";
 import { toPosixPath } from "@/lib/util/path";
 import { openEvidencePlacement, type CloneFacts, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { ROUTING_MAP_FILE, WIKI_GITATTRIBUTES_FILE, WIKI_GITIGNORE_FILE } from "@/lib/wiki/layout";
@@ -255,7 +256,7 @@ export async function prCommand(
   if (dryRun) {
     io.stdout(
       [
-        `Would commit ${plural(stage.length, "file")} in ${top} (${shape.kind}) on a new branch ${branch} ` +
+        `Would commit ${formatCount(stage.length, "file")} in ${top} (${shape.kind}) on a new branch ${branch} ` +
           `for a PR into ${base}:`,
         ...stage.map(
           (entry) =>
@@ -291,7 +292,7 @@ export async function prCommand(
     );
   }
   io.stdout(
-    `Committed ${plural(stage.length, "file")} on ${branch}` +
+    `Committed ${formatCount(stage.length, "file")} on ${branch}` +
       (rebuiltIndex ? " (index.json rebuilt first)" : "") +
       ".\n",
   );
@@ -352,9 +353,9 @@ function defaultTitle(sweep: SweepReport | null, pages: number, anchor: Anchor |
   const at = anchor ? ` at ${anchor.ref}@${anchor.sha.slice(0, 12)}` : "";
   if (sweep?.run) {
     const updated = sweep.run.pages.filter((page) => page.status === "updated").length;
-    return `Refresh ${plural(updated, "CodeWiki Page")}${at}`;
+    return `Refresh ${formatCount(updated, "CodeWiki Page")}${at}`;
   }
-  return pages > 0 ? `Update ${plural(pages, "CodeWiki Page")}${at}` : `Update the CodeWiki wiki${at}`;
+  return pages > 0 ? `Update ${formatCount(pages, "CodeWiki Page")}${at}` : `Update the CodeWiki wiki${at}`;
 }
 
 /** The PR description without a sweep record: what changed, and the one check every wiki PR gets. */
@@ -434,10 +435,6 @@ function gitFailure(run: GitRun): string {
 
 function listed(paths: readonly string[]): string {
   return paths.length <= 5 ? paths.join(", ") : `${paths.slice(0, 5).join(", ")} and ${paths.length - 5} more`;
-}
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
 /** Quote one argument for a POSIX shell line the user may paste. */

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { planUrl } from "@/lib/wiki/page-url";
+import { pct } from "@/lib/format";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
@@ -23,11 +24,6 @@ const TIER_CHIP: Record<CoverageTier, string> = {
   mapped: "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-100",
   unmapped: "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-100",
 };
-
-function pct(part: number, total: number): string {
-  if (total === 0) return "0%";
-  return `${Math.round((part / total) * 100)}%`;
-}
 
 function TierStat({
   tier,

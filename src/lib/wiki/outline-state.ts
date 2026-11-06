@@ -28,7 +28,7 @@ import {
   DEFAULT_RETENTION_TTL_MS,
   type RunRetentionOptions,
 } from "./run-ownership";
-import type { RunAgentRef } from "./run-model";
+import { RUN_HEARTBEAT_MS, type RunAgentRef } from "./run-model";
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { emptyUsage, type TokenUsage } from "@/lib/agents/token-usage";
 import type { PlanningSlice } from "./planning-slices";
@@ -616,7 +616,7 @@ export function stopPlanningHeartbeat(projectPath: string): void {
  */
 export function startPlanningHeartbeat(
   projectPath: string,
-  intervalMs = 5_000,
+  intervalMs = RUN_HEARTBEAT_MS,
 ): () => void {
   getState(projectPath);
   return owner.startHeartbeat(projectPath, intervalMs, () =>

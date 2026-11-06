@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import type { ConsolidationStatus } from "@/lib/wiki/consolidate";
 import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
-import { mergeKey, pct, reparentKey, type Data } from "./standard-proposal";
+import { percent as pct } from "@/lib/format";
+import { mergeKey, reparentKey, type Data } from "./standard-proposal";
 
 export function StatusBar({ status }: { status: ConsolidationStatus }) {
   return (

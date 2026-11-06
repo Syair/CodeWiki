@@ -65,6 +65,7 @@
  */
 
 import type { NotCompared, RefStatus } from "@/lib/drift/classify";
+import { percent } from "@/lib/format";
 import type { FreshnessThresholds } from "./policy";
 import { formatLag, type LagUnknownCause, type PageLag } from "./lag";
 import {
@@ -597,8 +598,4 @@ function churn(lag: PageLag): string {
   return lag.commits === 0
     ? "No trunk commit has touched a cited file since."
     : `Trunk has moved on by ${formatLag(lag)}.`;
-}
-
-function percent(ratio: number): string {
-  return `${Math.round(ratio * 100)}%`;
 }

@@ -3,12 +3,7 @@
 import { Coins } from "lucide-react";
 import type { TokenUsage, TokenBucket } from "./types";
 
-/** Compact "12.3k" style formatting for token counts. */
-function fmt(n: number): string {
-  if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`;
-  return `${(n / 1_000_000).toFixed(1)}M`;
-}
+import { formatTokens as fmt } from "@/lib/format";
 
 const bucketTotal = (b: TokenBucket) => b.promptTokens + b.outputTokens;
 

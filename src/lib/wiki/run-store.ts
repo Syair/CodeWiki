@@ -44,6 +44,7 @@ import { createRunOwnership, type RunRetentionOptions } from "./run-ownership";
 import {
   isRunInFlight,
   isRunTerminal,
+  RUN_HEARTBEAT_MS,
   type RunPhase,
   type RunSnapshot,
 } from "./run-model";
@@ -73,8 +74,6 @@ export {
   DEFAULT_RETENTION_TTL_MS,
   DEFAULT_MAX_TERMINAL_RUNS,
 } from "./run-ownership";
-
-const DEFAULT_HEARTBEAT_MS = 5_000;
 
 /** What ownership holds for one project: the snapshot plus deferred failure. */
 type RunEntry<TDetail> = {
@@ -255,7 +254,7 @@ export function createRunStore<TDetail, TInput extends { cwd: string; agent: Age
       // `install` disposes its payload, timer, and controller first.
       const run = owner.install(input.cwd, entry);
       entry.snapshot.id = `${config.kind}-${owner.now()}-${run.runId}`;
-      owner.startHeartbeat(input.cwd, deps.heartbeatMs ?? DEFAULT_HEARTBEAT_MS, () => {
+      owner.startHeartbeat(input.cwd, deps.heartbeatMs ?? RUN_HEARTBEAT_MS, () => {
         // Identity is the ownership Module's gate; phase is ours.
         if (!isRunInFlight(entry.snapshot.phase)) return;
         const heartbeatAt = nowIso();

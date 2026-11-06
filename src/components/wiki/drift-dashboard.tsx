@@ -46,7 +46,8 @@ import {
 } from "@/lib/wiki/page-refresh-client";
 import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
-import { isRunInFlight } from "@/lib/wiki/run-model";
+import { describeRunLiveness, isRunInFlight } from "@/lib/wiki/run-model";
+import { ageMs, formatAge, formatDuration } from "@/lib/format";
 import { agentSelectionBody } from "@/lib/wiki/agents-client";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
@@ -464,9 +465,10 @@ function RefreshRunProgress({
   const elapsedMs = ageMs(run.startedAt, observedAt);
   const activityAgeMs = ageMs(run.lastActivityAt, observedAt);
   const heartbeatAgeMs = ageMs(run.heartbeatAt, observedAt);
-  const inFlight = isRunInFlight(run.phase);
-  const staleHeartbeat = inFlight && heartbeatAgeMs >= 30_000;
-  const quiet = inFlight && !staleHeartbeat && activityAgeMs >= 10_000;
+  const liveness = isRunInFlight(run.phase)
+    ? describeRunLiveness({ activityAgeMs, heartbeatAgeMs })
+    : null;
+  const staleHeartbeat = liveness?.kind === "stalled";
   const label =
     run.phase === "complete"
       ? "Refresh complete"
@@ -477,13 +479,6 @@ function RefreshRunProgress({
           : run.phase === "cancelling"
             ? "Cancelling refresh"
             : "Refreshing pages";
-  const liveness = staleHeartbeat
-    ? "Heartbeat stale — the refresh may be stalled."
-    : quiet
-      ? "Agent calls are still running; waiting for output."
-      : inFlight
-        ? "Agent calls are active and reporting progress."
-        : null;
 
   return (
     <section
@@ -505,7 +500,7 @@ function RefreshRunProgress({
           <p className="text-xs font-medium text-foreground">{label}</p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
             {completed} of {total} Pages finished · {running} running · {queued} queued
-            {failed > 0 ? ` · ${failed} failed` : ""} · {formatRunDuration(elapsedMs)} elapsed
+            {failed > 0 ? ` · ${failed} failed` : ""} · {formatDuration(elapsedMs)} elapsed
           </p>
         </div>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">
@@ -538,11 +533,11 @@ function RefreshRunProgress({
             role="status"
             aria-live="polite"
           >
-            {liveness}
+            {liveness.message}
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">
-            Last activity {formatRunAge(activityAgeMs)} ago · heartbeat{" "}
-            {formatRunAge(heartbeatAgeMs)} ago
+            Last activity {formatAge(activityAgeMs)} ago · heartbeat{" "}
+            {formatAge(heartbeatAgeMs)} ago
           </p>
         </div>
       ) : null}
@@ -551,23 +546,6 @@ function RefreshRunProgress({
       ) : null}
     </section>
   );
-}
-
-function ageMs(timestamp: string, now: number): number {
-  const parsed = Date.parse(timestamp);
-  return Number.isFinite(parsed) ? Math.max(0, now - parsed) : 0;
-}
-
-function formatRunDuration(durationMs: number): string {
-  const totalSeconds = Math.floor(durationMs / 1_000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-}
-
-function formatRunAge(durationMs: number): string {
-  const seconds = Math.floor(durationMs / 1_000);
-  return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
 }
 
 function formatElapsed(elapsedMs: number): string {

@@ -59,3 +59,60 @@ export function isRunInFlight(phase: RunPhase): boolean {
 export function isRunTerminal(phase: RunPhase): boolean {
   return !isRunInFlight(phase);
 }
+
+/**
+ * How often a process-owned run's runner stamps `heartbeatAt`: the run store
+ * and Planning's outline state both tick at it. The liveness thresholds below
+ * are counted in missed beats, so they move with it.
+ */
+export const RUN_HEARTBEAT_MS = 5_000;
+/** Six missed beats: the runner may be stalled. */
+const HEARTBEAT_STALE_MS = 6 * RUN_HEARTBEAT_MS;
+/** Two beats with no output: still running, just quiet. */
+const QUIET_ACTIVITY_MS = 2 * RUN_HEARTBEAT_MS;
+
+export type RunLiveness = {
+  kind: "active" | "quiet" | "stalled";
+  label: string;
+  message: string;
+};
+
+/**
+ * How alive an in-flight run looks from its last heartbeat and last output,
+ * in the one wording every progress card shows. `heartbeatAgeMs` is null
+ * before the runner's first beat.
+ */
+export function describeRunLiveness({
+  activityAgeMs,
+  heartbeatAgeMs,
+}: {
+  activityAgeMs: number;
+  heartbeatAgeMs: number | null;
+}): RunLiveness {
+  if (heartbeatAgeMs === null) {
+    return {
+      kind: "quiet",
+      label: "Waiting for heartbeat",
+      message: "Waiting for the agent to report its first heartbeat.",
+    };
+  }
+  if (heartbeatAgeMs >= HEARTBEAT_STALE_MS) {
+    return {
+      kind: "stalled",
+      label: "Heartbeat stale",
+      message: "No recent heartbeat — the agent may be stalled.",
+    };
+  }
+  if (activityAgeMs >= QUIET_ACTIVITY_MS) {
+    return {
+      kind: "quiet",
+      label: "Agent running",
+      message: "The agent is still running; waiting for output.",
+    };
+  }
+  return {
+    kind: "active",
+    label: "Agent active",
+    message: "The agent is active and reporting progress.",
+  };
+}
