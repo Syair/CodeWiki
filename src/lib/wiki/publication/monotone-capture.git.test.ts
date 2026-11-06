@@ -951,6 +951,7 @@ describe("a Location commit a repair stamped", { timeout: 60_000 }, () => {
     // the Page on disk still names the Location commit.
     await expect(
       applyAreaRefresh({
+        authority: "human",
         wikiDir,
         cwd: between,
         names: [],

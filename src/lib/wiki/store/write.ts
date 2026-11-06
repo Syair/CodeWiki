@@ -1,8 +1,8 @@
 /**
- * Fresh slug resolution for a new Page file. The writes themselves — the one
- * place a `<slug>.mdx` is created, replaced or removed — are private to
- * Publication's wiki transaction (`openWikiTransaction`, ADR-0047), so there
- * is no bypass to reach for.
+ * Slug minting for a new Page file. The writes themselves — the one place a
+ * `<slug>.mdx` is created, replaced or removed — are private to Publication's
+ * wiki transaction (`openWikiTransaction`, ADR-0047), so there is no bypass
+ * to reach for.
  */
 
 import { access } from "node:fs/promises";
@@ -21,29 +21,29 @@ async function exists(path: string): Promise<boolean> {
 }
 
 /**
- * Pick a slug that doesn't collide with an existing page — or with a reserved
- * route word. If the slugified candidate is free and valid, return it;
- * otherwise append `-2`, `-3`, … until it is. A title like "Graph" or "Drift"
- * slugifies onto a `/wiki/*` route (`RESERVED_SLUGS`), so it is *suffixed*
- * (`graph` → `graph-2`) exactly as `category-write.ts` mints Category slugs —
- * a Page may carry any title. Rejecting it here would throw away work already
- * done: the transaction resolves the slug after the agent has authored the
- * page. The claim that follows is atomic; this only proposes.
+ * The one slug rule for a new Page: its title slugified, suffixed `-2`, `-3`,
+ * … past every slug `isTaken` claims and every reserved route word. A title
+ * like "Graph" or "Drift" slugifies onto a `/wiki/*` route (`RESERVED_SLUGS`),
+ * so it is *suffixed* (`graph` → `graph-2`) rather than rejected: a Page may
+ * carry any title, and the minting happens after an Agent has authored it.
+ * `slugify` falls back to "page", so the suffixed form always clears a
+ * reserved word.
  */
-export async function resolveSlug(
-  candidate: string,
-  wikiDir: string,
+export async function mintSlug(
+  title: string,
+  isTaken: (slug: string) => boolean | Promise<boolean>,
 ): Promise<string> {
-  const base = slugify(candidate);
-  // `slugify` falls back to "page", so the only invalid base is a reserved word
-  // and the suffixed form always clears it. Kept as a guard, not a live path.
-  if (!isValidSlug(base) && !isValidSlug(`${base}-2`)) {
-    throw new Error(`Cannot derive a valid slug from "${candidate}"`);
-  }
+  const base = slugify(title);
   let slug = base;
   let i = 2;
-  while (!isValidSlug(slug) || (await exists(pagePath(wikiDir, slug)))) {
-    slug = `${base}-${i++}`;
-  }
+  while (!isValidSlug(slug) || (await isTaken(slug))) slug = `${base}-${i++}`;
   return slug;
+}
+
+/**
+ * A slug free of every Page file in the wiki dir. The claim that follows is
+ * atomic; this only proposes.
+ */
+export function resolveSlug(candidate: string, wikiDir: string): Promise<string> {
+  return mintSlug(candidate, (slug) => exists(pagePath(wikiDir, slug)));
 }

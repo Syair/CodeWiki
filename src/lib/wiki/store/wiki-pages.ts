@@ -38,6 +38,7 @@ import {
   PAGE_TYPES,
   ReferenceSchema,
   referenceUnitKey,
+  roleOf,
   type PageType,
   type Role,
 } from "@/lib/wiki/page/schema";
@@ -287,6 +288,16 @@ export async function loadPageDocs(wikiDir: string): Promise<PageDoc[]> {
   };
   const docs = await mapBounded(await listSlugs(wikiDir), READ_CONCURRENCY, read);
   return docs.filter((doc): doc is PageDoc => doc !== null);
+}
+
+/** A doc's parent in the navigation forest, or null for a root. */
+export function docParent(doc: Pick<PageDoc, "data">): string | null {
+  return typeof doc.data.parent === "string" ? doc.data.parent : null;
+}
+
+/** A doc's structural role (ADR-0032), read off the raw frontmatter it carries. */
+export function docRole(doc: Pick<PageDoc, "data">): Role {
+  return roleOf({ type: doc.data.type as PageType, role: doc.data.role as Role | undefined });
 }
 
 /** Re-parent a page in the navigation forest; `null` makes it a root. */

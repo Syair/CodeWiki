@@ -166,6 +166,26 @@ describe("Category seed (structural write, ADR-0032)", () => {
     expect(validateForest(nodes)).toEqual([]);
   });
 
+  it("reports the forest violations a pass leaves, as every structural change does", async () => {
+    // Filing one Area of three leaves the other two at root while a Category
+    // tier exists. The pass still lands (refusal belongs at the op), but the
+    // structural commit's backstop must say so rather than stay silent.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      await seedCategories({
+        wikiDir,
+        cwd: root,
+        authority: "human",
+        git: testGit,
+        plan: { categories: [{ title: "Drift", purpose: "Freshness.", pageIds: ["ID_C"] }] },
+      });
+      const reports = warn.mock.calls.map((call) => String(call[0]));
+      expect(reports.some((report) => report.includes("area-unfiled-while-categorized"))).toBe(true);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   it("persists the detected trunk for a person's pass, never for an Unattended one", async () => {
     // `pnpm categorize` off a TTY runs Unattended (ADR-0059), and an
     // Unattended run never persists auto-detected policy.

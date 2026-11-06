@@ -301,9 +301,9 @@ export type PublicationIntent =
    * record **Coverage** and Round-2 scoping read, so editing them re-anchors
    * the Page. `identity` present ⇒ the Area page is being created.
    */
-  | { kind: "area-jurisdiction"; identity?: PageIdentity }
+  | { kind: "area-jurisdiction"; identity?: StructuralIdentity }
   /** A **Category** grouping page being created; reference-less by definition. */
-  | { kind: "category-create"; identity: PageIdentity }
+  | { kind: "category-create"; identity: StructuralIdentity }
   /**
    * A frontmatter-only forest edit — a re-parent, or a child inheriting a
    * dissolved parent. It changes where a Page sits, never what it says or what
@@ -311,8 +311,54 @@ export type PublicationIntent =
    */
   | { kind: "structural-move" };
 
+/**
+ * What a structural writer knows about a Page it mints: the id it reserved and
+ * the purpose the reviewed plan gave it. Provenance, forest position, role and
+ * attribution are policy, stamped from the intent ({@link identityFor}).
+ */
+export type StructuralIdentity = { id: string; purpose: string };
+
+/** The intents a structural change writes under (`publication/commit.ts`). */
+export type StructuralIntent = Extract<
+  PublicationIntent,
+  { kind: "link-rebind" | "structural-move" | "area-jurisdiction" | "category-create" }
+>;
+
+/**
+ * Rank of the claim a structural write makes about a Page, strongest first. A
+ * structural change can touch one Page twice (a re-filed Page whose link to a
+ * dissolved one is rebound; a reclustered Area that also links to a dissolved
+ * Area), and the two edits are one write under the stronger intent: a link
+ * rewrite never downgrades a jurisdiction edit into hash-less citations
+ * against an unadvanced anchor, nor a move a gated rebind. Exhaustive, so a
+ * new structural kind is ranked on purpose rather than by default.
+ */
+export const STRUCTURAL_INTENT_STRENGTH: Record<StructuralIntent["kind"], number> = {
+  "area-jurisdiction": 2,
+  "category-create": 2,
+  "link-rebind": 1,
+  "structural-move": 0,
+};
+
 /** Direct authoring's attribution is policy, not something a caller may pass. */
 const DIRECT_AUTHOR = { agent_id: "direct", version: null } as const;
+
+/** Nor is a structural Page's: CodeWiki mints it, never an Agent. */
+const STRUCTURAL_AUTHOR = { agent_id: "codewiki", version: null } as const;
+
+/** The code-owned identity of a Page a structural change mints (ADR-0030/0032). */
+function structuralIdentity(identity: StructuralIdentity, role: "area" | "category"): PageIdentity {
+  return {
+    id: identity.id,
+    provenance: "structural",
+    // Minted at root: filing an Area is the Category pass's move, and a
+    // Category never nests (ADR-0032).
+    parent: null,
+    role,
+    purpose: identity.purpose,
+    generatedBy: STRUCTURAL_AUTHOR,
+  };
+}
 
 /* -------------------------------------------------------------------------- */
 /* Branded results                                                             */
@@ -886,9 +932,9 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
       };
     case "area-jurisdiction":
       // Absent on an edit: an existing Area keeps every identity field it has.
-      return intent.identity ?? null;
+      return intent.identity ? structuralIdentity(intent.identity, "area") : null;
     case "category-create":
-      return intent.identity;
+      return structuralIdentity(intent.identity, "category");
     // The rest preserve origin, forest position and role — all Consolidation's
     // to change — and restamp at most the attribution below.
     default:
@@ -1612,7 +1658,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 type StructuralDraft = {
   slug: string;
   source: string;
-  intent: PublicationIntent;
+  intent: StructuralIntent;
   /**
    * The Page's bytes as the structural transaction read them under its lock,
    * or null for a Page it creates ({@link PrepareInput.prior}).
