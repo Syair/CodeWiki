@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
-import { userStateDir } from "@/lib/util/user-state";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import {
   CREDENTIAL_PROVIDERS,
   credentialProvider,
@@ -22,7 +22,7 @@ import {
 const secretsPath = () => join(userStateDir(), "secrets.json");
 /** Where keys were stored before they moved under the CodeWiki home. */
 const legacySecretsPath = () => join(homedir(), "secrets.json");
-const secretsLockDir = () => join(userStateDir(), ".locks", "secrets");
+const secretsLockDir = () => userStateLockDir("secrets");
 const MAX_API_KEY_LENGTH = 4096;
 
 type SecretFile = {

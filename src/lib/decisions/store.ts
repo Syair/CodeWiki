@@ -1,5 +1,5 @@
 import { mkdir, readFile } from "node:fs/promises";
-import { userStateDir } from "@/lib/util/user-state";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import { join } from "node:path";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { atomicReplace } from "@/lib/fs/atomic-file";
@@ -48,7 +48,7 @@ export type DecisionSetupView = {
 
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {
   const validated = DecisionSettingsSchema.parse(value);
-  await withCrossProcessLock(join(userStateDir(), ".locks", "decisions"), async () => {
+  await withCrossProcessLock(userStateLockDir("decisions"), async () => {
     await mkdir(userStateDir(), { recursive: true });
     await atomicReplace(settingsPath(), JSON.stringify(validated, null, 2));
   });
@@ -56,7 +56,7 @@ export async function saveDecisionSettings(value: DecisionSettings): Promise<voi
 
 /** Only bounded counters are persisted; never page content, prompts, or credentials. */
 export async function recordDecisionReview(report: DecisionReviewReport): Promise<void> {
-  await withCrossProcessLock(join(userStateDir(), ".locks", "decision-history"), async () => {
+  await withCrossProcessLock(userStateLockDir("decision-history"), async () => {
     const history = await readDecisionHistory();
     await mkdir(userStateDir(), { recursive: true });
     const safe = DecisionReviewReportSchema.parse(report);

@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { OperationError } from "@/lib/outcome";
-import { userStateDir } from "@/lib/util/user-state";
+import { userStateDir, userStateLockDir } from "@/lib/util/user-state";
 import {
   dropLegacyProjectFields,
   getProjectByPath,
@@ -55,7 +55,7 @@ export type ProjectStateSlot<T> = {
 
 const stateDir = (): string => userStateDir();
 const statePath = (): string => join(stateDir(), "project-state.json");
-const stateLockDir = (): string => join(stateDir(), ".locks", "project-state");
+const stateLockDir = (): string => userStateLockDir("project-state");
 
 async function readStateFile(): Promise<ProjectStateFile> {
   let text: string;
