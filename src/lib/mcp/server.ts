@@ -47,9 +47,12 @@ import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
+// A named import, so the bundlers inline this one field of package.json, not
+// the whole manifest: the handshake reports the version that was published.
+import { version as packageVersion } from "../../../package.json";
 
 export const SERVER_NAME = "codewiki";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION: string = packageVersion;
 
 async function readRoutingMapResource(uri: URL) {
   const query = uri.searchParams;
