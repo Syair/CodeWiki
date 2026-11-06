@@ -13,7 +13,8 @@ import {
   revalidationOutcome,
   WIKI_WRITE_BUSY,
 } from "@/lib/wiki/refresh/refresh-failure";
-import { CheckoutRefusalFieldsShape } from "@/lib/wiki/operations/wire-schemas";
+import { CheckoutRefusalFieldsShape, PageRefSchema } from "@/lib/wiki/operations/wire-schemas";
+import type { SavePageOutcome } from "@/lib/wiki/generation/save-page";
 import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
 import { addTool, callTarget, errorResult, guard, text } from "@/lib/mcp/tool-registration";
 
@@ -33,9 +34,22 @@ const REVALIDATE_RESULTS = [
   "needs-checkout-remedy",
 ] as const satisfies readonly RevalidatePageResult["status"][];
 const CROSSLINK_RESULTS = ["repaired", "invalid"] as const satisfies readonly CrossLinkRepairResult["status"][];
+/** save_page returns every status as branchable. */
+const SAVE_PAGE_RESULTS = [
+  "created",
+  "updated",
+  "duplicate",
+  "invalid",
+  "busy",
+  "forbidden",
+  "needs-checkout-remedy",
+] as const satisfies readonly SavePageOutcome["status"][];
 
-function branchable<S extends string>(list: readonly S[], status: string): status is S {
-  return (list as readonly string[]).includes(status);
+function branchable<T extends { status: string }, S extends T["status"]>(
+  list: readonly S[],
+  result: T,
+): result is Extract<T, { status: S }> {
+  return (list as readonly string[]).includes(result.status);
 }
 
 /**
@@ -124,7 +138,7 @@ export function registerWriteTools(
             authority: "direct",
           });
           const { message } = revalidationOutcome(outcome, MISSING_EVIDENCE_HAND_OFF);
-          if (!branchable(REVALIDATE_RESULTS, outcome.status)) {
+          if (!branchable(REVALIDATE_RESULTS, outcome)) {
             return errorResult(
               outcome.status === "not-found"
                 ? `${message} Inspect get_page or the routing map for its slug or id.`
@@ -137,7 +151,7 @@ export function registerWriteTools(
               : message;
           return {
             content: text(summary),
-            structuredContent: { ...outcome },
+            structuredContent: outcome,
           };
         }),
     );
@@ -180,7 +194,7 @@ export function registerWriteTools(
             authority,
           );
           const { message } = crossLinkRepairOutcome(outcome, { slug, to });
-          if (!branchable(CROSSLINK_RESULTS, outcome.status)) {
+          if (!branchable(CROSSLINK_RESULTS, outcome)) {
             return errorResult(
               outcome.status === "no-such-target"
                 ? `${message} Check the routing map for the exact title, or pass to:null to unwrap.`
@@ -193,7 +207,7 @@ export function registerWriteTools(
               : message;
           return {
             content: text(summary),
-            structuredContent: { ...outcome },
+            structuredContent: outcome,
           };
         }),
     );
@@ -279,25 +293,11 @@ export function registerWriteTools(
           cwd: z.string().optional(),
         },
         outputSchema: {
-          // Additive only: the SDK throws on an output enum miss, so every
-          // status savePage can return is listed here.
-          status: z.enum([
-            "created",
-            "updated",
-            "duplicate",
-            "invalid",
-            "busy",
-            "forbidden",
-            "needs-checkout-remedy",
-          ]),
-          page: z
-            .object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            })
-            .optional(),
+          // Every status savePage can return: the handler's outcome is held
+          // to this shape at compile time (addTool), since the SDK throws on
+          // an output enum miss.
+          status: z.enum(SAVE_PAGE_RESULTS),
+          page: PageRefSchema.optional(),
           score: z.number().optional(),
           errors: z.array(z.string()).optional(),
           warnings: z.array(z.string()).optional(),
@@ -344,27 +344,7 @@ export function registerWriteTools(
                       : outcome.status === "needs-checkout-remedy"
                         ? checkoutRefusalMessage(outcome, MISSING_EVIDENCE_HAND_OFF)
                         : WIKI_WRITE_BUSY;
-          const structured: Record<string, unknown> = { status: outcome.status };
-          if (outcome.status === "created" || outcome.status === "updated") {
-            structured.page = outcome.page;
-            if (outcome.status === "created" && outcome.warnings?.length) {
-              structured.warnings = outcome.warnings;
-            }
-          }
-          if (outcome.status === "duplicate") {
-            structured.page = outcome.page;
-            structured.score = outcome.score;
-          }
-          if (outcome.status === "invalid") structured.errors = outcome.errors;
-          if (outcome.status === "forbidden") structured.message = outcome.message;
-          if (outcome.status === "needs-checkout-remedy") {
-            structured.code = outcome.code;
-            structured.remedy = outcome.remedy;
-            structured.values = outcome.values;
-            structured.readAt = outcome.readAt;
-            structured.message = outcome.message;
-          }
-          return { content: text(summary), structuredContent: structured };
+          return { content: text(summary), structuredContent: outcome };
         }),
     );
 

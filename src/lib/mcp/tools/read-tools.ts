@@ -74,7 +74,7 @@ const cycleShape = z.array(z.string());
  * (ADR-0020) and the text summary MCP content carries beside the structured
  * result.
  */
-function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R>(
+function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R extends object>(
   server: McpServer,
   tool: WikiReadTool<N, I, R>,
   authority: McpAuthority,
@@ -95,7 +95,8 @@ function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R>(
         const result = await tool.run(await callTarget(cwd), args as z.infer<z.ZodObject<I>>);
         return {
           content: text(summary(result)),
-          structuredContent: result as unknown as Record<string, unknown>,
+          // Held to its output shape where the tool is declared (`tool()`).
+          structuredContent: result as Record<string, unknown>,
         };
       }),
   );
@@ -179,7 +180,7 @@ export function registerReadTools(
             : "\nNo import cycles.");
         return {
           content: text(text_),
-          structuredContent: summary as unknown as Record<string, unknown>,
+          structuredContent: summary,
         };
       }),
   );
@@ -251,7 +252,7 @@ export function registerReadTools(
             : "");
         return {
           content: text(summary),
-          structuredContent: result as unknown as Record<string, unknown>,
+          structuredContent: result,
         };
       }),
   );

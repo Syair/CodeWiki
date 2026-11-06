@@ -25,7 +25,7 @@ import {
 } from "./operations";
 import { CHECKOUT_BEHIND_MEANING, NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
 import type { WikiTarget } from "@/lib/wiki/store/target";
-import { PageFreshnessSchema, RefStatusSchema } from "./wire-schemas";
+import { PageFreshnessSchema, PageRefSchema, RefStatusSchema } from "./wire-schemas";
 
 /**
  * Why an Unattended endpoint routes an Agent to no Page-rewriting tool, in
@@ -43,13 +43,7 @@ export const UNATTENDED_NO_REWRITE =
 /** A result-count argument, bounded where every binding bounds it. */
 export const limitSchema = z.number().int().min(1).max(QUERY_BOUNDS.limit).optional();
 
-const relatedHitSchema = z.object({
-  id: z.string(),
-  slug: z.string(),
-  title: z.string(),
-  url: z.string(),
-  score: z.number(),
-});
+const relatedHitSchema = PageRefSchema.extend({ score: z.number() });
 
 /**
  * get_page's description for a binding holding `authority`. It maps the
@@ -108,9 +102,17 @@ export type WikiReadTool<
   run: (target: WikiTarget, args: z.infer<z.ZodObject<I>>) => Promise<R>;
 };
 
-function tool<const N extends string, I extends z.ZodRawShape, R>(
-  spec: WikiReadTool<N, I, R>,
-): WikiReadTool<N, I, R> {
+/**
+ * Declare one shared read tool. Its result is held to its output shape at
+ * compile time, so a value the shape would refuse (a new enum value, a field
+ * of another type) fails the build rather than the SDK's output check.
+ */
+function tool<
+  const N extends string,
+  I extends z.ZodRawShape,
+  O extends z.ZodRawShape,
+  R extends z.infer<z.ZodObject<O>>,
+>(spec: WikiReadTool<N, I, R> & { output?: O }): WikiReadTool<N, I, R> {
   return spec;
 }
 

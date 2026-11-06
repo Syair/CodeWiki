@@ -8,7 +8,7 @@ import {
 } from "@/lib/wiki/operations/operations";
 import { addTool, callTarget, guard, text } from "@/lib/mcp/tool-registration";
 import { limitSchema } from "@/lib/wiki/operations/wiki-read-tools";
-import { RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
+import { PageRefSchema, RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/operations/wiki-read-tools";
 
@@ -48,23 +48,11 @@ export function registerHealthTools(
       },
       outputSchema: {
         duplicate: z.boolean(),
-        page: z
-          .object({
-            id: z.string(),
-            slug: z.string(),
-            title: z.string(),
-            url: z.string(),
-          })
-          .optional(),
+        page: PageRefSchema.optional(),
         score: z.number().optional(),
         matches: z.array(
           z.object({
-            page: z.object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            }),
+            page: PageRefSchema,
             score: z.number(),
           }),
         ),
@@ -82,7 +70,7 @@ export function registerHealthTools(
           : `No duplicate — authoring a new page is appropriate.`;
         return {
           content: text(summary),
-          structuredContent: result as unknown as Record<string, unknown>,
+          structuredContent: result,
         };
       }),
   );
@@ -119,12 +107,7 @@ export function registerHealthTools(
         }),
         areas: z.array(
           z.object({
-            overview: z.object({
-              id: z.string(),
-              slug: z.string(),
-              title: z.string(),
-              url: z.string(),
-            }),
+            overview: PageRefSchema,
             documented: z.number(),
             mapped: z.number(),
             total: z.number(),
@@ -135,14 +118,7 @@ export function registerHealthTools(
             path: z.string(),
             tier: z.enum(["unmapped", "mapped"]),
             degree: z.number(),
-            area: z
-              .object({
-                id: z.string(),
-                slug: z.string(),
-                title: z.string(),
-                url: z.string(),
-              })
-              .nullable(),
+            area: PageRefSchema.nullable(),
           }),
         ),
         gapsTruncated: z.boolean(),
@@ -280,7 +256,4 @@ export function registerHealthTools(
         };
       }),
   );
-
-  // Mutating tools are omitted entirely in read-only mode so they never
-  // appear in tools/list.
 }

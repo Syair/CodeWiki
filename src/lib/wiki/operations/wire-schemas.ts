@@ -11,6 +11,7 @@
 
 import { z } from "zod";
 import type { RefStatus } from "@/lib/drift/classify";
+import type { CoverageReport } from "@/lib/wiki/coverage/coverage";
 import { CHECKOUT_REFUSAL_CODES, SHA_PATTERN } from "@/lib/wiki/placement/checkout-refusal";
 import { REPAIR_ACTIONS, type FreshnessTone } from "@/lib/wiki/freshness/freshness-verdict";
 import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
@@ -31,6 +32,16 @@ export const RepairActionSchema = z.enum(REPAIR_ACTIONS);
 export const CheckoutRemedySchema = z.enum(CHECKOUT_REMEDIES);
 
 export const ShaSchema = z.string().regex(SHA_PATTERN);
+
+/** A Page as results name it (ADR-0020): identity, title and its canonical URL. */
+export const PageRefSchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  title: z.string(),
+  url: z.string(),
+});
+export type PageRef = z.infer<typeof PageRefSchema>;
+true satisfies Same<PageRef, CoverageReport["areas"][number]["overview"]>;
 
 const FlaggedReferenceSchema = z.object({
   path: z.string(),

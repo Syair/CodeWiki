@@ -61,8 +61,7 @@ import { savePage, type SavePageInput, type SavePageOutcome } from "@/lib/wiki/g
 import type { Frontmatter, PageType } from "@/lib/wiki/page/schema";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 
-/** A Page as search results name it (ADR-0020): identity, title and its canonical URL. */
-type PageRef = { id: string; slug: string; title: string; url: string };
+import type { PageRef } from "./wire-schemas";
 
 function pageRef(entry: RoutingMapEntry): PageRef {
   return { id: entry.id, slug: entry.slug, title: entry.title, url: canonicalPageUrl(entry) };
@@ -310,7 +309,7 @@ export async function listPageSlugs(target: WikiTarget): Promise<string[]> {
   return listSlugs(target.wikiDir);
 }
 
-type DedupResult =
+export type DedupResult =
   | {
       duplicate: true;
       page: PageRef;
