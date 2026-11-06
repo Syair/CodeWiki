@@ -138,6 +138,16 @@ describe("resolveContainedPath", () => {
         allowedExtensions: new Set([".ts"]),
       }),
     ).resolves.toMatchObject({ ok: true });
+    // The extension table's own rule: a dotfile has no extension, and a dot
+    // in a directory name is not the file's.
+    for (const path of ["src/.ts", "src.ts/Makefile"]) {
+      await expect(
+        resolveContainedPath(cwd, path, {
+          lexical: "repository",
+          allowedExtensions: new Set([".ts"]),
+        }),
+      ).resolves.toEqual({ ok: false, reason: "extension-not-allowed", ext: "" });
+    }
   });
 
   it("hands the caller the errno instead of choosing a domain meaning", async () => {

@@ -11,6 +11,7 @@
  * extensions in the order listed (TypeScript's own target order for JS).
  */
 
+import { extensionOf } from "@/lib/util/path";
 import type { GRAMMAR_WASM } from "./grammars.mjs";
 
 /** A language CodeWiki parses: one key of the grammar manifest. */
@@ -55,13 +56,6 @@ export const SOURCE_EXTENSIONS: Readonly<Record<string, SourceExtension>> = {
   ".html": { highlight: "html" },
   ".sh": { highlight: "shellscript" },
 };
-
-/** Lowercased extension of a path, including the dot; "" when it has none. */
-export function extensionOf(path: string): string {
-  const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? "" : name.slice(dot).toLowerCase();
-}
 
 /** The table's entry for a path, or undefined when no surface may open it. */
 export function sourceExtension(path: string): SourceExtension | undefined {

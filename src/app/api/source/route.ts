@@ -13,7 +13,7 @@ import {
   parseLineRange,
   sourceWindowOutcome,
 } from "@/lib/source/window";
-import { SOURCE_EXTENSIONS } from "@/lib/code/extensions";
+import { sourceExtension } from "@/lib/code/extensions";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { vscodeFileUri } from "@/lib/source/editor-uri";
 import { handle, HTTP_STATUS, jsonError } from "@/app/api/http-errors";
@@ -72,9 +72,9 @@ function styleAttr(htmlStyle: Record<string, string> | undefined): string {
  */
 async function highlightLines(
   body: string,
-  ext: string,
+  path: string,
 ): Promise<string[] | null> {
-  const lang = Object.hasOwn(SOURCE_EXTENSIONS, ext) ? SOURCE_EXTENSIONS[ext].highlight : undefined;
+  const lang = sourceExtension(path)?.highlight;
   if (!lang) return null;
   try {
     const hl = await getHighlighter();
@@ -126,7 +126,7 @@ export async function GET(req: Request) {
     const body: SourceWireResponse = {
       ...w,
       editorUri: vscodeFileUri(resolve(target.cwd, w.path), w.symbolLine),
-      linesHtml: await highlightLines(w.body, w.ext),
+      linesHtml: await highlightLines(w.body, w.path),
       citedBy: result.citedBy,
     };
     return NextResponse.json(body);
