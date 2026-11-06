@@ -21,8 +21,8 @@
  * The metric is flat counts; only the **Gap list** worklist is weighted, by
  * import-graph degree (`rankLoadBearing`, COD-51), so "document next" starts
  * where the repo leans hardest. `computeCoverage` is the pure, IO-injected
- * unit-test seam (same pattern as `computeAreas`); `buildCoverageGraph` is its
- * one on-disk adapter, shared by every surface.
+ * unit-test seam; `buildCoverageGraph` is its one on-disk adapter, shared by
+ * every surface.
  *
  * The *graph* half of that adapter is not built here: {@link loadImportGraph}
  * (`code-graph/graph-source`, COD-197) is the single acquisition Module the
