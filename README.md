@@ -346,10 +346,11 @@ src/app/              Next.js routes and API endpoints
 src/cli/              Headless commands (codewiki status, sweep, index, pr, revalidate)
 src/components/       Reader, planning, graph, and UI components
 src/lib/agents/       Local Agent detection and invocation
+src/lib/code/         Tree-sitter grammars, symbol index, hashing, import graph
 src/lib/drift/        Reference resolution and Drift detection
-src/lib/mcp/          MCP server and operations
+src/lib/mcp/          MCP server
 src/lib/projects/     Local project registry
-src/lib/wiki/         Wiki generation, reading, indexing, and validation
+src/lib/wiki/         Wiki generation, reading, indexing, and validation, one folder per concern
 .codewiki/            CodeWiki's own example wiki
 ```
 

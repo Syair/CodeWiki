@@ -2,7 +2,7 @@
 /**
  * How a headless caller pairs a source root with a wiki dir (COD-44/COD-104,
  * ADR-0020/0023): the rules of the **WikiTarget** agent adapter
- * (`resolveAgentWikiTarget`, src/lib/wiki/target.ts) and of the drift nudge
+ * (`resolveAgentWikiTarget`, src/lib/wiki/store/target.ts) and of the drift nudge
  * (bin/codewiki-drift-nudge.mjs), which must stay dependency-free (ADR-0028)
  * and so cannot load the adapter. One copy, because the nudge's own copy had
  * already lost a rule.
