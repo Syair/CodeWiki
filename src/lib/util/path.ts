@@ -7,8 +7,7 @@ import { isAbsolute } from "node:path";
  * map, and compared against Git's changed-file set — all in posix spelling. A
  * Windows working tree hands the same path back with `\`, so every seam that
  * joins one of those sets to a filesystem-derived path has to fold the
- * separator first. Four modules had grown their own private `posix()` for it
- * (drift check/sweep/repair and the GitPort); this is that function, once.
+ * separator first.
  *
  * Deliberately lexical and total: it never touches the filesystem, never
  * rejects, and never normalizes `.`/`..` — {@link normalizeRepositoryPath} in

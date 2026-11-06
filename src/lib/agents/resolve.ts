@@ -45,12 +45,11 @@ export type ResolveAgentResult =
 /**
  * The bounds and observation every resolved Agent carries (COD-172).
  *
- * These used to be wrapper stacks the pipelines built for themselves —
- * `meteredAgent(capacityLimitedAgent(base, …), sink)` — which meant an Agent
- * obtained any other way (fresh generation, grouped generation, Page refresh,
- * expand, categorize, the consolidation judge) ran with no cap at all and
- * reported nothing. Composing here makes an unbounded Agent unreachable
- * through the normal resolution API.
+ * Composed here, not as wrapper stacks each pipeline builds for itself
+ * (`meteredAgent(capacityLimitedAgent(base, …), sink)`): an Agent obtained any
+ * other way would run with no cap at all and report nothing. Composing at
+ * resolution makes an unbounded Agent unreachable through the normal
+ * resolution API.
  *
  * Repository access stays *off* this policy on purpose: ADR-0043 scopes it per
  * invocation, not per Agent, so it remains an explicit `invoke` argument.

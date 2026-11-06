@@ -1,8 +1,6 @@
 /**
  * Collect a spawned agent's stdio to completion, with hard caps so a runaway
  * agent (looping output, megabytes of repeated errors) cannot OOM the server.
- * Shared by the outline pipeline and the per-page generation pipeline, which
- * previously each had their own uncapped copy of this loop.
  *
  * Caps compare accumulated string length, which approximates bytes within 2×
  * — exact accounting isn't worth the cost for a safety guard.

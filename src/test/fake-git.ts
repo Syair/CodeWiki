@@ -418,7 +418,7 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
   };
 
   // Without a graph, the Lag fixture's newest commit is the one tip the fake
-  // can name: the local trunk's, exactly what the old branch-named walk read.
+  // can name: the local trunk's.
   const flatTrunkRef = `refs/heads/${trunkName}`;
   const flatTip = (): string | null =>
     fixture.trunkHistory && branches.includes(trunkName)

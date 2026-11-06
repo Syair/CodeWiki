@@ -2,7 +2,7 @@
  * A fake GitPort a stamping write accepts, for tests of the flows that write
  * Pages (ADR-0059, I2).
  *
- * A flat `createFakeGit({ headSha })` can no longer stamp: the stamp check
+ * A flat `createFakeGit({ headSha })` cannot stamp: the stamp check
  * places HEAD's full sha on the Tracking ref's first-parent line, and a flat
  * fixture has no graph, so `headFullSha` fails and every write is refused
  * anchor-unavailable. This models the ordinary clone instead: a linear

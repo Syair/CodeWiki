@@ -6,13 +6,12 @@
  * inlined) into a single ESM artifact at dist/mcp/server.mjs, which bin/
  * codewiki-mcp.mjs imports.
  *
- * Two subgraphs stay external because they resolve native/runtime assets at
- * load time and don't belong inlined in a node binary:
- *   - tree-sitter (web-tree-sitter + grammar .wasm) — loaded via fs at runtime
- *     (drift capture; best-effort, degrades gracefully when absent).
- * The tree-sitter packages are copied next to the bundle as local runtime
- * assets. The MDX validation chain is bundled: externalizing only its top-level
- * package previously omitted transitive peers in clean npm installs.
+ * tree-sitter (web-tree-sitter + grammar .wasm) stays external: it is loaded
+ * via fs at runtime (drift capture; best-effort, degrades gracefully when
+ * absent), so its packages are copied next to the bundle as local runtime
+ * assets rather than inlined. The MDX validation chain is bundled:
+ * externalizing only its top-level package omits transitive peers in clean
+ * npm installs.
  *
  * Run via: pnpm build:dist — this script runs last and asserts the assembled
  * dist/ is complete, so running it alone (without prepare-standalone) fails.

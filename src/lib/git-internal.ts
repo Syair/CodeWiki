@@ -163,8 +163,8 @@ export type TrackingRefResolution =
  *   1. `refs/remotes/<remote>/<trunk>` when the port names a trunk remote
  *      (`$CODEWIKI_TRUNK_REMOTE` by default). It is then the only candidate:
  *      a value that is not a remote name, or a ref this clone lacks, is a
- *      configuration error naming the variable, never a fallthrough. The variable is an explicit override, not one side
- *      of a precedence chain (ADR-0040:30); an override that silently lost to
+ *      configuration error naming the variable, never a fallthrough. The
+ *      variable is an explicit override, not one side of a precedence chain (ADR-0040:30); an override that silently lost to
  *      another remote would measure against a ref its owner ruled out;
  *   2. the configured upstream of `refs/heads/<trunk>` (`git branch -u`), when
  *      it is a remote-tracking ref this clone holds — a fork's clone tracking

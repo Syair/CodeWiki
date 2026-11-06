@@ -151,14 +151,14 @@ async function indexSymbolsUncached(
  * Pick the declaration a Reference names, or null when the file declares no
  * such name — which is what Broken means.
  *
- * First-in-document-order used to win outright, which was a silent lie
- * whenever one file declared the same bare name twice (a class method above an
- * exported function, two object literals' methods): drift compared the
- * captured hash against the *other* declaration and reported Fresh however
- * much the cited one changed. The rule is now explicit, most specific first:
+ * First-in-document-order would be a silent lie whenever one file declares
+ * the same bare name twice (a class method above an exported function, two
+ * object literals' methods): drift would compare the captured hash against the
+ * *other* declaration and report Fresh however much the cited one changed. So
+ * the rule is explicit, most specific first:
  *
  *   - a dotted Reference ("Class.method") narrows to declarations enclosed by
- *     `Class` — the qualifier used to be thrown away;
+ *     `Class`;
  *   - a bare Reference prefers the file-scope declaration, so `handle` means the
  *     exported function, not the same-named method of a class above it (and a
  *     Java class isn't ambiguous with its own constructor);

@@ -9,7 +9,7 @@
  * telemetry is an aggregate, and the aggregation rule is the same one the
  * distributions use: **a metric is unavailable unless every call reported it.**
  * Summing the observable subset would present a partial count as a total, which
- * is the fabricated parity `agent.ts:310` refuses.
+ * is the fabricated parity `AgentInvocationTelemetry` refuses.
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
@@ -82,7 +82,7 @@ function mergedToolCalls(
  * Token usage is the one metric that never degrades to unavailable: a CLI
  * adapter reports no counts, but the prompt and output are right there, so it
  * falls back to the same `chars / 4` approximation the rest of CodeWiki uses
- * (`token-usage.ts:16`) and marks the result `estimated`. That keeps
+ * (`CHARS_PER_TOKEN`) and marks the result `estimated`. That keeps
  * cross-transport cost comparable while never letting an estimate be read as a
  * measurement — the provenance model `PlanningTokenAttribution` established.
  */

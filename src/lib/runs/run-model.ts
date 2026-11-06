@@ -2,7 +2,7 @@
  * The process-owned run's wire model: what a run snapshot is, and the one
  * phase predicate every surface reads it with.
  *
- * Split from `run-store` because both sides of the wire need it and only the
+ * Kept apart from `run-store` because both sides of the wire need it and only the
  * server may have the store: the store pulls in `run-ownership` (process-global
  * state, AbortControllers) and an Agent, none of which belongs in a browser
  * bundle. This module has no imports, so a component can value-import the

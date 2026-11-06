@@ -2,11 +2,9 @@
  * The **Agent** port — the single seam through which every generation pipeline
  * invokes a coding-agent CLI (ADR-0006).
  *
- * Before this, four call sites (outline survey/outline passes, area naming,
- * per-page generation, area-detail) each reached past their own interface to
- * `invokeAgent` + `collectAgentOutput` directly, so the only test surface for
- * *all* AI generation was a real `claude`/`codex` on PATH. The port turns that
- * into one injected dependency with two adapters:
+ * A pipeline that reached `invokeAgent` + `collectAgentOutput` directly could
+ * be tested only with a real `claude`/`codex` on PATH; the port makes the
+ * Agent one injected dependency with two adapters:
  *
  *   - {@link createCliAgent}  — production: spawns the selected CLI and collects
  *     its output (with the runaway-output caps).
@@ -18,9 +16,6 @@
  * capability to `invoke`. Detection details (`available` / `path` / `binary` /
  * `invokeArgs`) and the output caps (`MAX_STDOUT_CHARS`, `AgentOutputLimitError`)
  * stay behind the CLI adapter as internals — nothing catches the cap error.
- *
- * The {@link Agent} interface subsumes the old `Invoke` / `InvokeResult` types
- * that `area-outline` first proved.
  */
 
 import type { CollectResult } from "./collect";

@@ -76,7 +76,7 @@ export function invocationCounter(): () => number {
  * Deliberately not `meteredAgent`: that seam exists for the product's telemetry
  * sink and hands on `stdout` only. Which stream carries a failure varies by
  * agent and by failure — CodeWiki's own transient-failure matcher reads both
- * (`failure.ts:96`) rather than guessing — so a transcript that keeps only one
+ * (`isTransientAgentFailure`) rather than guessing — so a transcript that keeps only one
  * leaves some runs as an undiagnosable `error` category, which is the state
  * this harness can least afford.
  *
@@ -283,7 +283,7 @@ export async function pruneRuns(repoRoot: string, tree: string, keep: number): P
  *
  * Read back from disk rather than taken from the result: what the Page *says*
  * it cites is what a reader gets, and CodeWiki canonicalizes citations on the
- * way out (`generate-page.ts:503`).
+ * way out (`canonicalizePageReferences`).
  */
 async function publishedReferences(
   wikiDir: string,

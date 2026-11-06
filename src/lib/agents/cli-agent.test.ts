@@ -31,7 +31,6 @@ describe("createCliAgent", () => {
     const agent = createCliAgent(status);
     expect(agent.id).toBe("claude");
     expect(agent.version).toBe("1.2.3");
-    // Unbound model defaults to null.
     expect(agent.model).toBeNull();
     expect(agent.effort).toBeNull();
     // The port hides detection internals but exposes the bound run identity.

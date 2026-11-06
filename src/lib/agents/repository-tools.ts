@@ -202,7 +202,7 @@ type CanonicalScopeRoot = {
  * Resolve scoped roots once, dropping every root that cannot be proven to be
  * an existing path inside the repository. A lexical allowlist is not enough:
  * a tracked `safe/link.ts` can point at `other/secret.ts` while still passing
- * the old prefix check.
+ * a prefix check.
  */
 async function canonicalScopeRoots(
   cwd: string,

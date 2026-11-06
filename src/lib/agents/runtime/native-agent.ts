@@ -2,9 +2,8 @@
  * CodeWiki's native Agent runtime (COD-206): a bounded, read-only tool loop
  * that drives any {@link ModelAdapter} behind the ordinary Agent port.
  *
- * Extracted from the DeepSeek adapter without changing what it does. Every
- * behavior the frozen COD-205 baseline measured lives here now, with the
- * limits it used read from a {@link NativeRuntimePolicy} instead of constants:
+ * Every behavior the frozen COD-205 baseline measured lives here, with the
+ * limits it used read from a {@link NativeRuntimePolicy}:
  * the tool-round budget and its final no-tools round, the transient retries of
  * one round, the repository-access policy and toolset injection (ADR-0042,
  * ADR-0043, ADR-0052), cancellation, the trace (COD-209), and the bounded

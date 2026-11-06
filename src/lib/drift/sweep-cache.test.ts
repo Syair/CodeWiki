@@ -770,7 +770,6 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
   });
 });
 
-// rollUpState + the per-status classification rules moved to classify.test.ts
-// (COD-45) — they're pure now and need no git fixtures. The cases above keep
-// the real-git wiring smokes (the changedCache reuse, the fileChanged
+// The pure classification rules are covered in classify.test.ts. The cases
+// above are the real-git wiring smokes (the changedCache reuse, the fileChanged
 // optimization, uncommitted-edit detection) end-to-end through tree-sitter.

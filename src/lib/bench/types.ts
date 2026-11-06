@@ -9,7 +9,7 @@
  * Two rules shape the whole file:
  *
  *   - **Absence means unobservable, never zero.** A CLI Agent cannot see its
- *     own internal rounds (`agent.ts:310`), so a metric it cannot report is
+ *     own internal rounds (`AgentInvocationTelemetry`), so a metric it cannot report is
  *     {@link Observed} `unavailable`, not `0`. Filling a zero would make a CLI
  *     run look infinitely efficient. This mirrors `PlanningTokenAttribution`.
  *   - **Free text never reaches a persisted record.** Counts, digests, and
