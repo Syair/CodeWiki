@@ -18,6 +18,7 @@ const LAYERS = [
       "src/lib/fs",
       "src/lib/git.ts",
       "src/lib/git-internal.ts",
+      "src/lib/git-object-name.ts",
       "src/lib/outcome.ts",
       "src/lib/http",
       "src/lib/format.ts",

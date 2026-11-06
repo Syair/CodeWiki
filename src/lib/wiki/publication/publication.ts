@@ -38,7 +38,7 @@ import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
+import { gitCauseText, systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { bodyAfterFrontmatter, joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { createRepositoryPathResolver, type RepositoryPathResolver } from "@/lib/repository-path";
@@ -795,7 +795,7 @@ function codeRootRefusal(
 }
 
 function causeText(cause: Extract<GitAnswer<never>, { ok: false }>["cause"]): string {
-  return cause === "git-timed-out" ? "git timed out" : "git failed";
+  return gitCauseText(cause);
 }
 
 /**

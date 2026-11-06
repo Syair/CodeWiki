@@ -20,15 +20,16 @@ import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
+import { isSha } from "@/lib/git";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { listPageFiles, readPage } from "@/lib/wiki/store/read";
 
 import { QA_KINDS, type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
 
-/** Abbreviated-or-full git object name; mirrors the GitPort's own guard. */
+/** Abbreviated-or-full git object name: the GitPort's own guard. */
 const shaSchema = z
   .string()
-  .regex(/^[0-9a-f]{4,64}$/i, "must be a hex git object name (4–64 chars)");
+  .refine(isSha, "must be a hex git object name (4–64 chars)");
 
 const caseSetSchema = z.enum(["smoke", "blessed"]);
 

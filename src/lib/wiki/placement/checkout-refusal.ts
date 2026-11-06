@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+import { STORED_SHA_PATTERN } from "@/lib/git-object-name";
 import type { ActionFailure, ActionResult } from "@/lib/http/action-result";
 import { CHECKOUT_REMEDIES, type CheckoutRemedy } from "./placement-summary";
 
@@ -69,9 +70,6 @@ export type CheckoutRemedyRefusal = {
  */
 export type MissingEvidenceConfirmation = z.output<typeof MissingEvidenceConfirmationSchema>;
 
-/** A sha as git prints one and a Page stores one: short or full lowercase hex. */
-export const SHA_PATTERN = /^[0-9a-f]{4,64}$/;
-
 /** More values than any Page holds evidence for; a bound, not a policy. */
 const MAX_CONFIRMED_SHAS = 64;
 const SHA_RULE = "each sha must be 4 to 64 hex characters";
@@ -94,7 +92,7 @@ const MissingEvidenceConfirmationSchema = z.object(
           .string({ error: SHA_RULE })
           .trim()
           .toLowerCase()
-          .regex(SHA_PATTERN, { error: SHA_RULE }),
+          .regex(STORED_SHA_PATTERN, { error: SHA_RULE }),
         { error: SHAS_RULE },
       )
       .min(1, { error: SHAS_RULE })

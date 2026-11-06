@@ -34,6 +34,7 @@ import {
   gitAtLeast,
   indexFirstParentLine,
   isFullSha,
+  isSha,
   LAZY_FETCH_GUARD_FLOOR,
   systemGit,
   type FirstParentLine,
@@ -394,12 +395,6 @@ function isAncestorMemoized(
 /* ------------------------------------------------------------------------- */
 /* Helpers                                                                   */
 /* ------------------------------------------------------------------------- */
-
-/**
- * A storable commit value: 4 to 64 hex digits, git's shortest abbreviation to
- * a SHA-256 name. Anything else is `malformed` and never reaches git.
- */
-const VALUE_PATTERN = /^[0-9a-f]{4,64}$/;
 
 type Unanswered = Extract<GitAnswer<never>, { ok: false }>;
 type Cause = Unanswered["cause"];
@@ -964,7 +959,8 @@ export async function openEvidencePlacement(
   ): Promise<void> => {
     const pending: string[] = [];
     for (const value of distinct) {
-      if (VALUE_PATTERN.test(value.toLowerCase())) pending.push(value);
+      // A value that is not sha-shaped is `malformed` and never reaches git.
+      if (isSha(value)) pending.push(value);
       else out.set(value, unknownPlacement("malformed"));
     }
     if (pending.length === 0) return;

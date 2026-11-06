@@ -65,7 +65,6 @@ import {
   refsDigestOf,
   REMOTE_PATTERN,
   resolveTrackingRef,
-  SHA_PATTERN,
   trunkRemoteFromEnv,
   shallowKeyOf,
   unanswered,
@@ -77,10 +76,13 @@ import {
 
 /** The shared vocabulary is this module's public surface too — see {@link ./git-internal}. */
 export {
+  FULL_SHA_PATTERN,
+  gitCauseText,
   isBranchName,
   isFullSha,
   isRevisionName,
   isSha,
+  STORED_SHA_PATTERN,
   TRUNK_REMOTE_ENV,
   type GitAnswer,
   type GitCause,
@@ -394,7 +396,7 @@ export function indexFirstParentLine(commits: readonly string[]): FirstParentLin
     commits,
     lookup(value) {
       const needle = value.trim().toLowerCase();
-      if (!SHA_PATTERN.test(needle)) return { kind: "non-member" };
+      if (!isSha(needle)) return { kind: "non-member" };
       const exact = position.get(needle);
       if (exact !== undefined) return { kind: "member", full: needle, index: exact };
       sorted ??= [...position.keys()].sort();
