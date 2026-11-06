@@ -91,8 +91,8 @@ type RoutingMapValidationCacheEntry = {
 
 /**
  * The routing map is a committed cache, but it is also the reader's routing
- * contract.  Treating JSON.parse's result as `RoutingMap` (the old behaviour)
- * made a hand-edited or partially-written map look valid until a consumer
+ * contract.  Treating JSON.parse's result as `RoutingMap` would make a
+ * hand-edited or partially-written map look valid until a consumer
  * dereferenced a missing `byFile`, `bySymbol`, or page field.  Keep the
  * persisted boundary typed at runtime, just like the other on-disk caches.
  *
@@ -280,7 +280,6 @@ type CitationUnits = {
   lines: string[];
 };
 
-/** Derive a page's citation units from its frontmatter references. */
 export function citationUnits(refs: Reference[]): CitationUnits {
   const symbols: string[] = [];
   const files: string[] = [];
@@ -661,8 +660,6 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
     }))
     .sort((a, b) => compareCodepoints(a.slug, b.slug));
 
-  // Reverse indexes: citing page ids appear in slug order (entries are sorted),
-  // matching how `byFile` orders them, so the map's git diff stays stable.
   const { byFile, bySymbol } = reverseIndexes(entries);
   return { version: ROUTING_MAP_VERSION, pages: entries, byFile, bySymbol };
 }
@@ -887,7 +884,8 @@ async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
  * lock, taken *outside* the chain below — the page write that preceded it holds
  * the same lock, so the pair is one critical section. Within this process,
  * rebuilds of the same map are additionally **serialized** through the
- * promise-chain-per-path idiom `proposal-backlog.ts` uses, which also covers the
+ * promise-chain-per-path idiom `persistedState` (versioned-artifact.ts) uses,
+ * which also covers the
  * case where the lock could not be acquired and a writer proceeded unlocked.
  * The chain sits inside the lock so a queued rebuild can never be waiting on a
  * writer that is itself waiting for the lock.

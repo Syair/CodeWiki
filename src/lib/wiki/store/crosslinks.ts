@@ -93,7 +93,6 @@ export function repointCrossLinkTitle(
   const next = mapTags(body, (tag) => {
     if (readAttr(tag, "page") !== from) return tag;
     repointed++;
-    // Drop a stale binding — it pointed at the old (wrong) target.
     return replaceAttr(replaceAttr(tag, "page", `page="${to}"`), "id", "");
   });
   return { body: next, repointed };
@@ -163,8 +162,6 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
   const next = mapProse(body, (text) =>
     text.replace(re, (full, attrs: string, children?: string) => {
       const tag = `<CrossLink${attrs}>`;
-      // Only real title-only links are eligible.  In particular, never unwrap
-      // an id-bound link just because its visible page label is stale.
       if (readAttr(tag, "id") || !readAttr(tag, "page")) return full;
       const page = readAttr(tag, "page")!;
       if (resolveCrossLinkFromIndex({ page }, resolver)) return full;
@@ -180,8 +177,8 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
  * document order — the one link extraction every graph consumer shares
  * (knowledge graph, page-graph health, discard's inbound check). Feeding
  * `resolveCrossLink` yields id-keyed edges (ADR-0016) with the title fallback
- * for not-yet-bound links. Fenced code blocks are stripped first so example
- * markup doesn't count as an edge.
+ * for not-yet-bound links. Code (fences, inline spans, template literals) is
+ * skipped (`scannableBody`) so example markup doesn't count as an edge.
  */
 export function extractCrossLinkProps(
   body: string,
@@ -258,7 +255,6 @@ export function buildCrossLinkResolverIndex(
   return { byId, byTitle };
 }
 
-/** Resolve one link from a pre-built O(1) index. */
 export function resolveCrossLinkFromIndex(
   props: { id?: string | null; page?: string | null },
   index: CrossLinkResolverIndex,

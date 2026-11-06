@@ -8,10 +8,8 @@
  * half-applied Consolidation can all produce one, and `validateForest` reports
  * the corruption long after some reader has had to walk it.
  *
- * Six surfaces used to walk those pointers with six hand-rolled loops, and they
- * did not agree: two carried a seen-set, one carried none at all (the Planning
- * Brief, which hung on a self-parent), and each drew its own conclusion about a
- * dangling parent. This Module is the single traversal policy they now share:
+ * This Module is the single traversal policy every walk of those pointers
+ * shares:
  *
  *   - **every walk is bounded** — it stops the first time an id repeats, so
  *     malformed data costs one pass over the chain, never a hang;

@@ -36,8 +36,7 @@ export function plainHeadingText(markdown: string): string {
  * The `id` for a heading, and the fragment that targets it.
  *
  * Two headings with the same words produce the same id, and the anchor then
- * lands on the first — the same place the old text-matching scroll went, so this
- * is not a regression, just not a fix for it either.
+ * lands on the first.
  */
 export function headingSlug(text: string): string {
   const slug = plainHeadingText(text)

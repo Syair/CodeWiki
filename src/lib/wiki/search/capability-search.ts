@@ -21,7 +21,7 @@
  * a compared Broken proves the code is gone.
  *
  * Results are **deduplicated by `path#symbol`** (ADR-0026): capability
- * authoring is no longer Module-only, so one reusable function can be
+ * authoring is not Module-only, so one reusable function can be
  * documented — and described — by several pages; search returns it once.
  *
  * The pure matcher (`searchCapabilities`) is fixture-testable; the I/O

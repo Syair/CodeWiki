@@ -43,11 +43,9 @@ export type StructuralOutcome<T> = { change: StructuralChange; result: T };
  * single wiki write-lock boundary.
  *
  * The snapshot `body` mutates is read *after* the lock is held, which is the
- * whole point (COD-180). Callers used to choose between a locking
- * `commitStructuralChange` and an unlocked twin, guided by a comment about
- * which one they were entitled to; the wrong choice was a stale-snapshot lost
- * update, and nothing in the types said so. Here the corpus can only be
- * obtained from inside the lock and the commit can only happen on the way out,
+ * whole point (COD-180): a mutation derived from a pre-lock read is a
+ * stale-snapshot lost update. Here the corpus can only be obtained from inside
+ * the lock and the commit can only happen on the way out,
  * so committing a mutation derived from a pre-lock read is unrepresentable.
  *
  * The lock is re-entrant, so nesting one structural write inside another is

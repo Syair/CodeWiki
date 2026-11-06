@@ -66,7 +66,7 @@ export type SplitPage = {
    * rewriting the page, so keys outside the schema survive the round-trip.
    */
   data: Record<string, unknown>;
-  /** Everything after the closing fence. */
+  /** Everything after the closing fence's line, its leading blank lines dropped. */
   body: string;
 };
 
@@ -89,7 +89,6 @@ function isStringTyped(schema: AnySchema): boolean {
   return type === "string" || type === "enum";
 }
 
-/** The string-typed keys of an object schema's shape. */
 function stringKeys(shape: Record<string, AnySchema>): string[] {
   return Object.entries(shape)
     .filter(([, schema]) => isStringTyped(schema))
@@ -159,8 +158,8 @@ function requoteLine(line: string): string {
   if (!m) return line;
   const [, key, value] = m;
   if (!STRING_SCALAR_KEYS.has(key)) return line;
-  if (/^["']/.test(value)) return line; // already quoted
-  if (!YAML_COERCIBLE.test(value)) return line; // a genuine string — leave it
+  if (/^["']/.test(value)) return line;
+  if (!YAML_COERCIBLE.test(value)) return line;
   return `${key}: "${value}"`;
 }
 

@@ -39,7 +39,6 @@ function encodeRandom(): string {
   return out;
 }
 
-/** Mint a fresh page id. `now` is injectable for deterministic tests. */
 export function newPageId(now: number = Date.now()): string {
   return encodeTime(now) + encodeRandom();
 }

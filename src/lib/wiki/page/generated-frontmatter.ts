@@ -1,5 +1,5 @@
 /**
- * Frontmatter a writing Agent no longer authors (ADR-0057). Whatever CodeWiki
+ * Frontmatter a writing Agent does not author (ADR-0057). Whatever CodeWiki
  * can compute is computed: provenance stamps come from the Freshness anchor
  * resolved before the run, and `references` is derived from the body's
  * `<Citation>` tags exactly as Direct authoring does (ADR-0027). A computed
@@ -34,7 +34,7 @@ export function applyCodeOwnedFrontmatter(
   source: string,
   stamps: CodeOwnedStamps,
 ): { ok: true; source: string } | { ok: false; errors: string[] } {
-  // Raw, not schema-validated: the Agent no longer writes `generated_at_sha`,
+  // Raw, not schema-validated: the Agent does not write `generated_at_sha`,
   // which the schema requires, so validation must follow this stamping.
   const page = splitPageRaw(source);
   if (!page) return { ok: true, source };

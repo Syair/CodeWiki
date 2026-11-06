@@ -4,11 +4,10 @@
  * bootstrap (ADR-0022), live Coverage, the Coverage Map, Planning slices, and
  * Refresh Areas.
  *
- * Before this Module the bootstrap loaded tsconfig/jsconfig resolution while
- * live Coverage did not, so a repo whose imports go through `paths` aliases or
- * a bare `baseUrl` was partitioned on edges Coverage could never see: the same
- * repository, two differently-connected graphs, and a Gap list ranked by a
- * degree the Areas disagreed with.
+ * One acquisition, so a repo whose imports go through `paths` aliases or a
+ * bare `baseUrl` is never partitioned on edges Coverage cannot see: two
+ * differently-connected graphs of one repository would rank the Gap list by a
+ * degree the Areas disagree with.
  *
  * What it owns, so no consumer re-derives any of it:
  *   - the tracked File universe (`git ls-files`, `isGraphNodePath`-filtered);

@@ -405,7 +405,6 @@ function occurrences(
   return found;
 }
 
-/** Indices of the distinct tokens that occur at all. */
 function matchedTokens(found: readonly Occurrence[]): Set<number> {
   const matched = new Set<number>();
   for (const occurrence of found) matched.add(occurrence.token);

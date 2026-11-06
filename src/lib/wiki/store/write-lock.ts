@@ -21,7 +21,7 @@
  *     are a function of the Pages on disk and the next rebuild heals a stale
  *     one, so it degrades after a short wait rather than hold a reader up.
  *
-  * Both are re-entrant: the paths nest several deep (`applyConsolidation` →
+ * All three are re-entrant: the paths nest several deep (`applyConsolidation` →
  * `applyMerge` → `withStructuralChange` → the transaction's commit), and only the
  * outermost frame takes the lock.
  *

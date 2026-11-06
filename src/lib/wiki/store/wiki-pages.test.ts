@@ -87,8 +87,6 @@ import { loadOrBuildRoutingMap } from "./routing-map";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { WIKI_DIR } from "./layout";
 
-/** The shared page-read + load-or-build idiom behind the wiki index (COD-47). */
-
 const GOOD = [
   "---",
   "id: P1",

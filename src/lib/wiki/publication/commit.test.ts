@@ -135,7 +135,7 @@ describe("withStructuralChange", () => {
 
   it("nests inside an outer wiki write without deadlocking", async () => {
     // Batching several structural ops under one caller-held lock has to stay
-    // possible — that is what the unlocked twin used to be for.
+    // possible.
     const slugs = await withWikiWrite(wikiDir, async () => {
       const first = await withStructuralChange(wikiDir, async (docs) => ({
         change: { write: await rewrite(docs.find((d) => d.slug === "alpha")!, "One.") },

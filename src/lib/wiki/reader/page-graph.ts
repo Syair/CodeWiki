@@ -188,9 +188,9 @@ function computeCrossLinkScan(
         continue;
       }
       const sourceId = page.id;
-      if (!sourceId || !nodeIds.has(sourceId)) continue; // source isn't a node
+      if (!sourceId || !nodeIds.has(sourceId)) continue;
       const targetId = resolved.id;
-      if (targetId === sourceId) continue; // self-link
+      if (targetId === sourceId) continue;
       const key = `${sourceId} ${targetId}`;
       if (seen.has(key)) continue;
       seen.add(key);

@@ -24,7 +24,6 @@ async function pathIsDirectory(p: string): Promise<boolean> {
   }
 }
 
-/** Whether `dir` exists and contains at least one entry. */
 async function dirHasContent(dir: string): Promise<boolean> {
   try {
     return (await readdir(dir)).length > 0;

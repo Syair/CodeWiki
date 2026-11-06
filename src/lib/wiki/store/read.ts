@@ -6,8 +6,6 @@ import { frontmatterBounds } from "@/lib/wiki/page/frontmatter";
 import { scannableBodyLines } from "@/lib/wiki/page/body-view";
 import { PAGE_FILE_EXTENSION, pagePath } from "./layout";
 
-// Re-exported for the many existing importers; `layout.ts` owns the constant.
-
 export type RawPage = {
   slug: string;
   /** Raw MDX source including frontmatter — passed directly to compileMDX. */

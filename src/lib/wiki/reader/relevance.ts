@@ -236,7 +236,7 @@ function scorePair(
   let overlapRaw = 0;
   for (const { unit, kind } of sharedUnitsOf(uP, uQ)) {
     const deg = effectiveDegree(ix, unit, kind);
-    if (deg < 2 || deg > hubFileCap) continue; // unshared or hub — skip
+    if (deg < 2 || deg > hubFileCap) continue;
     const w = fileWeight(deg);
     overlapRaw += w;
     contributions.push({ unit, weight: w });
@@ -353,7 +353,7 @@ export function overlapEdges(map: RoutingMap, opts: RelevanceOpts = {}): Overlap
     const sourceId = page.id;
     const scored: { id: string; overlapScore: number; sharedUnits: string[] }[] = [];
     for (const candidateId of candidatesFor(ix, sourceId, hubFileCap)) {
-      if (linkedPairs.has(pairKey(sourceId, candidateId))) continue; // already linked
+      if (linkedPairs.has(pairKey(sourceId, candidateId))) continue;
       const s = scorePair(ix, sourceId, candidateId, hubFileCap);
       if (!s || s.overlapScore < minScore) continue;
       scored.push({ id: candidateId, ...s });

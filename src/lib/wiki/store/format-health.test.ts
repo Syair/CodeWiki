@@ -237,9 +237,9 @@ describe("checkAllPagesFormat", () => {
 });
 
 describe("the repo's own committed corpus", () => {
-  // CodeWiki's `.codewiki/` is 126 real, agent-authored, committed pages —
-  // by far the most realistic input the shared MDX/frontmatter gate will ever
-  // see, and until now no test ran the gate against any of it. Every component
+  // CodeWiki's `.codewiki/` is real, agent-authored, committed pages — by far
+  // the most realistic input the shared MDX/frontmatter gate will ever see.
+  // Every component
   // vocabulary change, frontmatter schema change and compile-pipeline change
   // has to keep these readable, so this turns them into a regression net.
   //

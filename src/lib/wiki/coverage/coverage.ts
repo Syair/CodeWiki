@@ -228,15 +228,6 @@ export function loadBearingDegreeFor(
 }
 
 /**
- * Coverage no longer acquires its own graph. Every graph input — the tracked
- * File universe, tsconfig/jsconfig module resolution, content identity, the
- * per-file extraction memo, and both cache levels — belongs to
- * `code-graph/graph-source` (COD-197), so the bootstrap that partitioned this
- * repository and the Coverage that accounts for it resolve specifiers the same
- * way and observe the same edges.
- */
-
-/**
  * A Coverage Map page builds one exact graph snapshot on its initial render.
  * Drill-down requests carry this opaque handle instead of rebuilding the
  * repository graph (and re-running git identity) for every click.  Handles

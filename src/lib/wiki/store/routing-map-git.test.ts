@@ -215,7 +215,7 @@ describe("two wiki PRs that cite the same file", () => {
     expect(conflicted).toEqual(["index.json"]);
 
     // The conflict rule: never hand-merge index.json. The Pages merged, so
-    // rebuild from them — what the next write does until a CLI exists.
+    // rebuild from them, as `codewiki index` or the next write does.
     expect(await readCommittedRoutingMap(repo)).toBeNull();
     const rebuilt = await writeRoutingMap(repo);
     expect(rebuilt.byFile["src/schema.ts"]).toEqual(["ALPHA", "BETA"]);

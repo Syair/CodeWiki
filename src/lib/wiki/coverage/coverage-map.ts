@@ -137,10 +137,8 @@ function context(graph: CoverageGraph): MapContext {
     if (role === "area") areaEntries.set(page.id, page);
     if (role === "category") categoryEntries.set(page.id, page);
   }
-  // Node-to-file membership, built in **one** pass (COD-176). This used to run
-  // `report.files.filter(...)` once per Area, so a repository with many Areas
-  // re-walked the whole file list for each of them — at every zoom level,
-  // because the context was rebuilt per request and never reused.
+  // Node-to-file membership, built in **one** pass (COD-176), so opening any
+  // level costs one walk of the file list, not one per Area.
   if (membershipPassesForTests !== null) membershipPassesForTests += 1;
   const aggregateFiles = new Map<string, string[]>();
   aggregateFiles.set("outside:all", []);
@@ -387,10 +385,9 @@ export function buildCoverageMapOverview(graph: CoverageGraph): CoverageMapView 
 /**
  * A community node's id, carrying the aggregate it belongs to (COD-176).
  *
- * The parent used to travel as a separate query parameter the client echoed
- * back, which made a drill-down's Parent relationship client-supplied — and
- * left the server unable to resolve a community node from its id alone. The
- * id is minted here and parsed here; the title is hashed so the id stays short
+ * The server resolves a community node, and its Parent, from the id alone,
+ * never from a parent the client echoes back. The id is minted here and parsed
+ * here; the title is hashed so the id stays short
  * and URL-safe, while the parent stays legible because it is what the server
  * needs to look the node up.
  */
@@ -589,9 +586,9 @@ function communityView(ctx: MapContext, nodeId: string): CoverageMapView | null 
   // the file set of another.
   const parentId = communityParentOf(nodeId);
   if (!parentId) return null;
-  // Reuse the already-indexed parent file set. Calling areaOrOutsideView here
-  // rebuilt the entire parent projection (counts, groups, and edges) before
-  // rebuilding communities again for the selected node.
+  // Reuse the already-indexed parent file set: areaOrOutsideView would rebuild
+  // the entire parent projection (counts, groups, and edges) before the
+  // communities of the selected node.
   const parentFiles = ctx.aggregateFiles.get(parentId);
   if (!parentFiles || parentFiles.length <= DIRECT_FILE_LIMIT) return null;
   const communities = communityGroups(ctx, parentId, parentFiles);

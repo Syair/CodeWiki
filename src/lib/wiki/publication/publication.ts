@@ -2,12 +2,10 @@
  * **Publication** (CONTEXT.md, ADR-0047): the single flow by which any draft or
  * edit becomes an accepted **Page**.
  *
- * Seven writers used to open-code this tail — decide the anchor sha, stamp
- * identity and **Provenance**, capture **Reference** hashes, run the
- * renderability gate, claim a slug, rebuild the **Routing map** — and each
- * assembled a different subset. That is why clearing a **Revalidation**
- * attestation existed in two of them, why crosslink repair ran no gate, and why
- * COD-137 and COD-140 were the same missing module found twice, months apart.
+ * The tail every write shares — decide the anchor sha, stamp identity and
+ * **Provenance**, capture **Reference** hashes, run the renderability gate,
+ * claim a slug, rebuild the **Routing map** — lives here once, so no writer
+ * can assemble a different subset of it.
  *
  * The split is between the *invariant* and the *transaction*:
  *
@@ -41,9 +39,6 @@ import { randomUUID } from "node:crypto";
 import { dirname } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
-// Straight from `capture`, not the `@/lib/drift` barrel: the barrel re-exports
-// `repair`, which imports this module — a runtime cycle that only held because
-// nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
 import { bodyAfterFrontmatter, joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { createRepositoryPathResolver, type RepositoryPathResolver } from "@/lib/repository-path";
@@ -268,10 +263,7 @@ export type PageIdentity = {
   generatedBy: { agent_id: string; version: string | null };
 };
 
-/**
- * A write intent plus its per-call data. Payload variants arrive as their
- * callers are migrated; {@link PUBLICATION_POLICY} already covers every kind.
- */
+/** A write intent plus its per-call data. */
 export type PublicationIntent =
   | { kind: "generate"; identity: PageIdentity }
   | { kind: "regen-in-place"; identity: PageIdentity }
