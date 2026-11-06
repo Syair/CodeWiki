@@ -6,7 +6,7 @@ import {
   MAX_SEMANTIC_COMPONENTS,
 } from "./merge-run";
 import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
-import { joinableHandoffs, planMerge } from "./merge-plan";
+import { planMerge } from "./merge-plan";
 import type { ScoutResult } from "./scout-schema";
 import { createFakeAgent } from "@/test/agents";
 import { AGENTS } from "@/lib/agents/catalog";
@@ -55,13 +55,20 @@ const aliasScouts = () => [
   }),
 ];
 
-describe("joinableHandoffs", () => {
+/** The exact Handoff joins a merge plan carries for these Scouts. */
+function joinsOf(scouts: ScoutResult[]) {
+  const planned = planMerge({ scouts });
+  expect(planned.ok).toBe(true);
+  return planned.ok ? planned.plan.joins : [];
+}
+
+describe("Handoff joins in the merge plan", () => {
   it("matches an emitter and a consumer from different slices on the same key", () => {
     const scouts = [
       scout({ sliceId: "area:fe", handoffs: [{ direction: "consume", kind: "http", key: "POST /api/login" }] }),
       scout({ sliceId: "area:api", handoffs: [{ direction: "emit", kind: "http", key: "POST /api/login" }] }),
     ];
-    const joins = joinableHandoffs(scouts);
+    const joins = joinsOf(scouts);
     expect(joins).toHaveLength(1);
     expect(joins[0]).toMatchObject({
       key: "POST /api/login",
@@ -74,7 +81,7 @@ describe("joinableHandoffs", () => {
     const scouts = [
       scout({ sliceId: "area:api", handoffs: [{ direction: "emit", kind: "http", key: "GET /api/orphan" }] }),
     ];
-    expect(joinableHandoffs(scouts)).toHaveLength(0);
+    expect(joinsOf(scouts)).toHaveLength(0);
   });
 
   it("does not join a slice talking to itself", () => {
@@ -87,7 +94,7 @@ describe("joinableHandoffs", () => {
         ],
       }),
     ];
-    expect(joinableHandoffs(scouts)).toHaveLength(0);
+    expect(joinsOf(scouts)).toHaveLength(0);
   });
 });
 

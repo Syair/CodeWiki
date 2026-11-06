@@ -41,7 +41,7 @@ export function handoffIdentity(kind: HandoffKind, key: string): string {
 }
 
 /** Handoff pairs the scouts reported that *match* (emit ↔ consume, same key). */
-export function joinableHandoffs(scouts: readonly ScoutResult[]): HandoffEvidence[] {
+function joinableHandoffs(scouts: readonly ScoutResult[]): HandoffEvidence[] {
   type Agg = { kind: HandoffKind; emitters: Set<string>; consumers: Set<string> };
   const byKey = new Map<string, Agg>();
   for (const s of scouts) {
