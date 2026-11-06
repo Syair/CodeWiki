@@ -6,7 +6,8 @@ import {
   coverageOp,
   type OpsPolicy,
 } from "@/lib/wiki/operations/operations";
-import { addTool, callTarget, guard, text } from "@/lib/mcp/tool-registration";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
+import { addTool, guard, text } from "@/lib/mcp/tool-registration";
 import { limitSchema } from "@/lib/wiki/operations/wiki-read-tools";
 import { PageRefSchema, RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
 import type { McpAuthority } from "@/lib/mcp/authority";
@@ -60,7 +61,7 @@ export function registerHealthTools(
     },
     async ({ concept, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDedupOp(await callTarget(callCwd), concept, { limit });
+        const result = await checkDedupOp(await resolveAgentWikiTarget(callCwd), concept, { limit });
         const summary = result.duplicate
           ? `Duplicate of "${result.page.title}" (${result.page.url}) — ` +
             (direct
@@ -126,7 +127,7 @@ export function registerHealthTools(
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const report = await coverageOp(await callTarget(callCwd), policy);
+        const report = await coverageOp(await resolveAgentWikiTarget(callCwd), policy);
         const max = limit ?? 50;
         const gaps = report.gaps.slice(0, max);
         const { totals } = report;
@@ -218,7 +219,7 @@ export function registerHealthTools(
     },
     async ({ paths, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDriftOp(await callTarget(callCwd), paths);
+        const result = await checkDriftOp(await resolveAgentWikiTarget(callCwd), paths);
         const pages = result.pages.map((p) => ({
           id: p.id,
           slug: p.slug,

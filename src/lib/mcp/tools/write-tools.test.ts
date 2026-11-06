@@ -12,9 +12,9 @@ vi.mock("@/lib/wiki/operations/operations", async (importOriginal) => ({
   revalidatePageOp: ops.revalidatePageOp,
   repairCrossLinkOp: ops.repairCrossLinkOp,
 }));
-vi.mock("@/lib/mcp/tool-registration", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/mcp/tool-registration")>()),
-  callTarget: async (cwd: string | undefined) => ({ cwd: cwd ?? "/repo", wikiDir: "/repo/.codewiki" }),
+vi.mock("@/lib/wiki/store/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/store/target")>()),
+  resolveAgentWikiTarget: async (cwd: string | undefined) => ({ cwd: cwd ?? "/repo", wikiDir: "/repo/.codewiki" }),
 }));
 
 import { registerWriteTools } from "./write-tools";

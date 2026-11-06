@@ -16,7 +16,8 @@ import {
 import { CheckoutRefusalFieldsShape, PageRefSchema } from "@/lib/wiki/operations/wire-schemas";
 import type { SavePageOutcome } from "@/lib/wiki/generation/save-page";
 import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
-import { addTool, callTarget, errorResult, guard, text } from "@/lib/mcp/tool-registration";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
+import { addTool, errorResult, guard, text } from "@/lib/mcp/tool-registration";
 
 /**
  * The statuses each write tool returns as a branchable result; every other
@@ -134,7 +135,7 @@ export function registerWriteTools(
         guard(async () => {
           // Always direct: this tool is registered on a direct-authority
           // server only, since an Unattended run never Revalidates (ADR-0059).
-          const outcome = await revalidatePageOp(await callTarget(callCwd), ref, {
+          const outcome = await revalidatePageOp(await resolveAgentWikiTarget(callCwd), ref, {
             authority: "direct",
           });
           const { message } = revalidationOutcome(outcome, MISSING_EVIDENCE_HAND_OFF);
@@ -189,7 +190,7 @@ export function registerWriteTools(
       async ({ slug, from, to, cwd: callCwd }) =>
         guard(async () => {
           const outcome = await repairCrossLinkOp(
-            await callTarget(callCwd),
+            await resolveAgentWikiTarget(callCwd),
             { slug, from, to },
             authority,
           );
@@ -308,7 +309,7 @@ export function registerWriteTools(
       async ({ id, title, type, parentId, body, capabilities, cwd: callCwd }) =>
         guard(async () => {
           const outcome = await savePageOp(
-            await callTarget(callCwd),
+            await resolveAgentWikiTarget(callCwd),
             {
               id,
               title,

@@ -40,13 +40,10 @@ import {
 import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { OperationError } from "@/lib/outcome";
 import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
-import {
-  getPageOp,
-  getRoutingMapOp,
-  listPageSlugs,
-  QUERY_BOUNDS,
-} from "@/lib/wiki/operations/operations";
-import { callTarget } from "@/lib/mcp/tool-registration";
+import { z } from "zod";
+import { getPageOp, getRoutingMapOp, listPageSlugs } from "@/lib/wiki/operations/operations";
+import { getRoutingMapTool } from "@/lib/wiki/operations/wiki-read-tools";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
@@ -58,34 +55,21 @@ import { version as packageVersion } from "../../../package.json";
 const SERVER_NAME = "codewiki";
 const SERVER_VERSION: string = packageVersion;
 
+/** The resource's query, held to the bounds its tool mirror declares. */
+const RoutingMapQuery = z.object(getRoutingMapTool.input);
+
 async function readRoutingMapResource(uri: URL) {
-  const query = uri.searchParams;
-  const parseIntParam = (
-    name: string,
-    min: number,
-    max: number,
-  ): number | undefined => {
-    const raw = query.get(name);
-    if (raw === null) return undefined;
-    if (!/^\d+$/.test(raw)) {
-      throw new OperationError("bad-request", `${name} must be an integer between ${min} and ${max}`);
-    }
-    const value = Number(raw);
-    if (!Number.isSafeInteger(value) || value < min || value > max) {
-      throw new OperationError("bad-request", `${name} must be an integer between ${min} and ${max}`);
-    }
-    return value;
-  };
-  const limit = parseIntParam("limit", 1, QUERY_BOUNDS.limit);
-  const offset = parseIntParam("offset", 0, QUERY_BOUNDS.offset);
-  const filter = query.get("filter") ?? undefined;
-  if (filter !== undefined && filter.length > QUERY_BOUNDS.filter) {
-    throw new OperationError(
-      "bad-request",
-      `filter must be at most ${QUERY_BOUNDS.filter} characters`,
-    );
+  const raw: Record<string, unknown> = {};
+  for (const [name, value] of uri.searchParams) {
+    // A query string carries only text: a whole decimal is read as the number
+    // it spells, anything else stays text for the schema to refuse.
+    raw[name] = name !== "filter" && /^\d+$/.test(value) ? Number(value) : value;
   }
-  const map = await getRoutingMapOp(await callTarget(undefined), { limit, offset, filter });
+  const query = RoutingMapQuery.safeParse(raw);
+  if (!query.success) {
+    throw new OperationError("bad-request", `Invalid routing-map query: ${z.prettifyError(query.error)}`);
+  }
+  const map = await getRoutingMapOp(await resolveAgentWikiTarget(undefined), query.data);
   return {
     contents: [
       {
@@ -236,7 +220,7 @@ export function createCodewikiMcpServer(
     "page",
     new ResourceTemplate("codewiki://page/{slug}", {
       list: async () => {
-        const slugs = await listPageSlugs(await callTarget(undefined));
+        const slugs = await listPageSlugs(await resolveAgentWikiTarget(undefined));
         return {
           resources: slugs.map((slug) => ({
             name: slug,
@@ -253,7 +237,7 @@ export function createCodewikiMcpServer(
     },
     async (uri, variables) => {
       const slug = String(variables.slug);
-      const page = await getPageOp(await callTarget(undefined), slug);
+      const page = await getPageOp(await resolveAgentWikiTarget(undefined), slug);
       if (!page) throw new OperationError("not-found", `No page with slug "${slug}".`);
       return {
         contents: [

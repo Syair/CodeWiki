@@ -1,7 +1,6 @@
 import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { classifyError, type ClassifiedError } from "@/lib/outcome";
-import { resolveAgentWikiTarget, type WikiTarget } from "@/lib/wiki/store/target";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */
@@ -31,15 +30,6 @@ export function text(summary: string): { type: "text"; text: string }[] {
 /** A refusal carries no structured content, so it fits every tool's answer. */
 export function errorResult(message: string): ToolResult<never> {
   return { content: text(message), isError: true };
-}
-
-/**
- * The WikiTarget one call acts on: the agent adapter (ADR-0020), with the
- * call's own `cwd` when it names one. A target that cannot be read is a
- * `not-found` refusal (`WikiNotGeneratedError`), reported like any other.
- */
-export function callTarget(cwd: string | undefined): Promise<WikiTarget> {
-  return resolveAgentWikiTarget(cwd);
 }
 
 /** A classified refusal as the text an Agent reads. */

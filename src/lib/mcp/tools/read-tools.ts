@@ -6,10 +6,10 @@ import {
   codeGraphOp,
   fileImportsOp,
   getSourceOp,
-  QUERY_BOUNDS,
   type OpsPolicy,
 } from "@/lib/wiki/operations/operations";
-import { addTool, callTarget, errorResult, guard, text, type ToolResult } from "@/lib/mcp/tool-registration";
+import { resolveAgentWikiTarget } from "@/lib/wiki/store/target";
+import { addTool, errorResult, guard, text, type ToolResult } from "@/lib/mcp/tool-registration";
 import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
 import { freshnessNotice } from "@/lib/wiki/freshness/freshness-notice";
 import {
@@ -17,6 +17,7 @@ import {
   findRelatedTool,
   getPageTool,
   getRoutingMapTool,
+  limitSchema,
   searchWikiTool,
   type WikiReadTool,
 } from "@/lib/wiki/operations/wiki-read-tools";
@@ -92,7 +93,7 @@ function addSharedReadTool<N extends McpToolName, I extends z.ZodRawShape, R ext
         // The SDK validated `input` against this very shape, so the split is
         // exact: the per-call target, and the tool's own arguments.
         const { cwd, ...args } = input as { cwd?: string } & Record<string, unknown>;
-        const result = await tool.run(await callTarget(cwd), args as z.infer<z.ZodObject<I>>);
+        const result = await tool.run(await resolveAgentWikiTarget(cwd), args as z.infer<z.ZodObject<I>>);
         return {
           content: text(summary(result)),
           // Held to its output shape where the tool is declared (`tool()`).
@@ -141,13 +142,7 @@ export function registerReadTools(
         "deserves a page; then get_file_imports for one file's neighborhood. " +
         "Tests, configs, generated and vendored code are not graph nodes.",
       inputSchema: {
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(QUERY_BOUNDS.limit)
-          .optional()
-          .describe("Max load-bearing files and cycles to return (default 10)"),
+        limit: limitSchema.describe("Max load-bearing files and cycles to return (default 10)"),
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -167,7 +162,7 @@ export function registerReadTools(
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const summary = await codeGraphOp(await callTarget(callCwd), { limit, ...policy });
+        const summary = await codeGraphOp(await resolveAgentWikiTarget(callCwd), { limit, ...policy });
         const top = summary.loadBearing
           .map((n) => `${n.file} (in ${n.inDegree}, out ${n.outDegree})`)
           .join("\n");
@@ -201,13 +196,7 @@ export function registerReadTools(
         "empty neighborhood.",
       inputSchema: {
         path: z.string().min(1).describe("Project-relative source path"),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(QUERY_BOUNDS.limit)
-          .optional()
-          .describe("Max importers, imports and cycles to return (default 25)"),
+        limit: limitSchema.describe("Max importers, imports and cycles to return (default 25)"),
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -225,7 +214,7 @@ export function registerReadTools(
     },
     async ({ path, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await fileImportsOp(await callTarget(callCwd), path, { limit, ...policy });
+        const result = await fileImportsOp(await resolveAgentWikiTarget(callCwd), path, { limit, ...policy });
         const list = (neighbors: typeof result.importers) =>
           neighbors
             .map(
@@ -304,7 +293,7 @@ export function registerReadTools(
     },
     async ({ path, symbol, lines, cwd: callCwd }) =>
       guard(async () => {
-        const result = await getSourceOp(await callTarget(callCwd), {
+        const result = await getSourceOp(await resolveAgentWikiTarget(callCwd), {
           path,
           symbol,
           lines: parseLineRange(lines),
