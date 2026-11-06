@@ -63,10 +63,10 @@ export type RelevanceOpts = {
 const DEFAULT_LIMIT = 5;
 const DEFAULT_MIN_SCORE = 0.05;
 const DEFAULT_HUB_FILE_CAP = 25;
-export const DEFAULT_LINK_BONUS = 1;
+const DEFAULT_LINK_BONUS = 1;
 
 /** Order-independent key for an unordered pair of page ids. */
-export function pairKey(a: string, b: string): string {
+function pairKey(a: string, b: string): string {
   return a < b ? `${a}\t${b}` : `${b}\t${a}`;
 }
 

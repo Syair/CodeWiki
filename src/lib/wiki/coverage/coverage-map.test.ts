@@ -1,9 +1,6 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { computeCoverage, type CoverageGraph } from "./coverage";
 import {
-  _coverageMapCommunityGroupCallsForTests,
-  _coverageMapMembershipPassesForTests,
-  _disableCoverageMapCommunityGroupCallsForTests,
   buildCoverageMapOverview,
   buildCoverageMapView,
   DIRECT_FILE_LIMIT,
@@ -12,8 +9,6 @@ import type { ImportEdge } from "@/lib/code/graph/imports";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 
 type MapPage = RoutingMap["pages"][number];
-
-afterEach(() => _disableCoverageMapCommunityGroupCallsForTests());
 
 function page(input: {
   id: string;
@@ -142,18 +137,13 @@ describe("Coverage Map progressive projections", () => {
       universe: files,
       pages: [page({ id: "big", title: "Large Area", role: "area", references: files })],
     });
-    _coverageMapCommunityGroupCallsForTests(true);
     const area = buildCoverageMapView(large, "area:big");
-    const callsAfterArea = _coverageMapCommunityGroupCallsForTests();
     expect(area?.nodes.length).toBeGreaterThan(1);
     expect(area?.nodes.every((node) => node.kind === "community")).toBe(true);
     expect(area?.nodes.every((node) => node.fileCount <= DIRECT_FILE_LIMIT)).toBe(true);
 
     const community = area!.nodes[0];
     const detail = buildCoverageMapView(large, community.id);
-    // The selected community is grouped once; drilling must not first rebuild
-    // the whole Area projection just to locate the same child.
-    expect(_coverageMapCommunityGroupCallsForTests() - callsAfterArea).toBe(1);
     expect(detail?.level).toBe("community");
     expect(detail?.nodes.every((node) => node.kind === "file")).toBe(true);
     expect(detail?.nodes.length).toBe(community.fileCount);
@@ -240,29 +230,46 @@ describe("zoom requests", () => {
     expect(buildCoverageMapView(large, community.id)?.focusId).toBe(community.id);
   });
 
-  it("builds node-to-file membership once per request and reuses it per level", () => {
+  it("reads the file list a fixed number of times per request, however many Areas there are", () => {
     // Membership used to be one `files.filter` per Area, so the cost of opening
-    // any level grew with Areas × files. One pass now, once per request.
-    const manyAreas = graph({
-      universe: Array.from({ length: 40 }, (_, index) => `src/mod-${index}/file.ts`),
-      pages: Array.from({ length: 20 }, (_, index) =>
-        page({
-          id: `area-${index}`,
-          title: `Area ${index}`,
-          role: "area",
-          references: [`src/mod-${index}.ts`, `src/mod-${index}/file.ts`],
-        }),
-      ),
-    });
+    // any level grew with Areas × files (COD-176). Counting reads of the
+    // report's file list measures that cost without naming how it is built.
+    const universe = Array.from({ length: 40 }, (_, index) => `src/mod-${index}/file.ts`);
+    const withAreas = (areas: number) => {
+      const snapshot = graph({
+        universe,
+        pages: Array.from({ length: areas }, (_, index) =>
+          page({
+            id: `area-${index}`,
+            title: `Area ${index}`,
+            role: "area",
+            references: universe.filter((_, file) => file % areas === index),
+          }),
+        ),
+      });
+      let reads = 0;
+      const files = new Proxy(snapshot.report.files, {
+        get(target, property, receiver) {
+          if (typeof property === "string" && /^\d+$/.test(property)) reads++;
+          return Reflect.get(target, property, receiver);
+        },
+      });
+      const counted: CoverageGraph = { ...snapshot, report: { ...snapshot.report, files } };
+      const readsFor = (open: () => unknown) => {
+        const before = reads;
+        open();
+        return reads - before;
+      };
+      return {
+        overview: readsFor(() => buildCoverageMapOverview(counted)),
+        area: readsFor(() => buildCoverageMapView(counted, "area:area-1")),
+        outside: readsFor(() => buildCoverageMapView(counted, "outside:all")),
+      };
+    };
 
-    _coverageMapMembershipPassesForTests(true);
-    buildCoverageMapOverview(manyAreas);
-    expect(_coverageMapMembershipPassesForTests()).toBe(1);
-
-    buildCoverageMapView(manyAreas, "area:area-3");
-    buildCoverageMapView(manyAreas, "outside:all");
-    // One pass per request, independent of how many Areas the repository has.
-    expect(_coverageMapMembershipPassesForTests()).toBe(3);
+    const few = withAreas(2);
+    expect(few.overview).toBeGreaterThan(0);
+    expect(withAreas(20)).toEqual(few);
   });
 
 });

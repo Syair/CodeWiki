@@ -3,8 +3,7 @@ import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import {
   relatedPages,
   overlapEdges,
-  pairKey,
-  DEFAULT_LINK_BONUS,
+  linkedPairsFromEdges,
 } from "./relevance";
 
 /** The file path of a `path#symbol` / `path#Lx-y` unit (else the unit itself). */
@@ -139,10 +138,13 @@ describe("relatedPages — symbol-level (ADR-0019)", () => {
       p("A", { symbols: ["rare.ts#r"] }),
       p("B", { symbols: ["rare.ts#r"] }),
     ]);
-    const linkedPairs = new Set([pairKey("A", "B")]);
-    const [rel] = relatedPages(map, "A", { minScore: 0, linkedPairs });
+    // Linked in the other direction: a cross-link joins the pair either way.
+    const linkedPairs = linkedPairsFromEdges([{ source: "B", target: "A" }]);
+    const [rel] = relatedPages(map, "A", { minScore: 0, linkedPairs, linkBonus: 0.25 });
     expect(rel.linked).toBe(true);
-    expect(rel.score).toBeCloseTo(rel.overlapScore + DEFAULT_LINK_BONUS);
+    expect(rel.score).toBeCloseTo(rel.overlapScore + 0.25);
+    const [byDefault] = relatedPages(map, "A", { minScore: 0, linkedPairs });
+    expect(byDefault.score).toBeGreaterThan(byDefault.overlapScore);
   });
 
   it("matches line units, and a whole-file citation subsumes them", () => {
@@ -190,7 +192,7 @@ describe("overlapEdges — symbol-level", () => {
       p("A", { symbols: ["rare.ts#r"] }),
       p("B", { symbols: ["rare.ts#r"] }),
     ]);
-    const linkedPairs = new Set([pairKey("A", "B")]);
+    const linkedPairs = linkedPairsFromEdges([{ source: "A", target: "B" }]);
     expect(overlapEdges(map, { minScore: 0, linkedPairs })).toEqual([]);
   });
 

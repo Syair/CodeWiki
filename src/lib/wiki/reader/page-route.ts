@@ -31,7 +31,7 @@ export type PageRouteDeps = {
   loadCorpus: (wikiDir: string) => Promise<LoadedPage[]>;
 };
 
-export const DEFAULT_PAGE_ROUTE_DEPS: PageRouteDeps = {
+const DEFAULT_PAGE_ROUTE_DEPS: PageRouteDeps = {
   loadMap: loadOrBuildRoutingMap,
   readOne: readPage,
   // Use the request-scoped corpus seam when the map misses a just-authored

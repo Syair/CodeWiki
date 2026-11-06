@@ -145,7 +145,7 @@ describe("Coverage graph snapshots", () => {
     vi.useRealTimers();
   });
 
-  it("serves an exact snapshot without invoking graph identity/build work", () => {
+  it("serves the exact snapshot by its handle, and only to the target it was made for", () => {
     const original = graph();
     const token = createCoverageGraphSnapshot(original, target);
     expect(getCoverageGraphSnapshot(token, target)).toBe(original);
