@@ -65,7 +65,7 @@ import {
 import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { LruMap } from "@/lib/util/memo";
-import { TRANSACTION_WAIT_MS, withWikiWrite } from "@/lib/wiki/write-lock";
+import { withWikiCacheWrite, withWikiWrite } from "@/lib/wiki/write-lock";
 import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
@@ -893,7 +893,7 @@ async function serializedRebuild(wikiDir: string): Promise<RoutingMap> {
  * writer that is itself waiting for the lock.
  */
 export async function writeRoutingMap(wikiDir: string): Promise<RoutingMap> {
-  return withWikiWrite(wikiDir, () => serializedRebuild(wikiDir));
+  return withWikiCacheWrite(wikiDir, () => serializedRebuild(wikiDir));
 }
 
 /**
@@ -1034,7 +1034,7 @@ export async function ensurePageIds(wikiDir: string): Promise<StampedId[]> {
     const stamped = await ensurePageIdsUnlocked(wikiDir);
     if (stamped.length > 0) await writeRoutingMap(wikiDir);
     return stamped;
-  }, { waitMs: TRANSACTION_WAIT_MS });
+  });
 }
 
 /**
@@ -1069,5 +1069,5 @@ export async function ensureRoles(
     const stamped = await ensureRolesUnlocked(wikiDir);
     if (stamped.length > 0) await writeRoutingMap(wikiDir);
     return stamped;
-  }, { waitMs: TRANSACTION_WAIT_MS });
+  });
 }

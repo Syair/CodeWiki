@@ -18,6 +18,7 @@ import { generatePage, type GenEvent } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
+import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 /** An ordinary clone, HEAD on origin/main, so I2 accepts every stamp. */
 let fakeGit: GitPort;
@@ -110,6 +111,28 @@ describe("what regeneration preserves", () => {
       provenance: "structural",
       purpose: "How the platform hangs together",
     });
+  });
+
+  it("claims the Page only once a writer holding the lock past a plain write's wait lets go", async () => {
+    // The claim is the prior everything this regeneration decides is judged
+    // against. Taken unlocked, it could be a Page half-way through another
+    // writer's structural change.
+    await writeFile(join(wikiDir, "platform.mdx"), stored({ id: "01JPLATFORM", title: "Platform" }), "utf8");
+    const agent = createFakeAgent({ respond: agentPage("Platform") });
+    const release = await holdWikiLock(wikiDir);
+    const regenerating = regeneratePage({
+      authority: "human",
+      agent,
+      topic: "Platform",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      slug: "platform",
+    });
+    await pastPlainWriteWait();
+    expect(agent.calls).toHaveLength(0);
+    await release();
+    expect((await regenerating).ok).toBe(true);
   });
 
   it("refuses to move a Page under a different Parent", async () => {

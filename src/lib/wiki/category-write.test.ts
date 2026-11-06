@@ -15,6 +15,7 @@ import { roleOf } from "./schema";
 import { validateForest, type ForestNode } from "./categories";
 import { applyCategoryPlan, applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
+import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 // ADR-0047: every Page removal goes through `deletePage`, which is the one
 // place a slug is validated before a filesystem path is derived from it. The
@@ -100,6 +101,29 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     expect(byId.get("ID_A")!.data.role).toBe("area");
     expect(byId.get("ID_B")!.data.parent).toBe(created[0].id);
     expect(byId.get("ID_C")!.data.parent).toBe(created[1].id);
+  });
+
+  it("waits out a writer holding the lock past a plain write's wait, never filing unlocked", async () => {
+    // A pass decides its tier from the corpus it read under the lock; reading
+    // and writing while another writer still holds it builds the tier on a
+    // corpus that writer is changing.
+    const release = await holdWikiLock(wikiDir);
+    let settled = false;
+    const applying = applyCategoryPlan({
+      wikiDir,
+      cwd: root,
+      authority: "human",
+      git: testGit,
+      plan: { categories: [{ title: "Drift", purpose: "Keeping pages fresh.", pageIds: ["ID_C"] }] },
+    }).finally(() => {
+      settled = true;
+    });
+    await pastPlainWriteWait();
+    expect(settled).toBe(false);
+    expect((await loadPageDocs(wikiDir)).map((doc) => doc.data.parent ?? null)).toEqual([null, null, null]);
+    await release();
+    const { created } = await applying;
+    expect(created).toHaveLength(1);
   });
 
   it("produces a forest that passes the invariants", async () => {

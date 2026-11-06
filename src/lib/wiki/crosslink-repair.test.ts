@@ -18,6 +18,7 @@ import { WIKI_DIR } from "./layout";
 import { writeRoutingMap } from "./routing-map";
 import { repairCrossLink } from "./crosslink-repair";
 import { scratchDir } from "@/test/scratch-dir";
+import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 // Called through. A link rebind judges nothing against its prior, so only the
 // prior the repair hands Publication shows that it names the Page it read
@@ -106,6 +107,22 @@ describe("repairCrossLink", () => {
 
     const map = JSON.parse(await readFile(join(wikiDir, "index.json"), "utf8"));
     expect(map.pages).toHaveLength(2);
+  });
+
+  it("waits out a writer holding the lock past a plain write's wait, never repairing unlocked", async () => {
+    // The repair decides its rewrite from the Page it read under the lock, so
+    // it must not read and write while another writer still holds it.
+    const before = await stored();
+    const release = await holdWikiLock(wikiDir);
+    let settled = false;
+    const repairing = repair({ from: "Old Target", to: null }).finally(() => {
+      settled = true;
+    });
+    await pastPlainWriteWait();
+    expect(settled).toBe(false);
+    expect(await stored()).toBe(before);
+    await release();
+    expect(await repairing).toEqual({ status: "repaired", count: 1 });
   });
 
   it("refuses a repair whose result would not render, writing nothing", async () => {

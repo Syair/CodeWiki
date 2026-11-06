@@ -12,6 +12,7 @@ import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests, fixedPlacement } from "./evidence-placement";
 import { applyPolicyWrites } from "./policy";
 import { scratchDir } from "@/test/scratch-dir";
+import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
 import {
   prepare,
@@ -1539,6 +1540,26 @@ describe("Publication", () => {
       });
       // The hygiene is not the batch's to defer: each member write keeps it.
       expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
+    });
+
+    it("waits out a writer holding the lock past a plain write's wait, never writing unlocked", async () => {
+      // The write re-reads its prior and claims its slug under the lock, and
+      // decides from those reads whether to write at all: taken unlocked, the
+      // check and the write race the writer still holding it.
+      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
+      if (!result.ok) throw new Error("fixture");
+      const release = await holdWikiLock(wikiDir);
+      let settled = false;
+      const publishing = publish(result.page, { wikiDir, context: "test" }).finally(() => {
+        settled = true;
+      });
+      await pastPlainWriteWait();
+      expect(settled).toBe(false);
+      await expect(readFile(join(wikiDir, "login-flow.mdx"), "utf8")).rejects.toMatchObject({
+        code: "ENOENT",
+      });
+      await release();
+      expect((await publishing).slug).toBe("login-flow");
     });
 
     it("keeps the wiki dir's git hygiene on every write, without dropping user lines", async () => {

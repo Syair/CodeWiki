@@ -3,8 +3,8 @@
  * It is `fs/cross-process-lock` at {@link wikiWriteLockDir} with the wiki's
  * policy; the lock's mechanics live there, once.
  *
- * Two entry points sit on the one lock, because they want different things
- * from a busy wiki:
+ * Three entry points sit on the one lock, because they want different
+ * things from a busy wiki:
  *
  *   - {@link withWikiWriteOrBusy} guards a read-decide-publish transaction
  *     (Page refresh and Revalidation publish, save-page, Reference repair, a
@@ -12,13 +12,17 @@
  *     under the lock, so a contended lock reports `busy` to the caller, which
  *     has a domain outcome for it, rather than queueing behind another
  *     transaction or proceeding on a stale read.
- *   - {@link withWikiWrite} is the seam every *mutation* goes through (Page
- *     write/delete, structural commit, Routing map rebuild). It covers the
- *     whole write → map-rebuild critical section, so a rebuild started before
- *     a Page landed cannot publish an `index.json` that omits it.
+ *   - {@link withWikiWrite} is the seam every *mutation* goes through (a
+ *     Publication transaction, a structural change, an identity stamp). Each
+ *     decides what to write from what it read under the lock, so it waits as
+ *     long as a transaction before degrading: degraded early, its read and its
+ *     write race the holder it gave up on.
+ *   - {@link withWikiCacheWrite} is the Routing map rebuild alone. Its bytes
+ *     are a function of the Pages on disk and the next rebuild heals a stale
+ *     one, so it degrades after a short wait rather than hold a reader up.
  *
- * Both are re-entrant: the paths nest several deep (`applyConsolidation` →
- * `applyMerge` → `commitStructuralChange` → `writePage`), and only the
+  * Both are re-entrant: the paths nest several deep (`applyConsolidation` →
+ * `applyMerge` → `withStructuralChange` → the transaction's commit), and only the
  * outermost frame takes the lock.
  *
  * The lock lives under the machine-local `~/.codewiki/.locks/wiki/` rather than
@@ -45,21 +49,22 @@ export type { LockResult };
  */
 const TTL_MS = 10 * 60_000;
 /**
- * How long a transaction waits for the lock before it is busy. Also the wait
- * for a write whose content is decided from what it read under the lock (an
- * identity stamp): degrading that one after a plain write's short wait would
- * let two stampers each mint a different immutable id for the same Page.
+ * How long a transaction waits for the lock before it is busy, and how long a
+ * mutation waits before it degrades to unlocked. Every mutation decides what
+ * it writes from what it read under the lock (a Page's prior, a free slug, the
+ * corpus a structural change or an identity stamp is computed from), so
+ * degrading it after a short wait would let two writers act on the same read:
+ * two stampers each minting a different immutable id for one Page, or a
+ * change landing over bytes it never saw.
  */
 export const TRANSACTION_WAIT_MS = 8_000;
 /**
- * How long a *write* waits before degrading to unlocked. Paid per top-level
- * write, not per operation (re-entrancy makes nested writes free), so a batch
- * of twenty writes behind a busy transaction pays it twenty times; that is why
- * it is short. It clears a plain Page write or Routing map rebuild many times
- * over, but not a long transaction (a large batch commit), which is the case
- * the degrade below exists for.
+ * How long a Routing map rebuild waits before degrading to unlocked. Short,
+ * because a persisting reader pays it: the rebuild decides nothing a later
+ * rebuild cannot redo, so a map that omits a concurrent write is healed by
+ * that write's own rebuild.
  */
-const WRITE_WAIT_MS = 250;
+const CACHE_WRITE_WAIT_MS = 250;
 const POLL_MS = 100;
 
 /**
@@ -109,17 +114,31 @@ export function withWikiWriteOrBusy<T>(
  * A write is never *failed* because the lock is busy: after the wait it warns
  * and proceeds unlocked. Throwing would discard work that already succeeded
  * (an Agent run, a user's authored Page) whenever a long transaction happened
- * to hold the lock. Proceeding risks the interleaving the lock prevents, whose
- * visible cost is a Routing map that omits this write until the next rebuild:
- * the Pages are the source of truth and the map is a rebuildable cache.
+ * to hold the lock. Proceeding risks the interleaving the lock prevents, which
+ * is why the wait is a transaction's and why Publication re-reads every prior
+ * before it writes: what is left is a Routing map that omits this write until
+ * the next rebuild, and the Pages are the source of truth.
  */
 export function withWikiWrite<T>(
   wikiDir: string,
   fn: () => Promise<T>,
   opts: { waitMs?: number } = {},
 ): Promise<T> {
+  return degradingLock(wikiDir, fn, opts.waitMs ?? TRANSACTION_WAIT_MS);
+}
+
+/**
+ * Run a Routing map rebuild under the lock, degrading after a short wait. Only
+ * for a write whose bytes derive from the Pages on disk and that the next
+ * rebuild redoes; anything decided from a read takes {@link withWikiWrite}.
+ */
+export function withWikiCacheWrite<T>(wikiDir: string, fn: () => Promise<T>): Promise<T> {
+  return degradingLock(wikiDir, fn, CACHE_WRITE_WAIT_MS);
+}
+
+function degradingLock<T>(wikiDir: string, fn: () => Promise<T>, waitMs: number): Promise<T> {
   return withCrossProcessLock(wikiWriteLockDir(wikiDir), entered(wikiDir, fn), {
-    waitMs: opts.waitMs ?? WRITE_WAIT_MS,
+    waitMs,
     ttlMs: TTL_MS,
     pollMs: POLL_MS,
     onBusy: {
