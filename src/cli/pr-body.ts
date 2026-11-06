@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { formatCount } from "@/lib/format";
 import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
 import { boundedList, SweepReportSchema, type SweepReport } from "./sweep-schema";
@@ -95,7 +96,7 @@ export function renderPrBody(report: SweepReport): string {
       `Refreshed **${updated} of ${formatCount(run.pages.length, "Page")}** with ` +
         `\`${run.agent.id}\`${agent ? ` (${agent})` : ""}` +
         (run.anchor
-          ? ` at Run anchor \`${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}\`.`
+          ? ` at Run anchor \`${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`.`
           : "; the run was refused before it resolved a Run anchor."),
       "",
     );
@@ -155,7 +156,7 @@ export function renderPrBody(report: SweepReport): string {
   // The review list exists only in this record (ADR-0068), and on the PR path
   // the record is a file no one opens, so the body is where a person meets it.
   if (impact) {
-    const short = (sha: string) => sha.slice(0, 12);
+    const short = (sha: string) => sha.slice(0, LABEL_SHA_LENGTH);
     lines.push(
       "### Impact plan",
       "",
@@ -178,7 +179,7 @@ export function renderPrBody(report: SweepReport): string {
   if (run?.pages.some((page) => page.status === "updated")) {
     lines.push(
       "- [ ] Each refreshed Page's edits match the code" +
-        (run.anchor ? ` at \`${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}\`` : ""),
+        (run.anchor ? ` at \`${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`` : ""),
     );
   }
   for (const page of run?.pages ?? []) {

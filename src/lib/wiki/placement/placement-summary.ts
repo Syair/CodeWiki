@@ -16,6 +16,14 @@
 export type LineName = "tracking" | "local";
 
 /**
+ * How many hex digits a commit shows wherever CodeWiki prints one (a basis
+ * label, HEAD, a Run anchor, an Impact range): enough to stay unambiguous in
+ * a large repository, where git's own `--short` grows past 7, and the same on
+ * every surface, the browser's included, so one commit is never named two ways.
+ */
+export const LABEL_SHA_LENGTH = 12;
+
+/**
  * Where one stored commit value sits in this clone, relative to a commit X
  * (HEAD for a read, the stamp S for a write).
  */

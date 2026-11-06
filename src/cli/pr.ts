@@ -8,6 +8,7 @@ import { isBranchName, runGit, systemGit, type GitPort, type GitRun } from "@/li
 import { formatCount } from "@/lib/format";
 import { toPosixPath } from "@/lib/util/path";
 import { openEvidencePlacement, type CloneFacts, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { ROUTING_MAP_FILE, WIKI_GITATTRIBUTES_FILE, WIKI_GITIGNORE_FILE } from "@/lib/wiki/store/layout";
 import { isPrAllowlisted, pageSlugOf } from "@/lib/wiki/store/pr-allowlist";
 import { checkRoutingMap, writeRoutingMap, type RoutingMapCheck } from "@/lib/wiki/store/routing-map";
@@ -166,7 +167,7 @@ export async function prCommand(
     const tips = [facts.local?.tip, facts.tracking?.tip].filter(Boolean);
     if (facts.trunk === null || !tips.includes(headSha)) {
       return refuse(
-        `HEAD (${headSha.slice(0, 12)}) is not the tip of ${facts.trunk ?? "the trunk"}. ` +
+        `HEAD (${headSha.slice(0, LABEL_SHA_LENGTH)}) is not the tip of ${facts.trunk ?? "the trunk"}. ` +
           `Switch to ${facts.trunk ?? "the trunk"} and pull before opening a wiki PR.`,
       );
     }
@@ -246,7 +247,7 @@ export async function prCommand(
       "codewiki pr: the code clone's HEAD is not on its trunk, so the commit carries no CodeWiki-Anchor trailer.\n",
     );
   }
-  const branch = `codewiki/${topic}-${(anchor?.sha ?? headSha).slice(0, 12)}`;
+  const branch = `codewiki/${topic}-${(anchor?.sha ?? headSha).slice(0, LABEL_SHA_LENGTH)}`;
   if (!isBranchName(branch)) return refuse(`${branch} is not a usable branch name.`, EXIT.usage);
   const pages = stage.map((entry) => pageSlugOf(entry.path.slice(wikiPrefix.length))).filter((slug) => slug !== null);
   const subject = title?.trim() ?? defaultTitle(sweep, pages.length, anchor);
@@ -350,7 +351,7 @@ async function anchorOf(
 }
 
 function defaultTitle(sweep: SweepReport | null, pages: number, anchor: Anchor | null): string {
-  const at = anchor ? ` at ${anchor.ref}@${anchor.sha.slice(0, 12)}` : "";
+  const at = anchor ? ` at ${anchor.ref}@${anchor.sha.slice(0, LABEL_SHA_LENGTH)}` : "";
   if (sweep?.run) {
     const updated = sweep.run.pages.filter((page) => page.status === "updated").length;
     return `Refresh ${formatCount(updated, "CodeWiki Page")}${at}`;
@@ -364,7 +365,7 @@ function updateBody(stage: readonly StatusEntry[], wikiPrefix: string, anchor: A
   return [
     "## CodeWiki update",
     "",
-    ...(anchor ? [`Describes the code at \`${anchor.ref}@${anchor.sha.slice(0, 12)}\`.`, ""] : []),
+    ...(anchor ? [`Describes the code at \`${anchor.ref}@${anchor.sha.slice(0, LABEL_SHA_LENGTH)}\`.`, ""] : []),
     ...stage.map((entry) => `- \`${entry.path.slice(wikiPrefix.length)}\` (${verb(entry.xy)})`),
     "",
     "### Reviewer checklist",

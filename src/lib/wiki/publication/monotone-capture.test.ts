@@ -6,10 +6,10 @@ import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit, type FakeWor
 import type { CallerAuthority } from "./caller-authority";
 import {
   _resetPlacementMemoForTests,
-  LABEL_SHA_LENGTH,
   openEvidencePlacement,
   type EvidencePlacement,
 } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { fixedPlacement } from "@/test/fixed-placement";
 import { checkMonotoneCapture, preWriteEvidenceValues, type MonotoneResult } from "./monotone-capture";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";

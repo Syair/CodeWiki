@@ -40,7 +40,8 @@ import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib
 import { toPosixPath } from "@/lib/util/path";
 import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
-import { LABEL_SHA_LENGTH, type CloneFacts, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { remedyInstruction, type Placement } from "@/lib/wiki/placement/placement-summary";
 
 /**

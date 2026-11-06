@@ -2,7 +2,7 @@ import { systemGit, type GitPort } from "@/lib/git";
 import { formatLag, type PageLag } from "@/lib/wiki/freshness/lag";
 import { basisFacts } from "@/lib/wiki/freshness/lag-trunk";
 import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
-import { CHECKOUT_REMEDIES, remedyInstruction } from "@/lib/wiki/placement/placement-summary";
+import { CHECKOUT_REMEDIES, LABEL_SHA_LENGTH, remedyInstruction } from "@/lib/wiki/placement/placement-summary";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/freshness/wiki-freshness";
 import { booleanFlag, parseArgs } from "./args";
@@ -130,7 +130,7 @@ function statusText(report: StatusReport): string {
   if (basis.identityError) lines.push(`  ${basis.identityError}`);
   lines.push(
     `  Lag counted at ${basis.trunkBasis?.label ?? `(no basis: ${basis.failure ?? "unknown"})`}` +
-      (basis.head ? ` · HEAD ${basis.head.slice(0, 12)}` : "") +
+      (basis.head ? ` · HEAD ${basis.head.slice(0, LABEL_SHA_LENGTH)}` : "") +
       ` · ${basis.shape}`,
   );
   for (const fact of basis.facts) lines.push(`  ${fact}`);

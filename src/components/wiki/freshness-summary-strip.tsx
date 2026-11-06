@@ -1,4 +1,5 @@
 import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import {
   describeTrackingComparison,
   type FreshnessFigures,
@@ -193,7 +194,7 @@ function LagLine({ summary }: { summary: WikiFreshnessSummary }) {
       {oldestAnchor && (
         <>
           {" · oldest anchor "}
-          <span className="font-mono">{oldestAnchor.sha.slice(0, 7)}</span>
+          <span className="font-mono">{oldestAnchor.sha.slice(0, LABEL_SHA_LENGTH)}</span>
           {oldestAnchor.ageMs !== null && `, ${anchorAge(oldestAnchor.ageMs)}`}
           {` (${oldestAnchor.pages} Page${oldestAnchor.pages === 1 ? "" : "s"})`}
         </>

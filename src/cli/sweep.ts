@@ -1,6 +1,7 @@
 import { agentResolutionOutcome, resolveAgent } from "@/lib/agents/resolve";
 import { impactPlanSummary, type ImpactPlan } from "@/lib/wiki/freshness/impact";
 import { planBetween } from "@/lib/wiki/freshness/impact-io";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
 import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
@@ -315,7 +316,7 @@ function sweepText(report: SweepReport): string {
     const updated = run.pages.filter((page) => page.status === "updated").length;
     lines.push(
       `Refreshed ${updated} of ${count(run.pages.length)} with ${run.agent.id}` +
-        (run.anchor ? ` at ${run.anchor.ref}@${run.anchor.sha.slice(0, 12)}` : "") +
+        (run.anchor ? ` at ${run.anchor.ref}@${run.anchor.sha.slice(0, LABEL_SHA_LENGTH)}` : "") +
         ` (${run.metrics.agentCalls} Agent calls).`,
     );
     for (const page of run.pages) {
@@ -333,14 +334,21 @@ function sweepText(report: SweepReport): string {
 }
 
 /**
+ * Hex digits of an Impact plan id printed in the summary. A plan id is a
+ * content hash naming the plan (ADR-0068), not a commit, so it is not held to
+ * LABEL_SHA_LENGTH; `--json` carries it whole.
+ */
+const PLAN_ID_LABEL_LENGTH = 12;
+
+/**
  * The plan's verdicts before the sweep's own: the Pages the plan routes to
  * refresh are then filtered by their Freshness verdicts as with `--pages`.
  */
 function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: number) => string): string[] {
   const rest = (n: number) => `  … and ${n} more (see --json)`;
   const lines = [
-    `Impact of ${impact.revision.before.slice(0, 12)}..${impact.revision.after.slice(0, 12)} ` +
-      `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, 12)}): ` +
+    `Impact of ${impact.revision.before.slice(0, LABEL_SHA_LENGTH)}..${impact.revision.after.slice(0, LABEL_SHA_LENGTH)} ` +
+      `(${impact.changed.files} changed file${impact.changed.files === 1 ? "" : "s"}, plan ${impact.planId.slice(0, PLAN_ID_LABEL_LENGTH)}): ` +
       `${count(impact.selected.length)} to refresh, ${count(impact.review.length)} to review, ` +
       `${count(impact.excluded.length)} excluded.`,
   ];
@@ -380,8 +388,8 @@ function impactText(impact: NonNullable<SweepReport["impact"]>, count: (n: numbe
 /** Where a diverged `--since` was planned from, which the range alone does not say. */
 function divergedNote(impact: NonNullable<SweepReport["impact"]>): string {
   return (
-    `${impact.since.revision} (${impact.since.commit.slice(0, 12)}) is not an ancestor of HEAD: ` +
-    `planned from their merge base ${impact.revision.before.slice(0, 12)}, so only HEAD's commits since then count.`
+    `${impact.since.revision} (${impact.since.commit.slice(0, LABEL_SHA_LENGTH)}) is not an ancestor of HEAD: ` +
+    `planned from their merge base ${impact.revision.before.slice(0, LABEL_SHA_LENGTH)}, so only HEAD's commits since then count.`
   );
 }
 

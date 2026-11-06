@@ -1,7 +1,8 @@
 import { sweepDrift } from "./sweep";
 import type { GitPort } from "@/lib/git";
 import { driftDashboardPages, type DriftDashboardRow } from "./drift-payload";
-import { LABEL_SHA_LENGTH, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import type { EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import {
   summarizeWikiFreshness,
   type TrunkBasisReading,

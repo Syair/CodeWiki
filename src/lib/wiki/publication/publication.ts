@@ -58,11 +58,8 @@ import type {
 import { codeWrappedCitationErrors } from "@/lib/wiki/page/citation-references";
 import { bindCrossLinkIds, validateCrossLinkTargets } from "@/lib/wiki/store/crosslinks";
 import type { DeploymentShape } from "@/lib/wiki/placement/deployment-shape";
-import {
-  LABEL_SHA_LENGTH,
-  openEvidencePlacement,
-  type EvidencePlacement,
-} from "@/lib/wiki/placement/evidence-placement";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { LABEL_SHA_LENGTH } from "@/lib/wiki/placement/placement-summary";
 import { withWikiWrite } from "@/lib/wiki/store/write-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { validatePageCompleteness } from "@/lib/wiki/page/page-completeness";

@@ -42,7 +42,7 @@ import {
   type GitVersion,
 } from "@/lib/git";
 import { absenceProvesOffTrunk, deriveDeploymentShape, type DeploymentShape } from "./deployment-shape";
-import { retargetFix, type LineName, type Placement } from "./placement-summary";
+import { LABEL_SHA_LENGTH, retargetFix, type LineName, type Placement } from "./placement-summary";
 import {
   readCodeRoot,
   readWikiPolicy,
@@ -55,14 +55,6 @@ import type { WikiTarget } from "@/lib/wiki/store/target";
 /* ------------------------------------------------------------------------- */
 /* Types                                                                     */
 /* ------------------------------------------------------------------------- */
-
-/**
- * How many hex digits a basis label (and the HEAD printed beside it) shows:
- * enough to stay unambiguous in a large repository, where git's own `--short`
- * grows past 7, and the same on every surface so one commit is never named
- * two ways.
- */
-export const LABEL_SHA_LENGTH = 12;
 
 /**
  * The **Trunk basis**: the first-parent line Lag projects on. The Tracking ref
