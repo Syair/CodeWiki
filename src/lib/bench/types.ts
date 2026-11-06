@@ -21,7 +21,7 @@ import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/wiki/freshness/impact";
 import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
-import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask/ask-routing";
+import type { AskConfiguration, AskRoutingPolicy, QuestionKind } from "@/lib/wiki/ask/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";
@@ -61,13 +61,6 @@ type CaseBase = {
   sets: BenchCaseSet[];
 };
 
-/**
- * What a question asks for (COD-208): where something lives, what a named
- * symbol does, or how a behaviour plays out. Routing never reads it; it
- * classifies the question text on its own. Analyses slice by it.
- */
-export const QA_KINDS = ["locate", "symbol", "behavior"] as const;
-type QaKind = (typeof QA_KINDS)[number];
 
 export type QaCase = CaseBase & {
   workflow: "qa";
@@ -77,7 +70,12 @@ export type QaCase = CaseBase & {
    * adjudicator's reason for its gold. Not part of the run's identity
    * (`digestManifest` leaves them out); no run or scorer reads them.
    */
-  kind?: QaKind;
+  /**
+   * What the question asks for (COD-208), in Ask routing's vocabulary.
+   * Routing never reads it; it classifies the question text on its own.
+   * Analyses slice by it.
+   */
+  kind?: QuestionKind;
   difficulty?: string;
   reason?: string;
   gold: {

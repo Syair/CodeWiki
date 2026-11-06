@@ -22,6 +22,7 @@ import {
   DEFAULT_ASK_ROUTING_POLICY,
   FROZEN_ASK_CONFIGURATION,
   decideAskRoute,
+  QUESTION_KINDS,
   type AskRoutingRecord,
 } from "@/lib/wiki/ask/ask-routing";
 
@@ -51,7 +52,7 @@ async function main(): Promise<number> {
 
   const byArm = new Map<string, BenchTrial[]>();
   for (const [name, run] of arms) byArm.set(name, await loadTrials(repoRoot, run));
-  const kinds = ["locate", "symbol", "behavior"];
+  const kinds = QUESTION_KINDS;
   console.log("arm | kind | n | success | recall | strict precision | unverified-quote trials | failed | p50 s | in | cached | out | reasoning");
   console.log("--- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | ---");
   for (const [name, rows] of byArm) {

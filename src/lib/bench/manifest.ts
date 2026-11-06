@@ -24,7 +24,8 @@ import { isSha } from "@/lib/git";
 import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { listPageFiles, readPage } from "@/lib/wiki/store/read";
 
-import { QA_KINDS, type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
+import { QUESTION_KINDS } from "@/lib/wiki/ask/ask-routing";
+import { type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
 
 /** Abbreviated-or-full git object name: the GitPort's own guard. */
 const shaSchema = z
@@ -58,7 +59,7 @@ const qaCaseSchema = z.object({
   ...caseBase,
   workflow: z.literal("qa"),
   question: z.string().min(1),
-  kind: z.enum(QA_KINDS).optional(),
+  kind: z.enum(QUESTION_KINDS).optional(),
   difficulty: z.string().min(1).optional(),
   reason: z.string().min(1).optional(),
   gold: z.object({ pages: goldBucket(pageIdSchema) }),

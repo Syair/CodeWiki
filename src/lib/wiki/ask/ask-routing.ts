@@ -72,8 +72,12 @@ export function isFrozenAskConfiguration(requested: {
  * - `locate`: where something lives ("where is", "which function");
  * - `symbol`: what a named piece of code does or returns;
  * - `behavior`: how or why the system acts ("what happens", "how does").
+ *
+ * The one list: the benchmark annotates each question with one of these
+ * kinds, and `routedKinds` is calibrated on that annotation (ADR-0069).
  */
-type QuestionKind = "locate" | "symbol" | "behavior";
+export const QUESTION_KINDS = ["locate", "symbol", "behavior"] as const;
+export type QuestionKind = (typeof QUESTION_KINDS)[number];
 
 export type AskRoutingPolicy = {
   /** The kinds the evidence showed the routed configuration answers at the floor. */
