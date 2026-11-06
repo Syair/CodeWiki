@@ -470,11 +470,10 @@ async function main(): Promise<number> {
     ].join("\n"),
   );
 
-  // 4. Anchor + gold precheck. A gold Page that no longer resolves must stop
-  //    the run: left alone it scores zero and reads as "the Agent got worse".
-  // Gold precheck before anything is spent — once per distinct anchor, because
-  // a diff case's gold describes the wiki at *its* shaBefore, not the
-  // manifest's.
+  // 4. Anchor + gold precheck, before anything is spent. A gold Page that no
+  //    longer resolves must stop the run: left alone it scores zero and reads
+  //    as "the Agent got worse". Once per distinct anchor, because a diff
+  //    case's gold describes the wiki at *its* shaBefore, not the manifest's.
   const gaps: GoldGap[] = [];
   for (const [sha, group] of casesByAnchor(manifest, cases)) {
     gaps.push(

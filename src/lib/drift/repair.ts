@@ -19,7 +19,7 @@
  * remains Stale and hashless originals remain hashless.
  *
  * Read-only by construction: accepting a proposal writes a Page, so it lives
- * in `wiki/repair-apply.ts` behind Publication (ADR-0047) rather than here.
+ * in `wiki/refresh/repair-apply.ts` behind Publication (ADR-0047) rather than here.
  *
  * Proposals are made only for a Reference the checkout compared and found
  * Broken. A Checkout-behind Reference (ADR-0059) reads Unknown, so it gets

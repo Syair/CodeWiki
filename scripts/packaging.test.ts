@@ -217,7 +217,6 @@ describe("test artifacts excluded from the tarball", () => {
   // into .next/standalone, and prepare-standalone.mjs copies that wholesale.
   const distDir = join(root, "dist");
 
-  /** Every file under `dir` matching `*.spec.ts`, recursing through directories. */
   function findSpecFiles(dir: string): string[] {
     const found: string[] = [];
     for (const entry of readdirSync(dir, { withFileTypes: true })) {

@@ -41,7 +41,7 @@ type ProjectStateFile = {
 /**
  * One feature's slot. `parse` turns whatever is on disk (a value this
  * feature wrote, possibly by an older version) into its value, or `undefined`
- * when it is not one; `fromLegacy` does the same for the fields an older
+ * when it is not one; `legacy.read` does the same for the fields an older
  * registry record carried.
  */
 export type ProjectStateSlot<T> = {

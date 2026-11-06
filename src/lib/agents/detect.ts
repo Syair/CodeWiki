@@ -52,7 +52,7 @@ export type AgentStatus = Pick<AgentCatalogEntry, "id" | "name" | "transport" | 
 export type DetectedAgent = Omit<AgentStatus, "invokeArgs">;
 
 const VERSION_PROBE_TIMEOUT_MS = 3000;
-/** Matches the old `spawnSync` maxBuffer; a runaway probe can't grow unbounded. */
+/** A runaway probe can't grow unbounded. */
 const PROBE_MAX_OUTPUT = 4 * 1024 * 1024;
 
 function isWindows(): boolean {
@@ -68,7 +68,7 @@ function getPathExtensions(): string[] {
   if (!isWindows()) return [""];
   // PATHEXT extensions only — deliberately NOT the bare name. npm installs
   // an extensionless POSIX sh shim next to its .cmd/.ps1 shims; Windows
-  // cannot execute it, but it used to win detection and then fail every
+  // cannot execute it, yet it would win detection and then fail every
   // spawn (the "version unknown" Codex bug).
   const raw = process.env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD";
   return raw.split(";").filter(Boolean);
@@ -130,10 +130,10 @@ export function spawnSpecFor(
  * we still report available:true as long as the binary exists. Returns null
  * on timeout, non-zero exit, or any spawn error.
  *
- * Asynchronous on purpose (COD-perf): this used to be `spawnSync`, so a cold
- * detection or an explicit rescan stalled the event loop for the whole probe
- * — several seconds of Node-CLI startup through a cmd.exe shim, during which
- * no other request, poll, or render was served. `stdio` still ignores stdin
+ * Asynchronous on purpose (COD-perf): under `spawnSync` a cold detection or
+ * an explicit rescan stalls the event loop for the whole probe — several
+ * seconds of Node-CLI startup through a cmd.exe shim, during which no other
+ * request, poll, or render is served. `stdio` still ignores stdin
  * so a CLI that reads it can't hang until the timeout.
  */
 function probeText(

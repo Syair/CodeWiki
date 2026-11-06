@@ -4,7 +4,7 @@
  * web server and the CLI are *separate* processes, so an in-memory mutex won't
  * do). Every lease in CodeWiki is this lock under a different directory and
  * policy: the machine-local registry, credentials and decisions, the Planning
- * backlog, and the wiki write lock (`wiki/write-lock.ts`, ADR-0020).
+ * backlog, and the wiki write lock (`wiki/store/write-lock.ts`, ADR-0020).
  *
  * A `meta.json` records the holder so a crashed holder's lock can be broken:
  *   - same host + dead PID  ⇒ stale (the common crash case, detected at once)
@@ -58,7 +58,7 @@ type CrossProcessLockOptions = {
  *   - `busy`: resolve `{ ok: false, reason: "busy" }`, for a caller with a
  *     domain outcome for contention;
  *   - `proceed`: run `work` unlocked (still re-entrant for its nested frames,
- *     so the wait is paid once), after calling `onProceed`. Only for a lease
+ *     so the wait is paid once), after calling `proceed`. Only for a lease
  *     whose caller judges an unguarded interleaving cheaper than failing.
  */
 type OnBusy = "throw" | "busy" | { proceed: () => void };

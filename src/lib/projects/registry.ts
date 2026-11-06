@@ -9,8 +9,8 @@
  * file, so writes go through `atomicReplace` (unique staging sibling + rename)
  * *and* through a per-process queue plus cross-process directory lock keyed on
  * the config path — see {@link mutateRegistry}. This file gates every request
- * (`getTargetCwd` → `loadRegistry`), so an unreadable one must degrade, never
- * throw.
+ * (`resolveAppWikiTarget` → `getCurrentProject` → `loadRegistry`), so an
+ * unreadable one must degrade, never throw.
  *
  * A project's identity is its source root, and that identity is *normalized*:
  * paths are stored through {@link storedPath} and looked up through
@@ -147,7 +147,7 @@ async function readRaw(): Promise<ReadRegistryResult> {
     };
   } catch {
     // Unparseable registry. Rethrowing here 500s every page render and every
-    // API route (`getTargetCwd` → `loadRegistry`) until the user deletes the
+    // API route (`resolveAppWikiTarget` → `loadRegistry`) until the user deletes the
     // file by hand, so keep the bad bytes for forensics and carry on empty —
     // the bootstrap below re-registers the current project immediately.
     await rename(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`).catch(() => {});
@@ -380,8 +380,8 @@ function normalizeOutputPath(
 /**
  * Hard-refuse an output path CodeWiki must never treat as its own directory.
  * The wiki dir is a directory CodeWiki writes into and, on "Migrate now",
- * relocates *wholesale* (`wiki/wiki-dir-migration.ts`). A single mistyped override that names the
- * project root, the user's home dir, a filesystem root — or any ancestor of
+ * relocates *wholesale* (`wiki/store/wiki-dir-migration.ts`). A single
+ * mistyped override that names the project root, the user's home dir, a filesystem root — or any ancestor of
  * those — would therefore make the next migrate move that entire tree
  * somewhere else. Recoverable, but never what anyone meant, so it is rejected
  * at the boundary rather than confirmed later. (ADR-0023 also asks for a UI
@@ -537,7 +537,7 @@ type OutputRelocation = { from: string; to: string };
  * effective wiki dir: whatever it did is rolled back if the write fails and
  * finalized once it succeeds. With `holdDirs`, both directories are leased
  * across all of it. Moving files, and what may be moved, is the wiki layer's
- * (`wiki/wiki-dir-migration.ts`); this layer only keeps the record honest.
+ * (`wiki/store/wiki-dir-migration.ts`); this layer only keeps the record honest.
  */
 export async function repointOutput(
   path: string,

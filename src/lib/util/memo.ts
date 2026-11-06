@@ -4,7 +4,7 @@
  * import graph. Each is keyed by an identity of its inputs (a content hash,
  * a corpus fingerprint), never by time, so a hit can never be stale; the
  * cache only has to stay bounded across a long-lived server and keep the
- * hottest entries. Each copy used to re-implement that eviction by hand.
+ * hottest entries.
  */
 
 /**

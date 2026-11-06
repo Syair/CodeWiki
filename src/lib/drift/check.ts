@@ -75,7 +75,7 @@ import {
   type ProjectFile,
 } from "@/lib/code/read-source";
 
-// The drift rule and its roll-up live in classify.ts now (COD-45). The roll-up
+// The drift rule and its roll-up live in classify.ts (COD-45). The roll-up
 // itself is deliberately *not* re-exported: since COD-167 the Page-level state
 // has exactly one entry point, `checkPageDrift`, which derives the coarse policy
 // from the Page's Role. A surface that rolled its own refs up separately could

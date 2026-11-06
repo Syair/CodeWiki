@@ -205,7 +205,7 @@ export function readPathObserved(events: readonly TraceEvent[]): boolean {
 /**
  * The repository files a case's gold lives in, or null when its gold is not
  * repository files. Only `required` counts: `acceptable` earns no credit
- * elsewhere either. `diff` reads source, but has no driver yet.
+ * elsewhere either. `diff` reads source, but its gold is the Pages it flags.
  */
 export function goldFilesOf(benchCase: BenchCase): string[] | null {
   if (benchCase.workflow !== "flow") return null;
