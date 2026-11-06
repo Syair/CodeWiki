@@ -1343,6 +1343,34 @@ describe("generatePage (fake agent)", () => {
     expect(events.some((e) => e.kind === "cancelled")).toBe(true);
   });
 
+  it("reports a cancel during the validation retry as cancelled", async () => {
+    // The first answer fails validation; the run is cancelled while the
+    // retry is in flight. The cancellation is told the same as on attempt 1,
+    // so a progress reducer stops showing the retry as running.
+    const controller = new AbortController();
+    const agent = createFakeAgent({
+      respond: (_prompt, index) => {
+        if (index === 0) return fenceWithoutMarker("---\ntitle: Retry logic\ntype: module\n---\n\nBody.\n");
+        controller.abort();
+        return validPage("Retry logic");
+      },
+    });
+    const events: GenEvent[] = [];
+    const result = await generatePage({
+      authority: "human",
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+      abortSignal: controller.signal,
+      onEvent: (e) => events.push(e),
+    });
+    expect(result).toMatchObject({ ok: false, phase: "cancelled", attempts: 2 });
+    expect(events.map((e) => e.kind)).toContain("validation-error");
+    expect(events.at(-1)?.kind).toBe("cancelled");
+  });
+
   describe("regeneration judged before its Agent is paid (ADR-0059)", () => {
     /** Every event but the timing records, which say nothing about the outcome. */
     const told = (events: GenEvent[]) => events.filter((event) => event.kind !== "timing");
