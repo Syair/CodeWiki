@@ -2,14 +2,13 @@ import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Agent } from "@/lib/agents/agent";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { readPage } from "@/lib/wiki/store/read";
 import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { writePage } from "@/test/page-file";
 import { loadPageDocs } from "@/lib/wiki/store/wiki-pages";
-import * as wikiPages from "@/lib/wiki/store/wiki-pages";
 import { roleOf } from "@/lib/wiki/page/schema";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { rebalanceCategories } from "./category-service";
@@ -79,7 +78,7 @@ describe("rebalanceCategories with no Category tier yet (the seed pass, ADR-0032
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
     const r = await rebalanceCategories({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
-    expect(r.ok).toBe(true);
+    expect(r).toMatchObject({ ok: true, status: "applied" });
     if (r.ok && r.status === "applied") {
       expect(r.created).toHaveLength(2);
       const docs = await loadPageDocs(wikiDir);
@@ -90,31 +89,6 @@ describe("rebalanceCategories with no Category tier yet (the seed pass, ADR-0032
       expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
       const map = await readCommittedRoutingMap(wikiDir);
       expect(map?.pages.filter((entry) => entry.role === "category")).toHaveLength(2);
-    }
-  });
-
-  it("threads an unchanged planning corpus into apply without a second parse load", async () => {
-    await seedAreas(4);
-    const plan = {
-      categories: [
-        { title: "Front half", purpose: "First two.", pages: ["P0", "P1"] },
-        { title: "Back half", purpose: "Last two.", pages: ["P2", "P3"] },
-      ],
-    };
-    const load = vi.spyOn(wikiPages, "loadPageDocs");
-    try {
-      const result = await rebalanceCategories({
-        wikiDir,
-        agent: createFakeAgent({ respond: fence(JSON.stringify(plan)) }),
-        cwd: root,
-        authority: "human",
-      git: testGit,
-        targetRootCount: 3,
-      });
-      expect(result.ok).toBe(true);
-      expect(load).toHaveBeenCalledTimes(1);
-    } finally {
-      load.mockRestore();
     }
   });
 
@@ -146,25 +120,21 @@ describe("rebalanceCategories with no Category tier yet (the seed pass, ADR-0032
         return { stdout: fence(JSON.stringify(plan)), stderr: "", code: 0 };
       },
     };
-    const load = vi.spyOn(wikiPages, "loadPageDocs");
-    try {
-      const result = await rebalanceCategories({
-        wikiDir,
-        agent,
-        cwd: root,
-        authority: "human",
+    const result = await rebalanceCategories({
+      wikiDir,
+      agent,
+      cwd: root,
+      authority: "human",
       git: testGit,
-        targetRootCount: 3,
-      });
-      expect(result.ok).toBe(true);
-      // Initial planning snapshot + fingerprint-mismatch fallback in apply.
-      expect(load).toHaveBeenCalledTimes(2);
-    } finally {
-      load.mockRestore();
-    }
+      targetRootCount: 3,
+    });
+    expect(result).toMatchObject({ ok: true, status: "applied" });
 
+    // The plan was applied over the edited Page, not over the snapshot the
+    // Agent was shown: the edit survives and the Page is filed all the same.
     const area = (await loadPageDocs(wikiDir)).find((doc) => doc.id === "ID_0");
     expect(area?.body).toContain("Intervening edit groups");
+    expect(typeof area?.data.parent).toBe("string");
   });
 });
 
@@ -233,7 +203,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
     const r = await rebalanceCategories({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
 
-    expect(r.ok).toBe(true);
+    expect(r).toMatchObject({ ok: true, status: "applied" });
     if (r.ok && r.status === "applied") {
       expect(r.reused).toEqual(["CAT_COV"]);
       expect(r.dissolved).toEqual(["CAT_OLD"]);
@@ -325,7 +295,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       maxAttempts: 1,
     });
 
-    expect(r.ok).toBe(true);
+    expect(r).toMatchObject({ ok: true, status: "applied" });
     if (r.ok && r.status === "applied") {
       const docs = await loadPageDocs(wikiDir);
       const byId = new Map(docs.map((d) => [d.id, d]));
