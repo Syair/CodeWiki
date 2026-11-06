@@ -31,6 +31,7 @@
  */
 
 import type { CoverageGap, AreaCoverage } from "@/lib/wiki/coverage/coverage";
+import { connectedComponents } from "@/lib/code/graph/cluster";
 import type { ImportEdge } from "@/lib/code/graph/imports";
 import type { RoutingMap } from "@/lib/wiki/store/routing-map";
 import { roleOf, type Role } from "@/lib/wiki/page/schema";
@@ -394,41 +395,18 @@ function areaContextFor(areaIds: readonly string[], map: RoutingMap): NearbyPage
 }
 
 /** Connected components among a set of files, using only edges internal to it. */
-function connectedComponents(
+function componentsAmong(
   files: readonly string[],
   index: PlanningEdgeIndex,
 ): string[][] {
-  const inSet = new Set(files);
-  const adj = new Map<string, Set<string>>();
-  for (const f of files) adj.set(f, new Set());
-  for (const f of files) {
-    for (const e of index.incident.get(f) ?? []) {
+  return connectedComponents(files, function* (file) {
+    for (const e of index.incident.get(file) ?? []) {
       index.observer?.onCandidateEdge?.();
-      const other = e.from === f ? e.to : e.from;
-      if (inSet.has(other)) adj.get(f)!.add(other);
+      yield e.from === file ? e.to : e.from;
     }
-  }
-  const seen = new Set<string>();
-  const components: string[][] = [];
-  for (const start of [...files].sort()) {
-    if (seen.has(start)) continue;
-    const stack = [start];
-    const comp: string[] = [];
-    seen.add(start);
-    while (stack.length) {
-      const cur = stack.pop()!;
-      comp.push(cur);
-      for (const n of adj.get(cur) ?? []) {
-        if (!seen.has(n)) {
-          seen.add(n);
-          stack.push(n);
-        }
-      }
-    }
-    components.push(comp.sort());
-  }
-  return components;
+  });
 }
+
 
 /* ------------------------------------------------------------------------ */
 /* Micro-slice subdivision (COD-107)                                         */
@@ -507,7 +485,7 @@ function subdivideSeeds(
 
   const seedSet = new Set(seeds);
   const union = [...seeds, ...oneHopContext(seeds, index)];
-  const units = connectedComponents(union, index)
+  const units = componentsAmong(union, index)
     .map((component) => component.filter((file) => seedSet.has(file)))
     .filter((unit) => unit.length > 0);
 
@@ -736,7 +714,7 @@ export function buildPlanningSlices(input: {
 
   /* Unmapped communities — connected components of orphan (no-overview) gaps,
      subdivided by the same bounds when a community is oversized. */
-  for (const comp of connectedComponents(orphanGaps, index)) {
+  for (const comp of componentsAmong(orphanGaps, index)) {
     for (const part of subdivideSeeds(comp, index)) {
       slices.push(finish(`community:${part[0]}`, "area", part, [], ["Unmapped community"]));
     }

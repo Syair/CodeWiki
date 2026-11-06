@@ -12,7 +12,7 @@
  */
 
 import type { PartitionOptions } from "@/lib/code/graph/cluster";
-import { DEFAULT_MIN_CLUSTER_SIZE, partitionFiles } from "@/lib/code/graph/cluster";
+import { connectedComponents, DEFAULT_MIN_CLUSTER_SIZE, partitionFiles } from "@/lib/code/graph/cluster";
 import type { ImportEdge } from "@/lib/code/graph/imports";
 import type { CoverageGraph } from "@/lib/wiki/coverage/coverage";
 import { roleOf } from "@/lib/wiki/page/schema";
@@ -115,39 +115,22 @@ function edgeWeightsByFile(
   return weights;
 }
 
-function connectedComponents(
+/** Connected components of `files` over import edges, largest first. */
+function componentsBySize(
   files: readonly string[],
   edges: readonly ImportEdge[],
 ): string[][] {
-  const members = new Set(files);
-  const adjacent = new Map<string, Set<string>>(
-    files.map((file) => [file, new Set<string>()]),
-  );
+  const adjacent = new Map<string, string[]>();
+  const link = (from: string, to: string) => {
+    const row = adjacent.get(from);
+    if (row) row.push(to);
+    else adjacent.set(from, [to]);
+  };
   for (const edge of edges) {
-    if (!members.has(edge.from) || !members.has(edge.to)) continue;
-    adjacent.get(edge.from)!.add(edge.to);
-    adjacent.get(edge.to)!.add(edge.from);
+    link(edge.from, edge.to);
+    link(edge.to, edge.from);
   }
-
-  const seen = new Set<string>();
-  const components: string[][] = [];
-  for (const start of [...files].sort()) {
-    if (seen.has(start)) continue;
-    const stack = [start];
-    const component: string[] = [];
-    seen.add(start);
-    while (stack.length > 0) {
-      const current = stack.pop()!;
-      component.push(current);
-      for (const next of adjacent.get(current) ?? []) {
-        if (seen.has(next)) continue;
-        seen.add(next);
-        stack.push(next);
-      }
-    }
-    components.push(component.sort());
-  }
-  return components.sort(
+  return connectedComponents(files, (file) => adjacent.get(file) ?? []).sort(
     (a, b) => b.length - a.length || a[0].localeCompare(b[0]),
   );
 }
@@ -262,7 +245,7 @@ function assignPlan(
   const minSize = options.minClusterSize ?? DEFAULT_MIN_CLUSTER_SIZE;
   const newAreas: NewAreaDelta[] = [];
   let leftUnmapped = 0;
-  for (const files of connectedComponents([...remaining], graph.edges)) {
+  for (const files of componentsBySize([...remaining], graph.edges)) {
     if (files.length >= minSize) {
       newAreas.push({ key: `new-${newAreas.length}`, files });
     } else {
