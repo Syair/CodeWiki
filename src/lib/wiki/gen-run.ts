@@ -40,8 +40,6 @@ import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "./caller-authority";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 
-export type { GenRunTarget };
-
 /**
  * Retained agent output ceiling. Matches `OUTLINE_STDOUT_BYTES`: a generation
  * log and a Planning log are read in the same places and should truncate the

@@ -15,8 +15,6 @@ import { useSyncExternalStore } from "react";
 import type { AskTurn } from "@/lib/wiki/ask";
 import { askQuestion, type AskResponse } from "@/lib/wiki/ask-client";
 
-export type { AskResponse };
-
 /**
  * Turns resent as the conversation window. The route re-bounds whatever
  * arrives; keeping the client's own window smaller is the cost control, since

@@ -17,8 +17,6 @@ import { createCorpusCache, loadWikiPages, type LoadedPage } from "./wiki-pages"
 import type { SearchEntry } from "./search-payload";
 import { referenceDisplayLabel } from "./schema";
 
-export type { SearchEntry } from "./search-payload";
-
 /** Bump when the fields or ordering emitted by this module change. */
 const SEARCH_INDEX_VERSION = 1;
 

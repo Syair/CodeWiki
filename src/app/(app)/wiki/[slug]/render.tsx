@@ -4,8 +4,6 @@ import {
   type CompiledPage,
 } from "@/lib/wiki/compile-core";
 
-export type { CompiledPage } from "@/lib/wiki/compile-core";
-
 /**
  * Compile an MDX page string into a renderable React tree plus typed
  * frontmatter. Throws on invalid frontmatter; this is the post-validation

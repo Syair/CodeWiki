@@ -6,7 +6,7 @@ import {
 } from "@/lib/wiki/read";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { type CompiledPage } from "./render";
+import type { CompiledPage } from "@/lib/wiki/compile-core";
 import { compilePageCached } from "./compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";

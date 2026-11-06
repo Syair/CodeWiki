@@ -11,7 +11,7 @@ import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import type { GenRunTarget } from "@/lib/wiki/gen-run";
+import type { GenRunTarget } from "@/lib/wiki/gen-run-snapshot";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 

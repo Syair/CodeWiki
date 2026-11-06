@@ -14,8 +14,6 @@ import {
   type ActionResult,
 } from "@/lib/http/action-result";
 
-export type { DetectedAgent };
-
 /**
  * The Agent fields of a request body. Absent means "the Agent's own default":
  * the server resolves no browser preference, every route folds an empty value

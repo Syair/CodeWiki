@@ -12,8 +12,8 @@
  */
 
 import type { PageType } from "@/lib/wiki/schema";
+import type { OutlinePhase } from "@/lib/wiki/outline-phase";
 import type {
-  OutlinePhase,
   DraftPage,
   BatchPageStatus,
   BatchPageState,

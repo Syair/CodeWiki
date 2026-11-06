@@ -49,8 +49,6 @@ import {
   type PlanningDecision,
 } from "./planning-contract";
 
-export type { OutlinePhase };
-
 /** Display-ready log budgets. Bounds are UTF-8 bytes, matching HTTP payloads. */
 export const BATCH_STDOUT_PAGE_BYTES = 32 * 1024;
 export const BATCH_STDOUT_RUN_BYTES = 256 * 1024;

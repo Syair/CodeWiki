@@ -21,7 +21,8 @@ import {
   withPreferredModel,
   writeAgentPreferences,
 } from "@/lib/agents/preferences";
-import { readAgents, type DetectedAgent } from "@/lib/wiki/agents-client";
+import type { DetectedAgent } from "@/lib/agents/detect";
+import { readAgents } from "@/lib/wiki/agents-client";
 
 /** A detected coding Agent, as /api/agents reports it. */
 export type Agent = DetectedAgent;

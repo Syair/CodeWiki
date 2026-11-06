@@ -9,9 +9,9 @@ import {
   clearGenRuns,
   getGenRun,
   startGenRun,
-  type GenRunTarget,
   type StartGenRunInput,
 } from "./gen-run";
+import type { GenRunTarget } from "./gen-run-snapshot";
 import { genOutcomeFromSnapshot } from "./gen-run-snapshot";
 import { STDOUT_TRUNCATION_MARKER } from "./bounded-stdout";
 import { DEFAULT_RETENTION_TTL_MS } from "./run-ownership";

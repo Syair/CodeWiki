@@ -54,12 +54,12 @@ import {
   transitionPhase,
   getState,
   type DraftPage,
-  type OutlinePhase,
   type OutlineState,
   type PreparedPlanningRun,
   type PlanningProgressPatch,
   type PlanningProgressStage,
 } from "@/lib/wiki/outline-state";
+import type { OutlinePhase } from "@/lib/wiki/outline-phase";
 import { isScoutPlan, type ScoutPlanKind } from "@/lib/wiki/planning-contract";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { avoidedInvocationRecord } from "@/lib/wiki/planning-throughput";

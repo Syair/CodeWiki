@@ -11,7 +11,8 @@
 
 import { etagJson, handle } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
-import { buildSearchIndex, type SearchEntry } from "@/lib/wiki/search-index";
+import { buildSearchIndex } from "@/lib/wiki/search-index";
+import type { SearchEntry } from "@/lib/wiki/search-payload";
 import { packSearchIndex } from "@/lib/wiki/search-payload";
 
 export const runtime = "nodejs";
