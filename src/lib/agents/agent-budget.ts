@@ -1,4 +1,4 @@
-import { agentIdentity, type Agent, type AgentResult } from "./agent";
+import { decorateAgent, type Agent, type AgentResult } from "./agent";
 import { cancelledResult } from "./cancellation";
 import { estimateTokens } from "./token-usage";
 
@@ -45,28 +45,25 @@ export function budgetedAgent(
     // cancellation it is, never as an Agent failure to retry or fall back from.
     return cancelledResult(`codewiki: budget reached (${why})`);
   };
-  const agent: Agent = {
-    ...agentIdentity(base),
-    async invoke(prompt, opts) {
-      if (exhausted) return refuse(exhausted);
-      if (budget.maxCalls !== undefined && calls >= budget.maxCalls) {
-        return refuse("max-agent-calls");
-      }
-      const promptTokens = estimateTokens(prompt);
-      if (budget.maxEstTokens !== undefined && estTokens + promptTokens > budget.maxEstTokens) {
-        return refuse("max-est-tokens");
-      }
-      calls += 1;
-      estTokens += promptTokens;
-      const result = await base.invoke(prompt, opts);
-      // Provider counts replace the estimate when the Agent reports them.
-      estTokens +=
-        result.usage !== undefined
-          ? result.usage.outputTokens + Math.max(0, result.usage.inputTokens - promptTokens)
-          : estimateTokens(result.stdout);
-      return result;
-    },
-  };
+  const agent = decorateAgent(base, async (prompt, opts) => {
+    if (exhausted) return refuse(exhausted);
+    if (budget.maxCalls !== undefined && calls >= budget.maxCalls) {
+      return refuse("max-agent-calls");
+    }
+    const promptTokens = estimateTokens(prompt);
+    if (budget.maxEstTokens !== undefined && estTokens + promptTokens > budget.maxEstTokens) {
+      return refuse("max-est-tokens");
+    }
+    calls += 1;
+    estTokens += promptTokens;
+    const result = await base.invoke(prompt, opts);
+    // Provider counts replace the estimate when the Agent reports them.
+    estTokens +=
+      result.usage !== undefined
+        ? result.usage.outputTokens + Math.max(0, result.usage.inputTokens - promptTokens)
+        : estimateTokens(result.stdout);
+    return result;
+  });
   return {
     agent,
     exhausted: () => exhausted,

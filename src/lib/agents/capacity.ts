@@ -1,4 +1,4 @@
-import type { Agent } from "./agent";
+import { decorateAgent, type Agent } from "./agent";
 import { AgentCancelledError } from "./cancellation";
 
 /**
@@ -78,33 +78,30 @@ export function capacityLimitedAgent(
   agent: Agent,
   input: { key: string; limit?: number },
 ): Agent {
-  return {
-    ...agent,
-    async invoke(prompt, opts = {}) {
-      const queuedAt = performance.now();
-      const report = (stage: "queue" | "agent-execution", durationMs: number) => {
-        try { opts.onTiming?.({ stage, durationMs }); } catch { /* best-effort telemetry */ }
-      };
-      let queueMs = 0;
-      let release: () => void;
-      try {
-        release = await acquireAgentCapacity({ key: input.key, limit: input.limit, signal: opts.signal });
-      } finally {
-        queueMs = Math.max(0, performance.now() - queuedAt);
-        report("queue", queueMs);
-      }
-      const executionAt = performance.now();
-      try {
-        const result = await agent.invoke(prompt, opts);
-        return { ...result, ...(result.invocation ? { invocation: {
-          ...result.invocation, queueMs, executionMs: Math.max(0, performance.now() - executionAt),
-        } } : {}) };
-      } finally {
-        report("agent-execution", Math.max(0, performance.now() - executionAt));
-        release();
-      }
-    },
-  };
+  return decorateAgent(agent, async (prompt, opts = {}) => {
+    const queuedAt = performance.now();
+    const report = (stage: "queue" | "agent-execution", durationMs: number) => {
+      try { opts.onTiming?.({ stage, durationMs }); } catch { /* best-effort telemetry */ }
+    };
+    let queueMs = 0;
+    let release: () => void;
+    try {
+      release = await acquireAgentCapacity({ key: input.key, limit: input.limit, signal: opts.signal });
+    } finally {
+      queueMs = Math.max(0, performance.now() - queuedAt);
+      report("queue", queueMs);
+    }
+    const executionAt = performance.now();
+    try {
+      const result = await agent.invoke(prompt, opts);
+      return { ...result, ...(result.invocation ? { invocation: {
+        ...result.invocation, queueMs, executionMs: Math.max(0, performance.now() - executionAt),
+      } } : {}) };
+    } finally {
+      report("agent-execution", Math.max(0, performance.now() - executionAt));
+      release();
+    }
+  });
 }
 
 export function configuredAgentCapacity(): number {

@@ -58,7 +58,7 @@ describe("recordingAgent with a trace", () => {
     const sink: Invocation[] = [];
     const agent = recordingAgent(fakeAgent(), (inv) => sink.push(inv), trace);
 
-    await agent.invoke("first prompt", { attribution: { stage: "generate" } });
+    await agent.invoke("first prompt", { attribution: { stage: "generation" } });
     await agent.invoke("second");
 
     const events = trace.events();
@@ -70,7 +70,7 @@ describe("recordingAgent with a trace", () => {
       "tool",
       "invocation-end",
     ]);
-    expect(events[0]).toMatchObject({ invocation: 1, promptChars: 12, stage: "generate" });
+    expect(events[0]).toMatchObject({ invocation: 1, promptChars: 12, stage: "generation" });
     expect(events[4]).toMatchObject({ kind: "tool", invocation: 2 });
     expect(events[2]).toMatchObject({
       transport: "api",

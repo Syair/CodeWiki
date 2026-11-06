@@ -11,7 +11,7 @@
  */
 
 import {
-  agentIdentity,
+  decorateAgent,
   type Agent,
   type AgentAttribution,
   type AgentInvocationTelemetry,
@@ -44,25 +44,22 @@ export function meteredAgent(
   agent: Agent,
   onCall: (call: AgentCall) => void,
 ): Agent {
-  return {
-    ...agentIdentity(agent),
-    async invoke(prompt, opts) {
-      const startedAt = Date.now();
-      const res = await agent.invoke(prompt, opts);
-      try {
-        onCall({
-          prompt,
-          output: res.stdout,
-          code: res.code,
-          durationMs: Math.max(0, Date.now() - startedAt),
-          ...(res.usage ? { usage: res.usage } : {}),
-          ...(opts?.attribution ? { attribution: opts.attribution } : {}),
-          ...(res.invocation ? { invocation: res.invocation } : {}),
-        });
-      } catch {
-        // metering is observational — never let it surface as a run failure.
-      }
-      return res;
-    },
-  };
+  return decorateAgent(agent, async (prompt, opts) => {
+    const startedAt = Date.now();
+    const res = await agent.invoke(prompt, opts);
+    try {
+      onCall({
+        prompt,
+        output: res.stdout,
+        code: res.code,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        ...(res.usage ? { usage: res.usage } : {}),
+        ...(opts?.attribution ? { attribution: opts.attribution } : {}),
+        ...(res.invocation ? { invocation: res.invocation } : {}),
+      });
+    } catch {
+      // metering is observational — never let it surface as a run failure.
+    }
+    return res;
+  });
 }

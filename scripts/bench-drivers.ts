@@ -15,7 +15,7 @@ import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
-import { agentIdentity, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
+import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { getDeepSeekCredential } from "@/lib/agents/credentials";
 import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
@@ -95,60 +95,57 @@ export function recordingAgent(
   trace?: TraceRecorder,
   nextInvocation: () => number = invocationCounter(),
 ): Agent {
-  return {
-    ...agentIdentity(agent),
-    async invoke(prompt, opts) {
-      if (!trace) {
-        const result = await agent.invoke(prompt, opts);
-        sink({ prompt, result });
-        return result;
-      }
+  return decorateAgent(agent, async (prompt, opts) => {
+    if (!trace) {
+      const result = await agent.invoke(prompt, opts);
+      sink({ prompt, result });
+      return result;
+    }
 
-      const invocation = nextInvocation();
-      trace.record({
-        kind: "invocation-start",
-        invocation,
-        promptDigest: digestText(prompt),
-        promptChars: prompt.length,
-        ...(opts?.attribution ? { stage: opts.attribution.stage } : {}),
-      });
-      const forward = opts?.onTraceEvent;
-      const traced: AgentInvokeOptions = {
-        ...opts,
-        onTraceEvent: (event) => {
-          trace.record({ ...event, invocation });
-          forward?.(event);
-        },
-      };
-      const startedAt = Date.now();
-      let result: AgentResult;
-      try {
-        result = await agent.invoke(prompt, traced);
-      } catch (err) {
-        trace.record({
-          kind: "invocation-end",
-          invocation,
-          transport: "unknown",
-          terminalReason: "error",
-          durationMs: Date.now() - startedAt,
-        });
-        throw err;
-      }
-      const telemetry = result.invocation;
+    const invocation = nextInvocation();
+    trace.record({
+      kind: "invocation-start",
+      invocation,
+      promptDigest: digestText(prompt),
+      promptChars: prompt.length,
+      ...(opts?.attribution ? { stage: opts.attribution.stage } : {}),
+    });
+    const forward = opts?.onTraceEvent;
+    const traced: AgentInvokeOptions = {
+      ...opts,
+      onTraceEvent: (event) => {
+        trace.record({ ...event, invocation });
+        forward?.(event);
+      },
+    };
+    const startedAt = Date.now();
+    let result: AgentResult;
+    try {
+      result = await agent.invoke(prompt, traced);
+    } catch (err) {
       trace.record({
         kind: "invocation-end",
         invocation,
-        transport: telemetry?.transport ?? "unknown",
-        terminalReason: terminalReasonOf(result),
+        transport: "unknown",
+        terminalReason: "error",
         durationMs: Date.now() - startedAt,
-        ...(telemetry?.apiRounds === undefined ? {} : { apiRounds: telemetry.apiRounds }),
-        ...(telemetry?.retries === undefined ? {} : { retries: telemetry.retries }),
-        ...(result.usage ? { usage: result.usage } : {}),
       });
-      sink({ prompt, result });
-      return result;
-    },
-  };
+      throw err;
+    }
+    const telemetry = result.invocation;
+    trace.record({
+      kind: "invocation-end",
+      invocation,
+      transport: telemetry?.transport ?? "unknown",
+      terminalReason: terminalReasonOf(result),
+      durationMs: Date.now() - startedAt,
+      ...(telemetry?.apiRounds === undefined ? {} : { apiRounds: telemetry.apiRounds }),
+      ...(telemetry?.retries === undefined ? {} : { retries: telemetry.retries }),
+      ...(result.usage ? { usage: result.usage } : {}),
+    });
+    sink({ prompt, result });
+    return result;
+  });
 }
 
 /**
