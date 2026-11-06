@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { parseConfirmation } from "@/app/api/confirmation";
+import { ConfirmationField } from "@/app/api/confirmation";
 import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
 import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import {
@@ -21,13 +21,13 @@ const BodySchema = z.object({
    * A human's Missing-evidence confirmation (ADR-0059), re-sent exactly as
    * an `evidence-missing` refusal gave its values and `readAt`.
    */
-  confirmation: z.unknown().optional(),
+  confirmation: ConfirmationField,
 });
 
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
-    const confirmation = parseConfirmation(body.confirmation);
+    const { confirmation } = body;
     const target = await requireProjectTarget();
     const agent = await requireProjectAgent(target, body);
     const result = await refreshPage({

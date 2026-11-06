@@ -10,6 +10,7 @@
  * judges it against the clone.
  */
 
+import { z } from "zod";
 import { HttpError } from "@/app/api/http-errors";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import { readMissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
@@ -21,3 +22,11 @@ export function parseConfirmation(raw: unknown): MissingEvidenceConfirmation | u
   if (!read.ok) throw new HttpError(400, `Invalid Missing-evidence confirmation: ${read.why}.`);
   return read.confirmation;
 }
+
+/**
+ * A request body's `confirmation` field, for a route's schema: optional, and
+ * read by {@link parseConfirmation} as the body is parsed, so the route gets
+ * the confirmation already checked. A malformed one is still the 400 naming
+ * why, thrown from the parse rather than folded into the generic issue list.
+ */
+export const ConfirmationField = z.unknown().optional().transform(parseConfirmation);

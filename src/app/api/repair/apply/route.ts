@@ -12,7 +12,7 @@
  */
 
 import { z } from "zod";
-import { parseConfirmation } from "@/app/api/confirmation";
+import { ConfirmationField } from "@/app/api/confirmation";
 import { ReferenceSchema } from "@/lib/wiki/page/schema";
 import { applyRepair, repairApplyOutcome, type RepairApplied } from "@/lib/wiki/refresh/repair-apply";
 import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
@@ -31,13 +31,13 @@ const BodySchema = z.object({
    * `evidence-missing` refusal gave its values and `readAt`. Parsed by the
    * shared boundary every confirming route uses.
    */
-  confirmation: z.unknown().optional(),
+  confirmation: ConfirmationField,
 });
 
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
-    const confirmation = parseConfirmation(body.confirmation);
+    const { confirmation } = body;
     const target = await requireProjectTarget();
     const result = await applyRepair(
       body.slug,

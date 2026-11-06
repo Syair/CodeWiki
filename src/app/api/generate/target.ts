@@ -6,7 +6,7 @@
  */
 
 import { z } from "zod";
-import { parseConfirmation } from "@/app/api/confirmation";
+import { ConfirmationField } from "@/app/api/confirmation";
 import { parseFrontmatterScalars, splitPage } from "@/lib/wiki/page/frontmatter";
 import { HttpError } from "@/app/api/http-errors";
 import {
@@ -45,7 +45,7 @@ export const GenerateBodySchema = z
      * (requires overwriteSlug): re-sent exactly as the refused regeneration's
      * `refusal` gave its values and `readAt`.
      */
-    confirmation: z.unknown().optional(),
+    confirmation: ConfirmationField,
   })
   .refine((body) => !body.reformat || body.overwriteSlug !== undefined, {
     message: "reformat requires overwriteSlug",
@@ -56,7 +56,7 @@ export async function resolveGeneration(
   body: z.output<typeof GenerateBodySchema>,
   project: ProjectTarget,
 ): Promise<StartGenRunInput> {
-  const confirmation = parseConfirmation(body.confirmation);
+  const { confirmation } = body;
   if (confirmation && !body.overwriteSlug) {
     // A create replaces no evidence, so nothing on it could be confirmed.
     throw new HttpError(400, "A Missing-evidence confirmation requires overwriteSlug");
