@@ -1,5 +1,12 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { fetchJson, getJson, postJson, readActionResponse } from "./action-result";
+import {
+  fetchJson,
+  getJson,
+  getJsonIfChanged,
+  postJson,
+  readActionResponse,
+  sharedRead,
+} from "./action-result";
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
@@ -21,7 +28,12 @@ describe("readActionResponse", () => {
 
   it("reads the { error } field on a JSON failure", async () => {
     const r = await readActionResponse(json({ error: "No current project" }, 409));
-    expect(r).toEqual({ ok: false, error: "No current project", status: 409 });
+    expect(r).toEqual({
+      ok: false,
+      error: "No current project",
+      status: 409,
+      body: { error: "No current project" },
+    });
   });
 
   it("falls back to a plain-text failure body", async () => {
@@ -100,5 +112,58 @@ describe("fetchJson", () => {
       error: "Cancelled",
       aborted: true,
     });
+  });
+});
+
+describe("getJsonIfChanged", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the validator back and reads a 304 as unchanged", async () => {
+    let seen: RequestInit | undefined;
+    vi.stubGlobal("fetch", async (_input: unknown, init?: RequestInit) => {
+      seen = init;
+      return new Response(null, { status: 304 });
+    });
+    expect(await getJsonIfChanged("/api/thing", '"v1"')).toEqual({
+      ok: true,
+      data: { changed: false },
+    });
+    expect(seen?.headers).toEqual({ "If-None-Match": '"v1"' });
+  });
+
+  it("keeps a strong quoted validator and drops anything else", async () => {
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ phase: "idle" }), { headers: { ETag: '"v2"' } }),
+    );
+    expect(await getJsonIfChanged("/api/thing", null)).toEqual({
+      ok: true,
+      data: { changed: true, data: { phase: "idle" }, etag: '"v2"' },
+    });
+
+    vi.stubGlobal("fetch", async () =>
+      new Response(JSON.stringify({ phase: "idle" }), { headers: { ETag: 'W/"v2"' } }),
+    );
+    const weak = await getJsonIfChanged("/api/thing", null);
+    expect(weak.ok && weak.data.changed && weak.data.etag).toBeNull();
+  });
+
+  it("reports a failed read as a failure, not as no change", async () => {
+    vi.stubGlobal("fetch", async () => json({ error: "No current project" }, 409));
+    expect(await getJsonIfChanged("/api/thing", null)).toMatchObject({
+      ok: false,
+      error: "No current project",
+      status: 409,
+    });
+  });
+});
+
+describe("sharedRead", () => {
+  it("hands concurrent readers one request and asks again once it settles", async () => {
+    let calls = 0;
+    const read = sharedRead(async () => ++calls);
+    expect(await Promise.all([read(), read()])).toEqual([1, 1]);
+    expect(await read()).toBe(2);
   });
 });

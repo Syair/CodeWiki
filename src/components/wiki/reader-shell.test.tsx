@@ -38,7 +38,7 @@ vi.mock("./use-generation", async (importOriginal) => ({
   useGeneration: () => ({
     progress: { phase: "idle" },
     running: false,
-    snapshot: null,
+    target: null,
     run: async () => ({ ok: false, cancelled: true, message: "" }),
     cancel: () => {},
     reset: () => {},

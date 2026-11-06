@@ -1,15 +1,27 @@
-import { readActionResponse } from "@/lib/http/action-result";
-import { createRunClient } from "./run-client";
-import type {
-  RefreshPageResult,
-  RevalidatePageResult,
-} from "./page-refresh";
-import type { RefreshRunSnapshot } from "./refresh-run";
-import type { MissingEvidenceConfirmation } from "./checkout-refusal";
+/**
+ * Browser transport for incremental Page refresh and explicit Revalidation
+ * (ADR-0039): one Page at a time from the reader's dialog, and the
+ * process-owned batch run behind the Drift dashboard.
+ */
 
+import type { AgentSelection } from "@/lib/agents/preferences";
+import { postJson, type ActionResult } from "@/lib/http/action-result";
+import { agentSelectionBody, type AgentSelectionBody } from "./agents-client";
+import type { MissingEvidenceConfirmation } from "./checkout-refusal";
+import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
+import type { RefreshRunSnapshot } from "./refresh-run";
+import { createRunClient } from "./run-client";
+
+/**
+ * A request that never produced a result, folded into the result unions below
+ * so a surface words every outcome from one `status` switch. It is the shared
+ * transport failure (`ActionFailure`) under that discriminant, not a second
+ * failure type: `aborted` marks the caller's own cancel.
+ */
 export type RefreshTransportError = {
   status: "transport-error";
   message: string;
+  aborted?: boolean;
 };
 
 async function post<T>(
@@ -17,30 +29,13 @@ async function post<T>(
   body: Record<string, unknown>,
   signal?: AbortSignal,
 ): Promise<T | RefreshTransportError> {
-  try {
-    const response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-      signal,
-    });
-    if (!response.ok) {
-      const result = await readActionResponse(response);
-      return {
-        status: "transport-error",
-        message: result.ok ? `Request failed (${response.status})` : result.error,
-      };
-    }
-    return (await response.json()) as T;
-  } catch (err) {
-    if ((err as Error).name === "AbortError") {
-      return { status: "transport-error", message: "Cancelled" };
-    }
-    return {
-      status: "transport-error",
-      message: err instanceof Error ? err.message : String(err),
-    };
-  }
+  const result: ActionResult<T> = await postJson<T>(path, body, signal ? { signal } : {});
+  if (result.ok) return result.data;
+  return {
+    status: "transport-error",
+    message: result.error,
+    ...(result.aborted ? { aborted: true } : {}),
+  };
 }
 
 /**
@@ -50,22 +45,23 @@ async function post<T>(
 export function runPageRefresh(
   input: {
     slug: string;
-    agentId: string;
-    model?: string;
-    effort?: string;
+    agent: AgentSelection;
     confirmation?: MissingEvidenceConfirmation;
   },
   signal?: AbortSignal,
 ) {
-  return post<RefreshPageResult>("/api/refresh/page", input, signal);
+  return post<RefreshPageResult>(
+    "/api/refresh/page",
+    {
+      slug: input.slug,
+      ...agentSelectionBody(input.agent),
+      ...(input.confirmation ? { confirmation: input.confirmation } : {}),
+    },
+    signal,
+  );
 }
 
-export type PageBatchRefreshStart = {
-  slugs: string[];
-  agentId: string;
-  model?: string;
-  effort?: string;
-};
+export type PageBatchRefreshStart = { slugs: string[] } & AgentSelectionBody;
 
 /**
  * Batch refresh is a process-owned run like generation and Categorization, so

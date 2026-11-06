@@ -28,15 +28,13 @@ vi.mock("@/lib/wiki/gen-run-client", async () => {
     genRunClient: {
       read: async () => {
         reads.count += 1;
-        return { run: null };
+        return { ok: true, data: { run: null } };
       },
       start: async () =>
-        startOverride
-          ? startOverride()
-          : { status: "transport-error", message: "no agent" },
+        startOverride ? startOverride() : { ok: false, error: "no agent" },
       cancel: async () => {
         deletes += 1;
-        return { run: null };
+        return { ok: true, data: { run: null } };
       },
     },
   };
@@ -71,12 +69,14 @@ describe("useGeneration action identity", () => {
 
     let pending: Promise<unknown> | undefined;
     act(() => {
-      pending = result.current.run({ agentId: "codex" });
+      pending = result.current.run({
+        agent: { agentId: "codex", model: "", effort: "" },
+      });
     });
     expect(result.current.running).toBe(true);
 
     await act(async () => {
-      resolveStart({ status: "transport-error", message: "no agent" });
+      resolveStart({ ok: false, error: "no agent" });
       await pending;
     });
     expect(result.current.running).toBe(false);

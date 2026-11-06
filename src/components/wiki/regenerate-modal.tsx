@@ -255,9 +255,7 @@ export function RegenerateModal({
     const result = await runPageRefresh(
       {
         slug,
-        agentId,
-        ...(model ? { model } : {}),
-        ...(effort ? { effort } : {}),
+        agent: { agentId, model, effort },
         ...(confirmation ? { confirmation } : {}),
       },
       abort.signal,
@@ -318,10 +316,7 @@ export function RegenerateModal({
     if (running || !agentId) return;
     setLocal({ phase: "idle" });
     void runGeneration({
-      agentId,
-      profile: "maintenance",
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
+      agent: { agentId, model, effort },
       overwriteSlug: slug,
       ...(confirmation ? { confirmation } : {}),
     });

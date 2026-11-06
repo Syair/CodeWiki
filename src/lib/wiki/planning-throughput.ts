@@ -2,7 +2,7 @@ import { terminalReasonOfExit } from "@/lib/agents/cancellation";
 import type { AgentStage } from "@/lib/agents/agent";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { OutlinePhase } from "./outline-phase";
-import type { RunAgentRef } from "./run-store";
+import type { RunAgentRef } from "./run-model";
 import { estimateTokens, type TokenUsage } from "@/lib/agents/token-usage";
 
 export type PlanningRunStatus = "running" | "completed" | "failed" | "cancelled";

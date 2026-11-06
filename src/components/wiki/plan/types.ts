@@ -3,7 +3,7 @@
  * with `import type` — which the compiler erases before bundling, so nothing
  * runtime is pulled into the client (outline-state's only value dependency is
  * the pure `canTransition` anyway). Only the presentation-side helpers (type
- * ordering, reference formatting, terminal-phase test) live here as values.
+ * ordering, reference formatting) live here as values.
  *
  * This used to be a hand-typed shadow of the lib shapes that had to be kept
  * byte-identical by hand; re-exporting the source of truth removes that drift
@@ -54,8 +54,4 @@ export const PAGE_TYPE_ORDER: PageType[] = [
  */
 export function formatReference(ref: CandidateReference): string {
   return refLabel(ref);
-}
-
-export function isTerminalPhase(phase: OutlinePhase): boolean {
-  return phase === "idle" || phase === "summary" || phase === "error";
 }

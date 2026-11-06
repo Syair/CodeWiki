@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
@@ -34,17 +34,10 @@ export function GenerateModal({
   } = useAgents({ profile: "generation", enabled: open });
   const { progress, running, run, cancel, reset } = useGeneration();
 
-  // Abort streaming if the modal closes mid-flight.
-  useEffect(() => {
-    if (!open) cancel();
-  }, [open, cancel]);
-
   const submit = () => {
     if (running || !agentId || !topic.trim()) return;
     void run({
-      agentId,
-      ...(model ? { model } : {}),
-      ...(effort ? { effort } : {}),
+      agent: { agentId, model, effort },
       topic: topic.trim(),
       ...(pageType ? { type: pageType } : {}),
     });

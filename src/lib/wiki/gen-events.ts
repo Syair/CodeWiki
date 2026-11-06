@@ -1,33 +1,25 @@
 /**
- * The GenEvent stream contract — both halves of the generation seam.
+ * The GenEvent contract — the wire vocabulary of Page generation, shared by
+ * both sides of it.
  *
- * `generatePage` (generate-page.ts) emits typed GenEvents; the
- * /api/generate/page route serializes them as SSE `data:` frames. This module
- * owns everything a consumer needs to speak that wire format, so the five
- * generation surfaces (the two modals, bulk regen, graph repair, expand)
- * stop hand-rolling it:
+ * `generatePage`/`regeneratePage` emit typed GenEvents; the process-owned run
+ * (`gen-run`, COD-195) folds them with {@link reduceGenEvent} into the
+ * `GenProgress` its snapshot carries, and every generation surface renders
+ * that progress with the shared phase vocabulary. This module holds:
  *
  *   - the GenEvent/GenPhase types (generate-page.ts re-exports them, so the
  *     server pipeline and the MCP bundle keep their import surface)
- *   - `readGenEvents`: the SSE frame parser — buffering, `data:` prefix,
- *     malformed-frame tolerance
- *   - `runGeneration`: POST + stream + fold into one GenOutcome — the whole
- *     story for fire-and-observe consumers
- *   - `reduceGenEvent` over GenProgress: the pure progress state machine the
- *     modals render, with the shared phase vocabulary
+ *   - `GenRequest`, the body `/api/generate/run` validates
+ *   - `reduceGenEvent` over GenProgress: the pure progress state machine, with
+ *     the shared phase vocabulary
  *
- * Deliberately React-free and framework-free: the parser and reducer are
- * unit-testable, and nothing here can leak into the MCP bundle beyond types.
+ * Deliberately React-free, framework-free and transport-free: the browser
+ * client is `gen-run-client`, so the server pipeline that imports this module
+ * reaches no browser code (no fetch, no stored preferences).
  */
 
-import { readActionResponse } from "@/lib/http/action-result";
-import {
-  preferredEffortForAgent,
-  preferredModelForAgent,
-  type AgentFeatureProfile,
-} from "@/lib/agents/preferences";
 import type { PageType, Provenance } from "@/lib/wiki/schema";
-import type { RunAgentRef } from "@/lib/wiki/run-store";
+import type { RunAgentRef } from "@/lib/wiki/run-model";
 
 import {
   readCheckoutRefusal,
@@ -96,59 +88,16 @@ export function genEventRefusal(
   return readCheckoutRefusal(ev.refusal);
 }
 
-/**
- * Parse a /api/generate/page response body into GenEvents. Frames are
- * `data: <json>` blocks separated by blank lines; partial frames are buffered
- * across chunks and malformed frames are skipped — one garbled write from the
- * agent must never kill the stream.
- */
-export async function* readGenEvents(
-  body: ReadableStream<Uint8Array>,
-): AsyncGenerator<GenEvent> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  const parse = (frame: string): GenEvent | null => {
-    const line = frame.startsWith("data: ") ? frame.slice(6) : frame;
-    if (!line.trim()) return null;
-    try {
-      return JSON.parse(line) as GenEvent;
-    } catch {
-      return null;
-    }
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-      const frames = buffer.split("\n\n");
-      buffer = frames.pop() ?? "";
-      for (const frame of frames) {
-        const ev = parse(frame);
-        if (ev) yield ev;
-      }
-    }
-    // A well-formed stream ends on a frame boundary; still flush the tail so
-    // a final frame without its trailing blank line isn't dropped.
-    const tail = parse(buffer);
-    if (tail) yield tail;
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-/** The /api/generate/page POST body. */
+/** The /api/generate/run POST body. */
 export type GenRequest = {
   agentId: string;
-  /** Optional `--model` selection for the agent CLI (validated server-side). */
+  /**
+   * Optional `--model` selection for the agent CLI (validated server-side);
+   * absent runs the Agent's own default.
+   */
   model?: string;
   /** Optional model-specific effort (validated server-side). */
   effort?: string;
-  /** Browser preference profile used when model or effort is omitted. */
-  profile?: AgentFeatureProfile;
   topic?: string;
   type?: PageType;
   /** Regen-in-place: overwrite this page; topic defaults to its title. */
@@ -186,118 +135,6 @@ export type GenOutcome =
       /** Set when Monotone capture refused a regeneration (ADR-0059). */
       refusal?: CheckoutRemedyRefusal;
     };
-
-/** Freeze the selected feature profile into a request before a run starts. The
- * explicit empty string is meaningful: it locks this run to the CLI default
- * even if the header selection changes while a batch is in progress. */
-export function resolveGenerationRequest(request: GenRequest): GenRequest {
-  const profile = request.profile ?? "generation";
-  const model =
-    request.model !== undefined
-      ? request.model
-      : preferredModelForAgent(
-          request.agentId,
-          undefined,
-          undefined,
-          profile,
-        );
-  const effort =
-    request.effort !== undefined
-      ? request.effort
-      : preferredEffortForAgent(
-          request.agentId,
-          model,
-          undefined,
-          undefined,
-          profile,
-        );
-  return { ...request, model, effort };
-}
-
-/**
- * Run one generation to completion: POST the request, stream the events
- * (tapping `onEvent` for progress UIs), and fold the terminal event into a
- * single GenOutcome. HTTP failures, error events, cancellation (event or
- * AbortSignal), and a stream that dies mid-flight all come back as a
- * non-throwing `ok: false` — callers branch, never try/catch.
- */
-export async function runGeneration(
-  request: GenRequest,
-  opts?: {
-    signal?: AbortSignal;
-    onEvent?: (ev: GenEvent) => void;
-    /** Injectable for tests; defaults to the global fetch. */
-    fetchImpl?: typeof fetch;
-  },
-): Promise<GenOutcome> {
-  const doFetch = opts?.fetchImpl ?? fetch;
-  try {
-    // Picker-less generation surfaces inherit their feature profile.
-    // An explicit request value still wins, including an empty string meaning
-    // "use the CLI default".
-    const effectiveRequest = resolveGenerationRequest(request);
-    const res = await doFetch("/api/generate/page", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(effectiveRequest),
-      signal: opts?.signal,
-    });
-    if (!res.ok) {
-      // The route reports pre-stream failures as JSON `{ error }` (jsonError);
-      // decode it the same way as every other mutation client so the user sees
-      // the message, not a raw JSON blob.
-      const result = await readActionResponse(res);
-      return {
-        ok: false,
-        cancelled: false,
-        message: result.ok ? `Request failed (${res.status})` : result.error,
-      };
-    }
-    if (!res.body) {
-      return { ok: false, cancelled: false, message: "Server returned no body" };
-    }
-
-    let outcome: GenOutcome | null = null;
-    for await (const ev of readGenEvents(res.body)) {
-      opts?.onEvent?.(ev);
-      if (ev.kind === "done") {
-        outcome = {
-          ok: true,
-          slug: ev.slug,
-          url: ev.url,
-          attempts: ev.attempts,
-          autoFiledUnder: ev.autoFiledUnder ?? null,
-        };
-      } else if (ev.kind === "error") {
-        const refusal = genEventRefusal(ev);
-        outcome = {
-          ok: false,
-          cancelled: false,
-          message: genErrorMessage(ev),
-          ...(refusal ? { refusal } : {}),
-        };
-      } else if (ev.kind === "cancelled") {
-        outcome = { ok: false, cancelled: true, message: "Cancelled" };
-      }
-    }
-    return (
-      outcome ?? {
-        ok: false,
-        cancelled: false,
-        message: "Stream ended without a result",
-      }
-    );
-  } catch (err) {
-    if ((err as Error).name === "AbortError") {
-      return { ok: false, cancelled: true, message: "Cancelled" };
-    }
-    return {
-      ok: false,
-      cancelled: false,
-      message: err instanceof Error ? err.message : String(err),
-    };
-  }
-}
 
 /** The run phases plus the UI's resting states. */
 export type GenUiPhase = "idle" | GenPhase | "done" | "error";

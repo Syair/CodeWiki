@@ -45,6 +45,8 @@ import {
 } from "@/lib/wiki/page-refresh-client";
 import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
 import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
+import { isRunInFlight } from "@/lib/wiki/run-model";
+import { agentSelectionBody } from "@/lib/wiki/agents-client";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
@@ -139,7 +141,7 @@ export function DriftDashboard({
   // Bulk refresh can still spend several bounded Agent calls, so it gets an
   // explicit confirm step rather than firing on the first click.
   const [confirmingBulk, setConfirmingBulk] = useState(false);
-  const runInFlight = refreshRun ? isRefreshRunInFlight(refreshRun.phase) : false;
+  const runInFlight = refreshRun ? isRunInFlight(refreshRun.phase) : false;
   const running = process.running;
   const runMetrics = refreshRun?.metrics ?? null;
   const activeRunAgent = refreshRun && runInFlight
@@ -171,7 +173,7 @@ export function DriftDashboard({
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
-    await process.start({ agentId, model, effort, slugs });
+    await process.start({ slugs, ...agentSelectionBody({ agentId, model, effort }) });
   };
 
   const availableAgents = agents?.filter((a) => a.available) ?? [];
@@ -415,10 +417,6 @@ function classifyRunResult(
   return { status: "failed", message: refreshFailureMessage(outcome) };
 }
 
-function isRefreshRunInFlight(phase: RefreshRunSnapshot["phase"]): boolean {
-  return phase === "running" || phase === "cancelling";
-}
-
 function displayStateForRun(run: RefreshRunSnapshot | null): {
   state: Record<string, RunStatus>;
   errors: Record<string, string>;
@@ -463,7 +461,7 @@ function RefreshRunProgress({
   const elapsedMs = ageMs(run.startedAt, observedAt);
   const activityAgeMs = ageMs(run.lastActivityAt, observedAt);
   const heartbeatAgeMs = ageMs(run.heartbeatAt, observedAt);
-  const inFlight = isRefreshRunInFlight(run.phase);
+  const inFlight = isRunInFlight(run.phase);
   const staleHeartbeat = inFlight && heartbeatAgeMs >= 30_000;
   const quiet = inFlight && !staleHeartbeat && activityAgeMs >= 10_000;
   const label =

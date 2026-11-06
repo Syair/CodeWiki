@@ -28,7 +28,7 @@ import {
   DEFAULT_RETENTION_TTL_MS,
   type RunRetentionOptions,
 } from "./run-ownership";
-import type { RunAgentRef } from "./run-store";
+import type { RunAgentRef } from "./run-model";
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { emptyUsage, type TokenUsage } from "@/lib/agents/token-usage";
 import type { PlanningSlice } from "./planning-slices";

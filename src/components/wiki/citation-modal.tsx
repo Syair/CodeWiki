@@ -6,7 +6,7 @@ import { FileCode2, ExternalLink, X, Loader2 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { SourceWireResponse } from "@/lib/source/wire";
-import { readActionResponse } from "@/lib/http/action-result";
+import { readSourceWindow } from "@/lib/source/source-client";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { useDialogPanel } from "./modal-shell";
 
@@ -36,9 +36,6 @@ export function CitationModal({
   >({ kind: "loading" });
 
   useEffect(() => {
-    const params = new URLSearchParams({ path: target.path, from: fromSlug });
-    if (target.symbol) params.set("symbol", target.symbol);
-    if (target.lines) params.set("lines", `${target.lines[0]}-${target.lines[1]}`);
     let cancelled = false;
     // Reset to loading on target change. setState inside an effect is the
     // React 19 lint rule's "don't do this" flag, but the alternative (re-
@@ -46,19 +43,19 @@ export function CitationModal({
     // for the same outcome here.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setState({ kind: "loading" });
-    fetch(`/api/source?${params.toString()}`)
-      .then((r) => readActionResponse<SourceWireResponse>(r))
-      .then((result) => {
-        if (cancelled) return;
-        if (!result.ok) {
-          setState({ kind: "error", message: result.error });
-          return;
-        }
-        setState({ kind: "ok", data: result.data });
-      })
-      .catch((err) => {
-        if (!cancelled) setState({ kind: "error", message: String(err) });
-      });
+    void readSourceWindow({
+      path: target.path,
+      from: fromSlug,
+      symbol: target.symbol,
+      lines: target.lines,
+    }).then((result) => {
+      if (cancelled) return;
+      if (!result.ok) {
+        setState({ kind: "error", message: result.error });
+        return;
+      }
+      setState({ kind: "ok", data: result.data });
+    });
     return () => {
       cancelled = true;
     };

@@ -50,7 +50,7 @@ vi.mock("./use-generation", async (importOriginal) => ({
   useGeneration: () => ({
     progress: generation.progress,
     running: false,
-    snapshot: null,
+    target: null,
     run: generation.run,
     cancel: () => {},
     reset: () => {},
@@ -518,7 +518,7 @@ describe("RegenerateModal under fetch then confirm", () => {
 
     expect(refreshClient.runPageRefresh.mock.calls[1][0]).toStrictEqual({
       slug: "auth",
-      agentId: "codex",
+      agent: { agentId: "codex", model: "", effort: "" },
       confirmation: { shas: values, readAt: first.readAt },
     });
     expect(await within(step()).findByText(second.message)).toBeVisible();
@@ -627,8 +627,7 @@ describe("RegenerateModal under fetch then confirm", () => {
     expect(generation.run).toHaveBeenCalledTimes(1);
     expect(generation.run.mock.calls[0]).toStrictEqual([
       {
-        agentId: "codex",
-        profile: "maintenance",
+        agent: { agentId: "codex", model: "", effort: "" },
         overwriteSlug: "auth",
         confirmation: { shas: values, readAt: first.readAt },
       },

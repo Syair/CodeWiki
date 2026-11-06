@@ -63,7 +63,7 @@ export function StandardConsolidateView() {
 
   const load = useCallback(async () => {
     cancelJudge();
-    const result = await readConsolidation();
+    const result = await readConsolidation({ fresh: true });
     if (!result.ok) {
       setState({ kind: "error", message: result.error });
       return;

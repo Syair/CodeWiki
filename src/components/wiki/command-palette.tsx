@@ -11,12 +11,9 @@ import {
   Search,
   TextSearch,
 } from "lucide-react";
-import {
-  type SearchEntry,
-  type SearchIndexPayload,
-  unpackSearchIndex,
-} from "@/lib/wiki/search-payload";
+import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search-payload";
 import type { BodyHit } from "@/lib/wiki/body-search";
+import { readSearchIndex, searchBodies } from "@/lib/wiki/search-client";
 import { pageUrl } from "@/lib/wiki/page-url";
 import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
@@ -206,21 +203,9 @@ export function CommandPalette() {
     setQuery("");
     setSelected(0);
     setBodyResult(null);
-    // `no-cache`, not `no-store`: both give a fresh corpus on every open, but
-    // `no-store` skips the HTTP cache entirely, so the ETag the route goes to the
-    // trouble of computing never gets used and every open re-downloads the whole
-    // index — 335 KB on this repo (AUD-014). `no-cache` stores the response and
-    // revalidates, so an unchanged corpus costs a 304 instead.
-    fetch("/api/search-index", { cache: "no-cache" })
-      .then((r) =>
-        r.ok ? (r.json() as Promise<{ index: SearchIndexPayload }>) : null,
-      )
-      .then((d) => {
-        if (!cancelled) setEntries(d ? unpackSearchIndex(d.index) : []);
-      })
-      .catch(() => {
-        if (!cancelled) setEntries([]);
-      });
+    void readSearchIndex().then((result) => {
+      if (!cancelled) setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
+    });
     // Focus is placed by useDialogPanel, which also has to restore it on close.
     return () => {
       cancelled = true;
@@ -241,16 +226,10 @@ export function CommandPalette() {
         setBodyResult({ query: q, hits: [] });
         return;
       }
-      fetch(`/api/search-body?q=${encodeURIComponent(q)}`, {
-        cache: "no-cache",
-        signal: controller.signal,
-      })
-        .then((r) => (r.ok ? (r.json() as Promise<{ hits: BodyHit[] }>) : null))
-        .then((d) => setBodyResult({ query: q, hits: d?.hits ?? [] }))
-        .catch(() => {
-          if (controller.signal.aborted) return;
-          setBodyResult({ query: q, hits: [] });
-        });
+      void searchBodies(q, controller.signal).then((result) => {
+        if (!result.ok && result.aborted) return;
+        setBodyResult({ query: q, hits: result.ok ? result.data.hits : [] });
+      });
     }, BODY_SEARCH_DEBOUNCE_MS);
     return () => {
       clearTimeout(timer);

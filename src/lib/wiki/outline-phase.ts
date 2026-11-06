@@ -94,6 +94,16 @@ export function isTerminal(phase: OutlinePhase): boolean {
 }
 
 /**
+ * Phases in which an Agent is working: neither terminal nor `review`, where
+ * the run waits on a human. A client follows a run by polling only in these;
+ * in `review` the state moves only when someone acts on it, and an action
+ * answers with the state it produced.
+ */
+export function isWorkingPhase(phase: OutlinePhase): boolean {
+  return !isTerminal(phase) && phase !== "review";
+}
+
+/**
  * Phases in which no approved Page has been written to disk yet. `review` is
  * the boundary: approval is what moves a run to `batching`, and `batching` is
  * the first phase that publishes Pages (ADR-0011, ADR-0038 "a Page is written

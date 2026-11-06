@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { RunClient, RunTransportError } from "@/lib/wiki/run-client";
-import type { RunPhase } from "@/lib/wiki/run-store";
+import type { ActionFailure } from "@/lib/http/action-result";
+import type { RunClient } from "@/lib/wiki/run-client";
+import type { RunPhase } from "@/lib/wiki/run-model";
 import {
   MAX_RUN_POLL_FAILURES,
   RUN_POLL_MS,
@@ -21,13 +22,12 @@ type Snapshot = { id: string; phase: RunPhase; note?: string };
 
 const snap = (phase: RunPhase, id = "run-1"): Snapshot => ({ id, phase });
 
-const transportError = (
-  message = "boom",
-  httpStatus?: number,
-): RunTransportError => ({
-  status: "transport-error",
-  message,
-  ...(httpStatus === undefined ? {} : { httpStatus }),
+const ok = <T,>(data: T) => ({ ok: true as const, data });
+
+const transportError = (message = "boom", status?: number): ActionFailure => ({
+  ok: false,
+  error: message,
+  ...(status === undefined ? {} : { status }),
 });
 
 function fakeClient(): RunClient<Snapshot, { go: true }> & {
@@ -36,9 +36,9 @@ function fakeClient(): RunClient<Snapshot, { go: true }> & {
   cancel: ReturnType<typeof vi.fn>;
 } {
   return {
-    read: vi.fn().mockResolvedValue({ run: null }),
-    start: vi.fn().mockResolvedValue(snap("running")),
-    cancel: vi.fn().mockResolvedValue({ run: snap("cancelled") }),
+    read: vi.fn().mockResolvedValue(ok({ run: null })),
+    start: vi.fn().mockResolvedValue(ok(snap("running"))),
+    cancel: vi.fn().mockResolvedValue(ok({ run: snap("cancelled") })),
   } as never;
 }
 
@@ -92,7 +92,7 @@ describe("useProcessRun", () => {
 
   describe("reattachment", () => {
     it("adopts an in-flight run found on mount", async () => {
-      client.read.mockResolvedValue({ run: snap("running") });
+      client.read.mockResolvedValue(ok({ run: snap("running") }));
       const { result } = mount();
       await flush();
     expect(result.current.snapshot?.phase).toBe("running");
@@ -100,7 +100,7 @@ describe("useProcessRun", () => {
     });
 
     it("ignores a finished run by default — it belongs to whoever watched it", async () => {
-      client.read.mockResolvedValue({ run: snap("complete") });
+      client.read.mockResolvedValue(ok({ run: snap("complete") }));
       const { result } = mount();
       await flush();
     expect(result.current.snapshot).toBeNull();
@@ -108,7 +108,7 @@ describe("useProcessRun", () => {
     });
 
     it("honors an attach predicate that refuses someone else's run", async () => {
-      client.read.mockResolvedValue({ run: snap("running", "other") });
+      client.read.mockResolvedValue(ok({ run: snap("running", "other") }));
       const { result } = mount({ attach: (s: Snapshot) => s.id === "mine" });
       await flush();
     expect(result.current.snapshot).toBeNull();
@@ -117,7 +117,7 @@ describe("useProcessRun", () => {
     // Drift adopts terminal runs so the per-page results stay on screen; the
     // terminal *effect* still must not re-fire on every page load.
     it("renders a terminal run it was told to adopt without re-firing onTerminal", async () => {
-      client.read.mockResolvedValue({ run: snap("complete") });
+      client.read.mockResolvedValue(ok({ run: snap("complete") }));
       const { result } = mount({ attach: () => true });
       await flush();
     expect(result.current.snapshot?.phase).toBe("complete");
@@ -127,7 +127,7 @@ describe("useProcessRun", () => {
 
   describe("polling failure tolerance", () => {
     it("rides out one short of the documented limit and recovers on success", async () => {
-      client.read.mockResolvedValue({ run: snap("running") });
+      client.read.mockResolvedValue(ok({ run: snap("running") }));
       const { result } = mount();
       await flush();
     expect(result.current.running).toBe(true);
@@ -138,7 +138,7 @@ describe("useProcessRun", () => {
       expect(losses).toEqual([]);
 
       // A success resets the counter: the tolerance is for a blip, not a budget.
-      client.read.mockResolvedValue({ run: snap("running") });
+      client.read.mockResolvedValue(ok({ run: snap("running") }));
       await tick();
       client.read.mockResolvedValue(transportError());
       await tick(MAX_RUN_POLL_FAILURES - 1);
@@ -146,7 +146,7 @@ describe("useProcessRun", () => {
     });
 
     it("reports the run lost at the documented number of consecutive failures", async () => {
-      client.read.mockResolvedValue({ run: snap("running") });
+      client.read.mockResolvedValue(ok({ run: snap("running") }));
       const { result } = mount();
       await flush();
     expect(result.current.running).toBe(true);
@@ -161,12 +161,12 @@ describe("useProcessRun", () => {
   });
 
   it("treats a missing retained snapshot as a loss, not a result", async () => {
-    client.read.mockResolvedValue({ run: snap("running") });
+    client.read.mockResolvedValue(ok({ run: snap("running") }));
     const { result } = mount();
     await flush();
     expect(result.current.running).toBe(true);
 
-    client.read.mockResolvedValue({ run: null });
+    client.read.mockResolvedValue(ok({ run: null }));
     await tick();
 
     expect(result.current.snapshot).toBeNull();
@@ -184,7 +184,7 @@ describe("useProcessRun", () => {
       await act(async () => {
         started = await result.current.start({ go: true });
       });
-      expect(started).toEqual(snap("running"));
+      expect(started).toEqual(ok(snap("running")));
       expect(result.current.snapshot?.phase).toBe("running");
       expect(result.current.error).toBeNull();
     });
@@ -204,8 +204,8 @@ describe("useProcessRun", () => {
     it("reattaches to an in-flight run when the server rejects a duplicate start", async () => {
       client.start.mockResolvedValue(transportError("already running", 409));
       client.read
-        .mockResolvedValueOnce({ run: null })
-        .mockResolvedValueOnce({ run: snap("running", "server-run") });
+        .mockResolvedValueOnce(ok({ run: null }))
+        .mockResolvedValueOnce(ok({ run: snap("running", "server-run") }));
       const { result } = mount();
       await flush();
 
@@ -214,7 +214,7 @@ describe("useProcessRun", () => {
         started = await result.current.start({ go: true });
       });
 
-      expect(started).toEqual(snap("running", "server-run"));
+      expect(started).toEqual(ok(snap("running", "server-run")));
       expect(result.current.snapshot).toEqual(snap("running", "server-run"));
       expect(result.current.error).toBeNull();
       expect(result.current.running).toBe(true);
@@ -224,7 +224,7 @@ describe("useProcessRun", () => {
 
     it("does not evict the current run for a generic start validation failure", async () => {
       client.start.mockResolvedValue(transportError("invalid request", 400));
-      client.read.mockResolvedValueOnce({ run: snap("running", "existing-run") });
+      client.read.mockResolvedValueOnce(ok({ run: snap("running", "existing-run") }));
       const { result } = mount();
       await flush();
 
@@ -243,7 +243,7 @@ describe("useProcessRun", () => {
   });
 
   it("adopts the cancelled snapshot the DELETE returns", async () => {
-    client.read.mockResolvedValue({ run: snap("running") });
+    client.read.mockResolvedValue(ok({ run: snap("running") }));
     const { result } = mount();
     await flush();
     expect(result.current.running).toBe(true);
@@ -258,12 +258,12 @@ describe("useProcessRun", () => {
   describe("terminal observation", () => {
     for (const phase of ["complete", "cancelled", "error"] as const) {
       it(`fires exactly once when a run ends in "${phase}"`, async () => {
-        client.read.mockResolvedValue({ run: snap("running") });
+        client.read.mockResolvedValue(ok({ run: snap("running") }));
         const { result } = mount();
         await flush();
     expect(result.current.running).toBe(true);
 
-        client.read.mockResolvedValue({ run: snap(phase) });
+        client.read.mockResolvedValue(ok({ run: snap(phase) }));
         // Several polls land on the same finished run; the effect is not news
         // twice.
         await tick(3);
@@ -274,18 +274,18 @@ describe("useProcessRun", () => {
     }
 
     it("fires again for a different run identity", async () => {
-      client.read.mockResolvedValue({ run: snap("running") });
+      client.read.mockResolvedValue(ok({ run: snap("running") }));
       const { result } = mount();
       await flush();
     expect(result.current.running).toBe(true);
-      client.read.mockResolvedValue({ run: snap("complete") });
+      client.read.mockResolvedValue(ok({ run: snap("complete") }));
       await tick();
 
-      client.start.mockResolvedValue(snap("running", "run-2"));
+      client.start.mockResolvedValue(ok(snap("running", "run-2")));
       await act(async () => {
         await result.current.start({ go: true });
       });
-      client.read.mockResolvedValue({ run: snap("complete", "run-2") });
+      client.read.mockResolvedValue(ok({ run: snap("complete", "run-2") }));
       await tick(2);
 
       expect(terminal.map((s) => s.id)).toEqual(["run-1", "run-2"]);
@@ -293,7 +293,7 @@ describe("useProcessRun", () => {
   });
 
   it("stops polling when the component unmounts, without cancelling the run", async () => {
-    client.read.mockResolvedValue({ run: snap("running") });
+    client.read.mockResolvedValue(ok({ run: snap("running") }));
     const { result, unmount } = mount();
     await flush();
     expect(result.current.running).toBe(true);
@@ -307,7 +307,7 @@ describe("useProcessRun", () => {
   });
 
   it("detaches without stopping the run", async () => {
-    client.read.mockResolvedValue({ run: snap("running") });
+    client.read.mockResolvedValue(ok({ run: snap("running") }));
     const { result } = mount();
     await flush();
     expect(result.current.running).toBe(true);

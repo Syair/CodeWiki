@@ -1,22 +1,17 @@
 /**
- * Turning a generation request body into a resolved run target.
- *
- * Both generation entry points need the identical answer to "what is this run
- * producing, on which project, with which agent": the streaming route
- * (`/api/generate/page`) and the process-owned run route
- * (`/api/generate/run`, COD-195). Validation lives here so the two cannot
- * drift into accepting different bodies — a request the streaming route
- * rejects must not become startable through the run store.
+ * Turning a generation request body into a resolved run target: what the run
+ * is producing, on which project, with which agent. `/api/generate/run`
+ * (COD-195) is the one entry point; the body it validates is `GenRequest`.
  */
 
 import { parseConfirmation } from "@/app/api/confirmation";
+import { splitPage } from "@/lib/drift/frontmatter";
 import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
 import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import type { GenRunTarget } from "@/lib/wiki/gen-run";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
-import { compilePage } from "@/lib/wiki/render";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 
 export type GenerateBody = {
@@ -44,8 +39,8 @@ export type GenerateBody = {
   parent?: string | null;
   /**
    * Format repair for a malformed page (requires overwriteSlug). The page may
-   * not compile — that's the point — so topic/type fall back to a lenient
-   * scalar parse instead of the strict compile the regen path uses.
+   * not even parse — that's the point — so topic/type fall back to a lenient
+   * scalar parse instead of the validated frontmatter the regen path reads.
    */
   reformat?: boolean;
   /**
@@ -62,8 +57,8 @@ export type ResolvedGeneration = {
   wikiDir: string;
   target: GenRunTarget;
   /**
-   * Who the generation acts for (ADR-0059). Both entry points are the web
-   * app, which acts for the person using it, so they cannot disagree on it.
+   * Who the generation acts for (ADR-0059): the web app, which acts for the
+   * person using it.
    */
   authority: CallerAuthority;
   /** A regeneration's Missing-evidence confirmation, parsed; absent when none was sent. */
@@ -121,9 +116,17 @@ export async function resolveGenerationTarget(
         type = scalars.type as PageType;
       }
     } else {
-      const { frontmatter } = await compilePage(raw.source);
-      if (!topic) topic = frontmatter.title;
-      if (!type) type = frontmatter.type;
+      // Only the frontmatter is needed: the title seeds the topic, the type
+      // carries over. Regeneration itself re-reads and re-validates the Page.
+      const page = splitPage(raw.source);
+      if (!page) {
+        throw new HttpError(
+          409,
+          `Page "${body.overwriteSlug}" has no valid frontmatter; reformat it instead`,
+        );
+      }
+      if (!topic) topic = page.frontmatter.title;
+      if (!type) type = page.frontmatter.type;
     }
   }
 

@@ -18,8 +18,8 @@ import { SummaryView } from "./SummaryView";
 import { RunModelBadge } from "./RunModelBadge";
 import {
   usePlanningSession,
-  type PlanningAgentSelection,
 } from "./use-planning-session";
+import type { AgentSelection } from "@/lib/agents/preferences";
 import {
   type PlanningBatchPreset,
   type PlanningQueueSummary,
@@ -96,11 +96,11 @@ export function PlanShell({
     agents?.find((candidate) => candidate.id === writingSelection.agentId) ?? null;
 
   /** The planning Agent as the session's mutations take it. */
-  const planningSelection: PlanningAgentSelection | null = agent
+  const planningSelection: AgentSelection | null = agent
     ? { agentId: agent.id, model: selectedModel, effort: selectedEffort }
     : null;
   /** The Page-writing Agent: approve, retry, and categorization run under it. */
-  const writingRunSelection: PlanningAgentSelection | null = writingAgent
+  const writingRunSelection: AgentSelection | null = writingAgent
     ? {
         agentId: writingAgent.id,
         model: writingSelection.model,
@@ -324,7 +324,8 @@ export function PlanShell({
           <ReviewView
             state={state}
             agent={agent}
-          onMutated={session.refresh}
+          onEdit={session.edit}
+          onDecide={session.decide}
           onApprove={handleApprove}
           onRepropose={handleRepropose}
           onCancel={handleCancel}

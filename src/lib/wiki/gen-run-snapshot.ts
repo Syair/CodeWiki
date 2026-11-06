@@ -3,21 +3,13 @@
  *
  * Split from `gen-run` because that module reaches the whole generation
  * pipeline (`generate-page` → tree-sitter WASM, git, the filesystem) and must
- * never be pulled into a browser bundle, while the phase predicate and the
+ * never be pulled into a browser bundle, while the snapshot shape and the
  * snapshot→outcome mapping are needed on both sides of the wire.
- *
- * The alternative is what `refresh-run` ended up with: `drift-dashboard`
- * re-declares its own `isRefreshRunInFlight` locally to dodge the import. One
- * copy of a phase predicate is worth a file.
  */
 
 import type { GenOutcome, GenProgress } from "./gen-events";
-// `run-store` has no runtime imports of its own, so the phase vocabulary is
-// safe to share with the browser; only the factory below it is server-side.
-import { isRunInFlight, type RunPhase } from "./run-store";
+import { isRunInFlight, type RunSnapshot } from "./run-model";
 import type { PageType, Provenance } from "./schema";
-
-export type GenRunPhase = RunPhase;
 
 /**
  * What a run is producing. Enough for a reattaching client to decide whether
@@ -39,22 +31,14 @@ export type GenRunTarget = {
   parent?: string | null;
 };
 
-export type GenRunSnapshot = {
-  id: string;
-  projectPath: string;
-  phase: GenRunPhase;
+/** The generation-specific half of the snapshot. */
+export type GenRunDetail = {
   target: GenRunTarget;
-  agent: { id: string; model: string | null; effort: string | null };
   /** The same shape the modals already render, folded server-side. */
   progress: GenProgress;
-  startedAt: string;
-  updatedAt: string;
-  lastActivityAt: string;
-  heartbeatAt: string;
-  error?: string;
 };
 
-export const isGenRunInFlight = isRunInFlight;
+export type GenRunSnapshot = RunSnapshot<GenRunDetail>;
 
 /**
  * The terminal snapshot as the `GenOutcome` every calling surface already
@@ -65,7 +49,7 @@ export const isGenRunInFlight = isRunInFlight;
 export function genOutcomeFromSnapshot(
   snapshot: GenRunSnapshot,
 ): GenOutcome | null {
-  if (isGenRunInFlight(snapshot.phase)) return null;
+  if (isRunInFlight(snapshot.phase)) return null;
   if (snapshot.phase === "cancelled") {
     return { ok: false, cancelled: true, message: "Cancelled" };
   }

@@ -1,4 +1,3 @@
-import type { DecisionReviewReport } from "@/lib/decisions/report";
 /**
  * Browser transport for the Consolidation surface (ADR-0015 / ADR-0030).
  *
@@ -16,11 +15,15 @@ import type { DecisionReviewReport } from "@/lib/decisions/report";
  * payload types live here, the surfaces above it only decide what to show.
  */
 
+import type { AgentSelection } from "@/lib/agents/preferences";
+import type { DecisionReviewReport } from "@/lib/decisions/report";
 import {
   getJson,
   postJson,
+  sharedRead,
   type ActionResult,
 } from "@/lib/http/action-result";
+import { agentSelectionBody } from "./agents-client";
 import type {
   ConsolidationStatus,
   EnrichedProposal,
@@ -97,26 +100,23 @@ export type AreaRefreshApplyResult = {
   baseline?: number | null;
 };
 
-/** The Agent fields every Agent-backed consolidation op carries. */
-export type ConsolidateAgentSelection = {
-  agentId: string;
-  model?: string;
-  effort?: string;
-};
+const readConsolidationShared = sharedRead(() =>
+  getJson<ConsolidationView>(ENDPOINT),
+);
 
-/** Empty strings are "unset" in the picker; the route wants them absent. */
-function agentBody(agent: ConsolidateAgentSelection) {
-  return {
-    agentId: agent.agentId || undefined,
-    model: agent.model || undefined,
-    effort: agent.effort || undefined,
-  };
-}
-
+/**
+ * Accumulation status and the enriched proposal. The route computes the whole
+ * proposal to answer even `status.due`, and the Sidebar's due badge reads it
+ * on the same navigation that mounts the Consolidate page, so concurrent
+ * readers share one request. A re-read after this client's own write passes
+ * `fresh`, so it never joins a read that began before the write landed.
+ */
 export function readConsolidation(
-  signal?: AbortSignal,
+  options: { fresh?: boolean } = {},
 ): Promise<ActionResult<ConsolidationView>> {
-  return getJson<ConsolidationView>(ENDPOINT, signal ? { signal } : {});
+  return options.fresh
+    ? getJson<ConsolidationView>(ENDPOINT)
+    : readConsolidationShared();
 }
 
 export function applyConsolidationOps(
@@ -141,12 +141,12 @@ export function markConsolidated(
 }
 
 export function judgeConsolidationProposal(
-  agent: ConsolidateAgentSelection,
+  agent: Partial<AgentSelection>,
   signal?: AbortSignal,
 ): Promise<ActionResult<ConsolidationJudgeResult>> {
   return postJson<ConsolidationJudgeResult>(
     ENDPOINT,
-    { op: "judge", ...agentBody(agent) },
+    { op: "judge", ...agentSelectionBody(agent) },
     signal ? { signal } : {},
   );
 }
@@ -160,7 +160,7 @@ export function judgeConsolidationProposal(
 export function previewAreaRefreshRequest(
   input: {
     strategy: AreaRefreshStrategy;
-    agent?: ConsolidateAgentSelection | null;
+    agent?: Partial<AgentSelection> | null;
   },
   signal?: AbortSignal,
 ): Promise<ActionResult<AreaRefreshPreviewResult>> {
@@ -169,11 +169,7 @@ export function previewAreaRefreshRequest(
     {
       op: "refresh-areas-preview",
       strategy: input.strategy,
-      ...agentBody({
-        agentId: input.agent?.agentId ?? "",
-        model: input.agent?.model,
-        effort: input.agent?.effort,
-      }),
+      ...agentSelectionBody(input.agent ?? {}),
     },
     signal ? { signal } : {},
   );

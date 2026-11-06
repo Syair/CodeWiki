@@ -3,7 +3,7 @@
  *
  * `expandConcept` — the retrieve-or-generate orchestration this module used
  * to hold — was removed once the web reader's Selection→expand moved onto
- * `/api/generate/page` (provenance `selection`) and the MCP live endpoint's
+ * Page generation (provenance `selection`) and the MCP live endpoint's
  * write path became Direct authoring (`save-page.ts`); the route that called
  * it, `/api/expand`, is retired (ADR-0027 amendment, 2026-09-03). `pageRef`
  * survives: it's the shared {@link RoutingMapEntry} → API shape used by MCP

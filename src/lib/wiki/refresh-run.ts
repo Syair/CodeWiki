@@ -23,13 +23,12 @@ import {
 import {
   createRunStore,
   type RunContext,
-  type RunPhase,
   type RunRetentionOptions,
-  type RunSnapshot,
   DEFAULT_MAX_TERMINAL_RUNS,
   DEFAULT_RETENTION_GRACE_MS,
   DEFAULT_RETENTION_TTL_MS,
 } from "./run-store";
+import type { RunPhase, RunSnapshot } from "./run-model";
 
 export type RefreshRunPhase = RunPhase;
 

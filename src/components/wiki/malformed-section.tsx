@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FileWarning, Loader2, ShieldCheck, Wrench } from "lucide-react";
 import type { MalformedPage } from "@/lib/wiki/format-health";
-import { runGeneration } from "@/lib/wiki/gen-events";
+import { isRunInFlight } from "@/lib/wiki/run-model";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
@@ -16,6 +16,7 @@ import { pageUrl } from "@/lib/wiki/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 import { confirmMissingEvidenceLabel } from "./vocab";
+import { useGeneration } from "./use-generation";
 
 /**
  * "Malformed pages" section of the drift dashboard. Drift covers page→code
@@ -23,8 +24,10 @@ import { confirmMissingEvidenceLabel } from "./vocab";
  * files themselves — pages that no longer parse as valid wiki MDX, usually
  * because an external agent edited them in place. Each is one click from a
  * reformat: an agent re-authors the page's format (frontmatter, components,
- * links) while preserving its content. Bulk runs are sequential — one agent
- * at a time keeps the machine usable, same as bulk regen.
+ * links) while preserving its content. Each reformat is the project's
+ * process-owned generation run (COD-195), so it survives leaving the
+ * dashboard, and the store runs one at a time: bulk runs are sequential, and
+ * every row waits while one works.
  *
  * A reformat regenerates a Page on disk, so in a wiki repository Monotone
  * capture can refuse it as `evidence-missing` (ADR-0059). A malformed Page
@@ -53,7 +56,23 @@ export function MalformedSection({
   trunk?: string | null;
 }) {
   const router = useRouter();
-  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const slugs = new Set(malformed.map((p) => p.slug));
+  const generation = useGeneration({
+    attach: (snapshot) =>
+      snapshot.target.reformat &&
+      snapshot.target.overwriteSlug !== null &&
+      slugs.has(snapshot.target.overwriteSlug) &&
+      isRunInFlight(snapshot.phase),
+  });
+  // A bulk reformat stops with the section: the run in flight carries on in
+  // the store, but no further Page is started for a view nobody is watching.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const [errors, setErrors] = useState<Record<string, string>>({});
   // Per Page, the `evidence-missing` refusal a human answers next; a second
   // refusal replaces it, read time and all.
@@ -61,6 +80,9 @@ export function MalformedSection({
   const [bulkBusy, setBulkBusy] = useState(false);
   const canReformat =
     !!agentId && (agents?.some((a) => a.available) ?? false) && !disabled;
+  const activeSlug = generation.running
+    ? (generation.target?.overwriteSlug ?? null)
+    : null;
 
   if (malformed.length === 0) return null;
 
@@ -68,30 +90,22 @@ export function MalformedSection({
     slug: string,
     confirmation?: MissingEvidenceConfirmation,
   ): Promise<boolean> => {
-    setBusy((b) => ({ ...b, [slug]: true }));
     setErrors((e) => ({ ...e, [slug]: "" }));
-    try {
-      const outcome = await runGeneration({
-        agentId,
-        profile: "maintenance",
-        model,
-        effort,
-        overwriteSlug: slug,
-        reformat: true,
-        ...(confirmation ? { confirmation } : {}),
-      });
-      const refusal =
-        !outcome.ok && outcome.refusal && confirmationFor(outcome.refusal)
-          ? outcome.refusal
-          : undefined;
-      setPending((p) => ({ ...p, [slug]: refusal }));
-      if (!outcome.ok && !outcome.cancelled && !refusal) {
-        setErrors((e) => ({ ...e, [slug]: outcome.message }));
-      }
-      return outcome.ok;
-    } finally {
-      setBusy((b) => ({ ...b, [slug]: false }));
+    const outcome = await generation.run({
+      agent: { agentId, model, effort },
+      overwriteSlug: slug,
+      reformat: true,
+      ...(confirmation ? { confirmation } : {}),
+    });
+    const refusal =
+      !outcome.ok && outcome.refusal && confirmationFor(outcome.refusal)
+        ? outcome.refusal
+        : undefined;
+    setPending((p) => ({ ...p, [slug]: refusal }));
+    if (!outcome.ok && !outcome.cancelled && !refusal) {
+      setErrors((e) => ({ ...e, [slug]: outcome.message }));
     }
+    return outcome.ok;
   };
 
   const reformat = async (slug: string, confirmation?: MissingEvidenceConfirmation) => {
@@ -103,6 +117,7 @@ export function MalformedSection({
     try {
       let any = false;
       for (const p of malformed) {
+        if (!mountedRef.current) return;
         if (await reformatOne(p.slug)) any = true;
       }
       if (any) router.refresh();
@@ -132,7 +147,7 @@ export function MalformedSection({
         {malformed.length > 1 && canReformat && (
           <button
             onClick={reformatAll}
-            disabled={bulkBusy}
+            disabled={bulkBusy || generation.running}
             className="flex items-center gap-1.5 rounded-md bg-fuchsia-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-fuchsia-700 disabled:opacity-50 dark:bg-fuchsia-700 dark:hover:bg-fuchsia-600"
           >
             {bulkBusy ? (
@@ -152,7 +167,8 @@ export function MalformedSection({
 
       <ul className="mt-2.5 space-y-3">
         {malformed.map((p) => {
-          const isBusy = busy[p.slug] || bulkBusy;
+          const isBusy = activeSlug === p.slug;
+          const blocked = !canReformat || generation.running || bulkBusy;
           const err = errors[p.slug];
           const refusal = pending[p.slug];
           return (
@@ -174,7 +190,7 @@ export function MalformedSection({
                 {!refusal && (
                   <button
                     onClick={() => reformat(p.slug)}
-                    disabled={!canReformat || isBusy}
+                    disabled={blocked}
                     className="flex items-center gap-1.5 rounded-md border border-fuchsia-300 bg-background px-2.5 py-1 text-xs font-medium text-fuchsia-900 hover:bg-fuchsia-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-fuchsia-800 dark:text-fuchsia-100 dark:hover:bg-fuchsia-950/40"
                   >
                     {isBusy ? (
@@ -208,7 +224,7 @@ export function MalformedSection({
                       const confirmation = confirmationFor(refusal);
                       if (confirmation) void reformat(p.slug, confirmation);
                     }}
-                    disabled={!canReformat || isBusy}
+                    disabled={blocked}
                     className="flex items-center gap-1.5 rounded-md border border-fuchsia-300 bg-background px-2.5 py-1 text-xs font-medium text-fuchsia-900 hover:bg-fuchsia-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-fuchsia-800 dark:text-fuchsia-100 dark:hover:bg-fuchsia-950/40"
                   >
                     {isBusy ? (

@@ -10,7 +10,7 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { getJson } from "@/lib/http/action-result";
+import { readCoveragePlanResult } from "@/lib/wiki/planning-client";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
@@ -92,9 +92,7 @@ function CoveragePlanResultPanel({
 
   const load = useCallback(async () => {
     setLoading(true);
-    const measured = await getJson<CoveragePlanResult>(
-      "/api/outline/coverage-result",
-    );
+    const measured = await readCoveragePlanResult();
     if (measured.ok) {
       setResult(measured.data);
       setError(null);

@@ -4,18 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ChevronDown, FileWarning, Loader2, ShieldCheck, Wrench } from "lucide-react";
-import {
-  GEN_PHASE_LABELS,
-  INITIAL_GEN_PROGRESS,
-  reduceGenEvent,
-  runGeneration,
-} from "@/lib/wiki/gen-events";
+import { GEN_PHASE_LABELS } from "@/lib/wiki/gen-events";
+import { isRunInFlight } from "@/lib/wiki/run-model";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
 } from "@/lib/wiki/checkout-refusal";
 import { useAgents } from "./use-agents";
+import { useGeneration } from "./use-generation";
 import { AgentModelBadge } from "./agent-model-control";
 import { MissingEvidenceStep } from "./missing-evidence-step";
 import { confirmMissingEvidenceLabel } from "./vocab";
@@ -33,6 +30,9 @@ import { confirmMissingEvidenceLabel } from "./vocab";
  * the only surface such a Page has, since it never renders the freshness
  * dialog, so the refusal's confirm step is offered here, and the confirmation
  * re-runs the reformat carrying exactly the refusal's values and read time.
+ *
+ * The reformat is a process-owned generation run (COD-195): leaving the page
+ * does not stop it, and coming back shows it while it is still working.
  */
 export function MalformedPageView({
   slug,
@@ -54,8 +54,12 @@ export function MalformedPageView({
   const { agents, agentId, model, effort } = useAgents({
     profile: "maintenance",
   });
-  const [progress, setProgress] = useState(INITIAL_GEN_PROGRESS);
-  const [running, setRunning] = useState(false);
+  const { progress, running, run } = useGeneration({
+    attach: (snapshot) =>
+      snapshot.target.reformat &&
+      snapshot.target.overwriteSlug === slug &&
+      isRunInFlight(snapshot.phase),
+  });
   const [error, setError] = useState<string | null>(null);
   // The `evidence-missing` refusal a human answers next; a second refusal
   // replaces it, read time and all.
@@ -66,35 +70,24 @@ export function MalformedPageView({
   const canReformat = !!agentId && availableAgents.length > 0;
 
   const reformat = async (confirmation?: MissingEvidenceConfirmation) => {
-    setRunning(true);
+    if (running) return;
     setError(null);
-    setProgress(INITIAL_GEN_PROGRESS);
-    try {
-      const outcome = await runGeneration(
-        {
-          agentId,
-          profile: "maintenance",
-          model,
-          effort,
-          overwriteSlug: slug,
-          reformat: true,
-          ...(confirmation ? { confirmation } : {}),
-        },
-        { onEvent: (ev) => setProgress((p) => reduceGenEvent(p, ev)) },
-      );
-      if (outcome.ok) {
+    const outcome = await run({
+      agent: { agentId, model, effort },
+      overwriteSlug: slug,
+      reformat: true,
+      ...(confirmation ? { confirmation } : {}),
+    });
+    if (outcome.ok) {
+      setPending(null);
+      router.refresh();
+    } else if (!outcome.cancelled) {
+      if (outcome.refusal && confirmationFor(outcome.refusal)) {
+        setPending(outcome.refusal);
+      } else {
         setPending(null);
-        router.refresh();
-      } else if (!outcome.cancelled) {
-        if (outcome.refusal && confirmationFor(outcome.refusal)) {
-          setPending(outcome.refusal);
-        } else {
-          setPending(null);
-          setError(outcome.message);
-        }
+        setError(outcome.message);
       }
-    } finally {
-      setRunning(false);
     }
   };
 

@@ -3,12 +3,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   INITIAL_GEN_PROGRESS,
-  resolveGenerationRequest,
   type GenOutcome,
   type GenProgress,
   type GenRequest,
 } from "@/lib/wiki/gen-events";
-import { genRunClient, isGenRunTransportError } from "@/lib/wiki/gen-run-client";
+import {
+  genRequestBody,
+  genRunClient,
+  type GenStart,
+} from "@/lib/wiki/gen-run-client";
 import {
   genOutcomeFromSnapshot,
   type GenRunSnapshot,
@@ -45,9 +48,9 @@ export function useGeneration(options?: {
 }): {
   progress: GenProgress;
   running: boolean;
-  /** The process-owned snapshot behind `progress`, or null when idle. */
-  snapshot: GenRunSnapshot | null;
-  run: (request: GenRequest) => Promise<GenOutcome>;
+  /** What the followed run is producing, or null when idle. */
+  target: GenRunSnapshot["target"] | null;
+  run: (request: GenStart) => Promise<GenOutcome>;
   cancel: () => void;
   reset: () => void;
 } {
@@ -84,18 +87,18 @@ export function useGeneration(options?: {
   const { snapshot, start, cancel: cancelRun, detach } = process;
 
   const run = useCallback(
-    async (request: GenRequest): Promise<GenOutcome> => {
-      const started = await start(resolveGenerationRequest(request));
-      if (isGenRunTransportError(started)) {
+    async (request: GenStart): Promise<GenOutcome> => {
+      const started = await start(genRequestBody(request));
+      if (!started.ok) {
         setFallback({
           ...INITIAL_GEN_PROGRESS,
           phase: "error",
-          errorMessage: started.message,
+          errorMessage: started.error,
         });
-        return { ok: false, cancelled: false, message: started.message };
+        return { ok: false, cancelled: false, message: started.error };
       }
       setFallback(INITIAL_GEN_PROGRESS);
-      const terminal = genOutcomeFromSnapshot(started);
+      const terminal = genOutcomeFromSnapshot(started.data);
       if (terminal) return terminal;
       return new Promise<GenOutcome>((resolve) => {
         // A previous caller still waiting means two starts overlapped; the
@@ -111,12 +114,10 @@ export function useGeneration(options?: {
     [start],
   );
 
-  // Detaches this hook from the run; it does not stop it. Closing a modal on a
-  // working agent is the case the store exists for — `cancel` is the button
-  // that means "stop".
-  // Stable identity, deliberately: consumers gate effects on `cancel`, so an
-  // inline closure here re-fires them on every render — one DELETE per render
-  // for a modal that merely sits closed.
+  // Stops the project's run (DELETE), whichever surface started it — bind it
+  // only to an explicit "Cancel" control. Closing or unmounting a surface must
+  // not call it: the run outliving the surface is the case the store exists
+  // for, and `reset` is how a surface stops following without stopping.
   const cancel = useCallback(() => {
     void cancelRun();
   }, [cancelRun]);
@@ -132,7 +133,7 @@ export function useGeneration(options?: {
     // Include the start window: the process hook owns the same run before its
     // first snapshot arrives, so consumers must not allow a second start then.
     running: process.running,
-    snapshot,
+    target: snapshot?.target ?? null,
     run,
     cancel,
     reset,

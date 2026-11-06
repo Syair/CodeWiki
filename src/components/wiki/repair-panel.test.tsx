@@ -6,7 +6,9 @@ import type { PageRepairs } from "@/lib/drift/repair";
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-import { RepairPanel, readRepairApply } from "./repair-panel";
+import { readActionResponse } from "@/lib/http/action-result";
+import { readRepairApply } from "@/lib/wiki/repair-client";
+import { RepairPanel } from "./repair-panel";
 
 const proposals: PageRepairs = {
   slug: "auth",
@@ -223,25 +225,29 @@ describe("readRepairApply", () => {
   it("reads an evidence-missing refusal without a read time as a refusal, never as a step", async () => {
     // A confirmation answers readAt, so without one there is nothing to send.
     const message = "Missing, but no read time. Nothing was written.";
-    const outcome = await readRepairApply(
-      new Response(
-        JSON.stringify({
+    const outcome = readRepairApply(
+      await readActionResponse(
+        new Response(
+          JSON.stringify({
           error: message,
           kind: "needs-checkout-remedy",
           code: "evidence-missing",
           remedy: "fetch-then-confirm",
           values,
           message,
-        }),
-        { status: 409 },
+          }),
+          { status: 409 },
+        ),
       ),
     );
     expect(outcome).toEqual({ kind: "refused", message });
   });
 
   it("reads a failure with no structured body by its error, never as a success", async () => {
-    const outcome = await readRepairApply(
-      new Response(JSON.stringify({ error: "Page changed since the proposal." }), { status: 409 }),
+    const outcome = readRepairApply(
+      await readActionResponse(
+        new Response(JSON.stringify({ error: "Page changed since the proposal." }), { status: 409 }),
+      ),
     );
     expect(outcome).toEqual({ kind: "refused", message: "Page changed since the proposal." });
   });

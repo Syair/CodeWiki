@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { emptyUsage } from "@/lib/agents/token-usage";
 import type { OutlineStateSnapshot } from "./types";
 import { PlanShell } from "./PlanShell";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
 
 /**
  * COD-198 — the Planning client Adapter, exercised through the actions a
@@ -76,6 +77,8 @@ const json = (body: unknown, init: ResponseInit = {}) =>
   });
 
 beforeEach(() => {
+  // The state feed is a module singleton: start each case with no answer.
+  resetOutlineStateFeed();
   calls = [];
   stateBody = snapshot();
   mutationResponses = new Map();

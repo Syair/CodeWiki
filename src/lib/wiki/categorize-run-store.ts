@@ -23,13 +23,8 @@ import { runCategorization } from "./categorize-run";
 import type { RebalanceResult } from "./category-service";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
-import {
-  createRunStore,
-  isRunInFlight,
-  type RunContext,
-  type RunPhase,
-  type RunSnapshot,
-} from "./run-store";
+import { createRunStore, type RunContext } from "./run-store";
+import type { RunPhase, RunSnapshot } from "./run-model";
 
 export type CategorizeRunPhase = RunPhase;
 
@@ -48,8 +43,6 @@ type CategorizeRunDetail = {
 };
 
 export type CategorizeRunSnapshot = RunSnapshot<CategorizeRunDetail>;
-
-export { isRunInFlight as isCategorizeRunInFlight };
 
 export type StartCategorizeRunInput = {
   cwd: string;
