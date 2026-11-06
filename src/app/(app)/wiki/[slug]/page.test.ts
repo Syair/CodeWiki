@@ -143,7 +143,7 @@ describe("WikiPage freshness", () => {
       { key: "auth", frontmatter },
       { placement },
     );
-    expect(props).toMatchObject({ drift, freshness: verdict });
+    expect(props).toMatchObject({ read: { drift, verdict } });
   });
 
   it("takes HEAD from the placement the verdict read, never from a second rev-parse", async () => {
@@ -173,20 +173,20 @@ describe("WikiPage freshness", () => {
       kind: "pull",
       instruction: "Pull main in the code repository before any write on this Page.",
     };
-    deps.readPageFreshness.mockResolvedValue({
+    const read = {
       drift: { state: "stale", refs: [], placement: { trunk: "main" } },
       lag: { kind: "known" },
       verdict: { remedy: "pull", recommended: null },
       remedy,
       basis: "origin/main@784ade4f0a1b",
       identityError: null,
-    });
+    };
+    deps.readPageFreshness.mockResolvedValue(read);
 
-    expect(await shellProps()).toMatchObject({
-      currentHeadSha: null,
-      remedy,
-      basis: "origin/main@784ade4f0a1b",
-    });
+    const props = await shellProps();
+    expect(props.currentHeadSha).toBeNull();
+    // The one read, whole: the shell takes the remedy and the basis off it.
+    expect(props.read).toBe(read);
   });
 
   it("hands the shell the trunk a confirmation names and the clone's configuration error", async () => {
@@ -196,16 +196,17 @@ describe("WikiPage freshness", () => {
     renderable();
     deps.openEvidencePlacement.mockResolvedValue({ facts: { head: null } });
     const identityError = "CODEWIKI_TARGET (/elsewhere) is not the code repository this wiki documents.";
-    deps.readPageFreshness.mockResolvedValue({
+    const read = {
       drift: { state: "stale", refs: [], placement: { trunk: "trunk-b" } },
       lag: { kind: "known" },
       verdict: { remedy: null, recommended: null, wrongRepository: true },
       remedy: null,
       basis: null,
       identityError,
-    });
+    };
+    deps.readPageFreshness.mockResolvedValue(read);
 
-    expect(await shellProps()).toMatchObject({ trunk: "trunk-b", identityError });
+    expect((await shellProps()).read).toBe(read);
   });
 
   it("renders the Page with no verdict when freshness cannot be read", async () => {
@@ -213,15 +214,7 @@ describe("WikiPage freshness", () => {
     deps.openEvidencePlacement.mockResolvedValue({ facts: {} });
     deps.readPageFreshness.mockRejectedValue(new Error("git exploded"));
 
-    expect(await shellProps()).toMatchObject({
-      slug: "auth",
-      drift: null,
-      freshness: null,
-      remedy: null,
-      basis: null,
-      trunk: null,
-      identityError: null,
-    });
+    expect(await shellProps()).toMatchObject({ slug: "auth", read: null });
   });
 
   it("renders the Page with no HEAD and no verdict when placement cannot open", async () => {
@@ -231,8 +224,7 @@ describe("WikiPage freshness", () => {
     expect(await shellProps()).toMatchObject({
       slug: "auth",
       currentHeadSha: null,
-      drift: null,
-      freshness: null,
+      read: null,
     });
     expect(deps.headSha).not.toHaveBeenCalled();
   });
