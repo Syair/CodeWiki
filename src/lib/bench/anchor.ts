@@ -14,12 +14,13 @@
  */
 
 import { randomBytes } from "node:crypto";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isSha, runGit } from "@/lib/git";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
+import { readWikiPolicy } from "@/lib/wiki/policy";
 
 /** A worktree checkout writes the whole tree, which outlasts a probe's deadline. */
 const TIMEOUT_MS = 60_000;
@@ -122,16 +123,14 @@ export type DiffAnchor = Anchor & {
   trunkRemote: string;
 };
 
-/** The trunk the restored wiki's policy names, or `main` when it names none. */
+/**
+ * The trunk the restored wiki's policy names, or `main` when it names none.
+ * A corrupt policy fails the case, as it fails every other reader: guessing
+ * `main` would measure against a trunk the wiki never agreed on.
+ */
 async function trunkOf(wikiDir: string): Promise<string> {
-  try {
-    const policy = JSON.parse(await readFile(join(wikiDir, "policy.json"), "utf8")) as {
-      trunk?: unknown;
-    };
-    return typeof policy.trunk === "string" && policy.trunk ? policy.trunk : "main";
-  } catch {
-    return "main";
-  }
+  const policy = await readWikiPolicy(wikiDir);
+  return typeof policy?.trunk === "string" && policy.trunk ? policy.trunk : "main";
 }
 
 /** The identity the synthetic wiki-restore commit is made under; never the user's. */

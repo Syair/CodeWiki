@@ -14,7 +14,6 @@
  */
 
 import { mkdir, readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
 import {
   isBranchName,
   systemGit,
@@ -23,8 +22,7 @@ import {
   type GitPort,
 } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-
-export const WIKI_POLICY_FILE = "policy.json";
+import { WIKI_POLICY_FILE, wikiPolicyPath as policyPath } from "./layout";
 
 export type WikiPolicy = {
   /** The one branch Freshness anchors may be captured on (ADR-0040). */
@@ -171,10 +169,6 @@ export type PolicyWrites = {
 
 /** Branches probed, in order, when `policy.json` declares no Trunk. */
 const TRUNK_PROBES = ["main", "master"] as const;
-
-function policyPath(wikiDir: string): string {
-  return join(wikiDir, WIKI_POLICY_FILE);
-}
 
 /**
  * Read `policy.json`. A missing file is "no policy yet" (null); a corrupt one

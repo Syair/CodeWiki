@@ -12,12 +12,13 @@
 
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import { mapBounded } from "@/lib/util/async";
 import { VersionedCache } from "@/lib/util/memo";
 import { extractH2Headings, listSlugs } from "./read";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import type { SearchEntry } from "./search-payload";
+import { pagePath } from "./layout";
 
 export type { SearchEntry } from "./search-payload";
 
@@ -55,7 +56,7 @@ export async function pageCorpusFingerprint(wikiDir: string): Promise<string> {
   const slugs = await listSlugs(wikiDir);
   const stamps = await mapBounded(slugs, FINGERPRINT_CONCURRENCY, async (slug) => {
     try {
-      const info = await stat(join(wikiDir, `${slug}.mdx`), { bigint: true });
+      const info = await stat(pagePath(wikiDir, slug), { bigint: true });
       return `${slug}\0${info.size}\0${info.mtimeNs}\0${info.ctimeNs}`;
     } catch {
       // A file can disappear between readdir and stat. Keep the name in the

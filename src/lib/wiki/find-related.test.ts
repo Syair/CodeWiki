@@ -3,7 +3,7 @@ import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { findRelated, findRelatedHits } from "./find-related";
 import { buildRoutingMap, type PageInput } from "./routing-map";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const page = (id: string, slug: string, title: string): PageInput => ({

@@ -14,9 +14,9 @@ import {
   readWikiPolicy,
   resolveFreshnessThresholds,
   resolveTrunk,
-  WIKI_POLICY_FILE,
 } from "./policy";
 import { PageRevisionConflict, prepare, publish, type PageIdentity } from "./publication";
+import { WIKI_POLICY_FILE } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("wiki policy", () => {

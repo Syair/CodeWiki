@@ -11,7 +11,6 @@
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
-import { join } from "node:path";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
@@ -33,6 +32,7 @@ import {
   rewriteCrossLinkId,
   unwrapCrossLinkId,
 } from "@/lib/wiki/crosslinks";
+import { pagePath } from "./layout";
 
 export type CreatedCategory = { id: string; slug: string; title: string };
 
@@ -197,7 +197,7 @@ function newCategoryDoc(input: {
   return {
     id: input.id,
     slug: input.slug,
-    path: join(input.wikiDir, `${input.slug}.mdx`),
+    path: pagePath(input.wikiDir, input.slug),
     data: { title: input.title, type: "overview", references: [] },
     body: categoryBody(input.purpose),
     source: null,

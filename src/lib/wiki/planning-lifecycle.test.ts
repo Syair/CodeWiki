@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAgent, type Agent } from "@/lib/agents/agent";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import {
   clearOutlineStates,
   getAbortController,

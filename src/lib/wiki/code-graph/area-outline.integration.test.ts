@@ -5,7 +5,7 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeAgent } from "@/lib/agents/agent";
 import { bootstrapCodeGraph } from "./area-outline";
-import { WIKI_DIR } from "../read";
+import { WIKI_DIR } from "../layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

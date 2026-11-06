@@ -47,9 +47,9 @@ import {
   readCodeRoot,
   readWikiPolicy,
   resolveTrunk,
-  WIKI_POLICY_FILE,
   type CodeRootReading,
 } from "./policy";
+import { WIKI_POLICY_FILE } from "./layout";
 import type { WikiTarget } from "./target";
 
 /* ------------------------------------------------------------------------- */

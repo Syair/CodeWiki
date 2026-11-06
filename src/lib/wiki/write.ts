@@ -12,11 +12,12 @@
 import { access, link, mkdir, rename, unlink } from "node:fs/promises";
 import { constants } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
+import { dirname } from "node:path";
 import { isValidSlug } from "./read";
 import { slugify } from "./slug";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withWikiWrite } from "./write-lock";
+import { pagePath } from "./layout";
 
 export { slugify } from "./slug";
 
@@ -62,7 +63,7 @@ export async function resolveSlug(
   const dir = wikiDir;
   let slug = base;
   let i = 2;
-  while (!isValidSlug(slug) || (await exists(join(dir, `${slug}.mdx`)))) {
+  while (!isValidSlug(slug) || (await exists(pagePath(dir, slug)))) {
     slug = `${base}-${i++}`;
   }
   return slug;
@@ -74,7 +75,7 @@ async function writePageUnlocked(
   mdxSource: string,
   options: { wikiDir: string; overwrite?: boolean },
 ): Promise<{ slug: string; path: string }> {
-  const path = join(options.wikiDir, `${slug}.mdx`);
+  const path = pagePath(options.wikiDir, slug);
 
   await mkdir(dirname(path), { recursive: true });
 
@@ -154,7 +155,7 @@ export async function deletePage(
   options: { wikiDir: string },
 ): Promise<boolean> {
   if (!isValidSlug(slug)) throw new Error(`Invalid slug "${slug}"`);
-  const path = join(options.wikiDir, `${slug}.mdx`);
+  const path = pagePath(options.wikiDir, slug);
   return withWikiWrite(options.wikiDir, async () => {
     try {
       await unlink(path);

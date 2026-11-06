@@ -80,7 +80,7 @@ import {
 } from "./wiki-pages";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { loadOrBuildRoutingMap, loadRoutingMap } from "./routing-map";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 
 /** The shared page-read + load-or-build idiom behind the wiki index (COD-47). */
 
