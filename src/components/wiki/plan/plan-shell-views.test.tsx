@@ -1,6 +1,6 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { emptyUsage } from "@/lib/wiki/token-usage";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import type { OutlineStateSnapshot } from "./types";
 import { ErrorView } from "./plan-shell-views";
 

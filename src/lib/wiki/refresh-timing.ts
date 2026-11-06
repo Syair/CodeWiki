@@ -25,7 +25,7 @@
  * slugs, counts and durations only — never source, prompts, or credentials.
  */
 
-import type { Agent } from "@/lib/agents/agent";
+import { decorateAgent, type Agent } from "@/lib/agents/agent";
 import { persistTimingReport, timingReportId } from "./generation-timing";
 
 export type RefreshPhase = "prepare" | "agent" | "validate" | "publish";
@@ -190,27 +190,24 @@ export function createRefreshTiming(input: {
         measure: (phase, work) => measureInto((d) => charge(phase, d), work),
         add: charge,
         timeAgent(agent) {
-          return {
-            ...agent,
-            async invoke(prompt, opts = {}) {
-              group.agentCalls += 1;
-              report.agentCalls += 1;
-              return measureInto(
-                (d) => charge("agent", d),
-                () =>
-                  agent.invoke(prompt, {
-                    ...opts,
-                    onTiming: (event) => {
-                      if (event.stage === "queue") {
-                        group.capacityQueueMs += event.durationMs;
-                        report.capacityQueueMs += event.durationMs;
-                      }
-                      opts.onTiming?.(event);
-                    },
-                  }),
-              );
-            },
-          };
+          return decorateAgent(agent, async (prompt, opts = {}) => {
+            group.agentCalls += 1;
+            report.agentCalls += 1;
+            return measureInto(
+              (d) => charge("agent", d),
+              () =>
+                agent.invoke(prompt, {
+                  ...opts,
+                  onTiming: (event) => {
+                    if (event.stage === "queue") {
+                      group.capacityQueueMs += event.durationMs;
+                      report.capacityQueueMs += event.durationMs;
+                    }
+                    opts.onTiming?.(event);
+                  },
+                }),
+            );
+          });
         },
         transientRetry() {
           group.transientRetries += 1;

@@ -102,21 +102,20 @@ export function recordPlanningThroughput(
 }
 
 /**
- * Which terminal status a run that did not name one has reached. "Cancelled"
- * arrives two ways — the lifecycle sets `errorMessage`, or every page in the
- * batch failed with the per-page cancellation error — and both are the user
- * stopping the run, not a failure of it.
+ * Which terminal status a run that did not name one has reached. A cancel
+ * arrives two ways — the run itself is marked cancelled, or every page in the
+ * batch is — and both are the user stopping the run, not a failure of it.
  */
 export function inferPlanningRunStatus(
   projectPath: string,
 ): Exclude<PlanningRunStatus, "running"> {
   const state = getState(projectPath);
-  if (state.errorMessage === "Cancelled") return "cancelled";
+  if (state.cancelled) return "cancelled";
   if (state.phase === "error") return "failed";
   if (
     state.batch.length > 0 &&
     state.batch.every(
-      (page) => page.status === "failed" && page.error === "Cancelled by user",
+      (page) => page.status === "failed" && page.cancelled,
     )
   ) {
     return "cancelled";

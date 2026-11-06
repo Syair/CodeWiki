@@ -1,4 +1,5 @@
-import { agentIdentity, type Agent, type AgentResult } from "@/lib/agents/agent";
+import { decorateAgent, type Agent, type AgentResult } from "./agent";
+import { cancelledResult } from "./cancellation";
 import { estimateTokens } from "./token-usage";
 
 /** What a budgeted run may spend; an absent field is no limit. */
@@ -16,13 +17,6 @@ export type BudgetedAgent = {
   exhausted(): BudgetExhausted | null;
   spent(): { calls: number; estTokens: number };
 };
-
-/**
- * The exit code a CLI Agent reports when it was cancelled. A refused call
- * answers with it, so the pipeline reads the refusal as the cancellation it
- * is, never as an Agent failure to retry or fall back from.
- */
-const CANCELLED_EXIT_CODE = 143;
 
 /**
  * Bound an Agent by calls and by estimated tokens, for a run a person caps in
@@ -47,30 +41,29 @@ export function budgetedAgent(
   const refuse = (why: BudgetExhausted): AgentResult => {
     exhausted ??= why;
     abort.abort();
-    return { stdout: "", stderr: `codewiki: budget reached (${why})`, code: CANCELLED_EXIT_CODE };
+    // A refusal answers as a cancel, so the pipeline reads it as the
+    // cancellation it is, never as an Agent failure to retry or fall back from.
+    return cancelledResult(`codewiki: budget reached (${why})`);
   };
-  const agent: Agent = {
-    ...agentIdentity(base),
-    async invoke(prompt, opts) {
-      if (exhausted) return refuse(exhausted);
-      if (budget.maxCalls !== undefined && calls >= budget.maxCalls) {
-        return refuse("max-agent-calls");
-      }
-      const promptTokens = estimateTokens(prompt);
-      if (budget.maxEstTokens !== undefined && estTokens + promptTokens > budget.maxEstTokens) {
-        return refuse("max-est-tokens");
-      }
-      calls += 1;
-      estTokens += promptTokens;
-      const result = await base.invoke(prompt, opts);
-      // Provider counts replace the estimate when the Agent reports them.
-      estTokens +=
-        result.usage !== undefined
-          ? result.usage.outputTokens + Math.max(0, result.usage.inputTokens - promptTokens)
-          : estimateTokens(result.stdout);
-      return result;
-    },
-  };
+  const agent = decorateAgent(base, async (prompt, opts) => {
+    if (exhausted) return refuse(exhausted);
+    if (budget.maxCalls !== undefined && calls >= budget.maxCalls) {
+      return refuse("max-agent-calls");
+    }
+    const promptTokens = estimateTokens(prompt);
+    if (budget.maxEstTokens !== undefined && estTokens + promptTokens > budget.maxEstTokens) {
+      return refuse("max-est-tokens");
+    }
+    calls += 1;
+    estTokens += promptTokens;
+    const result = await base.invoke(prompt, opts);
+    // Provider counts replace the estimate when the Agent reports them.
+    estTokens +=
+      result.usage !== undefined
+        ? result.usage.outputTokens + Math.max(0, result.usage.inputTokens - promptTokens)
+        : estimateTokens(result.stdout);
+    return result;
+  });
   return {
     agent,
     exhausted: () => exhausted,

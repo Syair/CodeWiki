@@ -7,6 +7,7 @@ import {
   resetOutlineStateRetention,
   patchState,
   patchBatchPage,
+  cancelledBatchPage,
   appendBatchStdout,
   appendOutlineStdout,
   appendCategoryStdout,
@@ -73,6 +74,16 @@ describe("outline-state store", () => {
     expect(patchBatchPage(P, "nope", { status: "done" })).toBe(false);
     expect(patchBatchPage(P, "a", { status: "done" })).toBe(true);
     expect(getState(P).batch[0].status).toBe("done");
+  });
+
+  it("keeps a cancelled mark only as long as the status it was written with", () => {
+    patchState(P, { batch: [page("a")] });
+    patchBatchPage(P, "a", cancelledBatchPage());
+    patchBatchPage(P, "a", { stdout: "late chunk" });
+    expect(getState(P).batch[0].cancelled).toBe(true);
+    // A retry restarts the row: it must not stay marked as the user's cancel.
+    patchBatchPage(P, "a", { status: "running" });
+    expect(getState(P).batch[0].cancelled).toBeUndefined();
   });
 
   it("appendBatchStdout accumulates, never replaces", () => {

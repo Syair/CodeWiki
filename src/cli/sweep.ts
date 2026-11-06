@@ -3,7 +3,7 @@ import { resolveAgent } from "@/lib/agents/resolve";
 import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
 import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
 import { systemGit, type GitPort } from "@/lib/git";
-import { budgetedAgent, type BudgetExhausted } from "@/lib/wiki/agent-budget";
+import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
 import { refreshPages, type RefreshPageResult } from "@/lib/wiki/page-refresh";
 import { isValidSlug } from "@/lib/wiki/read";
 import { selectSweep, type SweepCandidate } from "@/lib/wiki/sweep-selection";

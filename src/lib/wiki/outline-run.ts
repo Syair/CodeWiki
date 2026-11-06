@@ -22,9 +22,10 @@ import { readDecisionSettings } from "@/lib/decisions/store";
 
 import { mkdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { agentFailureDetail } from "@/lib/agents/failure";
+import { isCancellation } from "@/lib/agents/cancellation";
+import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
-import { generateValidatedJson } from "@/lib/wiki/agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { surveyPath } from "@/lib/wiki/layout";
 import {
   buildSurveyPrompt,
@@ -48,6 +49,7 @@ import {
   startPlanningHeartbeat,
   startPlanningProgress,
   updatePlanningProgress,
+  setCancelled,
   setError,
   transitionPhase,
   getState,
@@ -117,16 +119,6 @@ export type RunPipelineOptions = {
 };
 
 /**
- * The reason half of an "exited with code N" message. CLI agents print API
- * errors to stdout and exit 1 with an empty stderr, so the stream carrying the
- * message is picked by `agentFailureDetail`, not assumed here.
- */
-function detailSuffix(res: { stdout: string; stderr: string }): string {
-  const detail = agentFailureDetail(res);
-  return detail ? `: ${detail}` : "";
-}
-
-/**
  * Runs the Survey when the tagged scope requires it, then proposes Pages.
  * Updates state in place and returns at the next stable phase
  * (review on success, error on failure).
@@ -154,7 +146,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
    * after an await, and cancellation is what makes the gap wide: cancel aborts
    * the signal, the user starts a fresh plan, and only then does the SIGTERMed
    * agent call resolve here. `setError` bypasses `canTransition` entirely, so an
-   * unguarded `setError(projectPath, "Cancelled")` would drop the *new* run into
+   * unguarded `setCancelled(projectPath)` would drop the *new* run into
    * `error`. Comparing the run identity captured at launch makes a superseded
    * pipeline's terminal writes no-ops. `runBatch` uses the same token.
    */
@@ -164,6 +156,9 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
   /** Terminal failure write — dropped once this pipeline has been superseded. */
   const failRun = (message: string): void => {
     if (stillOurs()) setError(projectPath, message);
+  };
+  const cancelRun = (): void => {
+    if (stillOurs()) setCancelled(projectPath);
   };
 
   type ProgressEvent = {
@@ -220,20 +215,28 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           appendSurveyMarkdown(projectPath, s);
           updatePlanningProgress(projectPath, {});
         };
-        const surveyResult = await agent.invoke(surveyPrompt, {
-          cwd,
-          signal,
-          onChunk,
-          attribution: { stage: "survey" },
-        });
-        if (signal.aborted) {
-          failRun("Cancelled");
+        const surveyResult = await invokeWithTransientRetry(
+          () => agent.invoke(surveyPrompt, {
+            cwd,
+            signal,
+            onChunk,
+            attribution: { stage: "survey" },
+          }),
+          {
+            signal,
+            sleep,
+            // The failed attempt streamed into the Survey; the retry starts it over.
+            onRetry: () => {
+              if (stillOurs()) patchState(projectPath, { surveyMarkdown: "" });
+            },
+          },
+        );
+        if (isCancellation(surveyResult, signal)) {
+          cancelRun();
           return;
         }
         if (surveyResult.code !== 0) {
-          failRun(
-            `Survey agent exited with code ${surveyResult.code}${detailSuffix(surveyResult)}`,
-          );
+          failRun(agentExitMessage("Survey agent", surveyResult));
           return;
         }
         const survey = getState(projectPath).surveyMarkdown.trim();
@@ -348,7 +351,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
 
@@ -404,7 +407,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
       if (!folded.ok) {
@@ -506,7 +509,7 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
         },
       });
       if (signal.aborted) {
-        failRun("Cancelled");
+        cancelRun();
         return;
       }
       if (!result.ok) {

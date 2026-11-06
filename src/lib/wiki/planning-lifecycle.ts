@@ -35,10 +35,12 @@ import {
   getAbortController,
   getState,
   newAbortController,
+  cancelledBatchPage,
   patchBatchPage,
   patchState,
   resetState,
   reviveAbortController,
+  setCancelled,
   setError,
   transitionPhase,
   addDraftPage,
@@ -406,7 +408,7 @@ export function cancelOutline(input: { cwd: string }): PlanningResult {
     case "surveying":
     case "outlining": {
       getAbortController(cwd)?.abort();
-      setError(cwd, "Cancelled");
+      setCancelled(cwd);
       return ok(cwd);
     }
     case "review": {
@@ -419,11 +421,7 @@ export function cancelOutline(input: { cwd: string }): PlanningResult {
       getAbortController(cwd)?.abort();
       for (const p of getState(cwd).batch) {
         if (p.status === "queued" || p.status === "running") {
-          patchBatchPage(cwd, p.id, {
-            status: "failed",
-            error: "Cancelled by user",
-            finishedAt: new Date().toISOString(),
-          });
+          patchBatchPage(cwd, p.id, cancelledBatchPage());
         }
       }
       // runBatch will see the abort and self-transition to summary, but if it

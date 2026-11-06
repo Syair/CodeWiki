@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAgent } from "@/lib/agents/agent";
+import { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
 import { runOutlinePipeline } from "./outline-run";
 import { WIKI_DIR } from "./read";
 import { getState, newAbortController, patchState, resetState } from "./outline-state";
@@ -159,10 +160,36 @@ describe("runOutlinePipeline (fake agent)", () => {
     const state = getState(cwd);
     expect(state.phase, state.errorMessage).toBe("review");
     expect(state.draftPages[0].title).toBe("Retry logic");
-    expect(waits).toEqual([2_000]);
+    expect(waits).toEqual([TRANSIENT_RETRY_DELAY_MS]);
     expect(state.outlineAttempt).toBe(1);
     expect(agent.calls).toHaveLength(3);
     expect(agent.calls[1].prompt).toBe(agent.calls[2].prompt);
+  });
+
+  it("waits out a transient provider failure in the Survey, starting the Survey over", async () => {
+    const overloaded = { stdout: "API Error: 529 Overloaded.", stderr: "", code: 1 };
+    const waits: number[] = [];
+    const agent = createFakeAgent({
+      respond: [overloaded, SURVEY, outlineJson("Retry logic")],
+    });
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent,
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: discoveryRun(),
+      sleep: async (ms) => {
+        waits.push(ms);
+      },
+    });
+
+    const state = getState(cwd);
+    expect(state.phase, state.errorMessage).toBe("review");
+    expect(waits).toEqual([TRANSIENT_RETRY_DELAY_MS]);
+    // The failed attempt's streamed words are not part of the Survey.
+    expect(state.surveyMarkdown).toBe(SURVEY);
+    expect(agent.calls[0].prompt).toBe(agent.calls[1].prompt);
   });
 
   it("reuses the completed Survey for Discovery Re-propose", async () => {

@@ -16,7 +16,7 @@ import type { AgentCall } from "@/lib/agents/metered";
 import { currentRunId, getState } from "./outline-state";
 import { invocationRecordFromCall } from "./planning-throughput";
 import { recordPlanningThroughput } from "./planning-throughput-service";
-import { recordCall } from "./token-usage";
+import { recordCall } from "@/lib/agents/token-usage";
 
 export type ProjectAgentTelemetry = {
   /** Pass as the resolution policy's `onCall`. */

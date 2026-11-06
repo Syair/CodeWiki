@@ -30,7 +30,7 @@ import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import { generateValidatedJson, type AgentJsonOutcome } from "./agent-json";
+import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
 import {
   askQualityGate,
   awaitsRetrieval,
@@ -796,7 +796,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
         // no pipeline transient retry, and its Agent makes one request per
         // provider round (ROUTED_RUNTIME_POLICY). Any failure hands over to
         // the fallback, which keeps its own bounded retries.
-        ...(options.routed ? { maxAttempts: 1, maxTransientRetries: 0 } : {}),
+        ...(options.routed ? { maxAttempts: 1, retryTransient: false } : {}),
       });
 
       if (!outcome.ok) {

@@ -1,7 +1,9 @@
+import { terminalReasonOfExit } from "@/lib/agents/cancellation";
+import type { AgentStage } from "@/lib/agents/agent";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { OutlinePhase } from "./outline-phase";
 import type { RunAgentRef } from "./run-store";
-import { estimateTokens, type TokenUsage } from "./token-usage";
+import { estimateTokens, type TokenUsage } from "@/lib/agents/token-usage";
 
 export type PlanningRunStatus = "running" | "completed" | "failed" | "cancelled";
 
@@ -18,8 +20,9 @@ const MAX_UNIT_CHARS = 120;
  * clamp defensively in case a record arrives from elsewhere. */
 const MAX_TOOL_NAMES = 8;
 
-/** The pipeline stages cost is attributed to. `other` catches records whose
- * caller supplied an unrecognized label — never dropped, never invented. */
+/** The Agent stages Planning cost is attributed to, in pipeline order. `other`
+ * catches the rest (an Ask invocation, a label from an older record) — never
+ * dropped, never invented. */
 export const PLANNING_STAGES = [
   "survey",
   "outline",
@@ -29,7 +32,7 @@ export const PLANNING_STAGES = [
   "generation",
   "categorize",
   "other",
-] as const;
+] as const satisfies readonly AgentStage[];
 export type PlanningStage = (typeof PLANNING_STAGES)[number];
 
 /**
@@ -284,9 +287,7 @@ export function invocationRecordFromCall(input: {
     ...(invocation?.toolCalls ? { toolCalls: invocation.toolCalls } : {}),
     ...(invocation?.retries !== undefined ? { retries: invocation.retries } : {}),
     durationMs: call.durationMs,
-    terminalReason:
-      invocation?.terminalReason ??
-      (call.code === 0 ? "completed" : call.code === 143 ? "cancelled" : "error"),
+    terminalReason: invocation?.terminalReason ?? terminalReasonOfExit(call.code),
     ...(invocation?.requestChars !== undefined
       ? { requestChars: invocation.requestChars }
       : {}),

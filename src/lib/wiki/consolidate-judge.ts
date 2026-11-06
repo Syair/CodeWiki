@@ -20,7 +20,7 @@
 import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
 import { extractJson } from "./extract";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import type { EnrichedMerge, EnrichedProposal, EnrichedReparent, PageRef } from "./consolidate";
 
 export type CandidateVerdict = {

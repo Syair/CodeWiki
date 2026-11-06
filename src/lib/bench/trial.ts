@@ -13,8 +13,9 @@
  */
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
+import { terminalReasonOfExit } from "@/lib/agents/cancellation";
 import type { AgentCall } from "@/lib/agents/metered";
-import { estimateTokens } from "@/lib/wiki/token-usage";
+import { estimateTokens } from "@/lib/agents/token-usage";
 
 import type {
   BenchFailureCategory,
@@ -32,15 +33,12 @@ export type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
  * A call's terminal reason, falling back to its exit code.
  *
  * `invocation` is absent on legacy and fake results; the code is the only other
- * evidence, and 143 is the shared cancellation code both transports converge on
- * (`runtime/native-agent.ts`, `collect.ts:57`).
+ * evidence.
  */
 export function terminalReasonOf(
   call: Pick<AgentCall, "code" | "invocation">,
 ): AgentTerminalReason {
-  if (call.invocation) return call.invocation.terminalReason;
-  if (call.code === 0) return "completed";
-  return call.code === 143 ? "cancelled" : "error";
+  return call.invocation?.terminalReason ?? terminalReasonOfExit(call.code);
 }
 
 /**

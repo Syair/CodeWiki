@@ -20,7 +20,7 @@ import { prepareScoutContext, recordScoutContext, type ScoutContextSelection } f
 import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { foldTitleCase } from "@/lib/util/title-key";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { extractJson } from "./extract";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import {

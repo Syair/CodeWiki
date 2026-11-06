@@ -1,6 +1,6 @@
 import { readDecisionSettings } from "@/lib/decisions/store";
 import { readFile } from "node:fs/promises";
-import type { Agent } from "@/lib/agents/agent";
+import { decorateAgent, type Agent } from "@/lib/agents/agent";
 import { buildCoverageGraph } from "./coverage";
 import { scoutAheadPath, scoutCacheDir } from "./layout";
 import { atomicReplace } from "@/lib/fs/atomic-file";
@@ -92,16 +92,13 @@ export function activeScoutAheadSliceIds(projectPath: string): string[] {
  * sink composed at resolution.
  */
 function speculativeLane(agent: Agent, onInvoke: () => void): Agent {
-  return {
-    ...agent,
-    invoke(prompt, opts = {}) {
-      onInvoke();
-      return agent.invoke(prompt, {
-        ...opts,
-        attribution: { ...(opts.attribution ?? { stage: "other" }), speculative: true },
-      });
-    },
-  };
+  return decorateAgent(agent, (prompt, opts = {}) => {
+    onInvoke();
+    return agent.invoke(prompt, {
+      ...opts,
+      attribution: { ...(opts.attribution ?? { stage: "other" }), speculative: true },
+    });
+  });
 }
 
 export async function runScoutAhead(input: {

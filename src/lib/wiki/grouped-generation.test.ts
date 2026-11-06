@@ -1,8 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { createFakeAgent } from "@/lib/agents/agent";
+import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { scratchDir } from "@/test/scratch-dir";
+import { stampingGit } from "@/test/stamping-git";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import {
   buildGroupedPagePrompt,
   extractGroupedPageOutputs,
+  generatePageGroup,
   MAX_GROUPED_PAGES,
   planGenerationGroups,
 } from "./grouped-generation";
@@ -152,5 +159,37 @@ ALPHA-INSTRUCTION
 ## p2: Beta
 
 BETA-INSTRUCTION`);
+  });
+});
+
+describe("generatePageGroup", () => {
+  it("gives a busy provider one more attempt with the same prompt (ADR-0007)", async () => {
+    const cwd = await scratchDir("grouped-generation");
+    const wikiDir = join(cwd, ".codewiki");
+    await mkdir(wikiDir, { recursive: true });
+    vi.stubEnv(TRUNK_REMOTE_ENV, "");
+    const agent = createFakeAgent({
+      respond: [
+        { stdout: "API Error: 529 Overloaded", stderr: "", code: 1 },
+        "no grouped output",
+      ],
+    });
+    try {
+      const result = await generatePageGroup({
+        pages: [page("a"), page("b")],
+        agent,
+        cwd,
+        wikiDir,
+        authority: "human",
+        git: stampingGit({ cwd, dirtyFiles: [] }).git,
+        transientRetryDelayMs: 0,
+      });
+      expect(agent.calls).toHaveLength(2);
+      expect(agent.calls[1].prompt).toBe(agent.calls[0].prompt);
+      expect(result.outputs.map((output) => output.pageId)).toEqual(["a", "b"]);
+    } finally {
+      vi.unstubAllEnvs();
+      await rm(cwd, { recursive: true, force: true });
+    }
   });
 });

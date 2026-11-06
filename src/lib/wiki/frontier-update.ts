@@ -16,7 +16,7 @@ import { DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "@/lib/decision
 import { recordDecisionReview } from "@/lib/decisions/store";
 import type { DecisionReviewReport } from "@/lib/decisions/report";
 import type { Agent } from "@/lib/agents/agent";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { extractJson } from "./extract";
 import type { PlanningSlice } from "./planning-slices";
 import type { ScoutResult } from "./scout-run";

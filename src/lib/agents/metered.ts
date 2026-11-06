@@ -5,14 +5,13 @@
  * streaming (`onChunk`), cancellation, and the exact `{ stdout, stderr, code }`
  * contract callers already depend on.
  *
- * The decorator stays in the framework-agnostic agents layer, so it knows
- * nothing about tokens: it hands the caller the prompt/output *strings* and lets
- * the wiki side estimate (see `token-usage.ts`). That keeps the tokenizer choice
- * — or a future switch to exact CLI `usage` — out of this layer entirely.
+ * The decorator knows nothing about tokens: it hands the sink the prompt/output
+ * *strings* and lets the sink estimate (see `token-usage.ts`). That keeps the
+ * tokenizer choice — or a future switch to exact CLI `usage` — out of metering.
  */
 
 import {
-  agentIdentity,
+  decorateAgent,
   type Agent,
   type AgentAttribution,
   type AgentInvocationTelemetry,
@@ -45,25 +44,22 @@ export function meteredAgent(
   agent: Agent,
   onCall: (call: AgentCall) => void,
 ): Agent {
-  return {
-    ...agentIdentity(agent),
-    async invoke(prompt, opts) {
-      const startedAt = Date.now();
-      const res = await agent.invoke(prompt, opts);
-      try {
-        onCall({
-          prompt,
-          output: res.stdout,
-          code: res.code,
-          durationMs: Math.max(0, Date.now() - startedAt),
-          ...(res.usage ? { usage: res.usage } : {}),
-          ...(opts?.attribution ? { attribution: opts.attribution } : {}),
-          ...(res.invocation ? { invocation: res.invocation } : {}),
-        });
-      } catch {
-        // metering is observational — never let it surface as a run failure.
-      }
-      return res;
-    },
-  };
+  return decorateAgent(agent, async (prompt, opts) => {
+    const startedAt = Date.now();
+    const res = await agent.invoke(prompt, opts);
+    try {
+      onCall({
+        prompt,
+        output: res.stdout,
+        code: res.code,
+        durationMs: Math.max(0, Date.now() - startedAt),
+        ...(res.usage ? { usage: res.usage } : {}),
+        ...(opts?.attribution ? { attribution: opts.attribution } : {}),
+        ...(res.invocation ? { invocation: res.invocation } : {}),
+      });
+    } catch {
+      // metering is observational — never let it surface as a run failure.
+    }
+    return res;
+  });
 }

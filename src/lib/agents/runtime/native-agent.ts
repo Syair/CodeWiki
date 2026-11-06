@@ -23,6 +23,7 @@ import type {
   AgentTransientCause,
   AgentUsage,
 } from "../agent";
+import { CANCELLED_EXIT_CODE } from "../cancellation";
 import { observeRepositoryToolCall, observeToolResult } from "../repository-tools";
 import type {
   ModelAdapter,
@@ -130,7 +131,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
         }
       };
       if (opts.signal?.aborted) {
-        return { stdout: "", stderr: "", code: 143, invocation: invocation("cancelled") };
+        return { stdout: "", stderr: "", code: CANCELLED_EXIT_CODE, invocation: invocation("cancelled") };
       }
       const cwd = opts.cwd ?? process.cwd();
       const access = opts.repositoryAccess ?? { mode: "full" as const };
@@ -223,7 +224,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
           await sleep(backoffFor(policy, attempt));
         }
 
-        if (!outcome || outcome.kind === "cancelled") return failure("", "cancelled", 143);
+        if (!outcome || outcome.kind === "cancelled") return failure("", "cancelled", CANCELLED_EXIT_CODE);
         if (outcome.kind === "transient") {
           // Retries ran out. `transientCause` is what tells the pipeline that
           // one more attempt, later, is worth making.

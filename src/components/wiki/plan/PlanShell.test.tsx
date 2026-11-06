@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { emptyUsage } from "@/lib/wiki/token-usage";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import type { OutlineStateSnapshot } from "./types";
 import { PlanShell } from "./PlanShell";
 

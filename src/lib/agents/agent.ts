@@ -24,6 +24,7 @@
  */
 
 import { invokeAgent } from "./invoke";
+import { CANCELLED_EXIT_CODE, terminalReasonOfExit } from "./cancellation";
 import { collectAgentOutput, type CollectResult } from "./collect";
 import type { AgentStatus } from "./detect";
 import type { NativeRuntimePolicy } from "./runtime/policy";
@@ -62,6 +63,22 @@ export type RepositoryAccessPolicy =
   | { mode: "full" };
 
 /**
+ * The pipeline stages an invocation can be attributed to. Closed, so a sink
+ * that buckets by stage (Planning cost, the bench trace) sees every label a
+ * caller can send; `other` is the label for work no stage owns.
+ */
+export type AgentStage =
+  | "survey"
+  | "outline"
+  | "scout"
+  | "merge"
+  | "frontier"
+  | "generation"
+  | "categorize"
+  | "ask"
+  | "other";
+
+/**
  * Telemetry-only labels attributing an invocation to a pipeline stage
  * (COD-106). Never alters the request or the prompt — decorators carry it
  * through to metering sinks so cost can be broken down by stage and unit
@@ -69,7 +86,7 @@ export type RepositoryAccessPolicy =
  * identifiers, never prompt or source content.
  */
 export type AgentAttribution = {
-  stage: string;
+  stage: AgentStage;
   unit?: string;
   /**
    * This invocation belongs to a speculative lane (ADR-0036). The lane marks
@@ -384,6 +401,19 @@ export interface Agent {
   invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
 }
 
+/**
+ * The one way to wrap an Agent: the wrapper keeps `agent`'s identity whole
+ * ({@link agentIdentity}) and replaces only `invoke`. Every decorator — metering,
+ * capacity, budgets, timing, lane marks — goes through this, so a new Agent
+ * field reaches the outermost wrapper whichever order they were stacked in.
+ */
+export function decorateAgent(
+  agent: Agent,
+  invoke: (prompt: string, opts?: AgentInvokeOptions) => Promise<AgentResult>,
+): Agent {
+  return { ...agentIdentity(agent), invoke };
+}
+
 /** Everything about an Agent but its `invoke`, for a wrapper to copy whole. */
 export function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
   return {
@@ -456,8 +486,7 @@ export function createCliAgent(
         ...res,
         invocation: {
           transport: "cli",
-          terminalReason:
-            res.code === 0 ? "completed" : res.code === 143 ? "cancelled" : "error",
+          terminalReason: terminalReasonOfExit(res.code),
           requestChars: effective.length,
           responseChars: res.stdout.length,
         },
@@ -506,7 +535,7 @@ function normalizeResponse(r: FakeResponse): AgentResult {
 /**
  * Test adapter for the Agent port — no process, no PATH. Streams `stdout` to
  * `onChunk` (so progress consumers behave as with the real CLI) and honours an
- * aborted signal by reporting the SIGTERM exit code (143), matching how
+ * aborted signal by reporting {@link CANCELLED_EXIT_CODE}, matching how
  * `collectAgentOutput` resolves a cancelled CLI run.
  */
 export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
@@ -542,10 +571,10 @@ export function createFakeAgent(spec: FakeAgentSpec): FakeAgent {
 
       const result = normalizeResponse(raw);
       // Stream first so a test that aborts from inside onChunk (the cancel
-      // pattern) is observed before we map the abort to exit code 143.
+      // pattern) is observed before we map the abort to the cancel code.
       if (result.stdout && opts.onChunk) opts.onChunk(result.stdout);
       if (opts.signal?.aborted) {
-        return { stdout: result.stdout, stderr: result.stderr, code: 143 };
+        return { stdout: result.stdout, stderr: result.stderr, code: CANCELLED_EXIT_CODE };
       }
       return result;
     },
