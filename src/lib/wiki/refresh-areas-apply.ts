@@ -212,7 +212,12 @@ export async function commitAreaRefresh(input: {
   );
   if (issues.length > 0) return { ok: false, reason: "invalid-names", issues };
 
-  const graph = await buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  // The token is checked against a graph read through the same git port the
+  // write uses, so a proposal is judged by the repository it will change.
+  const graph = await buildCoverageGraph(
+    { cwd: input.cwd, wikiDir: input.wikiDir },
+    { git: input.git },
+  );
   const plan = buildAreaRefreshPlan(graph, input.strategy);
   if (areaRefreshToken(plan) !== input.token) {
     return {

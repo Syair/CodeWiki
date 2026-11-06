@@ -75,7 +75,7 @@ describe("canonical import graph acquisition", () => {
   });
 
   it("resolves paths aliases identically in bootstrap and live Coverage", async () => {
-    const coverage = await buildCoverageGraph(target, git());
+    const coverage = await buildCoverageGraph(target, { git: git() });
     expect(coverage.edges).toEqual([ALIAS_EDGE]);
 
     const bootstrap = await buildCodeGraphAreas({
@@ -149,7 +149,7 @@ describe("canonical import graph acquisition", () => {
     );
     await writeFile(join(dir, "tsconfig.json"), JSON.stringify({ compilerOptions: { baseUrl: "." } }), "utf8");
 
-    expect((await buildCoverageGraph(target, git())).edges).toEqual([ALIAS_EDGE]);
+    expect((await buildCoverageGraph(target, { git: git() })).edges).toEqual([ALIAS_EDGE]);
     const bootstrap = await buildCodeGraphAreas({
       cwd: dir,
       wikiDir: target.wikiDir,
@@ -165,19 +165,19 @@ describe("canonical import graph acquisition", () => {
   // is unchanged, the target's configuration is not, and not one source byte
   // moved — so only a resolution-aware key rebuilds.
   it("invalidates both cache levels when tsconfig resolution changes under unchanged sources", async () => {
-    expect((await buildCoverageGraph(target, git())).edges).toEqual([ALIAS_EDGE]);
+    expect((await buildCoverageGraph(target, { git: git() })).edges).toEqual([ALIAS_EDGE]);
     const warm = await readImportGraphArtifact(target.wikiDir);
     expect(warm?.edges).toEqual([ALIAS_EDGE]);
 
     // Repoint the alias at a directory that holds nothing. Git still reports
     // the same HEAD and the same node blobs.
     await writeTsconfig({ "~/*": ["vendor/*"] });
-    expect((await buildCoverageGraph(target, git())).edges).toEqual([]);
+    expect((await buildCoverageGraph(target, { git: git() })).edges).toEqual([]);
 
     // ...and the persisted artifact was rewritten under the new key, so a cold
     // process cannot replay the stale graph either.
     _clearImportGraphCache();
-    expect((await buildCoverageGraph(target, git())).edges).toEqual([]);
+    expect((await buildCoverageGraph(target, { git: git() })).edges).toEqual([]);
     expect((await readImportGraphArtifact(target.wikiDir))?.edges).toEqual([]);
   });
 
@@ -216,7 +216,7 @@ describe("canonical import graph acquisition", () => {
       git: git(),
       options: { minClusterSize: 1, maxAreas: 4 },
     });
-    const coverage = await buildCoverageGraph(target, git());
+    const coverage = await buildCoverageGraph(target, { git: git() });
 
     // Coverage — the live report's own graph.
     expect(coverage.edges).toEqual([ALIAS_EDGE]);

@@ -21,8 +21,8 @@
  * The metric is flat counts; only the **Gap list** worklist is weighted, by
  * import-graph degree (`rankLoadBearing`, COD-51), so "document next" starts
  * where the repo leans hardest. `computeCoverage` is the pure, IO-injected
- * unit-test seam (same pattern as `computeAreas`); `buildCoverageReport` is its
- * on-disk adapter, shared by the reader route and the Live endpoint.
+ * unit-test seam (same pattern as `computeAreas`); `buildCoverageGraph` is its
+ * one on-disk adapter, shared by every surface.
  *
  * The *graph* half of that adapter is not built here: {@link loadImportGraph}
  * (`code-graph/graph-source`, COD-197) is the single acquisition Module the
@@ -43,7 +43,11 @@ import {
   _clearImportGraphCache,
 } from "@/lib/wiki/code-graph/graph-source";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
-import { loadOrBuildRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import {
+  loadOrBuildRoutingMap,
+  loadOrBuildRoutingMapReadOnly,
+  type RoutingMap,
+} from "@/lib/wiki/routing-map";
 import { roleOf } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 
@@ -309,23 +313,24 @@ export function _clearCoverageGraphSnapshots(): void {
 }
 
 /**
- * On-disk adapter: enumerate the File universe at the target's source root,
- * build the import graph for gap ranking, and classify against the wiki's
- * routing map. Both consumers — the `/wiki/coverage` reader route and the Live
- * endpoint's coverage op — call this and nothing else, so the two surfaces
- * cannot disagree.
+ * How a Coverage read reaches disk. `persist: false` builds a Routing map that
+ * cannot be trusted in memory instead of rewriting `index.json` — a pure
+ * reader's mode, which the Live endpoint always reads in (ADR-0052).
+ * `graphCacheDir` is where the import graph may keep its on-disk cache (the
+ * wiki dir by default; null for none, as the endpoint's read-only mode asks).
  */
+export type CoverageReadOptions = {
+  git?: GitPort;
+  persist?: boolean;
+  graphCacheDir?: string | null;
+};
+
+/** The {@link CoverageGraph}'s report alone; see {@link buildCoverageGraph}. */
 export async function buildCoverageReport(
   target: WikiTarget,
-  git: GitPort = systemGit,
+  opts: CoverageReadOptions = {},
 ): Promise<CoverageReport> {
-  const { nodes, edges } = await loadImportGraph({
-    cwd: target.cwd,
-    wikiDir: target.wikiDir,
-    git,
-  });
-  const map = await loadOrBuildRoutingMap(target.wikiDir);
-  return computeCoverage({ universe: nodes, edges, map });
+  return (await buildCoverageGraph(target, opts)).report;
 }
 
 /** The coverage report plus the graph inputs the planning-slice builder needs. */
@@ -338,21 +343,27 @@ export type CoverageGraph = {
 };
 
 /**
- * Like {@link buildCoverageReport}, but also returns the import edges and routing
- * map it computed — the extra inputs `buildPlanningSlices` needs (COD-94). One
- * walk, one graph build, one map load feeds both the report and the slices, so a
- * planning batch and its Coverage accounting can never disagree about the graph.
+ * The on-disk Coverage adapter: enumerate the File universe at the target's
+ * source root, build the import graph for gap ranking, and classify against
+ * the wiki's routing map, returning the edges and map with the report — the
+ * extra inputs `buildPlanningSlices` needs (COD-94). Every Coverage surface
+ * (the reader routes, the Live endpoint's coverage op, Planning, Refresh
+ * Areas) reads through it, choosing only {@link CoverageReadOptions}, so no
+ * two can disagree about the graph.
  */
 export async function buildCoverageGraph(
   target: WikiTarget,
-  git: GitPort = systemGit,
+  opts: CoverageReadOptions = {},
 ): Promise<CoverageGraph> {
   const { nodes, edges } = await loadImportGraph({
     cwd: target.cwd,
-    wikiDir: target.wikiDir,
-    git,
+    wikiDir: opts.graphCacheDir === undefined ? target.wikiDir : opts.graphCacheDir,
+    git: opts.git ?? systemGit,
   });
-  const map = await loadOrBuildRoutingMap(target.wikiDir);
+  const map =
+    opts.persist === false
+      ? await loadOrBuildRoutingMapReadOnly(target.wikiDir)
+      : await loadOrBuildRoutingMap(target.wikiDir);
   const report = computeCoverage({ universe: nodes, edges, map });
   return {
     report,

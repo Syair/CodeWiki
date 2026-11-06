@@ -35,7 +35,7 @@ import {
   type CodeGraphSummary,
   type FileImports,
 } from "./code-graph/neighborhood";
-import { computeCoverage, type CoverageReport } from "./coverage";
+import { buildCoverageReport, type CoverageReport } from "./coverage";
 import {
   repairCrossLink,
   type CrossLinkRepairInput,
@@ -331,28 +331,21 @@ export async function checkDedupOp(
  * **Coverage** (ADR-0029, read-only): the live file-tier accounting — every
  * File-universe file classified unmapped / mapped / documented, with per-Area
  * rollups and the degree-ranked **Gap list**. The same {@link computeCoverage}
- * core the `/wiki/coverage` reader route renders, so the two consumers cannot
- * disagree.
- *
- * This composes that core itself rather than calling `buildCoverageReport`,
- * for one reason: both of the report's inputs have a write side effect the
- * on-disk adapter takes unconditionally — the import-graph artifact under the
- * wiki dir, and the persisted routing map — and the Live endpoint has a
- * read-only mode in which asking about coverage must leave the wiki dir
- * byte-identical.
+ * core the `/wiki/coverage` reader route renders, through the same adapter, so
+ * the two consumers cannot disagree. A read never rewrites the Routing map,
+ * and under the read-only mode the import graph keeps no cache either, so
+ * asking about coverage leaves the wiki dir byte-identical.
  */
 export async function coverageOp(
   target: WikiTarget,
   policy?: OpsPolicy,
   git: GitPort = systemGit,
 ): Promise<CoverageReport> {
-  const { nodes, edges } = await loadImportGraph({
-    cwd: target.cwd,
-    wikiDir: cacheDir(target.wikiDir, policy),
+  return buildCoverageReport(target, {
     git,
+    persist: false,
+    graphCacheDir: cacheDir(target.wikiDir, policy),
   });
-  const map = await loadOrBuildRoutingMapReadOnly(target.wikiDir);
-  return computeCoverage({ universe: nodes, edges, map });
 }
 
 /**
