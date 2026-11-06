@@ -26,7 +26,7 @@ describe("Planning frontier decision pilot", () => {
   it("keeps the original match in shadow, with separate raw/gated comparison and baseline identity", async () => {
     const baseline = { ...agent(true), model: "gpt-5.6-sol", effort: "medium" };
     const record = vi.fn(async () => {});
-    expect(await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("shadow"),
+    expect(await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("shadow"),
       provider: provider("different"), record })).toEqual([{ aId: "a", bId: "b" }]);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ outcome: "shadow", compared: 1,
       disagreements: 1, rawCompared: 1, rawDisagreements: 1, avoidedAgentCalls: 0,
@@ -34,49 +34,49 @@ describe("Planning frontier decision pilot", () => {
   });
   it.each(["same", "different"])("active %s avoids the Agent only when the whole batch passes", async (value) => {
     const baseline = agent(); const record = vi.fn(async () => {});
-    const result = await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("active"), provider: provider(value), record });
+    const result = await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("active"), provider: provider(value), record });
     expect(result).toEqual(value === "same" ? [{ aId: "a", bId: "b" }] : []);
     expect(baseline.calls).toHaveLength(0);
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ avoidedAgentCalls: 1, baseline: "not-run" }));
   });
   it.each([["insufficient_evidence", 0.999], ["same", 0.2], ["same", 2]])("retains the Agent for %s at %s", async (value, confidence) => {
     const baseline = agent(false);
-    expect(await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("active"),
+    expect(await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("active"),
       provider: provider(String(value), Number(confidence)), record: async () => {} })).toEqual([]);
     expect(baseline.calls).toHaveLength(1);
   });
   it("does not send an oversized alias batch to either model", async () => {
     const baseline = agent(); const engine = provider("same");
-    expect(await resolveFrontierAliases({ pairs: Array.from({ length: 9 }, () => pairs[0]), agent: baseline,
+    expect(await resolveFrontierAliases({ cwd: process.cwd(), pairs: Array.from({ length: 9 }, () => pairs[0]), agent: baseline,
       decisionSettings: settings("active"), provider: engine })).toEqual([]);
     expect(baseline.calls).toHaveLength(0); expect(engine.evaluate).not.toHaveBeenCalled();
   });
   it("does not launch a fallback after cancellation", async () => {
     const controller = new AbortController(); const baseline = agent(true); const engine = provider("same");
     engine.evaluate = async () => { controller.abort(); return { ok: false, reason: "cancelled", requests: 0, durationMs: 0 }; };
-    expect(await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("active"),
+    expect(await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("active"),
       signal: controller.signal, provider: engine, record: async () => {} })).toEqual([]);
     expect(baseline.calls).toHaveLength(0);
   });
   it("does not treat a failed baseline as negative ground truth", async () => {
     const baseline = createFakeAgent({ respond: { stdout: "", stderr: "failed", code: 1 } });
     const record = vi.fn(async () => {});
-    await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("shadow"), provider: provider("same"), record });
+    await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("shadow"), provider: provider("same"), record });
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ baseline: "failed", compared: 0, disagreements: 0 }));
   });
   it("falls back for missing credentials and ignores telemetry failure", async () => {
-    expect(await resolveFrontierAliases({ pairs, agent: agent(true), decisionSettings: settings("active"), provider: null,
+    expect(await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: agent(true), decisionSettings: settings("active"), provider: null,
       record: async () => { throw new Error("disk full"); } })).toEqual([{ aId: "a", bId: "b" }]);
   });
   it("enabling a different task cannot invoke Frontier's provider", async () => {
     const engine = provider("same");
-    await resolveFrontierAliases({ pairs, agent: agent(false), decisionSettings: { ...DEFAULT_DECISION_SETTINGS,
+    await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: agent(false), decisionSettings: { ...DEFAULT_DECISION_SETTINGS,
       tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, scoutContext: "active" } }, provider: engine });
     expect(engine.evaluate).not.toHaveBeenCalled();
   });
   it("rejects incomplete baseline verdicts rather than counting omissions as false", async () => {
     const baseline = createFakeAgent({ respond: JSON.stringify({ matches: [] }) }); const record = vi.fn(async () => {});
-    await resolveFrontierAliases({ pairs, agent: baseline, decisionSettings: settings("shadow"), provider: provider("different"), record });
+    await resolveFrontierAliases({ cwd: process.cwd(), pairs, agent: baseline, decisionSettings: settings("shadow"), provider: provider("different"), record });
     expect(record).toHaveBeenCalledWith(expect.objectContaining({ baseline: "failed", compared: 0 }));
   });
 });

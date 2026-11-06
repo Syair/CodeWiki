@@ -145,8 +145,12 @@ export type AgentToolset = {
 export type AgentInvokeOptions = {
   /** Host timings; internal reasoning and decoding remain unobservable. */
   onTiming?: (event: { stage: "queue" | "agent-execution"; durationMs: number }) => void;
-  /** Working directory for the run. Defaults to process.cwd(). */
-  cwd?: string;
+  /**
+   * The repository root the run works in. Required: in a published install
+   * the server's own cwd is CodeWiki's dist dir, never a repository, so it is
+   * not a fallback.
+   */
+  cwd: string;
   /** SIGTERMs the underlying child when it fires; the run resolves via its code. */
   signal?: AbortSignal;
   /** Called with each stdout chunk as it arrives (live progress UIs). */
@@ -391,7 +395,7 @@ export interface Agent {
    * it with {@link agentIdentity} so a benchmark can still record it.
    */
   readonly runtimePolicy?: Readonly<NativeRuntimePolicy>;
-  invoke(prompt: string, opts?: AgentInvokeOptions): Promise<AgentResult>;
+  invoke(prompt: string, opts: AgentInvokeOptions): Promise<AgentResult>;
 }
 
 /**
@@ -402,7 +406,7 @@ export interface Agent {
  */
 export function decorateAgent(
   agent: Agent,
-  invoke: (prompt: string, opts?: AgentInvokeOptions) => Promise<AgentResult>,
+  invoke: (prompt: string, opts: AgentInvokeOptions) => Promise<AgentResult>,
 ): Agent {
   return { ...agentIdentity(agent), invoke };
 }

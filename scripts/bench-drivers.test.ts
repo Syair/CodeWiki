@@ -68,8 +68,8 @@ describe("recordingAgent with a trace", () => {
     const sink: Invocation[] = [];
     const agent = recordingAgent(fakeAgent(), (inv) => sink.push(inv), trace);
 
-    await agent.invoke("first prompt", { attribution: { stage: "generation" } });
-    await agent.invoke("second");
+    await agent.invoke("first prompt", { cwd: process.cwd(), attribution: { stage: "generation" } });
+    await agent.invoke("second", { cwd: process.cwd() });
 
     const events = trace.events();
     expect(events.map((e) => e.kind)).toEqual([
@@ -93,13 +93,14 @@ describe("recordingAgent with a trace", () => {
 
   it("never puts the prompt text in the trace", async () => {
     const trace = createTraceRecorder();
-    await recordingAgent(fakeAgent(), () => {}, trace).invoke("TOP SECRET PROMPT");
+    await recordingAgent(fakeAgent(), () => {}, trace).invoke("TOP SECRET PROMPT", { cwd: process.cwd() });
     expect(JSON.stringify(trace.events())).not.toContain("TOP SECRET");
   });
 
   it("still forwards events to the caller's own receiver", async () => {
     const seen: AgentTraceEvent[] = [];
     await recordingAgent(fakeAgent(), () => {}, createTraceRecorder()).invoke("p", {
+      cwd: process.cwd(),
       onTraceEvent: (e) => seen.push(e),
     });
     expect(seen).toEqual([toolEvent]);
@@ -109,7 +110,7 @@ describe("recordingAgent with a trace", () => {
     const trace = createTraceRecorder();
     const agent = recordingAgent(fakeAgent("throw"), () => {}, trace);
 
-    await expect(agent.invoke("p")).rejects.toThrow("network down");
+    await expect(agent.invoke("p", { cwd: process.cwd() })).rejects.toThrow("network down");
     expect(trace.events().at(-1)).toMatchObject({
       kind: "invocation-end",
       transport: "unknown",
@@ -143,7 +144,7 @@ describe("writeTrace", () => {
 
   it("writes a trace that parses back", async () => {
     const trace = createTraceRecorder();
-    await recordingAgent(fakeAgent(), () => {}, trace).invoke("p");
+    await recordingAgent(fakeAgent(), () => {}, trace).invoke("p", { cwd: process.cwd() });
     await writeTrace(root, "run-1", "case-1", trace.events());
 
     const text = await readFile(join(root, TRACES_DIR, "run-1", "case-1.jsonl"), "utf8");

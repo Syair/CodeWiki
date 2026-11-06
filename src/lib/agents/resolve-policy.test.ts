@@ -83,7 +83,7 @@ describe("resolution bounds", () => {
     if (!resolved.ok) return;
     // The returned Agent is not the constructed one — it is wrapped.
     expect(resolved.agent).not.toBe(cli.create.mock.results[0]?.value);
-    const invocation = resolved.agent.invoke("prompt", {});
+    const invocation = resolved.agent.invoke("prompt", { cwd: process.cwd() });
     await drain();
     await expect(invocation).resolves.toMatchObject({ code: 0 });
   });
@@ -100,7 +100,7 @@ describe("resolution bounds", () => {
     });
     if (!resolved.ok) throw new Error(resolved.message);
 
-    const invocation = resolved.agent.invoke("hello", {});
+    const invocation = resolved.agent.invoke("hello", { cwd: process.cwd() });
     await drain();
     await invocation;
 
@@ -116,10 +116,10 @@ describe("resolution bounds", () => {
     if (!planning.ok || !generation.ok) throw new Error("resolution failed");
 
     const invocations = [
-      planning.agent.invoke("a", {}),
-      planning.agent.invoke("b", {}),
-      generation.agent.invoke("c", {}),
-      generation.agent.invoke("d", {}),
+      planning.agent.invoke("a", { cwd: process.cwd() }),
+      planning.agent.invoke("b", { cwd: process.cwd() }),
+      generation.agent.invoke("c", { cwd: process.cwd() }),
+      generation.agent.invoke("d", { cwd: process.cwd() }),
     ];
     await drain();
     await Promise.all(invocations);
@@ -134,7 +134,7 @@ describe("resolution bounds", () => {
     if (!resolved.ok) throw new Error(resolved.message);
 
     const invocations = Array.from({ length: cap + 2 }, (_, i) =>
-      resolved.agent.invoke(`p${i}`, {}),
+      resolved.agent.invoke(`p${i}`, { cwd: process.cwd() }),
     );
     await drain();
     await Promise.all(invocations);

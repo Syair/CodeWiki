@@ -64,7 +64,7 @@ export async function nameAreas(input: {
   maxAttempts?: number;
   signal?: AbortSignal;
   /** Working dir for the agent run (the target codebase). */
-  cwd?: string;
+  cwd: string;
   /** Live stdout sink for progress UIs. */
   onChunk?: (chunk: string) => void;
   /** Semantic stage callback for long-running bootstrap progress. */

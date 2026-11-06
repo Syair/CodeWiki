@@ -171,7 +171,7 @@ describe("createDeepSeekAgent", () => {
     ) as typeof fetch;
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "bad", fetchImpl });
 
-    const response = await agent.invoke("p");
+    const response = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(response.code).toBe(1);
     expect(response.stderr).toMatch(/authentication failed/i);
@@ -189,7 +189,7 @@ describe("createDeepSeekAgent", () => {
     const sleep = vi.fn(async () => {});
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep });
 
-    const response = await agent.invoke("p");
+    const response = await agent.invoke("p", { cwd: process.cwd() });
     expect(response.stdout).toBe("ok");
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(sleep).toHaveBeenCalledTimes(2);
@@ -207,7 +207,7 @@ describe("createDeepSeekAgent", () => {
     const events: AgentTraceEvent[] = [];
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
-    const response = await agent.invoke("p", { onTraceEvent: (e) => events.push(e) });
+    const response = await agent.invoke("p", { cwd: process.cwd(), onTraceEvent: (e) => events.push(e) });
 
     expect(response).toMatchObject({ code: 0, stdout: "ok" });
     expect(response.invocation).toMatchObject({ retries: 1, apiRounds: 1 });
@@ -219,7 +219,7 @@ describe("createDeepSeekAgent", () => {
     const fetchImpl = vi.fn(async () => new Response("<html>gateway</html>", { status: 200 })) as typeof fetch;
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
-    const response = await agent.invoke("p");
+    const response = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(fetchImpl).toHaveBeenCalledTimes(3);
     expect(response).toMatchObject({ code: 1, stderr: "DeepSeek returned invalid JSON." });
@@ -243,7 +243,7 @@ describe("createDeepSeekAgent", () => {
     }) as typeof fetch;
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
-    const response = await agent.invoke("p");
+    const response = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(response).toMatchObject({ code: 0, stdout: "ok" });
     expect(response.usage).toMatchObject({ inputTokens: 17, outputTokens: 2 });
@@ -254,7 +254,7 @@ describe("createDeepSeekAgent", () => {
       apiKey: "key",
       fetchImpl: vi.fn(async () => json({ error: { message: "busy" } }, 429)) as typeof fetch,
       sleep: async () => {},
-    }).invoke("p");
+    }).invoke("p", { cwd: process.cwd() });
     expect(exhausted.invocation).toMatchObject({
       terminalReason: "provider-error",
       transientCause: "rate-limit",
@@ -267,19 +267,19 @@ describe("createDeepSeekAgent", () => {
         throw new TypeError("fetch failed");
       }) as typeof fetch,
       sleep: async () => {},
-    }).invoke("p");
+    }).invoke("p", { cwd: process.cwd() });
     expect(offline.invocation).toMatchObject({ terminalReason: "network-error", transientCause: "network" });
 
     const auth = await createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl: vi.fn(async () => json({ error: { message: "no" } }, 401)) as typeof fetch,
-    }).invoke("p");
+    }).invoke("p", { cwd: process.cwd() });
     expect(auth.invocation?.transientCause).toBeUndefined();
 
     // A readable 200 with no choice is the response being wrong, not the
     // transfer: final, and not retried.
     const noChoice = vi.fn(async () => json({ choices: [] })) as typeof fetch;
-    const empty = await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl: noChoice }).invoke("p");
+    const empty = await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl: noChoice }).invoke("p", { cwd: process.cwd() });
     expect(noChoice).toHaveBeenCalledTimes(1);
     expect(empty.invocation).toMatchObject({ terminalReason: "malformed-response" });
     expect(empty.invocation?.transientCause).toBeUndefined();
@@ -296,7 +296,7 @@ describe("createDeepSeekAgent", () => {
     ) as typeof fetch;
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
-    expect(await agent.invoke("p")).toMatchObject({
+    expect(await agent.invoke("p", { cwd: process.cwd() })).toMatchObject({
       stdout: "",
       code: 1,
       stderr: expect.stringMatching(/output-token limit/i),
@@ -495,6 +495,7 @@ describe("createDeepSeekAgent", () => {
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, createTools });
 
     const response = await agent.invoke("q", {
+      cwd: process.cwd(),
       toolset: {
         definitions: [
           {
@@ -615,7 +616,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
       createTools: () => ({ execute: async (name) => results[name] }),
     });
 
-    const response = await agent.invoke("go", { onTraceEvent: (event) => events.push(event) });
+    const response = await agent.invoke("go", { cwd: process.cwd(), onTraceEvent: (event) => events.push(event) });
 
     expect(response.code).toBe(0);
     expect(events.map((event) => event.kind)).toEqual(["retry", "round", "tool", "tool", "tool", "round"]);
@@ -650,6 +651,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
     const response = await agent.invoke("go", {
+      cwd: process.cwd(),
       onTraceEvent: () => {
         throw new Error("sink is broken");
       },
@@ -669,6 +671,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
     const response = await agent.invoke("go", {
+      cwd: process.cwd(),
       repositoryAccess: { mode: "none" },
       onTraceEvent: (event) => events.push(event),
     });
@@ -694,6 +697,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
     const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
     await agent.invoke("go", {
+      cwd: process.cwd(),
       toolset: {
         definitions: [
           { type: "function", function: { name: "get_page", description: "d", parameters: {} } },

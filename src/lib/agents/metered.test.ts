@@ -6,7 +6,7 @@ describe("meteredAgent", () => {
   it("returns the underlying result untouched", async () => {
     const base = createFakeAgent({ respond: { stdout: "hello", stderr: "", code: 0 } });
     const metered = meteredAgent(base, () => {});
-    const res = await metered.invoke("prompt");
+    const res = await metered.invoke("prompt", { cwd: process.cwd() });
     expect(res).toEqual({ stdout: "hello", stderr: "", code: 0 });
   });
 
@@ -20,8 +20,8 @@ describe("meteredAgent", () => {
     const calls: AgentCall[] = [];
     const metered = meteredAgent(base, (c) => calls.push(c));
 
-    await metered.invoke("prompt-1");
-    await metered.invoke("prompt-2");
+    await metered.invoke("prompt-1", { cwd: process.cwd() });
+    await metered.invoke("prompt-2", { cwd: process.cwd() });
 
     expect(calls).toEqual([
       { prompt: "prompt-1", output: "out-1", code: 0, durationMs: expect.any(Number) },
@@ -39,7 +39,7 @@ describe("meteredAgent", () => {
     const calls: AgentCall[] = [];
     const metered = meteredAgent(base, (c) => calls.push(c));
 
-    await metered.invoke("p", { attribution: { stage: "scout", unit: "area:auth" } });
+    await metered.invoke("p", { cwd: process.cwd(), attribution: { stage: "scout", unit: "area:auth" } });
 
     expect(calls[0].attribution).toEqual({ stage: "scout", unit: "area:auth" });
     expect(calls[0].invocation).toEqual({
@@ -57,7 +57,7 @@ describe("meteredAgent", () => {
     expect(metered.model).toBe(base.model);
 
     const chunks: string[] = [];
-    await metered.invoke("p", { onChunk: (c) => chunks.push(c) });
+    await metered.invoke("p", { cwd: process.cwd(), onChunk: (c) => chunks.push(c) });
     expect(chunks).toEqual(["streamed"]); // onChunk forwarded to the real agent
   });
 
@@ -66,7 +66,7 @@ describe("meteredAgent", () => {
     const metered = meteredAgent(base, () => {
       throw new Error("sink blew up");
     });
-    const res = await metered.invoke("p");
+    const res = await metered.invoke("p", { cwd: process.cwd() });
     expect(res.stdout).toBe("ok");
   });
 });

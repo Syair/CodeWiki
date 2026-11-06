@@ -43,7 +43,7 @@ describe("createNativeAgent (COD-206)", () => {
     const { agent } = agentWith([answer("done", { inputTokens: 5, outputTokens: 2 })]);
     const chunks: string[] = [];
 
-    const result = await agent.invoke("p", { onChunk: (c) => chunks.push(c) });
+    const result = await agent.invoke("p", { cwd: process.cwd(), onChunk: (c) => chunks.push(c) });
 
     expect(result).toMatchObject({ code: 0, stdout: "done", usage: { inputTokens: 5, outputTokens: 2 } });
     expect(result.invocation).toMatchObject({ transport: "api", terminalReason: "completed", apiRounds: 1 });
@@ -56,7 +56,7 @@ describe("createNativeAgent (COD-206)", () => {
       answer("grounded"),
     ]);
 
-    const result = await agent.invoke("p");
+    const result = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(result.stdout).toBe("grounded");
     expect(execute).toHaveBeenCalledTimes(2);
@@ -82,7 +82,7 @@ describe("createNativeAgent (COD-206)", () => {
       { policy: { retryBackoffMs: [5, 9] } },
     );
 
-    const result = await agent.invoke("p", { onTraceEvent: (e) => events.push(e) });
+    const result = await agent.invoke("p", { cwd: process.cwd(), onTraceEvent: (e) => events.push(e) });
 
     expect(result.stdout).toBe("ok");
     expect(result.invocation).toMatchObject({ retries: 2, apiRounds: 1 });
@@ -99,7 +99,7 @@ describe("createNativeAgent (COD-206)", () => {
       { policy: { roundAttempts: 2 } },
     );
 
-    const result = await agent.invoke("p");
+    const result = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(model.requests).toHaveLength(2);
     expect(result).toMatchObject({ code: 1, stderr: "Scripted returned invalid JSON." });
@@ -112,7 +112,7 @@ describe("createNativeAgent (COD-206)", () => {
   it("fails on a malformed tool call where it occurs, after the calls before it", async () => {
     const { agent, execute } = agentWith([callTools(read("c1"), null)]);
 
-    const result = await agent.invoke("p");
+    const result = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(execute).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ code: 1, stderr: "Scripted returned a malformed function call." });
@@ -125,7 +125,7 @@ describe("createNativeAgent (COD-206)", () => {
       { policy: { maxToolRounds: 2 } },
     );
 
-    const result = await agent.invoke("p");
+    const result = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(result.stdout).toBe("from evidence");
     expect(model.requests.map((r) => r.toolChoice)).toEqual(["auto", "auto", "none"]);
@@ -135,7 +135,7 @@ describe("createNativeAgent (COD-206)", () => {
   it("fails as budget-exhausted when the no-tools round still calls a tool", async () => {
     const { agent } = agentWith([callTools(read("c1")), callTools(read("c2"))], { policy: { maxToolRounds: 1 } });
 
-    const result = await agent.invoke("p");
+    const result = await agent.invoke("p", { cwd: process.cwd() });
 
     expect(result.invocation?.terminalReason).toBe("tool-budget-exhausted");
     expect(result.stderr).toBe(
@@ -147,7 +147,7 @@ describe("createNativeAgent (COD-206)", () => {
     const before = new AbortController();
     before.abort();
     const { agent: idle, model: untouched } = agentWith([answer("never")]);
-    expect(await idle.invoke("p", { signal: before.signal })).toMatchObject({ code: 143 });
+    expect(await idle.invoke("p", { cwd: process.cwd(), signal: before.signal })).toMatchObject({ code: 143 });
     expect(untouched.requests).toHaveLength(0);
 
     const during = new AbortController();
@@ -155,14 +155,14 @@ describe("createNativeAgent (COD-206)", () => {
       during.abort();
       return '{"ok":true}';
     }));
-    const result = await agent.invoke("p", { signal: during.signal });
+    const result = await agent.invoke("p", { cwd: process.cwd(), signal: during.signal });
     expect(result).toMatchObject({ code: 143, invocation: { terminalReason: "cancelled" } });
   });
 
   it("declares no tools under a none policy and refuses a tool call", async () => {
     const { agent, model, execute } = agentWith([callTools(read("c1"))]);
 
-    const result = await agent.invoke("p", { repositoryAccess: { mode: "none" } });
+    const result = await agent.invoke("p", { cwd: process.cwd(), repositoryAccess: { mode: "none" } });
 
     expect(model.requests[0].tools).toBeNull();
     expect(execute).not.toHaveBeenCalled();

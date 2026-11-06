@@ -88,26 +88,26 @@ describe("invokeAgent argv", () => {
     options: InvokeOptions;
     expectedArgs: string[];
   }> = [
-    { agentId: "claude", options: {}, expectedArgs: ["-p"] },
+    { agentId: "claude", options: { cwd: process.cwd() }, expectedArgs: ["-p"] },
     {
       agentId: "claude",
-      options: { model: "sonnet" },
+      options: { cwd: process.cwd(), model: "sonnet" },
       expectedArgs: ["--model", "sonnet", "-p"],
     },
     {
       agentId: "claude",
-      options: { model: "sonnet", effort: "medium" },
+      options: { cwd: process.cwd(), model: "sonnet", effort: "medium" },
       expectedArgs: ["--effort", "medium", "--model", "sonnet", "-p"],
     },
-    { agentId: "codex", options: {}, expectedArgs: ["exec", "-"] },
+    { agentId: "codex", options: { cwd: process.cwd() }, expectedArgs: ["exec", "-"] },
     {
       agentId: "codex",
-      options: { model: "gpt-5.6" },
+      options: { cwd: process.cwd(), model: "gpt-5.6" },
       expectedArgs: ["exec", "--model", "gpt-5.6", "-"],
     },
     {
       agentId: "codex",
-      options: { model: "gpt-5.6-terra", effort: "low" },
+      options: { cwd: process.cwd(), model: "gpt-5.6-terra", effort: "low" },
       expectedArgs: [
         "exec",
         "--config",
@@ -134,7 +134,7 @@ describe("invokeAgent argv", () => {
 
   it("rejects a model outside the runtime catalog before spawning", () => {
     expect(() =>
-      invokeAgent(statusFromCatalog("claude"), "prompt", { model: "gpt-4o" }),
+      invokeAgent(statusFromCatalog("claude"), "prompt", { cwd: process.cwd(), model: "gpt-4o" }),
     ).toThrow('Unknown model "gpt-4o" for agent "claude"');
 
     expect(spawnMock).not.toHaveBeenCalled();

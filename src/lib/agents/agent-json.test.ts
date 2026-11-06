@@ -19,6 +19,7 @@ describe("generateValidatedJson", () => {
   it("returns the transformed value on a clean first attempt", async () => {
     const agent = createFakeAgent({ respond: '{"n":21}' });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -33,6 +34,7 @@ describe("generateValidatedJson", () => {
   it("forwards the repository-access policy to every attempt", async () => {
     const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
     await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -50,6 +52,7 @@ describe("generateValidatedJson", () => {
   it("forwards attribution labels to every attempt", async () => {
     const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
     await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -67,6 +70,7 @@ describe("generateValidatedJson", () => {
   it("leaves repository access unset when the caller does not choose (full default)", async () => {
     const agent = createFakeAgent({ respond: '{"n":1}' });
     await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -80,6 +84,7 @@ describe("generateValidatedJson", () => {
   it("fails immediately on a non-transient non-zero exit (no retry)", async () => {
     const agent = createFakeAgent({ respond: { stdout: "", code: 1, stderr: "boom" } });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Naming",
       buildPrompt: () => "p",
@@ -98,6 +103,7 @@ describe("generateValidatedJson", () => {
     ac.abort();
     const agent = createFakeAgent({ respond: '{"n":1}' });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -112,6 +118,7 @@ describe("generateValidatedJson", () => {
   it("retries on an unextractable response, feeding the error into the next prompt", async () => {
     const agent = createFakeAgent({ respond: ["no json here", '{"n":5}'] });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
@@ -127,6 +134,7 @@ describe("generateValidatedJson", () => {
   it("retries on invalid JSON and fails after maxAttempts", async () => {
     const agent = createFakeAgent({ respond: () => "{not valid json" });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -146,6 +154,7 @@ describe("generateValidatedJson", () => {
   it("retries on a schema mismatch and surfaces the field path", async () => {
     const agent = createFakeAgent({ respond: () => '{"n":"not-a-number"}' });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -162,6 +171,7 @@ describe("generateValidatedJson", () => {
   it("retries when the transform rejects, then accepts a good payload", async () => {
     const agent = createFakeAgent({ respond: ['{"n":3}', '{"n":4}'] });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
@@ -178,6 +188,7 @@ describe("generateValidatedJson", () => {
     const seen: Array<{ attempt: number; errors: string[] }> = [];
     const agent = createFakeAgent({ respond: ["nope", '{"n":1}'] });
     await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -207,6 +218,7 @@ describe("generateValidatedJson", () => {
   it("reports the reason from stdout, which is where a CLI prints API errors", async () => {
     const agent = createFakeAgent({ respond: OVERLOADED });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Categorizing",
       buildPrompt: () => "p",
@@ -226,6 +238,7 @@ describe("generateValidatedJson", () => {
     const agent = createFakeAgent({ respond: [OVERLOADED, '{"n":7}'] });
     const waits: number[] = [];
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Categorizing",
       buildPrompt: (errs) => (errs.length ? "retry" : "first"),
@@ -260,6 +273,7 @@ describe("generateValidatedJson", () => {
       return {
         agent,
         result: generateValidatedJson<S, number>({
+          cwd: process.cwd(),
           agent,
           label: "Categorizing",
           buildPrompt: () => "first",
@@ -287,6 +301,7 @@ describe("generateValidatedJson", () => {
       respond: [OVERLOADED, "no json here", OVERLOADED, '{"n":1}'],
     });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? "retry" : "first"),
@@ -304,6 +319,7 @@ describe("generateValidatedJson", () => {
     const agent = createFakeAgent({ respond: OVERLOADED });
     const waits: number[] = [];
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Categorizing",
       buildPrompt: () => "p",
@@ -333,6 +349,7 @@ describe("generateValidatedJson", () => {
       invocation: { transport: "api" as const, terminalReason: "network-error" as const, transientCause: "network" as const },
     };
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent: createFakeAgent({ respond }),
       label: "Test",
       buildPrompt: () => "p",
@@ -343,6 +360,7 @@ describe("generateValidatedJson", () => {
     });
     expect(r).toMatchObject({ ok: false, cause: "transient", transientCause: "network", terminalReason: "network-error" });
     const exit = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent: createFakeAgent({
         respond: { ...respond, invocation: { transport: "api" as const, terminalReason: "malformed-response" as const } },
       }),
@@ -360,6 +378,7 @@ describe("generateValidatedJson", () => {
     const ac = new AbortController();
     const agent = createFakeAgent({ respond: OVERLOADED });
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -378,6 +397,7 @@ describe("generateValidatedJson", () => {
 
   it("reads a call a decorator cancelled as a cancellation, not an Agent failure", async () => {
     const r = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent: createFakeAgent({ respond: cancelledResult("codewiki: budget reached") }),
       label: "Test",
       buildPrompt: () => "p",
@@ -392,6 +412,7 @@ describe("generateValidatedJson", () => {
     const seen: Array<{ delayMs: number; detail: string | null }> = [];
     const agent = createFakeAgent({ respond: [OVERLOADED, '{"n":2}'] });
     await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",
@@ -411,6 +432,7 @@ describe("generateValidatedJson", () => {
     const retries: string[][] = [];
     const agent = createFakeAgent({ respond: ["nope", '{"n":"bad"}', '{"n":2}'] });
     const result = await generateValidatedJson<S, number>({
+      cwd: process.cwd(),
       agent,
       label: "Test",
       buildPrompt: () => "p",

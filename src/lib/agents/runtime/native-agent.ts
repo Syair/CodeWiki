@@ -100,7 +100,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
     effort: spec.effort ?? null,
     toolChannel: "api",
     runtimePolicy: policy,
-    async invoke(prompt, opts: AgentInvokeOptions = {}): Promise<AgentResult> {
+    async invoke(prompt, opts: AgentInvokeOptions): Promise<AgentResult> {
       // Counts and sizes only — never content (COD-106).
       let apiRounds = 0;
       let retries = 0;
@@ -135,7 +135,7 @@ export function createNativeAgent(spec: NativeAgentSpec): NativeAgent {
       if (opts.signal?.aborted) {
         return { stdout: "", stderr: "", code: CANCELLED_EXIT_CODE, invocation: invocation("cancelled") };
       }
-      const cwd = opts.cwd ?? process.cwd();
+      const cwd = opts.cwd;
       const access = opts.repositoryAccess ?? { mode: "full" as const };
       // An injected toolset replaces the repository tools wholesale
       // (ADR-0052): its definitions are declared instead of the repository
