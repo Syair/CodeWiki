@@ -5,11 +5,8 @@ import { scratchDir } from "@/test/scratch-dir";
 
 const state = vi.hoisted(() => ({ cwd: "", wikiDir: "" }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: async () => ({ cwd: state.cwd, wikiDir: state.wikiDir }),
-}));
-vi.mock("@/app/api/http", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/app/api/http")>()),
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: async () => ({
     cwd: state.cwd,
     wikiDir: state.wikiDir,

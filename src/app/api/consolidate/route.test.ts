@@ -4,12 +4,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { scratchDir } from "@/test/scratch-dir";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
+const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const registry = vi.hoisted(() => ({ getCurrentProject: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
+  requireProjectTarget: target.requireProjectTarget,
 }));
 
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
@@ -46,7 +46,11 @@ beforeEach(async () => {
   wikiDir = join(root, ".codewiki");
   otherRoot = await scratchDir("codewiki-consolidate-other-");
   otherWikiDir = join(otherRoot, ".codewiki");
-  target.resolveAppWikiTarget.mockResolvedValue({ cwd: root, wikiDir });
+  target.requireProjectTarget.mockResolvedValue({
+    cwd: root,
+    wikiDir,
+    project: { path: root, name: "A", addedAt: "2026-01-01T00:00:00.000Z" },
+  });
   registry.getCurrentProject.mockResolvedValue(null);
 });
 
@@ -94,7 +98,7 @@ describe("GET /api/consolidate", () => {
       addedAt: "2026-01-01T00:00:00.000Z",
       lastConsolidatedPageCount: 0,
     };
-    target.resolveAppWikiTarget.mockImplementation(async () => {
+    target.requireProjectTarget.mockImplementation(async () => {
       // Simulate the global switch completing while target resolution yields.
       registry.getCurrentProject.mockResolvedValue(projectB);
       return { cwd: root, wikiDir, project: projectA };

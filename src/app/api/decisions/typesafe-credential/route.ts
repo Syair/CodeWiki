@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { getProviderCredentialStatus, saveProviderCredential, removeStoredProviderCredential } from "@/lib/agents/credentials";
 
 export const runtime = "nodejs";

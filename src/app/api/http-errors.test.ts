@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { handle, HttpError, jsonError, toResponse } from "@/app/api/http";
+import { handle, HttpError, jsonError, toResponse } from "@/app/api/http-errors";
 import { CONFIRM_FROM_THE_PAGE_THEN_RERUN } from "@/lib/wiki/checkout-refusal";
 import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication-errors";
 

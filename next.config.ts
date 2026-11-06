@@ -79,8 +79,9 @@ const nextConfig: NextConfig = {
   //
   // One `"*"` key rather than a route list: 34 of the 41 route entry points
   // reach src/lib/drift/treesitter.ts, most of them transitively — every API
-  // route pulls in src/app/api/http.ts, which reaches the agents barrel and
-  // its repository tools; the reader routes arrive via @/lib/drift,
+  // route that resolves a project pulls in src/app/api/preamble.ts, which
+  // reaches the agents barrel and its repository tools; the reader routes
+  // arrive via @/lib/drift,
   // @/lib/wiki/publication (capture), @/lib/source/window, and
   // @/lib/wiki/coverage. An enumerated list went stale the moment a route
   // imported one of those helpers, and over-including is free: the standalone

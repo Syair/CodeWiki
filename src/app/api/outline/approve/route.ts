@@ -1,6 +1,6 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { approveOutlineWithBacklog } from "@/lib/wiki/planning-ops";
 import { opResponse } from "../respond";
 
@@ -12,6 +12,8 @@ const Body = z.object({
   model: z.string().min(1).optional(),
   effort: z.string().min(1).optional(),
   pageIds: z.array(z.string().min(1)).min(1),
+  /** Target codebase. Must name a *registered* project (409 otherwise). */
+  cwd: z.string().optional(),
 });
 
 /**
@@ -22,35 +24,18 @@ const Body = z.object({
  * concurrency runner. Returns the post-seed snapshot immediately.
  */
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return new Response("Invalid JSON body", { status: 400 });
-  }
-  const parsed = Body.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      {
-        error: "Invalid body",
-        issues: parsed.error.issues.map(
-          (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
-        ),
-      },
-      { status: 400 },
+  return handle(async () => {
+    const { agentId, model, effort, pageIds, cwd: cwdOverride } = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget({ cwd: cwdOverride });
+    return opResponse(
+      await approveOutlineWithBacklog({
+        cwd,
+        wikiDir,
+        agentId,
+        model,
+        effort,
+        pageIds,
+      }),
     );
-  }
-  const { agentId, model, effort, pageIds } = parsed.data;
-
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(
-    await approveOutlineWithBacklog({
-      cwd,
-      wikiDir,
-      agentId,
-      model,
-      effort,
-      pageIds,
-    }),
-  );
+  });
 }

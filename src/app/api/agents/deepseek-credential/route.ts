@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getDeepSeekCredentialStatus, removeStoredDeepSeekCredential, saveDeepSeekCredential } from "@/lib/agents/credentials";
 import { invalidateAgentCache } from "@/lib/agents/detect-cache";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

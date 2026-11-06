@@ -14,7 +14,7 @@
  * correctness property, not tidiness.
  */
 
-import type { ResolveAgentResult } from "@/lib/agents/resolve";
+import { agentResolutionOutcome, type ResolveAgentResult } from "@/lib/agents/resolve";
 import { publicSnapshot, type OutlineStateSnapshot } from "./outline-state";
 
 export type PlanningErrorCode = "bad-request" | "not-found" | "conflict" | "internal";
@@ -40,9 +40,9 @@ export const fail = (code: PlanningErrorCode, message: string): PlanningResult =
   error: { code, message },
 });
 
-/** Map the agent resolver's neutral reason onto this vocabulary. */
+/** The agent resolver's refusal, in the class every surface reports it by. */
 export function agentError(
   result: Extract<ResolveAgentResult, { ok: false }>,
 ): PlanningResult {
-  return fail(result.reason === "unknown" ? "not-found" : "conflict", result.message);
+  return fail(agentResolutionOutcome(result.reason), result.message);
 }

@@ -13,6 +13,7 @@ import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
 import { meteredAgent, type AgentCall } from "./metered";
+import type { FailureOutcome } from "@/lib/outcome";
 
 /**
  * Resolve a catalog id — or, with no id, the first available agent — to an
@@ -20,9 +21,9 @@ import { meteredAgent, type AgentCall } from "./metered";
  * `unavailable` (found but not configured), or `none-available` (no id given
  * and no configured Agent). This centralizes transport-specific construction,
  * including the "requested Agent, else first available" default used by routes.
- * Callers map the neutral `reason` to their own error surface (unknown →
- * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
- * from any one transport's status codes. `agents` is injectable for tests.
+ * Every caller classifies the neutral `reason` by
+ * {@link agentResolutionOutcome}, so this stays decoupled from any one
+ * transport's status codes. `agents` is injectable for tests.
  *
  * Optional model and effort selections are validated against the catalog here,
  * so invalid caller input never reaches spawn.
@@ -198,4 +199,30 @@ async function bind(
     return { ok: false, reason: "unknown-effort", message: effortCheck.message };
   }
   return { ok: true, agent: createCliAgent(status, model, effort) };
+}
+
+/**
+ * The outcome class of each resolution refusal, which every surface reports
+ * it by (`@/lib/outcome`): an id no Agent has is `not-found`, a model or
+ * effort the named Agent lacks is the caller's `bad-request`, and an Agent
+ * that exists but cannot run here is a `conflict`. Exhaustive, so a new
+ * reason fails the build here instead of falling into some surface's `else`.
+ */
+export function agentResolutionOutcome(
+  reason: Extract<ResolveAgentResult, { ok: false }>["reason"],
+): Extract<FailureOutcome, "not-found" | "bad-request" | "conflict"> {
+  switch (reason) {
+    case "unknown":
+      return "not-found";
+    case "unknown-model":
+    case "unknown-effort":
+      return "bad-request";
+    case "unavailable":
+    case "none-available":
+      return "conflict";
+    default: {
+      const unhandled: never = reason;
+      throw new Error(`Unclassified Agent resolution refusal: ${String(unhandled)}`);
+    }
+  }
 }

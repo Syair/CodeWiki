@@ -1,16 +1,18 @@
-import { refreshFailureMessage } from "@/components/wiki/refresh-failure";
-import { resolveAgent } from "@/lib/agents/resolve";
+import { agentResolutionOutcome, resolveAgent } from "@/lib/agents/resolve";
 import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
 import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
 import { systemGit, type GitPort } from "@/lib/git";
 import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
+import { mayRefresh, REFRESH_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import { refreshPages, type RefreshPageResult } from "@/lib/wiki/page-refresh";
+import { resolveProjectAgent } from "@/lib/wiki/project-agent";
+import { refreshFailureMessage } from "@/lib/wiki/refresh-failure";
 import { isValidSlug } from "@/lib/wiki/read";
 import { selectSweep, type SweepCandidate } from "@/lib/wiki/sweep-selection";
 import { readWikiFreshness } from "@/lib/wiki/wiki-freshness";
 import { booleanFlag, parseArgs, stringFlag, type ParsedArgs } from "./args";
 import { cliAuthority } from "./authority";
-import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
+import { CliError, EXIT, EXIT_FOR_OUTCOME, type CliIo, type ExitCode } from "./io";
 import { basisBlock } from "./status";
 import { boundedList, SWEEP_SCHEMA_VERSION, type SweepReport } from "./sweep-schema";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
@@ -72,16 +74,12 @@ const defaultDeps: SweepDeps = {
 };
 
 /**
- * Refresh today recaptures the evidence of every Reference on the Page, not
- * only of those the Agent was shown changing, so an Unattended run would
- * re-attest References no one reviewed. Located refresh (design P10) removes
- * that; until it ships, an Unattended sweep may select but not refresh.
+ * Where a terminal's human confirms missing evidence: a sweep takes no
+ * confirmation (it answers one Page's refusal), so it is given on the Page,
+ * and the sweep run again.
  */
-const UNATTENDED_REFRESH_REFUSED =
-  "An Unattended run cannot refresh Pages yet: a refresh recaptures the evidence of every " +
-  "Reference on a Page, including those the Agent did not change, and only a person may " +
-  "vouch for that. Run it from an interactive terminal without --unattended, or add " +
-  "--dry-run to see what it would refresh.";
+const CONFIRM_THEN_SWEEP =
+  "A person confirms it on the Page in CodeWiki (its freshness dialog); then run the sweep again.";
 
 export async function sweepCommand(
   argv: readonly string[],
@@ -132,8 +130,13 @@ export async function sweepCommand(
   };
   const target = await resolveCliTarget(args, io);
   const authority = cliAuthority(io, { unattended: booleanFlag(args, "unattended") });
-  if (refresh && !dryRun && authority === "unattended") {
-    io.stderr(`codewiki sweep: ${UNATTENDED_REFRESH_REFUSED}\n`);
+  // refreshPages refuses such a caller itself; answering here first keeps
+  // the run from reading every Page only to be told no.
+  if (refresh && !dryRun && !mayRefresh(authority)) {
+    io.stderr(
+      `codewiki sweep: ${REFRESH_FORBIDDEN} Run it from an interactive terminal without ` +
+        "--unattended, or add --dry-run to see what it would refresh.\n",
+    );
     return EXIT.refused;
   }
 
@@ -229,17 +232,18 @@ export async function sweepCommand(
     return EXIT.ok;
   }
 
-  const resolved = await deps.resolveAgent({
-    ...optional("agentId", stringFlag(args, "agent")),
-    ...optional("model", stringFlag(args, "model")),
-    ...optional("effort", stringFlag(args, "effort")),
-    policy: { capacityKey: target.cwd },
-  });
+  const resolved = await resolveProjectAgent(
+    target,
+    {
+      ...optional("agentId", stringFlag(args, "agent")),
+      ...optional("model", stringFlag(args, "model")),
+      ...optional("effort", stringFlag(args, "effort")),
+    },
+    { resolve: deps.resolveAgent },
+  );
   if (!resolved.ok) {
     io.stderr(`codewiki sweep: ${resolved.message}\n`);
-    return resolved.reason === "unavailable" || resolved.reason === "none-available"
-      ? EXIT.refused
-      : EXIT.usage;
+    return EXIT_FOR_OUTCOME[agentResolutionOutcome(resolved.reason)];
   }
 
   const abort = new AbortController();
@@ -315,7 +319,7 @@ function outcomeMessage(outcome: RefreshPageResult): string {
         "The Agent believes the Page remains accurate; a person may Revalidate it."
       );
     default:
-      return refreshFailureMessage(outcome);
+      return refreshFailureMessage(outcome, CONFIRM_THEN_SWEEP);
   }
 }
 

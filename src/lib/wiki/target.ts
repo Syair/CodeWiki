@@ -3,33 +3,11 @@ import { isAbsolute, join } from "node:path";
 import {
   effectiveWikiDir,
   getCurrentProject,
-  getProjectByPath,
   type Project,
 } from "@/lib/projects/registry";
+import { OperationError } from "@/lib/outcome";
 import { containsPath, samePath } from "@/lib/util/path";
 import { WIKI_DIR } from "@/lib/wiki/layout";
-
-/**
- * Resolve the target codebase the running CodeWiki process is currently
- * documenting. ADR-0009: one process serves multiple projects via the
- * top-bar switcher; the registry at `~/.codewiki/config.json` holds the
- * current selection.
- *
- * Fallback chain on first ever access:
- *   1. registry.currentPath  (the user's most-recent switcher choice)
- *   2. CODEWIKI_TARGET env   (set by the future `npx codewiki [path]` shim)
- *   3. process.cwd()         (developer mode: CodeWiki documenting itself)
- *
- * The registry loader (loadRegistry) auto-bootstraps from (2)/(3) the first
- * time, so this function never returns a path the registry doesn't know.
- */
-export async function getTargetCwd(): Promise<string> {
-  const current = await getCurrentProject();
-  if (current) return current.path;
-  // The registry bootstrap should have populated currentPath, but if it
-  // somehow didn't (e.g., the fallback path didn't exist), keep working.
-  return process.env.CODEWIKI_TARGET ?? process.cwd();
-}
 
 /**
  * A resolved **WikiTarget** (COD-44): the source root the running process is
@@ -56,41 +34,35 @@ export type WikiTarget = {
 
 /**
  * The target names a codebase whose wiki has not been generated (no `wikiDir` on
- * disk). A *domain* condition, not a transport fault: the caller decides how to
- * surface it — the Live endpoint renders it as an agent-facing error result
- * (`mcp/server.ts`), the way it treats an `McpUserError`.
+ * disk), or a target configuration that cannot name one. A *domain* condition,
+ * not a transport fault: a `not-found` refusal the Live endpoint reports as an
+ * agent-facing error result and the CLI as a configuration error.
  */
-export class WikiNotGeneratedError extends Error {
+export class WikiNotGeneratedError extends OperationError {
   constructor(message: string) {
-    super(message);
+    super("not-found", message);
     this.name = "WikiNotGeneratedError";
   }
 }
 
 /**
- * The **app** adapter (GUI / HTTP routes): resolve `{ cwd, wikiDir }` for the
- * desktop app's current project, honouring a project's `outputPath` override
- * (ADR-0023). `opts.cwd` overrides the registry's current selection (the 5
- * routes that accept a `body.cwd` pass it here).
+ * The **app** adapter for reader pages (ADR-0009): resolve `{ cwd, wikiDir }`
+ * for the desktop app's current project, honouring a project's `outputPath`
+ * override (ADR-0023). API routes resolve through `requireProjectTarget`
+ * instead, which refuses a request that names no registered project.
  *
- * `wikiDir` comes from the registry; an unregistered `cwd` (e.g. a dev-mode
- * in-repo path or a `cwd` override that isn't a known project) falls back to the
- * in-repo `.codewiki/`. No existence validation — the GUI tolerates a not-yet-
- * generated wiki. (The MCP adapter validates instead; that asymmetry is
- * deliberate.)
+ * `wikiDir` comes from the registry; with no current project (the registry
+ * bootstrap normally records one from `CODEWIKI_TARGET` or the process cwd)
+ * it falls back to that same chain and the in-repo `.codewiki/`. No existence
+ * validation — the GUI tolerates a not-yet-generated wiki. (The MCP adapter
+ * validates instead; that asymmetry is deliberate.)
  */
-export async function resolveAppWikiTarget(
-  opts: { cwd?: string } = {},
-): Promise<WikiTarget> {
-  // Resolve the project exactly once at this request/render boundary.  In the
-  // no-override path this deliberately avoids `getTargetCwd()` followed by a
-  // second registry lookup: another tab may switch the global selection after
-  // the first await, but every downstream reader must stay on this snapshot.
-  const project =
-    opts.cwd !== undefined
-      ? await getProjectByPath(opts.cwd)
-      : await getCurrentProject();
-  const cwd = opts.cwd ?? project?.path ?? process.env.CODEWIKI_TARGET ?? process.cwd();
+export async function resolveAppWikiTarget(): Promise<WikiTarget> {
+  // Resolve the project exactly once at this render boundary: another tab
+  // may switch the global selection after the first await, but every
+  // downstream reader must stay on this snapshot.
+  const project = await getCurrentProject();
+  const cwd = project?.path ?? process.env.CODEWIKI_TARGET ?? process.cwd();
   const wikiDir = project ? effectiveWikiDir(project) : join(cwd, WIKI_DIR);
   return freezeWikiTarget({ cwd, wikiDir, project: project ?? undefined });
 }

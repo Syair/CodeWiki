@@ -7,7 +7,7 @@
  * write path became Direct authoring (`save-page.ts`); the route that called
  * it, `/api/expand`, is retired (ADR-0027 amendment, 2026-09-03). `pageRef`
  * survives: it's the shared {@link RoutingMapEntry} → API shape used by MCP
- * search results (`@/lib/mcp/operations.ts`).
+ * search results (`@/lib/wiki/operations.ts`).
  */
 
 import { canonicalPageUrl } from "@/lib/wiki/page-url";

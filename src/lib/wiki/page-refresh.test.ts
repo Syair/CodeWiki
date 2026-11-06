@@ -19,6 +19,7 @@ import {
 } from "./page-refresh";
 import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
+import { REFRESH_FORBIDDEN } from "./caller-authority";
 import { fixedPlacement } from "./evidence-placement";
 import type { RefreshRunReport } from "./refresh-timing";
 import { scratchDir } from "@/test/scratch-dir";
@@ -2705,5 +2706,28 @@ describe("explicit Revalidation", () => {
 
     expect(result).toMatchObject({ status: "forbidden" });
     expect(await readFile(pagePath, "utf8")).toBe(before);
+  });
+});
+
+describe("refresh authority (ADR-0059)", () => {
+  // A refresh recaptures every Reference on a Page, so until located refresh
+  // ships only an attended caller may run one; any caller of these, not only
+  // `codewiki sweep`, is held to it before an Agent is paid or a Page read.
+  it.each(["unattended", "spawned"])("refuses a %s caller before any work", async (authority) => {
+    const agent = createFakeAgent({ respond: [] });
+    const opts = {
+      agent,
+      cwd: "/no/such/source",
+      wikiDir: "/no/such/wiki",
+      authority: authority as "unattended",
+    };
+
+    await expect(refreshPages({ ...opts, slugs: ["login-flow"] })).rejects.toMatchObject({
+      outcome: "forbidden",
+      message: REFRESH_FORBIDDEN,
+    });
+    await expect(refreshPage({ ...opts, slug: "login-flow" })).rejects.toMatchObject({
+      outcome: "forbidden",
+    });
   });
 });

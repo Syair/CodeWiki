@@ -5,9 +5,12 @@ import {
   checkDriftOp,
   coverageOp,
   type OpsPolicy,
-} from "@/lib/mcp/operations";
-import { addTool, guard, text } from "@/lib/mcp/tool-registration";
-import { UNATTENDED_NO_REWRITE, type McpAuthority } from "@/lib/mcp/authority";
+} from "@/lib/wiki/operations";
+import { addTool, callTarget, guard, text } from "@/lib/mcp/tool-registration";
+import { limitSchema } from "@/lib/wiki/wiki-read-tools";
+import { RefStatusSchema } from "@/lib/wiki/wire-schemas";
+import type { McpAuthority } from "@/lib/mcp/authority";
+import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/wiki-read-tools";
 
 /**
  * Register the health reads. `authority` only words the advice that would
@@ -40,7 +43,7 @@ export function registerHealthTools(
         "Read the guide: get_authoring_guide.",
       inputSchema: {
         concept: z.string().min(1).describe("The topic you intend to write about"),
-        limit: z.number().int().min(1).max(50).optional(),
+        limit: limitSchema,
         cwd: z.string().optional(),
       },
       outputSchema: {
@@ -69,7 +72,7 @@ export function registerHealthTools(
     },
     async ({ concept, limit, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDedupOp(concept, callCwd, { limit });
+        const result = await checkDedupOp(await callTarget(callCwd), concept, { limit });
         const summary = result.duplicate
           ? `Duplicate of "${result.page.title}" (${result.page.url}) — ` +
             (direct
@@ -147,7 +150,7 @@ export function registerHealthTools(
     },
     async ({ limit, cwd: callCwd }) =>
       guard(async () => {
-        const report = await coverageOp(callCwd, policy);
+        const report = await coverageOp(await callTarget(callCwd), policy);
         const max = limit ?? 50;
         const gaps = report.gaps.slice(0, max);
         const { totals } = report;
@@ -214,14 +217,14 @@ export function registerHealthTools(
             id: z.string().nullable(),
             slug: z.string(),
             title: z.string(),
-            state: z.enum(["fresh", "stale", "broken", "unknown"]),
+            state: RefStatusSchema,
             refs: z.array(
               z.object({
                 kind: z.enum(["symbol", "lines", "file"]),
                 path: z.string(),
                 symbol: z.string().optional(),
                 lines: z.tuple([z.number(), z.number()]).optional(),
-                status: z.enum(["fresh", "stale", "broken", "unknown"]),
+                status: RefStatusSchema,
                 reason: z.string(),
                 notCompared: z
                   .object({
@@ -239,7 +242,7 @@ export function registerHealthTools(
     },
     async ({ paths, cwd: callCwd }) =>
       guard(async () => {
-        const result = await checkDriftOp(paths, callCwd);
+        const result = await checkDriftOp(await callTarget(callCwd), paths);
         const pages = result.pages.map((p) => ({
           id: p.id,
           slug: p.slug,

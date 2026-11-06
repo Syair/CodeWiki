@@ -10,7 +10,8 @@
  */
 
 import { parseConfirmation } from "@/app/api/confirmation";
-import { HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
+import { HttpError, parseJson } from "@/app/api/http-errors";
+import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import type { Agent } from "@/lib/agents/agent";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
@@ -102,8 +103,9 @@ export async function resolveGenerationTarget(
     throw new HttpError(400, "A Missing-evidence confirmation requires overwriteSlug");
   }
 
-  const agent = await requireAgent(body.agentId, body.model, body.effort);
-  const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
+  const project = await requireProjectTarget({ cwd: body.cwd });
+  const agent = await requireAgent(project, body);
+  const { cwd, wikiDir } = project;
 
   let topic = body.topic?.trim();
   let type: PageType | undefined = body.type;

@@ -14,7 +14,6 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { markConsolidated } from "@/lib/projects/registry";
 import {
   loadOrBuildRoutingMap,
@@ -35,14 +34,8 @@ import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { readDecisionSettings } from "@/lib/decisions/store";
 import { getProviderCredentialStatus } from "@/lib/agents/credentials";
 import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
-import {
-  handle,
-  HttpError,
-  jsonError,
-  parseJson,
-  requireAgent,
-  requireProjectTarget,
-} from "@/app/api/http";
+import { handle, HttpError, jsonError, parseJson } from "@/app/api/http-errors";
+import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import type { AreaRefreshStrategy } from "@/lib/wiki/refresh-areas";
 import {
   previewAreaRefresh,
@@ -54,20 +47,22 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const { wikiDir, project } = await resolveAppWikiTarget();
-  // Read-only seam, not load-or-build: a safe method must not `mkdir` a
-  // `.codewiki/` into a repo whose wiki was never generated just because
-  // someone opened the Consolidate tab. Going through the named seam also
-  // fingerprint-checks the persisted map, so an out-of-date index.json is
-  // rebuilt in memory rather than served because the file happens to exist.
-  const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
-  const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
-  const proposal = enrichProposal(proposeConsolidation(map), map);
-  const settings = await readDecisionSettings();
-  const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-  const mode = settings.tasks.consolidation;
-  const available = mode !== "off" && (await getProviderCredentialStatus(provider.id)).configured;
-  return NextResponse.json({ status, proposal, decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available } });
+  return handle(async () => {
+    const { wikiDir, project } = await requireProjectTarget();
+    // Read-only seam, not load-or-build: a safe method must not `mkdir` a
+    // `.codewiki/` into a repo whose wiki was never generated just because
+    // someone opened the Consolidate tab. Going through the named seam also
+    // fingerprint-checks the persisted map, so an out-of-date index.json is
+    // rebuilt in memory rather than served because the file happens to exist.
+    const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
+    const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
+    const proposal = enrichProposal(proposeConsolidation(map), map);
+    const settings = await readDecisionSettings();
+    const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
+    const mode = settings.tasks.consolidation;
+    const available = mode !== "off" && (await getProviderCredentialStatus(provider.id)).configured;
+    return NextResponse.json({ status, proposal, decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available } });
+  });
 }
 
 type Body =
@@ -104,7 +99,8 @@ export async function POST(req: Request) {
     if (typeof body !== "object" || body === null || !("op" in body)) {
       throw new HttpError(400, 'Expected { op: "apply" | "mark-consolidated" }');
     }
-    const { wikiDir, project } = await requireProjectTarget();
+    const target = await requireProjectTarget();
+    const { wikiDir, project } = target;
 
     if (body.op === "mark-consolidated") {
       const map = await loadOrBuildRoutingMap(wikiDir);
@@ -148,7 +144,7 @@ export async function POST(req: Request) {
         signal: req.signal,
         fallback: async () => judgeConsolidation({
           proposal,
-          agent: await requireAgent(body.agentId, body.model, body.effort),
+          agent: await requireAgent(target, body),
           cwd: project.path,
           signal: req.signal,
         }),
@@ -160,7 +156,7 @@ export async function POST(req: Request) {
     if (body.op === "refresh-areas-preview") {
       const strategy = RefreshStrategySchema.parse(body.strategy);
       const agent = body.agentId
-        ? await requireAgent(body.agentId, body.model, body.effort)
+        ? await requireAgent(target, body)
         : undefined;
       try {
         const preview = await previewAreaRefresh({

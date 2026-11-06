@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { OperationError } from "@/lib/outcome";
 import type { RunAskTurnInput } from "@/lib/wiki/ask";
 
 const mocks = vi.hoisted(() => ({
@@ -8,17 +9,7 @@ const mocks = vi.hoisted(() => ({
   runAskTurn: vi.fn(),
 }));
 
-vi.mock("@/app/api/http", () => ({
-  handle: (fn: () => Promise<Response>) => fn(),
-  HttpError: class HttpError extends Error {
-    constructor(
-      readonly status: number,
-      message: string,
-    ) {
-      super(message);
-    }
-  },
-  parseJson: async (request: Request) => request.json(),
+vi.mock("@/app/api/preamble", () => ({
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
@@ -88,11 +79,19 @@ describe("POST /api/ask routing (COD-208, ADR-0069)", () => {
     const routedAgent = { id: "deepseek", model: "deepseek-v4-flash", effort: "none" };
     mocks.requireAgent.mockResolvedValueOnce(routedAgent);
     expect(await routingOf().createAgent(configuration, runtimePolicy)).toBe(routedAgent);
-    expect(mocks.requireAgent).toHaveBeenLastCalledWith("deepseek", "deepseek-v4-flash", "none", {
-      runtimePolicy,
-    });
+    // The request's project, as the chosen Agent was resolved on.
+    expect(mocks.requireAgent).toHaveBeenLastCalledWith(
+      { cwd: "C:/repo", wikiDir: "C:/repo/.codewiki" },
+      { agentId: "deepseek", model: "deepseek-v4-flash", effort: "none" },
+      { runtimePolicy },
+    );
 
-    mocks.requireAgent.mockRejectedValueOnce(new Error("no credential"));
+    // Only a resolution refusal means "run as chosen"; a fault is not hidden.
+    mocks.requireAgent.mockRejectedValueOnce(new OperationError("conflict", "no credential"));
     expect(await routingOf().createAgent(configuration, runtimePolicy)).toBeNull();
+    mocks.requireAgent.mockRejectedValueOnce(new Error("registry unreadable"));
+    await expect(routingOf().createAgent(configuration, runtimePolicy)).rejects.toThrow(
+      "registry unreadable",
+    );
   });
 });
