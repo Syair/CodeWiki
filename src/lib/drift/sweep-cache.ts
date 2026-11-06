@@ -50,7 +50,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { readdir, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { sweepCacheBasisKey, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
@@ -124,38 +124,11 @@ function stampsDigest(stamps: Map<string, string>): string {
 }
 
 /**
- * Size and mtime of the HEAD reflog of the main worktree and of each linked
- * one, read with fs. Every move of a HEAD appends to its reflog, so a checkout
- * that leaves a commit named only there moves this stamp while no ref moves.
- * A log that is missing (none written yet, or the reftable backend, which
- * keeps reflogs in its tables) stamps as absent: the check is inert there,
- * never wrong.
- */
-async function headReflogsStamp(commonDir: string): Promise<string> {
-  const linked = await readdir(join(commonDir, "worktrees")).catch(() => [] as string[]);
-  const logs = [
-    join(commonDir, "logs", "HEAD"),
-    ...[...linked].sort().map((id) => join(commonDir, "worktrees", id, "logs", "HEAD")),
-  ];
-  const stamps = await Promise.all(
-    logs.map(async (log) => {
-      try {
-        const s = await stat(log);
-        return `${log}\0${s.size}:${s.mtimeMs}`;
-      } catch {
-        return `${log}\0absent`;
-      }
-    }),
-  );
-  return stamps.join("\0");
-}
-
-/**
  * Where a reachability walk starts, beyond what the key names: a digest of
  * every ref and of every HEAD reflog. Null when git could not list the refs.
  */
 async function reachableRoots(git: GitPort, cwd: string, commonDir: string): Promise<string | null> {
-  const [refs, reflogs] = await Promise.all([git.refsDigest(cwd), headReflogsStamp(commonDir)]);
+  const [refs, reflogs] = await Promise.all([git.refsDigest(cwd), git.headReflogsStamp(commonDir)]);
   if (!refs.ok) return null;
   return createHash("sha1").update(refs.value).update("\0").update(reflogs).digest("hex");
 }

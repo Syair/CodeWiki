@@ -508,6 +508,10 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
         .map(([ref, sha]) => `${sha} ${ref}`);
       return answered(refsDigestOf(lines));
     },
+    async headReflogsStamp() {
+      // A HEAD reflog moves with HEAD, and holds what only it still names.
+      return JSON.stringify([graphFixture?.head ?? null, graphFixture?.reflogOnly ?? []]);
+    },
     async gitVersion() {
       return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
     },
