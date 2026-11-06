@@ -158,7 +158,6 @@ describe("registry file handling", () => {
 
       expect(project).toMatchObject({
         path: alias,
-        displayPath: alias,
         canonicalPath: expectedCanonical,
       });
       expect((await registry.addProject({ path: physical })).path).toBe(alias);
@@ -167,7 +166,7 @@ describe("registry file handling", () => {
 
       const persisted = JSON.parse(await readFile(configPath(), "utf8"));
       expect(persisted.projects[0]).toMatchObject({
-        displayPath: alias,
+        path: alias,
         canonicalPath: expectedCanonical,
       });
     });
@@ -200,13 +199,37 @@ describe("registry file handling", () => {
       expect(loaded.currentPath).toBe(projectDir);
       expect(loaded.projects[0]).toMatchObject({
         path: projectDir,
-        displayPath: projectDir,
         canonicalPath: expectedCanonical,
       });
       expect(JSON.parse(await readFile(configPath(), "utf8")).projects[0]).toMatchObject({
-        displayPath: projectDir,
+        path: projectDir,
         canonicalPath: expectedCanonical,
       });
+    });
+
+    it("folds an earlier version's displayPath copy into path and drops it", async () => {
+      await mkdir(dirname(configPath()), { recursive: true });
+      await writeFile(
+        configPath(),
+        JSON.stringify({
+          projects: [
+            {
+              path: projectDir,
+              displayPath: projectDir + sep,
+              name: "repo",
+              addedAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+          currentPath: projectDir,
+        }),
+        "utf8",
+      );
+
+      const registry = await freshRegistry(projectDir);
+      expect((await registry.loadRegistry()).projects[0].path).toBe(projectDir);
+      const persisted = JSON.parse(await readFile(configPath(), "utf8")).projects[0];
+      expect(persisted.path).toBe(projectDir);
+      expect(persisted).not.toHaveProperty("displayPath");
     });
 
     it("normalizes currentPath to the stored spelling", async () => {

@@ -35,13 +35,11 @@ import { WIKI_DIR } from "../../../bin/wiki-dir.mjs";
 
 export type Project = {
   /**
-   * Back-compatible source-root interface. Always equal to `displayPath`;
-   * callers may keep using `path` while identity comparisons use
-   * `canonicalPath`.
+   * The source root as shown to the user and handed to the coding Agent, in
+   * its stored spelling ({@link storedPath}). Identity comparisons use
+   * `canonicalPath`, never this.
    */
   path: string;
-  /** Normalized path shown to the user and handed to the coding Agent. */
-  displayPath?: string;
   /**
    * Real filesystem identity of the source root. Symlinks/junctions are
    * resolved and case is folded where the host filesystem is case-insensitive.
@@ -124,10 +122,10 @@ async function readRaw(): Promise<ReadRegistryResult> {
         needsWrite = true;
         return [];
       }
-      const project = normalizeProjectRecord(candidate as Project);
+      const project = normalizeProjectRecord(candidate as LegacyProject);
       if (
         project.path !== (candidate as Project).path ||
-        project.displayPath !== (candidate as Project).displayPath ||
+        "displayPath" in candidate ||
         project.canonicalPath !== (candidate as Project).canonicalPath
       ) {
         needsWrite = true;
@@ -180,7 +178,6 @@ async function readBootstrapped(): Promise<{ registry: Registry; needsWrite: boo
 
   const bootstrap: Project = {
     path: fallback,
-    displayPath: fallback,
     canonicalPath: await canonicalProjectPath(fallback),
     name: basename(fallback) || "Project",
     addedAt: new Date().toISOString(),
@@ -335,7 +332,6 @@ export async function addProject(input: {
     }
     const next: Project = {
       path,
-      displayPath: path,
       canonicalPath,
       name: input.name?.trim() || basename(path) || "Project",
       addedAt: new Date().toISOString(),
@@ -433,17 +429,20 @@ async function canonicalProjectPath(p: string): Promise<string> {
   return pathIdentity(physical);
 }
 
+/**
+ * A record as an earlier version wrote it: `displayPath` was a second copy of
+ * `path`, kept equal to it on every write. Read for its spelling, then dropped.
+ */
+type LegacyProject = Project & { displayPath?: string };
+
 /** Bring legacy registry entries onto the explicit display/identity contract. */
-function normalizeProjectRecord(project: Project): Project {
-  const displayPath = storedPath(project.displayPath ?? project.path);
+function normalizeProjectRecord(record: LegacyProject): Project {
+  const { displayPath: legacyPath, ...project } = record;
+  const path = storedPath(legacyPath ?? project.path);
   return {
     ...project,
-    path: displayPath,
-    displayPath,
-    canonicalPath: canonicalProjectPathSync(
-      displayPath,
-      project.canonicalPath,
-    ),
+    path,
+    canonicalPath: canonicalProjectPathSync(path, project.canonicalPath),
   };
 }
 
@@ -462,7 +461,7 @@ function findProject(reg: Registry, path: string): Project | undefined {
   return reg.projects.find(
     (project) =>
       project.canonicalPath === pathKey ||
-      samePath(project.displayPath ?? project.path, path),
+      samePath(project.path, path),
   );
 }
 
