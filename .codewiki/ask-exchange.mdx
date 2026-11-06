@@ -62,7 +62,7 @@ capabilities:
     status: exported
     body_hash: 4255ebd15e3f66ec
     signature_hash: 86d79653d795acc7
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: invoke an Agent and retry output that fails JSON extraction or schema validation
     status: exported
@@ -130,7 +130,7 @@ references:
     body_hash: d58abcf92625325b
     signature_hash: 45c5eeab1be3df73
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 7eeb5994e5c333c3
     signature_hash: 368f940c5715a71c
@@ -198,7 +198,7 @@ For an API tool channel, the Agent receives the in-process toolset. For an MCP c
 
 ## Response checks
 
-`generateValidatedJson` invokes the Agent with the cancellation signal, extracts JSON, and checks a schema requiring a nonempty answer and at most eight page slugs and eight optional quotes. Invalid JSON or schema output gets a second attempt with validation errors in the next prompt; transient Agent failures have a separate retry path. Cancellation or an unsuccessful outcome becomes an Ask failure. <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />
+`generateValidatedJson` invokes the Agent with the cancellation signal, extracts JSON, and checks a schema requiring a nonempty answer and at most eight page slugs and eight optional quotes. Invalid JSON or schema output gets a second attempt with validation errors in the next prompt; transient Agent failures have a separate retry path. Cancellation or an unsuccessful outcome becomes an Ask failure. <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" /> <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />
 
 `validateAskResponse` resolves returned slugs against the loaded Routing map, drops unknown slugs, and deduplicates Page links. It drops quotes attributed to unknown Pages. For a valid Page, it folds whitespace and checks whether the quote occurs in either the search corpus prose or the raw Page body; a remaining quote is returned with `verified: false`. The returned `answer` string itself passes through unchanged, so a valid link or verified quote does **not** establish that every claim in the answer is true. <Citation path="src/lib/wiki/ask.ts" symbol="validateAskResponse" /> <Citation path="src/lib/wiki/ask.ts" symbol="runAskTurn" />
 

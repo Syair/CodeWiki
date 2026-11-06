@@ -63,7 +63,7 @@ references:
     body_hash: f0ee1a919f56e615
     signature_hash: c7160fdcad7b3332
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
@@ -126,7 +126,7 @@ capabilities:
     status: exported
     body_hash: f0ee1a919f56e615
     signature_hash: c7160fdcad7b3332
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: run an agent JSON extraction, schema validation, domain validation, and retry loop
     status: exported
@@ -227,7 +227,7 @@ Before invoking the agent, <Citation path="src/lib/wiki/routing-map.ts" symbol="
 
 <Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> then loads every current top-level candidate: unfiled non-Category pages and pages already directly under a Category. Nested descendants stay nested. If no Category tier exists and the candidate count is at or below the size gate, it returns `skipped-small` without spending an agent call.
 
-Otherwise, <Citation path="src/lib/wiki/category-rollup.ts" symbol="rollUpCategories" /> gives the agent page handles with titles, short purposes, and roles. It delegates extraction, JSON parsing, schema checking, and domain validation to <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />. Validation failures are folded into a retry prompt; an agent exit, cancellation, or exhausted validation attempts returns an error instead of a plan.
+Otherwise, <Citation path="src/lib/wiki/category-rollup.ts" symbol="rollUpCategories" /> gives the agent page handles with titles, short purposes, and roles. It delegates extraction, JSON parsing, schema checking, and domain validation to <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />. Validation failures are folded into a retry prompt; an agent exit, cancellation, or exhausted validation attempts returns an error instead of a plan.
 
 A valid plan is reconciled with existing Categories by <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" />. Positive membership overlap preserves an existing Category id, an unmatched proposal is created, and an existing Category claimed by nothing is dissolved. The service applies those parent and Category-page changes and returns the resulting `RebalanceResult`.
 

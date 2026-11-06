@@ -235,14 +235,14 @@
       "references": [
         "src/lib/agents/failure.ts",
         "src/lib/agents/failure.test.ts",
-        "src/lib/wiki/agent-json.ts"
+        "src/lib/agents/agent-json.ts"
       ],
       "symbols": [
         "src/lib/agents/failure.test.ts#isTransientAgentFailure",
         "src/lib/agents/failure.ts#AGENT_FAILURE_DETAIL_CHARS",
         "src/lib/agents/failure.ts#agentFailureDetail",
         "src/lib/agents/failure.ts#isTransientAgentFailure",
-        "src/lib/wiki/agent-json.ts#generateValidatedJson"
+        "src/lib/agents/agent-json.ts#generateValidatedJson"
       ],
       "files": [],
       "lines": [],
@@ -1223,7 +1223,7 @@
         "src/lib/wiki/ask.ts",
         "src/components/wiki/ask-store.ts",
         "src/app/api/http.ts",
-        "src/lib/wiki/agent-json.ts"
+        "src/lib/agents/agent-json.ts"
       ],
       "symbols": [
         "src/app/api/ask/route.ts#POST",
@@ -1234,7 +1234,7 @@
         "src/app/api/http.ts#requireProjectTarget",
         "src/components/wiki/ask-store.ts#cancelAskTurn",
         "src/components/wiki/ask-store.ts#submitAskQuestion",
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/ask.ts#askWindow",
         "src/lib/wiki/ask.ts#buildAskPrompt",
         "src/lib/wiki/ask.ts#buildAskToolset",
@@ -1326,7 +1326,7 @@
           "signature_hash": "86d79653d795acc7"
         },
         {
-          "path": "src/lib/wiki/agent-json.ts",
+          "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
           "purpose": "invoke an Agent and retry output that fails JSON extraction or schema validation",
           "status": "exported",
@@ -1993,7 +1993,7 @@
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/category-service.ts",
         "src/lib/wiki/category-rollup.ts",
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/categories-rebalance.ts"
       ],
       "symbols": [
@@ -2004,7 +2004,7 @@
         "src/app/api/http.ts#requireAgent",
         "src/app/api/http.ts#requireProjectTarget",
         "src/lib/git.ts#systemGit",
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/categories-rebalance.ts#matchCategories",
         "src/lib/wiki/category-rollup.ts#rollUpCategories",
         "src/lib/wiki/category-service.ts#RebalanceResult",
@@ -2080,7 +2080,7 @@
           "signature_hash": "c7160fdcad7b3332"
         },
         {
-          "path": "src/lib/wiki/agent-json.ts",
+          "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
           "purpose": "run an agent JSON extraction, schema validation, domain validation, and retry loop",
           "status": "exported",
@@ -2913,11 +2913,11 @@
       "references": [
         "src/lib/wiki/consolidate-judge.ts",
         "src/lib/wiki/consolidate.ts",
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/app/api/consolidate/route.ts"
       ],
       "symbols": [
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/consolidate-judge.ts#CandidateVerdict",
         "src/lib/wiki/consolidate-judge.ts#JudgeOutcome",
         "src/lib/wiki/consolidate-judge.ts#JudgePlanRawSchema",
@@ -3101,7 +3101,7 @@
         "src/lib/wiki/planning-throughput-service.ts",
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/scout-ahead.ts",
-        "src/lib/wiki/token-usage.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/wiki/agent-telemetry.ts",
         "src/lib/wiki/bounded-stdout.ts",
         "src/lib/wiki/run-ownership.ts",
@@ -3126,7 +3126,7 @@
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/run-ownership.ts",
         "src/lib/wiki/scout-ahead.ts",
-        "src/lib/wiki/token-usage.ts"
+        "src/lib/agents/token-usage.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -4686,7 +4686,7 @@
       "parent": "01M0K7WKFG9NGJF5B9FQ4SJX3G",
       "provenance": "structural",
       "references": [
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/extract.ts",
         "src/lib/wiki/frontier-update.ts",
@@ -4719,7 +4719,7 @@
         "src/lib/util/hash.ts",
         "src/lib/util/repo-file.ts",
         "src/lib/util/title-key.ts",
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/consolidate-judge.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/extract.ts",
@@ -4924,14 +4924,14 @@
         "src/lib/wiki/code-graph/cluster.ts",
         "src/lib/wiki/code-graph/area-naming.ts",
         "src/lib/wiki/title-rule.ts",
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/generate-page.ts"
       ],
       "symbols": [
         "scripts/validate-area-bootstrap.ts#snapshot",
         "src/lib/agents/agent.ts#createCliAgent",
         "src/lib/agents/index.ts#detectAgents",
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/code-graph/area-naming.ts#areasToProposedPages",
         "src/lib/wiki/code-graph/area-naming.ts#buildAreaNamingPrompt",
         "src/lib/wiki/code-graph/area-naming.ts#validateAreaNames",
@@ -5046,7 +5046,7 @@
           "signature_hash": "ed2f3bf1aee3a24a"
         },
         {
-          "path": "src/lib/wiki/agent-json.ts",
+          "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
           "purpose": "invoke an agent for fenced JSON and retry extraction, schema, and validation failures",
           "status": "exported",
@@ -5572,11 +5572,11 @@
       "references": [
         "src/lib/wiki/frontier-update.ts",
         "src/lib/wiki/handoff-frontier.ts",
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/extract.ts"
       ],
       "symbols": [
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/extract.ts#extractJson",
         "src/lib/wiki/frontier-update.ts#buildAliasPrompt",
         "src/lib/wiki/frontier-update.ts#resolveFrontierAliases",
@@ -5654,7 +5654,7 @@
           "signature_hash": "9fbc5f7384602e64"
         },
         {
-          "path": "src/lib/wiki/agent-json.ts",
+          "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
           "purpose": "run an agent JSON extraction, schema validation, domain validation, and retry loop",
           "status": "exported",
@@ -9061,7 +9061,7 @@
         "src/lib/drift/check.ts",
         "src/lib/drift/capture.ts",
         "src/lib/agents/metered.ts",
-        "src/lib/wiki/token-usage.ts",
+        "src/lib/agents/token-usage.ts",
         "src/app/api/http.ts",
         "src/lib/wiki/read.ts",
         "src/app/api/refresh/page/route.ts",
@@ -9105,8 +9105,8 @@
         "src/lib/wiki/refresh-proposal.ts#applyAnchoredEdits",
         "src/lib/wiki/refresh-proposal.ts#extractGroupedRefreshProposals",
         "src/lib/wiki/refresh-proposal.ts#parseProposal",
-        "src/lib/wiki/token-usage.ts#estimateTokens",
-        "src/lib/wiki/token-usage.ts#recordCall",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/write.ts#writePage"
       ],
       "files": [],
@@ -10415,7 +10415,7 @@
       "references": [
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/outline-phase.ts",
-        "src/lib/wiki/token-usage.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/wiki/outline-state.ts",
         "src/lib/wiki/planning-throughput-service.ts",
         "src/components/wiki/plan/ThroughputSummary.tsx"
@@ -10444,7 +10444,7 @@
         "src/lib/wiki/planning-throughput.ts#resumePlanningThroughput",
         "src/lib/wiki/planning-throughput.ts#summarizePlanningThroughput",
         "src/lib/wiki/planning-throughput.ts#transitionPlanningThroughput",
-        "src/lib/wiki/token-usage.ts#TokenUsage"
+        "src/lib/agents/token-usage.ts#TokenUsage"
       ],
       "files": [],
       "lines": [],
@@ -10694,7 +10694,7 @@
         "src/lib/agents/resolve.ts",
         "src/lib/wiki/outline-state.ts",
         "src/lib/wiki/planning-throughput.ts",
-        "src/lib/wiki/token-usage.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/wiki/planning-lifecycle.ts",
         "src/lib/wiki/planning-ops.ts",
         "src/lib/wiki/outline-run.ts",
@@ -10713,7 +10713,7 @@
         "src/lib/wiki/planning-ops.ts#reproposePlanning",
         "src/lib/wiki/planning-ops.ts#startPlanning",
         "src/lib/wiki/planning-throughput.ts#invocationRecordFromCall",
-        "src/lib/wiki/token-usage.ts#recordCall"
+        "src/lib/agents/token-usage.ts#recordCall"
       ],
       "files": [
         "src/lib/wiki/agent-telemetry.test.ts",
@@ -13568,14 +13568,14 @@
       "parent": "01KYY5WHAFC336XR84EZMW2ACE",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/agent-json.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/extract.ts",
         "src/lib/wiki/code-graph/area-outline.ts",
         "src/lib/wiki/outline-run.ts"
       ],
       "symbols": [
-        "src/lib/wiki/agent-json.ts#Transform",
-        "src/lib/wiki/agent-json.ts#generateValidatedJson",
+        "src/lib/agents/agent-json.ts#Transform",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/code-graph/area-outline.ts#nameAreas",
         "src/lib/wiki/extract.ts#extractFencedBlock"
       ],
@@ -13585,7 +13585,7 @@
       ],
       "capabilities": [
         {
-          "path": "src/lib/wiki/agent-json.ts",
+          "path": "src/lib/agents/agent-json.ts",
           "symbol": "generateValidatedJson",
           "purpose": "ask an Agent for JSON, parse and validate it, and retry once with validation errors",
           "status": "exported",
@@ -13740,7 +13740,7 @@
       "parent": "01KWBCK9ZFHGV2359MFCC73SAS",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/token-usage.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/agents/metered.ts",
         "src/lib/wiki/outline-run.ts",
         "src/lib/wiki/outline-state.ts",
@@ -13757,16 +13757,16 @@
         "src/lib/wiki/outline-state.ts#OutlineState",
         "src/lib/wiki/planning-ops.ts#startPlanning",
         "src/lib/wiki/planning-slices.ts#selectPlanningSlices",
-        "src/lib/wiki/token-usage.ts#bucketTotal",
-        "src/lib/wiki/token-usage.ts#emptyUsage",
-        "src/lib/wiki/token-usage.ts#estimateTokens",
-        "src/lib/wiki/token-usage.ts#recordCall"
+        "src/lib/agents/token-usage.ts#bucketTotal",
+        "src/lib/agents/token-usage.ts#emptyUsage",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall"
       ],
       "files": [],
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/wiki/token-usage.ts",
+          "path": "src/lib/agents/token-usage.ts",
           "symbol": "estimateTokens",
           "purpose": "estimate how many tokens a chunk of text costs, without a real tokenizer",
           "status": "exported",
@@ -13774,7 +13774,7 @@
           "signature_hash": "5fd9fde4db6a6d93"
         },
         {
-          "path": "src/lib/wiki/token-usage.ts",
+          "path": "src/lib/agents/token-usage.ts",
           "symbol": "recordCall",
           "purpose": "fold one agent call's prompt/output into a running token-usage bucket",
           "status": "exported",
@@ -13782,7 +13782,7 @@
           "signature_hash": "3c43cb3c768d577e"
         },
         {
-          "path": "src/lib/wiki/token-usage.ts",
+          "path": "src/lib/agents/token-usage.ts",
           "symbol": "bucketTotal",
           "purpose": "headline token total (prompt + output) for a usage bucket",
           "status": "exported",
@@ -13790,7 +13790,7 @@
           "signature_hash": "d7c4ff17f9a9470d"
         },
         {
-          "path": "src/lib/wiki/token-usage.ts",
+          "path": "src/lib/agents/token-usage.ts",
           "symbol": "emptyUsage",
           "purpose": "construct a fresh zeroed planning/generation token-usage record",
           "status": "exported",
@@ -15911,7 +15911,7 @@
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
-    "src/lib/wiki/agent-json.ts": [
+    "src/lib/agents/agent-json.ts": [
       "01M35YN9QEY1VWNC4XNQ2SCX6J",
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
@@ -16831,7 +16831,7 @@
       "01KY3W41KH92AEXSG11KV8DYRK",
       "01KYY74C0H285XNN6S33D60XH1"
     ],
-    "src/lib/wiki/token-usage.ts": [
+    "src/lib/agents/token-usage.ts": [
       "01KXG6CNV8A4C5QAS6A7W25KF9",
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KY3X4EXD1Z5GGSQEPPZQJQKD",
@@ -18630,10 +18630,10 @@
       "01KYYENHN70DK8332RWY0PQ4RC",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
-    "src/lib/wiki/agent-json.ts#Transform": [
+    "src/lib/agents/agent-json.ts#Transform": [
       "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
-    "src/lib/wiki/agent-json.ts#generateValidatedJson": [
+    "src/lib/agents/agent-json.ts#generateValidatedJson": [
       "01M35YN9QEY1VWNC4XNQ2SCX6J",
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KYYE93TFRK779Z21AE6E1PJV",
@@ -20842,20 +20842,20 @@
     "src/lib/wiki/title-rule.ts#validateTitle": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
-    "src/lib/wiki/token-usage.ts#TokenUsage": [
+    "src/lib/agents/token-usage.ts#TokenUsage": [
       "01KY3X4EXD1Z5GGSQEPPZQJQKD"
     ],
-    "src/lib/wiki/token-usage.ts#bucketTotal": [
+    "src/lib/agents/token-usage.ts#bucketTotal": [
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
-    "src/lib/wiki/token-usage.ts#emptyUsage": [
+    "src/lib/agents/token-usage.ts#emptyUsage": [
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
-    "src/lib/wiki/token-usage.ts#estimateTokens": [
+    "src/lib/agents/token-usage.ts#estimateTokens": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
-    "src/lib/wiki/token-usage.ts#recordCall": [
+    "src/lib/agents/token-usage.ts#recordCall": [
       "01KYHB003TTJ4GDXGDAACGH3GS",
       "01M0S2JHY80D2C0H7CDECD81F6",
       "01KXG5Z8MXKP5C73ZDP4061BE7"

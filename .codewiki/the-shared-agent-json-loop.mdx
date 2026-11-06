@@ -8,12 +8,12 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: Transform
     body_hash: f9c3f0e1f8508b3c
     signature_hash: bac21cb6c3dc8161
@@ -34,7 +34,7 @@ references:
       - 410
     body_hash: 26ba8df4d6c7fef1
 capabilities:
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: ask an Agent for JSON, parse and validate it, and retry once with validation errors
     status: exported
@@ -80,10 +80,10 @@ Several generation passes need the same thing from an AI agent: a block of
 schema, run through a domain validation, and — when any of that fails —
 **retried up to `maxAttempts` (two by default), with the errors folded back into the next prompt**. Written per
 call site, that's four subtly-different copies of a fragile loop. **`generateValidatedJson`**
-in `src/lib/wiki/agent-json.ts` is that loop written once, with the per-pass
+in `src/lib/agents/agent-json.ts` is that loop written once, with the per-pass
 specifics injected. This page is how it works and who leans on it.
 
-<Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" />
+<Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />
 
 ## What a caller injects
 
@@ -102,7 +102,7 @@ The loop owns the *control flow*; each caller supplies the *specifics* through
   This is where a pass runs rules the schema can't express — like the title rule.
 - **`maxAttempts`** (default **2**), plus `cwd`, `signal`, `onChunk`, `onAttempt`, `onValidationRetry`, `repositoryAccess`, and `attribution` for progress, retry notifications, cancellation, and agent-run context.
 
-<Citation path="src/lib/wiki/agent-json.ts" symbol="Transform" />
+<Citation path="src/lib/agents/agent-json.ts" symbol="Transform" />
 
 The whole loop's only I/O is `agent.invoke`, built on the injected **`Agent`**
 port. That's what lets every branch below be unit-tested through a fake agent

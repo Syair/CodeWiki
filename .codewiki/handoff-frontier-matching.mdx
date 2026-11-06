@@ -80,7 +80,7 @@ references:
     body_hash: 0906f504e60d532c
     signature_hash: ed581a89261cc6f9
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
@@ -132,7 +132,7 @@ capabilities:
     status: exported
     body_hash: 3c21add606b61f2c
     signature_hash: 9fbc5f7384602e64
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: run an agent JSON extraction, schema validation, domain validation, and retry loop
     status: exported
@@ -242,7 +242,7 @@ The resulting list is capped at eight by `MAX_ALIAS_PAIRS_PER_RUN`, so one run n
 
 The expected response is one fenced JSON object with one `{ pair, same }` verdict per candidate. On a retry, validation errors are appended to the prompt with instructions to regenerate fenced JSON. The generic retry mechanics belong to <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
 
-`resolveFrontierAliases` supplies that loop with `generateValidatedJson`, `extractJson(stdout, { requiredKey: "matches" })`, and the local `AliasVerdictSchema`. The schema requires a `matches` array whose `pair` is a nonnegative integer and whose `same` field is boolean. <Citation path="src/lib/wiki/frontier-update.ts" symbol="resolveFrontierAliases" /> <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/extract.ts" symbol="extractJson" /> <Citation path="src/lib/wiki/frontier-update.ts" lines={[32, 39]} />
+`resolveFrontierAliases` supplies that loop with `generateValidatedJson`, `extractJson(stdout, { requiredKey: "matches" })`, and the local `AliasVerdictSchema`. The schema requires a `matches` array whose `pair` is a nonnegative integer and whose `same` field is boolean. <Citation path="src/lib/wiki/frontier-update.ts" symbol="resolveFrontierAliases" /> <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/extract.ts" symbol="extractJson" /> <Citation path="src/lib/wiki/frontier-update.ts" lines={[32, 39]} />
 
 The domain transform rejects any `pair` index greater than or equal to the candidate count, folding that error into the second attempt. The call uses `maxAttempts: 2` and `repositoryAccess: { mode: "none" }`, so the agent sees only the rendered evidence. Empty input or an already-aborted signal returns `[]` without a call; any extraction, parsing, schema, validation, agent, or abort failure also returns `[]`, leaving candidates unmatched.
 

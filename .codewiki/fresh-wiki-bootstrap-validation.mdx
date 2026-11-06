@@ -76,7 +76,7 @@ references:
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
   - kind: symbol
-    path: src/lib/wiki/agent-json.ts
+    path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
@@ -158,7 +158,7 @@ capabilities:
     status: exported
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
-  - path: src/lib/wiki/agent-json.ts
+  - path: src/lib/agents/agent-json.ts
     symbol: generateValidatedJson
     purpose: invoke an agent for fenced JSON and retry extraction, schema, and validation failures
     status: exported
@@ -238,7 +238,7 @@ Once Areas exist, `bootstrapCodeGraph` writes the cluster artifact through `writ
 
 After persistence, `nameAreas` receives the fixed Areas, the inline Survey string, the load-bearing-file and import-cycle signals, the CLI agent, and the snapshot `cwd`. `buildAreaNamingPrompt` combines those inputs: it presents the Survey, each Area's bounded file list, and advisory import-graph signals, while making clear that the agent names the partition but does not repartition it. See <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" />. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />
 
-The naming call uses `generateValidatedJson` to extract fenced JSON, parse it, validate its schema, and retry extraction or validation failures. `validateAreaNames` applies `flagRunbookTitle`, rejecting leading process words such as `How` or `Generating`, trailing `flow` or `works`, and parenthetical qualifiers. Those errors are fed back into a later naming prompt. <Citation path="src/lib/wiki/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="validateAreaNames" /> <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />
+The naming call uses `generateValidatedJson` to extract fenced JSON, parse it, validate its schema, and retry extraction or validation failures. `validateAreaNames` applies `flagRunbookTitle`, rejecting leading process words such as `How` or `Generating`, trailing `flow` or `works`, and parenthetical qualifiers. Those errors are fed back into a later naming prompt. <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="validateAreaNames" /> <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />
 
 On valid names, `areasToProposedPages` creates overview proposals with `type: "overview"`, bounded candidate file references, and the full Area file set for later publication. The naming stage therefore ends at proposal objects; it does not generate or publish page MDX. <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />
 
