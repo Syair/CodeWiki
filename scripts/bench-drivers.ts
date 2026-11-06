@@ -13,7 +13,6 @@
 
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import process from "node:process";
 
 import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
@@ -38,7 +37,7 @@ import type {
 import { checkDriftForPaths } from "@/lib/drift/affected";
 import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
 import { planBetween } from "@/lib/drift/impact-io";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { createSystemGit, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
 import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask-routing";
@@ -324,15 +323,8 @@ async function driveDiff(
   options: DriveOptions,
 ): Promise<DiffOutput> {
   // The anchor's private tracking ref is this run's trunk (see acquireDiffAnchor).
-  // Trials run one at a time, so a process-wide override is scoped by the finally.
-  const previous = process.env[TRUNK_REMOTE_ENV];
-  process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-  try {
-    return await refreshAffected(agent, anchor, shaAfter, options);
-  } finally {
-    if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-    else process.env[TRUNK_REMOTE_ENV] = previous;
-  }
+  const git = createSystemGit({ trunkRemote: anchor.trunkRemote });
+  return refreshAffected(agent, anchor, shaAfter, options, git);
 }
 
 async function refreshAffected(
@@ -340,10 +332,12 @@ async function refreshAffected(
   anchor: DiffAnchor,
   shaAfter: string,
   options: DriveOptions,
+  git: GitPort,
 ): Promise<DiffOutput> {
   const affected = await checkDriftForPaths(
     { cwd: anchor.root, wikiDir: anchor.wikiDir },
     anchor.changedPaths,
+    { git },
   );
   if (!affected.ok) throw new Error(`drift check failed: ${affected.message}`);
 
@@ -360,6 +354,7 @@ async function refreshAffected(
       anchor.shaBefore,
       shaAfter,
       options.impact,
+      git,
     );
     options.onImpactPlan?.(plan);
     // A Page only the expansion reached cites no changed file, so the drift
@@ -381,6 +376,7 @@ async function refreshAffected(
           // A throwaway wiki in a temporary worktree: nothing here acts for a
           // human, so it runs as the Unattended run it is (ADR-0059).
           authority: "unattended",
+          git,
         })
       ).pages
     : [];

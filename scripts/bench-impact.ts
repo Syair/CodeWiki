@@ -25,11 +25,11 @@ import { promisify } from "node:util";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { withDiffAnchor } from "@/lib/bench/anchor";
+import { withDiffAnchor, type DiffAnchor } from "@/lib/bench/anchor";
 import { missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
 import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { createSystemGit } from "@/lib/git";
 
 const execFile = promisify(execFileCb);
 /**
@@ -64,6 +64,15 @@ const fileSchema = z.object({ version: z.literal(1), cases: z.array(caseSchema) 
 
 type Labeled = { label: string; plan: ImpactPlan };
 
+/** The anchor's tree and wiki, read with its private tracking ref as the trunk (acquireDiffAnchor). */
+function anchorInput(anchor: DiffAnchor) {
+  return {
+    root: anchor.root,
+    wikiDir: anchor.wikiDir,
+    git: createSystemGit({ trunkRemote: anchor.trunkRemote }),
+  };
+}
+
 /** Every policy's plan for one pair, and the slugs of the Pages the wiki held at `before`. */
 async function plans(
   repoRoot: string,
@@ -71,20 +80,13 @@ async function plans(
   after: string,
 ): Promise<{ plans: Labeled[]; ms: number; slugs: Set<string> }> {
   return withDiffAnchor(repoRoot, before, after, async (anchor) => {
-    const previous = process.env[TRUNK_REMOTE_ENV];
-    process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-    try {
-      const started = performance.now();
-      const input = await gatherImpactInput({ root: anchor.root, wikiDir: anchor.wikiDir, before, after });
-      const out = VARIANTS.map(({ label, policy }) => ({
-        label,
-        plan: planImpact({ revision: { before, after }, ...input, policy }),
-      }));
-      return { plans: out, ms: performance.now() - started, slugs: new Set(input.pages.map((page) => page.slug)) };
-    } finally {
-      if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-      else process.env[TRUNK_REMOTE_ENV] = previous;
-    }
+    const started = performance.now();
+    const input = await gatherImpactInput({ ...anchorInput(anchor), before, after });
+    const out = VARIANTS.map(({ label, policy }) => ({
+      label,
+      plan: planImpact({ revision: { before, after }, ...input, policy }),
+    }));
+    return { plans: out, ms: performance.now() - started, slugs: new Set(input.pages.map((page) => page.slug)) };
   });
 }
 
@@ -153,19 +155,12 @@ async function dump(repoRoot: string, pairs: string[]): Promise<void> {
   for (const pair of pairs) {
     const [before, after] = pair.split("..");
     const out = await withDiffAnchor(repoRoot, before, after, async (anchor) => {
-      const previous = process.env[TRUNK_REMOTE_ENV];
-      process.env[TRUNK_REMOTE_ENV] = anchor.trunkRemote;
-      try {
-        const input = await gatherImpactInput({ root: anchor.root, wikiDir: anchor.wikiDir, before, after });
-        const labeled = VARIANTS.map(({ label, policy }) => ({
-          label,
-          plan: planImpact({ revision: { before, after }, ...input, policy }),
-        }));
-        return { input, labeled };
-      } finally {
-        if (previous === undefined) delete process.env[TRUNK_REMOTE_ENV];
-        else process.env[TRUNK_REMOTE_ENV] = previous;
-      }
+      const input = await gatherImpactInput({ ...anchorInput(anchor), before, after });
+      const labeled = VARIANTS.map(({ label, policy }) => ({
+        label,
+        plan: planImpact({ revision: { before, after }, ...input, policy }),
+      }));
+      return { input, labeled };
     });
     const candidates = new Set<string>();
     for (const { plan } of out.labeled) {

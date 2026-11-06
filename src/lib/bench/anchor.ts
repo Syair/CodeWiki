@@ -118,7 +118,8 @@ export type DiffAnchor = Anchor & {
   changedPaths: string[];
   /**
    * A remote name whose `<trunk>` tracking ref points at this checkout's HEAD,
-   * for `CODEWIKI_TRUNK_REMOTE` while the case runs. See {@link acquireDiffAnchor}.
+   * which the case reads through `createSystemGit({ trunkRemote })`. See
+   * {@link acquireDiffAnchor}.
    */
   trunkRemote: string;
 };
@@ -159,7 +160,7 @@ const BENCH_IDENTITY = [
  * workflow's real premise is "this change has landed on the trunk and the wiki
  * has not caught up", so the anchor makes that true for this checkout alone: a
  * private tracking ref, `refs/remotes/<trunkRemote>/<trunk>`, points at HEAD,
- * and the driver names that remote in `CODEWIKI_TRUNK_REMOTE` while it runs.
+ * and the driver reads with a GitPort pinned to that remote (`createSystemGit`).
  * The ref is deleted on release. It never touches the user's own remotes.
  */
 export async function acquireDiffAnchor(
