@@ -111,12 +111,10 @@ export function useGeneration(options?: {
     [start],
   );
 
-  // Detaches this hook from the run; it does not stop it. Closing a modal on a
-  // working agent is the case the store exists for — `cancel` is the button
-  // that means "stop".
-  // Stable identity, deliberately: consumers gate effects on `cancel`, so an
-  // inline closure here re-fires them on every render — one DELETE per render
-  // for a modal that merely sits closed.
+  // Stops the project's run (DELETE), whichever surface started it — bind it
+  // only to an explicit "Cancel" control. Closing or unmounting a surface must
+  // not call it: the run outliving the surface is the case the store exists
+  // for, and `reset` is how a surface stops following without stopping.
   const cancel = useCallback(() => {
     void cancelRun();
   }, [cancelRun]);
