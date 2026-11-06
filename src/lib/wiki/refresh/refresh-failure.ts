@@ -6,10 +6,16 @@
  * for itself: the reader's freshness dialog, a terminal command line, a
  * hand-off for an Agent that cannot confirm at all.
  *
+ * Each write also has one outcome function ({@link refreshOutcome},
+ * {@link revalidationOutcome}): its result's outcome class beside those
+ * words, so every transport maps a class once (an HTTP status, an exit code)
+ * instead of keeping its own table of which status means what.
+ *
  * Client-safe: types and pure functions only.
  */
 
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
+import type { Outcome } from "@/lib/outcome";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
@@ -113,6 +119,85 @@ export function revalidationFailureMessage(
     default: {
       const unhandled: never = outcome;
       return `Revalidation did not complete (${String((unhandled as { status?: unknown }).status)}).`;
+    }
+  }
+}
+
+/** What a write's result means for whoever asked: its class and its one wording. */
+export type WriteOutcome = { outcome: Outcome; message: string };
+
+/**
+ * A refresh result's outcome class and wording. Both answers that wrote or
+ * judged the Page are `ok`: `revalidation-required` is the Agent's finding,
+ * for a person to act on, not a refusal. Every refusal but a missing Page and
+ * a held lock is the Page, its source or the checkout refusing a well-formed
+ * request; a cancel is the caller's own, classed with them as it wrote nothing.
+ */
+export function refreshOutcome(result: RefreshPageResult, confirmHint?: string): WriteOutcome {
+  switch (result.status) {
+    case "updated":
+      return {
+        outcome: "ok",
+        message: `Refreshed ${result.editsApplied} localized edit${result.editsApplied === 1 ? "" : "s"}.`,
+      };
+    case "revalidation-required":
+      return {
+        outcome: "ok",
+        message:
+          result.summary ||
+          "The Agent believes the Page remains accurate; a person may Revalidate it.",
+      };
+    case "not-found":
+      return { outcome: "not-found", message: refreshFailureMessage(result) };
+    case "busy":
+      return { outcome: "busy", message: refreshFailureMessage(result) };
+    case "conflict":
+    case "needs-clean-source":
+    case "needs-checkout-remedy":
+    case "needs-full-repair":
+    case "invalid":
+    case "cancelled":
+      return { outcome: "conflict", message: refreshFailureMessage(result, confirmHint) };
+    default: {
+      const unhandled: never = result;
+      throw new Error(`Unclassified refresh result: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
+/**
+ * A Revalidation result's outcome class and wording. A Page whose evidence
+ * does not resolve (`invalid`) is the Page refusing the attestation, not a
+ * malformed request, so it is a `conflict` like a Checkout refusal.
+ */
+export function revalidationOutcome(
+  result: RevalidatePageResult,
+  confirmHint?: string,
+): WriteOutcome {
+  switch (result.status) {
+    case "revalidated":
+      return {
+        outcome: "ok",
+        message:
+          `Revalidated ${result.slug} at ${result.verifiedAtSha}` +
+          (result.sourceClean
+            ? " from a committed-clean source snapshot"
+            : " using current source hashes") +
+          ", without changing Page prose.",
+      };
+    case "forbidden":
+      return { outcome: "forbidden", message: revalidationFailureMessage(result) };
+    case "not-found":
+      return { outcome: "not-found", message: revalidationFailureMessage(result) };
+    case "busy":
+      return { outcome: "busy", message: revalidationFailureMessage(result) };
+    case "conflict":
+    case "invalid":
+    case "needs-checkout-remedy":
+      return { outcome: "conflict", message: revalidationFailureMessage(result, confirmHint) };
+    default: {
+      const unhandled: never = result;
+      throw new Error(`Unclassified Revalidation result: ${JSON.stringify(unhandled)}`);
     }
   }
 }

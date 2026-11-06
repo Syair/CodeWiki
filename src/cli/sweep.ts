@@ -5,9 +5,9 @@ import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
 import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
 import { mayRefresh, REFRESH_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
-import { refreshPages, type RefreshPageResult } from "@/lib/wiki/refresh/page-refresh";
+import { refreshPages } from "@/lib/wiki/refresh/page-refresh";
 import { resolveProjectAgent } from "@/lib/wiki/operations/project-agent";
-import { refreshFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
+import { refreshOutcome } from "@/lib/wiki/refresh/refresh-failure";
 import { isValidSlug } from "@/lib/wiki/store/read";
 import { selectSweep, type SweepCandidate } from "@/lib/wiki/freshness/sweep-selection";
 import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
@@ -266,7 +266,7 @@ export async function sweepCommand(
     pages: result.pages.map(({ slug, result: outcome }) => ({
       slug,
       status: outcome.status,
-      message: outcomeMessage(outcome),
+      message: refreshOutcome(outcome, CONFIRM_THEN_SWEEP).message,
       editsApplied: outcome.status === "updated" ? outcome.editsApplied : null,
     })),
   };
@@ -278,20 +278,6 @@ export async function sweepCommand(
     selection.deferred.length === 0 &&
     result.pages.every(({ result: outcome }) => outcome.status === "updated");
   return complete ? EXIT.ok : EXIT.partial;
-}
-
-function outcomeMessage(outcome: RefreshPageResult): string {
-  switch (outcome.status) {
-    case "updated":
-      return `Refreshed ${outcome.editsApplied} localized edit${outcome.editsApplied === 1 ? "" : "s"}.`;
-    case "revalidation-required":
-      return (
-        outcome.summary ||
-        "The Agent believes the Page remains accurate; a person may Revalidate it."
-      );
-    default:
-      return refreshFailureMessage(outcome, CONFIRM_THEN_SWEEP);
-  }
 }
 
 function print(io: CliIo, args: ParsedArgs, report: SweepReport): void {

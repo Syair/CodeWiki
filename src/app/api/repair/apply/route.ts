@@ -11,12 +11,11 @@
  * authority answers 403.
  */
 
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { ReferenceSchema } from "@/lib/wiki/page/schema";
-import { applyRepair } from "@/lib/wiki/refresh/repair-apply";
-import { handle, internalError, jsonError, parseBody } from "@/app/api/http-errors";
+import { applyRepair, repairApplyOutcome } from "@/lib/wiki/refresh/repair-apply";
+import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
@@ -56,37 +55,12 @@ export async function POST(req: Request) {
         ...(confirmation ? { confirmation } : {}),
       },
     );
-    return answer(body.slug, result);
+    return outcomeResponse(
+      result,
+      repairApplyOutcome(result),
+      result.kind === "ok" && result.locatedAt !== undefined
+        ? { ok: true, locatedAt: result.locatedAt }
+        : { ok: true },
+    );
   }, "api/repair/apply");
-}
-
-function answer(slug: string, result: Awaited<ReturnType<typeof applyRepair>>): Response {
-  switch (result.kind) {
-    case "ok":
-      return NextResponse.json(
-        result.locatedAt === undefined ? { ok: true } : { ok: true, locatedAt: result.locatedAt },
-      );
-    case "not-found":
-      return jsonError(result.message, 404);
-    case "mismatch":
-      return jsonError(result.message, 409);
-    case "busy":
-      return jsonError(result.message, 409);
-    case "invalid":
-      return jsonError(result.message, 400);
-    case "needs-checkout-remedy":
-    case "refused":
-      return NextResponse.json({ error: result.message, ...result }, { status: 409 });
-    case "forbidden":
-      return NextResponse.json({ error: result.message, ...result }, { status: 403 });
-    default: {
-      // A kind added to ApplyRepairResult without a status here fails the
-      // typecheck; one that arrives anyway is refused, never read as success.
-      const unhandled: never = result;
-      return internalError(
-        `api/repair/apply "${slug}"`,
-        new Error(`unhandled repair result ${JSON.stringify(unhandled)}`),
-      );
-    }
-  }
 }

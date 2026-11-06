@@ -1,9 +1,9 @@
-import { NextResponse } from "next/server";
 import { parseConfirmation } from "@/app/api/confirmation";
-import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { handle, HttpError, outcomeResponse, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import { isValidSlug } from "@/lib/wiki/store/read";
 import { refreshPage } from "@/lib/wiki/refresh/page-refresh";
+import { refreshOutcome } from "@/lib/wiki/refresh/refresh-failure";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -46,6 +46,6 @@ export async function POST(req: Request) {
       ...(confirmation ? { confirmation } : {}),
       abortSignal: req.signal,
     });
-    return NextResponse.json(result);
+    return outcomeResponse(result, refreshOutcome(result));
   });
 }

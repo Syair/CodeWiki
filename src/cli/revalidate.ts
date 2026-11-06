@@ -1,16 +1,15 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { confirmationFor, type MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
-import { revalidatePage } from "@/lib/wiki/refresh/page-refresh";
-import { isValidSlug } from "@/lib/wiki/store/read";
-import { revalidationFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
+import { revalidatePageOp } from "@/lib/wiki/operations/operations";
+import { revalidationOutcome } from "@/lib/wiki/refresh/refresh-failure";
 import { readMissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { cliAuthority } from "./authority";
-import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
+import { CliError, EXIT, EXIT_FOR_OUTCOME, type CliIo, type ExitCode } from "./io";
 import { resolveCliTarget, TARGET_FLAGS } from "./target";
 
-export const REVALIDATE_USAGE = `Usage: codewiki revalidate <slug> [--source <dir>] [--wiki <dir>]
-       codewiki revalidate <slug> --confirm-missing <sha,…> --read-at <ms>
+export const REVALIDATE_USAGE = `Usage: codewiki revalidate <slug|id> [--source <dir>] [--wiki <dir>]
+       codewiki revalidate <slug|id> --confirm-missing <sha,…> --read-at <ms>
 
 Attest that a Page is still accurate and re-stamp its evidence at this
 checkout, without rewriting its prose (ADR-0039). Only a person may: it
@@ -27,8 +26,8 @@ or under CODEWIKI_AUTHORITY=unattended.
 export async function revalidateCommand(
   argv: readonly string[],
   io: CliIo,
-  deps: { revalidatePage: typeof revalidatePage; git: GitPort } = {
-    revalidatePage,
+  deps: { revalidatePageOp: typeof revalidatePageOp; git: GitPort } = {
+    revalidatePageOp,
     git: systemGit,
   },
 ): Promise<ExitCode> {
@@ -43,9 +42,9 @@ export async function revalidateCommand(
     io.stdout(REVALIDATE_USAGE);
     return EXIT.ok;
   }
-  const [slug, ...extra] = args.positionals;
-  if (slug === undefined || extra.length > 0 || !isValidSlug(slug)) {
-    throw new CliError("codewiki revalidate expects one Page slug (try --help)", EXIT.usage);
+  const [ref, ...extra] = args.positionals;
+  if (!ref || extra.length > 0) {
+    throw new CliError("codewiki revalidate expects one Page slug or id (try --help)", EXIT.usage);
   }
   const confirmation = parseConfirmation(
     stringFlag(args, "confirm-missing"),
@@ -63,31 +62,25 @@ export async function revalidateCommand(
     return EXIT.refused;
   }
 
-  const result = await deps.revalidatePage({
-    slug,
+  const result = await deps.revalidatePageOp(target, ref, {
     authority,
-    cwd: target.cwd,
-    wikiDir: target.wikiDir,
     git: deps.git,
     ...(confirmation ? { confirmation } : {}),
   });
-  if (result.status === "revalidated") {
-    io.stdout(
-      `Revalidated ${slug} at ${result.verifiedAtSha}` +
-        (result.sourceClean ? " from a committed-clean source snapshot.\n" : " using current source hashes.\n"),
-    );
-    return EXIT.ok;
-  }
   // The refusal names the fetch; the confirmation answers this read, so the
   // command to run after it carries the refusal's own values and read time.
   const next = result.status === "needs-checkout-remedy" ? confirmationFor(result) : null;
   const confirmHint = next
     ? "After that fetch, if the commits are still missing, confirm with:\n" +
-      `  codewiki revalidate ${slug} --confirm-missing ${next.shas.join(",")} --read-at ${next.readAt}`
+      `  codewiki revalidate ${ref} --confirm-missing ${next.shas.join(",")} --read-at ${next.readAt}`
     : undefined;
-  io.stderr(`codewiki revalidate: ${revalidationFailureMessage(result, confirmHint)}\n`);
-  if (result.status === "needs-checkout-remedy") return EXIT.refused;
-  return result.status === "not-found" || result.status === "invalid" ? EXIT.failure : EXIT.refused;
+  const { outcome, message } = revalidationOutcome(result, confirmHint);
+  if (outcome === "ok") {
+    io.stdout(`${message}\n`);
+    return EXIT.ok;
+  }
+  io.stderr(`codewiki revalidate: ${message}\n`);
+  return EXIT_FOR_OUTCOME[outcome];
 }
 
 /**

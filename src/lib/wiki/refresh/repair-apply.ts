@@ -10,6 +10,7 @@
  */
 
 import type { GitPort } from "@/lib/git";
+import type { Outcome } from "@/lib/outcome";
 import {
   ReferenceSchema,
   referenceAnchor,
@@ -43,7 +44,7 @@ function carryPersistedEvidence(anchor: Reference, persisted: Reference): Refere
   return anchor;
 }
 
-type ApplyRepairResult =
+export type ApplyRepairResult =
   | {
       kind: "ok";
       /**
@@ -77,6 +78,42 @@ type ApplyRepairResult =
       message: string;
     };
 
+/**
+ * A repair result's outcome class and its one wording, which every surface
+ * reports it by. Exhaustive, so a new kind fails the build here instead of
+ * reading as another's. A replacement that is not a Reference is the
+ * caller's to fix; a stale proposal, a Checkout refusal and an unstampable
+ * Location commit are the Page or checkout refusing a well-formed request.
+ */
+export function repairApplyOutcome(result: ApplyRepairResult): { outcome: Outcome; message: string } {
+  switch (result.kind) {
+    case "ok":
+      return {
+        outcome: "ok",
+        message:
+          result.locatedAt === undefined
+            ? "Repaired the Reference."
+            : `Repaired the Reference, located at ${result.locatedAt}.`,
+      };
+    case "not-found":
+      return { outcome: "not-found", message: result.message };
+    case "busy":
+      return { outcome: "busy", message: result.message };
+    case "invalid":
+      return { outcome: "bad-request", message: result.message };
+    case "forbidden":
+      return { outcome: "forbidden", message: result.message };
+    case "mismatch":
+    case "needs-checkout-remedy":
+    case "refused":
+      return { outcome: "conflict", message: result.message };
+    default: {
+      const unhandled: never = result;
+      throw new Error(`Unclassified repair result: ${JSON.stringify(unhandled)}`);
+    }
+  }
+}
+
 export type ApplyRepairOptions = {
   /**
    * Who the repair acts for. Required, so an omitted authority cannot become
@@ -99,8 +136,8 @@ export type ApplyRepairOptions = {
 
 /**
  * A Publication refusal as the repair surface reports it. Every code maps to
- * exactly one kind, so the route's switch is exhaustive and no refusal can
- * fall through to an `ok`.
+ * exactly one kind, so {@link repairApplyOutcome} is exhaustive and no
+ * refusal can fall through to an `ok`.
  */
 function refusedRepair(refused: PublicationRefusal): ApplyRepairResult {
   const message = refused.errors.join(" ");

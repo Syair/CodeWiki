@@ -9,6 +9,8 @@
  *   - one place a thrown value becomes a response (`handle`): an `HttpError`
  *     keeps its status, an operation's refusal (`@/lib/outcome`) takes
  *     {@link HTTP_STATUS}'s, and anything else is a logged, redacted 500;
+ *   - one place a returned write result does (`outcomeResponse`), by the
+ *     outcome class its operation gives it;
  *   - one body parse (`parseBody`), so a malformed body is a 400 the same way
  *     on every route.
  */
@@ -16,7 +18,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
-import { classifyError, type FailureOutcome } from "@/lib/outcome";
+import { classifyError, type FailureOutcome, type Outcome } from "@/lib/outcome";
 
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
@@ -48,6 +50,24 @@ export const HTTP_STATUS: Record<FailureOutcome, number> = {
   forbidden: 403,
   busy: 409,
 };
+
+/**
+ * A write's result as a response, by the outcome class its operation gave it
+ * (`refreshOutcome`, `crossLinkRepairOutcome`, …), so no route keeps its own
+ * table of which result means which status. `ok` answers 200 with `okBody`
+ * (the result itself unless named); a refusal answers {@link HTTP_STATUS}'s
+ * status with the operation's wording as `error` and the result's own fields
+ * beside it, so a client can act on them (a Checkout refusal's values,
+ * ADR-0059) without parsing words.
+ */
+export function outcomeResponse(
+  result: object,
+  { outcome, message }: { outcome: Outcome; message: string },
+  okBody: unknown = result,
+): Response {
+  if (outcome === "ok") return NextResponse.json(okBody);
+  return NextResponse.json({ ...result, error: message }, { status: HTTP_STATUS[outcome] });
+}
 
 /** The single failure shape: `{ error: string }` with a status. */
 export function jsonError(message: string, status: number): Response {

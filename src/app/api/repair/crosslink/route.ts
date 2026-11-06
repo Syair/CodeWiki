@@ -8,11 +8,10 @@
  * like consolidation.
  */
 
-import { NextResponse } from "next/server";
 import { z } from "zod";
 import { crossLinkRepairOutcome } from "@/lib/wiki/refresh/crosslink-repair";
 import { repairCrossLinkOp } from "@/lib/wiki/operations/operations";
-import { handle, HTTP_STATUS, jsonError, parseBody } from "@/app/api/http-errors";
+import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
@@ -33,8 +32,10 @@ export async function POST(req: Request) {
     const target = await requireProjectTarget({ cwd });
     // The web app acts for the person using it (ADR-0059).
     const result = await repairCrossLinkOp(target, input, "human");
-    if (result.status === "repaired") return NextResponse.json({ ok: true, count: result.count });
-    const { outcome, message } = crossLinkRepairOutcome(result, input);
-    return jsonError(message, outcome === "ok" ? 200 : HTTP_STATUS[outcome]);
+    return outcomeResponse(
+      result,
+      crossLinkRepairOutcome(result, input),
+      result.status === "repaired" ? { ok: true, count: result.count } : undefined,
+    );
   }, "api/repair/crosslink");
 }

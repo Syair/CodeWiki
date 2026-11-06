@@ -10,9 +10,8 @@ import type { RevalidatePageResult } from "@/lib/wiki/refresh/page-refresh";
 import { NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
 import {
   checkoutRefusalMessage,
-  revalidationFailureMessage,
+  revalidationOutcome,
   WIKI_WRITE_BUSY,
-  type RevalidationFailure,
 } from "@/lib/wiki/refresh/refresh-failure";
 import { CheckoutRefusalFieldsShape } from "@/lib/wiki/operations/wire-schemas";
 import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
@@ -124,21 +123,18 @@ export function registerWriteTools(
           const outcome = await revalidatePageOp(await callTarget(callCwd), ref, {
             authority: "direct",
           });
+          const { message } = revalidationOutcome(outcome, MISSING_EVIDENCE_HAND_OFF);
           if (!branchable(REVALIDATE_RESULTS, outcome.status)) {
-            // Not branchable, so not "revalidated": a refusal, in its one wording.
-            const refused = revalidationFailureMessage(outcome as RevalidationFailure);
             return errorResult(
               outcome.status === "not-found"
-                ? `${refused} Inspect get_page or the routing map for its slug or id.`
-                : refused,
+                ? `${message} Inspect get_page or the routing map for its slug or id.`
+                : message,
             );
           }
           const summary =
-            outcome.status === "revalidated"
-              ? `Revalidated "${outcome.slug}" at ${outcome.verifiedAtSha} without changing Page prose.`
-              : outcome.status === "invalid"
-                ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
-                : revalidationFailureMessage(outcome, MISSING_EVIDENCE_HAND_OFF);
+            outcome.status === "invalid"
+              ? `Could not Revalidate:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
+              : message;
           return {
             content: text(summary),
             structuredContent: { ...outcome },

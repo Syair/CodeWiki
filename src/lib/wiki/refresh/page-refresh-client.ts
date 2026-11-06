@@ -31,11 +31,22 @@ async function post<T>(
 ): Promise<T | RefreshTransportError> {
   const result: ActionResult<T> = await postJson<T>(path, body, signal ? { signal } : {});
   if (result.ok) return result.data;
+  // A refusal answers its outcome class's status with the result's own fields
+  // beside `error`, so the result is read back as the union it is.
+  if (isResultBody(result.body)) return result.body as T;
   return {
     status: "transport-error",
     message: result.error,
     ...(result.aborted ? { aborted: true } : {}),
   };
+}
+
+function isResultBody(body: unknown): boolean {
+  return (
+    typeof body === "object" &&
+    body !== null &&
+    typeof (body as { status?: unknown }).status === "string"
+  );
 }
 
 /**

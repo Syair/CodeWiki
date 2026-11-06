@@ -6,7 +6,8 @@ const repair = vi.hoisted(() => ({ applyRepair: vi.fn() }));
 vi.mock("@/app/api/preamble", () => ({
   requireProjectTarget: target.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/refresh/repair-apply", () => ({
+vi.mock("@/lib/wiki/refresh/repair-apply", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/refresh/repair-apply")>()),
   applyRepair: repair.applyRepair,
 }));
 
