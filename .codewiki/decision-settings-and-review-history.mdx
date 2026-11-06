@@ -66,12 +66,12 @@ references:
       - 15
     body_hash: 6cc1bf145dc5889d
   - kind: symbol
-    path: src/app/api/http.ts
+    path: src/app/api/http-errors.ts
     symbol: parseJson
     body_hash: d27c671717505794
     signature_hash: 69b77aa90e8f6dc2
   - kind: symbol
-    path: src/app/api/http.ts
+    path: src/app/api/http-errors.ts
     symbol: handle
     body_hash: 8dcbb92caacf17db
     signature_hash: 178c7c5934ed1084
@@ -182,7 +182,7 @@ parent: 01KY44PY8FWM73B2HB4GT3MG76
 
 `GET` reads settings first, uses their provider to look up catalog metadata, then reads credential status and history concurrently. Its response contains `{ settings, providers, credential, history }`. The provider catalog constrains which provider and model can appear in valid settings. <Citation path="src/app/api/decisions/route.ts" symbol="GET" /> <Citation path="src/lib/decisions/catalog.ts" lines={[1, 12]} />
 
-`PUT` parses JSON and applies the strict version 2 `DecisionSettingsSchema`: all three tasks must have an `off`, `shadow`, or `active` mode, and the provider/model pair must exist in the catalog. Malformed JSON and schema failures are mapped to HTTP 400 by the shared request wrapper. After a successful save, the route returns `{ settings }`. <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/decisions/settings.ts" lines={[4, 15]} /> <Citation path="src/app/api/http.ts" symbol="parseJson" /> <Citation path="src/app/api/http.ts" symbol="handle" />
+`PUT` parses JSON and applies the strict version 2 `DecisionSettingsSchema`: all three tasks must have an `off`, `shadow`, or `active` mode, and the provider/model pair must exist in the catalog. Malformed JSON and schema failures are mapped to HTTP 400 by the shared request wrapper. After a successful save, the route returns `{ settings }`. <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/decisions/settings.ts" lines={[4, 15]} /> <Citation path="src/app/api/http-errors.ts" symbol="parseJson" /> <Citation path="src/app/api/http-errors.ts" symbol="handle" />
 
 `decisionsEnabled` treats either `shadow` or `active` on any task as enabled. If a task is enabled and the selected provider credential is absent, `PUT` normally returns HTTP 409. The exception allows a request whose provider and model match the previous settings and whose every task is either unchanged or set to `off`. Thus a user can turn tasks off after removing a key, including one task at a time, but cannot newly enable a task or switch provider or model without a credential. <Citation path="src/lib/decisions/settings.ts" symbol="decisionsEnabled" /> <Citation path="src/app/api/decisions/route.ts" symbol="PUT" /> <Citation path="src/lib/agents/credentials.ts" symbol="getProviderCredentialStatus" />
 

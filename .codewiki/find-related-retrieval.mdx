@@ -58,7 +58,7 @@ references:
     body_hash: 9d0a0f4b4dc2e35c
     signature_hash: bc2c498f4533341c
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: findRelatedOp
     body_hash: 3a2eadb1ac7a1277
     signature_hash: aae6f0e919b01c0e
@@ -215,7 +215,7 @@ The two modules deliberately live in separate files and share nothing but the En
 Both consumers call the exact same `findRelatedHits`, each resolving its own `WikiTarget` first:
 
 - **Reader's selection toolbar.** <Citation path="src/components/wiki/selection-toolbar.tsx" symbol="SelectionToolbar" /> floats a **Find related** / **Expand** button pair over a text selection (ADR-0014). Clicking **Find related** posts the selected text straight to `/api/find-related` and renders the returned titles as a clickable list; clicking a result navigates to its url. If nothing scores above the minimum, the toolbar prompts the reader to try **Expand** instead — the generate half of the same pair.
-- **MCP live endpoint.** <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" /> resolves the caller's `WikiTarget` via `resolveAgentWikiTarget` and calls `findRelatedHits` directly (not through the HTTP route). The MCP server registers this as the `find_related` tool — see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> — so an external coding agent can check "is this already documented?" before deciding whether to author a new page itself.
+- **MCP live endpoint.** <Citation path="src/lib/wiki/operations.ts" symbol="findRelatedOp" /> resolves the caller's `WikiTarget` via `resolveAgentWikiTarget` and calls `findRelatedHits` directly (not through the HTTP route). The MCP server registers this as the `find_related` tool — see <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> — so an external coding agent can check "is this already documented?" before deciding whether to author a new page itself.
 
 <Note type="warning" title="Not the same object as MCP's find_related tool description">
 The MCP tool's description ("Query→page text search over the wiki") and its Zod output schema mirror `RelatedHit` field-for-field, but the tool layer only adapts the result into MCP content — all ranking happens inside `findRelated` and `findRelatedHits`, identically for both callers.
