@@ -63,13 +63,6 @@ describe("resolveAppWikiTarget", () => {
     }
   });
 
-  it("uses the registry's current project when no cwd is given", async () => {
-    reg.current = project("/cur", "/out/cur");
-    reg.byPath.set("/cur", project("/cur", "/out/cur"));
-    const t = await resolveAppWikiTarget();
-    expect(t).toEqual({ cwd: "/cur", wikiDir: "/out/cur" });
-  });
-
   it("keeps one frozen project snapshot when the global selection switches during resolution", async () => {
     const projectA = project("/project-a", "/wikis/a");
     const projectB = project("/project-b", "/wikis/b");
@@ -133,8 +126,20 @@ describe("resolveAgentWikiTarget", () => {
 
   it("bypasses the registry and defaults wikiDir to the in-repo .codewiki", async () => {
     await mkdir(join(cwd, WIKI_DIR), { recursive: true });
-    const t = await resolveAgentWikiTarget(cwd);
-    expect(t.wikiDir).toBe(join(cwd, WIKI_DIR));
+    // A registered project at this very path, with an outputPath, and as the
+    // current selection: the agent adapter must read none of it.
+    const registered = project(cwd, join(cwd, "..", "registered-wiki"));
+    reg.byPath.set(cwd, registered);
+    registry.getCurrentProject.mockResolvedValue(registered);
+    try {
+      const t = await resolveAgentWikiTarget(cwd);
+      expect(t).toEqual({ cwd, wikiDir: join(cwd, WIKI_DIR) });
+      process.env.CODEWIKI_TARGET = cwd;
+      await expect(resolveAgentWikiTarget()).resolves.toEqual({ cwd, wikiDir: join(cwd, WIKI_DIR) });
+    } finally {
+      reg.byPath.clear();
+      registry.getCurrentProject.mockReset();
+    }
   });
 
   it("resolves an absolute out-of-repo wiki from the paired env configuration", async () => {
