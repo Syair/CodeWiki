@@ -5,7 +5,7 @@
 
 import { createCliAgent, type Agent } from "./agent";
 import { effortArgsFor, modelArgsFor } from "./catalog";
-import { getDeepSeekCredential } from "./credentials";
+import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent } from "./deepseek";
 import type { RepositoryToolSet } from "./repository-tools";
 import type { NativeRuntimePolicy } from "./runtime/policy";
@@ -167,10 +167,10 @@ async function bind(
         message: `Effort "${effort}" is not supported by model "${selectedModel}"`,
       };
     }
-    if (!status.api || status.api.provider !== "deepseek") {
+    if (!status.api) {
       return { ok: false, reason: "unavailable", message: "API agent is not configured" };
     }
-    const credential = await getDeepSeekCredential();
+    const credential = await getProviderCredential(status.api.provider);
     if (!credential) {
       return {
         ok: false,

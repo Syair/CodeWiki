@@ -1,21 +1,30 @@
+/**
+ * The machine-local secret store (`~/.codewiki/secrets.json`): one API key per
+ * {@link CredentialProvider}, behind a cross-process lock, written owner-only.
+ * An environment variable named by the provider's declaration overrides the
+ * stored key. Never exposed through HTTP beyond configured/source status.
+ */
+
 import { mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { userStateDir } from "@/lib/util/user-state";
+import {
+  CREDENTIAL_PROVIDERS,
+  credentialProvider,
+  isCredentialProvider,
+  type CredentialProvider,
+} from "./providers";
 
-const HOME_DIR = homedir();
-const SECRETS_DIR = join(HOME_DIR, ".codewiki");
-const SECRETS_PATH = join(SECRETS_DIR, "secrets.json");
-const LEGACY_SECRETS_PATH = join(HOME_DIR, "secrets.json");
-const SECRETS_LOCK_DIR = join(HOME_DIR, ".codewiki", ".locks", "secrets");
+export type { CredentialProvider } from "./providers";
+
+const secretsPath = () => join(userStateDir(), "secrets.json");
+/** Where keys were stored before they moved under the CodeWiki home. */
+const legacySecretsPath = () => join(homedir(), "secrets.json");
+const secretsLockDir = () => join(userStateDir(), ".locks", "secrets");
 const MAX_API_KEY_LENGTH = 4096;
-
-const PROVIDERS = {
-  deepseek: { name: "DeepSeek", env: "DEEPSEEK_API_KEY" },
-  typesafe: { name: "TypeSafe", env: "TYPESAFE_API_KEY" },
-} as const;
-export type CredentialProvider = keyof typeof PROVIDERS;
 
 type SecretFile = {
   version: 1;
@@ -23,7 +32,6 @@ type SecretFile = {
 };
 
 export type CredentialSource = "environment" | "stored";
-export type DeepSeekCredentialSource = CredentialSource;
 
 export type CredentialStatus = {
   configured: boolean;
@@ -34,9 +42,6 @@ export type ProviderCredential = {
   apiKey: string;
   source: CredentialSource;
 };
-
-export type DeepSeekCredentialStatus = CredentialStatus;
-export type DeepSeekCredential = ProviderCredential;
 
 function emptySecretFile(): SecretFile {
   return { version: 1, providers: {} };
@@ -55,9 +60,9 @@ function parseSecretFile(text: string): SecretFile | null {
     if (Object.keys(parsed).some((key) => key !== "version" && key !== "providers")) {
       return null;
     }
-    if (Object.keys(parsed.providers).some((key) => !Object.hasOwn(PROVIDERS, key))) return null;
+    if (Object.keys(parsed.providers).some((key) => !isCredentialProvider(key))) return null;
     const secrets = emptySecretFile();
-    for (const id of Object.keys(PROVIDERS) as CredentialProvider[]) {
+    for (const { id } of CREDENTIAL_PROVIDERS) {
       const provider = parsed.providers[id];
       if (provider === undefined) continue;
       if (!isRecord(provider) || Object.keys(provider).some((key) => key !== "apiKey")) return null;
@@ -87,8 +92,8 @@ async function readSecretFile(path: string): Promise<ReadSecretFile> {
 
 /** Create and publish the secret file without ever staging world-readable bytes. */
 async function writeRestricted(contents: string): Promise<void> {
-  await mkdir(SECRETS_DIR, { recursive: true, mode: 0o700 });
-  await atomicReplace(SECRETS_PATH, contents, { mode: 0o600 });
+  await mkdir(userStateDir(), { recursive: true, mode: 0o700 });
+  await atomicReplace(secretsPath(), contents, { mode: 0o600 });
 }
 
 function serializeSecretFile(secrets: SecretFile): string {
@@ -106,10 +111,10 @@ async function migrateLegacy(secrets: SecretFile): Promise<void> {
 
 /** Read stored credentials asynchronously; migration is opt-in for locked writes. */
 async function readStored(opts: { migrateLegacy?: boolean } = {}): Promise<SecretFile> {
-  const current = await readSecretFile(SECRETS_PATH);
+  const current = await readSecretFile(secretsPath());
   if (current.exists) return current.value ?? emptySecretFile();
 
-  const legacy = await readSecretFile(LEGACY_SECRETS_PATH);
+  const legacy = await readSecretFile(legacySecretsPath());
   if (!legacy.value) return emptySecretFile();
   if (opts.migrateLegacy) await migrateLegacy(legacy.value);
   return legacy.value;
@@ -117,16 +122,17 @@ async function readStored(opts: { migrateLegacy?: boolean } = {}): Promise<Secre
 
 function normalizeApiKey(value: string, provider: CredentialProvider): string {
   const apiKey = value.trim();
-  if (!apiKey) throw new Error(`${PROVIDERS[provider].name} API key is required`);
+  const { name } = credentialProvider(provider);
+  if (!apiKey) throw new Error(`${name} API key is required`);
   if (apiKey.length > MAX_API_KEY_LENGTH) {
-    throw new Error(`${PROVIDERS[provider].name} API key must be at most ${MAX_API_KEY_LENGTH} characters`);
+    throw new Error(`${name} API key must be at most ${MAX_API_KEY_LENGTH} characters`);
   }
   return apiKey;
 }
 
 /** Environment configuration is authoritative over the machine-local store. */
 export async function getProviderCredential(provider: CredentialProvider): Promise<ProviderCredential | null> {
-  const fromEnvironment = process.env[PROVIDERS[provider].env]?.trim();
+  const fromEnvironment = process.env[credentialProvider(provider).credentialEnv]?.trim();
   if (fromEnvironment) return { apiKey: fromEnvironment, source: "environment" };
   const stored = (await readStored()).providers[provider]?.apiKey.trim();
   return stored ? { apiKey: stored, source: "stored" } : null;
@@ -141,7 +147,7 @@ export async function getProviderCredentialStatus(provider: CredentialProvider):
 
 export async function saveProviderCredential(provider: CredentialProvider, value: string): Promise<void> {
   const apiKey = normalizeApiKey(value, provider);
-  await withCrossProcessLock(SECRETS_LOCK_DIR, async () => {
+  await withCrossProcessLock(secretsLockDir(), async () => {
     const secrets = await readStored({ migrateLegacy: true });
     secrets.providers[provider] = { apiKey };
     await writeRestricted(serializeSecretFile(secrets));
@@ -149,31 +155,42 @@ export async function saveProviderCredential(provider: CredentialProvider, value
 }
 
 export async function removeStoredProviderCredential(provider: CredentialProvider): Promise<void> {
-  await withCrossProcessLock(SECRETS_LOCK_DIR, async () => {
+  await withCrossProcessLock(secretsLockDir(), async () => {
     const secrets = await readStored({ migrateLegacy: true });
     delete secrets.providers[provider];
     if (Object.keys(secrets.providers).length === 0) {
       // Keep an empty owned file when a valid legacy file remains. Otherwise a
       // later read would migrate that legacy key back after the user removed it.
-      const legacy = await readSecretFile(LEGACY_SECRETS_PATH);
+      const legacy = await readSecretFile(legacySecretsPath());
       if (legacy.value) {
         await writeRestricted(serializeSecretFile(secrets));
         return;
       }
-      await rm(SECRETS_PATH, { force: true });
+      await rm(secretsPath(), { force: true });
       return;
     }
     await writeRestricted(serializeSecretFile(secrets));
   });
 }
 
-/** Exported for operator diagnostics and tests; never exposed through HTTP. */
-export function credentialStorePath(): string {
-  return SECRETS_PATH;
+/**
+ * Every key a transcript or log could echo, from every provider, whether it
+ * came from the environment or the store, each once. The store is read once;
+ * an unreadable one contributes nothing, since nothing could have used it.
+ */
+export async function allKnownSecrets(): Promise<string[]> {
+  let stored: SecretFile;
+  try {
+    stored = await readStored();
+  } catch {
+    stored = emptySecretFile();
+  }
+  const secrets = new Set<string>();
+  for (const { id, credentialEnv } of CREDENTIAL_PROVIDERS) {
+    const fromEnvironment = process.env[credentialEnv]?.trim();
+    if (fromEnvironment) secrets.add(fromEnvironment);
+    const apiKey = stored.providers[id]?.apiKey.trim();
+    if (apiKey) secrets.add(apiKey);
+  }
+  return [...secrets];
 }
-
-// Preserve the Agent-facing API while all providers share the same locked store.
-export const getDeepSeekCredential = () => getProviderCredential("deepseek");
-export const getDeepSeekCredentialStatus = () => getProviderCredentialStatus("deepseek");
-export const saveDeepSeekCredential = (value: string) => saveProviderCredential("deepseek", value);
-export const removeStoredDeepSeekCredential = () => removeStoredProviderCredential("deepseek");

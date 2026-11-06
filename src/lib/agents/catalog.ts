@@ -107,7 +107,10 @@ export type AgentCatalogEntry = {
   effort?: AgentEffortConfig;
   mcp?: AgentMcpConfig;
   api?: {
+    /** The adapter that speaks this API, and the id its key is stored under. */
     provider: "deepseek";
+    /** How credential messages name the provider. */
+    providerName: string;
     baseUrl: string;
     credentialEnv: string;
     defaultModel: string;
@@ -209,6 +212,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
     transport: "api",
     api: {
       provider: "deepseek",
+      providerName: "DeepSeek",
       baseUrl: "https://api.deepseek.com",
       credentialEnv: "DEEPSEEK_API_KEY",
       // Start with the economical Flash model. Pro remains intentionally

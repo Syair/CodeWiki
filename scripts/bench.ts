@@ -89,13 +89,13 @@ import {
   traceToolRetrieval,
 } from "@/lib/bench/trace";
 import { DEFAULT_RETAINED_RUNS } from "@/lib/bench/transcript";
+import { allKnownSecrets } from "@/lib/credentials/store";
 import { buildTrial } from "@/lib/bench/trial";
 
 import type { Invocation } from "./bench-drivers";
 import {
   driveCase,
   invocationCounter,
-  knownSecrets,
   pruneRuns,
   recordingAgent,
   routedAgentBuilder,
@@ -529,7 +529,7 @@ async function main(): Promise<number> {
 
   const runId = newRunId(new Date(), randomBytes(2).toString("hex"));
   const trials: BenchTrial[] = [];
-  const secrets = args.transcripts ? await knownSecrets() : null;
+  const secrets = args.transcripts ? await allKnownSecrets() : null;
 
   for (const benchCase of cases) {
     for (let trialIndex = 0; trialIndex < args.trials; trialIndex += 1) {

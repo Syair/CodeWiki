@@ -281,7 +281,7 @@
         "src/app/api/agents/route.ts",
         "src/lib/agents/agent.ts",
         "src/lib/agents/collect.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/agents/deepseek.ts",
         "src/lib/agents/detect.ts",
         "src/lib/agents/index.ts",
@@ -322,7 +322,7 @@
         "src/lib/agents/catalog.ts#effortArgsFor",
         "src/lib/agents/catalog.ts#modelArgsFor",
         "src/lib/agents/collect.ts#collectAgentOutput",
-        "src/lib/agents/credentials.ts#getDeepSeekCredential",
+        "src/lib/credentials/store.ts#getDeepSeekCredential",
         "src/lib/agents/deepseek.ts#createDeepSeekAgent",
         "src/lib/agents/detect-cache.ts#detectAgents",
         "src/lib/agents/detect.ts#AgentStatus",
@@ -350,7 +350,7 @@
         "src/app/api/generate/target.ts",
         "src/lib/agents/agent.ts",
         "src/lib/agents/collect.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/agents/deepseek.ts",
         "src/lib/agents/detect-cache.ts",
         "src/lib/agents/detect.ts",
@@ -3437,7 +3437,7 @@
         "src/lib/decisions/catalog.ts",
         "src/lib/decisions/settings.ts",
         "src/app/api/http.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/decisions/store.ts",
         "src/lib/wiki/consolidate-decisions.ts",
         "src/lib/wiki/frontier-update.ts",
@@ -3449,7 +3449,7 @@
         "src/app/api/decisions/route.ts#PUT",
         "src/app/api/http.ts#handle",
         "src/app/api/http.ts#parseJson",
-        "src/lib/agents/credentials.ts#getProviderCredentialStatus",
+        "src/lib/credentials/store.ts#getProviderCredentialStatus",
         "src/lib/decisions/report.ts#DecisionReviewReportSchema",
         "src/lib/decisions/settings.ts#decisionsEnabled",
         "src/lib/decisions/store.ts#readDecisionHistory",
@@ -3509,7 +3509,7 @@
           "signature_hash": "9e1ff559420df727"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getProviderCredentialStatus",
           "purpose": "check whether a provider credential is configured",
           "status": "exported",
@@ -3592,7 +3592,7 @@
         "src/components/wiki/model-setup.tsx",
         "src/components/wiki/deepseek-credential-control.tsx",
         "src/app/api/agents/deepseek-credential/route.ts",
-        "src/lib/agents/credentials.ts",
+        "src/lib/credentials/store.ts",
         "src/lib/fs/cross-process-lock.ts",
         "src/app/api/agents/route.ts",
         "src/lib/agents/detect.ts",
@@ -3617,17 +3617,17 @@
         "src/components/wiki/use-agents.ts#Agent",
         "src/components/wiki/use-agents.ts#fetchAgents",
         "src/lib/agents/catalog.ts#AGENTS",
-        "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR",
-        "src/lib/agents/credentials.ts#SECRETS_PATH",
-        "src/lib/agents/credentials.ts#SecretFile",
-        "src/lib/agents/credentials.ts#credentialStorePath",
-        "src/lib/agents/credentials.ts#getDeepSeekCredential",
-        "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus",
-        "src/lib/agents/credentials.ts#normalizeApiKey",
-        "src/lib/agents/credentials.ts#readStored",
-        "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential",
-        "src/lib/agents/credentials.ts#saveDeepSeekCredential",
-        "src/lib/agents/credentials.ts#writeRestricted",
+        "src/lib/credentials/store.ts#SECRETS_LOCK_DIR",
+        "src/lib/credentials/store.ts#SECRETS_PATH",
+        "src/lib/credentials/store.ts#SecretFile",
+        "src/lib/credentials/store.ts#credentialStorePath",
+        "src/lib/credentials/store.ts#getDeepSeekCredential",
+        "src/lib/credentials/store.ts#getDeepSeekCredentialStatus",
+        "src/lib/credentials/store.ts#normalizeApiKey",
+        "src/lib/credentials/store.ts#readStored",
+        "src/lib/credentials/store.ts#removeStoredDeepSeekCredential",
+        "src/lib/credentials/store.ts#saveDeepSeekCredential",
+        "src/lib/credentials/store.ts#writeRestricted",
         "src/lib/agents/deepseek.ts#createDeepSeekAgent",
         "src/lib/agents/detect.ts#detect",
         "src/lib/agents/index.ts#invalidateAgentCache",
@@ -3639,7 +3639,7 @@
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "saveDeepSeekCredential",
           "purpose": "validate, normalize, and store a DeepSeek API key in the machine-local secrets file",
           "status": "exported",
@@ -3647,7 +3647,7 @@
           "signature_hash": "3912adffc3e05186"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getDeepSeekCredential",
           "purpose": "resolve the effective DeepSeek API key with the environment variable taking precedence",
           "status": "exported",
@@ -3655,7 +3655,7 @@
           "signature_hash": "4b9b0b1abd7ee221"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "getDeepSeekCredentialStatus",
           "purpose": "report whether DeepSeek is configured and whether the source is environment or stored",
           "status": "exported",
@@ -3663,7 +3663,7 @@
           "signature_hash": "c0bfb989f8358211"
         },
         {
-          "path": "src/lib/agents/credentials.ts",
+          "path": "src/lib/credentials/store.ts",
           "symbol": "removeStoredDeepSeekCredential",
           "purpose": "remove the stored DeepSeek key and delete an empty secrets file",
           "status": "exported",
@@ -15557,7 +15557,7 @@
       "01M0JDESCY6E0K19J5MXSDME20",
       "01M0JN6G4JET70M1GE4XPV197E"
     ],
-    "src/lib/agents/credentials.ts": [
+    "src/lib/credentials/store.ts": [
       "01KYY74C0H768G42C9Z747NKJN",
       "01M35YK4ERY8M1HS3HAY1F4T1H",
       "01KYY6ACZ91J19E5S54F8GMYC1"
@@ -17991,41 +17991,41 @@
       "01M0JDESCY6E0K19J5MXSDME20",
       "01M0JN6G4JET70M1GE4XPV197E"
     ],
-    "src/lib/agents/credentials.ts#SECRETS_LOCK_DIR": [
+    "src/lib/credentials/store.ts#SECRETS_LOCK_DIR": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#SECRETS_PATH": [
+    "src/lib/credentials/store.ts#SECRETS_PATH": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#SecretFile": [
+    "src/lib/credentials/store.ts#SecretFile": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#credentialStorePath": [
+    "src/lib/credentials/store.ts#credentialStorePath": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#getDeepSeekCredential": [
+    "src/lib/credentials/store.ts#getDeepSeekCredential": [
       "01KYY74C0H768G42C9Z747NKJN",
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#getDeepSeekCredentialStatus": [
+    "src/lib/credentials/store.ts#getDeepSeekCredentialStatus": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#getProviderCredentialStatus": [
+    "src/lib/credentials/store.ts#getProviderCredentialStatus": [
       "01M35YK4ERY8M1HS3HAY1F4T1H"
     ],
-    "src/lib/agents/credentials.ts#normalizeApiKey": [
+    "src/lib/credentials/store.ts#normalizeApiKey": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#readStored": [
+    "src/lib/credentials/store.ts#readStored": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#removeStoredDeepSeekCredential": [
+    "src/lib/credentials/store.ts#removeStoredDeepSeekCredential": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#saveDeepSeekCredential": [
+    "src/lib/credentials/store.ts#saveDeepSeekCredential": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
-    "src/lib/agents/credentials.ts#writeRestricted": [
+    "src/lib/credentials/store.ts#writeRestricted": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
     "src/lib/agents/deepseek.ts#DeepSeekAgentSpec": [

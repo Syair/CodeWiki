@@ -16,8 +16,6 @@ import { join } from "node:path";
 import process from "node:process";
 
 import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
-import { AGENTS } from "@/lib/agents/catalog";
-import { getDeepSeekCredential } from "@/lib/agents/credentials";
 import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { AgentCall } from "@/lib/agents/metered";
@@ -219,24 +217,6 @@ export function toCall(invocation: Invocation): AgentCall {
     ...(result.usage ? { usage: result.usage } : {}),
     ...(result.invocation ? { invocation: result.invocation } : {}),
   };
-}
-
-/**
- * Every credential value a transcript could echo: the API catalog's
- * environment variables and the key stored through Model Setup.
- */
-export async function knownSecrets(): Promise<string[]> {
-  const secrets = AGENTS.flatMap((entry) => {
-    const value = entry.api ? process.env[entry.api.credentialEnv] : undefined;
-    return value ? [value] : [];
-  });
-  try {
-    const stored = await getDeepSeekCredential();
-    if (stored?.apiKey) secrets.push(stored.apiKey);
-  } catch {
-    // An unreadable store holds nothing this run could have used.
-  }
-  return secrets;
 }
 
 /**
