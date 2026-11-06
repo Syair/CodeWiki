@@ -1,25 +1,14 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { type Agent, type AgentResult } from "@/lib/agents/agent";
+import { type Agent, type AgentResult, type AgentToolset } from "@/lib/agents/agent";
 import { createNativeAgent } from "@/lib/agents/runtime/native-agent";
 import { askEvidencePack } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import { _clearPageBodyCorpusCache } from "@/lib/wiki/search/body-search";
-import {
-  ASK_ALLOWED_MCP_TOOLS,
-  ASK_TRANSCRIPT_WINDOW,
-  ROUTED_RUNTIME_POLICY,
-  askWindow,
-  buildAskPrompt,
-  buildAskToolset,
-  observeAskTool,
-  runAskTurn,
-  validateAskResponse,
-  writeAskMcpConfig,
-  type AskTurn,
-} from "./ask";
+import { ROUTED_RUNTIME_POLICY, observeAskTool, runAskTurn, type AskTurn } from "./ask";
 import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import {
   FROZEN_ASK_CONFIGURATION,
@@ -35,9 +24,8 @@ import { createFakeAgent, answer, callTools, createScriptedModel } from "@/test/
 import { repositoryToolSet } from "@/lib/agents/repository-tools";
 
 /**
- * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
- * the grounding checks resolve slugs against. The map mirrors only the fields
- * validateAskResponse reads (pages[].{id,slug,title,url}).
+ * A minimal on-disk wiki: two pages with distinct prose. No routing map is on
+ * disk; the turn builds one from the Pages, as a fresh clone's reader would.
  */
 let cwd: string;
 let wikiDir: string;
@@ -68,26 +56,6 @@ references: []
 Lag counts trunk commits after the freshness anchor that touched cited files.
 `;
 
-function routingMap(): unknown {
-  return {
-    version: 6,
-    pages: [
-      {
-        id: "pg_aaaa1111",
-        slug: "drift-detection",
-        title: "Drift detection",
-        url: "/wiki/drift-detection--pg_aaaa1111",
-      },
-      {
-        id: "pg_bbbb2222",
-        slug: "lag-accounting",
-        title: "Lag accounting",
-        url: "/wiki/lag-accounting--pg_bbbb2222",
-      },
-    ],
-  };
-}
-
 beforeEach(async () => {
   cwd = await scratchDir("ask-test-");
   wikiDir = join(cwd, ".codewiki");
@@ -102,32 +70,49 @@ afterEach(async () => {
   await rm(cwd, { recursive: true, force: true, maxRetries: 5 });
 });
 
-/** The map shape validateAskResponse consumes; cast keeps the fixture honest
- * about only stubbing what the checks read. */
-function mapForTests() {
-  return routingMap() as Parameters<typeof validateAskResponse>[2];
+const ANSWERED = JSON.stringify({ answer: "a", pages: [{ slug: "drift-detection" }] });
+
+/** What an Agent on `toolChannel` is handed for one plain turn. */
+async function handedTo(
+  toolChannel: "api" | "mcp" | null,
+  input: { question?: string; transcript?: AskTurn[] } = {},
+) {
+  const agent = createFakeAgent({ respond: ANSWERED, toolChannel });
+  await runAskTurn({ agent, cwd, wikiDir, question: input.question ?? "q", appRoot: cwd, ...input });
+  return agent.calls[0];
 }
 
-describe("askWindow", () => {
-  it("bounds the resent transcript to the window size", () => {
-    const turns: AskTurn[] = Array.from({ length: 10 }, (_, i) => ({
-      question: `q${i}`,
-      answer: `a${i}`,
+/** The read toolset an api-channel Agent is handed. */
+async function askToolset(): Promise<AgentToolset> {
+  return (await handedTo("api")).opts.toolset!;
+}
+
+/** Run one turn whose Agent answers `response`, and return the grounded answer. */
+async function grounded(response: unknown) {
+  const agent = createFakeAgent({ respond: JSON.stringify(response), toolChannel: "api" });
+  const result = await runAskTurn({ agent, cwd, wikiDir, question: "q" });
+  if (result.status !== "answered") throw new Error(`the turn did not answer: ${JSON.stringify(result)}`);
+  return result;
+}
+
+describe("the Ask prompt", () => {
+  it("resends only the last six turns of the transcript", async () => {
+    const transcript: AskTurn[] = Array.from({ length: 10 }, (_, i) => ({
+      question: `earlier question ${i}`,
+      answer: `earlier answer ${i}`,
       pageSlugs: [],
     }));
-    const window = askWindow(turns);
-    expect(window).toHaveLength(ASK_TRANSCRIPT_WINDOW);
-    expect(window[0].question).toBe("q4");
-    expect(window.at(-1)?.question).toBe("q9");
+    const { prompt } = await handedTo("api", { transcript });
+    for (let i = 0; i < 10; i++) {
+      if (i < 4) expect(prompt).not.toContain(`earlier question ${i}`);
+      else expect(prompt).toContain(`earlier question ${i}`);
+    }
   });
-});
 
-describe("buildAskPrompt", () => {
-  it("includes catalog, transcript, contract, and the question", () => {
-    const prompt = buildAskPrompt({
+  it("includes catalog, transcript, contract, and the question", async () => {
+    const { prompt } = await handedTo("api", {
       question: "how does repair work?",
-      window: [{ question: "prior q", answer: "prior a", pageSlugs: ["drift-detection"] }],
-      map: mapForTests() as never,
+      transcript: [{ question: "prior q", answer: "prior a", pageSlugs: ["drift-detection"] }],
     });
     expect(prompt).toContain("drift-detection — Drift detection");
     expect(prompt).toContain("prior q");
@@ -139,23 +124,11 @@ describe("buildAskPrompt", () => {
     expect(prompt).not.toContain("## Retrieved passages");
   });
 
-  it("switches to the single-round form when passages are supplied", () => {
-    const prompt = buildAskPrompt({
-      question: "q",
-      window: [],
-      map: null,
-      passages: [
-        { slug: "drift-detection", pageTitle: "Drift detection", heading: null, passage: "…" },
-      ],
-    });
-    expect(prompt).toContain("You have NO tools");
-    expect(prompt).toContain("## Retrieved passages");
-  });
 });
 
-describe("buildAskToolset", () => {
-  it("exposes exactly the five read operations — no source, no writes", () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+describe("the Ask toolset", () => {
+  it("exposes exactly the five read operations — no source, no writes", async () => {
+    const toolset = await askToolset();
     const names = toolset.definitions.map((d) => d.function.name).sort();
     expect(names).toEqual([
       "capability_search",
@@ -167,16 +140,15 @@ describe("buildAskToolset", () => {
     expect(names).not.toContain("get_source");
     expect(names).not.toContain("save_page");
     // The CLI allowlist names the same operations, fully qualified.
-    expect([...ASK_ALLOWED_MCP_TOOLS].sort()).toEqual(
-      names.map((n) => `mcp__codewiki__${n}`).sort(),
-    );
+    const allowed = (await handedTo("mcp")).opts.toolset?.cli?.allowedTools;
+    expect([...(allowed ?? [])].sort()).toEqual(names.map((n) => `mcp__codewiki__${n}`).sort());
   });
 
-  it("tells the answering model what get_page's remedy, alternates and checkoutBehind mean", () => {
+  it("tells the answering model what get_page's remedy, alternates and checkoutBehind mean", async () => {
     // The payload carries all three (ADR-0059); a model told only about
     // `changed` and `unchecked` would read a Checkout-behind citation as one
     // it may vouch for, or suggest a repair this checkout cannot make.
-    const getPage = buildAskToolset({ cwd, wikiDir }).definitions.find(
+    const getPage = (await askToolset()).definitions.find(
       (d) => d.function.name === "get_page",
     )!;
     const { description } = getPage.function;
@@ -190,7 +162,7 @@ describe("buildAskToolset", () => {
   });
 
   it("search_wiki returns passages from page prose", async () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const raw = await toolset.execute(
       "search_wiki",
       JSON.stringify({ query: "stale refreshed" }),
@@ -200,7 +172,7 @@ describe("buildAskToolset", () => {
   });
 
   it("search_wiki answers a whole question with partial matches, not silence", async () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const raw = await toolset.execute(
       "search_wiki",
       JSON.stringify({ query: "how does a stale page get refreshed" }),
@@ -213,7 +185,7 @@ describe("buildAskToolset", () => {
   });
 
   it("get_page reads a full page by slug", async () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const raw = await toolset.execute("get_page", JSON.stringify({ ref: "lag-accounting" }));
     const parsed = JSON.parse(raw) as { title: string; body: string; freshness: PageFreshness };
     expect(parsed.title).toBe("Lag accounting");
@@ -234,7 +206,7 @@ describe("buildAskToolset", () => {
     // index.json is a rebuildable cache, never the source of truth: this
     // fixture has none, and a by-id read must rebuild it in memory, as the
     // Live endpoint's get_page does, rather than report no such page.
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const parsed = JSON.parse(
       await toolset.execute("get_page", JSON.stringify({ ref: "pg_bbbb2222" })),
     ) as { slug?: string; title?: string; error?: string };
@@ -263,7 +235,7 @@ describe("buildAskToolset", () => {
     await writeFile(join(wikiDir, "login.mdx"), await captureReferenceHashes(source, cwd), "utf8");
     await writeFile(join(cwd, "src", "auth.ts"), auth.replace("user.length", "user.trim().length"), "utf8");
 
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const parsed = JSON.parse(await toolset.execute("get_page", JSON.stringify({ ref: "login" }))) as {
       freshness: PageFreshness;
     };
@@ -273,10 +245,10 @@ describe("buildAskToolset", () => {
     ]);
   });
 
-  it("describes each tool as the Live endpoint's Unattended server does (ADR-0052)", () => {
+  it("describes each tool as the Live endpoint's Unattended server does (ADR-0052)", async () => {
     // The CLI transport's Agent reads the spawned endpoint's descriptions,
-    // which runs Unattended (writeAskMcpConfig); this one must read the same.
-    const definitions = buildAskToolset({ cwd, wikiDir }).definitions;
+    // which runs Unattended (see the MCP config test); this one must read the same.
+    const definitions = (await askToolset()).definitions;
     for (const tool of WIKI_READ_TOOLS) {
       const definition = definitions.find((d) => d.function.name === tool.name)!;
       expect(definition.function.description).toBe(tool.description("unattended"));
@@ -284,33 +256,24 @@ describe("buildAskToolset", () => {
   });
 
   it("answers unknown tools and missing args with tool errors, not throws", async () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     expect(JSON.parse(await toolset.execute("get_source", "{}"))).toHaveProperty("error");
     expect(JSON.parse(await toolset.execute("search_wiki", "{}"))).toHaveProperty("error");
   });
 });
 
-describe("validateAskResponse", () => {
+describe("grounding an answer", () => {
   it("drops unresolvable slugs and deduplicates the rest", async () => {
-    const { pages } = await validateAskResponse(
-      {
-        answer: "a",
-        pages: [
-          { slug: "drift-detection" },
-          { slug: "drift-detection" },
-          { slug: "hallucinated-page" },
-        ],
-      },
-      { cwd, wikiDir },
-      mapForTests(),
-    );
+    const { pages } = await grounded({
+      answer: "a",
+      pages: [{ slug: "drift-detection" }, { slug: "drift-detection" }, { slug: "hallucinated-page" }],
+    });
     expect(pages.map((p) => p.slug)).toEqual(["drift-detection"]);
     expect(pages[0].url).toContain("--pg_aaaa1111");
   });
 
   it("verifies verbatim quotes and flags paraphrases", async () => {
-    const { quotes } = await validateAskResponse(
-      {
+    const { quotes } = await grounded({
         answer: "a",
         pages: [{ slug: "drift-detection" }],
         quotes: [
@@ -324,10 +287,7 @@ describe("validateAskResponse", () => {
           // haystack, absent from the stripped prose corpus.
           { slug: "drift-detection", quote: "## Repair" },
         ],
-      },
-      { cwd, wikiDir },
-      mapForTests(),
-    );
+    });
     expect(quotes).toHaveLength(3);
     expect(quotes[0].verified).toBe(true);
     expect(quotes[1].verified).toBe(false);
@@ -336,8 +296,7 @@ describe("validateAskResponse", () => {
 
   it("verifies a stripped quote across two paragraphs of a section, never across sections", async () => {
     await writePoolPage();
-    const { quotes } = await validateAskResponse(
-      {
+    const { quotes } = await grounded({
         answer: "a",
         pages: [{ slug: "capacity-pool" }],
         quotes: [
@@ -347,10 +306,7 @@ describe("validateAskResponse", () => {
           // The same seam across the "## Limits" heading is not one passage.
           { slug: "capacity-pool", quote: "the call rejects at once. The pool is bounded" },
         ],
-      },
-      { cwd, wikiDir },
-      poolMap(),
-    );
+    });
     expect(quotes.map((q) => q.verified)).toEqual([true, false]);
   });
 });
@@ -391,17 +347,6 @@ async function writePoolPage(): Promise<void> {
   _clearPageBodyCorpusCache();
 }
 
-function poolMap() {
-  const map = routingMap() as { version: number; pages: unknown[] };
-  return {
-    ...map,
-    pages: [
-      ...map.pages,
-      { id: "pg_cccc3333", slug: "capacity-pool", title: "Capacity pool", url: "/wiki/capacity-pool--pg_cccc3333" },
-    ],
-  } as Parameters<typeof validateAskResponse>[2];
-}
-
 describe("runAskTurn", () => {
   const answered = JSON.stringify({
     answer: "Refresh unless most citations drifted.",
@@ -418,7 +363,7 @@ describe("runAskTurn", () => {
     // Hallucinated slug dropped; real one resolved to a permalink.
     expect(result.pages.map((p) => p.slug)).toEqual(["drift-detection"]);
     expect(result.quotes[0]?.verified).toBe(true);
-    expect(agent.calls[0].opts.toolset).toBeDefined();
+    expect(agent.calls[0].opts.toolset?.definitions.map((d) => d.function.name)).toContain("search_wiki");
     expect(agent.calls[0].opts.toolset?.cli).toBeUndefined();
   });
 
@@ -430,34 +375,45 @@ describe("runAskTurn", () => {
     expect(result.degraded).toBe(true);
     // No toolset travels; the prompt carries pre-retrieved passages instead.
     expect(agent.calls[0].opts.toolset).toBeUndefined();
+    expect(agent.calls[0].prompt).toContain("You have NO tools");
     expect(agent.calls[0].prompt).toContain("## Retrieved passages");
   });
 
-  it("attaches the MCP channel for an mcp-capable agent and cleans up its config", async () => {
-    const agent = createFakeAgent({ respond: answered, toolChannel: "mcp" });
+  /** An mcp-channel turn, reading the MCP config while the Agent runs. */
+  async function mcpTurn() {
+    let config: unknown = null;
+    const agent = createFakeAgent({
+      toolChannel: "mcp",
+      respond: () => {
+        config = JSON.parse(readFileSync(agent.calls[0].opts.toolset!.cli!.mcpConfigPath, "utf8"));
+        return answered;
+      },
+    });
     const result = await runAskTurn({ agent, cwd, wikiDir, question: "q", appRoot: cwd });
+    return { agent, result, config };
+  }
+
+  it("attaches the MCP channel for an mcp-capable agent and cleans up its config", async () => {
+    const { agent, result, config } = await mcpTurn();
     expect(result.status).toBe("answered");
+    expect(config).not.toBeNull();
     const toolset = agent.calls[0].opts.toolset;
-    expect(toolset?.cli?.allowedTools).toEqual(ASK_ALLOWED_MCP_TOOLS);
+    expect(toolset?.cli?.allowedTools).toContain("mcp__codewiki__search_wiki");
     expect(toolset?.cli?.mcpConfigPath).toMatch(/mcp-.*\.json$/);
+    expect(() => readFileSync(toolset!.cli!.mcpConfigPath)).toThrow(/ENOENT/);
   });
 
   it("pins the spawned Live endpoint to unattended authority, whatever CI says (ADR-0059)", async () => {
-    const { configPath, cleanup } = await writeAskMcpConfig({ cwd, wikiDir, appRoot: cwd });
-    try {
-      const config = JSON.parse(await readFile(configPath, "utf8")) as {
-        mcpServers: Record<string, { env: Record<string, string> }>;
-      };
-      expect(Object.values(config.mcpServers)).toHaveLength(1);
-      const [server] = Object.values(config.mcpServers);
-      expect(server.env).toMatchObject({
-        CODEWIKI_TARGET: cwd,
-        CODEWIKI_WIKI_DIR: wikiDir,
-        CODEWIKI_MCP_AUTHORITY: "unattended",
-      });
-    } finally {
-      await cleanup();
-    }
+    const { config } = await mcpTurn();
+    const servers = Object.values(
+      (config as { mcpServers: Record<string, { env: Record<string, string> }> }).mcpServers,
+    );
+    expect(servers).toHaveLength(1);
+    expect(servers[0].env).toMatchObject({
+      CODEWIKI_TARGET: cwd,
+      CODEWIKI_WIKI_DIR: wikiDir,
+      CODEWIKI_MCP_AUTHORITY: "unattended",
+    });
   });
 
   it("reports a failure when the agent cannot produce valid JSON", async () => {
@@ -477,7 +433,7 @@ describe("observeAskTool (COD-209)", () => {
   });
 
   it("names each failure the toolset answers, whatever its wording", async () => {
-    const toolset = buildAskToolset({ cwd, wikiDir });
+    const toolset = await askToolset();
     const observe = async (name: string, args: unknown) =>
       observeAskTool(await toolset.execute(name, JSON.stringify(args))).outcome;
 
@@ -525,7 +481,7 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     expect(prompt).toContain("A stale page is refreshed in place; a broken one asks for investigation.");
     // The tools stay available: the pack narrows the search, it does not replace it.
     expect(prompt).toContain("Use the tools for anything they lack.");
-    expect(agent.calls[0].opts.toolset).toBeDefined();
+    expect(agent.calls[0].opts.toolset?.definitions.length).toBeGreaterThan(0);
   });
 
   it("verifies a quote copied from a pack section across its paragraph break", async () => {
@@ -539,11 +495,11 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     expect(second).toBeDefined();
     // The tail of one paragraph and the head of the next, exactly as rendered.
     const quote = `${first.slice(-24)}\n\n${second.slice(0, 32)}`;
-    const { quotes } = await validateAskResponse(
-      { answer: "a", pages: [{ slug: "capacity-pool" }], quotes: [{ slug: "capacity-pool", quote }] },
-      { cwd, wikiDir },
-      poolMap(),
-    );
+    const { quotes } = await grounded({
+      answer: "a",
+      pages: [{ slug: "capacity-pool" }],
+      quotes: [{ slug: "capacity-pool", quote }],
+    });
     expect(quotes[0]?.verified).toBe(true);
   });
 
@@ -556,19 +512,15 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     // The fenced code leaves no trace in the passage, so the model sees these
     // two sentences as adjacent and the check has to agree.
     expect(item?.text).toBe("The pool is bounded by the configured limit.\n\nIt shrinks when idle.");
-    const { quotes } = await validateAskResponse(
-      {
-        answer: "a",
-        pages: [{ slug: "capacity-pool" }],
-        quotes: [
-          { slug: "capacity-pool", quote: "the configured limit. It shrinks when idle." },
-          // The code itself is never prose, so it cannot be quoted into the seam.
-          { slug: "capacity-pool", quote: "the configured limit. pool.grow(10); It shrinks" },
-        ],
-      },
-      { cwd, wikiDir },
-      poolMap(),
-    );
+    const { quotes } = await grounded({
+      answer: "a",
+      pages: [{ slug: "capacity-pool" }],
+      quotes: [
+        { slug: "capacity-pool", quote: "the configured limit. It shrinks when idle." },
+        // The code itself is never prose, so it cannot be quoted into the seam.
+        { slug: "capacity-pool", quote: "the configured limit. pool.grow(10); It shrinks" },
+      ],
+    });
     expect(quotes.map((q) => q.verified)).toEqual([true, false]);
   });
 
@@ -722,7 +674,6 @@ describe("runAskTurn with routing (COD-208)", () => {
     expect(built).toEqual([ROUTED_ASK_CONFIGURATION]);
     // One request per provider round: the routed attempt's one try is one request.
     expect(runtimePolicies).toEqual([ROUTED_RUNTIME_POLICY]);
-    expect(ROUTED_RUNTIME_POLICY).toEqual({ roundAttempts: 1 });
     expect(result).toMatchObject({ status: "answered", configuration: ROUTED_ASK_CONFIGURATION });
     expect(record.decision).toMatchObject({ route: "routed", reasons: ["eligible"] });
     expect(record.attempts).toEqual([

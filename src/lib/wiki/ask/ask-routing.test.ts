@@ -3,9 +3,7 @@ import {
   askQualityGate,
   askRoutingEnabled,
   awaitsRetrieval,
-  classifyQuestion,
   decideAskRoute,
-  DEFAULT_ASK_ROUTING_POLICY,
   FROZEN_ASK_CONFIGURATION,
   ROUTED_ASK_CONFIGURATION,
   type AskRoutingInput,
@@ -37,33 +35,39 @@ function input(overrides: Partial<AskRoutingInput> = {}): AskRoutingInput {
   };
 }
 
-describe("classifyQuestion", () => {
+/** The question's kinds and identifiers, as the decision reports them. */
+function classified(question: string) {
+  const { kinds, identifiers } = decideAskRoute(input({ question }), POLICY).features;
+  return { kinds, identifiers };
+}
+
+describe("question classification", () => {
   it("reads each kind from the question's own words", () => {
-    expect(classifyQuestion(LOCATE)).toEqual({ kinds: ["locate"], identifiers: 0 });
-    expect(classifyQuestion("Which function ranks the related Pages?").kinds).toEqual(["locate"]);
-    expect(classifyQuestion("What does `shouldCategorize` require by default?")).toEqual({
+    expect(classified(LOCATE)).toEqual({ kinds: ["locate"], identifiers: 0 });
+    expect(classified("Which function ranks the related Pages?").kinds).toEqual(["locate"]);
+    expect(classified("What does `shouldCategorize` require by default?")).toEqual({
       kinds: ["symbol"],
       identifiers: 1,
     });
-    expect(classifyQuestion("What happens when the pool is full?").kinds).toEqual(["behavior"]);
+    expect(classified("What happens when the pool is full?").kinds).toEqual(["behavior"]);
   });
 
   it("reports every kind a compound question carries", () => {
-    expect(classifyQuestion("What does `freshnessVerdict` recommend, and why?").kinds).toEqual(["behavior", "symbol"]);
-    expect(classifyQuestion("Tell me about the wiki.").kinds).toEqual([]);
-    expect(classifyQuestion("Where is `refreshPage` defined, and what does it return?").kinds).toEqual([
+    expect(classified("What does `freshnessVerdict` recommend, and why?").kinds).toEqual(["behavior", "symbol"]);
+    expect(classified("Tell me about the wiki.").kinds).toEqual([]);
+    expect(classified("Where is `refreshPage` defined, and what does it return?").kinds).toEqual([
       "locate",
       "symbol",
     ]);
     expect(
-      classifyQuestion(
+      classified(
         "Which function calls `planImpact`, and what does `selectEvidencePack` return when the budget is zero?",
       ).kinds,
     ).toEqual(["locate", "symbol"]);
   });
 
   it("keeps a locate question that only names the code it looks for as locate", () => {
-    expect(classifyQuestion("Where is the check in `save_page`?")).toEqual({ kinds: ["locate"], identifiers: 1 });
+    expect(classified("Where is the check in `save_page`?")).toEqual({ kinds: ["locate"], identifiers: 1 });
     // The study's locate questions, which name code and ask what it compares,
     // not what it does or returns.
     for (const question of [
@@ -72,14 +76,14 @@ describe("classifyQuestion", () => {
       "Where does an Area-scoped Planning run get the set of source files that belong to the Area, and is that set read from `.codewiki/.clusters.json`?",
       "When an expansion (`expandConcept`) and an MCP `save_page` create race to write a Page for the same concept, where is the duplicate check that actually prevents two Pages from being written?",
     ]) {
-      expect(classifyQuestion(question).kinds).toEqual(["locate"]);
+      expect(classified(question).kinds).toEqual(["locate"]);
     }
   });
 
   it("counts identifiers once each, backticked or shaped like code", () => {
-    expect(classifyQuestion("Does `waitForReady` call waitForReady() or loadOrBuildRoutingMap?").identifiers).toBe(2);
-    expect(classifyQuestion("Is it run() or `stop()`?").identifiers).toBe(2);
-    expect(classifyQuestion("What is MAX_TOOL_ROUNDS?").identifiers).toBe(1);
+    expect(classified("Does `waitForReady` call waitForReady() or loadOrBuildRoutingMap?").identifiers).toBe(2);
+    expect(classified("Is it run() or `stop()`?").identifiers).toBe(2);
+    expect(classified("What is MAX_TOOL_ROUNDS?").identifiers).toBe(1);
   });
 });
 
@@ -165,7 +169,6 @@ describe("decideAskRoute", () => {
     // At the 0.72 floor and above, it routes.
     expect(at(0.84, 0.728)).toMatchObject({ route: "routed", confidence: 0.72 });
     expect(at(0.84, 0.72)).toMatchObject({ route: "routed", confidence: 0.725 });
-    expect(DEFAULT_ASK_ROUTING_POLICY.minConfidence).toBe(0.72);
   });
 
   it("keeps confidence finite under zero thresholds", () => {
@@ -187,7 +190,8 @@ describe("decideAskRoute", () => {
   it("is deterministic, and the default policy routes no question without retrieval", () => {
     expect(JSON.stringify(decideAskRoute(input(), POLICY))).toBe(JSON.stringify(decideAskRoute(input(), POLICY)));
     expect(decideAskRoute(input({ retrieval: null })).route).toBe("fallback");
-    expect(DEFAULT_ASK_ROUTING_POLICY.maxTranscriptTurns).toBe(0);
+    // Nor a follow-up: the default policy routes first turns only.
+    expect(decideAskRoute(input({ transcriptTurns: 1 })).reasons).toContain("follow-up");
   });
 });
 

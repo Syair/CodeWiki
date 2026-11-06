@@ -205,7 +205,7 @@ const IDENTIFIER = /`[^`\n]+`|\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Za-z]+_[A-Za-z0-9
  * or requires ("where is X, and what does `foo` return?"): that half is a
  * symbol question, and the whole is mixed.
  */
-export function classifyQuestion(question: string): { kinds: QuestionKind[]; identifiers: number } {
+function classifyQuestion(question: string): { kinds: QuestionKind[]; identifiers: number } {
   const identifiers = new Set((question.match(IDENTIFIER) ?? []).map((m) => m.replace(/`/g, "").replace(/\(\)$/, ""))).size;
   const kinds: QuestionKind[] = [];
   if (LOCATE.test(question)) kinds.push("locate");
