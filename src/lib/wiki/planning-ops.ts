@@ -33,6 +33,7 @@
  */
 
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents/resolve";
+import { processGlobal } from "@/lib/util/process-global";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { roleOf } from "./schema";
 import { readPage } from "./read";
@@ -627,10 +628,10 @@ export async function resolvePlanningIntent(
  * the check, which closes that window.
  *
  * In-memory and unreplicated on purpose: one Node process owns a wiki
- * (ADR-0011), so a Set is the whole mutual exclusion — the same assumption the
- * run store itself rests on.
+ * (ADR-0011), so a process-global Set is the whole mutual exclusion — held
+ * where the run store holds its runs, since every route is its own bundle.
  */
-const preparingProjects = new Set<string>();
+const preparingProjects = processGlobal("planning.preparing", () => new Set<string>());
 
 /**
  * Start a Planning run: resolve the intent, then act on it. Everything that

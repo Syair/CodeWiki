@@ -61,8 +61,9 @@ describe("Planning throughput history", () => {
 
     const parsedFromDisk = JSON.parse(
       await readFile(planningRunHistoryPath(wikiDir), "utf8"),
-    ) as unknown[];
-    expect(parsedFromDisk).toHaveLength(1);
+    ) as { version: number; runs: unknown[] };
+    expect(parsedFromDisk.version).toBe(1);
+    expect(parsedFromDisk.runs).toHaveLength(1);
     expect(await readPlanningRunHistory(wikiDir)).toMatchObject([
       { runId: "run-1", status: "cancelled" },
     ]);
@@ -212,7 +213,7 @@ describe("Planning throughput history", () => {
     expect(raw).not.toContain("PRIVATE_TOKEN");
     expect(raw).not.toContain("Bearer");
     // The attribution itself did survive.
-    expect(raw).toContain('"stage": "scout"');
-    expect(raw).toContain('"read_file": 1');
+    expect(raw).toContain('"stage":"scout"');
+    expect(raw).toContain('"read_file":1');
   });
 });

@@ -1,35 +1,43 @@
-import { readFile } from "node:fs/promises";
-import { planningRunHistoryPath } from "./layout";
+import { z, type ZodType } from "zod";
+import { planningRunHistoryLockDir, planningRunHistoryPath } from "./layout";
 import type { PlanningRunSummary } from "./planning-throughput";
-import { atomicReplace } from "@/lib/fs/atomic-file";
+import { lenientArray, persistedState } from "./versioned-artifact";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 
 export const PLANNING_RUN_HISTORY_LIMIT = 20;
 
-function isSummary(value: unknown): value is PlanningRunSummary {
-  if (!value || typeof value !== "object") return false;
-  const summary = value as Partial<PlanningRunSummary>;
-  return (
-    typeof summary.runId === "string" &&
-    typeof summary.startedAt === "string" &&
-    typeof summary.finishedAt === "string" &&
-    (summary.status === "completed" ||
-      summary.status === "failed" ||
-      summary.status === "cancelled") &&
-    typeof summary.elapsedMs === "number"
-  );
+/** The fields every reader of a summary relies on; the counters pass through. */
+const SummarySchema = z.looseObject({
+  runId: z.string(),
+  startedAt: z.string(),
+  finishedAt: z.string(),
+  status: z.enum(["completed", "failed", "cancelled"]),
+  elapsedMs: z.number(),
+}) as unknown as ZodType<PlanningRunSummary>;
+
+const RunsSchema = lenientArray(SummarySchema).transform((runs) =>
+  runs.slice(0, PLANNING_RUN_HISTORY_LIMIT),
+);
+
+type RunHistoryFile = { runs: PlanningRunSummary[] };
+
+function historyState(wikiDir: string) {
+  return persistedState<RunHistoryFile>({
+    path: planningRunHistoryPath(wikiDir),
+    version: 1,
+    schema: z.object({ runs: RunsSchema }),
+    // The file was a bare array of summaries before it was versioned.
+    legacy: z.array(z.unknown()).pipe(RunsSchema).transform((runs) => ({ runs })),
+    empty: () => ({ runs: [] }),
+    lockDir: planningRunHistoryLockDir(wikiDir),
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
+  });
 }
 
 export async function readPlanningRunHistory(
   wikiDir: string,
 ): Promise<PlanningRunSummary[]> {
-  try {
-    const parsed = JSON.parse(await readFile(planningRunHistoryPath(wikiDir), "utf8")) as unknown;
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isSummary).slice(0, PLANNING_RUN_HISTORY_LIMIT);
-  } catch {
-    return [];
-  }
+  return (await historyState(wikiDir).read()).runs;
 }
 
 /**
@@ -61,16 +69,16 @@ export async function upsertPlanningRunHistory(
   wikiDir: string,
   incoming: PlanningRunSummary,
 ): Promise<PlanningRunSummary[]> {
-  const path = planningRunHistoryPath(wikiDir);
-  const history = await readPlanningRunHistory(wikiDir);
-  const summary = preserveTerminalStatus(
-    incoming,
-    history.find((item) => item.runId === incoming.runId),
-  );
-  const next = [summary, ...history.filter((item) => item.runId !== summary.runId)]
-    .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
-    .slice(0, PLANNING_RUN_HISTORY_LIMIT);
-  await ensureWikiCacheDir(wikiDir);
-  await atomicReplace(path, JSON.stringify(next, null, 2));
-  return next;
+  const { runs } = await historyState(wikiDir).update(({ runs: history }) => {
+    const summary = preserveTerminalStatus(
+      incoming,
+      history.find((item) => item.runId === incoming.runId),
+    );
+    return {
+      runs: [summary, ...history.filter((item) => item.runId !== summary.runId)]
+        .sort((a, b) => b.finishedAt.localeCompare(a.finishedAt))
+        .slice(0, PLANNING_RUN_HISTORY_LIMIT),
+    };
+  });
+  return runs;
 }

@@ -52,7 +52,6 @@ export type PlanningThroughputEvent =
       cacheHits?: number;
       discarded?: number;
       hiddenMs?: number;
-      foregroundWaitSavedMs?: number;
     };
 
 /** Pure event → counter mapping, so ordering can be tested without a run. */

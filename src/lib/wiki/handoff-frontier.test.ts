@@ -685,7 +685,7 @@ describe("persistence", () => {
     expect((await readHandoffFrontier(wikiDir)).entries).toEqual([]);
   });
 
-  it("drops a malformed entry, keeps its valid siblings, and repairs the file", async () => {
+  it("drops a malformed entry, keeps its valid siblings, and the next batch repairs the file", async () => {
     // ADR-0046: a corrupt file degrades to re-discovery, never to a crash — and
     // never to a *persistent* disablement. Before per-entry validation, one
     // entry missing `citedPaths` threw inside prepareFrontierBatch, was
@@ -725,15 +725,8 @@ describe("persistence", () => {
       expect(warn).toHaveBeenCalledTimes(1);
       expect(warn.mock.calls[0][0]).toContain("dropped 1 malformed entry");
 
-      // The damage is gone from disk, so the next read is clean and silent.
-      const onDisk = JSON.parse(await readFile(handoffFrontierPath(wikiDir), "utf8")) as HandoffFrontier;
-      expect(onDisk.entries.map((entry) => entry.id)).toEqual([valid.id]);
-      warn.mockClear();
-      await readHandoffFrontier(wikiDir);
-      expect(warn).not.toHaveBeenCalled();
-
-      // And the frontier still does its job: the counterpart slice observing
-      // the same edge closes the workflow into a boundary slice this batch.
+      // The frontier still does its job: the counterpart slice observing the
+      // same edge closes the workflow into a boundary slice this batch.
       const sources = new Map([
         [edge.from, "export const a = 1;"],
         [edge.to, "export const b = 2;"],
@@ -755,6 +748,14 @@ describe("persistence", () => {
       expect(error).not.toHaveBeenCalled();
       expect(flow.flowSlices.map((s) => s.kind)).toEqual(["boundary"]);
       expect(flow.flowSlices[0].seedGaps).toEqual([edge.to, edge.from].sort());
+
+      // And the batch's write left the damage behind, so the next read is
+      // clean and silent.
+      const onDisk = JSON.parse(await readFile(handoffFrontierPath(wikiDir), "utf8")) as HandoffFrontier;
+      expect(onDisk.entries.map((entry) => entry.id)).not.toContain(malformed.id);
+      warn.mockClear();
+      await readHandoffFrontier(wikiDir);
+      expect(warn).not.toHaveBeenCalled();
     } finally {
       warn.mockRestore();
       error.mockRestore();

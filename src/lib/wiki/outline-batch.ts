@@ -65,10 +65,8 @@ import {
   planGenerationGroups,
   type GroupedGenerationResult,
 } from "@/lib/wiki/grouped-generation";
-import {
-  transitionProposals,
-  type ProposalTransition,
-} from "@/lib/wiki/proposal-backlog";
+import { transitionProposals } from "@/lib/wiki/proposal-backlog";
+import type { ProposalTransition } from "@/lib/wiki/proposal-status";
 
 /**
  * Who every write of an outline batch acts for (ADR-0059). A batch runs only

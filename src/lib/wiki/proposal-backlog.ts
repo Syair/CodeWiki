@@ -1,12 +1,11 @@
-import { readFile } from "node:fs/promises";
+import { z, type ZodType } from "zod";
 import { sha256Hex, shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import { normalizeTitleKey } from "@/lib/util/title-key";
 import { findDuplicate } from "./expand";
 import { planningBacklogLockDir, planningBacklogPath } from "./layout";
-import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
-import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { lenientArray, persistedState } from "./versioned-artifact";
 import { activeDecisionFor } from "./planning-decisions";
 import { type PlanningDecision } from "./planning-contract";
 import type { PlanningSlice } from "./planning-slices";
@@ -23,14 +22,6 @@ import {
 } from "./proposal-status";
 import type { ScoutResult } from "./scout-schema";
 
-export {
-  BACKLOG_STATUSES,
-  canApply as canApplyProposalTransition,
-  TRANSITIONS as PROPOSAL_TRANSITIONS,
-  mayInvokeAgent,
-} from "./proposal-status";
-export type { ProposalBacklogStatus, ProposalTransition } from "./proposal-status";
-
 const PLANNING_BACKLOG_VERSION = 1;
 
 export type ProposalBacklogEntry = DraftPage & {
@@ -44,10 +35,7 @@ export type ProposalBacklogEntry = DraftPage & {
   forcedParent: string | null;
 };
 
-type BacklogFile = { version: number; entries: ProposalBacklogEntry[] };
 export type ProposalBacklogSourceReader = (path: string) => Promise<string>;
-
-const KNOWN_STATUSES = new Set<string>(BACKLOG_STATUSES);
 
 function stable(value: unknown): string {
   return sha256Hex(JSON.stringify(value));
@@ -85,94 +73,51 @@ function proposalBacklogId(proposal: EvidenceProposedPage): string {
   )}`;
 }
 
-/** A non-null, non-array object whose values are all strings — the shape of
- * every `*Hashes` map. `typeof null === "object"` is exactly the slip that let
- * `sourceHashes: null` through and made `Object.keys(null)` fail the whole
- * refresh, so the null and array cases are ruled out explicitly. */
-function isStringRecord(value: unknown): value is Record<string, string> {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    !Array.isArray(value) &&
-    Object.values(value).every((item) => typeof item === "string")
-  );
-}
-
-/** The evidence fields the invalidation pass dereferences without guards. */
-function isEvidenceShape(value: unknown): boolean {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
-  const evidence = value as Record<string, unknown>;
-  return (
-    Array.isArray(evidence.sourceSliceIds) &&
-    Array.isArray(evidence.targetFiles) &&
-    Array.isArray(evidence.nearbyPageIds) &&
-    Array.isArray(evidence.areaIds)
-  );
-}
+/** Every `*Hashes` map. A record schema rules out `null` and arrays —
+ * `typeof null === "object"` is exactly the slip that let `sourceHashes: null`
+ * through and made `Object.keys(null)` fail the whole refresh. */
+const HashesSchema = z.record(z.string(), z.string());
 
 /**
- * Per-entry structural check at the read boundary. An entry that fails is
- * dropped on its own — ADR-0035: backlog corruption loses cached work, never
- * fails the pass that would have re-validated its siblings.
+ * One entry, checked at the read boundary for the fields the invalidation pass
+ * dereferences without guards; the rest of the `DraftPage` passes through as
+ * written. An entry that fails is dropped on its own (`lenientArray`) —
+ * ADR-0035: backlog corruption loses cached work, never fails the pass that
+ * would have re-validated its siblings.
  */
-function isEntry(value: unknown): value is ProposalBacklogEntry {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const entry = value as Partial<ProposalBacklogEntry>;
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.title === "string" &&
-    typeof entry.topic === "string" &&
-    typeof entry.status === "string" &&
-    KNOWN_STATUSES.has(entry.status) &&
-    Array.isArray(entry.sourceFiles) &&
-    entry.sourceFiles.every((path) => typeof path === "string") &&
-    Array.isArray(entry.candidate_references) &&
-    isEvidenceShape(entry.evidence) &&
-    isStringRecord(entry.sourceHashes) &&
-    isStringRecord(entry.sliceEvidenceHashes) &&
-    isStringRecord(entry.localEvidenceHashes)
-  );
+const EntrySchema = z.looseObject({
+  id: z.string(),
+  title: z.string(),
+  topic: z.string(),
+  status: z.enum(BACKLOG_STATUSES as [ProposalBacklogStatus, ...ProposalBacklogStatus[]]),
+  sourceFiles: z.array(z.string()),
+  candidate_references: z.array(z.unknown()),
+  evidence: z.looseObject({
+    sourceSliceIds: z.array(z.unknown()),
+    targetFiles: z.array(z.unknown()),
+    nearbyPageIds: z.array(z.unknown()),
+    areaIds: z.array(z.unknown()),
+  }),
+  sourceHashes: HashesSchema,
+  sliceEvidenceHashes: HashesSchema,
+  localEvidenceHashes: HashesSchema,
+}) as unknown as ZodType<ProposalBacklogEntry>;
+
+type BacklogFile = { entries: ProposalBacklogEntry[] };
+
+function backlogState(wikiDir: string) {
+  return persistedState<BacklogFile>({
+    path: planningBacklogPath(wikiDir),
+    version: PLANNING_BACKLOG_VERSION,
+    schema: z.object({ entries: lenientArray(EntrySchema) }),
+    empty: () => ({ entries: [] }),
+    lockDir: planningBacklogLockDir(wikiDir),
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
+  });
 }
 
 export async function readProposalBacklog(wikiDir: string): Promise<ProposalBacklogEntry[]> {
-  try {
-    const parsed = JSON.parse(await readFile(planningBacklogPath(wikiDir), "utf8")) as BacklogFile;
-    if (parsed.version !== PLANNING_BACKLOG_VERSION || !Array.isArray(parsed.entries)) return [];
-    return parsed.entries.filter(isEntry);
-  } catch {
-    return [];
-  }
-}
-
-const writes = new Map<string, Promise<unknown>>();
-
-async function writeBacklogFile(wikiDir: string, entries: ProposalBacklogEntry[]): Promise<void> {
-  await ensureWikiCacheDir(wikiDir);
-  await atomicReplace(
-    planningBacklogPath(wikiDir),
-    JSON.stringify({ version: PLANNING_BACKLOG_VERSION, entries } satisfies BacklogFile, null, 2),
-  );
-}
-
-/**
- * Serialize a backlog read-modify-write against a per-path Promise chain and a
- * cross-process directory lock. The *read* has to happen inside `work` —
- * every writer here replaces the whole `entries` array, so a snapshot taken
- * before either guard would silently overwrite whatever landed while it
- * waited. Expensive preparation belongs outside; only the merge belongs here.
- */
-async function enqueueBacklogWrite<T>(wikiDir: string, work: () => Promise<T>): Promise<T> {
-  const path = planningBacklogPath(wikiDir);
-  const prior: Promise<unknown> = writes.get(path) ?? Promise.resolve();
-  const next = prior.catch(() => {}).then(() =>
-    withCrossProcessLock(planningBacklogLockDir(wikiDir), work),
-  );
-  writes.set(path, next);
-  try {
-    return await next;
-  } finally {
-    if (writes.get(path) === next) writes.delete(path);
-  }
+  return (await backlogState(wikiDir).read()).entries;
 }
 
 export async function persistMergedProposals(input: {
@@ -212,7 +157,7 @@ export async function persistMergedProposals(input: {
   const sourceSnapshot = await hashSliceFiles(sourceFiles, readSourceFile);
 
   // Hashing all proposal source files is slow, so it runs *once* outside the
-  // write queue; only the merge below is serialized against other writers.
+  // update; only the merge below is serialized against other writers.
   // Each proposal receives a projection of this operation-local snapshot.
   for (const { id, proposal, sourceSlices, sourceFiles } of prepared) {
     const sourceHashes = sourceHashesFor(sourceSnapshot, sourceFiles);
@@ -250,14 +195,12 @@ export async function persistMergedProposals(input: {
     freshById.set(id, entry);
   }
 
-  await enqueueBacklogWrite(input.wikiDir, async () => {
-    const byId = new Map(
-      (await readProposalBacklog(input.wikiDir)).map((entry) => [entry.id, entry]),
-    );
+  await backlogState(input.wikiDir).update(({ entries }) => {
+    const byId = new Map(entries.map((entry) => [entry.id, entry]));
     for (const [id, entry] of freshById) {
       byId.set(id, { ...entry, createdAt: byId.get(id)?.createdAt ?? entry.createdAt });
     }
-    await writeBacklogFile(input.wikiDir, [...byId.values()]);
+    return { entries: [...byId.values()] };
   });
   return [...draftsById.values()];
 }
@@ -478,10 +421,9 @@ export async function transitionProposalBacklog(
   now = new Date().toISOString(),
 ): Promise<ProposalTransitionResult> {
   if (moves.length === 0) return { applied: [], refused: [] };
-  return enqueueBacklogWrite(wikiDir, async () => {
-    const entries = await readProposalBacklog(wikiDir);
+  const result: ProposalTransitionResult = { applied: [], refused: [] };
+  await backlogState(wikiDir).update(({ entries }) => {
     const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    const result: ProposalTransitionResult = { applied: [], refused: [] };
     let changed = false;
     for (const move of moves) {
       const entry = byId.get(move.id);
@@ -514,9 +456,9 @@ export async function transitionProposalBacklog(
       entry.updatedAt = now;
       changed = true;
     }
-    if (changed) await writeBacklogFile(wikiDir, entries);
-    return result;
+    return changed ? { entries } : undefined;
   });
+  return result;
 }
 
 /** Apply one transition to several entries. */

@@ -67,7 +67,6 @@ describe("throughput events", () => {
       cacheHits: 1,
       discarded: 1,
       hiddenMs: 900,
-      foregroundWaitSavedMs: 900,
     });
 
     expect(throughput).toMatchObject({
@@ -81,7 +80,6 @@ describe("throughput events", () => {
       speculativeCacheHits: 1,
       speculativeDiscarded: 1,
       hiddenPlanningMs: 900,
-      foregroundWaitSavedMs: 900,
     });
     expect(throughput.phaseDurationsMs.coverage).toBe(250);
   });

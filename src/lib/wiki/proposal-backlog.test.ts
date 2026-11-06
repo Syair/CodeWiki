@@ -116,6 +116,32 @@ describe("proposal backlog persistence", () => {
     expect(await readProposalBacklog(wikiDir)).toEqual([]);
   });
 
+  it("reads a backlog in the layout earlier versions wrote", async () => {
+    const a = slice("area:a", "src/a.ts", "src/a-context.ts");
+    const [draft] = await persistMergedProposals({
+      cwd,
+      wikiDir,
+      proposals: [proposal("Auth flow", a.id, "src/a.ts")],
+      scouts: [scout(a.id)],
+      slices: [a],
+    });
+    // Pretty-printed with `version` first: the bytes on users' machines.
+    const entries = await readProposalBacklog(wikiDir);
+    await writeFile(
+      planningBacklogPath(wikiDir),
+      JSON.stringify({ version: 1, entries }, null, 2),
+      "utf8",
+    );
+
+    expect((await readProposalBacklog(wikiDir)).map((entry) => entry.id)).toEqual([draft.id]);
+  });
+
+  it("refuses to read an unreadable backlog as empty", async () => {
+    // Read as "no proposals", the next write would replace every entry.
+    await mkdir(planningBacklogPath(wikiDir), { recursive: true });
+    await expect(readProposalBacklog(wikiDir)).rejects.toMatchObject({ code: "EISDIR" });
+  });
+
   it("drops one damaged entry and still refreshes its siblings", async () => {
     // ADR-0035: corruption loses cached work, never fails the pass. A
     // `sourceHashes: null` entry used to pass the validator (typeof null is
