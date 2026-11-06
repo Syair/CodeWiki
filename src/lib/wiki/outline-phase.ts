@@ -6,7 +6,7 @@
  * singleton; this module holds only the *rules*: which phases exist, which
  * `from → to` moves are legal, and which phases are terminal. Keeping it pure
  * makes the transition table unit-testable without touching the store, and
- * gives `transitionPhase` (the store) and the ops (`outline-ops.ts`) one source
+ * gives `transitionPhase` (the store) and the ops (`planning-ops.ts`) one source
  * of truth for legality — before this the legal `from` set was an `expectedFrom`
  * array copied into nine `transitionPhase` call sites.
  */

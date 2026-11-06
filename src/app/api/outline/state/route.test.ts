@@ -12,7 +12,7 @@ const registry = vi.hoisted(() => ({
   getCurrentProject: vi.fn(),
 }));
 
-const ops = vi.hoisted(() => ({ planningSnapshot: vi.fn() }));
+const ops = vi.hoisted(() => ({ publicSnapshot: vi.fn() }));
 
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
@@ -20,7 +20,7 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 
-vi.mock("@/lib/wiki/planning-ops", () => ({ planningSnapshot: ops.planningSnapshot }));
+vi.mock("@/lib/wiki/outline-state", () => ({ publicSnapshot: ops.publicSnapshot }));
 
 const { GET } = await import("./route");
 
@@ -33,7 +33,7 @@ beforeEach(() => {
   registry.getProjectByPath.mockImplementation(async (path: string) =>
     path === REGISTERED.path ? REGISTERED : null,
   );
-  ops.planningSnapshot.mockReturnValue({ phase: "idle" });
+  ops.publicSnapshot.mockReturnValue({ phase: "idle" });
 });
 
 describe("GET /api/outline/state", () => {
@@ -44,7 +44,7 @@ describe("GET /api/outline/state", () => {
     const res = await GET(get("?cwd=/not/a/project"));
 
     expect(res.status).toBe(409);
-    expect(ops.planningSnapshot).not.toHaveBeenCalled();
+    expect(ops.publicSnapshot).not.toHaveBeenCalled();
   });
 
   it("serves the current project's snapshot when no cwd is given", async () => {
@@ -52,18 +52,18 @@ describe("GET /api/outline/state", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ phase: "idle" });
-    expect(ops.planningSnapshot).toHaveBeenCalledWith(REGISTERED.path);
+    expect(ops.publicSnapshot).toHaveBeenCalledWith(REGISTERED.path);
   });
 
   it("honours a ?cwd that names a registered project", async () => {
     const res = await GET(get(`?cwd=${encodeURIComponent(REGISTERED.path)}`));
 
     expect(res.status).toBe(200);
-    expect(ops.planningSnapshot).toHaveBeenCalledWith(REGISTERED.path);
+    expect(ops.publicSnapshot).toHaveBeenCalledWith(REGISTERED.path);
   });
 
   it("serves a phase-only representation with a distinct strong ETag", async () => {
-    ops.planningSnapshot.mockReturnValue({
+    ops.publicSnapshot.mockReturnValue({
       phase: "outlining",
       updatedAt: "2026-08-14T00:00:00.000Z",
       draftPages: [{ id: "draft-1" }],
@@ -87,7 +87,7 @@ describe("GET /api/outline/state", () => {
   });
 
   it("keeps ETags stable for an unchanged representation and changes them with its payload", async () => {
-    ops.planningSnapshot.mockReturnValue({ phase: "idle", detail: "first" });
+    ops.publicSnapshot.mockReturnValue({ phase: "idle", detail: "first" });
     const first = await GET(get());
     const firstTag = first.headers.get("ETag");
     const unchanged = await GET(
@@ -97,18 +97,18 @@ describe("GET /api/outline/state", () => {
     expect(unchanged.headers.get("ETag")).toBe(firstTag);
     expect(await unchanged.text()).toBe("");
 
-    ops.planningSnapshot.mockReturnValue({ phase: "idle", detail: "changed" });
+    ops.publicSnapshot.mockReturnValue({ phase: "idle", detail: "changed" });
     const changed = await GET(get());
     expect(changed.status).toBe(200);
     expect(changed.headers.get("ETag")).not.toBe(firstTag);
   });
 
   it("does not change the phase ETag when only full-state fields change", async () => {
-    ops.planningSnapshot.mockReturnValue({ phase: "idle", detail: "first" });
+    ops.publicSnapshot.mockReturnValue({ phase: "idle", detail: "first" });
     const first = await GET(get("?fields=phase"));
     const firstTag = first.headers.get("ETag");
 
-    ops.planningSnapshot.mockReturnValue({ phase: "idle", detail: "changed" });
+    ops.publicSnapshot.mockReturnValue({ phase: "idle", detail: "changed" });
     const unchanged = await GET(
       get("?fields=phase", { headers: { "If-None-Match": firstTag! } }),
     );

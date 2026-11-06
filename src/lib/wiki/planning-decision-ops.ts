@@ -1,30 +1,22 @@
-/** Write-first operations for durable personal Planning decisions. */
+/**
+ * Write-first operations for durable personal Planning decisions, answered in
+ * the Planning result vocabulary and re-exported by `planning-ops`, the one
+ * module Planning's adapters import.
+ */
 
 import {
   clearPlanningDecisions,
   removePlanningDecision,
   savePlanningDecision,
 } from "./planning-decision-store";
-import {
-  getState,
-  patchState,
-  publicSnapshot,
-  removeDraftPage,
-  type OutlineStateSnapshot,
-} from "./outline-state";
+import { getState, patchState, removeDraftPage } from "./outline-state";
+import { fail, ok, type PlanningResult } from "./planning-result";
 import { makePlanningDecision } from "./planning-decisions";
 import { type PlanningDecisionReason } from "./planning-contract";
 import { buildRoutingMap, type RoutingMap } from "./routing-map";
 
-type DecisionResult =
-  | { ok: true; snapshot: OutlineStateSnapshot }
-  | {
-      ok: false;
-      error: { code: "bad-request" | "not-found" | "conflict" | "internal"; message: string };
-    };
-
-/** Redaction lives in `outline-state`; this is only the local name for it. */
-const snapshot = publicSnapshot;
+const reason = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 function mapForDecision(cwd: string): RoutingMap {
   const prepared = getState(cwd).preparedRun;
@@ -36,31 +28,22 @@ export async function hidePlanningProposal(input: {
   pageId: string;
   reason: PlanningDecisionReason;
   matchedPageId?: string;
-}): Promise<DecisionResult> {
+}): Promise<PlanningResult> {
   const state = getState(input.cwd);
   if (state.phase !== "review") {
-    return {
-      ok: false,
-      error: { code: "conflict", message: `Cannot record a decision in phase "${state.phase}".` },
-    };
+    return fail("conflict", `Cannot record a decision in phase "${state.phase}".`);
   }
   const proposal = state.draftPages.find((page) => page.id === input.pageId);
   if (!proposal) {
-    return { ok: false, error: { code: "not-found", message: "Proposal not found." } };
+    return fail("not-found", "Proposal not found.");
   }
   const map = mapForDecision(input.cwd);
   if (input.reason === "duplicate") {
     if (!input.matchedPageId) {
-      return {
-        ok: false,
-        error: { code: "bad-request", message: "Already covered requires an existing Page." },
-      };
+      return fail("bad-request", "Already covered requires an existing Page.");
     }
     if (!map.pages.some((page) => page.id === input.matchedPageId)) {
-      return {
-        ok: false,
-        error: { code: "bad-request", message: "The matched existing Page no longer exists." },
-      };
+      return fail("bad-request", "The matched existing Page no longer exists.");
     }
   }
   const decision = makePlanningDecision({
@@ -72,13 +55,7 @@ export async function hidePlanningProposal(input: {
     // Persist before hiding: a failed store write must leave review unchanged.
     await savePlanningDecision(input.cwd, decision);
   } catch (error) {
-    return {
-      ok: false,
-      error: {
-        code: "internal",
-        message: `Could not save the decision: ${error instanceof Error ? error.message : String(error)}`,
-      },
-    };
+    return fail("internal", `Could not save the decision: ${reason(error)}`);
   }
   removeDraftPage(input.cwd, input.pageId);
   // Read the decision lists *after* the store write, never from the value
@@ -95,23 +72,17 @@ export async function hidePlanningProposal(input: {
     ],
     hiddenDraftPages: { ...settled.hiddenDraftPages, [decision.key]: proposal },
   });
-  return { ok: true, snapshot: snapshot(input.cwd) };
+  return ok(input.cwd);
 }
 
 export async function restorePlanningDecision(input: {
   cwd: string;
   key: string;
-}): Promise<DecisionResult> {
+}): Promise<PlanningResult> {
   try {
     await removePlanningDecision(input.cwd, input.key);
   } catch (error) {
-    return {
-      ok: false,
-      error: {
-        code: "internal",
-        message: `Could not restore the decision: ${error instanceof Error ? error.message : String(error)}`,
-      },
-    };
+    return fail("internal", `Could not restore the decision: ${reason(error)}`);
   }
   const state = getState(input.cwd);
   const restored = state.hiddenDraftPages[input.key];
@@ -126,22 +97,16 @@ export async function restorePlanningDecision(input: {
       ? { draftPages: [...state.draftPages, restored] }
       : {}),
   });
-  return { ok: true, snapshot: snapshot(input.cwd) };
+  return ok(input.cwd);
 }
 
 export async function clearAllPlanningDecisions(input: {
   cwd: string;
-}): Promise<DecisionResult> {
+}): Promise<PlanningResult> {
   try {
     await clearPlanningDecisions(input.cwd);
   } catch (error) {
-    return {
-      ok: false,
-      error: {
-        code: "internal",
-        message: `Could not clear decisions: ${error instanceof Error ? error.message : String(error)}`,
-      },
-    };
+    return fail("internal", `Could not clear decisions: ${reason(error)}`);
   }
   const state = getState(input.cwd);
   const restored = Object.values(state.hiddenDraftPages).filter(
@@ -152,5 +117,5 @@ export async function clearAllPlanningDecisions(input: {
     hiddenDraftPages: {},
     draftPages: [...state.draftPages, ...restored],
   });
-  return { ok: true, snapshot: snapshot(input.cwd) };
+  return ok(input.cwd);
 }

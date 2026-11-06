@@ -1,11 +1,11 @@
 /**
  * The one result-and-error vocabulary every Planning operation answers in.
  *
- * It lives in its own module because both halves of Planning need it — the
- * lifecycle ops (`planning-lifecycle`) and the entry points (`planning-ops`) —
- * and `planning-ops` re-exports the lifecycle ops, so putting the vocabulary in
- * either one would close an import cycle at runtime. A third module keeps the
- * graph acyclic: result <- lifecycle <- ops.
+ * It lives in its own module because both Planning op modules answer in it —
+ * `planning-ops` and the decision ops beside their store
+ * (`planning-decision-ops`) — and `planning-ops` re-exports the decision ops,
+ * so putting the vocabulary in either one would close an import cycle at
+ * runtime. A third module keeps the graph acyclic: result <- decisions <- ops.
  *
  * Before ADR-0034's consolidation these types existed twice, once per module,
  * under two names for the same union (`OpErrorCode` / `PlanningErrorCode`). The

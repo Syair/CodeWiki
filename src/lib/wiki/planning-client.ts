@@ -29,7 +29,7 @@ import type { CoveragePlanResult } from "./coverage-result";
 import type { OutlinePhase } from "./outline-phase";
 import type { OutlineStateSnapshot, PlanningIntent } from "./outline-state";
 import type { PlanningBatchPreset } from "./planning-queue";
-import type { EditAction } from "./planning-lifecycle";
+import type { EditAction } from "./planning-ops";
 
 /* ------------------------------------------------------------------------ */
 /* Mutations — every one answers with the snapshot it produced.               */
