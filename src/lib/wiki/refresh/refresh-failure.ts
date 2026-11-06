@@ -59,9 +59,8 @@ export type RefreshFailure = Exclude<
 
 /**
  * Why a refresh wrote nothing. Exhaustive over the statuses, so a new refusal
- * fails the build here instead of falling through to another status's words:
- * each surface once carried its own chain of conditionals ending in "was not
- * found", and a status neither chain named read as a missing Page.
+ * fails the build here instead of falling through to another status's words
+ * (reading as a missing Page, say).
  */
 export function refreshFailureMessage(outcome: RefreshFailure, confirmHint?: string): string {
   switch (outcome.status) {

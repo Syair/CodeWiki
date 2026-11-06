@@ -1,14 +1,11 @@
 /**
- * Reusable per-page generation pipeline. Extracted from the original
- * `/api/generate/page` route so it can be driven from both:
+ * Reusable per-page generation pipeline, driven both by the process-owned
+ * generation run (`gen-run`, one Page from a modal, or regen from the reader)
+ * and by the outline-pass batch runner (many pages in parallel).
  *
- *   - the HTTP route (one page from the New-page modal, or regen from the
- *     reader)
- *   - the outline-pass batch runner (many pages in parallel)
- *
- * The function does not know about SSE — it surfaces phase changes via a
- * caller-supplied `onEvent` callback. The HTTP route adapts those into
- * `data:` frames; the batch runner pipes them into per-page state updates.
+ * It knows no transport: phase changes surface through a caller-supplied
+ * `onEvent` callback, which the run folds into its snapshot and the batch
+ * runner into per-page state.
  *
  * Validation discipline (one retry on validation failure) is preserved per
  * ADR-0007. Slug resolution + atomic write happens here; the route layer
@@ -202,12 +199,10 @@ export type GenerateExecutionOptions = GenerateOptions & {
 
 /**
  * The claimed target of an in-place regeneration: one read of the existing
- * Page, taken under the wiki write lock (COD-174).
- *
- * It used to be three separate reads — parent validation, the reformat prompt,
- * and identity re-stamping each opened the file again — so a concurrent write
- * landing between them could have the parent checked against one revision and
- * the id salvaged from another. One snapshot answers all three.
+ * Page, taken under the wiki write lock (COD-174). Parent validation, the
+ * reformat prompt and identity re-stamping all read this one snapshot, so a
+ * concurrent write cannot have the parent checked against one revision and
+ * the id salvaged from another.
  */
 export type RegenTarget = {
   slug: string;
@@ -872,11 +867,6 @@ async function runGenerationEngine(
   // that was already persisted. A bootstrap Area carries an explicit
   // jurisdiction ledger, and only that code-owned marker may mint Area status.
   //
-  // This branches on the type the Agent actually *emitted*, never the one the
-  // caller requested: they routinely differ — Expansion passes no type at all —
-  // and an `overview` whose role is left implicit infers Area. Asking about
-  // `opts.type` here would let an Agent mint structural Area status simply by
-  // writing `type: overview` into a page nobody asked to be an overview.
   // This branches on the type the Agent actually *emitted*, never the one the
   // caller requested: they routinely differ — Expansion passes no type at all —
   // and an `overview` whose role is left implicit infers Area. Asking about

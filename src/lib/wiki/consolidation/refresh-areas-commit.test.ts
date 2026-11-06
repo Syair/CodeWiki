@@ -2,9 +2,9 @@
  * Refresh Areas as one core operation (COD-173).
  *
  * Name validation, the live-source recheck against the reviewed token, the
- * structural write, and the Coverage the wiki ends up with used to be a recipe
- * spelled out in the HTTP handler. These cover the sequencing that recipe
- * encoded — what runs before what, and what a refusal costs — without HTTP.
+ * structural write, and the Coverage the wiki ends up with are one sequence.
+ * These cover it — what runs before what, and what a refusal costs — without
+ * HTTP.
  *
  * Only the Coverage graph is faked: it reads the real repository, which a temp
  * fixture does not have. The plan builder, the write, and the Coverage

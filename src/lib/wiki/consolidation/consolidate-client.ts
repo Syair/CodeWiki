@@ -1,14 +1,11 @@
 /**
  * Browser transport for the Consolidation surface (ADR-0015 / ADR-0030).
  *
- * `/api/consolidate` is one endpoint with six operations, and three unrelated
- * clients had each rebuilt it by hand: Standard Consolidation, Refresh Areas,
- * and the reader's manual Organize modal all spelled out the same `fetch`,
- * the same `Content-Type` header, the same `op` discriminator, and their own
- * guesses at the response shape. A route contract change had three places to
- * miss.
+ * `/api/consolidate` is one endpoint with six operations, called by three
+ * unrelated clients: Standard Consolidation, Refresh Areas, and the reader's
+ * manual Organize modal.
  *
- * This is that contract, once — named per operation, typed from the same lib
+ * This is its contract, once — named per operation, typed from the same lib
  * types the route returns, and never throwing (every outcome is an
  * `ActionResult`, so the callers' error banners stay the single failure path).
  * It mirrors `page-refresh-client` / `gen-run-client`: the endpoint and its

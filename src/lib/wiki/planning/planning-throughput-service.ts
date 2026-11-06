@@ -1,14 +1,9 @@
 /**
  * The planning-throughput operation (COD-181).
  *
- * Throughput has three concerns that used to be spread across the callers:
- * mutating the in-memory run state, inferring the terminal status of a run,
- * and persisting the run summary to history. Every caller reimplemented the
- * last two — eight three-line forwarders in `outline-state.ts` that each did
- * `getState` → `record*` → `updatedAt`, and seven copies of the same
- * `try { persist } catch { console.error }` block.
- *
- * Here they are one thing. Callers report a *named event*; this module decides
+ * Throughput has three concerns: mutating the in-memory run state, inferring
+ * the terminal status of a run, and persisting the run summary to history.
+ * Callers report a *named event*; this module decides
  * what that means for the run's counters, whether the run is finished, and
  * what happens when history cannot be written.
  */
@@ -129,8 +124,7 @@ export function inferPlanningRunStatus(
  * The failure policy lives here rather than at each call site. History is a
  * derived record of runs the user already saw complete, so a write failure must
  * not fail the planning operation that reported it — it is logged and the
- * summary still returns. Every caller made that same choice by hand; now the
- * choice has one home and a `context` tag so the log still says who reported.
+ * summary still returns. A `context` tag keeps the log saying who reported.
  */
 export async function persistPlanningThroughput(input: {
   projectPath: string;

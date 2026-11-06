@@ -243,9 +243,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       const byId = new Map(docs.map((d) => [d.id, d]));
       // CAT_COV kept its id, refreshed its title.
       expect(byId.get("CAT_COV")!.data.title).toBe("Coverage & planning");
-      // CAT_OLD was deleted.
       expect(byId.has("CAT_OLD")).toBe(false);
-      // The moved and the new areas are filed correctly.
       expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
       expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
 

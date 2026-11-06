@@ -5,10 +5,10 @@
  * ADR-0038 gives each status a meaning and, crucially, an answer to "may this
  * entry invoke an Agent?". Four writers move entries between them — the
  * Planning lifecycle on approval, the batch runner on start/finish/failure,
- * the read-time revalidation pass, and restart recovery — and each used to
- * assign a status directly. A status is not a decision, though: `ready` written
- * over a `generating` entry is recovery when the run really is gone and a lost
- * Page when it is not, and nothing in an assignment distinguishes the two.
+ * the read-time revalidation pass, and restart recovery. A status is not a
+ * decision, though: `ready` written over a `generating` entry is recovery when
+ * the run really is gone and a lost Page when it is not, and nothing in an
+ * assignment distinguishes the two.
  *
  * So the writers name a *transition* and this table decides whether it is
  * legal from where the entry actually is. `proposal-backlog.ts` applies them
@@ -67,8 +67,8 @@ export type ProposalTransition =
  * The ADR-0038 legality table: `from` is the complete set of statuses the move
  * is legal from, `to` is where it lands.
  *
- * Two shapes of rule are worth reading closely, because they are the ones that
- * were unenforceable while writers assigned statuses directly:
+ * Two shapes of rule are worth reading closely, because no writer assigning a
+ * status directly could enforce them:
  *
  * **The generation cycle is linear.** `approve → start → complete` with one
  * branch back (`fail` returns `generating` to `approved`, never to `ready` —

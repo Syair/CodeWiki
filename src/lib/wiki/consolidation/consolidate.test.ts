@@ -264,7 +264,7 @@ describe("proposeConsolidation", () => {
   it("never re-parents an orphan under its own descendant (single-op cycle)", () => {
     // Root P owns child D. D's refs are a superset of P's, so P's best subset-
     // match is D — but D sits below P, so P→D would close a cycle. The edge
-    // must be dropped, not proposed (else applyReparent's guard fails the op).
+    // must be dropped, not proposed (else applyReparentToPages's guard fails the op).
     const m = buildRoutingMap([
       page("ID_P", "p", "P", "module", ["p/a.ts"]),
       { ...page("ID_D", "d", "D", "flow", ["p/a.ts", "p/b.ts"]), parent: "ID_P" },

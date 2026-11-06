@@ -1,16 +1,11 @@
 /**
  * In-place Page regeneration (COD-174).
  *
- * Regeneration and fresh generation used to be the same function with an
- * `overwriteSlug` flag: the flag selected which of two jobs ran, and an
- * omitted argument was the difference between authoring a Page and replacing
- * one. That let fresh generation overwrite an existing Page, and it made the
- * regeneration path read its target three separate times — once to validate
- * the parent, once to build the repair prompt, once to re-stamp identity —
- * with a concurrent write able to land between any two of them.
- *
- * Here the target is **claimed** once, under the wiki write lock, and every
- * later decision reads that one snapshot. What regeneration preserves is
+ * A separate operation from fresh generation, not a flag on it, so fresh
+ * generation can never overwrite an existing Page. The target is **claimed**
+ * once, under the wiki write lock, and every later decision (parent
+ * validation, the repair prompt, identity re-stamping) reads that one
+ * snapshot, so no concurrent write can land between them. What regeneration preserves is
  * exactly what identity means for a Page: its immutable `id` (and with it every
  * inbound CrossLink), its Parent, its Role, its Provenance, and its Purpose.
  * Re-parenting belongs to Consolidation, not to a content rewrite.

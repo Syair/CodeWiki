@@ -286,7 +286,6 @@ function areaMembership(map: RoutingMap): {
   return { areaByFile, titleById };
 }
 
-/** Adjacency for one-hop context lookups, both directions. */
 /** One-hop neighbours (both directions) of a seed set, seeds excluded, sorted. */
 function oneHopContext(
   seeds: readonly string[],

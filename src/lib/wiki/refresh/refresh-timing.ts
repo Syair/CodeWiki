@@ -2,9 +2,8 @@
  * Per-phase timing for **Page refresh** runs (ADR-0039), persisted beside the
  * generation run reports (ADR-0056) with the same retention.
  *
- * A refresh run used to report one in-memory `elapsedMs` and nothing else, so
- * there was no history to say where a slow bulk refresh spent its time. This
- * records, per run and per grouped Agent call:
+ * So a slow bulk refresh can say where its time went, this records, per run and
+ * per grouped Agent call:
  *
  *   - `prepare`  — reading the Page, snapshotting source, the drift probe and
  *     evidence assembly (and, at run level, resolving the Freshness anchor);

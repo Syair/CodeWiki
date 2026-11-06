@@ -42,8 +42,8 @@ function orderedCandidates(input: {
   }
   // Keep focused Pages intelligible by including their ancestor chain. The walk
   // is the shared cycle-safe one (COD-199): a self-parented or looping Page is
-  // ordinary corrupt input here, and this loop used to hang the whole Planning
-  // start on it rather than degrade.
+  // ordinary corrupt input here, and must degrade rather than hang the whole
+  // Planning start.
   for (const id of [...focusIds]) {
     for (const ancestor of forest.ancestors(id)) focusIds.add(ancestor.id);
   }

@@ -307,9 +307,7 @@ function plausiblyOverlapsCurrentWiki(entry: ProposalBacklogEntry, map: RoutingM
  * Page or Area being written, so it cannot answer the questions the statuses
  * actually turn on — "is every target file still a gap?", "does the current
  * Routing map already hold this title?" — and an entry it missed would be
- * corrected by this pass anyway. Two such predicates once lived here as
- * exported twins of `plausiblyOverlapsCurrentWiki`; nothing but their own test
- * ever called them, and they are gone (COD-178). Statuses change here.
+ * corrected by this pass anyway. Statuses change here.
  */
 export async function refreshProposalBacklog(input: {
   cwd: string;
@@ -328,9 +326,9 @@ export async function refreshProposalBacklog(input: {
   const now = input.now ?? new Date().toISOString();
   // Re-hashing every entry's source files is slow, so it runs against a
   // snapshot taken outside the write queue. Only the *statuses* it derives are
-  // carried into the queue and re-applied to a freshly read array there — the
-  // whole-array write this used to do dropped anything a concurrent
-  // `persistMergedProposals` had added while the hashing ran.
+  // carried into the queue and re-applied to a freshly read array there, so
+  // nothing a concurrent `persistMergedProposals` adds while the hashing runs
+  // is dropped.
   // Release phantom Agent claims first, so the derivation below sees the
   // status a stranded entry actually rests in rather than a `generating` no
   // runner will ever answer. Usually a no-op and always cheap: it moves only

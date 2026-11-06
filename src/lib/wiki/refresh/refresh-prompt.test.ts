@@ -15,7 +15,7 @@ describe("groupedRefreshPrompt", () => {
   /**
    * `extractGroupedRefreshProposals` requires the manifest and the per-slug
    * delimiters before it will attribute a proposal to a Page, so this header is
-   * what keeps one Page's edits off another. Pinned verbatim now that it is
+   * what keeps one Page's edits off another. Pinned verbatim because it is
    * emitted by the shared `groupedResponseContract`.
    */
   it("opens with the manifest contract and embeds each single-Page prompt", () => {

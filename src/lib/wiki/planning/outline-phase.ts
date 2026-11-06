@@ -7,8 +7,7 @@
  * `from → to` moves are legal, and which phases are terminal. Keeping it pure
  * makes the transition table unit-testable without touching the store, and
  * gives `transitionPhase` (the store) and the ops (`planning-ops.ts`) one source
- * of truth for legality — before this the legal `from` set was an `expectedFrom`
- * array copied into nine `transitionPhase` call sites.
+ * of truth for legality.
  */
 
 export type OutlinePhase =

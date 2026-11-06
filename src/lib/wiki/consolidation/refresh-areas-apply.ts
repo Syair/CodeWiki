@@ -182,8 +182,7 @@ type CommitAreaRefreshResult =
  * Commit a reviewed Refresh Areas proposal: the whole operation, from the
  * names the user edited to the Coverage the wiki ends up with.
  *
- * The sequence is the point, and it used to live in the HTTP handler. A
- * proposal is a *view over live source*, never authority supplied by the
+ * The sequence is the point. A proposal is a *view over live source*, never authority supplied by the
  * caller, so the plan is rebuilt from a fresh Coverage graph and the caller's
  * token is checked against it before a single Page is written — a source or
  * wiki change since the preview refuses the commit rather than applying a plan

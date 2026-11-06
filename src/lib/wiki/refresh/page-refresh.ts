@@ -7,8 +7,8 @@
  * both revisions under the global wiki write lock before publishing.
  *
  * That sequence — and the locking and revision binding that make it safe — is all
- * this file holds. Three concerns it used to carry inline now live next door
- * (AUD-013), each pure and testable on its own:
+ * this file holds. Three concerns live next door, each pure and testable on its
+ * own:
  *
  *   - {@link ./refresh-evidence} — the revisions a refresh is bound to, and the
  *     bounded source evidence the Agent is shown;
@@ -1329,7 +1329,6 @@ async function runRefreshBatch(run: {
   // every snapshot is taken ({@link refuseUncleanStaleSources} says why).
   const prepareMs = new Map<string, number>();
   const preparationResults = await timing.measure("prepare", async () => {
-    // One placement for the batch, opened before the first preparation.
     const preparationContext = createRefreshEvidenceContext(await openRunPlacement(opts));
     return refuseUncleanStaleSources(
       slugs,

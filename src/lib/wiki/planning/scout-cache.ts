@@ -176,15 +176,15 @@ export async function pruneScoutCache(
 }
 
 /** Sentinel hash for a scoped file that is confirmed missing. */
-export const MISSING = "∅"; // ∅
+export const MISSING = "∅";
 
 /**
- * File reads are intentionally narrower than Agent concurrency. A Planning
- * slice normally has at most a few dozen files, but the same helper is also
- * used by the persisted frontier and proposal backlog. Keeping this pool
- * bounded prevents a large backlog from opening one descriptor per path.
+ * Default number of file reads allowed in flight by {@link hashSliceFiles}.
+ * Intentionally narrower than Agent concurrency: a Planning slice normally has
+ * at most a few dozen files, but the same helper is also used by the persisted
+ * frontier and proposal backlog, and a bounded pool keeps a large backlog from
+ * opening one descriptor per path.
  */
-/** Default number of file reads allowed in flight by {@link hashSliceFiles}. */
 const DEFAULT_HASH_CONCURRENCY = 8;
 /** Hard upper bound on file reads, even when a caller requests a larger pool. */
 const MAX_HASH_CONCURRENCY = 32;

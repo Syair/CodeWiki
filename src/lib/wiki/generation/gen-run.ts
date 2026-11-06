@@ -1,16 +1,13 @@
 /**
  * Process-owned lifecycle for a Page generation run (COD-195).
  *
- * Generation used to live entirely in the browser: `useGeneration` held the
- * whole run as React state fed by an SSE reader, so unmounting the modal threw
- * the progress away with nothing to reattach to — and because the route bound
- * its abort to `req.signal`, a closed tab SIGTERMed the agent mid-write.
+ * Owned by the server process, not the browser, so unmounting a modal leaves a
+ * run to reattach to, and a closed tab does not abort the agent mid-write.
  *
  * Lifecycle, retention, cancellation and identity gating come from
  * `run-store`; what is specific to generation is here: the target being
  * produced, and the fold from GenEvents into the `GenProgress` the modals
- * already render. That fold is the *same* pure `reduceGenEvent` the streaming
- * client used, so no rendering surface had to learn a second vocabulary.
+ * render, through the shared pure `reduceGenEvent`.
  *
  * Page publication still goes through `generatePage`/`regeneratePage`.
  *

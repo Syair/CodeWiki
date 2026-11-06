@@ -34,10 +34,9 @@ export const legacy = {
 
 /**
  * Fake-driven tests for the per-page generation pipeline — the payoff of the
- * Agent seam (COD-42). Before the port, this module spawned a real CLI and had
- * no tests; injecting a `createFakeAgent` makes the interface its test surface,
- * exercising phase transitions, streaming, the validation retry, agent failure,
- * and cancellation with no `claude`/`codex` on PATH.
+ * Agent seam (COD-42). Injecting a `createFakeAgent` makes the interface its
+ * test surface, exercising phase transitions, streaming, the validation retry,
+ * agent failure, and cancellation with no `claude`/`codex` on PATH.
  */
 
 const fenceWithoutMarker = (body: string) => "```mdx\n" + body + "\n```";

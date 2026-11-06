@@ -67,8 +67,8 @@ const gap = (
 ): CoverageGap => ({ path, tier, degree, area: null });
 
 /**
- * The ops own what the seven /api/outline routes used to: phase guards, state
- * seeding, and the fire-and-forget spawn. They get a plain vitest surface — a
+ * The ops own the phase guards, state seeding, and the fire-and-forget spawn
+ * behind the /api/outline routes. They get a plain vitest surface — a
  * temp-dir `cwd` isolates the global store per test (as outline-run.test.ts
  * does), and the background runners are injected as synchronous recording fakes
  * so the spawn can't race teardown and we can assert it fired with the right

@@ -12,10 +12,8 @@
  *      draws Categories over the real top-level candidate set rather than over
  *      whatever the migration has not reached yet.
  *
- * That recipe lived twice — in the HTTP route and in `scripts/categorize-wiki`
- * — kept in step by a comment asking each side to remember the other. It lives
- * here now: the route, the script, and Planning's first pass and Summary retry
- * are all adapters over it.
+ * The recipe lives only here: the HTTP route, `scripts/categorize-wiki`, and
+ * Planning's first pass and Summary retry are all adapters over it.
  */
 
 import type { Agent } from "@/lib/agents/agent";

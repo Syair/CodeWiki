@@ -63,8 +63,7 @@ export type CodeGraphProgress = {
  * The heart of the bootstrap, IO injected for testability: given the file list
  * and a reader, build edges, partition into Areas, and mine the same import graph
  * for two architectural signals — the load-bearing files (COD-51) and the import
- * cycles (COD-50). `godNodes`/`cycles` are offered to page selection, the Overview
- * and per-Area warnings; threading them into the naming prompt is a follow-up.
+ * cycles (COD-50), which reach the naming prompt as advisory context.
  */
 export async function computeAreas(
   files: readonly string[],
