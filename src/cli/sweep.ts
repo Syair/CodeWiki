@@ -187,7 +187,7 @@ export async function sweepCommand(
   let impact: ImpactPlan | null = null;
   if (revisions) {
     try {
-      impact = await (deps.planBetween ?? planBetween)(target, ...revisions);
+      impact = await (deps.planBetween ?? planBetween)(target, ...revisions, undefined, deps.git);
     } catch (err) {
       io.stderr(`codewiki sweep: impact analysis failed: ${err instanceof Error ? err.message : String(err)}\n`);
       return EXIT.refused;
