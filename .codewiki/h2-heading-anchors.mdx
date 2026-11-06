@@ -38,12 +38,12 @@ references:
     body_hash: d704e2b23b63422b
     signature_hash: e09a60ca3ddf050f
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
   - kind: symbol
-    path: src/lib/wiki/render.tsx
+    path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
@@ -98,13 +98,13 @@ capabilities:
     status: exported
     body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
-  - path: src/lib/wiki/compile-cache.ts
+  - path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     purpose: cache server-side MDX compilation by page source
     status: exported
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
-  - path: src/lib/wiki/render.tsx
+  - path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     purpose: compile wiki MDX with the locked rendering component map
     status: exported
@@ -164,7 +164,7 @@ Renaming a heading changes its fragment, and repeating a heading does not create
 
 ## Server-rendered deep links
 
-`WikiPage` first runs `checkPageFormat` on the raw page source; invalid format returns `MalformedPageView`, while valid source is compiled with `compilePageCached` and passed into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/lib/wiki/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/lib/wiki/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
+`WikiPage` first runs `checkPageFormat` on the raw page source; invalid format returns `MalformedPageView`, while valid source is compiled with `compilePageCached` and passed into `ReaderShell`. The cached path delegates to `compilePage`, which supplies `MDX_COMPONENTS` to `compilePageWithComponents`; the MDX tree is therefore created on the server with the `h2` override available. <Citation path="src/app/(app)/wiki/[slug]/page.tsx" symbol="WikiPage" /> <Citation path="src/app/(app)/wiki/[slug]/compile-cache.ts" symbol="compilePageCached" /> <Citation path="src/app/(app)/wiki/[slug]/render.tsx" symbol="compilePage" /> <Citation path="src/lib/wiki/compile-core.tsx" symbol="compilePageWithComponents" /> <Citation path="src/components/wiki/reader-shell.tsx" symbol="ReaderShell" />
 
 The same route calls `extractH2Headings` on the raw source. `ReaderShell` uses `headingSlug` for each rail entry's fragment href; after hydration it resolves the matching id within the article before smooth scrolling and updating the active state. <Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> Because the rendered HTML already contains `h2` IDs, a direct URL such as `/wiki/page#the-wikidir-contract-restated` can resolve before hydration; the rail's real href also remains usable for copying or opening in a new tab.
 

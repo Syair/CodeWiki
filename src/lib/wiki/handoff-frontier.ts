@@ -41,6 +41,7 @@ import {
 import { handoffFrontierLockDir, handoffFrontierPath } from "./layout";
 import { lenientArray, persistedState } from "./versioned-artifact";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
+import { overlapCoefficient, textTerms } from "./text-match";
 import type { ScoutResult } from "./scout-schema";
 
 /* ------------------------------------------------------------------------ */
@@ -285,12 +286,7 @@ function matchExactFrontier(frontier: HandoffFrontier): void {
 export type AliasPair = { a: FrontierEntry; b: FrontierEntry };
 
 function keyTokens(key: string): Set<string> {
-  return new Set(
-    key
-      .toLowerCase()
-      .split(/[^a-z0-9]+/)
-      .filter((token) => token.length > 2),
-  );
+  return new Set(textTerms(key, { split: "ascii", minLength: 3 }));
 }
 
 function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
@@ -304,11 +300,7 @@ function aliasCandidatePairs(frontier: HandoffFrontier): AliasPair[] {
       if (a.direction === b.direction) continue;
       if (a.sourceSliceId === b.sourceSliceId) continue;
       if (a.key === b.key) continue; // exact matches are mechanical
-      const tokensA = keyTokens(a.key);
-      const tokensB = keyTokens(b.key);
-      const shared = [...tokensA].filter((token) => tokensB.has(token));
-      const smaller = Math.min(tokensA.size, tokensB.size);
-      if (smaller === 0 || shared.length / smaller < 0.5) continue;
+      if (overlapCoefficient(keyTokens(a.key), keyTokens(b.key)) < 0.5) continue;
       pairs.push({ a, b });
     }
   }

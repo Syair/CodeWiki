@@ -1,10 +1,6 @@
-import type { ReactNode } from "react";
+import type { MdxProps } from "./props";
 
-type Props = {
-  title: string;
-  takeaway?: string;
-  children: ReactNode;
-};
+type Props = MdxProps<"WorkedExample">;
 
 /** A concrete input-to-output walkthrough rendered from ordinary Markdown. */
 export function WorkedExample({ title, takeaway, children }: Props) {

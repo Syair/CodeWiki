@@ -5,7 +5,6 @@ import type { LoadedPage } from "@/lib/wiki/wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   contentTerms,
-  crossLinkIds,
   lexicalTerms,
   loadWikiSections,
   pageSections,
@@ -135,10 +134,14 @@ describe("pageSections", () => {
   });
 });
 
-describe("crossLinkIds", () => {
+describe("pageSections links", () => {
+  // Links are a Page property every section carries; the prose gives it one.
+  const linksOf = (body: string) =>
+    pageSections(page("links", `Related pages.\n\n${body}`))[0]?.links;
+
   it("reads every quoting form once, sorted, and skips unbound links", () => {
     expect(
-      crossLinkIds(
+      linksOf(
         [
           '<CrossLink id="01KYY74C0H768G42C9Z747NKJN" page="Agent model compatibility" />',
           "<CrossLink id='B' />",
@@ -149,6 +152,22 @@ describe("crossLinkIds", () => {
         ].join("\n"),
       ),
     ).toEqual(["01KYY74C0H768G42C9Z747NKJN", "A", "B"]);
+  });
+
+  it("does not count example markup in code as a link, as every graph consumer reads it", () => {
+    expect(
+      linksOf(
+        [
+          'Real: <CrossLink id="REAL" page="Real" />',
+          "",
+          "```mdx",
+          '<CrossLink id="FENCED" page="Example" />',
+          "```",
+          "",
+          'Inline: `<CrossLink id="INLINE" />`',
+        ].join("\n"),
+      ),
+    ).toEqual(["REAL"]);
   });
 });
 

@@ -2,17 +2,11 @@
 
 import { Children, type ReactNode } from "react";
 import { FileCode2 } from "lucide-react";
+import type { MdxProps } from "./props";
 
-type Props = {
-  path: string;
-  symbol?: string;
-  language?: string;
-  /** Inline source as a prop. Mutually exclusive with `children`. */
-  code?: string;
-  /** Inline source passed as JSX children (preferred in MDX). */
-  children?: ReactNode;
-  highlight?: number[];
-};
+/** Inline source comes as `code` or, preferred in MDX, as JSX children; `code`
+ * wins when both are given. */
+type Props = MdxProps<"CodeEmbed">;
 
 function childrenToString(children: ReactNode): string {
   return Children.toArray(children)

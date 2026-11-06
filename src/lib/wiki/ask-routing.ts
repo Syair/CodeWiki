@@ -183,7 +183,16 @@ const LOCATE = /\b(where\s+(is|are|does|do|in)\b|which\s+(function|file|module|m
 const BEHAVIOR = /\b(what\s+happens|how\s+(does|do|is|are|can|should)\b|why\b|what\s+if\b|when\s+(does|do|is)\b)/i;
 /** Asking what a piece of code does, returns or requires, within one clause. */
 const SYMBOL_ASK = /\bwhat\s+(?:does|do|did|will|would)\b[^?]{0,80}?\b(?:returns?|do|requires?|accepts?|expects?|means?|throws?|yields?)\b/i;
-/** A backticked span, or an identifier no prose word looks like (camelCase, snake_case, a call). */
+/**
+ * A backticked span, or an identifier no prose word looks like (camelCase, snake_case, a call).
+ *
+ * Deliberately not the EvidencePack's `questionIdentifiers`, which also takes
+ * a PascalCase word with a hump ("CodeWiki") and skips backticked spans with
+ * spaces and `foo()` calls. The routing rules were calibrated on this
+ * detector (ADR-0069); on the bench questions the two disagree on whether a
+ * question names code at all in 6 of 45, so one cannot stand in for the other
+ * without a bench run.
+ */
 const IDENTIFIER = /`[^`\n]+`|\b[a-z]+[A-Z][A-Za-z0-9]*\b|\b[A-Za-z]+_[A-Za-z0-9_]+\b|\b[A-Za-z_][A-Za-z0-9_]*\(\)/g;
 
 /**

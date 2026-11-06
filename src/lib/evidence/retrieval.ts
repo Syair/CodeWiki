@@ -27,6 +27,7 @@
  */
 
 import { LruMap } from "@/lib/util/memo";
+import { jaccard } from "@/lib/wiki/text-match";
 import type { EvidenceCandidate, EvidenceIndex, EvidenceRetrieval } from "./pack";
 import {
   DEFAULT_WIKI_CANDIDATE_CAP,
@@ -34,7 +35,6 @@ import {
   candidateContext,
   compareSectionIds,
   contentTerms,
-  jaccard,
   lexicalTerms,
   queryTerms,
   questionIdentifiers,

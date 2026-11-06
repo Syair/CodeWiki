@@ -38,6 +38,7 @@
  */
 
 import { foldCase } from "./text-fold";
+import { textTerms } from "./text-match";
 import { createCorpusCache, loadWikiPages, type LoadedPage } from "./wiki-pages";
 
 /** Default characters of context returned around a match. */
@@ -349,9 +350,7 @@ export function pageBodyDocument(page: LoadedPage): PageBodyDocument | null {
 
 /** Query tokens: case-folded, whitespace-split, bounded. */
 export function bodyQueryTokens(query: string): string[] {
-  return foldCase(query.slice(0, MAX_BODY_QUERY_CHARS))
-    .split(/\s+/)
-    .filter(Boolean);
+  return textTerms(query.slice(0, MAX_BODY_QUERY_CHARS), { split: "whitespace" });
 }
 
 type Occurrence = {

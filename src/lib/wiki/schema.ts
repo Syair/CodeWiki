@@ -1,14 +1,9 @@
 /**
- * Schemas for `.codewiki/*.mdx` page frontmatter and the component allowlist
- * a generated page is permitted to use.
+ * Schemas for `.codewiki/*.mdx` page frontmatter.
  *
- * The component allowlist is the union of:
- *   - the locked vocabulary (see ADR-0004) exposed from `@/components/mdx`
- *   - intrinsic markdown elements that compile to plain HTML (h1, p, etc.)
- *     — these are always allowed because the MDX compiler emits them from
- *     prose syntax, not from explicit JSX
- *
- * Validation against this allowlist is post-generation: see ADR-0007.
+ * The components a page body may use are the locked vocabulary (ADR-0004),
+ * declared in `component-vocabulary.ts`; markdown prose compiles to plain
+ * HTML and is not part of it. Validation is post-generation: see ADR-0007.
  */
 
 import { z } from "zod";
@@ -265,38 +260,3 @@ export const FrontmatterSchema = z.object({
 });
 
 export type Frontmatter = z.infer<typeof FrontmatterSchema>;
-
-/**
- * Intrinsic HTML elements emitted by markdown syntax. We don't validate
- * against this list (the MDX compiler produces them from prose) but it is
- * useful documentation for what passes through.
- */
-export const INTRINSIC_HTML = new Set<string>([
-  "p",
-  "h1",
-  "h2",
-  "h3",
-  "h4",
-  "h5",
-  "h6",
-  "ul",
-  "ol",
-  "li",
-  "strong",
-  "em",
-  "code",
-  "pre",
-  "blockquote",
-  "a",
-  "img",
-  "table",
-  "thead",
-  "tbody",
-  "tr",
-  "td",
-  "th",
-  "hr",
-  "br",
-  "span",
-  "div",
-]);

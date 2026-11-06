@@ -24,7 +24,7 @@ vi.mock("@/lib/wiki/target", () => ({
 vi.mock("@/lib/wiki/page-route", () => ({
   resolvePageRequest: deps.resolvePage,
 }));
-vi.mock("@/lib/wiki/compile-cache", () => ({
+vi.mock("./compile-cache", () => ({
   compilePageCached: deps.compilePageCached,
 }));
 vi.mock("@/components/wiki/malformed-page", () => ({

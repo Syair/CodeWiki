@@ -25,6 +25,7 @@ import { createHash } from "node:crypto";
 import { LruMap, memoAsync } from "@/lib/util/memo";
 import type { PageType } from "@/lib/wiki/schema";
 import { type RoutingMap } from "@/lib/wiki/routing-map";
+import { jaccard, overlapCoefficient, textTerms } from "@/lib/wiki/text-match";
 import {
   buildCrossLinkResolverIndex,
   extractCrossLinkProps,
@@ -356,13 +357,7 @@ export type GraphHealth = {
 /** Min blended token score for a non-exact title to count as a suggestion. */
 const REPOINT_CLOSE_BAR = 0.4;
 
-const titleTokens = (s: string): string[] =>
-  s
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+const titleTokens = (s: string): string[] => textTerms(s, { split: "ascii" });
 
 /**
  * Find the existing page a dangling `target` title most likely meant, by
@@ -392,11 +387,7 @@ export function suggestRepoint(
     if (cTok.length === 0) continue;
     const cSet = new Set(cTok);
     const exact = cTok.join(" ") === tStr;
-    let inter = 0;
-    for (const x of tSet) if (cSet.has(x)) inter++;
-    const jaccard = inter / (tSet.size + cSet.size - inter);
-    const containment = inter / Math.min(tSet.size, cSet.size);
-    const score = exact ? 1 : 0.5 * jaccard + 0.5 * containment;
+    const score = exact ? 1 : 0.5 * jaccard(tSet, cSet) + 0.5 * overlapCoefficient(tSet, cSet);
     if (
       !best ||
       score > best.score ||

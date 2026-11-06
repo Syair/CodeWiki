@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { createContext, useContext } from "react";
 import { BookOpen } from "lucide-react";
+import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
 
 /** The props off the authored tag: the bound target id (ADR-0013) when the
  * link has been bound, and the visible title. Navigation resolves id-first
  * so a link survives its target being retitled on regen. */
-export type CrossLinkTarget = { id?: string; page: string };
+export type CrossLinkTarget = AuthoredProps<"CrossLink">;
 
 type CrossLinkContextValue = {
   /**
@@ -38,7 +39,7 @@ const STYLE =
  * When the target cannot be resolved it renders as text rather than a dead link:
  * an unbound cross-link should not look like something you can follow.
  */
-export function CrossLink({ id, page }: { id?: string; page: string }) {
+export function CrossLink({ id, page }: CrossLinkTarget) {
   const { resolveHref } = useContext(CrossLinkContext);
   const href = resolveHref?.({ id, page }) ?? null;
 

@@ -6,8 +6,8 @@ import {
 } from "@/lib/wiki/read";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { type CompiledPage } from "@/lib/wiki/render";
-import { compilePageCached } from "@/lib/wiki/compile-cache";
+import { type CompiledPage } from "./render";
+import { compilePageCached } from "./compile-cache";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { LABEL_SHA_LENGTH, openEvidencePlacement } from "@/lib/wiki/evidence-placement";

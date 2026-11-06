@@ -2,9 +2,9 @@ import { MDX_COMPONENTS } from "@/components/mdx";
 import {
   compilePageWithComponents,
   type CompiledPage,
-} from "./compile-core";
+} from "@/lib/wiki/compile-core";
 
-export type { CompiledPage } from "./compile-core";
+export type { CompiledPage } from "@/lib/wiki/compile-core";
 
 /**
  * Compile an MDX page string into a renderable React tree plus typed

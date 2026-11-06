@@ -2,12 +2,9 @@
 
 import { createContext, useContext } from "react";
 import { FileCode2, Hash } from "lucide-react";
+import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
 
-export type CitationRef = {
-  path: string;
-  symbol?: string;
-  lines?: [number, number];
-};
+export type CitationRef = AuthoredProps<"Citation">;
 
 type CitationContextValue = {
   onOpen?: (ref: CitationRef) => void;
@@ -17,9 +14,7 @@ const CitationContext = createContext<CitationContextValue>({});
 
 export const CitationProvider = CitationContext.Provider;
 
-type Props = CitationRef;
-
-export function Citation({ path, symbol, lines }: Props) {
+export function Citation({ path, symbol, lines }: CitationRef) {
   const { onOpen } = useContext(CitationContext);
   const fileName = path.split("/").pop() ?? path;
   return (

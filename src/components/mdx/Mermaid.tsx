@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import styles from "./Mermaid.module.css";
+import type { MdxProps } from "./props";
 
 let mermaidLoaded: Promise<typeof import("mermaid").default> | null = null;
 
@@ -90,13 +91,7 @@ export function fitDiagramToViewport(
   };
 }
 
-type MermaidProps = {
-  chart?: unknown;
-  title?: string;
-  caption?: string;
-};
-
-export function Mermaid({ chart, title, caption }: MermaidProps) {
+export function Mermaid({ chart, title, caption }: MdxProps<"Mermaid">) {
   const rawId = useId();
   const renderId = "mermaid-" + rawId.replace(/[^a-zA-Z0-9]/g, "");
   const [svg, setSvg] = useState<string>("");
