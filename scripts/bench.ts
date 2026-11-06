@@ -23,7 +23,6 @@ import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
-import { runtimePolicyOf } from "@/lib/agents/runtime/native-agent";
 import {
   DEFAULT_RUNTIME_POLICY,
   type NativeRuntimePolicy,
@@ -35,15 +34,10 @@ import {
 import { systemGit } from "@/lib/git";
 import { samePath } from "@/lib/util/path";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
-import {
-  EVIDENCE_PACK_VERSION,
-  evidencePackSummary,
-  resolveEvidenceConfig,
-} from "@/lib/evidence/pack";
+import { evidencePackSummary, resolveEvidenceConfig } from "@/lib/evidence/pack";
 import {
   DEFAULT_RETRIEVAL_STRATEGY,
   RETRIEVAL_STRATEGIES,
-  STRATEGY_IDENTITY,
   isRetrievalStrategy,
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
@@ -63,11 +57,11 @@ import { IMPACT_PRESETS, isImpactPreset, type ImpactPreset } from "@/lib/bench/i
 import {
   digestManifest,
   digestPromptTemplates,
+  evidenceTreatment,
   repositoryToolsTreatment,
 } from "@/lib/bench/fingerprint";
 import type { GoldGap } from "@/lib/bench/manifest";
 import {
-  ManifestError,
   casesByAnchor,
   describeGoldGaps,
   loadManifest,
@@ -152,28 +146,6 @@ export type Args = {
 };
 
 class UsageError extends Error {}
-
-/** The EvidencePack configuration as a treatment records it (COD-204). */
-function evidenceTreatment(
-  options: AskEvidenceOptions,
-): NonNullable<BenchFingerprint["treatment"]["evidence"]> {
-  const config = resolveEvidenceConfig(options.config);
-  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
-  return {
-    version: EVIDENCE_PACK_VERSION,
-    workflows: ["qa"],
-    retrieval: strategy.name,
-    retrievalVersion: strategy.version,
-    candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
-    budgetTokens: config.budgetTokens,
-    weights: { ...config.weights },
-    minScore: config.minScore,
-    maxItems: config.maxItems,
-    overflow: config.overflow,
-    minPartialTokens: config.minPartialTokens,
-    charsPerToken: config.charsPerToken,
-  };
-}
 
 export function parseArgs(argv: readonly string[]): Args {
   const args: Args = {
@@ -357,11 +329,7 @@ async function main(): Promise<number> {
   const repoRoot = process.cwd();
 
   // 1. Manifest — the environment half of the run's identity.
-  const manifest = await loadManifest(join(repoRoot, args.manifest)).catch(
-    (err: unknown) => {
-      throw err instanceof ManifestError ? err : err;
-    },
-  );
+  const manifest = await loadManifest(join(repoRoot, args.manifest));
   let cases = selectCases(manifest, args.set);
   if (args.cases.length) {
     const unknown = args.cases.filter((id) => !manifest.cases.some((c) => c.id === id));
@@ -398,7 +366,7 @@ async function main(): Promise<number> {
     return 1;
   }
   const agent = resolved.agent;
-  const runtimePolicy = runtimePolicyOf(agent);
+  const runtimePolicy = agent.runtimePolicy ?? null;
   const tools = repositoryToolsTreatment(args.tools, {
     id: agent.id,
     nativeRuntime: runtimePolicy !== null,

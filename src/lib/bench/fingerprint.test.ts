@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 
+import { resolveEvidenceConfig } from "@/lib/evidence/pack";
+import { STRATEGY_IDENTITY } from "@/lib/evidence/retrieval";
+
 import {
   compareFingerprints,
   digestManifest,
   digestPromptTemplates,
   digestValue,
+  evidenceTreatment,
   repositoryToolsTreatment,
 } from "./fingerprint";
 import type { BenchFingerprint, BenchManifest } from "./types";
@@ -251,5 +255,13 @@ describe("repositoryToolsTreatment (COD-211)", () => {
     if (tools.ok) throw new Error("expected a refusal");
     expect(tools.message).toContain('"claude"');
     expect(tools.message).toContain("--tools symbols");
+  });
+});
+
+describe("evidenceTreatment (COD-204)", () => {
+  it("records the whole resolved selection config, with the retrieval that feeds it", () => {
+    const config = resolveEvidenceConfig({ budgetTokens: 4_000 });
+    const treatment = evidenceTreatment({ config: { budgetTokens: 4_000 }, strategy: "lexical" });
+    expect(treatment).toMatchObject({ ...config, workflows: ["qa"], retrieval: STRATEGY_IDENTITY.lexical.name });
   });
 });

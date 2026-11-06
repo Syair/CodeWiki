@@ -27,7 +27,7 @@ import process from "node:process";
 import type { Agent } from "@/lib/agents/agent";
 import { resolveAgent } from "@/lib/agents/resolve";
 import { withAnchor } from "@/lib/bench/anchor";
-import { ManifestError, loadManifest } from "@/lib/bench/manifest";
+import { loadManifest } from "@/lib/bench/manifest";
 import type { BenchCase } from "@/lib/bench/types";
 import { loadAllSeeds, loadSeed, merge, renderSeeds, seedFileName, seederKey } from "@/lib/bench/seeds";
 
@@ -188,9 +188,7 @@ async function main(): Promise<number> {
   }
 
   const repoRoot = process.cwd();
-  const manifest = await loadManifest(join(repoRoot, args.manifest)).catch((err: unknown) => {
-    throw err instanceof ManifestError ? err : err;
-  });
+  const manifest = await loadManifest(join(repoRoot, args.manifest));
 
   const benchCase = manifest.cases.find((c) => c.id === args.caseId);
   if (!benchCase) {

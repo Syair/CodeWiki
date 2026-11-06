@@ -16,7 +16,13 @@
 
 import { createHash } from "node:crypto";
 
+import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
+import { EVIDENCE_PACK_VERSION, resolveEvidenceConfig } from "@/lib/evidence/pack";
+import { DEFAULT_RETRIEVAL_STRATEGY, STRATEGY_IDENTITY } from "@/lib/evidence/retrieval";
+import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
+
 import type {
+  BenchEvidenceTreatment,
   BenchFingerprint,
   BenchManifest,
   BenchTreatment,
@@ -118,6 +124,19 @@ export function repositoryToolsTreatment(
     };
   }
   return { ok: true, treatment: { repositoryTools: tools } };
+}
+
+/** The EvidencePack configuration a qa pack is built under, as a treatment records it (COD-204). */
+export function evidenceTreatment(options: AskEvidenceOptions): BenchEvidenceTreatment {
+  const strategy = STRATEGY_IDENTITY[options.strategy ?? DEFAULT_RETRIEVAL_STRATEGY];
+  return {
+    version: EVIDENCE_PACK_VERSION,
+    workflows: ["qa"],
+    retrieval: strategy.name,
+    retrievalVersion: strategy.version,
+    candidateCap: options.candidateCap ?? DEFAULT_WIKI_CANDIDATE_CAP,
+    ...resolveEvidenceConfig(options.config),
+  };
 }
 
 /**

@@ -20,6 +20,7 @@
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import type { ImpactPolicy } from "@/lib/drift/impact";
+import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
 import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
@@ -205,8 +206,12 @@ export type BenchImpactTreatment = {
   policy: ImpactPolicy;
 };
 
-/** An EvidencePack configuration, as a treatment records it (COD-204). */
-export type BenchEvidenceTreatment = {
+/**
+ * An EvidencePack configuration, as a treatment records it (COD-204): the
+ * whole selection config, so a field added to it is part of the treatment
+ * without a second edit here.
+ */
+export type BenchEvidenceTreatment = EvidenceSelectionConfig & {
   version: number;
   /** The workflows the pack is built for; the others run as the baseline. */
   workflows: BenchWorkflow[];
@@ -214,13 +219,6 @@ export type BenchEvidenceTreatment = {
   /** The retrieval strategy's own version (COD-207). */
   retrievalVersion?: number;
   candidateCap: number;
-  budgetTokens: number;
-  weights: Record<string, number>;
-  minScore: number;
-  maxItems: number;
-  overflow: string;
-  minPartialTokens: number;
-  charsPerToken: number;
 };
 
 export type BenchFingerprint = {
