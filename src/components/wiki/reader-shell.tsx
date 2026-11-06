@@ -122,10 +122,10 @@ export function ReaderShell({
     return pageUrl(target);
   };
 
-  // By id now, not by comparing text: the id is derived the same way on both
-  // sides (see heading-anchor.ts), which also fixes headings carrying inline
-  // code or emphasis — their rendered text never equalled the markdown the rail
-  // was built from, so those entries scrolled nowhere.
+  // By id, not by comparing text: the id is derived the same way on both
+  // sides (see heading-anchor.ts), so a heading carrying inline code or
+  // emphasis — whose rendered text never equals the markdown the rail was
+  // built from — still scrolls.
   const scrollToHeading = (text: string) => {
     const id = headingSlug(text);
     const heading = contentRef.current?.ownerDocument.getElementById(id);
@@ -148,7 +148,6 @@ export function ReaderShell({
     return () => window.removeEventListener(SCROLL_HEADING_EVENT, onScrollTo);
   }, [slug]);
 
-  // Track active heading on scroll.
   useEffect(() => {
     if (!contentRef.current || tocEntries.length === 0) return;
     const container = contentRef.current.closest(
@@ -189,10 +188,9 @@ export function ReaderShell({
     return () => observer.disconnect();
   }, [slug, tocEntries]);
 
-  // Escape on the citation modal is `useDialogPanel`'s, inside CitationModal —
-  // along with the focus trap and the focus restore that a bare keydown
-  // listener out here never had. A second listener for the same key only made
-  // it ambiguous which one closed it.
+  // Escape on the citation modal is `useDialogPanel`'s, inside CitationModal,
+  // with the focus trap and restore. A second listener for the same key here
+  // would make it ambiguous which one closed it.
 
   return (
     <CitationProvider value={{ onOpen: setOpenCitation }}>
@@ -207,7 +205,7 @@ export function ReaderShell({
               className="mx-auto max-w-3xl px-8 pb-24 pt-10"
             >
               {/* Rendered whenever the verdict has something to say — which
-                  now includes a Fresh Page with high Lag (ADR-0041): still
+                  includes a Fresh Page with high Lag (ADR-0041): still
                   accurate, possibly incomplete. `tone: "none"` is the silent
                   case. */}
               {bannerShown && (
@@ -290,7 +288,7 @@ export function ReaderShell({
               ) : null}
               {/* The reader's line length is governed by the prose type scale
                   in `globals.css`, not by a width cap here — capping the
-                  paragraphs left them narrower than the banner, CTA and
+                  paragraphs would leave them narrower than the banner, CTA and
                   diagrams they sit between. */}
               <div className="prose-content mt-8">{children}</div>
             </article>
@@ -354,7 +352,7 @@ export function ReaderShell({
                 />
               )}
               <div className="mt-6 border-t border-border pt-4">
-                {/* Type and freshness now live in the masthead; the rail keeps
+                {/* Type and freshness live in the masthead; the rail keeps
                     the git delta (Freshness anchor → HEAD) that only it shows. */}
                 <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
                   Version
@@ -392,7 +390,7 @@ export function ReaderShell({
                 </dl>
                 {/* Why Lag is unknown, where nothing else says it. A Lag no
                     Revalidation can restore (no trunk, git too old, unreadable
-                    history) no longer takes the verdict's recovery branch
+                    history) does not take the verdict's recovery branch
                     (ADR-0041, amended 2026-09-24), so a Fresh Page reads tone
                     "none" and no banner carries the reason. The rail shows
                     no Lag figure otherwise: the banner's Lag row, which names

@@ -19,7 +19,7 @@ export default async function DriftPage() {
   // consistent snapshot instead of three that could interleave with a write.
   const loaded = await loadWikiPagesCached(wikiDir);
   // Cached + request-deduped: a hard load of this page also fires the
-  // sidebar's /api/drift?all=1 fetch, and both now share one sweep. The
+  // sidebar's /api/drift?all=1 fetch, and both share one sweep. The
   // reading is the one `codewiki status` prints, so the strip and the CLI
   // count this wiki the same way.
   const [freshness, graph, malformed] = await Promise.all([

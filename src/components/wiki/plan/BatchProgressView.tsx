@@ -102,7 +102,6 @@ export function BatchProgressView({
 
   return (
     <div className="flex min-h-0 min-w-0 max-w-full flex-1 flex-col overflow-hidden">
-      {/* Progress strip */}
       <div className="flex items-center gap-4 border-b border-border bg-muted/20 px-6 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
           {isComplete
@@ -203,9 +202,7 @@ export function BatchProgressView({
         />
       )}
 
-      {/* Two-pane body */}
       <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-        {/* Left list */}
         <div className="w-96 shrink-0 overflow-y-auto border-r border-border bg-muted/5 px-3 py-3">
           <ul className="space-y-0.5">
             {state.batch.map((p) => (
@@ -255,7 +252,6 @@ export function BatchProgressView({
           </ul>
         </div>
 
-        {/* Right detail */}
         <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-y-auto overflow-x-hidden">
           {focused && (
             <FocusedPanel

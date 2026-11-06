@@ -4,8 +4,8 @@
  * The route awaits its slowest dependency before returning any JSX — the MDX
  * compile on a cache miss, plus a drift check that parses every cited file
  * with tree-sitter and shells out to git. None of that is needed to show the
- * shape of an article, so a navigation used to sit on the previous page until
- * all of it resolved. The reading column's measurements match `ReaderShell`'s
+ * shape of an article, so without this a navigation sits on the previous page
+ * until all of it resolves. The reading column's measurements match `ReaderShell`'s
  * so the real article does not jump when it replaces this.
  */
 

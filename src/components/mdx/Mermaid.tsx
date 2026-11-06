@@ -108,8 +108,7 @@ export function Mermaid({ chart, title, caption }: MdxProps<"Mermaid">) {
     : "Empty or non-string `chart` prop. Pass the diagram as a JSX expression with a template literal: chart={`sequenceDiagram\\n  ...`}.";
 
   // Track the app's dark mode (toggled via the `.dark` class on <html>) so the
-  // diagram re-renders with the matching palette. Initial value is read lazily
-  // in useState above; here we just subscribe to later toggles.
+  // diagram re-renders with the matching palette.
   useEffect(() => {
     const observer = new MutationObserver(() => setIsDark(prefersDark()));
     observer.observe(document.documentElement, {
@@ -256,8 +255,6 @@ function DiagramViewport({ svg }: { svg: string }) {
     setTransform({ scale: next.scale, x: next.x, y: next.y });
   }, []);
 
-  // Fit whenever the SVG content changes (new diagram / theme swap) and after
-  // entering or leaving fullscreen.
   useLayoutEffect(() => {
     const raf = requestAnimationFrame(fit);
     return () => cancelAnimationFrame(raf);

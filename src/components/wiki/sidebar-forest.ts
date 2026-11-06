@@ -19,7 +19,7 @@ import { activeAncestorSlugs } from "./sidebar-selection";
  * only lib imports are types and the pure forest Module.
  */
 
-// Type no longer groups the sidebar (ADR-0013: navigation is a forest). It
+// Type does not group the sidebar (ADR-0013: navigation is a forest). It
 // still orders roots and siblings so the Overview and Flows surface first.
 const TYPE_ORDER: Record<PageType, number> = {
   overview: 0,

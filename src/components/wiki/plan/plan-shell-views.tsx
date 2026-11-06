@@ -101,8 +101,7 @@ export function ActionErrorBanner({
 /**
  * Coverage-scope context banner (COD-69). Shown throughout a run launched from
  * the Coverage view so the reviewer always knows this plan targets a specific,
- * server-derived set of Gap-list files rather than the whole project. This is
- * the surface COD-72 (estimated impact) and COD-73 (actual delta) build on.
+ * server-derived set of Gap-list files rather than the whole project.
  */
 export function CoverageScopeBanner({
   scope,
@@ -383,8 +382,8 @@ const ERROR_LOG_LINES = 12;
  *
  * A failing Agent usually says why — a provider 529, an exhausted quota, a
  * refused model — and the run's error message carries only the summary. The log
- * is already captured per phase; the error screen just had no way to show it,
- * which is how a 529 Overloaded reached the user as "exited with code 1".
+ * is captured per phase; without this tail a 529 Overloaded reaches the user as
+ * "exited with code 1".
  */
 function AgentLogTail({
   state,

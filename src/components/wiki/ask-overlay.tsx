@@ -71,8 +71,8 @@ export function AskOverlay() {
     return () => document.removeEventListener("keydown", onKey);
   }, [open, close]);
 
-  // The three ways in besides the floating button (ADR-0052 discoverability):
-  // the keyboard chord, and the open event the palette's Ask command fires.
+  // The ways in besides the floating button (ADR-0052 discoverability): the
+  // keyboard chord, and the open event other chrome may fire.
   // Both are inert on `/wiki/ask`, where the page already *is* the
   // conversation and this component renders nothing.
   const onAskRoute = pathname === "/wiki/ask";

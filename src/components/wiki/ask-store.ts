@@ -24,10 +24,10 @@ import { askQuestion, type AskResponse } from "@/lib/wiki/ask/ask-client";
 const TRANSCRIPT_WINDOW = 6;
 
 /**
- * Event any other chrome fires to raise the Ask overlay (the palette's Ask
- * command, a future toolbar action). It lives here rather than in the overlay
- * so a caller can open Ask without importing the component — the same seam
- * the palette already exposes as `OPEN_SEARCH_EVENT`.
+ * Event other chrome may fire to raise the Ask overlay (the palette's Ask
+ * row navigates to `/wiki/ask` instead). It lives here rather than in the
+ * overlay so a caller can open Ask without importing the component — the same
+ * seam the palette exposes as `OPEN_SEARCH_EVENT`.
  */
 export const OPEN_ASK_EVENT = "codewiki:open-ask";
 

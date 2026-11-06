@@ -24,10 +24,9 @@ export type Data = ConsolidationView;
 /**
  * A row's key is the *move* it proposes — subject and destination — not the
  * subject alone. The judge re-derives the proposal from live state, so a key
- * that named only the page let a verdict about "file P under X" attach to a
- * displayed row proposing "file P under Y". With the destination in the key, a
- * candidate that changed underneath the view simply stays unjudged, which is
- * what the surface always claimed to do.
+ * that named only the page would let a verdict about "file P under X" attach
+ * to a displayed row proposing "file P under Y". With the destination in the
+ * key, a candidate that changed underneath the view simply stays unjudged.
  */
 export const mergeKey = (m: Merge) => `m:${m.dissolve.id}->${m.keep.id}`;
 export const reparentKey = (r: Reparent) => `r:${r.page.id}->${r.newParent.id}`;

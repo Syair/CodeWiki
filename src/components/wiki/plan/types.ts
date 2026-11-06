@@ -1,14 +1,9 @@
 /**
  * The client-facing outline contract. The *types* are the lib's own, imported
  * with `import type` — which the compiler erases before bundling, so nothing
- * runtime is pulled into the client (outline-state's only value dependency is
- * the pure `canTransition` anyway). Only the presentation-side helpers (type
- * ordering) live here as values.
- *
- * This used to be a hand-typed shadow of the lib shapes that had to be kept
- * byte-identical by hand; re-exporting the source of truth removes that drift
- * risk, matching the "route contracts are lib types, not hand-typed shadows"
- * direction.
+ * runtime is pulled into the client. Only the presentation-side helpers (type
+ * ordering) live here as values. Route contracts are lib types, not
+ * hand-typed shadows that would have to be kept identical by hand.
  */
 
 import type { PageType } from "@/lib/wiki/page/schema";

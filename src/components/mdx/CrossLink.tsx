@@ -29,8 +29,8 @@ const STYLE =
 /**
  * A link from one page to another, written as `<CrossLink page="…" />`.
  *
- * It renders an `<a>`. It used to be a `<button>` calling `router.push`, which
- * looks identical and behaves like nothing else in a document: no middle-click,
+ * It renders an `<a>`, not a `<button>` calling `router.push`, which would
+ * look identical and behave like nothing else in a document: no middle-click,
  * no Cmd-click into a new tab, no "Copy link address", no status-bar preview,
  * nothing for a crawler or a screen reader's list of links. Inside prose — where
  * a cross-link always sits — a link that cannot be opened in a new tab is the

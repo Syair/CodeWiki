@@ -26,9 +26,9 @@ export function Citation({ path, symbol, lines }: CitationRef) {
     >
       {/* `inline` rather than `inline-flex` so a citation-dense sentence can
           break across lines at the chip instead of stranding it on the next
-          one; the underline carries the affordance the dropped border used to.
+          one; the underline carries the affordance a border would.
           The directory lives in `title` only — repeating `src/lib/wiki/` in
-          the running text tripled each chip's weight against the prose. */}
+          the running text triples each chip's weight against the prose. */}
       <FileCode2 className="mr-0.5 inline size-3 -translate-y-px text-muted-foreground" />
       {fileName}
       {symbol && (

@@ -24,8 +24,7 @@ export default async function PlanPage({ searchParams }: PlanPageProps) {
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   // The page count and the queue inspection both need only the resolved target,
   // and the inspection is by far the slower of the two (it builds the coverage
-  // graph). Counting first meant the expensive half could not begin until the
-  // cheap half finished.
+  // graph), so it must not wait for the count to finish.
   //
   // Starting it unconditionally is safe because `inspectPlanningQueue` makes the
   // same empty-wiki check itself and returns before building anything — so a

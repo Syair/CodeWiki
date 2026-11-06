@@ -13,8 +13,8 @@ import { useDialogPanel } from "./modal-shell";
  * and scroll behavior can be tested without a corpus.
  */
 
-// Resizable sidebar width. Fixed 256px clipped long/nested titles with no
-// recourse; this lets the user widen the rail and remembers the choice.
+// Resizable sidebar width: a fixed width clips long/nested titles with no
+// recourse, so the user can widen the rail and the choice is remembered.
 const SIDEBAR_WIDTH_KEY = "codewiki:sidebarWidth";
 const SIDEBAR_MIN_W = 200;
 const SIDEBAR_MAX_W = 480;

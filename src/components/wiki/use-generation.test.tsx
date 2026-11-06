@@ -10,9 +10,8 @@ import { useGeneration } from "./use-generation";
  * detail: a consumer that gates an effect on `cancel` would, with a fresh
  * closure per render, send a DELETE per render. The hook is polled and
  * re-rendered constantly while a run works, so an unstable action is a request
- * loop, and a silent one: every DELETE answers 200. (`regenerate-modal` once
- * cancelled from such an effect whenever it sat closed; it no longer cancels
- * on close at all — see regenerate-modal-run.test.tsx.)
+ * loop, and a silent one: every DELETE answers 200. (That the freshness dialog
+ * does not cancel on close at all is pinned in regenerate-modal-run.test.tsx.)
  */
 
 const reads = { count: 0 };

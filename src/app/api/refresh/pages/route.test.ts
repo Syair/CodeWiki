@@ -4,7 +4,7 @@
  * Everything this route validates guards a write into the user's committed
  * pages: a slug becomes `join(wikiDir, ...)`, a `cwd` becomes both the wiki
  * write root and a spawned agent's working directory, and the slug list sizes
- * the run. None of it had a test.
+ * the run.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";

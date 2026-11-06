@@ -189,7 +189,6 @@ describe("Refresh Areas workflow", () => {
     render(<RefreshAreasView />);
     await buildPreview(user);
 
-    // Drop one file assignment before applying.
     await user.click(screen.getAllByRole("checkbox")[0]);
     await user.click(screen.getByRole("button", { name: /Apply/i }));
 

@@ -8,9 +8,8 @@ import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 /**
  * COD-198 — the Planning client Adapter, exercised through the actions a
- * reviewer actually takes. Before it, each button carried its own transport
- * and its own answer to "what happens when this fails"; these pin the single
- * policy: one tagged-intent start path, a mutation snapshot applied without a
+ * reviewer actually takes. These pin its single policy, whichever button was
+ * pressed: one tagged-intent start path, a mutation snapshot applied without a
  * follow-up read, and a refusal that reattaches instead of stranding the view.
  */
 
@@ -18,9 +17,8 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
 }));
 /**
- * Both of PlanShell's Agent selections — planning and generation — now come
- * from the one profile-resolving hook, so the mock supplies that shape rather
- * than a hook plus a loose selection reader.
+ * Both of PlanShell's Agent selections — planning and generation — come from
+ * the one profile-resolving hook, so the mock supplies that shape.
  */
 const SELECTION = { agentId: "codex", model: "gpt-5.6-sol", effort: "medium" };
 vi.mock("../use-agents", () => ({

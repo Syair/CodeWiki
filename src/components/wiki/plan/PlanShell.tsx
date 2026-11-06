@@ -55,9 +55,8 @@ export function PlanShell({
   // Planning needs *two* profile selections — the planning Agent it surveys
   // and outlines with, and the generation Agent every published Page is
   // written by. `useAgentSettings` already resolves every profile from one
-  // detection read and one preferences subscription, so both come from it;
-  // pairing `useAgents` with a bare `readAgentSelection` meant one selection
-  // tracked preference changes and the other only re-read on render.
+  // detection read and one preferences subscription, so both come from it and
+  // both track preference changes.
   const {
     agents,
     selections,
@@ -199,8 +198,8 @@ export function PlanShell({
   if (!state) {
     // This is the *server-rendered* Plan page: the phase comes from a fetch, so
     // every first paint lands here and every later phase view supplies its own
-    // visible h1. Without a heading in this branch the route had none at all on
-    // arrival.
+    // visible h1. Without a heading in this branch the route would have none at
+    // all on arrival.
     if (loadError) {
       return (
         <div
@@ -363,8 +362,8 @@ export function PlanShell({
 /**
  * The phase the failed run was in. `setError` records it, so this reads it
  * rather than inferring it — the inference below can only name phases that
- * leave an artefact behind, which is why a failure in `categorizing` used to
- * report `batching`. It stays as the fallback for runs that failed before the
+ * leave an artefact behind, so a failure in `categorizing` would read as
+ * `batching`. It stays as the fallback for runs that failed before the
  * phase was recorded (a state carried across a dev hot reload).
  */
 function describePriorPhase(state: OutlineStateSnapshot): OutlinePhase | null {

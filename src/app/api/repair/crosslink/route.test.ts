@@ -1,7 +1,7 @@
 /**
  * The cross-link repair HTTP adapter.
  *
- * The operation itself moved to `@/lib/wiki/refresh/crosslink-repair` (COD-166), and is
+ * The operation itself lives in `@/lib/wiki/refresh/crosslink-repair` (COD-166), and is
  * tested there against a real wiki. What is left here is the adapter's whole
  * job: reject a request that never should reach the operation, and map each of
  * its outcomes onto the right status code.

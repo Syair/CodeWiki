@@ -8,7 +8,7 @@ import { RefreshAreasView } from "./consolidate/refresh-areas-workflow";
  * workflow Modules — Standard Consolidation and Refresh Areas — and its only
  * job is choosing between them (COD-202).
  *
- * Deliberately still one route and one entry point: Refresh Areas is reached
+ * Deliberately one route and one entry point: Refresh Areas is reached
  * from inside Consolidation, not beside it, so every structural write keeps
  * passing the same review gate. The isolation below the selector is internal.
  */

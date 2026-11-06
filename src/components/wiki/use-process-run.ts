@@ -9,15 +9,12 @@ import { isRunInFlight, type RunPhase } from "@/lib/runs/run-model";
  * The browser half of a process-owned run (COD-195, COD-196).
  *
  * `run-client` is the transport — three verbs against one endpoint. This is the
- * *lifecycle* above it, and it is the part three surfaces had each written for
- * themselves: Page generation, Categorization, and Drift batch refresh all
- * reattach on mount, poll while a run works, tolerate a dropped request, notice
- * an evicted snapshot, cancel, and act once when a run reaches terminal. They
- * did not agree — Drift carried its own GET/DELETE and tolerated *zero* poll
- * failures, so a single dropped request during a multi-minute batch surfaced as
- * an error the other two would have ridden out.
+ * *lifecycle* above it, shared by Page generation, Categorization, and Drift
+ * batch refresh: each reattaches on mount, polls while a run works, tolerates a
+ * dropped request, notices an evicted snapshot, cancels, and acts once when a
+ * run reaches terminal.
  *
- * The rules, now stated once:
+ * The rules:
  *
  *   - **the run outlives the component.** Unmounting detaches this client; the
  *     Agent keeps working. Remounting adopts an eligible in-flight run, which

@@ -82,16 +82,15 @@ const nextConfig: NextConfig = {
   // so file tracing can't discover them — they have to be forced into the
   // standalone output for every route that resolves symbols.
   //
-  // One `"*"` key rather than a route list: 34 of the 41 route entry points
-  // reach src/lib/code/treesitter.ts, most of them transitively — every API
-  // route that resolves a project pulls in src/app/api/preamble.ts, which
-  // reaches the agents barrel and its repository tools; the reader routes
-  // arrive via @/lib/drift,
-  // @/lib/wiki/publication (capture), @/lib/source/window, and
+  // One `"*"` key rather than a route list: most route entry points reach
+  // src/lib/code/treesitter.ts, mostly transitively — every API route that
+  // resolves a project pulls in src/app/api/preamble.ts, which reaches the
+  // agents barrel and its repository tools; the reader routes arrive via
+  // @/lib/drift, @/lib/wiki/publication (capture), @/lib/source/window, and
   // @/lib/wiki/coverage. An enumerated list went stale the moment a route
   // imported one of those helpers, and over-including is free: the standalone
   // build unions the per-route trace sets and copies each traced file once, so
-  // naming the seven routes that don't resolve symbols costs no bytes.
+  // naming the routes that don't resolve symbols costs no bytes.
   // scripts/tracing-includes.test.ts re-walks the imports and fails if any
   // treesitter-reaching entry point stops being covered by these keys.
   outputFileTracingIncludes: {

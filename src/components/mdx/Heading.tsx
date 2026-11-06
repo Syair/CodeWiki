@@ -16,7 +16,7 @@ function textOf(node: ReactNode): string {
  * `##` headings, with an id.
  *
  * This is the only base-element override in the vocabulary map, and it is here
- * so that a heading can be *addressed*: the "On this page" rail is now real
+ * so that a heading can be *addressed*: the "On this page" rail is real
  * anchors rather than buttons that scroll (AUD-011), and a page's section can be
  * linked to from outside. Server-rendered, so arriving at `/wiki/page#section`
  * scrolls without waiting for JavaScript.

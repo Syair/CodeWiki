@@ -19,10 +19,9 @@ function childrenToString(children: ReactNode): string {
 }
 
 /**
- * In production this would resolve the symbol from live source at view time
- * via tree-sitter. For now the source is passed inline either through the
- * `code` prop or as JSX children (preferred in MDX, since MDX makes children
- * easy and props with multi-line strings awkward).
+ * Renders the source passed inline, not the symbol's live source: children are
+ * preferred in MDX, since MDX makes children easy and props with multi-line
+ * strings awkward.
  */
 export function CodeEmbed({
   path,

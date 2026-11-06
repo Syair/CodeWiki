@@ -162,7 +162,7 @@ export function CitationModal({
 /**
  * Token colors arrive as `--shiki-light`/`--shiki-dark` custom properties on
  * each span (the route can't know the reader's theme), so the `color` itself is
- * chosen here. Without this the panel rendered github-light ink on the dark
+ * chosen here. Without this the panel renders github-light ink on the dark
  * `bg-popover` — near-invisible for every dark-mode user.
  */
 const SHIKI_THEME_CLASS =

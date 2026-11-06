@@ -58,7 +58,7 @@ const HULL_PAD = 26;
  * needed grows sub-linearly with order — a big graph finds its shape in fewer
  * passes than a small one needs to spread out — so the budget is divided by
  * `sqrt(order)` rather than multiplied by order. A wiki this repo's size still
- * gets the full 600; a thousand-page one no longer asks for the same 600 passes
+ * gets the full 600; a thousand-page one does not ask for the same 600 passes
  * over sixty times the work.
  */
 const LAYOUT_ITERATION_BUDGET = 9_000;
@@ -77,12 +77,12 @@ function layoutIterations(order: number): number {
 
 /**
  * Lay the graph out with ForceAtlas2 **off the main thread**, and return the
- * teardown that stops it. Two things were wrong with running `assign` inline:
- * the tab froze for the whole run (no paint, no input), and
- * `forceAtlas2.inferSettings` only turns Barnes-Hut on above 2000 nodes — so
- * every graph the app actually draws paid O(N^2) repulsion per pass, worst
- * exactly at the threshold. The worker fixes the freeze; forcing
- * `barnesHutOptimize` fixes the cliff (the approximation is invisible here).
+ * teardown that stops it. Running `assign` inline freezes the tab for the
+ * whole run (no paint, no input), and `forceAtlas2.inferSettings` only turns
+ * Barnes-Hut on above 2000 nodes — so every graph the app actually draws would
+ * pay O(N^2) repulsion per pass, worst exactly at the threshold. The worker
+ * avoids the freeze; forcing `barnesHutOptimize` avoids the cliff (the
+ * approximation is invisible here).
  *
  * The supervisor posts one pass's positions per message, so counting the
  * graph's bulk attribute updates counts passes: at the target we kill the
@@ -199,7 +199,6 @@ export default function GraphCanvas({
     onOpenRef.current = onOpenNode;
   });
 
-  // Build the graph + sigma instance once per dataset.
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
@@ -254,7 +253,7 @@ export default function GraphCanvas({
 
     slugByIdRef.current = slugById;
     graphRef.current = graph;
-    fileFocusRef.current = null; // a fresh dataset clears any code-neighborhood
+    fileFocusRef.current = null;
 
     const stopLayout = graph.order > 0 ? startLayout(graph) : () => {};
 
@@ -312,7 +311,6 @@ export default function GraphCanvas({
         res.forceLabel = true;
         return res;
       }
-      // Type filter
       if (!visibleRef.current.has(attrs.pageType as PageType)) {
         res.hidden = true;
         return res;
@@ -348,18 +346,15 @@ export default function GraphCanvas({
       const g = graphRef.current;
       if (!g) return res;
       const [s, t] = g.extremities(edge);
-      // Code-neighborhood mode: show only edges incident to the code node.
       const focus = fileFocusRef.current;
       if (focus) {
         if (s !== CODE_NODE_ID && t !== CODE_NODE_ID) res.hidden = true;
         return res;
       }
-      // Shared-citation overlap layer (COD-12): off unless toggled on.
       if (attrs.kind === "overlap" && !showOverlapRef.current) {
         res.hidden = true;
         return res;
       }
-      // Hide edges touching a type-filtered node.
       if (
         !visibleRef.current.has(g.getNodeAttribute(s, "pageType") as PageType) ||
         !visibleRef.current.has(g.getNodeAttribute(t, "pageType") as PageType)
@@ -410,7 +405,6 @@ export default function GraphCanvas({
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, w, h);
 
-      // Hulls are off in the toggle and suppressed in code-neighborhood mode.
       if (!showHullsRef.current || fileFocusRef.current) return;
 
       const groups = new Map<number, Point[]>();
@@ -418,7 +412,7 @@ export default function GraphCanvas({
         if (node === CODE_NODE_ID) return;
         const community = attrs.community as number | undefined;
         if (community === undefined) return;
-        if (!visibleRef.current.has(attrs.pageType as PageType)) return; // respect filter
+        if (!visibleRef.current.has(attrs.pageType as PageType)) return;
         const vp = sigma.graphToViewport({ x: attrs.x as number, y: attrs.y as number });
         const arr = groups.get(community) ?? [];
         arr.push({ x: vp.x, y: vp.y });
@@ -529,7 +523,6 @@ export default function GraphCanvas({
     };
   }, [focusedFile]);
 
-  // Center the camera on the selected node when asked (search / "you are here").
   useEffect(() => {
     const sigma = sigmaRef.current;
     if (!sigma || !selectedId) return;

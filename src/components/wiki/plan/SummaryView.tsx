@@ -100,8 +100,7 @@ function CoveragePlanResultPanel({
       setError(null);
     } else {
       // A route message when there is one; the generic line for a request that
-      // never reached the server (`status` is absent exactly then), which is
-      // also what a non-JSON failure body used to degrade to.
+      // never reached the server (`status` is absent exactly then).
       setError(
         measured.status === undefined
           ? "Couldn't measure Coverage impact."
@@ -113,7 +112,6 @@ function CoveragePlanResultPanel({
   }, []);
 
   useEffect(() => {
-    // Fetch on mount and whenever the batch's terminal composition changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load, batchSig]);

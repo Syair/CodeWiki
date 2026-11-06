@@ -39,7 +39,6 @@ describe("compilePageCached", () => {
     await expect(compilePageCached(bad)).rejects.toThrow(/eval/i);
     // Same bad source retried: still throws (nothing poisoned), still not cached.
     await expect(compilePageCached(bad)).rejects.toThrow(/eval/i);
-    // A corrected body compiles cleanly.
     const good = await compilePageCached(page("Fixed."));
     expect(renderToStaticMarkup(good.content)).toContain("Fixed.");
   });

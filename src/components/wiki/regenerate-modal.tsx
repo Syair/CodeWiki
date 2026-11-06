@@ -641,12 +641,8 @@ export function RegenerateModal({
 /**
  * The one line under the modal, resolved from the two things that can be
  * happening: a local freshness action ({@link LocalState}) or a full rebuild
- * running through the generation pipeline.
- *
- * A lookup keyed by phase rather than a ternary chain: the chain read as a
- * priority order it did not actually have — the two machines are disjoint (a
- * local phase past `idle` means no rebuild is in flight, and vice versa) — and
- * every added phase deepened the nesting instead of adding a row.
+ * running through the generation pipeline. The two machines are disjoint: a
+ * local phase past `idle` means no rebuild is in flight, and vice versa.
  */
 function footerStatusFor({
   showingConfirm,
@@ -669,7 +665,6 @@ function footerStatusFor({
   /** A refusal waits on a human's Missing-evidence confirmation. */
   pending: boolean;
   canRunAgent: boolean;
-  /** Whether the dialog offers a localized refresh at all. */
   refreshOffered: boolean;
   local: LocalState;
   progress: GenProgress;
@@ -791,7 +786,6 @@ function ConfirmView({
   configurationError: string | null;
   /** Whether any action may run, so an Agent is worth picking. */
   agentPicker: boolean;
-  /** Whether the verdict permits a rebuild at all. */
   rebuildOffered: boolean;
   /** The footer carries the rebuild as the primary action; no second button here. */
   rebuildIsPrimary: boolean;

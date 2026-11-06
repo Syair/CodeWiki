@@ -63,7 +63,7 @@ const RECOMMENDED_BUTTON: Record<
  * Every word it renders comes from the shared {@link FreshnessVerdict}: the
  * headline, the reason, which action is recommended, and which remain
  * available. The banner decides nothing itself, which is the point — the drift
- * dashboard reads the same verdict, so the two can no longer suggest different
+ * dashboard reads the same verdict, so the two cannot suggest different
  * repairs for the same Page. `tone` decides whether this is a warning with an
  * action or a muted note: ADR-0041's Fresh-with-Lag row is "still true, maybe
  * incomplete", which is information rather than a problem.
@@ -197,8 +197,7 @@ export function DriftBanner({
           type="button"
           variant={verdict.recommended === "investigate" ? "default" : "ghost"}
           size="sm"
-          // The chevron rotation is the only thing that said "expanded", which
-          // is nothing at all to a screen reader.
+          // The chevron rotation alone says nothing to a screen reader.
           aria-expanded={expanded}
           aria-controls={detailsId}
           onClick={() => setExpanded((v) => !v)}
@@ -212,7 +211,7 @@ export function DriftBanner({
       </div>
       {expanded && (
         <div id={detailsId} className="mt-3 space-y-4 border-t border-current/15 pt-3">
-          {/* The tooltip ADR-0041 asks for, decomposed: this badge now carries
+          {/* The tooltip ADR-0041 asks for, decomposed: this badge carries
               several indicators at once, so the parts have to be readable. */}
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[11px]">
             <dt className="font-semibold uppercase tracking-wider opacity-70">Drift</dt>
