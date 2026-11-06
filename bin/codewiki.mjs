@@ -16,7 +16,7 @@
  *   [path]      target codebase to document (default: current directory)
  *   --port N    first port to try (default: 3000; falls back to next free)
  *   --no-open   print the URL instead of opening a browser
- *               (also suppressed by CODEWIKI_NO_OPEN, or on Linux when
+ *               (also suppressed by CODEWIKI_NO_OPEN=1, or on Linux when
  *                neither DISPLAY nor WAYLAND_DISPLAY is set)
  */
 
@@ -34,6 +34,7 @@ import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
 import { nodeFloorFailure } from "./node-floor.mjs";
 import { bundleMissingMessage, DIST_DIR, distBundle } from "./dist-layout.mjs";
 import { LOCAL_TOKEN_ENV } from "./local-auth.mjs";
+import { shouldOpenBrowser } from "./launch-environment.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -204,19 +205,6 @@ async function selectTarget() {
   }
 }
 
-function shouldOpenBrowser() {
-  if (noOpenFlag || process.env.CODEWIKI_NO_OPEN) return false;
-  if (
-    process.platform !== "win32" &&
-    process.platform !== "darwin" &&
-    !process.env.DISPLAY &&
-    !process.env.WAYLAND_DISPLAY
-  ) {
-    return false; // headless Linux / WSL without an X server
-  }
-  return true;
-}
-
 function openBrowser() {
   const opts = { stdio: "ignore", detached: true };
   let opener;
@@ -263,4 +251,6 @@ await writeServerInfo();
 await selectTarget();
 console.log(`\n  CodeWiki reading ${target}`);
 console.log(`  ${url}\n`);
-if (shouldOpenBrowser()) openBrowser();
+if (shouldOpenBrowser({ noOpenFlag, env: process.env, platform: process.platform })) {
+  openBrowser();
+}

@@ -18,6 +18,7 @@
  * Where the time goes is recorded per phase by {@link ./refresh-timing}.
  */
 
+import { readEnvInt } from "@/lib/util/fail-closed-env";
 import { agentExitMessage, invokeWithTransientRetry, sleepUnlessAborted } from "@/lib/agents/failure";
 import { meteredAgent } from "@/lib/agents/metered";
 import { type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
@@ -320,16 +321,12 @@ function refreshGroupConcurrency(
   requested?: number,
   capacity: number = configuredAgentCapacity(),
 ): number {
-  const configured = Number.parseInt(
-    process.env.CODEWIKI_REFRESH_CONCURRENCY ?? "",
-    10,
-  );
   const wanted =
     requested !== undefined && Number.isFinite(requested)
       ? Math.floor(requested)
-      : Number.isFinite(configured) && configured > 0
-        ? configured
-        : DEFAULT_REFRESH_GROUP_CONCURRENCY;
+      : readEnvInt("CODEWIKI_REFRESH_CONCURRENCY", process.env.CODEWIKI_REFRESH_CONCURRENCY, {
+          fallback: DEFAULT_REFRESH_GROUP_CONCURRENCY,
+        });
   return Math.min(Math.max(1, capacity - 1), Math.max(1, wanted));
 }
 

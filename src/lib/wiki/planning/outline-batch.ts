@@ -10,6 +10,7 @@
  * pages and SIGTERMs in-flight agent children via generatePage's signal.
  */
 
+import { readEnvFlag } from "@/lib/util/fail-closed-env";
 import { createGenerationTiming } from "@/lib/wiki/generation/generation-timing";
 import {
   generatePage,
@@ -547,7 +548,11 @@ async function runBatchEngine(
     authority,
     generate = generatePage,
     categorize = runCategorization,
-    groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
+    groupedGeneration = readEnvFlag(
+      "CODEWIKI_GROUPED_GENERATION",
+      process.env.CODEWIKI_GROUPED_GENERATION,
+      false,
+    ),
     generateGroup = generatePageGroup,
     commitBatch = commitWikiBatch,
     updateBacklogStatus = transitionProposals,

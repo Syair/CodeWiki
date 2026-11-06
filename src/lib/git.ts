@@ -44,6 +44,7 @@
 
 import { execFile as execFileCb } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readEnvInt } from "@/lib/util/fail-closed-env";
 import { readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve, win32 } from "node:path";
@@ -109,10 +110,10 @@ const HISTORY_TIMEOUT_MS = 120_000;
  * the default.
  */
 export function historyTimeoutMs(): number {
-  const raw = process.env[GIT_HISTORY_TIMEOUT_ENV]?.trim();
-  if (!raw || !/^\d+$/.test(raw)) return HISTORY_TIMEOUT_MS;
-  const value = Number(raw);
-  return Number.isSafeInteger(value) && value >= 1_000 ? value : HISTORY_TIMEOUT_MS;
+  return readEnvInt(GIT_HISTORY_TIMEOUT_ENV, process.env[GIT_HISTORY_TIMEOUT_ENV], {
+    fallback: HISTORY_TIMEOUT_MS,
+    min: 1_000,
+  });
 }
 
 /** {@link runGit} under {@link historyTimeoutMs}. */

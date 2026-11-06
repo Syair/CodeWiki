@@ -39,7 +39,7 @@ import {
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { OperationError } from "@/lib/outcome";
-import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
+import { FLAG_SPELLINGS, readFailClosedEnv } from "@/lib/util/fail-closed-env";
 import {
   getPageOp,
   getRoutingMapOp,
@@ -114,7 +114,7 @@ export function parseReadOnlyEnv(
     "CODEWIKI_MCP_READONLY",
     raw,
     {
-      accepts: { "1": true, true: true, yes: true, on: true, "0": false, false: false, no: false, off: false },
+      accepts: FLAG_SPELLINGS,
       unset: false,
       closed: { value: true, means: "treating it as read-only" },
     },
