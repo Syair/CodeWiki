@@ -20,6 +20,7 @@ import {
   routedAgentBuilder,
   routingRefusal,
   toCall,
+  WORKFLOW_PROMPT_SOURCES,
   writeTrace,
 } from "./bench-drivers";
 import { createFakeAgent } from "@/test/agents";
@@ -51,6 +52,15 @@ function fakeAgent(behaviour: "ok" | "throw" = "ok"): Agent {
     },
   } as Agent;
 }
+
+describe("WORKFLOW_PROMPT_SOURCES", () => {
+  it("names prompt modules that exist, so the treatment digest reads real wording", async () => {
+    const root = join(import.meta.dirname, "..");
+    for (const path of Object.values(WORKFLOW_PROMPT_SOURCES).flat()) {
+      await expect(readFile(join(root, path), "utf8")).resolves.toMatch(/prompt|instruction/i);
+    }
+  });
+});
 
 describe("recordingAgent with a trace", () => {
   it("frames each invocation and tags the adapter's events with it", async () => {

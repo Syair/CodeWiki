@@ -96,6 +96,7 @@ import {
   withCaseAnchor,
   writeTrace,
   writeTranscript,
+  WORKFLOW_PROMPT_SOURCES,
 } from "./bench-drivers";
 import type {
   BenchCase,
@@ -108,11 +109,7 @@ import type {
 } from "@/lib/bench/types";
 
 /** Prompt templates whose wording silently redefines what a baseline measured. */
-const PROMPT_TEMPLATE_SOURCES = [
-  "src/lib/wiki/generation/prompts.ts",
-  "src/lib/wiki/generation/authoring-guide.ts",
-  "src/lib/wiki/refresh/refresh-prompt.ts",
-];
+const PROMPT_TEMPLATE_SOURCES = [...new Set(Object.values(WORKFLOW_PROMPT_SOURCES).flat())];
 
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
