@@ -28,10 +28,10 @@ import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import { withStructuralChange } from "@/lib/wiki/commit";
 import {
   prepareStructural,
-  StructuralRefusal,
   type PreparedPage,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
+import { StructuralRefusal } from "@/lib/wiki/publication-errors";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 import { isAncestorId, parentIndex } from "@/lib/wiki/navigation-forest";

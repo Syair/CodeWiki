@@ -36,15 +36,14 @@ import { checkPageRenderability } from "@/lib/wiki/renderability";
 import { joinPage, splitPage, splitPageRaw } from "@/lib/drift/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
-  PageRevisionConflict,
   prepare,
   publish,
   resolveAnchor,
   UNATTENDED_REWRITE_REFUSAL,
   type PageIdentity,
-  type PublicationRefusal,
   type ResolvedAnchor,
 } from "@/lib/wiki/publication";
+import { PageRevisionConflict, type PublicationRefusal } from "@/lib/wiki/publication-errors";
 import type {
   CheckoutRemedyRefusal,
   MissingEvidenceConfirmation,

@@ -47,7 +47,6 @@ import {
   type CallerAuthority,
 } from "./caller-authority";
 import type {
-  CheckoutRefusalCode,
   CheckoutRemedyRefusal,
   MissingEvidenceConfirmation,
 } from "./checkout-refusal";
@@ -61,7 +60,7 @@ import {
 import { withWikiWrite } from "./write-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
-import { PageRevisionConflict } from "./publication-errors";
+import { PageRevisionConflict, type PublicationRefusal } from "./publication-errors";
 import { remedyInstruction } from "./placement-summary";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
 import { readPage } from "./read";
@@ -311,7 +310,6 @@ export type PreparedPage = {
 // Thrown by the integrators below and by the structural passes; they live in
 // a module of their own so the route boundary can map them to a 409 without
 // importing Publication.
-export { PageRevisionConflict, StructuralRefusal } from "./publication-errors";
 
 /**
  * Throw {@link PageRevisionConflict} unless the slug `page` names still holds
@@ -385,39 +383,6 @@ export function assertPrepared(page: PreparedPage, context: string): void {
       `hand-assembled PreparedPage carries the type but not the acceptance.`,
   );
 }
-
-/**
- * Why a draft was refused. `invalid` is the caller's to fix and resubmit. The
- * rest are environment states no edit of the content will clear:
- *
- * - `off-trunk`: HEAD is not on the line a stamp must lie on (I2), so the
- *   checkout has to move: push, fetch, switch or merge;
- * - `configuration`: the trunk or the wiki dir's layout is misconfigured, and
- *   a person has to correct it;
- * - `anchor-unavailable`: git could not answer, and retrying may;
- * - `forbidden`: the caller's authority may not take this write, or give the
- *   Missing-evidence confirmation it carries (ADR-0059);
- * - `unclean-source`: an Unattended write cites a path that is not committed
- *   and clean at HEAD, so the stamp would vouch for code no commit holds;
- * - `checkout-behind`, `shallow-history`, `evidence-missing`: Monotone capture
- *   (I6) would not let this stamp move the Page's evidence backward, and the
- *   checkout has to move first. These carry `refusal`.
- */
-export type PublicationRefusal = {
-  code:
-    | "invalid"
-    | "anchor-unavailable"
-    | "off-trunk"
-    | "configuration"
-    | "forbidden"
-    | "unclean-source"
-    | CheckoutRefusalCode;
-  errors: string[];
-  /** Exactly for the three I6 codes: the Checkout remedy, its values and its wording. */
-  refusal?: CheckoutRemedyRefusal;
-  /** For `unclean-source`: the cited paths that are dirty, untracked, or could not be checked. */
-  paths?: string[];
-};
 
 /**
  * Why an anchor was refused: never about the content, the caller or the Page

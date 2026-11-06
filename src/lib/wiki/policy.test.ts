@@ -16,7 +16,8 @@ import {
   resolveTrunk,
   WIKI_POLICY_FILE,
 } from "./policy";
-import { PageRevisionConflict, prepare, publish, type PageIdentity } from "./publication";
+import { prepare, publish, type PageIdentity } from "./publication";
+import { PageRevisionConflict } from "./publication-errors";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("wiki policy", () => {

@@ -22,9 +22,9 @@ import { deletePage } from "@/lib/wiki/write";
 import {
   prepareStructural,
   publish,
-  StructuralRefusal,
   type PublicationIntent,
 } from "@/lib/wiki/publication";
+import { StructuralRefusal } from "@/lib/wiki/publication-errors";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import { withWikiWrite } from "@/lib/wiki/write-lock";
