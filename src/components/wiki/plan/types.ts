@@ -20,10 +20,10 @@ import type {
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
-  PlanningIntent,
   PlanningScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
+import type { PlanningIntent } from "@/lib/wiki/planning-contract";
 import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
 export type {

@@ -1,5 +1,5 @@
 import { isValidPageId } from "./id-format";
-import type { PlanningIntent } from "./outline-state";
+import type { PlanningIntent } from "./planning-contract";
 import { slugify } from "./slug";
 
 const WIKI_BASE = "/wiki";

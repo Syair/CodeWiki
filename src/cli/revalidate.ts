@@ -3,7 +3,7 @@ import { confirmationFor, type MissingEvidenceConfirmation } from "@/lib/wiki/ch
 import { revalidatePage } from "@/lib/wiki/page-refresh";
 import { isValidSlug } from "@/lib/wiki/read";
 import { revalidationFailureMessage } from "@/lib/wiki/refresh-failure";
-import { readMissingEvidenceConfirmation } from "@/lib/wiki/wire-schemas";
+import { readMissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";

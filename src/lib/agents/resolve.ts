@@ -3,7 +3,8 @@
  * into an invokable {@link Agent}.
  */
 
-import { createCliAgent, type Agent } from "./agent";
+import type { Agent } from "./agent";
+import { createCliAgent } from "./cli-agent";
 import { effortArgsFor, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";

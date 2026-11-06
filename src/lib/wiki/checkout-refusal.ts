@@ -11,9 +11,8 @@
  * remedy), never here.
  */
 
-import type { z } from "zod";
+import { z } from "zod";
 import { CHECKOUT_REMEDIES, type CheckoutRemedy } from "./placement-summary";
-import type { MissingEvidenceConfirmationSchema } from "./wire-schemas";
 
 /**
  * Why the checkout keeps the write from landing. One per remedy, so a surface
@@ -64,9 +63,73 @@ export type CheckoutRemedyRefusal = {
  * recorded after it shows the values were looked for. Per-call authority data,
  * never a policy flag (ADR-0047:10, :52), and never persisted.
  * `monotone-capture.ts` checks it; its wire rules are
- * `MissingEvidenceConfirmationSchema`'s, which every surface reads it by.
+ * {@link MissingEvidenceConfirmationSchema}'s, which every surface (the app
+ * routes and `codewiki revalidate`) reads it by.
  */
 export type MissingEvidenceConfirmation = z.output<typeof MissingEvidenceConfirmationSchema>;
+
+/** A sha as git prints one and a Page stores one: short or full lowercase hex. */
+export const SHA_PATTERN = /^[0-9a-f]{4,64}$/;
+
+/** More values than any Page holds evidence for; a bound, not a policy. */
+export const MAX_CONFIRMED_SHAS = 64;
+const SHA_RULE = "each sha must be 4 to 64 hex characters";
+const SHAS_RULE = `shas must list 1 to ${MAX_CONFIRMED_SHAS} values`;
+const READ_AT_RULE = "readAt must be a whole number of epoch milliseconds at or above 0";
+
+/**
+ * A human's **Missing-evidence confirmation** as any surface receives one
+ * (ADR-0059): 1 to 64 distinct shas of 4 to 64 hex characters (lowercased,
+ * so a value and its uppercase spelling count once), and the refusal's
+ * `readAt`, a whole number of epoch ms at or above 0. It only keeps
+ * malformed data out: the shas are compared with the Page's stored values as
+ * strings and never reach a git argv, and Monotone capture judges the rest.
+ */
+export const MissingEvidenceConfirmationSchema = z.object(
+  {
+    shas: z
+      .array(
+        z
+          .string({ error: SHA_RULE })
+          .trim()
+          .toLowerCase()
+          .regex(SHA_PATTERN, { error: SHA_RULE }),
+        { error: SHAS_RULE },
+      )
+      .min(1, { error: SHAS_RULE })
+      .max(MAX_CONFIRMED_SHAS, { error: SHAS_RULE })
+      .superRefine((shas, ctx) => {
+        const twice = shas.find((sha, index) => shas.indexOf(sha) !== index);
+        if (twice !== undefined) ctx.addIssue({ code: "custom", message: `sha ${twice} is listed twice` });
+      }),
+    readAt: z
+      .number({ error: READ_AT_RULE })
+      .int({ error: READ_AT_RULE })
+      .min(0, { error: READ_AT_RULE })
+      .max(Number.MAX_SAFE_INTEGER, { error: READ_AT_RULE }),
+  },
+  { error: "expected an object with shas and readAt" },
+);
+
+/**
+ * Read a confirmation off the wire, or say why it is not one, in the words
+ * every surface prints after its own lead-in.
+ */
+export function readMissingEvidenceConfirmation(
+  raw: unknown,
+):
+  | { ok: true; confirmation: z.output<typeof MissingEvidenceConfirmationSchema> }
+  | { ok: false; why: string; field: "shas" | "readAt" | null } {
+  const parsed = MissingEvidenceConfirmationSchema.safeParse(raw);
+  if (parsed.success) return { ok: true, confirmation: parsed.data };
+  const issue = parsed.error.issues[0];
+  const field = issue?.path[0];
+  return {
+    ok: false,
+    why: issue?.message ?? "malformed",
+    field: field === "shas" || field === "readAt" ? field : null,
+  };
+}
 
 export function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
   return (CHECKOUT_REFUSAL_CODES as readonly string[]).includes(code);

@@ -24,10 +24,7 @@ const AGENTS = [status("claude"), status("codex")];
 
 /** Replace the constructed CLI agent with one whose invoke we control. */
 const cli = vi.hoisted(() => ({ create: vi.fn() }));
-vi.mock("./agent", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./agent")>()),
-  createCliAgent: cli.create,
-}));
+vi.mock("./cli-agent", () => ({ createCliAgent: cli.create }));
 
 let inFlight = 0;
 let peak = 0;

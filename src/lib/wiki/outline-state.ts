@@ -142,12 +142,6 @@ export type PlanningBatchInfo = {
 /** The name the Coverage-delta modules (`coverage-result`) use for a snapshot. */
 export type CoverageScope = CoverageSnapshot;
 
-export type PlanningIntent =
-  | { kind: "default" }
-  | { kind: "coverage" }
-  | { kind: "area"; slug: string }
-  | { kind: "discovery" };
-
 export type PlanningScope =
   | { kind: "bootstrap" }
   | { kind: "discovery"; existingPageCount: number }

@@ -88,11 +88,11 @@ import {
   type CoverageSnapshot,
   type DraftPage,
   type PlanningBatchInfo,
-  type PlanningIntent,
   type PlanningOutcome,
   type PlanningScope,
   type PreparedPlanningRun,
 } from "./outline-state";
+import type { PlanningIntent } from "./planning-contract";
 import { recordPlanningThroughput } from "./planning-throughput-service";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import type { WikiTarget } from "./target";

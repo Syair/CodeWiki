@@ -12,7 +12,7 @@
 
 import { HttpError } from "@/app/api/http-errors";
 import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import { readMissingEvidenceConfirmation } from "@/lib/wiki/wire-schemas";
+import { readMissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 
 /** The confirmation in a request body, or undefined when the body carries none; anything else is a 400. */
 export function parseConfirmation(raw: unknown): MissingEvidenceConfirmation | undefined {
