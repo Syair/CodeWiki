@@ -4,9 +4,11 @@
  * Several generation passes run the same loop: build a prompt, invoke the
  * Agent, pull a JSON block out of stdout, parse + schema-check it, run a domain
  * validation, and on any failure retry with the errors fed back into the next
- * prompt. This module is that loop, written once. The per-pass specifics — which
- * prompt, which extractor, which schema, how to validate and shape the result —
- * are injected, so callers (Round-1 area naming, Round-2 area detail) stay thin.
+ * prompt. This module is that loop, written once, reading the response back
+ * with the fenced-JSON contract its prompts state (`output-contract.ts`). The
+ * per-pass specifics — which prompt, which top-level key, which schema, how to
+ * validate and shape the result — are injected, so callers (Round-1 area
+ * naming, Round-2 area detail) stay thin.
  *
  * Built on the `Agent` port (COD-42): the only I/O is `agent.invoke`, so the
  * whole loop is testable through a fake agent with no CLI on PATH.
@@ -18,6 +20,7 @@
 
 import type { ZodType } from "zod";
 import { CANCELLED_MESSAGE, isCancellation } from "./cancellation";
+import { extractJson } from "./output-contract";
 import { agentExitMessage, invokeWithTransientRetry, transientAgentCause, type TransientRetryOptions } from "./failure";
 import { type Agent, type AgentAttribution, type AgentTerminalReason, type AgentToolset, type AgentTransientCause, type RepositoryAccessPolicy } from "./agent";
 
@@ -68,8 +71,16 @@ type GenerateValidatedJsonInput<S, T> = {
   label: string;
   /** Build the prompt; `validationErrors` is empty on the first attempt. */
   buildPrompt: (validationErrors: string[]) => string;
-  /** Pull the JSON text out of the agent's stdout (null ⇒ retry). */
-  extract: (stdout: string) => string | null;
+  /**
+   * The key the answer's object must carry: it picks the payload when the
+   * Agent emitted several fences ({@link extractJson}).
+   */
+  requiredKey: string;
+  /**
+   * Called when an attempt answered, before its JSON is read: where a pass
+   * stops proposing and starts validating, for a progress UI.
+   */
+  onValidating?: () => void;
   /** Schema the extracted JSON must satisfy. */
   schema: ZodType<S>;
   /** Domain validation + shaping over schema-valid data. */
@@ -168,7 +179,8 @@ export async function generateValidatedJson<S, T>(
       };
     }
 
-    const json = input.extract(res.stdout);
+    input.onValidating?.();
+    const json = extractJson(res.stdout, { requiredKey: input.requiredKey });
     if (!json) {
       errors = ["Could not extract a JSON block from the agent output."];
       continue;

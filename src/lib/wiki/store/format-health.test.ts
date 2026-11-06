@@ -261,6 +261,13 @@ describe("salvageIdentity", () => {
     expect(salvaged.parent).toBeNull();
   });
 
+  it("reads an id followed by a comment as the id, as YAML and Monotone capture do", () => {
+    // Regeneration keeps the salvaged id; `01JX # note` is no Page's id, so
+    // taking the whole line would orphan every inbound CrossLink.
+    const source = `---\nid: 01JX # migrated\nparent: '01JP' # filed\ntitle: [unclosed\n---\n\nBody.\n`;
+    expect(salvageIdentity(source)).toEqual({ id: "01JX", parent: "01JP", provenance: null });
+  });
+
   it("degrades a mangled provenance to null instead of stamping garbage", () => {
     const source = `---\nid: 01JX\nprovenance: garbage\n---\n\nBody.\n`;
     expect(salvageIdentity(source).provenance).toBeNull();

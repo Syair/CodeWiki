@@ -11,7 +11,6 @@
 import type { Agent } from "@/lib/agents/agent";
 import type { GitPort } from "@/lib/git";
 import type { BootstrapProposedPage } from "./outline-schema";
-import { extractJson } from "@/lib/wiki/page/extract";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import type { Area } from "@/lib/code/graph/cluster";
 import type { GodNode } from "@/lib/code/graph/god-nodes";
@@ -87,7 +86,7 @@ export async function nameAreas(input: {
         cycles: input.cycles,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
-    extract: (stdout) => extractJson(stdout, { requiredKey: "areas" }),
+    requiredKey: "areas",
     schema: AreaNamesSchema,
     transform: (data) => {
       const titleIssues = validateAreaNames(data.areas);

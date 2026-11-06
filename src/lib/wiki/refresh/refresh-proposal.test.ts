@@ -41,6 +41,16 @@ describe("parseProposal", () => {
 
     expect(parseProposal(fenced)).toEqual({ disposition: "unchanged" });
     expect(parseProposal(chatty)).toEqual({ disposition: "unchanged" });
+    // A fence the Agent never closed, and a sign-off glued to the object.
+    expect(parseProposal('```json\n{"disposition":"unchanged"}')).toEqual({ disposition: "unchanged" });
+    expect(parseProposal('{"disposition":"unchanged"} — done')).toEqual({ disposition: "unchanged" });
+    // An example fence beside the answer: the answer is the one naming a disposition.
+    const withExample = 'For instance:\n```\n{"find":"a"}\n```\nMy answer:\n```json\n{"disposition":"unchanged"}\n```';
+    expect(parseProposal(withExample)).toEqual({ disposition: "unchanged" });
+    // An object that never closes is no JSON object at all.
+    expect(parseProposal('{"disposition":')).toMatchObject({
+      errors: ["Agent response did not contain a JSON object."],
+    });
   });
 
   it("reports why a response is unusable, in words that go back to the Agent", () => {

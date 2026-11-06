@@ -5,6 +5,8 @@ import {
   frontmatterBlock,
   frontmatterBounds,
   joinPage,
+  parseFrontmatterScalars,
+  readFrontmatterScalar,
   requoteFrontmatter,
   splitPage,
 } from "./frontmatter";
@@ -264,5 +266,47 @@ describe("requoteFrontmatter", () => {
     expect(requoteFrontmatter(plain)).toBe(plain);
     expect(requoteFrontmatter("# No frontmatter\n")).toBe("# No frontmatter\n");
     expect(requoteFrontmatter("---\ntitle: 1234567\n")).toBe("---\ntitle: 1234567\n");
+  });
+});
+
+describe("parseFrontmatterScalars", () => {
+  it("reads each top-level scalar as YAML does, from a block YAML rejects", () => {
+    const source = [
+      "---",
+      "id: 01JX # migrated",
+      'title: "Login # flow" # quoted',
+      "type: C# notes",
+      "purpose: # none yet",
+      "references: [unclosed",
+      "  nested: skipped",
+      "---",
+      "",
+      "Body.",
+    ].join("\r\n");
+    expect(parseFrontmatterScalars(source)).toEqual({
+      id: "01JX",
+      title: "Login # flow",
+      type: "C# notes",
+      references: "[unclosed",
+    });
+  });
+
+  it("agrees with the YAML parser on a block it accepts", () => {
+    const source = "---\nid: 01JX # migrated\ntitle: Login flow\nparent: '01JP'\n---\n\nBody.\n";
+    const parsed = parse(frontmatterBlock(source)!) as Record<string, string>;
+    expect(parseFrontmatterScalars(source)).toEqual(parsed);
+  });
+
+  it("reads nothing from a source with no closed block", () => {
+    expect(parseFrontmatterScalars("---\nid: 01JX\n")).toEqual({});
+    expect(parseFrontmatterScalars("id: 01JX\n")).toEqual({});
+  });
+});
+
+describe("readFrontmatterScalar", () => {
+  it("ends a plain scalar inside a flow collection at its delimiter", () => {
+    expect(readFrontmatterScalar(" abc123 }", { flow: true }).value).toBe("abc123");
+    expect(readFrontmatterScalar(" abc123, lines: [1]", { flow: true }).value).toBe("abc123");
+    expect(readFrontmatterScalar(" abc123, def").value).toBe("abc123, def");
   });
 });

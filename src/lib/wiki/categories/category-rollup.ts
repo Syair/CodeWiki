@@ -15,7 +15,6 @@
 
 import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
-import { extractJson } from "@/lib/wiki/page/extract";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import { DEFAULT_CATEGORY_BAND, type CategorizationPageSummary } from "./categories";
@@ -155,7 +154,7 @@ export async function rollUpCategories(input: {
         band,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
-    extract: (stdout) => extractJson(stdout, { requiredKey: "categories" }),
+    requiredKey: "categories",
     schema: CategoryPlanRawSchema,
     transform: (data) => {
       const errors = validateCategoryPlan(data, handles);

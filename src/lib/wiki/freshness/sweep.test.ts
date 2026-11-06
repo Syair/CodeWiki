@@ -10,10 +10,10 @@ import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import {
   _resetPlacementMemoForTests,
-  fixedPlacement,
   openEvidencePlacement,
   sweepCacheBasisKey,
 } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import { contentHash } from "@/lib/code/hash";
 import { sweepDrift, type DriftSelection } from "./sweep";

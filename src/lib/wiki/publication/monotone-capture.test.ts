@@ -6,11 +6,11 @@ import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit, type FakeWor
 import type { CallerAuthority } from "./caller-authority";
 import {
   _resetPlacementMemoForTests,
-  fixedPlacement,
   LABEL_SHA_LENGTH,
   openEvidencePlacement,
   type EvidencePlacement,
 } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { checkMonotoneCapture, preWriteEvidenceValues, type MonotoneResult } from "./monotone-capture";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import type { WikiTarget } from "@/lib/wiki/store/target";
@@ -901,8 +901,8 @@ describe("preWriteEvidenceValues", () => {
       "---",
       "",
     ].join("\n");
-    // The first token of the list is kept, a malformed value placement allows.
-    expect(preWriteEvidenceValues(odd)).toEqual(["[a", m3]);
+    // The line's text is kept, a malformed value placement allows.
+    expect(preWriteEvidenceValues(odd)).toEqual(["[a, b]", m3]);
   });
 
   it("salvages a stamp followed by a comment as the stamp, never the whole line", () => {

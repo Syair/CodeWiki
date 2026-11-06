@@ -18,7 +18,6 @@
 
 import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
-import { extractJson } from "@/lib/wiki/page/extract";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import type { EnrichedMerge, EnrichedProposal, EnrichedReparent, PageRef } from "./consolidate";
@@ -224,7 +223,7 @@ export async function judgeConsolidation(input: {
         candidates,
         validationErrors: validationErrors.length > 0 ? validationErrors : undefined,
       }),
-    extract: (stdout) => extractJson(stdout, { requiredKey: "judgements" }),
+    requiredKey: "judgements",
     schema: JudgePlanRawSchema,
     transform: (data) => {
       const errors = validateJudgePlan(data, handles);

@@ -9,7 +9,8 @@ import { createFakeGit } from "@/test/fake-git";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { stampingGit } from "@/test/stamping-git";
 import { withStructuralChange } from "./commit";
-import { _resetPlacementMemoForTests, fixedPlacement } from "@/lib/wiki/placement/evidence-placement";
+import { _resetPlacementMemoForTests } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
@@ -28,6 +29,7 @@ import {
   type PreparedPage,
   type PublicationIntent,
   type PublicationIntentKind,
+  type StructuralIdentity,
 } from "./publication";
 
 const IDENTITY: PageIdentity = {
@@ -37,6 +39,9 @@ const IDENTITY: PageIdentity = {
   role: null,
   generatedBy: { agent_id: "fake", version: "1.0" },
 };
+
+/** What a structural writer names when it mints an Area or a Category. */
+const STRUCTURAL: StructuralIdentity = { id: IDENTITY.id, purpose: "Groups the login Pages." };
 
 const draft = (input: {
   title?: string;
@@ -1315,7 +1320,7 @@ describe("Publication", () => {
         source: draft({ title }),
         intent: {
           kind: "category-create",
-          identity: { ...IDENTITY, id, role: "category" },
+          identity: { id, purpose: STRUCTURAL.purpose },
         } satisfies PublicationIntent,
         prior: null,
       });
@@ -1332,31 +1337,29 @@ describe("Publication", () => {
       // Preparing writes nothing: the value waits for the batch.
       await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
 
-      await withStructuralChange(wikiDir, async () => ({
-        change: { write: batch.pages },
-        result: null,
-      }));
+      await withStructuralChange({ cwd, wikiDir, git, authority: "human" }, async (pass) => {
+        await pass.create({ title: "Alpha", role: "category", purpose: STRUCTURAL.purpose });
+        await pass.create({ title: "Beta", role: "category", purpose: STRUCTURAL.purpose });
+      });
 
       expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({ trunk: "main" });
     });
 
     it("records nothing for a structural batch whose write throws", async () => {
-      const batch = await prepareStructural(
-        [
-          {
-            slug: "Not A Slug",
-            source: draft({ title: "Alpha" }),
-            intent: { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
-            prior: null,
-          },
-        ],
-        { cwd, wikiDir, git, authority: "human" },
-      );
-      expect(batch.ok).toBe(true);
-      if (!batch.ok) return;
-
+      // Accepted (prepare judges bytes, not the file name) but refused at the
+      // write, after the detected trunk would otherwise have been persisted.
+      const unwritable = {
+        id: STRUCTURAL.id,
+        slug: "Not A Slug",
+        path: join(wikiDir, "Not A Slug.mdx"),
+        data: { title: "Alpha", type: "overview", references: [] },
+        body: "Groups.\n",
+        source: null,
+      };
       await expect(
-        withStructuralChange(wikiDir, async () => ({ change: { write: batch.pages }, result: null })),
+        withStructuralChange({ cwd, wikiDir, git, authority: "human" }, async (pass) => {
+          pass.write(unwritable, { kind: "category-create", identity: STRUCTURAL });
+        }),
       ).rejects.toThrow(/Invalid slug/);
       await expect(readFile(policyFile(), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
     });
@@ -1907,8 +1910,8 @@ describe("Publication", () => {
       const creates: PublicationIntent[] = [
         { kind: "generate", identity: IDENTITY },
         { kind: "direct-create", id: IDENTITY.id, parent: null },
-        { kind: "category-create", identity: IDENTITY },
-        { kind: "area-jurisdiction", identity: IDENTITY },
+        { kind: "category-create", identity: STRUCTURAL },
+        { kind: "area-jurisdiction", identity: STRUCTURAL },
       ];
       for (const intent of creates) {
         const result = await prepared(intent, draft({}));
@@ -1961,7 +1964,7 @@ describe("Publication", () => {
           { kind: "area-jurisdiction" },
           // A Category pass reusing a matched Category in place: a create by
           // intent, over a Page on disk.
-          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          { kind: "category-create", identity: STRUCTURAL },
           { kind: "revalidate", authority: "direct" },
         ];
         const existing = draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } });
@@ -1985,7 +1988,7 @@ describe("Publication", () => {
       it("may create, and may refresh, persisting nothing to policy", async () => {
         const clean = stampingGit({ cwd, dirtyFiles: [], files: [] }).git;
         const created = await prepared(
-          { kind: "area-jurisdiction", identity: IDENTITY },
+          { kind: "area-jurisdiction", identity: STRUCTURAL },
           draft({}),
           { authority: "unattended", git: clean },
         );
@@ -1993,7 +1996,7 @@ describe("Publication", () => {
         if (created.ok) expect(created.page.policyWrites).toEqual({});
 
         const category = await prepared(
-          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          { kind: "category-create", identity: STRUCTURAL },
           draft({}),
           { authority: "unattended", git: clean },
         );
@@ -2125,7 +2128,7 @@ describe("Publication", () => {
         // parseable or not, is a Page nobody judged, so the create refuses
         // rather than overwrite it, and persists no detected policy.
         const create = await prepared(
-          { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
+          { kind: "category-create", identity: STRUCTURAL },
           draft({}),
           { slug: "login-handling" },
         );

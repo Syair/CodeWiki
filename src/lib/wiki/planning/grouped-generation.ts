@@ -10,7 +10,11 @@ import type { BatchPageState } from "./outline-state";
 import { buildPagePrompt, groupedResponseContract, type ExistingPage } from "@/lib/wiki/generation/prompts";
 import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 
-import { buildGenerationEvidence, type GenerationEvidence } from "@/lib/wiki/generation/generation-evidence";
+import {
+  buildGenerationEvidence,
+  generationEvidenceEnabled,
+  type GenerationEvidence,
+} from "@/lib/wiki/generation/generation-evidence";
 import { createGenerationTiming } from "@/lib/wiki/generation/generation-timing";
 
 const MAX_GROUPED_PAGES = 3;
@@ -163,10 +167,11 @@ export async function generatePageGroup(input: {
       type: page.type,
       purpose: page.purpose,
     }));
+    const reuse = generationEvidenceEnabled();
     const evidence = await timing.measure("source-evidence", () => Promise.all(input.pages.map((page) =>
       buildGenerationEvidence({ cwd: input.cwd, signal: input.signal,
-        references: process.env.CODEWIKI_GENERATION_EVIDENCE === "0" ? [] : page.candidate_references,
-        targetFiles: process.env.CODEWIKI_GENERATION_EVIDENCE === "0" ? [] : page.evidence?.targetFiles,
+        references: reuse ? page.candidate_references : [],
+        targetFiles: reuse ? page.evidence?.targetFiles : [],
       }))));
     timing.evidence({ requested: evidence.reduce((n, row) => n + row.requested, 0),
       included: evidence.reduce((n, row) => n + row.included, 0), omitted: evidence.reduce((n, row) => n + row.omitted, 0) });

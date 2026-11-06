@@ -93,6 +93,7 @@ describe("applyAreaRefresh", () => {
     const wikiDir = join(root, WIKI_DIR);
     const priors = recordPriors(wikiDir);
     const result = await applyAreaRefresh({
+      authority: "human",
       wikiDir,
       plan,
       names: [
@@ -175,6 +176,7 @@ describe("applyAreaRefresh", () => {
     };
 
     const result = await applyAreaRefresh({
+      authority: "human",
       wikiDir: join(root, WIKI_DIR),
       plan,
       names: [],
@@ -215,6 +217,7 @@ describe("applyAreaRefresh", () => {
     expect(before.frontmatter.generated_at_sha).toBe("abc1234");
 
     await applyAreaRefresh({
+      authority: "human",
       wikiDir,
       plan: {
         strategy: "recluster",
@@ -276,6 +279,7 @@ describe("applyAreaRefresh", () => {
 
     await expect(
       applyAreaRefresh({
+        authority: "human",
         wikiDir,
         plan: {
           strategy: "recluster",
@@ -312,6 +316,7 @@ describe("applyAreaRefresh", () => {
     // where a plain Error would read as an internal one.
     await expect(
       applyAreaRefresh({
+        authority: "human",
         wikiDir,
         plan: {
           strategy: "recluster",
@@ -361,6 +366,7 @@ describe("applyAreaRefresh", () => {
     const wikiDir = join(root, WIKI_DIR);
 
     const result = await applyAreaRefresh({
+      authority: "human",
       wikiDir,
       plan: {
         strategy: "assign",

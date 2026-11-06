@@ -22,7 +22,6 @@ import { repoFileReader } from "@/lib/util/repo-file";
 import { foldTitleCase } from "@/lib/util/title-key";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
-import { extractJson } from "@/lib/wiki/page/extract";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "@/lib/wiki/page/title-rule";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
@@ -77,10 +76,6 @@ function candidateId(sliceId: string, candidate: ScoutCandidateInput): string {
     refs: candidate.candidate_references,
   });
   return `candidate:${shortSha(payload)}`;
-}
-
-function extractScoutJson(stdout: string): string | null {
-  return extractJson(stdout, { requiredKey: "candidates" });
 }
 
 /* ------------------------------------------------------------------------ */
@@ -257,7 +252,7 @@ export async function proposeSliceScout(input: {
         slice: bounded,
         validationErrors: validationErrors.length ? validationErrors : undefined,
       }),
-    extract: extractScoutJson,
+    requiredKey: "candidates",
     schema: ScoutOutputSchema,
     transform: (data) => {
       const titleIssues = data.candidates

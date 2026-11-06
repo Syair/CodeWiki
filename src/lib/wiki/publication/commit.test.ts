@@ -6,21 +6,28 @@
  * tests pin the boundary: inside the lock, always, with no second entry point
  * that lets a caller opt out.
  */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import * as commit from "./commit";
-import { withStructuralChange } from "./commit";
-import { prepareStructural } from "./publication";
+import { withStructuralChange, type StructuralPass } from "./commit";
+import * as publication from "./publication";
 import { PageRevisionConflict } from "./publication-errors";
-import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { _setAfterLockAcquireForTests, withWikiWrite } from "@/lib/wiki/store/write-lock";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { readPage } from "@/lib/wiki/store/read";
-import type { PageDoc } from "@/lib/wiki/store/wiki-pages";
+import { loadPageDocs, pageCorpusFingerprint, type PageDoc } from "@/lib/wiki/store/wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
+
+// Called through, so a test can see what the pass hands Publication.
+vi.mock("./publication", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./publication")>();
+  return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
+});
 
 const page = (id: string, title: string, body = "Body.") =>
   [
@@ -53,22 +60,21 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true });
 });
 
-/** Rewrite one loaded doc's body and prepare it as a structural write. */
-async function rewrite(doc: PageDoc, body: string) {
+/** A person's structural change over this test's wiki dir. */
+const target = (git?: GitPort) => ({ cwd: root, wikiDir, authority: "human" as const, git });
+
+/** The doc at `slug` in the pass's corpus. */
+function docAt(pass: StructuralPass, slug: string): PageDoc {
+  const doc = pass.docs.find((candidate) => candidate.slug === slug);
+  if (!doc) throw new Error(`fixture: no ${slug}`);
+  return doc;
+}
+
+/** Rewrite one loaded doc's body as a structural write. */
+function rewrite(pass: StructuralPass, slug: string, body: string): void {
+  const doc = docAt(pass, slug);
   doc.body = body;
-  const prepared = await prepareStructural(
-    [
-      {
-        slug: doc.slug,
-        source: joinPage(doc.data, doc.body),
-        intent: { kind: "structural-move" },
-        prior: doc.source,
-      },
-    ],
-    { cwd: root, wikiDir, authority: "human" },
-  );
-  if (!prepared.ok) throw new Error(prepared.errors.join("; "));
-  return prepared.pages;
+  pass.write(doc, { kind: "structural-move" });
 }
 
 describe("withStructuralChange", () => {
@@ -82,23 +88,33 @@ describe("withStructuralChange", () => {
       await writeFile(join(wikiDir, "alpha.mdx"), page("ID_A", "Alpha", "Intervening edit."), "utf8");
     });
 
-    const { result } = await withStructuralChange(wikiDir, async (docs) => ({
-      change: {},
-      result: docs.find((doc) => doc.slug === "alpha")!.body.trim(),
-    }));
+    const { result } = await withStructuralChange(target(), async (pass) =>
+      docAt(pass, "alpha").body.trim(),
+    );
 
     expect(intervened).toBe(true);
     expect(result).toBe("Intervening edit.");
   });
 
+  it("reuses a snapshot only while the corpus still has its fingerprint", async () => {
+    const stale = { docs: await loadPageDocs(wikiDir), corpusFingerprint: await pageCorpusFingerprint(wikiDir) };
+    const reused = await withStructuralChange({ ...target(), snapshot: stale }, async (pass) =>
+      pass.docs.every((doc) => stale.docs.includes(doc)),
+    );
+    expect(reused.result).toBe(true);
+
+    await writeFile(join(wikiDir, "alpha.mdx"), page("ID_A", "Alpha", "Edited since."), "utf8");
+    const reread = await withStructuralChange({ ...target(), snapshot: stale }, async (pass) =>
+      docAt(pass, "alpha").body.trim(),
+    );
+    expect(reread.result).toBe("Edited since.");
+  });
+
   it("commits writes before deletes and republishes the map once", async () => {
-    const { map } = await withStructuralChange(wikiDir, async (docs) => ({
-      change: {
-        write: await rewrite(docs.find((doc) => doc.slug === "alpha")!, "Rewritten."),
-        delete: ["beta"],
-      },
-      result: null,
-    }));
+    const { map } = await withStructuralChange(target(), async (pass) => {
+      rewrite(pass, "alpha", "Rewritten.");
+      pass.delete(docAt(pass, "beta"));
+    });
 
     expect(map?.pages.map((entry) => entry.slug)).toEqual(["alpha"]);
     expect(await readPage("beta", wikiDir)).toBeNull();
@@ -109,11 +125,45 @@ describe("withStructuralChange", () => {
     expect(await readFile(join(wikiDir, ".gitattributes"), "utf8")).toContain("*.mdx text eol=lf\n");
   });
 
+  it("writes a Page touched twice once, under the stronger intent, and never one it deletes", async () => {
+    const prepareStructural = vi.mocked(publication.prepareStructural);
+    prepareStructural.mockClear();
+    await withStructuralChange(target(), async (pass) => {
+      const alpha = docAt(pass, "alpha");
+      alpha.body = "Rebound.";
+      pass.write(alpha, { kind: "link-rebind" });
+      pass.write(alpha, { kind: "structural-move" });
+      const beta = docAt(pass, "beta");
+      pass.write(beta, { kind: "link-rebind" });
+      pass.delete(beta);
+      pass.write(beta, { kind: "structural-move" });
+    });
+    const drafts = prepareStructural.mock.calls.flatMap(([batch]) => batch);
+    expect(drafts.map((draft) => [draft.slug, draft.intent.kind])).toEqual([["alpha", "link-rebind"]]);
+  });
+
+  it("dissolves a Page into its successor: links rebound, children re-parented, the Page gone", async () => {
+    await writeFile(
+      join(wikiDir, "gamma.mdx"),
+      page("ID_G", "Gamma", 'See <CrossLink id="ID_B" page="Beta">Beta</CrossLink>.').replace(
+        "type: module",
+        "type: module\nparent: ID_B",
+      ),
+      "utf8",
+    );
+    const { result } = await withStructuralChange(target(), async (pass) =>
+      pass.dissolve(docAt(pass, "beta"), "ID_A"),
+    );
+
+    expect(result).toEqual({ rebound: 1, reparented: 1 });
+    expect(await readPage("beta", wikiDir)).toBeNull();
+    const gamma = splitPage((await readPage("gamma", wikiDir))!.source)!;
+    expect(gamma.frontmatter.parent).toBe("ID_A");
+    expect(gamma.body).toContain('<CrossLink id="ID_A" page="Beta">');
+  });
+
   it("publishes nothing when the body decides against every op", async () => {
-    const { result, map } = await withStructuralChange(wikiDir, async () => ({
-      change: {},
-      result: "declined",
-    }));
+    const { result, map } = await withStructuralChange(target(), async () => "declined");
 
     expect(result).toBe("declined");
     expect(map).toBeNull();
@@ -124,7 +174,7 @@ describe("withStructuralChange", () => {
 
   it("leaves the corpus untouched when the body throws", async () => {
     await expect(
-      withStructuralChange(wikiDir, async () => {
+      withStructuralChange(target(), async () => {
         throw new Error("refused");
       }),
     ).rejects.toThrow("refused");
@@ -137,14 +187,14 @@ describe("withStructuralChange", () => {
     // Batching several structural ops under one caller-held lock has to stay
     // possible.
     const slugs = await withWikiWrite(wikiDir, async () => {
-      const first = await withStructuralChange(wikiDir, async (docs) => ({
-        change: { write: await rewrite(docs.find((d) => d.slug === "alpha")!, "One.") },
-        result: docs.length,
-      }));
-      const second = await withStructuralChange(wikiDir, async (docs) => ({
-        change: { write: await rewrite(docs.find((d) => d.slug === "beta")!, "Two.") },
-        result: docs.length,
-      }));
+      const first = await withStructuralChange(target(), async (pass) => {
+        rewrite(pass, "alpha", "One.");
+        return pass.docs.length;
+      });
+      const second = await withStructuralChange(target(), async (pass) => {
+        rewrite(pass, "beta", "Two.");
+        return pass.docs.length;
+      });
       return [first.result, second.result];
     });
 
@@ -154,43 +204,42 @@ describe("withStructuralChange", () => {
   });
 
   /**
-   * A new Area at `slug` beside a rewrite of `doc`, judged as one change. The
+   * A new Area at `slug` beside a rewrite of Alpha, judged as one change. The
    * clone declares no trunk, so a person's change carries the trunk it
-   * detected to persist once its Pages land.
+   * detected to persist once its Pages land. Built by hand rather than
+   * through `create`, which would mint a slug clear of the file at `slug`.
    */
-  async function createBeside(doc: PageDoc, slug: string) {
-    doc.body = "Rewritten.";
-    const prepared = await prepareStructural(
-      [
-        {
-          slug: doc.slug,
-          source: joinPage(doc.data, doc.body),
-          intent: { kind: "structural-move" },
-          prior: doc.source,
-        },
-        {
-          slug,
-          source: joinPage({ title: "Gamma", type: "overview", references: [] }, "An Area.\n"),
-          intent: {
-            kind: "area-jurisdiction",
-            identity: {
-              id: "ID_G",
-              provenance: "structural",
-              parent: null,
-              role: "area",
-              purpose: "Owns gamma.",
-              generatedBy: { agent_id: "codewiki", version: null },
-            },
-          },
-          prior: null,
-        },
-      ],
-      { cwd: root, wikiDir, authority: "human", git: stampingGit({ cwd: root }).git },
+  function createBeside(pass: StructuralPass, slug: string): void {
+    rewrite(pass, "alpha", "Rewritten.");
+    pass.write(
+      {
+        id: "ID_G",
+        slug,
+        path: join(wikiDir, `${slug}.mdx`),
+        data: { title: "Gamma", type: "overview", references: [] },
+        body: "An Area.\n",
+        source: null,
+      },
+      { kind: "area-jurisdiction", identity: { id: "ID_G", purpose: "Owns gamma." } },
     );
-    if (!prepared.ok) throw new Error(prepared.errors.join("; "));
-    expect(prepared.pages[1].policyWrites).not.toEqual({});
-    return prepared.pages;
   }
+
+  it("mints a create's slug clear of every Page file, parsed or not, with its structural identity", async () => {
+    await writeFile(join(wikiDir, "gamma.mdx"), "---\ntitle: Gamma\ntype: not-a-type\n---\n\nMine.\n", "utf8");
+    const { result } = await withStructuralChange(target(stampingGit({ cwd: root }).git), (pass) =>
+      pass.create({ title: "Gamma", role: "area", purpose: "Owns gamma.", files: ["src/g.ts"] }),
+    );
+
+    expect(result.slug).toBe("gamma-2");
+    const created = splitPage((await readPage("gamma-2", wikiDir))!.source)!.frontmatter;
+    expect(created).toMatchObject({
+      id: result.id,
+      role: "area",
+      provenance: "structural",
+      generated_by: { agent_id: "codewiki", version: null },
+    });
+    expect(created.references).toEqual([{ kind: "file", path: "src/g.ts" }]);
+  });
 
   it("writes nothing when a Page moved after the corpus was read", async () => {
     // What a degraded, unlocked section lets happen: another writer lands
@@ -199,10 +248,10 @@ describe("withStructuralChange", () => {
     // none of it may land, not even the create beside it.
     const moved = page("ID_A", "Alpha", "Another writer's edit.");
     await expect(
-      withStructuralChange(wikiDir, async (docs) => {
-        const write = await createBeside(docs.find((doc) => doc.slug === "alpha")!, "gamma");
+      withStructuralChange(target(stampingGit({ cwd: root }).git), async (pass) => {
+        createBeside(pass, "gamma");
+        pass.delete(docAt(pass, "beta"));
         await writeFile(join(wikiDir, "alpha.mdx"), moved, "utf8");
-        return { change: { write, delete: ["beta"] }, result: null };
       }),
     ).rejects.toThrow(PageRevisionConflict);
 
@@ -227,10 +276,9 @@ describe("withStructuralChange", () => {
     ].join("\n");
     await writeFile(join(wikiDir, "gamma.mdx"), malformed, "utf8");
     await expect(
-      withStructuralChange(wikiDir, async (docs) => ({
-        change: { write: await createBeside(docs.find((doc) => doc.slug === "alpha")!, "gamma") },
-        result: null,
-      })),
+      withStructuralChange(target(stampingGit({ cwd: root }).git), async (pass) => {
+        createBeside(pass, "gamma");
+      }),
     ).rejects.toThrow(/A Page already stands at "gamma"/);
 
     expect(await readFile(join(wikiDir, "gamma.mdx"), "utf8")).toBe(malformed);
@@ -244,10 +292,9 @@ describe("withStructuralChange", () => {
     // read a corpus another writer is still changing.
     const release = await holdWikiLock(wikiDir);
     let settled = false;
-    const change = withStructuralChange(wikiDir, async (docs) => ({
-      change: { write: await rewrite(docs.find((doc) => doc.slug === "alpha")!, "Rewritten.") },
-      result: null,
-    })).finally(() => {
+    const change = withStructuralChange(target(), async (pass) => {
+      rewrite(pass, "alpha", "Rewritten.");
+    }).finally(() => {
       settled = true;
     });
     await pastPlainWriteWait();

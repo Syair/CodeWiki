@@ -3,11 +3,8 @@ import {
   routingMapPageById,
   type RoutingMap,
 } from "@/lib/wiki/store/routing-map";
-import {
-  parseFrontmatterScalars,
-  readPage,
-  type RawPage,
-} from "@/lib/wiki/store/read";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
+import { readPage, type RawPage } from "@/lib/wiki/store/read";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import type { LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import {

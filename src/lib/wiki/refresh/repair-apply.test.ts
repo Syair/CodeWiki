@@ -17,9 +17,9 @@ import { checkPageDrift } from "@/lib/drift/check";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   _resetPlacementMemoForTests,
-  fixedPlacement,
   openEvidencePlacement,
 } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
 import { contentHash } from "@/lib/code/hash";
 import { resolveSymbol } from "@/lib/code/symbol-index";

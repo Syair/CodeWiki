@@ -1,6 +1,6 @@
 import Graph from "graphology";
 import { describe, expect, it } from "vitest";
-import { cohesion, defaultMaxAreas, partitionFiles, type PartitionStats } from "./cluster";
+import { cohesion, connectedComponents, defaultMaxAreas, partitionFiles, type PartitionStats } from "./cluster";
 import type { ImportEdge } from "./imports";
 
 /** A fully-connected clique of `n` files, plus the edges to wire it. */
@@ -304,5 +304,16 @@ describe("defaultMaxAreas", () => {
     expect(defaultMaxAreas(741)).toBe(62);
     expect(defaultMaxAreas(768)).toBe(64);
     expect(defaultMaxAreas(50_000)).toBe(64);
+  });
+});
+
+describe("connectedComponents", () => {
+  it("walks only neighbours inside the set, each component sorted, in order of its first file", () => {
+    const links: Record<string, string[]> = { c: ["a", "outside"], a: ["c"], b: [], d: ["outside"] };
+    expect(connectedComponents(["d", "c", "b", "a"], (file) => links[file] ?? [])).toEqual([
+      ["a", "c"],
+      ["b"],
+      ["d"],
+    ]);
   });
 });

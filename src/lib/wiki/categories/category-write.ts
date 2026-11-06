@@ -10,212 +10,17 @@
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
-import { joinPage } from "@/lib/wiki/page/frontmatter";
-import { loadPageDocs, pageCorpusFingerprint, type PageDoc } from "@/lib/wiki/store/wiki-pages";
-import { newPageId } from "@/lib/wiki/page/id";
-import { slugify } from "@/lib/wiki/page/slug";
-import { isValidSlug, listSlugs } from "@/lib/wiki/store/read";
-import {
-  openWikiTransaction,
-  prepareStructural,
-  type PublicationIntent,
-  type WikiTransaction,
-} from "@/lib/wiki/publication/publication";
-import { StructuralRefusal } from "@/lib/wiki/publication/publication-errors";
+import { docParent, setParent, type PageDoc } from "@/lib/wiki/store/wiki-pages";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
-import { withWikiWrite } from "@/lib/wiki/store/write-lock";
+import { withStructuralChange, type StructuralPass } from "@/lib/wiki/publication/commit";
 import type { CategoryPlan } from "./category-rollup";
-import {
-  rewriteCrossLinkId,
-  unwrapCrossLinkId,
-} from "@/lib/wiki/store/crosslinks";
-import { pagePath } from "@/lib/wiki/store/layout";
 
 export type CreatedCategory = { id: string; slug: string; title: string };
 
-type CorpusSnapshot = {
-  /** Mutable docs are request-local only; never retain this across calls. */
-  docs?: PageDoc[];
-  /** Fingerprint captured around the planning load. Required to reuse docs. */
-  corpusFingerprint?: string;
-};
-
-/**
- * Reuse a planning snapshot only when the on-disk corpus still has the exact
- * metadata identity captured around that load. The check runs under the
- * caller's write lock; a concurrent structural edit therefore forces a fresh
- * parse rather than letting stale mutable docs overwrite it.
- */
-async function loadApplyCorpus(
-  wikiDir: string,
-  snapshot: CorpusSnapshot,
-): Promise<PageDoc[]> {
-  if (snapshot.docs && snapshot.corpusFingerprint) {
-    const current = await pageCorpusFingerprint(wikiDir);
-    if (current === snapshot.corpusFingerprint) return snapshot.docs;
-  }
-  return loadPageDocs(wikiDir);
-}
-
-/** The Category page body at creation: the agent's one-line purpose as the
- *  seed intro. Consolidation regenerates this when membership changes; the
- *  child-Page list is rendered from the forest, never written into the body. */
-function categoryBody(purpose: string): string {
-  return `${purpose.trim()}\n`;
-}
-
-/**
- * Pick a slug free of collisions with an existing page, an earlier creation, or
- * a reserved route word (`drift`, `plan`, …). A reserved or otherwise invalid
- * base is suffixed (`drift` → `drift-2`) rather than rejected, so a Category may
- * carry any title.
- *
- * `taken` holds every Page file on disk ({@link takenSlugs}), not just the
- * docs that parsed: a slug is not free because its Page is malformed.
- */
-function uniqueSlug(title: string, taken: Set<string>): string {
-  const base = slugify(title);
-  let slug = base;
-  let n = 2;
-  while (!isValidSlug(slug) || taken.has(slug)) slug = `${base}-${n++}`;
-  taken.add(slug);
-  return slug;
-}
-
-/**
- * The slugs a new Category may not take: every Page file on disk, whether or
- * not its frontmatter parses, and every doc of the corpus. `loadPageDocs`
- * skips a Page whose frontmatter fails the schema, so a slug read off the
- * docs alone could name a hand-edited Page, and the create would replace it
- * (Publication refuses that as well, at the write).
- */
-async function takenSlugs(wikiDir: string, docs: readonly PageDoc[]): Promise<Set<string>> {
-  return new Set([...(await listSlugs(wikiDir)), ...docs.map((doc) => doc.slug)]);
-}
-
-/** Who a pass acts for and where it writes: the same for every Page of it. */
-type PassTarget = {
-  /** Source root: the WikiTarget half Publication anchors against. */
-  cwd: string;
-  wikiDir: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
-  authority: CallerAuthority;
-  git?: GitPort;
-  now: Date;
-};
-
-/**
- * Rank of the claim a write makes about a Page, strongest first. A pass can
- * touch one Page twice (re-filed under its Category, then a CrossLink to a
- * dissolved Category rebound; or a reused Category whose new intro links to
- * one), and the two edits are one write under the stronger intent, so a link
- * rewrite never downgrades a Category's restamp, nor a move a gated rebind.
- */
-const INTENT_STRENGTH: Record<string, number> = {
-  "category-create": 2,
-  "link-rebind": 1,
-  "structural-move": 0,
-};
-
-/** Every Page a pass writes, keyed by the doc it edits, in the order first touched. */
-type PassWrites = Map<PageDoc, PublicationIntent>;
-
-function recordWrite(writes: PassWrites, doc: PageDoc, intent: PublicationIntent): void {
-  const existing = writes.get(doc);
-  if (existing && (INTENT_STRENGTH[existing.kind] ?? 0) >= (INTENT_STRENGTH[intent.kind] ?? 0)) {
-    return;
-  }
-  writes.set(doc, intent);
-}
-
-/**
- * Judge every Page of a pass, then stage them on the pass's transaction. One refusal refuses the pass
- * before anything is written: a Category pass is one tier, and publishing the
- * part of it planned ahead of a refused Page (a new Category and its re-filed
- * members ahead of a reused Category that is Checkout behind, say) would leave
- * a half-built tier on disk and persist the trunk the first create detected.
- * A refused write persists nothing (ADR-0059), and for a pass that means none
- * of its Pages. Like every structural change, the pass carries one Freshness
- * anchor ({@link prepareStructural}).
- *
- * Each Page is written once, judged against the bytes the pass read under its
- * lock (`doc.source`, ADR-0059, Monotone capture), so the transaction re-reads
- * the very Page it was judged against, every one before the first lands. Its
- * commit rebuilds the map once for the whole tier (ADR-0047).
- */
-async function stagePass(
-  writes: PassWrites,
-  target: PassTarget,
-  transaction: WikiTransaction,
-  exclude: ReadonlySet<string> = new Set(),
-): Promise<void> {
-  const prepared = await prepareStructural(
-    [...writes]
-      .filter(([doc]) => !exclude.has(doc.slug))
-      .map(([doc, intent]) => ({
-        slug: doc.slug,
-        source: joinPage(doc.data, doc.body),
-        intent,
-        prior: doc.source,
-      })),
-    {
-      cwd: target.cwd,
-      wikiDir: target.wikiDir,
-      // The pass's own authority, from whoever started it: the web app acts
-      // for a person, and `pnpm categorize` only on an interactive terminal
-      // (ADR-0059, "Unattended runs and the CLI").
-      authority: target.authority,
-      git: target.git,
-      now: () => target.now,
-    },
-  );
-  if (!prepared.ok) throw new StructuralRefusal(prepared);
-  for (const page of prepared.pages) transaction.write(page);
-}
-
-/**
- * A Category that is not on disk yet. Identity and the Freshness anchor are
- * left off: Publication stamps both from its `category-create` intent. With
- * no bytes on disk it is a create, holding no evidence of its own to protect.
- */
-function newCategoryDoc(input: {
-  wikiDir: string;
-  id: string;
-  slug: string;
-  title: string;
-  purpose: string;
-}): PageDoc {
-  return {
-    id: input.id,
-    slug: input.slug,
-    path: pagePath(input.wikiDir, input.slug),
-    data: { title: input.title, type: "overview", references: [] },
-    body: categoryBody(input.purpose),
-    source: null,
-  };
-}
-
-/** A Category grouping page's identity — code-owned, never Agent-chosen. */
-function categoryIdentity(id: string, purpose: string) {
-  return {
-    id,
-    provenance: "structural" as const,
-    parent: null,
-    role: "category" as const,
-    purpose,
-    generatedBy: { agent_id: "codewiki", version: null },
-  };
-}
-
-/** A Category's write: created, or rewritten in place over the Page on disk. */
-function categoryIntent(id: string, purpose: string): PublicationIntent {
-  return { kind: "category-create", identity: categoryIdentity(id, purpose) };
-}
-
 /** Re-file every Page of `pageIds` still in the corpus under `categoryId`. */
 function fileUnder(
-  writes: PassWrites,
+  pass: StructuralPass,
   docById: ReadonlyMap<string | null, PageDoc>,
   pageIds: readonly string[],
   categoryId: string,
@@ -225,8 +30,8 @@ function fileUnder(
     if (!doc) continue; // a page that vanished between plan and apply — skip.
     // Nothing it says or cites changes, so the move asserts no evidence and
     // there is nothing new to render.
-    doc.data.parent = categoryId;
-    recordWrite(writes, doc, { kind: "structural-move" });
+    setParent(doc, categoryId);
+    pass.write(doc, { kind: "structural-move" });
   }
 }
 
@@ -245,6 +50,12 @@ type RebalanceOutcome = {
  * Category nothing claimed is dissolved. With no existing tier every proposal
  * is created, which is the fresh seed. Every selected Page is re-parented under its Category. `matches[i]` is the
  * existing Category id proposal `i` reuses (or null ⇒ new), from `matchCategories`.
+ *
+ * One structural change for the whole tier: reconciling it is a read of the
+ * whole corpus followed by many writes, so nothing may interleave, and one
+ * refused Page refuses the pass (a half-built tier is a state nobody
+ * approved). `docs` + `corpusFingerprint` are the planning read, reused under
+ * the lock only while the corpus still matches it.
  */
 export async function applyRebalance(input: {
   wikiDir: string;
@@ -253,41 +64,38 @@ export async function applyRebalance(input: {
   dissolved: string[];
   /** Source root: the WikiTarget half Publication anchors against. */
   cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
+  /**
+   * Who the pass acts for: the web app acts for a person, and `pnpm
+   * categorize` only on an interactive terminal (ADR-0059, "Unattended runs
+   * and the CLI").
+   */
   authority: CallerAuthority;
   git?: GitPort;
   now?: Date;
   docs?: PageDoc[];
   corpusFingerprint?: string;
 }): Promise<RebalanceOutcome> {
-  // One critical section for the whole tier: reconciling it is a read of the
-  // whole corpus followed by many writes, and the `taken` slug set is
-  // read-modify-write against the same directory, so nothing may interleave.
-  return withWikiWrite(input.wikiDir, () => applyRebalanceUnlocked(input));
+  const { result } = await withStructuralChange(
+    {
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      authority: input.authority,
+      git: input.git,
+      now: input.now,
+      ...(input.docs ? { snapshot: { docs: input.docs, corpusFingerprint: input.corpusFingerprint } } : {}),
+    },
+    (pass) => planRebalance(pass, input),
+  );
+  return result;
 }
 
-/** The raw apply, without the wiki lock. Private: see {@link applyRebalance}. */
-async function applyRebalanceUnlocked(input: {
-  wikiDir: string;
-  plan: CategoryPlan;
-  matches: (string | null)[];
-  dissolved: string[];
-  /** Source root: the WikiTarget half Publication anchors against. */
-  cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
-  authority: CallerAuthority;
-  git?: GitPort;
-  now?: Date;
-  docs?: PageDoc[];
-  corpusFingerprint?: string;
-}): Promise<RebalanceOutcome> {
-  const { wikiDir, plan, matches, dissolved, cwd } = input;
-  const now = input.now ?? new Date();
-  const docs = await loadApplyCorpus(wikiDir, input);
+/** Decide the tier on the pass: the lock, the read and the commit are its own. */
+async function planRebalance(
+  pass: StructuralPass,
+  { plan, matches, dissolved }: { plan: CategoryPlan; matches: (string | null)[]; dissolved: string[] },
+): Promise<RebalanceOutcome> {
+  const docs = pass.docs;
   const docById = new Map(docs.map((d) => [d.id, d] as const));
-  const taken = await takenSlugs(wikiDir, docs);
-
-  const writes: PassWrites = new Map();
   const created: CreatedCategory[] = [];
   const reused: string[] = [];
   const oldMembersByCategory = new Map<string, Set<string>>();
@@ -296,7 +104,7 @@ async function applyRebalanceUnlocked(input: {
       categoryId,
       new Set(
         docs
-          .filter((doc) => doc.data.parent === categoryId)
+          .filter((doc) => docParent(doc) === categoryId)
           .map((doc) => doc.id)
           .filter((id): id is string => typeof id === "string"),
       ),
@@ -318,32 +126,31 @@ async function applyRebalanceUnlocked(input: {
       categoryId = existingDoc.id as string;
       existingDoc.data.title = cat.title;
       existingDoc.data.references = [];
-      existingDoc.body = categoryBody(cat.purpose);
-      writes.set(existingDoc, categoryIntent(categoryId, cat.purpose));
+      // The seed intro, as a create writes it; the child-Page list is
+      // rendered from the forest, never written into the body.
+      existingDoc.body = `${cat.purpose.trim()}\n`;
+      pass.write(existingDoc, {
+        kind: "category-create",
+        identity: { id: categoryId, purpose: cat.purpose },
+      });
       reused.push(categoryId);
     } else {
-      categoryId = newPageId(now.getTime());
-      const slug = uniqueSlug(cat.title, taken);
-      writes.set(
-        newCategoryDoc({ wikiDir, id: categoryId, slug, title: cat.title, purpose: cat.purpose }),
-        categoryIntent(categoryId, cat.purpose),
-      );
-      created.push({ id: categoryId, slug, title: cat.title });
+      const doc = await pass.create({ title: cat.title, role: "category", purpose: cat.purpose });
+      categoryId = doc.id as string;
+      created.push({ id: categoryId, slug: doc.slug, title: cat.title });
     }
     finalCategoryIds[i] = categoryId;
-    fileUnder(writes, docById, cat.pageIds, categoryId);
+    fileUnder(pass, docById, cat.pageIds, categoryId);
   }
 
-  // Dissolve Categories no proposal claimed. Their Pages were re-parented above;
-  // links into them are rebound here, and they are deleted only once every
-  // write has landed.
+  // Dissolve Categories no proposal claimed. Their Pages were re-parented
+  // above; links into each are rebound to the Category that took most of its
+  // members, or unwrapped when none did.
   const dissolving = dissolved
     .map((id) => docById.get(id))
     .filter((doc): doc is PageDoc => doc !== undefined);
-  const dissolvingSlugs = new Set(dissolving.map((doc) => doc.slug));
   for (const doc of dissolving) {
-    const id = doc.id as string;
-    const previousMembers = oldMembersByCategory.get(id) ?? new Set<string>();
+    const previousMembers = oldMembersByCategory.get(doc.id as string) ?? new Set<string>();
     let successor: string | null = null;
     let bestOverlap = 0;
     for (let i = 0; i < plan.categories.length; i++) {
@@ -355,32 +162,8 @@ async function applyRebalanceUnlocked(input: {
         successor = finalCategoryIds[i] ?? null;
       }
     }
-    for (const candidate of docs) {
-      // A Category this pass dissolves is deleted below: rebinding its links
-      // would only write a Page about to go.
-      if (dissolvingSlugs.has(candidate.slug)) continue;
-      const changed = successor
-        ? rewriteCrossLinkId(candidate.body, id, successor)
-        : unwrapCrossLinkId(candidate.body, id);
-      const count = "rewritten" in changed ? changed.rewritten : changed.removed;
-      if (count === 0) continue;
-      candidate.body = changed.body;
-      recordWrite(writes, candidate, { kind: "link-rebind" });
-    }
+    pass.dissolve(doc, successor);
   }
-
-  const transaction = openWikiTransaction(wikiDir, { context: "category write" });
-  await stagePass(
-    writes,
-    { cwd, wikiDir, authority: input.authority, git: input.git, now },
-    transaction,
-    dissolvingSlugs,
-  );
-  // The transaction lands every write before any removal, as every structural
-  // change orders them: a pass that stops midway never leaves a link pointing
-  // at a Page already gone.
-  for (const doc of dissolving) transaction.delete(doc.slug);
-  await transaction.commit();
 
   return { created, reused, dissolved: dissolving.map((doc) => doc.id as string) };
 }

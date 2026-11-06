@@ -18,7 +18,7 @@ import { extractGroupedRefreshProposals } from "./refresh-proposal";
 import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "@/lib/wiki/publication/batch-commit";
 import { REFRESH_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
-import { fixedPlacement } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import type { RefreshRunReport } from "./refresh-timing";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";

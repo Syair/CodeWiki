@@ -20,7 +20,8 @@ import { dirname, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
-import { listPageFiles, parseFrontmatterScalars, readPage } from "@/lib/wiki/store/read";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
+import { listPageFiles, readPage } from "@/lib/wiki/store/read";
 
 import { QA_KINDS, type BenchCase, type BenchCaseSet, type BenchManifest, type GoldPageId } from "./types";
 

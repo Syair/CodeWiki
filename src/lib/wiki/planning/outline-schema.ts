@@ -9,7 +9,6 @@
  */
 
 import { z } from "zod";
-import { extractJson } from "@/lib/wiki/page/extract";
 import type { CandidateReference } from "@/lib/wiki/generation/generation-evidence";
 import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
@@ -71,13 +70,3 @@ export const ProposalSetSchema = z.object({
   pages: z.array(ProposedPageSchema).max(MAX_OUTLINE_PAGES),
 });
 export type ProposalSet = z.infer<typeof ProposalSetSchema>;
-
-/**
- * Pull the JSON outline body out of an agent's stdout. The agent is prompted
- * to emit a single fenced ```json block; the shared extractor also accepts an
- * unlabeled fence or raw output starting with `{`, and disambiguates multiple
- * fences by the outline's `"pages":` key.
- */
-export function extractOutlineJson(stdout: string): string | null {
-  return extractJson(stdout, { requiredKey: "pages" });
-}

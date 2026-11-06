@@ -503,3 +503,36 @@ export function partitionFiles(
     .sort((a, b) => b.length - a.length || a[0].localeCompare(b[0]))
     .map((files, id) => ({ id, files }));
 }
+
+/**
+ * The connected components of `files` under an undirected neighbour relation,
+ * counting only neighbours inside the set. Deterministic: each component is
+ * sorted, and components come in the order of their smallest file.
+ * `neighbours` is the caller's adjacency, so a caller holding an incidence
+ * index walks only the edges each file touches.
+ */
+export function connectedComponents(
+  files: readonly string[],
+  neighbours: (file: string) => Iterable<string>,
+): string[][] {
+  const members = new Set(files);
+  const seen = new Set<string>();
+  const components: string[][] = [];
+  for (const start of [...files].sort()) {
+    if (seen.has(start)) continue;
+    const stack = [start];
+    const component: string[] = [];
+    seen.add(start);
+    while (stack.length > 0) {
+      const current = stack.pop()!;
+      component.push(current);
+      for (const next of neighbours(current)) {
+        if (!members.has(next) || seen.has(next)) continue;
+        seen.add(next);
+        stack.push(next);
+      }
+    }
+    components.push(component.sort());
+  }
+  return components;
+}

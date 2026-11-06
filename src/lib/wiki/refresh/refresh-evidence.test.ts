@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fixedPlacement } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import type { Frontmatter } from "@/lib/wiki/page/schema";
 import {
   createRefreshEvidenceContext,

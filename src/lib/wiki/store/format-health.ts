@@ -21,7 +21,8 @@ import { mapBounded } from "@/lib/util/async";
 import { LruMap, memoAsync } from "@/lib/util/memo";
 import { checkPageRenderability } from "@/lib/wiki/page/renderability";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
-import { listPageFiles, parseFrontmatterScalars } from "./read";
+import { listPageFiles } from "./read";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { PROVENANCE, type Provenance } from "@/lib/wiki/page/schema";
 
 type FormatCheck = { ok: true } | { ok: false; errors: string[] };

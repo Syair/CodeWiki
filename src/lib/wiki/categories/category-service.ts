@@ -7,8 +7,14 @@
  */
 
 import type { Agent } from "@/lib/agents/agent";
-import { loadPageDocs, readStableSnapshot, type PageDoc } from "@/lib/wiki/store/wiki-pages";
-import { roleOf, type PageType, type Role } from "@/lib/wiki/page/schema";
+import {
+  docParent,
+  docRole,
+  loadPageDocs,
+  readStableSnapshot,
+  type PageDoc,
+} from "@/lib/wiki/store/wiki-pages";
+import type { Role } from "@/lib/wiki/page/schema";
 import {
   shouldCategorize,
   DEFAULT_TARGET_ROOT_COUNT,
@@ -30,17 +36,10 @@ function firstLine(body: string, cap = 160): string {
   return "";
 }
 
-type LoadedDoc = {
-  id: string | null;
-  slug: string;
-  data: Record<string, unknown>;
-  body: string;
-};
-
 /**
  * Keep the planning snapshot reusable by the write phase when the corpus did
  * not change while the agent was thinking. A metadata bracket makes that
- * reuse safe: category-write verifies the same fingerprint under its lock and
+ * reuse safe: the structural change verifies the same fingerprint under its lock and
  * falls back to a fresh parse if another writer landed in the meantime.
  */
 async function loadPlanningCorpus(wikiDir: string): Promise<{
@@ -53,25 +52,18 @@ async function loadPlanningCorpus(wikiDir: string): Promise<{
   return { docs, ...(fingerprint ? { corpusFingerprint: fingerprint } : {}) };
 }
 
-function docRole(doc: LoadedDoc): Role {
-  return roleOf({
-    type: doc.data.type as PageType,
-    role: doc.data.role as Role | undefined,
-  });
-}
-
-function isCategory(doc: LoadedDoc): boolean {
+function isCategory(doc: PageDoc): boolean {
   return !!doc.id && docRole(doc) === "category";
 }
 
 /** Every Page that belongs directly in the Category tier: an unfiled root, or a
  * Page already filed directly under a Category. Nested content stays nested. */
-function categorizationPages(docs: LoadedDoc[]): CategorizationPageSummary[] {
+function categorizationPages(docs: PageDoc[]): CategorizationPageSummary[] {
   const categoryIds = new Set(docs.filter(isCategory).map((doc) => doc.id as string));
   return docs
     .filter((doc) => {
       if (!doc.id || isCategory(doc)) return false;
-      const parent = typeof doc.data.parent === "string" ? doc.data.parent : null;
+      const parent = docParent(doc);
       return parent === null || categoryIds.has(parent);
     })
     .map((doc) => ({
@@ -144,7 +136,7 @@ export async function rebalanceCategories(input: {
   const existing = docs.filter(isCategory).map((c) => ({
     id: c.id as string,
     pageIds: docs
-      .filter((page) => pageIds.has(page.id as string) && page.data.parent === c.id)
+      .filter((page) => pageIds.has(page.id as string) && docParent(page) === c.id)
       .map((page) => page.id as string),
   }));
   const { matches, dissolved } = matchCategories(

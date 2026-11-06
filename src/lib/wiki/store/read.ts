@@ -2,7 +2,6 @@ import { readdir, readFile } from "node:fs/promises";
 import { extname, basename } from "node:path";
 import type { PageType, Role } from "@/lib/wiki/page/schema";
 import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
-import { frontmatterBounds } from "@/lib/wiki/page/frontmatter";
 import { scannableBodyLines } from "@/lib/wiki/page/body-view";
 import { PAGE_FILE_EXTENSION, pagePath } from "./layout";
 
@@ -136,32 +135,10 @@ export function isValidSlug(slug: string): boolean {
 }
 
 /**
- * Pull the YAML frontmatter block from an MDX source as a flat key→string map.
- * Handles the narrow shape CodeWiki frontmatter uses — top-level scalars and
- * simple nested values. Not a real YAML parser; the schema-level keys we care
- * about for the sidebar (`title`, `type`) are always top-level scalars.
- * Consumed by `listPagesWithFrontmatter` (`wiki-pages.ts`).
+ * The lenient top-level scalar reader lives with the Page codec; re-exported
+ * here only for the app routes that still import it from the store.
  */
-export function parseFrontmatterScalars(source: string): Record<string, string> {
-  const bounds = frontmatterBounds(source);
-  if (!bounds) return {};
-  const block = source.slice(3, bounds.yamlEnd).trim();
-  const out: Record<string, string> = {};
-  for (const line of block.split("\n")) {
-    const m = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(line);
-    if (!m) continue;
-    let value = m[2];
-    if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
-    ) {
-      value = value.slice(1, -1);
-    }
-    if (value === "") continue;
-    out[m[1]] = value;
-  }
-  return out;
-}
+export { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 
 /**
  * Pull the H2 headings out of an MDX source for the "On this page" rail.

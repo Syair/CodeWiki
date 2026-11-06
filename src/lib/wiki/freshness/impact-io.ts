@@ -17,7 +17,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { isRevisionName, isSha, systemGit, type GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
-import { WIKI_DIR } from "@/lib/wiki/store/page-location";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { IMPORT_GRAPH_LANGS } from "@/lib/code/graph/imports";
 import { loadWikiPages } from "@/lib/wiki/store/wiki-pages";
 import { checkDriftForPaths } from "./affected";

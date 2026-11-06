@@ -1,16 +1,8 @@
 import type { PageDoc } from "@/lib/wiki/store/wiki-pages";
-import { withStructuralChange, type StructuralOutcome } from "@/lib/wiki/publication/commit";
-import { prepareStructural, type PublicationIntent } from "@/lib/wiki/publication/publication";
+import { withStructuralChange, type StructuralPass } from "@/lib/wiki/publication/commit";
+import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import { StructuralRefusal } from "@/lib/wiki/publication/publication-errors";
-import { joinPage } from "@/lib/wiki/page/frontmatter";
 import type { GitPort } from "@/lib/git";
-import { newPageId } from "@/lib/wiki/page/id";
-import { slugify } from "@/lib/wiki/page/slug";
-import { isValidSlug, listSlugs } from "@/lib/wiki/store/read";
-import {
-  rewriteCrossLinkId,
-  unwrapCrossLinkId,
-} from "@/lib/wiki/store/crosslinks";
 import {
   buildAreaRefreshPlan,
   type AreaRefreshPlan,
@@ -22,7 +14,6 @@ import { buildCoverageGraph, computeCoverage, type CoverageReport } from "@/lib/
 import { validateAreaNames } from "@/lib/wiki/planning/area-naming";
 import { loadOrBuildRoutingMapReadOnly, type RoutingMap } from "@/lib/wiki/store/routing-map";
 import { fileReferences } from "@/lib/wiki/page/file-references";
-import { pagePath } from "@/lib/wiki/store/layout";
 
 export type ApplyAreaRefreshResult = {
   map: RoutingMap;
@@ -31,15 +22,6 @@ export type ApplyAreaRefreshResult = {
   refreshed: string[];
   dissolved: string[];
 };
-
-function uniqueSlug(title: string, taken: Set<string>): string {
-  const base = slugify(title);
-  let slug = base;
-  let suffix = 2;
-  while (!isValidSlug(slug) || taken.has(slug)) slug = `${base}-${suffix++}`;
-  taken.add(slug);
-  return slug;
-}
 
 function addFileReference(doc: PageDoc, path: string): void {
   const references = Array.isArray(doc.data.references)
@@ -59,36 +41,6 @@ function addFileReference(doc: PageDoc, path: string): void {
   doc.data.references = references;
 }
 
-/**
- * Rank of the claim an intent makes about a Page, strongest first. One pass can
- * touch a Page twice — a reclustered Area whose overview also links to a
- * dissolved Area — and the strongest claim has to win. Recording them in
- * program order instead would let a link rewrite silently downgrade a
- * jurisdiction edit, publishing the Area's new file set with hash-less
- * citations against an unadvanced anchor: the exact bug ADR-0047 exists to
- * retire.
- */
-const INTENT_STRENGTH: Record<string, number> = {
-  "area-jurisdiction": 2,
-  "link-rebind": 1,
-  "structural-move": 0,
-};
-
-function recordIntent(
-  changed: Map<PageDoc, PublicationIntent>,
-  doc: PageDoc,
-  intent: PublicationIntent,
-): void {
-  const existing = changed.get(doc);
-  if (
-    existing &&
-    (INTENT_STRENGTH[existing.kind] ?? 0) >= (INTENT_STRENGTH[intent.kind] ?? 0)
-  ) {
-    return;
-  }
-  changed.set(doc, intent);
-}
-
 function successorId(
   successor: AreaSuccessor | null,
   newIds: Map<string, string>,
@@ -97,33 +49,6 @@ function successorId(
   return successor.kind === "existing"
     ? successor.areaId
     : (newIds.get(successor.key) ?? null);
-}
-
-/**
- * A freshly minted Area page. Identity and the Freshness anchor are left off:
- * Publication stamps both from the intent below, so this shape carries only
- * what the reviewed plan decided (ADR-0047).
- */
-function newAreaDoc(input: {
-  wikiDir: string;
-  area: NamedNewArea;
-  slug: string;
-  id: string;
-}): PageDoc {
-  return {
-    id: input.id,
-    slug: input.slug,
-    path: pagePath(input.wikiDir, input.slug),
-    data: {
-      title: input.area.title,
-      type: "overview",
-      purpose: input.area.purpose,
-      references: fileReferences(input.area.files),
-    },
-    body: `${input.area.purpose.trim()}\n`,
-    // Not on disk yet: a create, with no evidence of its own to protect.
-    source: null,
-  };
 }
 
 /**
@@ -137,13 +62,22 @@ export async function applyAreaRefresh(input: {
   names: NamedNewArea[];
   /** Source root: the WikiTarget half Publication resolves the anchor against. */
   cwd: string;
+  /** Who applies the reviewed plan (ADR-0059). */
+  authority: CallerAuthority;
   git?: GitPort;
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
   now?: Date;
 }): Promise<ApplyAreaRefreshResult> {
-  const { result, map } = await withStructuralChange(input.wikiDir, (docs) =>
-    planAreaRefreshChange(input, docs),
+  const { result, map } = await withStructuralChange(
+    {
+      cwd: input.cwd,
+      wikiDir: input.wikiDir,
+      authority: input.authority,
+      git: input.git,
+      now: input.now,
+    },
+    (pass) => planAreaRefreshChange(input, pass),
   );
   // The plan is only empty when nothing was selected; there is then no map to
   // return and the caller's own read is already current.
@@ -201,6 +135,11 @@ export async function commitAreaRefresh(input: {
   /** The preview token this proposal was reviewed under. */
   token: string;
   names: NamedNewArea[];
+  /**
+   * Who applies the plan (ADR-0059). Refresh Areas is applied only from the
+   * web app, for the person who reviewed it, so that is the default.
+   */
+  authority?: CallerAuthority;
   git?: GitPort;
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
@@ -234,6 +173,7 @@ export async function commitAreaRefresh(input: {
       plan,
       names: input.names,
       cwd: input.cwd,
+      authority: input.authority ?? "human",
       ...(input.git ? { git: input.git } : {}),
       ...(input.selectedAssignments ? { selectedAssignments: input.selectedAssignments } : {}),
       ...(input.selectedNewAreas ? { selectedNewAreas: input.selectedNewAreas } : {}),
@@ -271,33 +211,25 @@ export async function commitAreaRefresh(input: {
 }
 
 /**
- * Decide the change one Area refresh makes. Pure with respect to the corpus it
- * is handed — the lock, the read, and the commit all belong to
- * {@link withStructuralChange}, so this can never commit against a stale one.
+ * Decide the change one Area refresh makes on the pass. The lock, the read,
+ * and the commit all belong to {@link withStructuralChange}, so this can
+ * never commit against a stale corpus.
  */
-async function planAreaRefreshChange(input: {
-  wikiDir: string;
-  plan: AreaRefreshPlan;
-  names: NamedNewArea[];
-  /** Source root: the WikiTarget half Publication resolves the anchor against. */
-  cwd: string;
-  git?: GitPort;
-  selectedAssignments?: string[];
-  selectedNewAreas?: string[];
-  now?: Date;
-}, docs: PageDoc[]): Promise<StructuralOutcome<Omit<ApplyAreaRefreshResult, "map">>> {
+async function planAreaRefreshChange(
+  input: {
+    plan: AreaRefreshPlan;
+    names: NamedNewArea[];
+    selectedAssignments?: string[];
+    selectedNewAreas?: string[];
+  },
+  pass: StructuralPass,
+): Promise<Omit<ApplyAreaRefreshResult, "map">> {
   const byId = new Map(
-    docs
+    pass.docs
       .filter((doc): doc is PageDoc & { id: string } => doc.id !== null)
       .map((doc) => [doc.id, doc]),
   );
   const nameByKey = new Map(input.names.map((area) => [area.key, area]));
-  // Every Page file on disk, not just the docs that parsed: `loadPageDocs`
-  // skips a Page whose frontmatter fails the schema, and a new Area must
-  // never take its slug (Publication refuses that create at the write too).
-  const taken = new Set([...(await listSlugs(input.wikiDir)), ...docs.map((doc) => doc.slug)]);
-  const now = input.now ?? new Date();
-  const changed = new Map<PageDoc, PublicationIntent>();
   const created: ApplyAreaRefreshResult["created"] = [];
   const refreshed = new Set<string>();
   const dissolved: string[] = [];
@@ -312,27 +244,15 @@ async function planAreaRefreshChange(input: {
     if (!selectedNew.has(area.key)) continue;
     const named = nameByKey.get(area.key);
     if (!named) throw new Error(`Missing reviewed name for ${area.key}`);
-    const id = newPageId(now.getTime());
-    const slug = uniqueSlug(named.title, taken);
-    const doc = newAreaDoc({
-      wikiDir: input.wikiDir,
-      area: { ...named, files: area.files },
-      slug,
-      id,
+    const doc = await pass.create({
+      title: named.title,
+      role: "area",
+      purpose: named.purpose,
+      files: area.files,
     });
+    const id = doc.id as string;
     newIds.set(area.key, id);
-    changed.set(doc, {
-      kind: "area-jurisdiction",
-      identity: {
-        id,
-        provenance: "structural",
-        parent: null,
-        role: "area",
-        purpose: named.purpose,
-        generatedBy: { agent_id: "codewiki", version: null },
-      },
-    });
-    created.push({ id, slug, title: named.title });
+    created.push({ id, slug: doc.slug, title: named.title });
   }
 
   let assigned = 0;
@@ -346,7 +266,7 @@ async function planAreaRefreshChange(input: {
       const area = byId.get(assignment.areaId);
       if (!area) throw new Error(`Area ${assignment.areaId} no longer exists`);
       addFileReference(area, assignment.path);
-      recordIntent(changed, area, { kind: "area-jurisdiction" });
+      pass.write(area, { kind: "area-jurisdiction" });
       refreshed.add(assignment.areaId);
       assigned++;
     }
@@ -355,76 +275,22 @@ async function planAreaRefreshChange(input: {
       const doc = byId.get(area.areaId);
       if (!doc) throw new Error(`Area ${area.areaId} no longer exists`);
       doc.data.references = fileReferences(area.files);
-      recordIntent(changed, doc, { kind: "area-jurisdiction" });
+      pass.write(doc, { kind: "area-jurisdiction" });
       refreshed.add(area.areaId);
     }
 
-    const deletedIds = new Set(
-      input.plan.dissolvedAreas.map((area) => area.areaId),
-    );
     for (const area of input.plan.dissolvedAreas) {
       const doc = byId.get(area.areaId);
       if (!doc) throw new Error(`Area ${area.areaId} no longer exists`);
-      const nextId = successorId(area.successor, newIds);
-      for (const candidate of docs) {
-        if (deletedIds.has(candidate.id ?? "")) continue;
-        const rewritten = nextId
-          ? rewriteCrossLinkId(candidate.body, area.areaId, nextId)
-          : unwrapCrossLinkId(candidate.body, area.areaId);
-        const count =
-          "rewritten" in rewritten ? rewritten.rewritten : rewritten.removed;
-        if (count > 0) {
-          candidate.body = rewritten.body;
-          recordIntent(changed, candidate, { kind: "link-rebind" });
-        }
-        if (candidate.data.parent === area.areaId) {
-          if (nextId) candidate.data.parent = nextId;
-          else delete candidate.data.parent;
-          recordIntent(changed, candidate, { kind: "structural-move" });
-        }
-      }
+      pass.dissolve(doc, successorId(area.successor, newIds));
       dissolved.push(area.areaId);
     }
   }
 
-  const deleteSlugs =
-    input.plan.strategy === "recluster"
-      ? input.plan.dissolvedAreas
-          .map((area) => byId.get(area.areaId)?.slug)
-          .filter((slug): slug is string => !!slug)
-      : [];
-  const deleted = new Set(deleteSlugs);
-  const prepared = await prepareStructural(
-    [...changed]
-      .filter(([doc]) => !deleted.has(doc.slug))
-      .map(([doc, intent]) => ({
-        slug: doc.slug,
-        source: joinPage(doc.data, doc.body),
-        intent,
-        // The bytes read under this transaction's lock, never the rebuilt
-        // doc: a re-clustered Area's References are rebuilt from files, which
-        // drops every `located_at` Monotone capture must judge (ADR-0059).
-        prior: doc.source,
-      })),
-    {
-      cwd: input.cwd,
-      wikiDir: input.wikiDir,
-      // Refresh Areas is applied only from the web app, for the person who
-      // reviewed the plan (ADR-0059). P6 threads a real authority if an
-      // unattended lane ever applies it.
-      authority: "human",
-      git: input.git,
-      now: () => now,
-    },
-  );
-  if (!prepared.ok) throw new StructuralRefusal(prepared);
   return {
-    change: { write: prepared.pages, delete: deleteSlugs },
-    result: {
-      assigned,
-      created,
-      refreshed: [...refreshed],
-      dissolved,
-    },
+    assigned,
+    created,
+    refreshed: [...refreshed],
+    dissolved,
   };
 }
