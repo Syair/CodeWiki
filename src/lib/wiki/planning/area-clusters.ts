@@ -8,20 +8,14 @@
  * The artifact is written for audit and future re-clustering: Round-1 naming
  * (COD-38) consumes the in-memory Areas, and Round-2 scoping (COD-39) recovers
  * an Area's files from its overview page's own citations
- * (`areaFilesFromReferences`), not from the artifact. `computeAreas` (IO
- * injected via `read`) is the unit-test seam; `buildCodeGraphAreas` is its
- * on-disk adapter.
+ * (`areaFilesFromReferences`), not from the artifact.
  */
 
 import { mkdir } from "node:fs/promises";
 import type { GitPort } from "@/lib/git";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { clustersPath } from "@/lib/wiki/store/layout";
-import {
-  buildImportEdges,
-  type ImportEdge,
-  type ModuleResolutionOptions,
-} from "@/lib/code/graph/imports";
+import { type ImportEdge, type ModuleResolutionOptions } from "@/lib/code/graph/imports";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { partitionFiles, type Area, type PartitionOptions } from "@/lib/code/graph/cluster";
 import { rankLoadBearing, type GodNode } from "@/lib/code/graph/god-nodes";
@@ -58,39 +52,10 @@ export type CodeGraphProgress = {
   activeUnits?: string[];
 };
 
-
 /**
- * The heart of the bootstrap, IO injected for testability: given the file list
- * and a reader, build edges, partition into Areas, and mine the same import graph
- * for two architectural signals — the load-bearing files (COD-51) and the import
- * cycles (COD-50), which reach the naming prompt as advisory context.
- */
-export async function computeAreas(
-  files: readonly string[],
-  read: (path: string) => Promise<string>,
-  opts: CodeGraphBuildOptions = {},
-  onProgress?: (progress: CodeGraphProgress) => void,
-): Promise<CodeGraphPartition> {
-  const { nodes, edges } = await buildImportEdges(files, read, {
-    alias: opts.alias,
-    baseUrl: opts.baseUrl,
-    paths: opts.paths,
-    concurrency: opts.importConcurrency,
-    onFileProgress: ({ completed, total }) =>
-      onProgress?.({
-        stage: "indexing",
-        completed,
-        total,
-        activeUnits: [],
-      }),
-  });
-  return partitionGraph(nodes, edges, opts, onProgress);
-}
-
-/**
- * Everything downstream of the edges. Both the injected seam and the on-disk
- * adapter fold here, so a graph acquired through the canonical Module
- * (COD-197) and one built from injected sources become Areas identically.
+ * Everything downstream of the edges: partition into Areas, and mine the same
+ * import graph for the load-bearing files (COD-51) and the import cycles
+ * (COD-50), which reach the naming prompt as advisory context.
  */
 function partitionGraph(
   nodes: readonly string[],

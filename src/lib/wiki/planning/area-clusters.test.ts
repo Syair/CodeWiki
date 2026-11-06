@@ -1,29 +1,53 @@
-import { rm, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, rm, readFile, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  computeAreas,
+  buildCodeGraphAreas,
   toArtifact,
   writeClustersArtifact,
 } from "./area-clusters";
 import { CLUSTERS_FILE, WIKI_DIR } from "@/lib/wiki/store/layout";
+import { createFakeGit } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 
-describe("computeAreas", () => {
-  it("partitions injected sources into Areas via the real edge builder", async () => {
-    const sources: Record<string, string> = {
-      // Cluster 1: a-files import each other.
-      "src/a/one.ts": `import { two } from "./two";\nimport { three } from "./three";`,
-      "src/a/two.ts": `import { three } from "./three";`,
-      "src/a/three.ts": `export const three = 3;`,
-      // Cluster 2: b-files import each other, plus an external import (dropped).
-      "src/b/one.ts": `import { two } from "./two";\nimport x from "react";`,
-      "src/b/two.ts": `import { three } from "./three";`,
-      "src/b/three.ts": `export const three = 3;`,
-    };
-    const { areas, fileCount, godNodes, cycles } = await computeAreas(
-      Object.keys(sources),
-      async (p) => sources[p],
+// The bootstrap's own entry point: sources on disk, the tracked listing from
+// the fake GitPort, the graph from the canonical acquisition Module (COD-197).
+describe("buildCodeGraphAreas", () => {
+  let cwd: string;
+  beforeEach(async () => {
+    cwd = await scratchDir("cw-areas-");
+  });
+  afterEach(async () => {
+    await rm(cwd, { recursive: true, force: true });
+  });
+
+  async function partition(
+    sources: Record<string, string>,
+    options?: Parameters<typeof buildCodeGraphAreas>[0]["options"],
+  ) {
+    for (const [path, text] of Object.entries(sources)) {
+      await mkdir(dirname(join(cwd, path)), { recursive: true });
+      await writeFile(join(cwd, path), text, "utf8");
+    }
+    return buildCodeGraphAreas({
+      cwd,
+      git: createFakeGit({ headSha: "abc1234", dirtyFiles: [], files: Object.keys(sources) }),
+      options,
+    });
+  }
+
+  it("partitions a repository's sources into Areas along its import edges", async () => {
+    const { areas, fileCount, godNodes, cycles } = await partition(
+      {
+        // Cluster 1: a-files import each other.
+        "src/a/one.ts": `import { two } from "./two";\nimport { three } from "./three";`,
+        "src/a/two.ts": `import { three } from "./three";`,
+        "src/a/three.ts": `export const three = 3;`,
+        // Cluster 2: b-files import each other, plus an external import (dropped).
+        "src/b/one.ts": `import { two } from "./two";\nimport x from "react";`,
+        "src/b/two.ts": `import { three } from "./three";`,
+        "src/b/three.ts": `export const three = 3;`,
+      },
       { minClusterSize: 3, maxAreas: 12 },
     );
     expect(fileCount).toBe(6);
@@ -45,11 +69,10 @@ describe("computeAreas", () => {
       "src/service.mts": "export const service = true;",
       "src/types.cts": "export type Config = { enabled: boolean };",
     };
-    const { areas, fileCount, godNodes } = await computeAreas(
-      Object.keys(sources),
-      async (p) => sources[p],
-      { minClusterSize: 1, maxAreas: 12 },
-    );
+    const { areas, fileCount, godNodes } = await partition(sources, {
+      minClusterSize: 1,
+      maxAreas: 12,
+    });
 
     expect(fileCount).toBe(3);
     expect(godNodes.find((node) => node.file === "src/service.mts")).toMatchObject({
@@ -62,10 +85,10 @@ describe("computeAreas", () => {
   });
 
   it("rejects a Go/Rust-style repository with no resolvable import edges", async () => {
-    const { areas, fileCount, godNodes, cycles } = await computeAreas(
-      ["cmd/main.go", "src/lib.rs"],
-      async () => "package main",
-    );
+    const { areas, fileCount, godNodes, cycles } = await partition({
+      "cmd/main.go": "package main",
+      "src/lib.rs": "package main",
+    });
     expect(fileCount).toBe(2);
     expect(areas).toEqual([]);
     expect(godNodes.every((node) => node.inDegree === 0 && node.outDegree === 0)).toBe(true);
@@ -73,13 +96,11 @@ describe("computeAreas", () => {
   });
 
   it("keeps a genuinely connected one-community graph", async () => {
-    const sources: Record<string, string> = {
-      "src/main.ts": `import "./service";`,
-      "src/service.ts": `export const service = true;`,
-    };
-    const { areas } = await computeAreas(
-      Object.keys(sources),
-      async (p) => sources[p],
+    const { areas } = await partition(
+      {
+        "src/main.ts": `import "./service";`,
+        "src/service.ts": `export const service = true;`,
+      },
       { minClusterSize: 1, maxAreas: 1 },
     );
     expect(areas).toHaveLength(1);
