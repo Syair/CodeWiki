@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { DecisionSettingsSchema, decisionsEnabled, DECISION_TASKS } from "@/lib/decisions/settings";
-import { readDecisionSettings, saveDecisionSettings, readDecisionHistory } from "@/lib/decisions/store";
-import { getProviderCredentialStatus } from "@/lib/credentials/store";
+import {
+  decisionProviderStatus,
+  readDecisionSettings,
+  saveDecisionSettings,
+  readDecisionHistory,
+} from "@/lib/decisions/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,18 +15,17 @@ export const dynamic = "force-dynamic";
 export async function GET() {
   return handle(async () => {
     const settings = await readDecisionSettings();
-    const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-    const [credential, history] = await Promise.all([
-      getProviderCredentialStatus(provider.id), readDecisionHistory(),
+    const [{ credential }, history] = await Promise.all([
+      decisionProviderStatus(settings), readDecisionHistory(),
     ]);
     return NextResponse.json({ settings, providers: DECISION_PROVIDERS, credential, history });
   });
 }
 export async function PUT(request: Request) {
   return handle(async () => {
-    const settings = DecisionSettingsSchema.parse(await parseJson<unknown>(request));
-    const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
-    if (decisionsEnabled(settings) && !(await getProviderCredentialStatus(provider.id)).configured) {
+    const settings = await parseBody(request, DecisionSettingsSchema);
+    const { provider, credential } = await decisionProviderStatus(settings);
+    if (decisionsEnabled(settings) && !credential.configured) {
       const previous = await readDecisionSettings();
       // Removing a key must not trap independently enabled steps on. Permit
       // reductions while refusing new activation or provider/model changes.

@@ -5,6 +5,8 @@ import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { DecisionSettingsSchema, StoredDecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
 import { DecisionReviewReportSchema, type DecisionReviewReport } from "./report";
+import { DECISION_PROVIDERS } from "./catalog";
+import { getProviderCredentialStatus } from "@/lib/credentials/store";
 
 const settingsPath = () => join(userStateDir(), "decisions.json");
 const historyPath = () => join(userStateDir(), "decision-history.json");
@@ -17,6 +19,20 @@ export async function readDecisionSettings(): Promise<DecisionSettings> {
     return { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks } };
   }
 }
+/**
+ * The decision provider `settings` name and whether its API key is
+ * configured: what every surface that gates on a usable provider reads (the
+ * settings routes, Consolidation's review). The settings schema only admits
+ * a declared provider, so the lookup cannot miss.
+ */
+export async function decisionProviderStatus(settings: DecisionSettings): Promise<{
+  provider: (typeof DECISION_PROVIDERS)[number];
+  credential: Awaited<ReturnType<typeof getProviderCredentialStatus>>;
+}> {
+  const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
+  return { provider, credential: await getProviderCredentialStatus(provider.id) };
+}
+
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {
   const validated = DecisionSettingsSchema.parse(value);
   await withCrossProcessLock(join(userStateDir(), ".locks", "decisions"), async () => {

@@ -10,6 +10,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { OperationError } from "@/lib/outcome";
 import { userStateDir } from "@/lib/util/user-state";
 import {
   CREDENTIAL_PROVIDERS,
@@ -121,9 +122,13 @@ async function readStored(opts: { migrateLegacy?: boolean } = {}): Promise<Secre
 function normalizeApiKey(value: string, provider: CredentialProvider): string {
   const apiKey = value.trim();
   const { name } = credentialProvider(provider);
-  if (!apiKey) throw new Error(`${name} API key is required`);
+  // The caller's to fix, so a refusal every surface reports as theirs.
+  if (!apiKey) throw new OperationError("bad-request", `${name} API key is required`);
   if (apiKey.length > MAX_API_KEY_LENGTH) {
-    throw new Error(`${name} API key must be at most ${MAX_API_KEY_LENGTH} characters`);
+    throw new OperationError(
+      "bad-request",
+      `${name} API key must be at most ${MAX_API_KEY_LENGTH} characters`,
+    );
   }
   return apiKey;
 }
