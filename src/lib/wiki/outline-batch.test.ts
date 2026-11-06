@@ -140,7 +140,7 @@ const okGenerate: GenerateFn = async (opts: GenerateOptions): Promise<GenerateRe
 };
 
 const run = (generate: GenerateFn) =>
-  runBatch({ projectPath: PROJECT, agent, cwd: "/repo", wikiDir: "/repo/.codewiki", generate });
+  runBatch({ authority: "human", projectPath: PROJECT, agent, cwd: "/repo", wikiDir: "/repo/.codewiki", generate });
 
 describe("runBatch", () => {
   afterEach(() => clearOutlineStates(PROJECT));
@@ -167,7 +167,7 @@ describe("runBatch", () => {
       enteredCategorize = resolve;
     });
 
-    const running = runBatch({
+    const running = runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -195,7 +195,7 @@ describe("runBatch", () => {
     seedBatch([queued("root")]);
     patchState(PROJECT, { scope: { kind: "bootstrap" } });
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -246,7 +246,7 @@ describe("runBatch", () => {
       return { ok: true, results };
     };
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -313,7 +313,7 @@ describe("runBatch", () => {
         });
       };
       // cwd must be a real git repo so the head-sha stamp resolves; the worktree is one.
-      await runBatch({ projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate, categorize });
+      await runBatch({ authority: "human", projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate, categorize });
       expect(calls).toBe(1);
       // The Summary "Back to wiki" CTA lands on the new Category shelf.
       expect(getState(PROJECT).doneRedirectSlug).toBe("coverage-planning");
@@ -344,7 +344,7 @@ describe("runBatch", () => {
       await writePage("legacy-area", legacy, { wikiDir });
       seedBatch([queued("a", "overview")]);
       // cwd must be a real git repo so the HEAD precondition holds; the worktree is one.
-      await runBatch({ projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate });
+      await runBatch({ authority: "human", projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate });
 
       expect(await readFile(join(wikiDir, "legacy-area.mdx"), "utf8")).toMatch(/^role: area$/m);
       expect(getState(PROJECT).categoryError).toBeUndefined();
@@ -357,7 +357,7 @@ describe("runBatch", () => {
     const cwd = await scratchDir("codewiki-batch-nogit-");
     try {
       seedBatch([queued("a", "overview")]);
-      await runBatch({ projectPath: PROJECT, agent, cwd, wikiDir: join(cwd, ".codewiki"), generate: okGenerate });
+      await runBatch({ authority: "human", projectPath: PROJECT, agent, cwd, wikiDir: join(cwd, ".codewiki"), generate: okGenerate });
 
       expect(getState(PROJECT).phase).toBe("summary");
       expect(getState(PROJECT).categoryError).toMatch(/requires a git repository with a HEAD commit/);
@@ -375,7 +375,7 @@ describe("runBatch", () => {
         calls++;
         return rolledUp({ ok: true, status: "skipped-small", pageCount: 0 });
       };
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -397,7 +397,7 @@ describe("runBatch", () => {
       calls++;
       return rolledUp({ ok: true, status: "skipped-small", pageCount: 0 });
     };
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -417,7 +417,7 @@ describe("runBatch", () => {
         ok: false,
         error: "Categorizing agent exited with code 1: API Error: 529 Overloaded",
       });
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -455,7 +455,7 @@ describe("runBatch", () => {
         ok: false,
         error: "category plan did not cover every Page",
       });
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -484,7 +484,7 @@ describe("runBatch", () => {
         status: "skipped-small",
         pageCount: 1,
       });
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -536,7 +536,7 @@ describe("runBatch", () => {
     seedBatch([grouped("a"), grouped("b")]);
     let singles = 0;
     let groups = 0;
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -582,7 +582,7 @@ describe("runBatch", () => {
       return okGenerate(opts);
     };
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -610,7 +610,7 @@ describe("runBatch", () => {
     };
     let singleCalls = 0;
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -655,7 +655,7 @@ describe("runBatch", () => {
       return { applied: [], refused: [] };
     });
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -701,7 +701,7 @@ describe("runBatch", () => {
             ),
         };
       };
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -755,7 +755,7 @@ describe("runBatch", () => {
             publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B">the failed page</CrossLink>')),
         };
       };
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -804,7 +804,7 @@ describe("runBatch", () => {
           publish: () => publishPage(wikiDir, "b", pageSource("ID_B", "B", "B page.")),
         };
       };
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -847,7 +847,7 @@ describe("runBatch", () => {
             publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B" />')),
         };
       };
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -876,7 +876,7 @@ describe("runBatch", () => {
         // by the strict page sweep used by reconciliation.
         publish: () => publishPage(wikiDir, "a", "not a valid CodeWiki page"),
       });
-      await runBatch({
+      await runBatch({ authority: "human",
         projectPath: PROJECT,
         agent,
         cwd: process.cwd(),
@@ -936,7 +936,7 @@ describe("runBatch", () => {
         return okGenerate(opts);
       };
 
-      await runBatch({ projectPath: PROJECT, agent, cwd: "/repo", wikiDir, generate });
+      await runBatch({ authority: "human", projectPath: PROJECT, agent, cwd: "/repo", wikiDir, generate });
 
       const history = await readPlanningRunHistory(wikiDir);
       expect(history).toHaveLength(1);
@@ -985,7 +985,7 @@ describe("runBatch", () => {
       return { ok: true, results };
     };
 
-    await runBatch({
+    await runBatch({ authority: "human",
       projectPath: PROJECT,
       agent,
       cwd: "/repo",
@@ -1043,7 +1043,7 @@ describe("retryOnePage", () => {
   afterEach(() => clearOutlineStates(PROJECT));
 
   it("re-runs a single failed page in place and marks it done", async () => {
-    await retryOnePage({
+    await retryOnePage({ authority: "human",
       projectPath: PROJECT,
       pageId: "x",
       agent,

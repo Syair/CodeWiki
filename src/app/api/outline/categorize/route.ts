@@ -39,6 +39,8 @@ export async function POST(req: Request) {
         model,
         effort,
         signal: req.signal,
+        // The Summary retry a person clicked in the web app (ADR-0059).
+        authority: "human",
       }),
     );
   });

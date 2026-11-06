@@ -34,6 +34,7 @@
  *     itself is imported directly and isolated by `cwd` (a temp dir).
  */
 
+import type { CallerAuthority } from "./caller-authority";
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents/resolve";
 import { processGlobal } from "@/lib/util/process-global";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
@@ -917,6 +918,8 @@ export async function approveOutline(
     model?: string;
     effort?: string;
     pageIds: string[];
+    /** Who the batch's writes act for (ADR-0059), named by the transport. */
+    authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
@@ -989,6 +992,7 @@ export async function approveOutline(
     agent: resolved.agent,
     cwd,
     wikiDir,
+    authority: input.authority,
     telemetry,
   });
   void generation.catch((err) => {
@@ -1030,6 +1034,8 @@ export async function retryOutlinePage(
     model?: string;
     effort?: string;
     pageId: string;
+    /** Who the retried Page's writes act for (ADR-0059). */
+    authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
@@ -1093,6 +1099,7 @@ export async function retryOutlinePage(
       agent: resolved.agent,
       cwd,
       wikiDir,
+      authority: input.authority,
     })
     .catch((err) => {
       console.error(`[planning-ops] retry of "${pageId}" crashed:`, err);
@@ -1129,6 +1136,8 @@ export async function retryOutlineCategorization(
     model?: string;
     effort?: string;
     signal?: AbortSignal;
+    /** Who the Category writes act for (ADR-0059), named by the transport. */
+    authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
@@ -1157,8 +1166,7 @@ export async function retryOutlineCategorization(
       cwd,
       wikiDir,
       agent: resolved.agent,
-      // The Summary retry a person clicked in the web app (ADR-0059).
-      authority: "human",
+      authority: input.authority,
       ...(input.signal ? { signal: input.signal } : {}),
     });
   } catch (err) {
@@ -1284,6 +1292,7 @@ export async function approveOutlineWithBacklog(
     model?: string;
     effort?: string;
     pageIds: string[];
+    authority: CallerAuthority;
   },
   deps: PlanningLifecycleDeps = defaultLifecycleDeps,
 ): Promise<PlanningResult> {
