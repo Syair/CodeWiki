@@ -12,7 +12,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   bareServer,

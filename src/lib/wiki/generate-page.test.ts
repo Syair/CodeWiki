@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { computeCoverage } from "./coverage";
 import { capabilitySearchHits } from "./capability-search";
 import { regeneratePage } from "./regenerate-page";
@@ -14,7 +14,8 @@ import { resolveAnchor } from "./publication";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./layout";
 import { roleOf } from "./schema";
-import { loadRoutingMap, writeRoutingMap } from "./routing-map";
+import { writeRoutingMap } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { extractMdx } from "./extract";
 import { checkDriftForPaths } from "@/lib/drift/affected";
 import { scratchDir } from "@/test/scratch-dir";
@@ -277,7 +278,7 @@ describe("generatePage (fake agent)", () => {
     )!;
     expect(written.frontmatter.role).toBe("content");
 
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.pages[0]).toMatchObject({ role: "content", type: "overview" });
     const coverage = computeCoverage({
       universe: ["src/auth.ts"],
@@ -374,7 +375,7 @@ describe("generatePage (fake agent)", () => {
       '<Citation path="src/community/0.ts" symbol="valuesrc_community_0_ts" />',
     );
 
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.pages[0]).toMatchObject({ role: "area", references: [...files].sort() });
     const coverage = computeCoverage({ universe: files, edges: [], map: map! });
     expect(coverage.totals).toEqual({ files: 60, documented: 0, mapped: 60, unmapped: 0 });
@@ -417,7 +418,7 @@ describe("generatePage (fake agent)", () => {
     const source = await readFile(join(wikiDir, "authentication.mdx"), "utf8");
     expect(source).toContain('<Citation path="src/Auth.ts" symbol="login" />');
     expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Auth.ts");
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
     const coverage = computeCoverage({ universe: ["src/Auth.ts"], edges: [], map: map! });
     expect(coverage.totals.documented).toBe(1);
@@ -468,7 +469,7 @@ describe("generatePage (fake agent)", () => {
     expect(page.frontmatter.references[0].path).toBe("src/Auth.ts");
     expect(page.frontmatter.references[0].body_hash).toMatch(/^[0-9a-f]{16}$/);
     expect(page.frontmatter.generated_at_sha).toBe(stamp);
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.byFile["src/Auth.ts"]).toHaveLength(1);
     expect(map?.byFile["src/invented.ts"]).toBeUndefined();
   });
@@ -783,6 +784,41 @@ describe("generatePage (fake agent)", () => {
     expect(agent.calls[1].prompt).toContain('CrossLink target "Imaginary helper"');
     expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).not.toContain(
       "Imaginary helper",
+    );
+  });
+
+  it("validates cross-links against the Pages on disk, not a stale committed map", async () => {
+    // A committed map that predates a Page — a `git pull` brought the Page, or
+    // it was written by hand — is not the map of the Pages on disk (ADR-0013).
+    await writeFile(
+      join(wikiDir, "old-page.mdx"),
+      storedPage({ id: "01JOLDPAGE0000000000000000", title: "Old page" }),
+      "utf8",
+    );
+    await writeRoutingMap(wikiDir);
+    await writeFile(
+      join(wikiDir, "pulled-page.mdx"),
+      storedPage({ id: "01JPULLEDPAGE0000000000000", title: "Pulled page" }),
+      "utf8",
+    );
+    const agent = createFakeAgent({
+      respond: [validPage("Retry logic", '<CrossLink page="Pulled page" />')],
+    });
+
+    const result = await generatePage({
+      authority: "human",
+      agent,
+      topic: "Retry logic",
+      cwd,
+      wikiDir,
+      git: fakeGit,
+    });
+
+    expect(result.ok).toBe(true);
+    expect(agent.calls).toHaveLength(1);
+    expect(agent.calls[0].prompt).toContain("Pulled page");
+    expect(await readFile(join(wikiDir, "retry-logic.mdx"), "utf8")).toContain(
+      'id="01JPULLEDPAGE0000000000000"',
     );
   });
 

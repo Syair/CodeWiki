@@ -20,14 +20,15 @@ import {
   fixedPlacement,
   openEvidencePlacement,
 } from "@/lib/wiki/evidence-placement";
-import { splitPage, joinPage } from "@/lib/drift/frontmatter";
+import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
 import { contentHash } from "@/lib/drift/hash";
 import { resolveSymbol } from "@/lib/drift/symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 import { withWikiWriteOrBusy } from "@/lib/wiki/write-lock";
-import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
+import { writeRoutingMap } from "@/lib/wiki/routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import {
   bareServer,
   cloneVia,
@@ -324,7 +325,7 @@ describe("applyRepair", GIT_REPO, () => {
     const wikiDir = join(dir, WIKI_DIR);
     await writeRoutingMap(wikiDir);
 
-    const before = await loadRoutingMap(wikiDir);
+    const before = await readCommittedRoutingMap(wikiDir);
     expect(before!.byFile["login.ts"]).toEqual(["TEST_PAGE"]);
     expect(before!.bySymbol["login.ts#login"]).toEqual(["TEST_PAGE"]);
 
@@ -338,7 +339,7 @@ describe("applyRepair", GIT_REPO, () => {
     );
 
     expect(result.kind).toBe("ok");
-    const after = await loadRoutingMap(wikiDir);
+    const after = await readCommittedRoutingMap(wikiDir);
     expect(after!.byFile["login.ts"]).toBeUndefined();
     expect(after!.bySymbol["login.ts#login"]).toBeUndefined();
     expect(after!.byFile["auth.ts"]).toEqual(["TEST_PAGE"]);

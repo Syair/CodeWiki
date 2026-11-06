@@ -4,14 +4,14 @@ import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Agent } from "@/lib/agents/agent";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { readPage } from "./read";
 import { WIKI_DIR } from "./layout";
 import { writePage } from "./write";
 import { loadPageDocs } from "./wiki-pages";
 import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";
-import { loadRoutingMap } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
@@ -88,7 +88,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       // Every seeded Area is now filed under some category.
       const areas = docs.filter((d) => d.id?.startsWith("ID_"));
       expect(areas.every((a) => typeof a.data.parent === "string")).toBe(true);
-      const map = await loadRoutingMap(wikiDir);
+      const map = await readCommittedRoutingMap(wikiDir);
       expect(map?.pages.filter((entry) => entry.role === "category")).toHaveLength(2);
     }
   });
@@ -249,7 +249,7 @@ describe("rebalanceCategories (2c — id-preserving maintenance)", () => {
       expect(byId.get("ID_2")!.data.parent).toBe("CAT_COV");
       expect(byId.get("ID_3")!.data.parent).toBe(r.created[0].id);
 
-      const map = await loadRoutingMap(wikiDir);
+      const map = await readCommittedRoutingMap(wikiDir);
       expect(map?.pages.map((entry) => entry.id)).toContain("CAT_COV");
       expect(map?.pages.map((entry) => entry.id)).toContain(r.created[0].id);
       expect(map?.pages.map((entry) => entry.id)).not.toContain("CAT_OLD");

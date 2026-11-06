@@ -33,7 +33,7 @@ import {
 import { validatePageStructure } from "@/lib/wiki/page-structure";
 import { validateTitle } from "@/lib/wiki/title-rule";
 import { checkPageRenderability } from "@/lib/wiki/renderability";
-import { joinPage, splitPage, splitPageRaw } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
   prepare,
@@ -51,8 +51,7 @@ import type {
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "@/lib/wiki/monotone-capture";
 import {
-  loadRoutingMap,
-  loadOrBuildRoutingMap,
+  loadOrBuildRoutingMapReadOnly,
   forestNodes,
   referencePaths,
   type RoutingMap,
@@ -67,12 +66,11 @@ import { mayFoldUpdateExisting, type CallerAuthority } from "@/lib/wiki/caller-a
 import { systemGit, type GitPort } from "@/lib/git";
 import { canonicalPageUrl } from "@/lib/wiki/page-url";
 import {
-  canonicalizePageReferences,
   createRepositoryPathResolver,
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "./file-references";
-import { codeWrappedCitationErrors } from "./citation-references";
+import { canonicalizePageReferences, codeWrappedCitationErrors } from "./citation-references";
 import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 import type { CandidateReference } from "./outline-schema";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
@@ -291,12 +289,11 @@ function validateParentTarget(parentId: string, map: RoutingMap): string[] {
 }
 
 /** Validate the caller-owned parent field before an Agent run or publication. */
-async function validateParentRequest(
+function validateParentRequest(
   opts: GenerateExecutionOptions,
-  existingMap: RoutingMap | null,
-  wikiDir: string,
+  existingMap: RoutingMap,
   target: RegenTarget | null,
-): Promise<string[]> {
+): string[] {
   if (opts.parent === undefined) return [];
   if (opts.parent !== null && typeof opts.parent !== "string") {
     return ["Parent must be a Page id or null."];
@@ -304,12 +301,7 @@ async function validateParentRequest(
 
   const errors: string[] = [];
   if (opts.parent !== null) {
-    // A fresh wiki has no committed map yet. Build the read-only fallback so
-    // an explicit parent is still checked against pages already on disk, while
-    // preserving the no-side-effect behavior of ordinary fresh generation.
-    const parentMap =
-      existingMap ?? (await loadOrBuildRoutingMap(wikiDir, { persist: false }));
-    errors.push(...validateParentTarget(opts.parent, parentMap));
+    errors.push(...validateParentTarget(opts.parent, existingMap));
   }
 
   if (target && opts.parent !== target.parent) {
@@ -582,19 +574,19 @@ async function runGenerationEngine(
     return { ...extracted, rawStdout: stdout, code };
   };
 
-  // Load the wiki's current routing map once, up front. It feeds three things:
+  // Load the wiki's current routing map once, up front. It feeds four things:
   // the existing-pages context in the prompt (so this page cross-links instead
-  // of duplicating), the auto-file parent inference, and cross-link id binding
-  // below. Null on a fresh wiki with no map yet — every consumer degrades to
-  // "no other pages exist".
-  const existingMap: RoutingMap | null = await loadRoutingMap(wikiDir);
-  const existingPages: ExistingPage[] = existingMap
-    ? existingMap.pages
-        .filter((p) => p.slug !== target?.slug)
-        .map((p) => ({ title: p.title, type: p.type, purpose: p.purpose }))
-    : [];
+  // of duplicating), parent validation and the auto-file parent inference, and
+  // cross-link validation and id binding below. It is the map of the Pages on
+  // disk (ADR-0013): a committed `index.json` that predates a pulled Page would
+  // reject a CrossLink to it. Read-only — generation writes the map only when
+  // it publishes a Page.
+  const existingMap = await loadOrBuildRoutingMapReadOnly(wikiDir);
+  const existingPages: ExistingPage[] = existingMap.pages
+    .filter((p) => p.slug !== target?.slug)
+    .map((p) => ({ title: p.title, type: p.type, purpose: p.purpose }));
 
-  const parentErrors = await validateParentRequest(opts, existingMap, wikiDir, target);
+  const parentErrors = validateParentRequest(opts, existingMap, target);
   if (parentErrors.length > 0) {
     emit({ kind: "error", phase: "validation", errors: parentErrors });
     return {
@@ -886,7 +878,7 @@ async function runGenerationEngine(
     resolvedParent = opts.parent;
   } else if (target) {
     resolvedParent = existingParent;
-  } else if (opts.autoFileParent && existingMap) {
+  } else if (opts.autoFileParent) {
     const fm = splitPage(source)?.frontmatter;
     const refs = fm ? referencePaths(fm) : [];
     const suggestion = pickParentByReferences(existingMap, refs, { excludeId: pageId });

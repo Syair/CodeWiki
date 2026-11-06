@@ -30,7 +30,7 @@ import { symbolAmbiguityGuidance } from "@/lib/drift/symbol";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
-import { joinPage, splitPage } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage } from "@/lib/wiki/page/frontmatter";
 import { withWikiWriteOrBusy } from "./write-lock";
 import { newPageId } from "./id";
 import {
@@ -44,14 +44,15 @@ import {
   loadOrBuildRoutingMap,
   routingMapPageById,
   routingMapPagePositions,
-  symbolUnit,
-  linesUnit,
   type RoutingMap,
   type RoutingMapEntry,
 } from "./routing-map";
 import {
   CAPABILITY_STATUS,
   PAGE_TYPES,
+  linesUnit,
+  referenceAnchor,
+  symbolUnit,
   type CapabilityStatus,
   type PageType,
   type Reference,
@@ -61,12 +62,15 @@ import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority"
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import { OperationError } from "@/lib/outcome";
 import { validateComponents } from "./validate";
-import { codeWrappedCitationErrors, deriveReferences } from "./citation-references";
+import {
+  canonicalizeCitationBody,
+  codeWrappedCitationErrors,
+  deriveReferences,
+} from "./citation-references";
 import { validatePageCompleteness } from "./page-completeness";
 import { validatePageStructure } from "./page-structure";
 import { canonicalPageUrl, pageIdKey } from "./page-url";
 import {
-  canonicalizeCitationBody,
   createRepositoryPathResolver,
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
@@ -280,13 +284,6 @@ function capabilityData(cap: SaveCapabilityInput): Record<string, unknown> {
     purpose: cap.purpose,
     status: cap.status,
   };
-}
-
-/** Reference → the raw frontmatter object it serializes as. */
-function referenceData(ref: Reference): Record<string, unknown> {
-  if (ref.kind === "symbol") return { kind: "symbol", path: ref.path, symbol: ref.symbol };
-  if (ref.kind === "lines") return { kind: "lines", path: ref.path, lines: ref.lines };
-  return { kind: "file", path: ref.path };
 }
 
 /** An existing page's view of one of the new page's citation units. */
@@ -591,7 +588,7 @@ export async function savePage(
         const data = split.data;
         data.title = input.title;
         data.type = input.type;
-        data.references = derived.references.map(referenceData);
+        data.references = derived.references.map(referenceAnchor);
         // Capabilities are a content field: the submitted list fully replaces
         // the existing one, absent ⇒ none (no partial patch, same as body and
         // references).
@@ -665,7 +662,7 @@ export async function savePage(
             {
               title: input.title,
               type: input.type,
-              references: derived.references.map(referenceData),
+              references: derived.references.map(referenceAnchor),
               ...(capabilities.length
                 ? { capabilities: capabilities.map(capabilityData) }
                 : {}),

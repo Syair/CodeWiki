@@ -29,7 +29,7 @@
 import { createHash } from "node:crypto";
 import { mkdir, readFile } from "node:fs/promises";
 import { z } from "zod";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import type {
   Capability,
   Frontmatter,
@@ -43,21 +43,29 @@ import {
   PAGE_TYPES,
   PROVENANCE,
   ROLES,
+  linesUnit,
   roleOf,
+  symbolUnit,
 } from "@/lib/wiki/schema";
 import { newPageId } from "@/lib/wiki/id";
 import type { ForestNode } from "@/lib/wiki/categories";
-import { routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
-import { loadPageDocs, loadWikiPages, setIdentity } from "@/lib/wiki/wiki-pages";
+import { pageFileName, routingMapKeyPath, routingMapPath } from "@/lib/wiki/layout";
+import {
+  createCorpusCache,
+  loadPageDocs,
+  loadWikiPages,
+  pageCorpusFingerprint,
+  readStableSnapshot,
+  setIdentity,
+} from "@/lib/wiki/wiki-pages";
 import {
   canonicalPageUrl,
   pageIdKey,
 } from "@/lib/wiki/page-url";
 import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { LruMap, VersionedCache } from "@/lib/util/memo";
+import { LruMap } from "@/lib/util/memo";
 import { TRANSACTION_WAIT_MS, withWikiWrite } from "@/lib/wiki/write-lock";
-import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 
 // v2 (ADR-0019): added per-page citation units (symbols/files/lines) + the
@@ -204,7 +212,7 @@ function validateRoutingMapSource(raw: string): RoutingMapValidationCacheEntry {
     version: ROUTING_MAP_VERSION,
     pages: legacy.data.pages.map((page) => ({
       ...page,
-      path: page.path ?? `${page.slug}.mdx`,
+      path: page.path ?? pageFileName(page.slug),
       purpose: derivePagePurpose({ title: page.title, purpose: page.purpose }),
     })),
   };
@@ -213,7 +221,15 @@ function validateRoutingMapSource(raw: string): RoutingMapValidationCacheEntry {
     : { map: null, index: null };
 }
 
-function validatedRoutingMap(raw: string): RoutingMap | null {
+/**
+ * The map an `index.json` source says, or null when the bytes are not a valid,
+ * coherent map (truncated, hand-edited, left with merge-conflict markers). It
+ * says nothing about whether that map is the one the Pages on disk build: that
+ * is the trust key's job, so readers take the map from
+ * {@link loadOrBuildRoutingMap} / {@link loadOrBuildRoutingMapReadOnly}.
+ * Memoized by the exact bytes; every result is an isolated clone.
+ */
+export function parseRoutingMap(raw: string): RoutingMap | null {
   let parsed = routingMapValidationCache.get(raw);
   if (!parsed) {
     parsed = validateRoutingMapSource(raw);
@@ -263,16 +279,6 @@ export type CitationUnits = {
   /** `path#Lstart-end` for every `kind:"lines"` reference. */
   lines: string[];
 };
-
-/** Stable key for a symbol citation unit. */
-export function symbolUnit(path: string, symbol: string): string {
-  return `${path}#${symbol}`;
-}
-
-/** Stable key for a line-range citation unit. */
-export function linesUnit(path: string, lines: readonly [number, number]): string {
-  return `${path}#L${lines[0]}-${lines[1]}`;
-}
 
 /** Derive a page's citation units from its frontmatter references. */
 export function citationUnits(refs: Reference[]): CitationUnits {
@@ -632,7 +638,7 @@ export function buildRoutingMap(pages: PageInput[]): RoutingMap {
     .map((p) => ({
       id: p.id,
       slug: p.slug,
-      path: `${p.slug}.mdx`,
+      path: pageFileName(p.slug),
       url: canonicalPageUrl(p),
       title: p.title,
       type: p.type,
@@ -743,11 +749,10 @@ type StableBuild = { map: RoutingMap; fingerprint: string };
  */
 async function buildStableRoutingMap(wikiDir: string): Promise<StableBuild> {
   for (let attempt = 0; attempt < ROUTING_MAP_SNAPSHOT_ATTEMPTS; attempt++) {
-    const before = await pageCorpusFingerprint(wikiDir);
-    const inputs = await pageInputsFromDisk(wikiDir);
-    const after = await pageCorpusFingerprint(wikiDir);
-    if (before !== after) continue;
-    return { map: buildRoutingMap(inputs), fingerprint: after };
+    const { value: inputs, fingerprint } = await readStableSnapshot(wikiDir, () =>
+      pageInputsFromDisk(wikiDir),
+    );
+    if (fingerprint) return { map: buildRoutingMap(inputs), fingerprint };
   }
 
   throw new Error(
@@ -908,27 +913,15 @@ export function reportRoutingMapRebuildFailure(
   onReport?.(message);
 }
 
-/** Load the committed routing map, or null if it hasn't been built yet. */
-export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null> {
-  const raw = await readRoutingMapSource(wikiDir);
-  if (raw === null) return null;
-  // A truncated or hand-edited JSON file — including one left with merge
-  // conflict markers — is a missing cache, not a reason to take down every
-  // reader. The next load-or-build call will atomically heal it from page
-  // frontmatter. Validation is memoized by these exact source bytes, never by
-  // mtime/fingerprint, and every hit is isolated by cloning.
-  return validatedRoutingMap(raw);
-}
-
 /**
- * In-process builds for readers that may not persist (`persist: false`), keyed
+ * In-process builds for readers that may not persist (the read-only seam), keyed
  * by wiki dir and valid for one metadata fingerprint. The read-only Live
  * endpoint cannot record a trust key, and a fresh clone has none, so without
  * this every call would re-parse every Page to re-derive the same map.
  */
 type ReadOnlyBuild = StableBuild & { index: RoutingMapIndexMetadata };
 const ROUTING_MAP_READ_ONLY_MEMO_MAX = 16;
-const readOnlyBuilds = new VersionedCache<ReadOnlyBuild>(ROUTING_MAP_READ_ONLY_MEMO_MAX);
+const readOnlyBuilds = createCorpusCache<ReadOnlyBuild>(ROUTING_MAP_READ_ONLY_MEMO_MAX);
 
 function isolatedCopy(build: ReadOnlyBuild): RoutingMap {
   const cloned = structuredClone(build.map);
@@ -944,12 +937,11 @@ async function readOnlyRoutingMap(
   // can be newer than the one this caller observed.
   const build = await readOnlyBuilds.load(
     wikiDir,
-    fingerprint,
-    async () => {
-      const stable = await buildStableRoutingMap(wikiDir);
+    async (target) => {
+      const stable = await buildStableRoutingMap(target);
       return { ...stable, index: buildRoutingMapIndexMetadata(stable.map) };
     },
-    (entry) => entry.fingerprint,
+    { version: fingerprint, versionOf: (entry) => entry.fingerprint },
   );
   return isolatedCopy(build);
 }
@@ -965,26 +957,33 @@ export function _clearRoutingMapReadOnlyMemo(): void {
  * is trusted only when the machine-local key says its exact bytes were built
  * from Pages with the metadata on disk now (ADR-0013 amendment, 2026-09-23).
  * A missing/old/mismatched map, or one with no key — every fresh clone — is
- * rebuilt; the persisted form rewrites `index.json` only if the rebuild differs
- * from it and then records the key. This is the single home for the
- * `loadRoutingMap ?? writeRoutingMap` idiom that used to be copied across
- * readers. Writers still call `writeRoutingMap` directly — they rebuild
- * *because* structure changed, not because the map might be absent.
- *
- * `persist: false` builds the missing map in memory and returns it without
- * creating the wiki directory, writing `index.json`, or writing the key — for
- * a pure *reader* (a GET, a relatedness lookup, every Live endpoint read,
- * which `CODEWIKI_MCP_READONLY` promises leaves the wiki dir untouched). It
- * still reads an existing key, and otherwise reuses one in-process build per
- * metadata fingerprint, so repeated reads of an unchanged wiki parse it once.
+ * rebuilt; this form rewrites `index.json` only if the rebuild differs from it
+ * and then records the key. Writers still call `writeRoutingMap` directly —
+ * they rebuild *because* structure changed, not because the map might be
+ * absent.
  *
  * Plain core: callers inside a React render should use `ensureRoutingMap`
  * (`wiki-index.ts`) so the load is shared across the request.
  */
-export async function loadOrBuildRoutingMap(
-  wikiDir: string,
-  opts: { persist?: boolean } = {},
-): Promise<RoutingMap> {
+export async function loadOrBuildRoutingMap(wikiDir: string): Promise<RoutingMap> {
+  return loadTrustedOrBuild(wikiDir, true);
+}
+
+/**
+ * {@link loadOrBuildRoutingMap} for a pure *reader* (a GET, a relatedness
+ * lookup, every Live endpoint read, which `CODEWIKI_MCP_READONLY` promises
+ * leaves the wiki dir untouched): a map that cannot be trusted is built in
+ * memory and returned without creating the wiki directory, writing
+ * `index.json`, or writing the key. It still reads an existing key, and
+ * otherwise reuses one in-process build per metadata fingerprint, so repeated
+ * reads of an unchanged wiki parse it once. A named seam, so an accidental
+ * cache write in a request path is easy to spot in review.
+ */
+export async function loadOrBuildRoutingMapReadOnly(wikiDir: string): Promise<RoutingMap> {
+  return loadTrustedOrBuild(wikiDir, false);
+}
+
+async function loadTrustedOrBuild(wikiDir: string, persist: boolean): Promise<RoutingMap> {
   // Order matters against a concurrent writer, which replaces the Page, then
   // `index.json`, then the key: reading the map before the metadata and the
   // key last means any interleaving that mixes old and new state fails one of
@@ -997,23 +996,11 @@ export async function loadOrBuildRoutingMap(
       key?.metadataFingerprint === fingerprint &&
       key.indexSha256 === routingMapDigest(normalizeEol(source))
     ) {
-      const trusted = validatedRoutingMap(source);
+      const trusted = parseRoutingMap(source);
       if (trusted) return trusted;
     }
   }
-  if (opts.persist === false) return readOnlyRoutingMap(wikiDir, fingerprint);
-  return writeRoutingMap(wikiDir);
-}
-
-/**
- * Explicit read-only map access for GETs and other pure readers.  Keeping the
- * non-persisting mode behind a named seam makes accidental cache writes in a
- * request path easy to spot in review.
- */
-export async function loadOrBuildRoutingMapReadOnly(
-  wikiDir: string,
-): Promise<RoutingMap> {
-  return loadOrBuildRoutingMap(wikiDir, { persist: false });
+  return persist ? writeRoutingMap(wikiDir) : readOnlyRoutingMap(wikiDir, fingerprint);
 }
 
 export type StampedId = { slug: string; id: string };

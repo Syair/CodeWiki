@@ -26,7 +26,7 @@ import { isCancellation } from "@/lib/agents/cancellation";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift/check";
 import type { PageDriftReport } from "@/lib/drift/check";
-import { splitPage, joinPage, type SplitPage } from "@/lib/drift/frontmatter";
+import { splitPage, joinPage, type SplitPage } from "@/lib/wiki/page/frontmatter";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import { checkoutRemedy, remedyInstruction } from "./placement-summary";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
@@ -55,7 +55,8 @@ import {
   type AnchorResult,
   type ResolvedAnchor,
 } from "./publication";
-import { scannableBody } from "./validate";
+import { proseView } from "./page/body-view";
+import { referenceUnitKey } from "./schema";
 import { validatePageCompleteness } from "./page-completeness";
 import { checkPageRenderability } from "./renderability";
 import {
@@ -87,7 +88,6 @@ import {
   buildRefreshPrompt,
   buildRetryPrompt,
   groupedRefreshPrompt,
-  refLabel,
   MAX_GROUPED_REFRESH_PAGES,
   type PreparedBatchPage,
 } from "./refresh-prompt";
@@ -585,7 +585,7 @@ async function prepareRefresh(
       slug: opts.slug,
       attempts: 0,
       errors: stale.map(
-        (ref) => `${refLabel(ref.ref)}${ref.reason}`,
+        (ref) => `${referenceUnitKey(ref.ref)}: ${ref.reason}`,
       ),
     };
   }
@@ -616,7 +616,7 @@ async function prepareRefresh(
 
 function componentContract(body: string, name: "Citation" | "CrossLink"): string[] {
   const pattern = new RegExp(`<${name}\\b[\\s\\S]*?\\/>`, "g");
-  return [...scannableBody(body).matchAll(pattern)].map(
+  return [...proseView(body).matchAll(pattern)].map(
     (match) => match[0],
   );
 }

@@ -3,7 +3,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
-import { codeWrappedCitationErrors } from "./citation-references";
+import { canonicalizePageReferences, codeWrappedCitationErrors } from "./citation-references";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("codeWrappedCitationErrors", () => {
@@ -70,5 +70,102 @@ describe("codeWrappedCitationErrors", () => {
     const body = 'Bare <Citation path="src/components/wiki/ask-store.ts" /> and `inline code`.';
     expect(await codeWrappedCitationErrors(body, cwd, getResolver)).toEqual([]);
     expect(getResolver).not.toHaveBeenCalled();
+  });
+});
+
+describe("canonicalizePageReferences", () => {
+  let dirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(dirs.map((dir) => rm(dir, { recursive: true, force: true })));
+    dirs = [];
+  });
+
+  it("rejects unsafe Citation paths at the authoring seam", async () => {
+    const cwd = await scratchDir("repository-path-");
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/auth.ts"] }),
+    );
+    const result = await canonicalizePageReferences(
+      [
+        "---",
+        "title: Auth",
+        "type: flow",
+        "generated_at_sha: fake123",
+        "references: []",
+        "---",
+        "",
+        'See <Citation path="../auth.ts" />.',
+      ].join("\n"),
+      resolvePath,
+    );
+    expect(result).toMatchObject({ ok: false });
+  });
+
+  it("rewrites body Citation and frontmatter Reference spellings together", async () => {
+    const cwd = await scratchDir("repository-path-");
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/Auth.ts"] }),
+    );
+    const source = [
+      "---",
+      "title: Auth",
+      "type: flow",
+      "generated_at_sha: fake123",
+      "references:",
+      "  - kind: file",
+      "    path: SRC\\\\auth.ts",
+      "---",
+      "",
+      'See <Citation path=".\\\\src\\\\auth.ts" />.',
+      "",
+    ].join("\n");
+    const result = await canonicalizePageReferences(source, resolvePath);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.source).toContain("path: src/Auth.ts");
+    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
+  });
+
+  it("masks a fence after a blank line without stalling the scan", async () => {
+    const cwd = await scratchDir("repository-path-");
+    dirs.push(cwd);
+    const resolvePath = await createRepositoryPathResolver(
+      cwd,
+      createFakeGit({ files: ["src/Auth.ts"] }),
+    );
+    // The blank line before the fence is the regression: the fence probe used
+    // to match across it, mask nothing, and pin the scan on the blank line
+    // forever (vitest's timeout is what fails here without the fix).
+    const source = [
+      "---",
+      "title: Auth",
+      "type: flow",
+      "generated_at_sha: fake123",
+      "references: []",
+      "---",
+      "",
+      'See <Citation path=".\\\\src\\\\auth.ts" />.',
+      "",
+      "```md",
+      '  <Citation path="SRC/auth.ts" />',
+      "```",
+      "",
+      "  ```md",
+      '<Citation path="src\\\\AUTH.ts" />',
+      "  ```",
+      "",
+    ].join("\n");
+    const result = await canonicalizePageReferences(source, resolvePath);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    // Only the prose Citation is rewritten; both fenced ones (flush and
+    // indented fences) stay masked and untouched.
+    expect(result.source).toContain('<Citation path="src/Auth.ts" />');
+    expect(result.source).toContain('<Citation path="SRC/auth.ts" />');
+    expect(result.source).toContain('<Citation path="src\\\\AUTH.ts" />');
   });
 });

@@ -14,7 +14,7 @@ import {
   checkDriftForPaths,
   type CheckDriftResult,
 } from "@/lib/drift/affected";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { systemGit, type GitPort } from "@/lib/git";
 import { OperationError } from "@/lib/outcome";
 import {

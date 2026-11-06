@@ -38,24 +38,23 @@ import {
   type RefPlacement,
   type RefStatus,
 } from "@/lib/drift/check";
-import { splitPage } from "@/lib/drift/frontmatter";
 import { createFileCache } from "@/lib/drift/read-source";
 import { mapBounded } from "@/lib/util/async";
 import { type SymbolResolver } from "@/lib/drift/symbol-index";
 import type { GitPort } from "@/lib/git";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
 import type { Placement } from "./placement-summary";
-import { readPage } from "./read";
+import { loadWikiPage } from "./wiki-pages";
 import {
   capabilityReference,
   referenceUnitKey,
+  symbolUnit,
   type Capability,
   type CapabilityStatus,
   type Frontmatter,
 } from "./schema";
 import {
   loadOrBuildRoutingMapReadOnly,
-  symbolUnit,
   type RoutingMap,
   type RoutingMapEntry,
 } from "./routing-map";
@@ -168,9 +167,8 @@ async function owningPages(
   const pages = new Map<string, Frontmatter>();
   await Promise.all(
     [...new Set(slugs)].map(async (slug) => {
-      const raw = await readPage(slug, wikiDir).catch(() => null);
-      const split = raw ? splitPage(raw.source) : null;
-      if (split) pages.set(slug, split.frontmatter);
+      const page = await loadWikiPage(slug, wikiDir).catch(() => null);
+      if (page?.frontmatter) pages.set(slug, page.frontmatter);
     }),
   );
   return pages;

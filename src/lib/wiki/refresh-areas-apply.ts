@@ -2,7 +2,7 @@ import type { PageDoc } from "./wiki-pages";
 import { withStructuralChange, type StructuralOutcome } from "./commit";
 import { prepareStructural, type PublicationIntent } from "./publication";
 import { StructuralRefusal } from "./publication-errors";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import type { GitPort } from "@/lib/git";
 import { newPageId } from "./id";
 import { slugify } from "./slug";

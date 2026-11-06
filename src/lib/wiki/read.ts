@@ -2,8 +2,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { extname, basename } from "node:path";
 import type { PageType, Role } from "./schema";
 import { STATIC_WIKI_ROUTE_SLUGS } from "./static-routes";
-import { scannableBodyLines } from "./validate";
-import { pagePath } from "./layout";
+import { frontmatterBounds } from "./page/frontmatter";
+import { scannableBodyLines } from "./page/body-view";
+import { PAGE_FILE_EXTENSION, pagePath } from "./layout";
 
 // Re-exported for the many existing importers; `layout.ts` owns the constant.
 
@@ -69,10 +70,10 @@ export async function listPageFiles(
   const slugs: string[] = [];
   const skipped: SkippedPageFile[] = [];
   for (const name of entries.filter(
-    (n) => extname(n).toLowerCase() === ".mdx" && !n.startsWith("."),
+    (n) => extname(n).toLowerCase() === PAGE_FILE_EXTENSION && !n.startsWith("."),
   )) {
     const extension = extname(name);
-    if (extension !== ".mdx") {
+    if (extension !== PAGE_FILE_EXTENSION) {
       // readPage synthesizes `${slug}.mdx`; accepting Auth.MDX here would make
       // the directory sweep claim a page no reader can open on case-sensitive
       // filesystems. Report it explicitly instead of dropping it.
@@ -144,10 +145,9 @@ export function isValidSlug(slug: string): boolean {
  * Consumed by `listPagesWithFrontmatter` (`wiki-pages.ts`).
  */
 export function parseFrontmatterScalars(source: string): Record<string, string> {
-  if (!source.startsWith("---")) return {};
-  const close = source.indexOf("\n---", 3);
-  if (close === -1) return {};
-  const block = source.slice(3, close).trim();
+  const bounds = frontmatterBounds(source);
+  if (!bounds) return {};
+  const block = source.slice(3, bounds.yamlEnd).trim();
   const out: Record<string, string> = {};
   for (const line of block.split("\n")) {
     const m = /^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/.exec(line);

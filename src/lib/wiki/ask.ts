@@ -441,8 +441,7 @@ export async function validateAskResponse(
           .join("\n"),
       ]),
     );
-    const { readPage } = await import("./read");
-    const { splitPage } = await import("@/lib/drift/frontmatter");
+    const { loadWikiPage } = await import("./wiki-pages");
     for (const q of response.quotes) {
       const ref = bySlug.get(q.slug);
       if (!ref) continue; // A quote on an invalid page is dropped with it.
@@ -454,8 +453,7 @@ export async function validateAskResponse(
       let verified =
         folded.length > 0 && (proseBySlug.get(q.slug) ?? "").includes(folded);
       if (!verified && folded.length > 0) {
-        const raw = await readPage(q.slug, target.wikiDir);
-        const body = raw ? splitPage(raw.source)?.body : null;
+        const body = (await loadWikiPage(q.slug, target.wikiDir))?.body;
         verified = Boolean(body && foldWhitespace(body).includes(folded));
       }
       quotes.push({ quote: folded, page: ref, verified });

@@ -30,7 +30,7 @@ import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi, type TestContext } from "vitest";
 import { driftBaselineSha } from "@/lib/drift/baseline";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   commit,

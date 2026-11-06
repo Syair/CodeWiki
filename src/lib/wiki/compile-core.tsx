@@ -1,7 +1,7 @@
 import { compileMDX } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
 import type { ComponentType, ReactNode } from "react";
-import { requoteFrontmatter } from "@/lib/drift/frontmatter";
+import { requoteFrontmatter } from "@/lib/wiki/page/frontmatter";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
 
 type MdxNode = {

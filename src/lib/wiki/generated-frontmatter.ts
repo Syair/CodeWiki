@@ -7,9 +7,9 @@
  * output time.
  */
 
-import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
+import { joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { deriveReferences } from "./citation-references";
-import { referenceUnitKey, type Reference } from "./schema";
+import { referenceAnchor, referenceUnitKey, type Reference } from "./schema";
 
 export type CodeOwnedStamps = {
   generatedAtSha: string;
@@ -48,12 +48,7 @@ export function applyCodeOwnedFrontmatter(
     if (seen.has(key)) continue;
     seen.add(key);
     // Hashes are recaptured at publication; carrying stale ones would lie.
-    const { path } = ref;
-    references.push(
-      ref.kind === "symbol" ? { kind: "symbol", path, symbol: ref.symbol }
-        : ref.kind === "lines" ? { kind: "lines", path, lines: ref.lines }
-        : { kind: "file", path },
-    );
+    references.push(referenceAnchor(ref));
   }
 
   page.data.generated_at_sha = stamps.generatedAtSha;

@@ -12,7 +12,6 @@
  */
 
 import { z } from "zod";
-import { ALLOWED_COMPONENT_NAMES } from "./component-vocabulary";
 
 export const PAGE_TYPES = ["flow", "overview", "module", "glossary"] as const;
 export type PageType = (typeof PAGE_TYPES)[number];
@@ -111,12 +110,55 @@ export type Reference = z.infer<typeof ReferenceSchema>;
  * must key on this and never on the whole object — structural equality treats
  * one citation with two hashes as two citations.
  *
- * The format matches the routing map's citation units (`symbolUnit` /
- * `linesUnit`), so a key means the same thing on both sides.
+ * It is also the citation unit the routing map indexes ({@link symbolUnit} /
+ * {@link linesUnit}) and the label a Reference's failures carry, so a key means
+ * the same thing everywhere.
  */
-export function referenceUnitKey(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}`;
-  if (ref.kind === "lines") return `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`;
+export function referenceUnitKey(ref: ReferenceAnchor): string {
+  if (ref.kind === "symbol") return symbolUnit(ref.path, ref.symbol);
+  if (ref.kind === "lines") return linesUnit(ref.path, ref.lines);
+  return ref.path;
+}
+
+/** The citation unit of a symbol Reference: `path#symbol`. */
+export function symbolUnit(path: string, symbol: string): string {
+  return `${path}#${symbol}`;
+}
+
+/** The citation unit of a line-range Reference: `path#Lstart-end`. */
+export function linesUnit(path: string, lines: readonly [number, number]): string {
+  return `${path}#L${lines[0]}-${lines[1]}`;
+}
+
+/** A Reference with no evidence: the citation it names and nothing else. */
+export type ReferenceAnchor =
+  | { kind: "symbol"; path: string; symbol: string }
+  | { kind: "lines"; path: string; lines: [number, number] }
+  | { kind: "file"; path: string };
+
+/**
+ * A Reference's anchor alone, every evidence field (`body_hash`,
+ * `signature_hash`, `located_at`) dropped: the form to write when evidence is
+ * recaptured later, to compare, or to display.
+ */
+export function referenceAnchor(ref: ReferenceAnchor): ReferenceAnchor {
+  if (ref.kind === "symbol") return { kind: "symbol", path: ref.path, symbol: ref.symbol };
+  if (ref.kind === "lines") return { kind: "lines", path: ref.path, lines: ref.lines };
+  return { kind: "file", path: ref.path };
+}
+
+/** Whether two References name the same citation, whatever evidence each carries. */
+export function sameReference(a: ReferenceAnchor, b: ReferenceAnchor): boolean {
+  return a.kind === b.kind && referenceUnitKey(a) === referenceUnitKey(b);
+}
+
+/**
+ * How a Reference reads to a person: `path # symbol`, `path:start-end`, or the
+ * bare `path` for a whole-file citation.
+ */
+export function referenceDisplayLabel(ref: ReferenceAnchor): string {
+  if (ref.kind === "symbol") return `${ref.path} # ${ref.symbol}`;
+  if (ref.kind === "lines") return `${ref.path}:${ref.lines[0]}-${ref.lines[1]}`;
   return ref.path;
 }
 
@@ -223,11 +265,6 @@ export const FrontmatterSchema = z.object({
 });
 
 export type Frontmatter = z.infer<typeof FrontmatterSchema>;
-
-/**
- * JSX tag names a generated page may use. Anything else is a validation error.
- */
-export const ALLOWED_JSX_TAGS = new Set<string>(ALLOWED_COMPONENT_NAMES);
 
 /**
  * Intrinsic HTML elements emitted by markdown syntax. We don't validate

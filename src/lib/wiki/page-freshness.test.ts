@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort, type TrunkCommit } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { captureReferenceHashes } from "@/lib/drift/capture";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { _resetPlacementMemoForTests, openEvidencePlacement } from "./evidence-placement";
 import { _resetTrunkOrderCacheForTests } from "./lag-trunk";
 import { describeLag, lagUnknown } from "./lag";

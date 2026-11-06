@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 
 const stamps = { generatedAtSha: "abc1234", generatedAt: "2026-09-23T00:00:00.000Z", agentId: "codex", agentVersion: "codex-cli 0.156.0" };

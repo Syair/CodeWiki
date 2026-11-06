@@ -7,7 +7,7 @@ import { resolveAnchor, type ResolvedAnchor } from "./publication";
 import { extractMdx } from "./extract";
 import type { BatchPageState } from "./outline-state";
 import { buildPagePrompt, groupedResponseContract, type ExistingPage } from "./prompts";
-import { loadRoutingMap } from "./routing-map";
+import { loadOrBuildRoutingMapReadOnly } from "./routing-map";
 
 import { buildGenerationEvidence, type GenerationEvidence } from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
@@ -172,8 +172,8 @@ export async function generatePageGroup(input: {
     );
     if (!resolved.ok) throw new Error(resolved.errors.join(" "));
     const anchor = resolved.anchor;
-    const map = await loadRoutingMap(input.wikiDir);
-    const existingPages: ExistingPage[] = (map?.pages ?? []).map((page) => ({
+    const map = await loadOrBuildRoutingMapReadOnly(input.wikiDir);
+    const existingPages: ExistingPage[] = map.pages.map((page) => ({
       title: page.title,
       type: page.type,
       purpose: page.purpose,

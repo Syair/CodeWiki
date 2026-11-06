@@ -57,8 +57,8 @@ vi.mock("@/lib/wiki/read", async (importOriginal) => {
   };
 });
 
-vi.mock("@/lib/drift/frontmatter", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/drift/frontmatter")>();
+vi.mock("@/lib/wiki/page/frontmatter", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/wiki/page/frontmatter")>();
   return {
     ...actual,
     splitPage: (source: string) => {
@@ -70,16 +70,21 @@ vi.mock("@/lib/drift/frontmatter", async (importOriginal) => {
 
 import {
   _clearPageParseCache,
+  createCorpusCache,
   listPagesWithFrontmatter,
   loadPageDocs,
+  loadWikiPage,
   loadWikiPages,
+  pageCorpusFingerprint,
+  readStableSnapshot,
   setIdentity,
   setParent,
   unionReferences,
   type PageDoc,
 } from "./wiki-pages";
-import { joinPage } from "@/lib/drift/frontmatter";
-import { loadOrBuildRoutingMap, loadRoutingMap } from "./routing-map";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { loadOrBuildRoutingMap } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { WIKI_DIR } from "./layout";
 
 /** The shared page-read + load-or-build idiom behind the wiki index (COD-47). */
@@ -162,6 +167,17 @@ describe("loadWikiPages", () => {
     expect(pages[0].frontmatter).toBe(pages[1].frontmatter);
   });
 
+  it("loads one Page in the same read view, or null when it is not on disk", async () => {
+    await writeFile(join(dir, WIKI_DIR, "login.mdx"), GOOD, "utf8");
+    await writeFile(join(dir, WIKI_DIR, "bad.mdx"), "not frontmatter", "utf8");
+    const [login] = await loadWikiPages(join(dir, WIKI_DIR)).then((pages) =>
+      pages.filter((page) => page.slug === "login"),
+    );
+    expect(await loadWikiPage("login", join(dir, WIKI_DIR))).toEqual(login);
+    expect(await loadWikiPage("bad", join(dir, WIKI_DIR))).toMatchObject({ frontmatter: null });
+    expect(await loadWikiPage("missing", join(dir, WIKI_DIR))).toBeNull();
+  });
+
   it("re-parses the instant a page's bytes change", async () => {
     const path = join(dir, WIKI_DIR, "login.mdx");
     await writeFile(path, GOOD, "utf8");
@@ -174,6 +190,40 @@ describe("loadWikiPages", () => {
     const after = await loadWikiPages(join(dir, WIKI_DIR));
     expect(after[0].frontmatter?.title).toBe("Renamed");
     expect(after[0].source).toContain("title: Renamed");
+  });
+});
+
+describe("corpus identity", () => {
+  let wikiDir: string;
+  beforeEach(async () => {
+    wikiDir = join(await scratchDir("codewiki-corpus-"), WIKI_DIR);
+    await mkdir(wikiDir, { recursive: true });
+    await writeFile(join(wikiDir, "login.mdx"), GOOD, "utf8");
+  });
+  afterEach(async () => {
+    await rm(join(wikiDir, ".."), { recursive: true, force: true });
+  });
+
+  it("vouches for a snapshot only when the corpus held still across the read", async () => {
+    const still = await readStableSnapshot(wikiDir, async () => "read");
+    expect(still).toEqual({ value: "read", fingerprint: await pageCorpusFingerprint(wikiDir) });
+
+    const moved = await readStableSnapshot(wikiDir, async () => {
+      await writeFile(join(wikiDir, "new.mdx"), GOOD.replace("id: P1", "id: P2"), "utf8");
+      return "read";
+    });
+    expect(moved).toEqual({ value: "read", fingerprint: null });
+  });
+
+  it("caches a derived value per corpus and rebuilds when a Page moves", async () => {
+    const cache = createCorpusCache<number>(4);
+    let builds = 0;
+    const build = async () => ++builds;
+    expect(await cache.load(wikiDir, build)).toBe(1);
+    expect(await cache.load(wikiDir, build)).toBe(1);
+    await writeFile(join(wikiDir, "new.mdx"), GOOD.replace("id: P1", "id: P2"), "utf8");
+    expect(await cache.load(wikiDir, build)).toBe(2);
+    expect(await cache.load(wikiDir, build, { version: "caller-held" })).toBe(3);
   });
 });
 
@@ -425,12 +475,12 @@ describe("loadOrBuildRoutingMap", () => {
 
   it("builds and persists the map when it is missing", async () => {
     await writeFile(join(dir, WIKI_DIR, "login.mdx"), GOOD, "utf8");
-    expect(await loadRoutingMap(join(dir, WIKI_DIR))).toBeNull();
+    expect(await readCommittedRoutingMap(join(dir, WIKI_DIR))).toBeNull();
 
     const map = await loadOrBuildRoutingMap(join(dir, WIKI_DIR));
     expect(map.pages.map((p) => p.id)).toEqual(["P1"]);
     // Persisted — a subsequent plain load finds it.
-    expect(await loadRoutingMap(join(dir, WIKI_DIR))).not.toBeNull();
+    expect(await readCommittedRoutingMap(join(dir, WIKI_DIR))).not.toBeNull();
   });
 
   it("rebuilds a present map when the page corpus changes", async () => {

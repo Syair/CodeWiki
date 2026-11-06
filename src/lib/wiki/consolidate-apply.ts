@@ -32,7 +32,7 @@ import {
   type PublicationIntent,
 } from "@/lib/wiki/publication";
 import { StructuralRefusal } from "@/lib/wiki/publication-errors";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { rewriteCrossLinkId } from "@/lib/wiki/crosslinks";
 import { isAncestorId, parentIndex } from "@/lib/wiki/navigation-forest";
 

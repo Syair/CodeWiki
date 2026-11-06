@@ -9,22 +9,12 @@
  * itself by two hundred lines of prose.
  */
 
-import type { Reference } from "./schema";
 import { groupedResponseContract } from "./prompts";
 import { MAX_EDITS } from "./refresh-proposal";
 import type { PreparedRefresh } from "./refresh-evidence";
 
 /** Most Pages one grouped Agent call may cover. */
 export const MAX_GROUPED_REFRESH_PAGES = 3;
-
-/** A reference as an error-message prefix: `path#symbol: `. */
-export function refLabel(ref: Reference): string {
-  if (ref.kind === "symbol") return `${ref.path}#${ref.symbol}: `;
-  if (ref.kind === "lines") {
-    return `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}: `;
-  }
-  return `${ref.path}: `;
-}
 
 /**
  * The single-Page refresh prompt.

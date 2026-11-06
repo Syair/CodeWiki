@@ -1,25 +1,23 @@
 /**
- * References derived from a Page body's `<Citation>` tags (ADR-0027). Shared
- * by Direct authoring and spawned generation: a Reference *is* a citation the
- * reader can see, so neither path takes a supplied `references` list.
+ * References derived from a Page body's `<Citation>` tags (ADR-0027), and the
+ * canonical spelling of the paths they and the frontmatter carry. Shared by
+ * Direct authoring and spawned generation: a Reference *is* a citation the
+ * reader can see, so neither path takes a supplied `references` list. The
+ * derivation and the canonicalisation read the tags through one prose view
+ * and one attribute reader, so a tag one of them treats as a citation the
+ * other cannot skip.
  */
 
 import { resolveContainedPath, type RepositoryPathResolver } from "@/lib/repository-path";
+import { joinPage, splitPage } from "./page/frontmatter";
+import { inlineCode, proseView } from "./page/body-view";
+import { hasExpressionAttr, jsxTags, readTagAttr } from "./page/jsx-tags";
 import { referenceUnitKey, type Reference } from "./schema";
-import { inlineCodeSpans, scannableBody } from "./validate";
 
-/** Read one string-literal attribute off a JSX tag's attribute region. */
+/** A string-literal attribute's value (`name="…"` / `name='…'`), or null. */
 function readStringAttr(attrs: string, name: string): string | null {
-  const m = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`,
-  ).exec(attrs);
-  if (!m) return null;
-  return m[1] ?? m[2] ?? null;
-}
-
-/** True when the attribute is present as a `{...}` JSX expression. */
-function hasExpressionAttr(attrs: string, name: string): boolean {
-  return new RegExp(`(?:^|\\s)${name}\\s*=\\s*\\{`).test(attrs);
+  const attr = readTagAttr(attrs, name);
+  return attr?.literal ? attr.value : null;
 }
 
 /**
@@ -36,9 +34,8 @@ export function deriveReferences(body: string): {
   const seen = new Set<string>();
   const references: Reference[] = [];
 
-  const scannable = scannableBody(body);
-  for (const tag of scannable.matchAll(/<Citation\b([\s\S]*?)\/?>/g)) {
-    const attrs = tag[1] ?? "";
+  for (const tag of jsxTags(proseView(body), "Citation")) {
+    const attrs = tag.attrs;
     const excerpt = `<Citation${attrs.trim() ? " " + attrs.trim().split(/\s+/)[0] : ""}…>`;
 
     const path = readStringAttr(attrs, "path");
@@ -113,7 +110,7 @@ export async function codeWrappedCitationErrors(
   getResolver: () => Promise<RepositoryPathResolver>,
 ): Promise<string[]> {
   const wrapped = new Map<string, string>();
-  for (const span of inlineCodeSpans(body)) {
+  for (const span of inlineCode(body)) {
     const tag = span.trim();
     if (!/^<Citation\b[^<>]*\/>$/.test(tag)) continue;
     const path = readStringAttr(tag.slice("<Citation".length, -2), "path");
@@ -133,4 +130,89 @@ export async function codeWrappedCitationErrors(
     );
   }
   return errors;
+}
+
+type PathCarrier = { path?: unknown };
+
+/** Canonicalize a list of frontmatter References or Capabilities in place. */
+async function canonicalizePathCarriers(
+  carriers: unknown[],
+  resolvePath: RepositoryPathResolver,
+): Promise<string[]> {
+  const errors: string[] = [];
+  for (const carrier of carriers) {
+    if (!carrier || typeof carrier !== "object") continue;
+    const item = carrier as PathCarrier;
+    if (typeof item.path !== "string") continue;
+    const resolved = await resolvePath(item.path);
+    if (!resolved.ok) {
+      errors.push(resolved.error);
+    } else {
+      item.path = resolved.path;
+    }
+  }
+  return errors;
+}
+
+/**
+ * Canonicalize the string-literal `path=` values on body Citation tags — the
+ * same tags, read the same way, that {@link deriveReferences} derives from.
+ */
+export async function canonicalizeCitationBody(
+  body: string,
+  resolvePath: RepositoryPathResolver,
+): Promise<{ ok: true; body: string } | { ok: false; errors: string[] }> {
+  const replacements: { start: number; end: number; value: string }[] = [];
+  const errors: string[] = [];
+  for (const tag of jsxTags(proseView(body), "Citation")) {
+    // The view keeps offsets, so the attribute text is read from the body.
+    const attrs = body.slice(tag.attrsStart, tag.attrsStart + tag.attrs.length);
+    const path = readTagAttr(attrs, "path");
+    if (!path?.literal) continue;
+    const resolved = await resolvePath(path.value);
+    if (!resolved.ok) {
+      errors.push(resolved.error);
+      continue;
+    }
+    replacements.push({
+      start: tag.attrsStart + path.start,
+      end: tag.attrsStart + path.end,
+      value: resolved.path,
+    });
+  }
+  if (errors.length > 0) return { ok: false, errors };
+  let canonical = body;
+  for (const replacement of replacements.reverse()) {
+    canonical =
+      canonical.slice(0, replacement.start) +
+      replacement.value +
+      canonical.slice(replacement.end);
+  }
+  return { ok: true, body: canonical };
+}
+
+/** Canonicalize frontmatter References/Capabilities and body Citations. */
+export async function canonicalizePageReferences(
+  source: string,
+  resolvePath: RepositoryPathResolver,
+): Promise<{ ok: true; source: string } | { ok: false; errors: string[] }> {
+  const page = splitPage(source);
+  if (!page) return { ok: true, source };
+  const errors = [
+    ...(await canonicalizePathCarriers(
+      Array.isArray(page.data.references) ? page.data.references : [],
+      resolvePath,
+    )),
+    ...(await canonicalizePathCarriers(
+      Array.isArray(page.data.capabilities) ? page.data.capabilities : [],
+      resolvePath,
+    )),
+  ];
+  const body = await canonicalizeCitationBody(page.body, resolvePath);
+  if (!body.ok) {
+    errors.push(...body.errors);
+    return { ok: false, errors: [...new Set(errors)] };
+  }
+  if (errors.length > 0) return { ok: false, errors: [...new Set(errors)] };
+  return { ok: true, source: joinPage(page.data, body.body) };
 }

@@ -14,49 +14,31 @@
  */
 
 import type { RoutingMap } from "@/lib/wiki/routing-map";
-import { scannableBody } from "@/lib/wiki/validate";
+import { mapProse, scannableBody } from "./page/body-view";
+import { readTagAttr } from "./page/jsx-tags";
 
 // Matches a whole <CrossLink ...> / <CrossLink ... /> opening tag.
 const CROSSLINK_TAG = /<CrossLink\b[^>]*?>/g;
 
-/** Read one attribute off a tag string. Handles `"…"`, `'…'`, and `{"…"}`. */
+/** One attribute's trimmed value off a tag string; empty reads as absent. */
 function readAttr(tag: string, name: string): string | null {
-  const re = new RegExp(
-    `\\b${name}=(?:"([^"]*)"|'([^']*)'|\\{\\s*["']([^"']*)["']\\s*\\})`,
-  );
-  const m = re.exec(tag);
-  return m ? (m[1] ?? m[2] ?? m[3] ?? "").trim() || null : null;
+  return readTagAttr(tag, name)?.value.trim() || null;
 }
 
-function mapOutsideBackticks(body: string, fn: (text: string) => string): string {
-  let result = "";
-  let cursor = 0;
-  while (cursor < body.length) {
-    const opening = /`+/.exec(body.slice(cursor));
-    if (!opening) return result + fn(body.slice(cursor));
-    const start = cursor + opening.index;
-    const run = opening[0];
-    result += fn(body.slice(cursor, start));
-
-    let close = body.indexOf(run, start + run.length);
-    while (
-      close !== -1 &&
-      (body[close - 1] === "`" || body[close + run.length] === "`")
-    ) {
-      close = body.indexOf(run, close + run.length);
-    }
-    if (close === -1) return result + fn(body.slice(start));
-    const end = close + run.length;
-    result += body.slice(start, end);
-    cursor = end;
-  }
-  return result;
+/**
+ * `tag` with its `name` attribute replaced by `replacement`; an empty
+ * replacement removes the attribute with the whitespace before it.
+ */
+function replaceAttr(tag: string, name: string, replacement: string): string {
+  const attr = readTagAttr(tag, name);
+  if (!attr) return tag;
+  let start = attr.attrStart;
+  if (replacement === "") while (start > 0 && /\s/.test(tag[start - 1])) start--;
+  return tag.slice(0, start) + replacement + tag.slice(attr.attrEnd);
 }
 
 function mapTags(body: string, fn: (tag: string) => string): string {
-  return mapOutsideBackticks(body, (text) =>
-    text.replace(CROSSLINK_TAG, (tag) => fn(tag)),
-  );
+  return mapProse(body, (text) => text.replace(CROSSLINK_TAG, (tag) => fn(tag)));
 }
 
 /**
@@ -90,10 +72,7 @@ export function rewriteCrossLinkId(
   const next = mapTags(body, (tag) => {
     if (readAttr(tag, "id") !== fromId) return tag;
     rewritten++;
-    return tag.replace(
-      /\bid=(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/,
-      `id="${toId}"`,
-    );
+    return replaceAttr(tag, "id", `id="${toId}"`);
   });
   return { body: next, rewritten };
 }
@@ -114,15 +93,8 @@ export function repointCrossLinkTitle(
   const next = mapTags(body, (tag) => {
     if (readAttr(tag, "page") !== from) return tag;
     repointed++;
-    const repaged = tag.replace(
-      /\bpage=(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/,
-      `page="${to}"`,
-    );
     // Drop a stale binding — it pointed at the old (wrong) target.
-    return repaged.replace(
-      /\s+id=(?:"[^"]*"|'[^']*'|\{\s*["'][^"']*["']\s*\})/,
-      "",
-    );
+    return replaceAttr(replaceAttr(tag, "page", `page="${to}"`), "id", "");
   });
   return { body: next, repointed };
 }
@@ -140,7 +112,7 @@ export function unwrapCrossLink(
 ): { body: string; removed: number } {
   let removed = 0;
   const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
-  const next = mapOutsideBackticks(body, (text) =>
+  const next = mapProse(body, (text) =>
     text.replace(re, (full, attrs: string, children?: string) => {
       if (readAttr(`<CrossLink${attrs}>`, "page") !== target) return full;
       removed++;
@@ -160,7 +132,7 @@ export function unwrapCrossLinkId(
 ): { body: string; removed: number } {
   let removed = 0;
   const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
-  const next = mapOutsideBackticks(body, (text) =>
+  const next = mapProse(body, (text) =>
     text.replace(re, (full, attrs: string, children?: string) => {
       const tag = `<CrossLink${attrs}>`;
       if (readAttr(tag, "id") !== targetId) return full;
@@ -188,7 +160,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
   let removed = 0;
   const resolver = buildCrossLinkResolverIndex(map);
   const re = /<CrossLink\b([^>]*?)(?:\/>|>([\s\S]*?)<\/CrossLink>)/g;
-  const next = mapOutsideBackticks(body, (text) =>
+  const next = mapProse(body, (text) =>
     text.replace(re, (full, attrs: string, children?: string) => {
       const tag = `<CrossLink${attrs}>`;
       // Only real title-only links are eligible.  In particular, never unwrap

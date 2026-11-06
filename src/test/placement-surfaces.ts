@@ -7,7 +7,7 @@
  * writes, so the two read a Page exactly alike.
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { contentHash } from "@/lib/drift/hash";
 import type { sweepDrift } from "@/lib/drift/sweep";
 import { resolveSymbol } from "@/lib/drift/symbol-index";

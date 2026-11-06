@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { GIT_TIMED_OUT } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { stampingGit } from "@/test/stamping-git";
 import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests, fixedPlacement } from "./evidence-placement";
