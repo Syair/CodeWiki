@@ -12,10 +12,11 @@ import {
   type FrontierEntry,
   type HandoffFrontier,
 } from "./handoff-frontier";
-import { MAX_SLICE_AREAS, MAX_SLICE_TARGETS, type PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
+import { type PlanningSlice } from "./planning-slices";
+import { MAX_SLICE_AREAS, MAX_SLICE_TARGETS } from "./planning-contract";
 import { ScoutResultSchema } from "./scout-schema";
 import { scratchDir } from "@/test/scratch-dir";
+import type { ScoutResult } from "./scout-schema";
 
 // Per-step unit tests reach past the module's interface deliberately — the
 // public surface is prepareFrontierBatch/completeFrontierBatch (COD-168), and

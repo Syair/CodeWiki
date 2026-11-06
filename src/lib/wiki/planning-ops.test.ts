@@ -294,7 +294,7 @@ describe("lifecycle-aware Planning Module", () => {
     await persistMergedProposals({
       cwd,
       wikiDir,
-      proposals: Array.from({ length: 24 }, (_, index) => ({
+      proposals: Array.from({ length: 30 }, (_, index) => ({
         title: `Ready flow ${index}`,
         type: "flow" as const,
         purpose: `Ready purpose ${index}`,
@@ -325,13 +325,14 @@ describe("lifecycle-aware Planning Module", () => {
     deps.listPages = async () => [existing];
     deps.buildCoverageGraph = async () => currentGraph;
 
-    for (const pageBudget of [8, 16, 24]) {
+    // A budget past the largest review batch fills only that batch.
+    for (const [pageBudget, drafts] of [[8, 8], [16, 16], [24, 24], [200, 24]]) {
       resetState(cwd);
       calls = [];
       const result = await startPlanning({ cwd, wikiDir, agentId: "fake", pageBudget }, deps);
       expect(result.ok).toBe(true);
       expect(getState(cwd).phase).toBe("review");
-      expect(getState(cwd).draftPages).toHaveLength(pageBudget);
+      expect(getState(cwd).draftPages).toHaveLength(drafts);
       expect(calls).toHaveLength(0);
     }
   });

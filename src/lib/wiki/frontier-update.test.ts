@@ -17,7 +17,7 @@ const { aliasCandidatePairs, emptyHandoffFrontier, planFlowLane, seedImportFront
   _frontierInternals;
 import { handoffFrontierPath } from "./layout";
 import type { PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
+import type { ScoutResult } from "./scout-schema";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 

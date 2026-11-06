@@ -39,7 +39,7 @@ import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import { WIKI_POLICY_FILE } from "@/lib/wiki/policy";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
 import { withWikiWritesOrBusy } from "@/lib/wiki/write-lock";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import type { PlanningDecision } from "@/lib/wiki/planning-contract";
 
 export type Project = {
   /**

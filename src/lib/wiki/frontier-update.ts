@@ -19,7 +19,6 @@ import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { extractJson } from "./extract";
 import type { PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
 import {
   completeFrontierBatch,
   MAX_ALIAS_PAIRS_PER_RUN,
@@ -27,6 +26,7 @@ import {
   type AliasPair,
   type BatchRunId,
 } from "./handoff-frontier";
+import type { ScoutResult } from "./scout-schema";
 
 const AliasVerdictSchema = z.object({
   matches: z.array(

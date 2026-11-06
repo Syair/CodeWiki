@@ -47,7 +47,13 @@ import {
 } from "./planning-slices";
 import { newBatchRunId, prepareFrontierBatch } from "./handoff-frontier";
 import { buildPlanningBrief } from "./planning-brief";
-import { DEFAULT_PAGE_BUDGET } from "./merge-run";
+import {
+  DEFAULT_PAGE_BUDGET,
+  DEFAULT_SCOUT_BUDGET,
+  MAX_PAGE_BUDGET,
+  MAX_SCOUT_BUDGET,
+  type PlanningDecision,
+} from "./planning-contract";
 import { isPrePublicationPhase, isTerminal } from "./outline-phase";
 import {
   getState,
@@ -71,10 +77,7 @@ import { recordPlanningThroughput } from "./planning-throughput-service";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import type { WikiTarget } from "./target";
 import { getPlanningDecisions } from "@/lib/projects/registry";
-import {
-  prunePlanningDecisions,
-  type PlanningDecision,
-} from "./planning-decisions";
+import { prunePlanningDecisions } from "./planning-decisions";
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
 import {
   createProjectAgentTelemetry,
@@ -92,8 +95,6 @@ import {
   type PlanningQueueSummary,
 } from "./planning-queue";
 
-export const DEFAULT_SCOUT_BUDGET = 8;
-export const MAX_PLANNING_BUDGET = 200;
 export const MAX_AREA_PLAN_TARGETS = 40;
 
 export type AreaOverviewInfo = {
@@ -150,8 +151,10 @@ function budgets(input: { scoutBudget?: number; pageBudget?: number }):
   }
   return {
     ok: true,
-    scoutBudget: Math.min(scoutBudget, MAX_PLANNING_BUDGET),
-    pageBudget: Math.min(pageBudget, MAX_PLANNING_BUDGET),
+    scoutBudget: Math.min(scoutBudget, MAX_SCOUT_BUDGET),
+    // Every proposal schema caps one response at the largest review batch, so
+    // a larger page budget could only over-fill the batch from the backlog.
+    pageBudget: Math.min(pageBudget, MAX_PAGE_BUDGET),
   };
 }
 

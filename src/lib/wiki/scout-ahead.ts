@@ -20,8 +20,8 @@ import {
   scoutEvidenceHashForSlice,
   withScoutCache,
   type RunScoutsResult,
-  type ScoutResult,
 } from "./scout-run";
+import { type ScoutResult } from "./scout-schema";
 
 const SCOUT_AHEAD_VERSION = 1;
 type ProvisionalScoutFile = {

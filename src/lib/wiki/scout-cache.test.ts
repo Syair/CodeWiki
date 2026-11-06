@@ -14,14 +14,14 @@ import {
   writeScoutCache,
 } from "./scout-cache";
 import { withScoutCache, proposeSliceScout } from "./scout-run";
-import type { ScoutResult } from "./scout-run";
+import type { ScoutResult } from "./scout-schema";
 import { scratchDir } from "@/test/scratch-dir";
+import { type PlanningSlice } from "./planning-slices";
 import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_CACHE_CHARS,
   MAX_SCOUT_PAGE_FIELD_CHARS,
-  type PlanningSlice,
-} from "./planning-slices";
+} from "./planning-contract";
 
 const slice = (over: Partial<PlanningSlice> = {}): PlanningSlice => ({
   id: "area:auth",

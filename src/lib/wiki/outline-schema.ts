@@ -10,33 +10,15 @@
 
 import { z } from "zod";
 import { extractJson } from "./extract";
-import {
-  MAX_SLICE_CONTEXT_FILES,
-  MAX_SLICE_TARGETS,
-} from "./planning-slices";
 import { PAGE_TYPES } from "./schema";
-
-/**
- * Agent output limits. These are deliberately explicit at the JSON boundary:
- * prompt wording is advisory, while a retryable schema error is the safe
- * response to an unexpectedly large completion. The values leave room for a
- * few coherent proposals while preventing a single response from turning
- * into an unbounded prompt/cache payload.
- */
-/** The largest review batch supported by the planning queue (8/16/24). */
-export const MAX_OUTLINE_PAGES = 24;
-/** A page may cite at most one slice's worth of context files. */
-export const MAX_CANDIDATE_REFERENCES = MAX_SLICE_CONTEXT_FILES;
-export const MAX_REFERENCE_PATH_CHARS = 1_024;
-export const MAX_REFERENCE_SYMBOL_CHARS = 512;
-export const MAX_PROPOSED_PAGE_PURPOSE_CHARS = 4_000;
-export const MAX_PROPOSED_PAGE_TOPIC_CHARS = 8_000;
-/** A scout can return no more pages than the largest review batch. */
-export const MAX_SCOUT_CANDIDATES = MAX_OUTLINE_PAGES;
-/** Handoffs are bounded independently, but use the same batch-sized budget. */
-export const MAX_SCOUT_HANDOFFS = MAX_OUTLINE_PAGES;
-/** A candidate can only claim files from one slice's target set. */
-export const MAX_SCOUT_FILES = MAX_SLICE_TARGETS;
+import {
+  MAX_CANDIDATE_REFERENCES,
+  MAX_OUTLINE_PAGES,
+  MAX_PROPOSED_PAGE_PURPOSE_CHARS,
+  MAX_PROPOSED_PAGE_TOPIC_CHARS,
+  MAX_REFERENCE_PATH_CHARS,
+  MAX_REFERENCE_SYMBOL_CHARS,
+} from "./planning-contract";
 
 export const CandidateReferenceSchema = z.discriminatedUnion("kind", [
   z.object({

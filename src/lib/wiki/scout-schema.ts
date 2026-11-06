@@ -1,21 +1,21 @@
 import { z } from "zod";
-import {
-  MAX_SCOUT_CANDIDATES,
-  MAX_SCOUT_FILES,
-  MAX_SCOUT_HANDOFFS,
-  ProposedPageSchema,
-} from "./outline-schema";
+import { ProposedPageSchema } from "./outline-schema";
+import { PAGE_TYPES, ROLES } from "./schema";
 import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_PAGE_FIELD_CHARS,
   MAX_SLICE_AREAS,
-} from "./planning-slices";
-import { PAGE_TYPES, ROLES } from "./schema";
+  MAX_SCOUT_CANDIDATES,
+  MAX_SCOUT_FILES,
+  MAX_SCOUT_HANDOFFS,
+  HANDOFF_DIRECTIONS,
+  HANDOFF_KINDS,
+} from "./planning-contract";
 
 /** A semantic Handoff a scout reports — the non-import crossing merge joins. */
 export const ScoutHandoffSchema = z.object({
-  direction: z.enum(["emit", "consume"]),
-  kind: z.enum(["http", "queue", "event", "command", "contract"]),
+  direction: z.enum(HANDOFF_DIRECTIONS),
+  kind: z.enum(HANDOFF_KINDS),
   key: z.string().min(1).max(1_024),
 });
 export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;

@@ -7,12 +7,12 @@ import { planningBacklogLockDir, planningBacklogPath } from "./layout";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { activeDecisionFor, type PlanningDecision } from "./planning-decisions";
+import { activeDecisionFor } from "./planning-decisions";
+import { type PlanningDecision } from "./planning-contract";
 import type { PlanningSlice } from "./planning-slices";
 import type { DraftPage } from "./outline-state";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { RoutingMap } from "./routing-map";
-import type { ScoutResult } from "./scout-run";
 import { hashSliceFiles } from "./scout-cache";
 import {
   applyTransition,
@@ -21,6 +21,7 @@ import {
   type ProposalBacklogStatus,
   type ProposalTransition,
 } from "./proposal-status";
+import type { ScoutResult } from "./scout-schema";
 
 export {
   BACKLOG_STATUSES,

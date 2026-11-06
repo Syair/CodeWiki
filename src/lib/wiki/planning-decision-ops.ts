@@ -12,7 +12,8 @@ import {
   removeDraftPage,
   type OutlineStateSnapshot,
 } from "./outline-state";
-import { makePlanningDecision, type PlanningDecisionReason } from "./planning-decisions";
+import { makePlanningDecision } from "./planning-decisions";
+import { type PlanningDecisionReason } from "./planning-contract";
 import { buildRoutingMap, type RoutingMap } from "./routing-map";
 
 type DecisionResult =

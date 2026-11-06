@@ -14,10 +14,11 @@
 import { typedTitleKey } from "@/lib/util/title-key";
 import type { CandidateReference } from "./outline-schema";
 import type { PageType } from "./schema";
-import type { ScoutCandidate, ScoutHandoff, ScoutResult } from "./scout-run";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
+import type { HandoffEvidence, HandoffKind } from "./planning-contract";
+import type { ScoutCandidate, ScoutResult } from "./scout-schema";
 
 /* ------------------------------------------------------------------------ */
 /* Identity helpers                                                          */
@@ -48,22 +49,15 @@ export function canonicalReference(ref: CandidateReference): string {
 /* Handoff joining (moved here from merge-run — it is exact work)            */
 /* ------------------------------------------------------------------------ */
 
-export type JoinedHandoff = {
-  key: string;
-  kind: ScoutHandoff["kind"];
-  emitters: string[];
-  consumers: string[];
-};
-
 /** Internal provenance identity. Human-facing prompts keep showing the raw
  * endpoint key, while evidence aggregation must also preserve its kind. */
-export function handoffIdentity(kind: ScoutHandoff["kind"], key: string): string {
+export function handoffIdentity(kind: HandoffKind, key: string): string {
   return `${kind}\u0000${key}`;
 }
 
 /** Handoff pairs the scouts reported that *match* (emit ↔ consume, same key). */
-export function joinableHandoffs(scouts: readonly ScoutResult[]): JoinedHandoff[] {
-  type Agg = { kind: ScoutHandoff["kind"]; emitters: Set<string>; consumers: Set<string> };
+export function joinableHandoffs(scouts: readonly ScoutResult[]): HandoffEvidence[] {
+  type Agg = { kind: HandoffKind; emitters: Set<string>; consumers: Set<string> };
   const byKey = new Map<string, Agg>();
   for (const s of scouts) {
     for (const h of s.handoffs) {
@@ -131,7 +125,7 @@ export type CandidateEntry = {
  */
 export type AmbiguityComponent =
   | { kind: "alias"; entries: CandidateEntry[] }
-  | { kind: "handoff"; join: JoinedHandoff; related: CandidateEntry[] };
+  | { kind: "handoff"; join: HandoffEvidence; related: CandidateEntry[] };
 
 export type MergePlan = {
   /** Mechanically resolved pages (deterministic order applied in merge-run). */
@@ -139,7 +133,7 @@ export type MergePlan = {
   /** Independent ambiguities for the (single, bounded) semantic pass. */
   components: AmbiguityComponent[];
   /** All exact joins, for evidence aggregation. */
-  joins: JoinedHandoff[];
+  joins: HandoffEvidence[];
 };
 
 export type PlanMergeOutcome =

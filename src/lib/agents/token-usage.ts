@@ -9,13 +9,19 @@
  * scoped to the current run and resets when a new plan starts.
  */
 
-/** Rough characters-per-token fallback for mixed English and source code. */
-const AVG_CHARS_PER_TOKEN = 4;
+/**
+ * The one conservative mixed-text rate used wherever a character budget is
+ * translated to a token budget (Planning's Scout budgets, EvidencePacks) or a
+ * CLI Agent's tokens are estimated. Source paths and prose are budgeted at
+ * four characters per token rather than relying on a provider tokenizer that
+ * differs between Agent adapters.
+ */
+export const CHARS_PER_TOKEN = 4;
 
 /** Estimated token count of text: ceil(chars / 4), never negative. */
 export function estimateTokens(text: string): number {
   if (!text) return 0;
-  return Math.ceil(text.length / AVG_CHARS_PER_TOKEN);
+  return Math.ceil(text.length / CHARS_PER_TOKEN);
 }
 
 /** One session's running tally: how many Agent calls and their token split. */

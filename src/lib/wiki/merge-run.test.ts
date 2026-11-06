@@ -5,11 +5,11 @@ import {
   joinableHandoffs,
   buildMergePrompt,
   mergeScoutProposals,
-  DEFAULT_PAGE_BUDGET,
   MAX_SEMANTIC_COMPONENTS,
 } from "./merge-run";
+import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
 import { planMerge } from "./merge-plan";
-import type { ScoutResult } from "./scout-run";
+import type { ScoutResult } from "./scout-schema";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
 

@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse, sep } from "node:path";
-import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
+import type { PlanningDecision } from "@/lib/wiki/planning-contract";
 import { scratchDir } from "@/test/scratch-dir";
 import { withWikiWriteOrBusy } from "../wiki/write-lock";
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";

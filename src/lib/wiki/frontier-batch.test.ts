@@ -31,7 +31,7 @@ import { scratchDir } from "@/test/scratch-dir";
 const { emptyHandoffFrontier, frontierEntryId, frontierFingerprint } = _frontierInternals;
 import { contentHash } from "@/lib/drift/hash";
 import type { PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
+import type { ScoutResult } from "./scout-schema";
 
 /* The repository, as a map — injected through `readSource` so a test can edit
    a cited file by editing an entry. */
