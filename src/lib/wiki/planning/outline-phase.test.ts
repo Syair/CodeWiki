@@ -1,6 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  ALLOWED,
   canTransition,
   isPrePublicationPhase,
   isTerminal,
@@ -38,12 +37,6 @@ describe("outline phase transition table", () => {
       for (const to of PHASES) {
         expect(canTransition(from, to)).toBe(legal.has(`${from}->${to}`));
       }
-    }
-  });
-
-  it("only lists real phases as transition targets", () => {
-    for (const from of PHASES) {
-      for (const to of ALLOWED[from]) expect(PHASES).toContain(to);
     }
   });
 

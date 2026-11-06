@@ -63,7 +63,7 @@ export type OutlinePhase =
  * makes `retryOutlinePage` and `retryOutlineCategorization` re-runs *inside* a
  * terminal run rather than transitions out of one.
  */
-export const ALLOWED: Record<OutlinePhase, readonly OutlinePhase[]> = {
+const ALLOWED: Record<OutlinePhase, readonly OutlinePhase[]> = {
   idle: ["surveying"],
   surveying: ["outlining", "summary"],
   outlining: ["review", "summary"],
