@@ -1,13 +1,12 @@
-import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
+import { describe, it, expect, afterEach, beforeEach } from "vitest";
 import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join, parse, sep } from "node:path";
 import { scratchDir } from "@/test/scratch-dir";
 
 /**
- * The stateful half. `CONFIG_DIR` is derived from `homedir()` at module load,
- * so each case points `HOME`/`USERPROFILE` at a throwaway directory and
- * re-imports the module — the user's real `~/.codewiki/config.json` is never
- * read or written. `home` and `workspace` are deliberately *siblings*, so a
+ * The stateful half. The registry resolves `~/.codewiki` per call, so each
+ * case points `HOME`/`USERPROFILE` at a throwaway directory — the user's real
+ * `~/.codewiki/config.json` is never read or written. `home` and `workspace` are deliberately *siblings*, so a
  * guard about the project root can't be satisfied by the home-dir guard.
  */
 describe("registry file handling", () => {
@@ -36,7 +35,6 @@ describe("registry file handling", () => {
     process.env.HOME = home;
     process.env.USERPROFILE = home;
     process.env.CODEWIKI_TARGET = target;
-    vi.resetModules();
     return import("./registry");
   }
 
