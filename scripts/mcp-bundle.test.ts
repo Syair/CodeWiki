@@ -23,7 +23,8 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
+import { MCP_READ_TOOL_NAMES, MCP_TOOL_NAMES, MCP_UNATTENDED_TOOL_NAMES } from "@/lib/mcp/tool-names";
+import { DIST_DIR, locateBundle } from "../bin/dist-layout.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const bin = join(root, "bin", "codewiki-mcp.mjs");
@@ -113,6 +114,30 @@ describe("the packaged codewiki-mcp", () => {
       const names = (await client.listTools()).tools.map((t) => t.name).sort();
       expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
       expect(names).not.toContain("revalidate_page");
+    } finally {
+      await client.close().catch(() => {});
+    }
+  }, 60_000);
+
+  it("is the entry Ask spawns from the published server's cwd, and starts read-only there", async () => {
+    // Ask's claude transport attaches the bundle by path, found from the web
+    // server's cwd: <pkg>/dist in a published install (bin/codewiki.mjs).
+    const distDir = join(root, DIST_DIR);
+    const entry = locateBundle(distDir, "mcp");
+    expect(entry).toBe(bundle);
+
+    const client = new Client({ name: "bundle-smoke", version: "0.0.0" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [entry!],
+      cwd: distDir,
+      env: { ...spawnEnv("unattended"), CODEWIKI_MCP_READONLY: "1" },
+    });
+
+    try {
+      await client.connect(transport);
+      const names = (await client.listTools()).tools.map((t) => t.name).sort();
+      expect(names).toEqual([...MCP_READ_TOOL_NAMES].sort());
     } finally {
       await client.close().catch(() => {});
     }

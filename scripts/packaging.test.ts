@@ -28,7 +28,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse as parseYaml } from "yaml";
 
 import nextConfig from "../next.config";
-import { DIST_DIR, distBundle } from "../bin/dist-layout.mjs";
+import { DIST_DIR, distBundle, locateBundle } from "../bin/dist-layout.mjs";
 import { grammarSearchPaths } from "../src/lib/code/treesitter";
 import vitestConfig from "../vitest.config";
 
@@ -188,6 +188,23 @@ describe("dist/ assembly", () => {
       const probes = grammarSearchPaths("/elsewhere", dirname(distBundle(root, bundle)), rel);
       expect(probes).toContain(join(vendored, rel));
     }
+  });
+
+  it("finds the MCP bundle Ask spawns from the cwd the published web server runs in", () => {
+    // The launcher runs the standalone server with cwd at dist/ (and its
+    // server.js chdirs there itself), so Ask resolves the bundle from inside
+    // dist/, not from the package root a dev server runs in.
+    const launcher = readFileSync(join(root, "bin", "codewiki.mjs"), "utf8");
+    expect(launcher).toContain("cwd: join(pkgRoot, DIST_DIR)");
+
+    const pkgRoot = mkdtempSync(join(tmpdir(), "codewiki-pkg-"));
+    for (const bundle of ["server", "mcp"] as const) {
+      mkdirSync(dirname(distBundle(pkgRoot, bundle)), { recursive: true });
+      writeFileSync(distBundle(pkgRoot, bundle), "");
+    }
+    expect(locateBundle(join(pkgRoot, DIST_DIR), "mcp")).toBe(distBundle(pkgRoot, "mcp"));
+    expect(locateBundle(pkgRoot, "mcp")).toBe(distBundle(pkgRoot, "mcp"));
+    expect(locateBundle(join(pkgRoot, DIST_DIR), "cli")).toBeNull();
   });
 
   it("keeps the publishing machine's platform out of the tarball", () => {
