@@ -5,7 +5,6 @@ import { AGENTS } from "./catalog";
 import {
   invokeAgent,
   killTrackedAgentChildren,
-  liveAgentChildCount,
   trackAgentChild,
 } from "./invoke";
 import type { InvokeOptions } from "./invoke";
@@ -148,23 +147,21 @@ describe("agent child tracking", () => {
     const second = fake();
     trackAgentChild(first);
     trackAgentChild(second);
-    expect(liveAgentChildCount()).toBe(2);
 
     killTrackedAgentChildren();
 
     expect(first.signals).toEqual(["SIGTERM"]);
     expect(second.signals).toEqual(["SIGTERM"]);
     // Forgotten as it is killed, so a second teardown pass is a no-op.
-    expect(liveAgentChildCount()).toBe(0);
     killTrackedAgentChildren();
     expect(first.signals).toEqual(["SIGTERM"]);
+    expect(second.signals).toEqual(["SIGTERM"]);
   });
 
   it("forgets a child that exited on its own", () => {
     const child = fake();
     trackAgentChild(child);
     child.emit("close", 0);
-    expect(liveAgentChildCount()).toBe(0);
 
     killTrackedAgentChildren();
     expect(child.signals).toEqual([]);
@@ -174,7 +171,9 @@ describe("agent child tracking", () => {
     const child = fake();
     trackAgentChild(child);
     child.emit("error", new Error("ENOENT"));
-    expect(liveAgentChildCount()).toBe(0);
+
+    killTrackedAgentChildren();
+    expect(child.signals).toEqual([]);
   });
 
   it("registers the process hook once, however many children are tracked", () => {

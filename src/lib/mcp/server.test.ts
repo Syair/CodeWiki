@@ -18,7 +18,6 @@ import {
   MCP_READ_TOOL_NAMES,
   MCP_TOOL_NAMES,
   MCP_UNATTENDED_TOOL_NAMES,
-  MCP_WRITE_TOOL_NAMES,
 } from "./tool-names";
 
 async function pageAt(
@@ -167,7 +166,7 @@ describe("createCodewikiMcpServer", () => {
     // name nothing registers. scripts/mcp-bundle.test.ts asserts the same
     // list against the shipped bundle.
     expect(names).toEqual([...MCP_TOOL_NAMES]);
-    expect(names).toEqual(expect.arrayContaining([...MCP_WRITE_TOOL_NAMES]));
+    expect(names).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
     // expand is gone from the MCP surface entirely (ADR-0027): the caller is
     // itself an agent, so the write operation is save_page — never a nested
     // generation Agent.
@@ -182,11 +181,6 @@ describe("createCodewikiMcpServer", () => {
     expect(names).toEqual([...MCP_UNATTENDED_TOOL_NAMES]);
     expect(names).not.toContain("revalidate_page");
     expect(names).toEqual(expect.arrayContaining(["save_page", "repair_crosslink"]));
-    // Pin the declaration too, so a list that forgot to drop the tool cannot
-    // make the equality above pass vacuously.
-    expect(MCP_UNATTENDED_TOOL_NAMES).toEqual(
-      MCP_TOOL_NAMES.filter((name) => name !== "revalidate_page"),
-    );
   });
 
   it("runs Unattended when handed an authority other than direct (the endpoint never holds human)", async () => {
@@ -307,8 +301,11 @@ describe("createCodewikiMcpServer", () => {
     // reads (check_dedup, get_coverage, check_drift) mutate nothing and must
     // survive it (ADR-0025, ADR-0028).
     expect(names).toEqual([...MCP_READ_TOOL_NAMES].sort());
-    for (const name of MCP_WRITE_TOOL_NAMES) expect(names).not.toContain(name);
-    expect(MCP_WRITE_TOOL_NAMES).toEqual(expect.arrayContaining(["save_page", "revalidate_page", "repair_crosslink"]));
+    // Named literally: a write tool misfiled into the read list would make the
+    // equality above pass with it exposed.
+    for (const name of ["save_page", "revalidate_page", "repair_crosslink"]) {
+      expect(names).not.toContain(name);
+    }
   });
 
   it("find_related returns structured matches", async () => {

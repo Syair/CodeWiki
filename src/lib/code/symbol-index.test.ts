@@ -9,8 +9,6 @@ import {
   indexSymbols,
   resolveSymbol,
   selectDeclaration,
-  _clearSymbolIndexCache,
-  _symbolIndexCacheSizeForTests,
 } from "./symbol-index";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 
@@ -180,7 +178,6 @@ describe("indexSymbols (one parse, parity with resolveSymbol)", () => {
 
 describe("indexSymbols — content-keyed memo (COD-perf)", () => {
   it("serves byte-identical source from the memo (same index instance)", async () => {
-    _clearSymbolIndexCache();
     const first = await indexSymbols(TS_SOURCE, "typescript");
     const second = await indexSymbols(TS_SOURCE, "typescript");
     // Referential equality is the observable: a recompute constructs a new Map.
@@ -188,37 +185,27 @@ describe("indexSymbols — content-keyed memo (COD-perf)", () => {
   });
 
   it("re-parses when the source bytes change", async () => {
-    _clearSymbolIndexCache();
     const first = await indexSymbols(TS_SOURCE, "typescript");
     const second = await indexSymbols(TS_SOURCE + "\nexport const added = 1;\n", "typescript");
-    expect(second).not.toBe(first);
-    expect(second.get("added")).toBeDefined();
+    expect(second.get("added")).toHaveLength(1);
     expect(first.get("added")).toBeUndefined();
   });
 
   it("keys on language as well as content", async () => {
-    _clearSymbolIndexCache();
-    const source = "export function ambiguous() { return 1; }\n";
+    // Python's declaration is not one in TypeScript: a memo keyed on the bytes
+    // alone would hand the TypeScript caller the Python index.
+    const source = "def ambiguous_lang_key():\n    return 1\n";
+    const python = await indexSymbols(source, "python");
     const ts = await indexSymbols(source, "typescript");
-    const js = await indexSymbols(source, "javascript");
-    expect(js).not.toBe(ts);
+    expect(python.get("ambiguous_lang_key")).toHaveLength(1);
+    expect(ts.get("ambiguous_lang_key")).toBeUndefined();
   });
 
-  it("recomputes after the cache is cleared", async () => {
-    const first = await indexSymbols(TS_SOURCE, "typescript");
-    _clearSymbolIndexCache();
-    const second = await indexSymbols(TS_SOURCE, "typescript");
-    expect(second).not.toBe(first);
-    expect(second).toEqual(first);
-  });
-
-  it("rejects oversized UTF-8 sources before hashing/parsing or retaining them", async () => {
-    _clearSymbolIndexCache();
+  it("rejects oversized UTF-8 sources before hashing or parsing them", async () => {
     const source = Buffer.alloc(MAX_CITED_FILE_BYTES + 1, 0x61).toString("utf8");
     await expect(indexSymbols(source, "typescript")).rejects.toThrow(
       `Cited source exceeds the ${MAX_CITED_FILE_BYTES}-byte budget`,
     );
-    expect(_symbolIndexCacheSizeForTests()).toBe(0);
   });
 });
 

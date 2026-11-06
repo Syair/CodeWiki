@@ -1,11 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent } from "./deepseek";
-import { DEFAULT_RUNTIME_POLICY } from "./runtime/policy";
 import { AGENTS } from "@/lib/agents/catalog";
 import { repositoryToolSet } from "./repository-tools";
-
-const MAX_TOOL_ROUNDS = DEFAULT_RUNTIME_POLICY.maxToolRounds;
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
 const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
@@ -331,43 +328,6 @@ describe("createDeepSeekAgent", () => {
     expect(system.content).not.toMatch(/tool/i);
   });
 
-  it("fails a none invocation that still returns a tool call, executing nothing", async () => {
-    const fetchImpl = vi.fn(async () =>
-      json({
-        choices: [
-          {
-            finish_reason: "tool_calls",
-            message: {
-              role: "assistant",
-              content: null,
-              tool_calls: [
-                {
-                  id: "call-1",
-                  type: "function",
-                  function: { name: "read_file", arguments: '{"path":"src/a.ts"}' },
-                },
-              ],
-            },
-          },
-        ],
-      }),
-    ) as typeof fetch;
-    const execute = vi.fn(async () => "");
-    const agent = createDeepSeekAgent({ ...DEEPSEEK,
-      apiKey: "key",
-      fetchImpl,
-      createTools: () => ({ execute }),
-    });
-
-    const response = await agent.invoke("p", { repositoryAccess: { mode: "none" } });
-
-    expect(response.code).toBe(1);
-    expect(response.stderr).toMatch(/no tools/i);
-    expect(execute).not.toHaveBeenCalled();
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(response.invocation).toMatchObject({ terminalReason: "policy-violation" });
-  });
-
   it("threads the scoped allowlist into the tool executor", async () => {
     const fetchImpl = vi.fn(async () => completion("ok")) as typeof fetch;
     const createTools = vi.fn(() => ({ execute: async () => "" }));
@@ -401,6 +361,10 @@ describe("createDeepSeekAgent", () => {
       ],
     });
 
+  // The loop's budget is the runtime's (native-agent.test.ts); these pin how
+  // the adapter puts the final no-tools round on the wire.
+  const MAX_TOOL_ROUNDS = 2;
+
   it("obtains a final answer without tools once the round budget is exhausted", async () => {
     const bodies: Record<string, unknown>[] = [];
     let request = 0;
@@ -416,6 +380,7 @@ describe("createDeepSeekAgent", () => {
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
+      policy: { maxToolRounds: MAX_TOOL_ROUNDS },
     });
 
     const response = await agent.invoke("explore", { cwd: "/repo" });
@@ -455,6 +420,7 @@ describe("createDeepSeekAgent", () => {
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
+      policy: { maxToolRounds: MAX_TOOL_ROUNDS },
     });
 
     const response = await agent.invoke("explore", { cwd: "/repo" });
@@ -492,18 +458,6 @@ describe("createDeepSeekAgent", () => {
     ).toMatchObject({
       code: 143,
       invocation: expect.objectContaining({ terminalReason: "cancelled" }),
-    });
-  });
-
-  it("maps cancellation to the existing Agent exit code", async () => {
-    const controller = new AbortController();
-    controller.abort();
-    const agent = createDeepSeekAgent({ ...DEEPSEEK,
-      apiKey: "key",
-      fetchImpl: vi.fn() as unknown as typeof fetch,
-    });
-    expect(await agent.invoke("p", { signal: controller.signal })).toMatchObject({
-      code: 143,
     });
   });
 

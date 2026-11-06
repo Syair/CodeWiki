@@ -8,7 +8,7 @@
 import { createHash } from "node:crypto";
 
 /** Normalize line endings and strip trailing whitespace per line. */
-export function normalizeForHash(text: string): string {
+function normalizeForHash(text: string): string {
   return text
     .replace(/\r\n/g, "\n")
     .split("\n")

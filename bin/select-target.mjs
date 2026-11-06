@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /** Error returned by the local project registry during CLI target selection. */
-export class TargetSelectionError extends Error {
+class TargetSelectionError extends Error {
   constructor(request, status, detail) {
     super(`${request} failed with HTTP ${status}${detail ? `: ${detail}` : ""}`);
     this.name = "TargetSelectionError";
