@@ -1,12 +1,19 @@
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
-import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
+import { decisionDecider, decisionPassScope, isReplyFor, readChoice } from "@/lib/decisions/choices";
 import { judgeCandidates, type CandidateVerdict, type JudgeOutcome } from "./consolidate-judge";
 import type { EnrichedProposal } from "./consolidate";
 import type { DecisionProvider, DecisionQuestion } from "@/lib/decisions/provider";
 import type { DecisionSettings } from "@/lib/decisions/settings";
 import type { DecisionReviewReport } from "@/lib/decisions/report";
 import { readDecisionSettings, recordDecisionReview } from "@/lib/decisions/store";
-import { resolveDecisionProvider } from "@/lib/decisions/resolve";
+
+/**
+ * ADR-0054's pilot bounds, Consolidation's own: the candidates one request
+ * carries, and the most a review admits (more is an input-limit, never a
+ * partial review). The pass deadline is the shared one, across every request.
+ */
+const CANDIDATES_PER_REQUEST = 12;
+const MAX_CANDIDATES = 120;
 
 const reasons: Record<string, string> = {
   unrelated: "The proposed destination concerns a different topic.",
@@ -22,28 +29,6 @@ const criteria = {
 };
 
 type ConsolidationReviewOutcome = JudgeOutcome & { decision?: DecisionReviewReport };
-
-/** The versioned Consolidation gate of the configured model, if it has one. */
-type ConsolidationGate = (typeof DECISION_PROVIDERS)[number]["models"][number]["consolidation"];
-
-/**
- * The decision provider a review would ask, with the gate for its model, or
- * null when there is none: no provider resolves (no key), the catalog holds
- * no Consolidation gate for the model, or the provider resolved is not the
- * configured one. The one rule both the review and its availability read.
- */
-async function consolidationDecider(
-  settings: DecisionSettings,
-  provider?: DecisionProvider | null,
-): Promise<{ provider: DecisionProvider; gate: ConsolidationGate } | null> {
-  const resolved = provider === undefined ? await resolveDecisionProvider(settings) : provider;
-  if (!resolved) return null;
-  // This gate is versioned with the model; never transfer confidence thresholds blindly.
-  const gate = DECISION_PROVIDERS.find((p) => p.id === settings.provider)?.models
-    .find((model) => model.id === settings.model)?.consolidation;
-  if (!gate || resolved.id !== settings.provider || resolved.model !== settings.model) return null;
-  return { provider: resolved, gate };
-}
 
 /** Whether Consolidation's decision review is on, in which mode, and able to run. */
 export type ConsolidationReviewStatus = {
@@ -65,7 +50,7 @@ export async function consolidationReviewStatus(
 ): Promise<ConsolidationReviewStatus> {
   const mode = settings.tasks.consolidation;
   if (mode === "off") return { enabled: false, mode: "shadow", available: false };
-  return { enabled: true, mode, available: (await consolidationDecider(settings, provider)) !== null };
+  return { enabled: true, mode, available: (await decisionDecider(settings, "consolidation", provider)) !== null };
 }
 
 /** The pilot only annotates the existing proposal. It has no structural write port. */
@@ -105,18 +90,17 @@ export async function reviewConsolidation(input: {
   };
   const decide = async (): Promise<CandidateVerdict[] | null> => {
     const decisionStarted = Date.now();
-    const deadline = new AbortController();
-    const timer = setTimeout(() => deadline.abort(), 3_000);
-    const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
+    const pass = decisionPassScope(input.signal);
+    const { signal } = pass;
     try {
-      const decider = await consolidationDecider(settings, input.provider);
+      const decider = await decisionDecider(settings, "consolidation", input.provider);
       if (!decider) { report.reason = "unavailable"; return null; }
-      const { provider, gate: policy } = decider;
-      if (candidates.length > 120) { report.reason = "input-limit"; return null; }
+      const { provider, policy } = decider;
+      if (candidates.length > MAX_CANDIDATES) { report.reason = "input-limit"; return null; }
       const verdicts: CandidateVerdict[] = [];
-      for (let offset = 0; offset < candidates.length; offset += 12) {
-        if (signal.aborted) { report.reason = input.signal?.aborted ? "cancelled" : "timeout"; return null; }
-        const batch = candidates.slice(offset, offset + 12);
+      for (let offset = 0; offset < candidates.length; offset += CANDIDATES_PER_REQUEST) {
+        if (signal.aborted) { report.reason = pass.failure("timeout"); return null; }
+        const batch = candidates.slice(offset, offset + CANDIDATES_PER_REQUEST);
         const questions: Record<string, DecisionQuestion> = {};
         for (const candidate of batch) {
           questions[candidate.handle] = {
@@ -133,20 +117,18 @@ export async function reviewConsolidation(input: {
           report.inputTokens = (report.inputTokens ?? 0) + result.usage.inputTokens;
           report.outputTokens = (report.outputTokens ?? 0) + result.usage.outputTokens;
         }
-        if (!result.ok) {
-          report.reason = input.signal?.aborted ? "cancelled" : deadline.signal.aborted ? "timeout" : result.reason;
+        if (!result.ok || signal.aborted) {
+          report.reason = pass.failure(!result.ok ? result.reason : "provider-error");
           return null;
         }
+        if (!isReplyFor(result, settings, questions)) { report.reason = "invalid-response"; return null; }
         for (const candidate of batch) {
-          const answer = result.answers[candidate.handle];
-          // Missing confidence is unknown, never an invented perfect score.
-          if (answer?.kind !== "choice" || answer.value === "insufficient_evidence" ||
-            (answer.confidence ?? 0) < policy.minConfidence || (answer.probabilities?.[answer.value] ?? 0) < policy.minProbability ||
-            !Object.hasOwn(criteria, answer.value)) continue;
+          const choice = readChoice(policy, questions[candidate.handle], result.answers[candidate.handle]);
+          if (!choice?.accepted) continue;
           verdicts.push({
             kind: candidate.kind, id: candidate.id, target: candidate.target,
-            verdict: answer.value === "endorse" ? "endorse" : "flag",
-            ...(answer.value === "endorse" ? {} : { reason: reasons[answer.value] }),
+            verdict: choice.value === "endorse" ? "endorse" : "flag",
+            ...(choice.value === "endorse" ? {} : { reason: reasons[choice.value] }),
           });
         }
         report.accepted = verdicts.length;
@@ -157,10 +139,10 @@ export async function reviewConsolidation(input: {
       if (report.abstained) report.reason = "uncertain";
       return verdicts;
     } catch {
-      report.reason = input.signal?.aborted ? "cancelled" : deadline.signal.aborted ? "timeout" : "provider-error";
+      report.reason = pass.failure("provider-error");
       return null;
     } finally {
-      clearTimeout(timer);
+      pass.close();
       report.decisionMs = Date.now() - decisionStarted;
     }
   };
