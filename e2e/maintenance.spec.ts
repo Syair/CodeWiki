@@ -173,7 +173,11 @@ test.describe("Model setup", () => {
     // credential (the task forbids that).
     // The field's label reads "API key" the first time and "Replace stored
     // key" once one is already saved — match on "key" so either state works.
-    const keyInput = page.getByLabel(/key/i);
+    // Scoped to the DeepSeek region: the Decision acceleration section below
+    // renders its provider's credential form too, once its settings load.
+    const keyInput = page
+      .getByRole("region", { name: "DeepSeek API credential" })
+      .getByLabel(/key/i);
     await expect(keyInput).toBeVisible();
     await keyInput.click();
     await expect(keyInput).toBeFocused();
