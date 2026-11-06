@@ -5078,7 +5078,7 @@
       "parent": "01KXKQG9NYZMYFR8BXY97PVZBV",
       "provenance": "outline",
       "references": [
-        "src/lib/drift/frontmatter.ts",
+        "src/lib/wiki/page/frontmatter.ts",
         "src/lib/wiki/schema.ts",
         "src/lib/wiki/read.ts",
         "src/lib/wiki/save-page.ts",
@@ -5089,10 +5089,10 @@
         "src/app/api/drift/route.ts"
       ],
       "symbols": [
-        "src/lib/drift/frontmatter.ts#SplitPage",
-        "src/lib/drift/frontmatter.ts#joinPage",
-        "src/lib/drift/frontmatter.ts#requoteStringScalars",
-        "src/lib/drift/frontmatter.ts#splitPage",
+        "src/lib/wiki/page/frontmatter.ts#SplitPage",
+        "src/lib/wiki/page/frontmatter.ts#joinPage",
+        "src/lib/wiki/page/frontmatter.ts#requoteStringScalars",
+        "src/lib/wiki/page/frontmatter.ts#splitPage",
         "src/lib/wiki/read.ts#parseFrontmatterScalars",
         "src/lib/wiki/schema.ts#FrontmatterSchema"
       ],
@@ -5105,11 +5105,11 @@
         "src/lib/wiki/save-page.ts"
       ],
       "lines": [
-        "src/lib/drift/frontmatter.ts#L30-38"
+        "src/lib/wiki/page/frontmatter.ts#L30-38"
       ],
       "capabilities": [
         {
-          "path": "src/lib/drift/frontmatter.ts",
+          "path": "src/lib/wiki/page/frontmatter.ts",
           "symbol": "splitPage",
           "purpose": "parse an MDX page's YAML frontmatter block into a schema-validated view plus a raw mutable object, returning null (not throwing) when the frontmatter is missing or invalid",
           "status": "exported",
@@ -5117,7 +5117,7 @@
           "signature_hash": "ab38a34027e89067"
         },
         {
-          "path": "src/lib/drift/frontmatter.ts",
+          "path": "src/lib/wiki/page/frontmatter.ts",
           "symbol": "joinPage",
           "purpose": "reassemble an MDX page's source text from a (possibly mutated) raw frontmatter object and a body string",
           "status": "exported",
@@ -5969,13 +5969,12 @@
         "src/lib/wiki/format-health.ts",
         "src/lib/wiki/read.ts",
         "src/lib/wiki/expand-lock.ts",
-        "src/lib/drift/frontmatter.ts",
+        "src/lib/wiki/page/frontmatter.ts",
         "src/app/api/generate/page/route.ts",
         "src/lib/wiki/publication.ts"
       ],
       "symbols": [
         "src/app/api/generate/page/route.ts#POST",
-        "src/lib/drift/frontmatter.ts#splitPage",
         "src/lib/wiki/expand-lock.ts#withWikiWrite",
         "src/lib/wiki/format-health.ts#SalvagedIdentity",
         "src/lib/wiki/format-health.ts#salvageIdentity",
@@ -5986,6 +5985,7 @@
         "src/lib/wiki/generate-page.ts#_runRegeneration",
         "src/lib/wiki/generate-page.ts#generatePage",
         "src/lib/wiki/generate-page.ts#validateParentRequest",
+        "src/lib/wiki/page/frontmatter.ts#splitPage",
         "src/lib/wiki/publication.ts#PageIdentity",
         "src/lib/wiki/read.ts#isValidSlug",
         "src/lib/wiki/read.ts#readPage",
@@ -7849,9 +7849,10 @@
       "provenance": "outline",
       "references": [
         "src/lib/wiki/body-search.ts",
+        "src/lib/wiki/wiki-pages.ts",
         "src/lib/wiki/search-index.ts",
         "src/lib/wiki/text-fold.ts",
-        "src/lib/wiki/validate.ts",
+        "src/lib/wiki/page/body-view.ts",
         "src/app/api/search-body/route.ts"
       ],
       "symbols": [
@@ -7870,9 +7871,9 @@
         "src/lib/wiki/body-search.ts#stripMarkupOutsideCode",
         "src/lib/wiki/body-search.ts#tightestWindow",
         "src/lib/wiki/body-search.ts#withoutFencedCode",
-        "src/lib/wiki/search-index.ts#pageCorpusFingerprint",
+        "src/lib/wiki/page/body-view.ts#scannableBodyLines",
         "src/lib/wiki/text-fold.ts#foldCase",
-        "src/lib/wiki/validate.ts#scannableBodyLines"
+        "src/lib/wiki/wiki-pages.ts#pageCorpusFingerprint"
       ],
       "files": [
         "src/app/api/search-body/route.ts",
@@ -8251,7 +8252,7 @@
       "parent": "01M35YPN55960HBHAWD7WNQ5ZX",
       "provenance": "outline",
       "references": [
-        "src/lib/drift/frontmatter.ts",
+        "src/lib/wiki/page/frontmatter.ts",
         "src/lib/wiki/category-write.ts",
         "src/lib/wiki/commit.ts",
         "src/lib/wiki/consolidate-apply.ts",
@@ -8269,7 +8270,6 @@
       ],
       "symbols": [],
       "files": [
-        "src/lib/drift/frontmatter.ts",
         "src/lib/wiki/category-write.ts",
         "src/lib/wiki/commit.ts",
         "src/lib/wiki/consolidate-apply.ts",
@@ -8278,6 +8278,7 @@
         "src/lib/wiki/discard.ts",
         "src/lib/wiki/expand-lock.ts",
         "src/lib/wiki/page-purpose.ts",
+        "src/lib/wiki/page/frontmatter.ts",
         "src/lib/wiki/publication.ts",
         "src/lib/wiki/refresh-areas-apply.ts",
         "src/lib/wiki/regenerate-page.ts",
@@ -11130,19 +11131,19 @@
         "src/lib/drift/read-source.ts",
         "src/lib/drift/treesitter.ts",
         "src/lib/drift/classify.ts",
-        "src/lib/drift/frontmatter.ts",
+        "src/lib/wiki/page/frontmatter.ts",
         "src/lib/wiki/page-refresh.ts",
         "src/lib/wiki/refresh-prompt.ts"
       ],
       "symbols": [
         "src/lib/drift/classify.ts#RefDrift",
-        "src/lib/drift/frontmatter.ts#SplitPage",
         "src/lib/drift/read-source.ts#readProjectFile",
         "src/lib/drift/read-source.ts#sliceLines",
         "src/lib/drift/treesitter.ts#defaultSymbolResolver",
         "src/lib/drift/treesitter.ts#langForPath",
         "src/lib/wiki/page-refresh.ts#prepareRefresh",
         "src/lib/wiki/page-refresh.ts#refreshPage",
+        "src/lib/wiki/page/frontmatter.ts#SplitPage",
         "src/lib/wiki/refresh-evidence.ts#PreparedRefresh",
         "src/lib/wiki/refresh-evidence.ts#SourceSnapshot",
         "src/lib/wiki/refresh-evidence.ts#evidenceFor",
@@ -11409,16 +11410,17 @@
       "provenance": "outline",
       "references": [
         "src/lib/repository-path.ts",
-        "src/lib/drift/frontmatter.ts"
+        "src/lib/wiki/citation-references.ts",
+        "src/lib/wiki/page/frontmatter.ts"
       ],
       "symbols": [
-        "src/lib/drift/frontmatter.ts#joinPage",
-        "src/lib/drift/frontmatter.ts#splitPage",
-        "src/lib/repository-path.ts#canonicalizeCitationBody",
-        "src/lib/repository-path.ts#canonicalizePageReferences",
         "src/lib/repository-path.ts#createRepositoryPathResolver",
         "src/lib/repository-path.ts#maskCode",
-        "src/lib/repository-path.ts#normalizeRepositoryPath"
+        "src/lib/repository-path.ts#normalizeRepositoryPath",
+        "src/lib/wiki/citation-references.ts#canonicalizeCitationBody",
+        "src/lib/wiki/citation-references.ts#canonicalizePageReferences",
+        "src/lib/wiki/page/frontmatter.ts#joinPage",
+        "src/lib/wiki/page/frontmatter.ts#splitPage"
       ],
       "files": [
         "src/lib/repository-path.ts"
@@ -11450,7 +11452,7 @@
           "signature_hash": "2df5bdab46028913"
         },
         {
-          "path": "src/lib/repository-path.ts",
+          "path": "src/lib/wiki/citation-references.ts",
           "symbol": "canonicalizeCitationBody",
           "purpose": "rewrite quoted Citation path attributes to canonical repository file paths",
           "status": "exported",
@@ -11458,7 +11460,7 @@
           "signature_hash": "dd91ffa70715d4e6"
         },
         {
-          "path": "src/lib/repository-path.ts",
+          "path": "src/lib/wiki/citation-references.ts",
           "symbol": "canonicalizePageReferences",
           "purpose": "synchronize frontmatter reference and capability paths with body Citation paths",
           "status": "exported",
@@ -11466,7 +11468,7 @@
           "signature_hash": "a559595821cd638a"
         },
         {
-          "path": "src/lib/drift/frontmatter.ts",
+          "path": "src/lib/wiki/page/frontmatter.ts",
           "symbol": "splitPage",
           "purpose": "split an MDX page into validated frontmatter data and body while retaining raw keys",
           "status": "exported",
@@ -11474,7 +11476,7 @@
           "signature_hash": "ab38a34027e89067"
         },
         {
-          "path": "src/lib/drift/frontmatter.ts",
+          "path": "src/lib/wiki/page/frontmatter.ts",
           "symbol": "joinPage",
           "purpose": "rebuild an MDX page from frontmatter data and body without dropping unknown keys",
           "status": "exported",
@@ -13211,11 +13213,11 @@
         "src/lib/wiki/capability-search.ts#symbolWords",
         "src/lib/wiki/operations.ts#capabilitySearchOp",
         "src/lib/wiki/routing-map.ts#buildRoutingMap",
-        "src/lib/wiki/routing-map.ts#symbolUnit",
         "src/lib/wiki/schema.ts#CAPABILITY_STATUS",
         "src/lib/wiki/schema.ts#CapabilitySchema",
         "src/lib/wiki/schema.ts#FrontmatterSchema",
-        "src/lib/wiki/schema.ts#capabilityReference"
+        "src/lib/wiki/schema.ts#capabilityReference",
+        "src/lib/wiki/schema.ts#symbolUnit"
       ],
       "files": [],
       "lines": [],
@@ -13253,7 +13255,7 @@
           "signature_hash": "b76cb1662982df07"
         },
         {
-          "path": "src/lib/wiki/routing-map.ts",
+          "path": "src/lib/wiki/schema.ts",
           "symbol": "symbolUnit",
           "purpose": "build a stable \"file path plus symbol name\" key for a function so the same symbol dedupes to one entry",
           "status": "exported",
@@ -15760,13 +15762,6 @@
     "src/lib/drift/fallback-locate.ts": [
       "01KVVYD46Z0A7WJ5WEDWNKY9S4"
     ],
-    "src/lib/drift/frontmatter.ts": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01M0S2X74W8XRYEVEP9RPYZ2CG",
-      "01KVVYBRAN5G7VRZAWZ8GA52H4",
-      "01KYHAZVP7PXXGBXGYKAZGMPEJ",
-      "01M0JDB5Q8Q0J3CC121GMAD7F5"
-    ],
     "src/lib/drift/hash.ts": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ",
@@ -16023,7 +16018,8 @@
       "01KY402KXATNCYQ2HZXBJW7Z5J"
     ],
     "src/lib/wiki/citation-references.ts": [
-      "01KVVYDKKCYH7BVQH2V7XA6S04"
+      "01KVVYDKKCYH7BVQH2V7XA6S04",
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
     "src/lib/wiki/code-graph/area-naming.ts": [
       "01KY2T7JP62TFCGTYB7DFK77YF",
@@ -16504,6 +16500,16 @@
       "01M06QZPTZ4Z76YF8ABYC52NNP",
       "01KY3VYSTGXNTGV4BRTSQSSHWD"
     ],
+    "src/lib/wiki/page/body-view.ts": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/page/frontmatter.ts": [
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01M0S2X74W8XRYEVEP9RPYZ2CG",
+      "01KVVYBRAN5G7VRZAWZ8GA52H4",
+      "01KYHAZVP7PXXGBXGYKAZGMPEJ",
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
+    ],
     "src/lib/wiki/payload-budget.test.ts": [
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
@@ -16866,7 +16872,6 @@
     ],
     "src/lib/wiki/validate.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
-      "01M0RW0Y682TDS5V4ZX965STVX",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY5427MA5HQ3DYVV3QVJAVBJ",
       "01M074G3PESJT52G9RM0RY5YD9",
@@ -16884,6 +16889,7 @@
     "src/lib/wiki/wiki-pages.ts": [
       "01KVVYDD0YWJA7JY7GRH11WMQJ",
       "01KX0BCKHTK190XXT58G5H045G",
+      "01M0RW0Y682TDS5V4ZX965STVX",
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01KY309B60DN7PZGCXJF40WC5N",
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
@@ -18361,22 +18367,6 @@
       "01M0KQRRBQ1SR3RGNCQAK64XPC",
       "01KWBCJE04AQZGX646JX055AN4"
     ],
-    "src/lib/drift/frontmatter.ts#SplitPage": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01KYHAZVP7PXXGBXGYKAZGMPEJ"
-    ],
-    "src/lib/drift/frontmatter.ts#joinPage": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01M0JDB5Q8Q0J3CC121GMAD7F5"
-    ],
-    "src/lib/drift/frontmatter.ts#requoteStringScalars": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW"
-    ],
-    "src/lib/drift/frontmatter.ts#splitPage": [
-      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
-      "01M0S2X74W8XRYEVEP9RPYZ2CG",
-      "01M0JDB5Q8Q0J3CC121GMAD7F5"
-    ],
     "src/lib/drift/hash.ts#contentHash": [
       "01KVX5X2Z2TT17DFQ05YT5M5Z7",
       "01KXG5VVGYFXZ5Q0BAV0V1C7GJ"
@@ -18607,12 +18597,6 @@
     "src/lib/projects/wiki-dir-name.ts#WIKI_DIR": [
       "01M0748A17RS25AXPPPT9MDN64",
       "01KY8R3278F9DVBCYAQNGC7KQA"
-    ],
-    "src/lib/repository-path.ts#canonicalizeCitationBody": [
-      "01M0JDB5Q8Q0J3CC121GMAD7F5"
-    ],
-    "src/lib/repository-path.ts#canonicalizePageReferences": [
-      "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
     "src/lib/repository-path.ts#createRepositoryPathResolver": [
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
@@ -18854,6 +18838,12 @@
     ],
     "src/lib/wiki/category-write.ts#categoryBody": [
       "01KXKQRWCCG01NG5XNR3R7Z0QQ"
+    ],
+    "src/lib/wiki/citation-references.ts#canonicalizeCitationBody": [
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
+    ],
+    "src/lib/wiki/citation-references.ts#canonicalizePageReferences": [
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
     "src/lib/wiki/code-graph/area-naming.ts#AreaNameSchema": [
       "01KY2T7JP62TFCGTYB7DFK77YF"
@@ -20032,6 +20022,25 @@
     "src/lib/wiki/page-url.ts#resolvePageSegment": [
       "01KY541EPBQXTEFPWR5PKE9QN9"
     ],
+    "src/lib/wiki/page/body-view.ts#scannableBodyLines": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
+    ],
+    "src/lib/wiki/page/frontmatter.ts#SplitPage": [
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01KYHAZVP7PXXGBXGYKAZGMPEJ"
+    ],
+    "src/lib/wiki/page/frontmatter.ts#joinPage": [
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
+    ],
+    "src/lib/wiki/page/frontmatter.ts#requoteStringScalars": [
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW"
+    ],
+    "src/lib/wiki/page/frontmatter.ts#splitPage": [
+      "01KY2TZ2EWRWPDAZ9CDTW2FFEW",
+      "01M0S2X74W8XRYEVEP9RPYZ2CG",
+      "01M0JDB5Q8Q0J3CC121GMAD7F5"
+    ],
     "src/lib/wiki/planning-brief.ts#buildPlanningBrief": [
       "01KYYE4PYJQQW02RPD495492NA",
       "01KY3WXA5NRJ1FG2H7FGZ8486F"
@@ -20602,9 +20611,6 @@
       "01KY8R5HTKRM98ZEEN7WGY4PF4",
       "01KX7S58SQ44W5XRXE3C3CPYDS"
     ],
-    "src/lib/wiki/routing-map.ts#symbolUnit": [
-      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
-    ],
     "src/lib/wiki/routing-map.ts#writeRoutingMap": [
       "01KXKQV6VDFEJ4PDWAFHWF7FRH",
       "01KYYE93TFRK779Z21AE6E1PJV",
@@ -20705,6 +20711,9 @@
       "01KY3WXA5NRJ1FG2H7FGZ8486F",
       "01KXKQA7NBYE51F3R847PF27KR"
     ],
+    "src/lib/wiki/schema.ts#symbolUnit": [
+      "01KX7P5V6ZNAXH4YGWJHY0R1HE"
+    ],
     "src/lib/wiki/scout-ahead.ts#activeScoutAheadSliceIds": [
       "01KY3X0G6T932G2RKGZ71SZCEM"
     ],
@@ -20798,9 +20807,6 @@
     "src/lib/wiki/search-index.ts#buildSearchIndex": [
       "01KY3W0MQ3AHT9690ES01CPEYA"
     ],
-    "src/lib/wiki/search-index.ts#pageCorpusFingerprint": [
-      "01M0RW0Y682TDS5V4ZX965STVX"
-    ],
     "src/lib/wiki/search-payload.ts#SearchDetailRow": [
       "01KYHDVCCWH24CX5RNN8QAG2VS"
     ],
@@ -20887,9 +20893,6 @@
     "src/lib/wiki/validate.ts#ValidationResult": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
     ],
-    "src/lib/wiki/validate.ts#scannableBodyLines": [
-      "01M0RW0Y682TDS5V4ZX965STVX"
-    ],
     "src/lib/wiki/validate.ts#validateComponents": [
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M074G3PESJT52G9RM0RY5YD9",
@@ -20911,6 +20914,9 @@
       "01KY541EPBQXTEFPWR5PKE9QN9",
       "01KY3W0MQ3AHT9690ES01CPEYA",
       "01KY3VZ26G019TWVT4033J14W7"
+    ],
+    "src/lib/wiki/wiki-pages.ts#pageCorpusFingerprint": [
+      "01M0RW0Y682TDS5V4ZX965STVX"
     ],
     "src/lib/wiki/wiki-pages.ts#unionReferences": [
       "01KX0BCKHTK190XXT58G5H045G"

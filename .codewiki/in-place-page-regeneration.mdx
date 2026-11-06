@@ -89,7 +89,7 @@ references:
     body_hash: 2bfa2ad7ef4ff41a
     signature_hash: 6c1579512680adbf
   - kind: symbol
-    path: src/lib/drift/frontmatter.ts
+    path: src/lib/wiki/page/frontmatter.ts
     symbol: splitPage
     body_hash: 81130407775362df
     signature_hash: ab38a34027e89067
@@ -205,7 +205,7 @@ The preserved set is exact: the immutable `id` (and with it every inbound CrossL
 
 ### 3. Strict frontmatter, or salvaged identity
 
-Inside the claim, <Citation path="src/lib/drift/frontmatter.ts" symbol="splitPage" /> tries the strict parse (see <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" />). When it succeeds, the `RegenTarget` is built directly from those fields: `id`, `parent ?? null`, `provenance ?? null`, `purpose`, `role ?? null`.
+Inside the claim, <Citation path="src/lib/wiki/page/frontmatter.ts" symbol="splitPage" /> tries the strict parse (see <CrossLink id="01KY2TZ2EWRWPDAZ9CDTW2FFEW" page="Frontmatter split/join" />). When it succeeds, the `RegenTarget` is built directly from those fields: `id`, `parent ?? null`, `provenance ?? null`, `purpose`, `role ?? null`.
 
 When the block is too corrupt for the strict parser, control falls through to <Citation path="src/lib/wiki/format-health.ts" symbol="salvageIdentity" />, a lenient scalar scan. The repaired Page keeps its id — and with it every inbound cross-link — instead of minting a new one. The cost is real: `purpose` and `role` come back `undefined`, so there is nothing to re-stamp for those fields.
 

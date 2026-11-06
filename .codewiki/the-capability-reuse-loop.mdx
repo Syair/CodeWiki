@@ -48,7 +48,7 @@ references:
     body_hash: 0f234936f2214d85
     signature_hash: b76cb1662982df07
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/schema.ts
     symbol: symbolUnit
     body_hash: 790bd8b29296d6ee
     signature_hash: 446a693541ed0867
@@ -82,7 +82,7 @@ capabilities:
     status: internal
     body_hash: 0f234936f2214d85
     signature_hash: b76cb1662982df07
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/schema.ts
     symbol: symbolUnit
     purpose: build a stable "file path plus symbol name" key for a function so the same symbol dedupes to one entry
     status: exported
@@ -200,7 +200,7 @@ The token set is the `purpose` prose **plus** the symbol name, camel-split by <C
 
 ### Dedup by `path#symbol`
 
-Because authoring is no longer Module-only, the same reusable function can be described by several pages. Search returns each symbol **at most once**. <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> sorts deterministically — highest score, then owning page slug, then symbol — then keeps the first instance of each <Citation path="src/lib/wiki/routing-map.ts" symbol="symbolUnit" /> key:
+Because authoring is no longer Module-only, the same reusable function can be described by several pages. Search returns each symbol **at most once**. <Citation path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities" /> sorts deterministically — highest score, then owning page slug, then symbol — then keeps the first instance of each <Citation path="src/lib/wiki/schema.ts" symbol="symbolUnit" /> key:
 
 <CodeEmbed path="src/lib/wiki/capability-search.ts" symbol="searchCapabilities">{`const seen = new Set<string>();
 const deduped: ScoredCapability[] = [];

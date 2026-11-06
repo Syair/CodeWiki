@@ -92,7 +92,7 @@ references:
       - 55
     body_hash: 80fb1b7de57433a0
   - kind: symbol
-    path: src/lib/wiki/search-index.ts
+    path: src/lib/wiki/wiki-pages.ts
     symbol: pageCorpusFingerprint
     body_hash: b5fee6553a4f0477
     signature_hash: 22323c275c733e28
@@ -108,7 +108,7 @@ references:
     body_hash: 97f9582f05a9a9e4
     signature_hash: 764d82e0f58ec0db
   - kind: symbol
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/page/body-view.ts
     symbol: scannableBodyLines
     body_hash: b3576585d5bf6e4e
     signature_hash: d21f04e248dfd44f
@@ -212,7 +212,7 @@ Tags and backticks are scanned with opposite scopes, and that is the whole desig
 Document-wide pairing lets a single unmatched backtick open a span that swallows every tag after it. That is not hypothetical: it left raw markup in hundreds of blocks on this repo's own wiki.
 </Note>
 
-Two smaller decisions follow the same logic. <Citation path="src/lib/wiki/validate.ts" symbol="scannableBodyLines" /> is deliberately **not** reused here — it strips inline-code *content*, precisely what prose search must keep. And `_` survives `normalizeProse` when `*` and `` ` `` do not, because `snake_case` identifiers appear in this prose far more often than underscore italics.
+Two smaller decisions follow the same logic. <Citation path="src/lib/wiki/page/body-view.ts" symbol="scannableBodyLines" /> is deliberately **not** reused here — it strips inline-code *content*, precisely what prose search must keep. And `_` survives `normalizeProse` when `*` and `` ` `` do not, because `snake_case` identifiers appear in this prose far more often than underscore italics.
 
 ## Blocking
 
@@ -275,7 +275,7 @@ For a **single-token query** the first two keys are inert — one token is trivi
 
 ## Caching the corpus
 
-<Citation path="src/lib/wiki/body-search.ts" symbol="loadPageBodyCorpus" /> keys each wiki dir's parsed corpus on <Citation path="src/lib/wiki/search-index.ts" symbol="pageCorpusFingerprint" /> — the same size/mtime/ctime stamp hash the metadata index uses. Both derived indexes therefore agree on when a Page changed without either parsing to find out.
+<Citation path="src/lib/wiki/body-search.ts" symbol="loadPageBodyCorpus" /> keys each wiki dir's parsed corpus on <Citation path="src/lib/wiki/wiki-pages.ts" symbol="pageCorpusFingerprint" /> — the same size/mtime/ctime stamp hash the metadata index uses. Both derived indexes therefore agree on when a Page changed without either parsing to find out.
 
 The LRU holds `CORPUS_CACHE_MAX_TARGETS` = 4 entries, far below the metadata index's 32, because one entry here is roughly the size of the wiki itself rather than a capped summary.
 
