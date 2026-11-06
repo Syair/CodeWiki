@@ -465,7 +465,6 @@ export function planImpact(input: {
     return broaden("too-many-changes");
   }
 
-  // Direct, per symbol.
   const selected = new Map<string, SelectedPage>();
   const excluded = new Map<string, ExcludedPage>();
   for (const page of direct) {
@@ -504,7 +503,6 @@ export function planImpact(input: {
     return finish([...selected.values()], [...excluded.values()], null);
   }
 
-  // Expanded: follow imports from every changed file with changed or removed symbols.
   if (input.importers === null) {
     uncertainty.push("The import graph is unavailable, so dependents of the change could not be found.");
     return broaden("graph-unavailable");

@@ -6,9 +6,7 @@
  *
  * Two surfaces watch the state: the Sidebar (resident on every route, for its
  * "Resume planning →" affordance) and the Planning session on `/wiki/plan`.
- * They used to poll it independently — the same ETag bookkeeping written
- * twice, and on `/wiki/plan` the endpoint polled twice over. Here one feed
- * polls at the fastest cadence any subscriber asks for, reads the full
+ * One feed polls at the fastest cadence any subscriber asks for, reads the full
  * snapshot only while a subscriber needs it (the phase-only representation
  * otherwise), and hands every answer to every subscriber. A mutation's answer
  * is published to the same feed, so the Sidebar learns a new phase the moment

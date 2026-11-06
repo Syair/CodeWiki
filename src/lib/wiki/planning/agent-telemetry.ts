@@ -1,15 +1,12 @@
 /**
  * The one telemetry sink a project's Agents report through (COD-172).
  *
- * Every pipeline used to build its own: wrap the Agent it was handed in
- * `meteredAgent`, record the call into a token bucket it picked, then hand the
- * same call to the throughput log with a stage supplied out of band. The stage
- * is on the invocation already — `AgentAttribution` (COD-106) — so the sink can
- * read it rather than be told, and one sink serves every lane.
+ * The stage is on the invocation already — `AgentAttribution` (COD-106) — so
+ * the sink reads it rather than being told, and one sink serves every lane.
  *
  * Cost splits on that stage: `generation` is what a user waits for a Page to
  * appear; everything else is planning overhead. Page invocations label
- * themselves now, so nothing here needs a caller-supplied fallback.
+ * themselves, so nothing here needs a caller-supplied fallback.
  */
 
 import type { AgentCall } from "@/lib/agents/metered";

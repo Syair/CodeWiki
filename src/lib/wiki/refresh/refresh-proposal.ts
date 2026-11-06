@@ -2,11 +2,9 @@
  * The refresh Agent's response contract (ADR-0039): what a proposal may say, and
  * what applying it to a Page body is allowed to do.
  *
- * Split out of `page-refresh.ts`, which had grown to carry the write seam, the
- * prompts, the evidence gathering, the parsing, the patching, and the run metrics
- * in one file (AUD-013). This half is the adversarial half — everything here is
- * validating text produced by a language model — and it is pure, so it can be
- * reasoned about and tested without a wiki, a git repo, or an Agent.
+ * This is the adversarial half of refresh — everything here validates text
+ * produced by a language model — and it is pure, so it can be reasoned about
+ * and tested without a wiki, a git repo, or an Agent.
  *
  * Nothing in here trusts its input. A proposal arrives as whatever the Agent
  * printed to stdout, and every limit below exists because the alternative is a

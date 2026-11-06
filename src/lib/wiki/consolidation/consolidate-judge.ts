@@ -1,6 +1,5 @@
 /**
- * The consolidation judge (ADR-0015's "an agent judges the proposal", finally
- * wired). The detector in `consolidate.ts` is deliberately dumb — pure
+ * The consolidation judge (ADR-0015's "an agent judges the proposal"). The detector in `consolidate.ts` is deliberately dumb — pure
  * reference-overlap arithmetic — which makes it auditable but also blind to
  * meaning: it will happily file a page under an unrelated sibling that shares
  * its files, or a broad concept under a narrow helper. This module is the

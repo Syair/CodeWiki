@@ -224,11 +224,8 @@ function applyMergeToPages(
       child: page.data.parent === dissolve,
     }));
 
-  // Fold the dissolved page's references into the survivor.
   unionReferences(keepPage, dissolvePage);
 
-  // Repoint inbound cross-links and child pages to the survivor. The keep page
-  // is always written because its references changed, even with no inbound ids.
   let inboundRewritten = 0;
   let childrenReparented = 0;
   for (const { page, rw, child } of effects) {
@@ -297,8 +294,8 @@ function applyReparentToPages(
 }
 
 /**
- * Apply an approved consolidation proposal end to end — the ordering invariant
- * and partial-failure accounting the HTTP route used to hold. **Merges run
+ * Apply an approved consolidation proposal end to end, with its ordering
+ * invariant and partial-failure accounting. **Merges run
  * first**: a merge consumes a page that a later re-parent might reference, so
  * doing them first keeps re-parent targets valid. A failing op is recorded in
  * `failed` and the rest still run — one bad op must not abort the approved rest
@@ -318,8 +315,6 @@ export async function applyConsolidation(
     const reparented: ReparentOp[] = [];
     const failed: ApplyResults["failed"] = [];
 
-    // Merges run first: a merge consumes a page that a later re-parent might
-    // reference, so doing them first keeps re-parent targets valid.
     for (const m of ops.merges) {
       try {
         merged.push(applyMergeToPages(pages, m, change));
@@ -353,8 +348,7 @@ export async function applyConsolidation(
       failed.push({ op: "publication", error: message(err) });
       return { change: {}, result: { merged: [], reparented: [], failed } };
     }
-    // A write or rebuild failure still throws, exactly as before — by then
-    // the disk state is partial and only the caller can decide what to do.
+    // A write or rebuild failure still throws: by then the disk state is partial and only the caller can decide what to do.
     return { change: prepared, result: { merged, reparented, failed } };
   });
   return result;

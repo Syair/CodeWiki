@@ -1,10 +1,9 @@
 /**
  * Process-owned lifecycle for a Categorization run.
  *
- * The Categorize wiki control used to hold the whole run in `useState`: click
- * the button, navigate away, come back, and the button reads "Categorize wiki"
- * again with no way to tell whether an Agent is still regrouping the forest.
- * The run itself was request-scoped too, so a reload dropped it.
+ * Owned by the server process, so navigating away or reloading leaves the
+ * Categorize wiki control a run to show, never an Agent regrouping the forest
+ * out of sight.
  *
  * The operation — the git precondition, the role migration, the rebalance — is
  * `runCategorization` in `categorize-run`; this module wraps it in the shared
@@ -80,8 +79,6 @@ function executeWith(runner: CategorizeRunner) {
         });
       },
     });
-    // Both refusals were 409s on the old synchronous route; as a run they are
-    // terminal errors carrying the same message.
     if (!run.ok) {
       ctx.markError(run.message);
       return;

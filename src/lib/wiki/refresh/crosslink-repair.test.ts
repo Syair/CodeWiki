@@ -3,8 +3,8 @@
  *
  * It rewrites a committed Page in place from a caller-supplied slug and link
  * title, so what stands between a wire request and an overwrite of the user's
- * prose is this module's validation — and, since COD-166, the same acceptance
- * gate every other Page write passes.
+ * prose is this module's validation — and the same acceptance gate every
+ * other Page write passes (COD-166).
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

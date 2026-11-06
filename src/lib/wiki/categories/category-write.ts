@@ -1,8 +1,7 @@
 /**
  * Apply a Category plan to disk (ADR-0032): mint the reference-less Category
  * grouping pages and re-parent each top-level Page under its Category. This is
- * the structural write behind Consolidation's ownership of the Category tier —
- * it creates the grouping pages the glossary long reserved.
+ * the structural write behind Consolidation's ownership of the Category tier.
  *
  * A Category page is deliberately thin: `type: overview` + `role: category`,
  * `provenance: structural` (so it never enters the Review queue), **no

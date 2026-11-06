@@ -2,11 +2,8 @@
  * What a refresh is *about*: the exact Page and source revisions it was proposed
  * against, and the bounded evidence the Agent is shown (ADR-0039).
  *
- * Split out of `page-refresh.ts` (AUD-013). The write seam's correctness rests on
- * these revisions — it re-derives both under the wiki write lock and refuses to
- * publish if either moved — so "how a revision is computed" and "what the Agent
- * was told" are worth naming as their own concern rather than reading as
- * preamble to a 1000-line file.
+ * The write seam's correctness rests on these revisions: it re-derives both
+ * under the wiki write lock and refuses to publish if either moved.
  */
 
 import { createHash } from "node:crypto";

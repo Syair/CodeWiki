@@ -125,26 +125,21 @@ describe("merge", () => {
       childrenReparented: 1,
     });
 
-    // dissolved page is gone
     expect(await readPage("auth-details", join(dir, WIKI_DIR))).toBeNull();
 
-    // inbound cross-link repointed ID_D -> ID_K
     const other = (await readPage("other-page", join(dir, WIKI_DIR)))!.source;
     expect(other).not.toContain('id="ID_D"');
     expect(other.match(/id="ID_K"/g)).toHaveLength(2);
 
-    // child re-parented to the survivor
     const child = splitPage((await readPage("token-detail", join(dir, WIKI_DIR)))!.source)!;
     expect(child.frontmatter.parent).toBe("ID_K");
 
-    // references unioned onto the survivor
     const keep = splitPage((await readPage("auth-flow", join(dir, WIKI_DIR)))!.source)!;
     expect(referencePaths(keep.frontmatter).sort()).toEqual([
       "src/auth/login.ts",
       "src/auth/session.ts",
     ]);
 
-    // map rebuilt without the dissolved page
     const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_C", "ID_K", "ID_O"]);
     expect(map!.byFile["src/auth/session.ts"]).toEqual(["ID_K"]);

@@ -62,8 +62,7 @@ type ReparentCandidate = {
   /**
    * True when the match is strong enough to pre-select (≥ reparentThreshold).
    * Weaker matches above the suggest floor are still surfaced — ranked, but
-   * unchecked — so a near-miss orphan isn't hidden the way the old hard gate
-   * hid everything below 0.6.
+   * unchecked — so a near-miss orphan isn't hidden.
    */
   confident: boolean;
 };
@@ -128,9 +127,7 @@ export function proposeConsolidation(
   // jurisdiction. ADR-0030 does dissolve Areas "via a Consolidation merge", but
   // on Refresh Areas' evidence — Louvain over the live File universe, matched by
   // overlap — never on this reference-overlap heuristic. Two small Areas sharing
-  // half their files clear the Jaccard bar easily: the re-parent fixtures in
-  // this module's tests had to set an impossible `mergeThreshold` to stop such a
-  // pair being proposed. Categories never reach here (reference-less, so they
+  // half their files clear the Jaccard bar easily. Categories never reach here (reference-less, so they
   // fail the `withRefs` filter), but the role test states the rule instead of
   // leaning on that.
   const mergeable = withRefs.filter((r) => roleOf(r.entry) === "content");
@@ -231,10 +228,10 @@ export function proposeConsolidation(
   // Emit only cycle-free re-parents. A page may already own a subtree, and its
   // best subset-match can be one of its descendants — or two pages can each
   // match the other. Applied sequentially, the second such edge trips
-  // applyReparent's cycle guard and surfaces as a failed op. We pre-empt that
+  // applyReparentToPages's cycle guard and surfaces as a failed op. We pre-empt that
   // here: accept edges strongest-first, skipping any that would close a cycle
   // against the accumulated graph (existing parents + edges already accepted).
-  // It is literally applyReparent's guard — one predicate, so the detector can
+  // It is literally applyReparentToPages's guard — one predicate, so the detector can
   // never propose a move the op is bound to reject (COD-199). A
   // dropped page stays in place and may be re-proposed next round once the
   // forest has settled. Reuses the pristine parentOf map from candidate
@@ -301,11 +298,10 @@ function ref(id: string, map: RoutingMap): PageRef | null {
  * unshelved root). Feeds the review UI's shelf-transition warning and the
  * judge's category context — a move that changes this is the move a reviewer
  * most needs to notice.
- */
-/**
- * The Category shelf a Page sits on. Which *role* counts as a shelf stays here
- * (ADR-0032: the tier is single-level, so a shelf is a root Category); finding
- * the root is the shared cycle-safe walk (COD-199).
+ *
+ * Which *role* counts as a shelf stays here (ADR-0032: the tier is
+ * single-level, so a shelf is a root Category); finding the root is the shared
+ * cycle-safe walk (COD-199).
  */
 function categoryRootOf(
   id: string,
@@ -353,7 +349,7 @@ export function enrichProposal(
   map: RoutingMap,
 ): EnrichedProposal {
   // One index for the whole proposal: a review resolves two shelves per
-  // candidate, and each used to re-walk the corpus from scratch.
+  // candidate.
   const forest = forestNavigator(map.pages);
   const merges: EnrichedMerge[] = [];
   for (const m of proposal.merges) {

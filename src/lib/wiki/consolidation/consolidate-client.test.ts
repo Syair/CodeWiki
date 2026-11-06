@@ -9,9 +9,8 @@ import {
 } from "./consolidate-client";
 
 /**
- * The one place `/api/consolidate`'s six operations are spelled out. Three
- * surfaces used to each spell them out themselves, so these pin what the route
- * is actually promised: the `op` discriminator per verb, empty Agent fields
+ * The one place `/api/consolidate`'s six operations are spelled out, for three
+ * surfaces. These pin what the route is actually promised: the `op` discriminator per verb, empty Agent fields
  * dropped rather than sent as "", and every failure arriving as a value.
  */
 

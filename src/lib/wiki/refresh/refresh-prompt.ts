@@ -3,10 +3,7 @@
  * that follows a rejected proposal, and the grouped prompt that assesses a small
  * batch in one call.
  *
- * Split out of `page-refresh.ts` (AUD-013). These are long string literals whose
- * wording *is* the contract the parser in `refresh-proposal.ts` enforces, and
- * having them inline meant the write seam's control flow was separated from
- * itself by two hundred lines of prose.
+ * Their wording *is* the contract the parser in `refresh-proposal.ts` enforces.
  */
 
 import { groupedResponseContract } from "@/lib/wiki/generation/prompts";

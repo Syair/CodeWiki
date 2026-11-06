@@ -363,10 +363,7 @@ export function overlapWarnings(
   ];
 }
 
-/**
- * Create a page from directly-authored content. See the module doc for the
- * contract; dedup-at-source and the update path arrive with COD-61/COD-62.
- */
+/** Create or update a page from directly-authored content; the module doc states the contract. */
 export async function savePage(
   input: SavePageInput,
   opts: SavePageOptions,

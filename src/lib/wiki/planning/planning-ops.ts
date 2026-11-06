@@ -9,13 +9,9 @@
  * deterministic slices, a bounded Planning Brief, and the frozen scope used by
  * review, measurement, and Re-propose.
  *
- * It used to share that job with an `outline-ops` module that redeclared the
- * budgets, the error union, the Area-overview loader and the `preparedRun`
- * redaction. Two copies of the redaction meant one of them could be fixed alone,
- * and that is exactly what happened — `/start` returned a redacted snapshot
- * while `/edit` returned the server-only Planning Brief and RoutingMap for the
- * same store. The redaction now has a single home (`outline-state`'s
- * `publicSnapshot`) and the result vocabulary another (`planning-result`).
+ * The `preparedRun` redaction has a single home (`outline-state`'s
+ * `publicSnapshot`) and the result vocabulary another (`planning-result`): two
+ * copies of the redaction would let one of them be fixed alone.
  * Starting a run and the lifecycle ops that follow it (approve, retry, cancel,
  * edit, measure) live together here because they change together; the
  * Planning-decision ops sit beside their store and are re-exported, so
@@ -273,12 +269,8 @@ function spawnPipeline(input: {
 /**
  * What a Planning intent would prepare, before anything is started (COD-175).
  *
- * Resolution and starting used to be one 370-line function, so the only way to
- * learn what a plan *would* do was to run it — and the four constructions of
- * Planning Scope and prepared run that lived inside it drifted apart, most
- * visibly in how each spent its slice budget.
- *
- * This is that half, named and callable on its own. It writes no run state:
+ * Resolution is separate from starting, so what a plan *would* do can be
+ * learned without running it. It writes no run state:
  * no `resetState`, no abort controller, no phase transition, no pipeline. It
  * reads live Coverage, reconciles the Handoff frontier and the proposal
  * backlog — maintenance those structures owe regardless of who asked — and

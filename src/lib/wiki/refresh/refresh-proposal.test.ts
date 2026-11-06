@@ -7,10 +7,9 @@ import {
 } from "./refresh-proposal";
 
 /**
- * These were reachable only through `refreshPage` — an Agent spawn, a git repo, a
- * wiki directory and the write lock — so the branch that matters most (what
- * happens to a *bad* proposal) was the hardest thing in the module to test.
- * Splitting it out of page-refresh.ts (AUD-013) makes each case one call.
+ * Pure, so each case is one call — no Agent spawn, git repo, wiki directory or
+ * write lock — including the branch that matters most: what happens to a *bad*
+ * proposal.
  */
 describe("parseProposal", () => {
   it("accepts a patch", () => {

@@ -18,8 +18,7 @@ import { createFakeAgent } from "@/test/agents";
 
 /**
  * Fake-driven tests for the outline pipeline — the payoff of the Agent seam
- * (COD-42). Before the port this module spawned two real CLI passes and had no
- * tests; injecting a `createFakeAgent` lets us drive the survey pass, the
+ * (COD-42). Injecting a `createFakeAgent` lets us drive the survey pass, the
  * outline validation/retry loop, agent failure, and cancellation with no CLI
  * on PATH. State is keyed by `projectPath`, so each test uses its own temp dir.
  */
@@ -565,7 +564,6 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(state.phase, state.errorMessage).toBe("review");
     // Two scouts; the exact-duplicate merge is mechanical — no merge call.
     expect(agent.calls).toHaveLength(2);
-    // scouts[] tracked per-slice progress to done.
     expect(state.scouts?.map((s) => s.status)).toEqual(["done", "done"]);
     expect(state.progress).toMatchObject({
       stage: "saving",
@@ -576,7 +574,6 @@ describe("runOutlinePipeline (fake agent)", () => {
     });
     // Draft pages came from the deterministic pre-merge.
     expect(state.draftPages.map((p) => p.title)).toEqual(["Login handling"]);
-    // No survey file was written.
     await expect(readFile(join(wikiDir, ".survey.md"), "utf8")).rejects.toMatchObject({
       code: "ENOENT",
     });

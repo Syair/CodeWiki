@@ -24,14 +24,6 @@ import type { ScoutCandidate, ScoutResult } from "./scout-schema";
 /* Identity helpers                                                          */
 /* ------------------------------------------------------------------------ */
 
-/**
- * Exact-title identity: case, surrounding and repeated whitespace ignored —
- * deliberately *not* the punctuation-folding key Planning decisions and the
- * backlog persist. Two titles differing by punctuation are an ambiguity for
- * the semantic pass to judge, never a silent merge (see `planMerge`).
- */
-
-
 /** Canonical serialization of one reference — the equality key the semantic
  * step is validated against (it may reuse these, never mint new ones). */
 export function canonicalReference(ref: CandidateReference): string {
@@ -39,7 +31,7 @@ export function canonicalReference(ref: CandidateReference): string {
 }
 
 /* ------------------------------------------------------------------------ */
-/* Handoff joining (moved here from merge-run — it is exact work)            */
+/* Handoff joining — exact work                                               */
 /* ------------------------------------------------------------------------ */
 
 /** Internal provenance identity. Human-facing prompts keep showing the raw
@@ -234,7 +226,10 @@ export function draftFromGroup(entries: CandidateEntry[]): MergedDraft {
  * partitions what remains into independent ambiguity components.
  *
  * Exact-duplicate identity is typed and normalized: same page `type` plus the
- * same `exactTitleIdentity` — never fuzzy. Two same-type groups whose
+ * same `exactTitleIdentity` — never fuzzy, and deliberately *not* the
+ * punctuation-folding key Planning decisions and the backlog persist: two
+ * titles differing by punctuation are an ambiguity for the semantic pass to
+ * judge, never a silent merge. Two same-type groups whose
  * evidence overlaps (a shared seed gap or reference path), or any two groups
  * colliding on normalized title alone, are *related but not identical*: an
  * ambiguity component for the semantic pass.

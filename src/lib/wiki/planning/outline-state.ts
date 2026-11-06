@@ -1,16 +1,15 @@
 /**
- * Per-project outline-pass state. One state machine per target codebase,
- * stored in a module-level Map and treated as a singleton — there is one
- * Node process per CodeWiki install and at most one in-flight outline run per
- * project. See ADR-0011.
- * ADR-0035 supersedes the older persistence note below: interactive run state
- * remains ephemeral, while evidence-bearing proposals live in a separately
- * versioned machine-local backlog and are revalidated before re-entry here.
+ * Per-project outline-pass state. One state machine per target codebase, held
+ * in the shared process-global run store — there is one Node process per
+ * CodeWiki install and at most one in-flight outline run per project. See
+ * ADR-0011.
  *
- * State is ephemeral. There is no disk persistence — closing the tab or
- * restarting the server drops everything that hasn't already been written to
- * `.codewiki/`. We considered persisting drafts to disk and explicitly
- * rejected it (see ADR-0011 §"Draft outline lives in server memory").
+ * Interactive run state is ephemeral: closing the tab or restarting the server
+ * drops everything that hasn't already been written to `.codewiki/`. We
+ * considered persisting drafts to disk and explicitly rejected it (see
+ * ADR-0011 §"Draft outline lives in server memory"). Evidence-bearing
+ * proposals live apart, in a separately versioned machine-local backlog
+ * (ADR-0035), and are revalidated before re-entry here.
  *
  * Two things here are server-only and never reach a client: `preparedRun` and
  * `runId`. {@link publicSnapshot} is the single seam that strips them — see its
@@ -402,6 +401,15 @@ export type OutlineState = {
 export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
 
 /**
+ * Terminal outline snapshots remain pollable for a grace period. Once the
+ * grace period has elapsed, lazy cleanup removes snapshots older than the TTL
+ * and then applies LRU capacity cleanup. A poll after eviction recreates the
+ * project's ordinary idle state (with empty draft/output), so callers never
+ * observe a stale terminal run as a new one.
+ */
+type OutlineStateRetentionOptions = RunRetentionOptions;
+
+/**
  * Ownership — the process-global store, run identity, cancellation tokens, the
  * liveness timer, and terminal retention — is the shared Module (COD-201).
  * Planning brings only the two things that are its own: the phase machine in
@@ -414,16 +422,6 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
  * the UI would report "idle" while start refuses with a run nothing can see or
  * cancel. The shared Module anchors on `globalThis` for exactly that reason.
  */
-
-/**
- * Terminal outline snapshots remain pollable for a grace period. Once the
- * grace period has elapsed, lazy cleanup removes snapshots older than the TTL
- * and then applies LRU capacity cleanup. A poll after eviction recreates the
- * project's ordinary idle state (with empty draft/output), so callers never
- * observe a stale terminal run as a new one.
- */
-type OutlineStateRetentionOptions = RunRetentionOptions;
-
 const owner = createRunOwnership<OutlineState>({
   kind: "outline",
   // The one phase fact ownership is told. `review` is absent on purpose.

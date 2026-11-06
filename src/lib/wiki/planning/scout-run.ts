@@ -277,7 +277,6 @@ export async function proposeSliceScout(input: {
       if (titleIssues.length || referenceIssues.length) {
         return { errors: [...titleIssues, ...referenceIssues] };
       }
-      // Clamp claimed gaps to the slice's real seeds.
       const candidates = data.candidates.map((c) => {
         const clamped = {
           ...c,

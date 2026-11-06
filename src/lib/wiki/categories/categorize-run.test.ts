@@ -1,9 +1,8 @@
 /**
  * Categorization as one core operation (COD-173).
  *
- * The recipe under test is short but order-dependent, and it used to be
- * maintained twice — once in the HTTP route, once in `pnpm categorize`, kept
- * in step by a comment. These pin the two things that recipe was for: the git
+ * The recipe under test is short but order-dependent, and shared by the HTTP
+ * route and `pnpm categorize`. These pin the two things it is for: the git
  * precondition refuses before anything is written, and the role migration runs
  * before the Agent sees the candidate set.
  */

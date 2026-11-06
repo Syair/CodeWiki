@@ -457,7 +457,6 @@ export function freshnessVerdict(
     };
   }
 
-  // Stale: the ratio decides, Lag escalates.
   if (ratioHigh || lagHigh) {
     return {
       ...base,

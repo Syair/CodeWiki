@@ -184,9 +184,9 @@ const RUN_PHASES: readonly GenPhase[] = [
 ];
 
 /**
- * Fold one GenEvent into the progress state — the state machine both modals
- * used to hand-roll. Pure; wire data is untrusted (JSON off a stream), so an
- * unknown phase or kind leaves the state unchanged rather than corrupting it.
+ * Fold one GenEvent into the progress state. Pure; wire data is untrusted
+ * (JSON off a stream), so an unknown phase or kind leaves the state unchanged
+ * rather than corrupting it.
  */
 export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
   switch (ev.kind) {

@@ -32,7 +32,6 @@ type PagePromptInput = {
 /** At most this many existing titles go into the prompt — keep it token-cheap. */
 const MAX_EXISTING_PAGES = 100;
 
-/** Render the "pages that already exist — cross-link, don't duplicate" block. */
 function existingPagesSection(pages: ExistingPage[]): string {
   if (pages.length === 0) return "";
   const shown = pages.slice(0, MAX_EXISTING_PAGES);

@@ -3,9 +3,8 @@
  * interface, because the interface is what the ordering invariant lives in.
  *
  * `handoff-frontier.test.ts` covers each step in isolation. What it cannot
- * cover is the *sequence*: before COD-168 the eight steps were open-coded in
- * `planning-ops`, so nothing anywhere asserted that staling must precede aging
- * or that seeding must follow both. These tests pin those constraints by their
+ * cover is the *sequence*: that staling must precede aging, or that seeding
+ * must follow both. These tests pin those constraints by their
  * observable consequences, so a reordering fails here rather than silently
  * corrupting a frontier weeks later.
  */
@@ -263,7 +262,7 @@ describe("prepareFrontierBatch — the step order it owns (COD-168)", () => {
   });
 
   it("degrades to breadth-only planning instead of failing the run", async () => {
-    // ADR-0046's fail-open posture, now owned by the operation rather than by
+    // ADR-0046's fail-open posture, owned by the operation rather than by
     // every caller remembering a try/catch.
     const flow = await prepareFrontierBatch({
       wikiDir,

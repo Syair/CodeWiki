@@ -217,7 +217,6 @@ export function summarizeWikiFreshness(
   };
 }
 
-/** Fold one population of citing Pages into its figures. */
 function figures(rows: readonly FreshnessSummaryRow[], tipAt: number | null): FreshnessFigures {
   const byAction: Record<RepairAction, number> = {
     refresh: 0,

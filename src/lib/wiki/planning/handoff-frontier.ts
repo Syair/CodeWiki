@@ -695,9 +695,8 @@ export async function writeHandoffFrontier(
 /**
  * One batch's run identity, minted once at preparation and carried through to
  * completion (COD-168). Both halves stamp the same `lastObservedRun`, so
- * "observed this run" means one thing: preparation used to mint `run-<now>`
- * and completion a second one minutes later, which made a single batch look
- * like two observations to anything reading the store.
+ * "observed this run" means one thing: a single batch is one observation to
+ * anything reading the store, never two.
  */
 export type BatchRunId = string & { readonly __batchRun: unique symbol };
 
@@ -743,10 +742,8 @@ function preparationCitedPaths(
 /**
  * Prepare one Planning batch's frontier and return its flow lane (COD-168).
  *
- * **The step order is the invariant this operation exists to own.** It was
- * previously an eight-call sequence open-coded in `planning-ops`, where the
- * constraints below were invisible and one reordering away from silent
- * corruption:
+ * **The step order is the invariant this operation exists to own**, each
+ * constraint below one reordering away from silent corruption:
  *
  * 1. **reconcile before stale** — remapping a vanished source slice to the
  *    current owner of a cited path may itself stale an entry (no owner), and
@@ -920,7 +917,7 @@ export async function completeFrontierBatch(input: {
 /**
  * The individual frontier steps, reachable for unit tests only.
  *
- * The steps are no longer part of this module's interface (COD-168): callers
+ * The steps are not part of this module's interface (COD-168): callers
  * get {@link prepareFrontierBatch} and {@link completeFrontierBatch}, which own
  * the orderings documented above. Tests that exercise one step in isolation go
  * through here, so the fact that they reach past the interface stays visible at

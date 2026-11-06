@@ -66,8 +66,8 @@ import type { ProposalTransition } from "./proposal-status";
 
 /**
  * Batch tasks in flight. The same bound as the project's Agent capacity pool:
- * a larger batch cap would only queue inside the pool, and a smaller one (the
- * old fixed 3) silently ignored `CODEWIKI_AGENT_CONCURRENCY`.
+ * a larger batch cap would only queue inside the pool, and a smaller one would
+ * silently ignore `CODEWIKI_AGENT_CONCURRENCY`.
  */
 export const batchConcurrency = configuredAgentCapacity;
 
@@ -181,7 +181,7 @@ async function reconcileBatchCrossLinks(
           // batch, which is the right answer for a corpus that could not be
           // read — but not for one Page whose unwrapped body failed the gate.
           // That Page keeps its dangling title-only link, which the reader
-          // already renders as plain text, and the other eleven survive.
+          // already renders as plain text, and the rest of the batch survives.
           appendBatchStdout(
             projectPath,
             page.id,

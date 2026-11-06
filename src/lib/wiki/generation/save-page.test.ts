@@ -118,7 +118,6 @@ describe("savePage (create)", () => {
     expect(ref).toMatchObject({ kind: "symbol", path: "src/auth.ts", symbol: "login" });
     expect(ref.kind === "symbol" && ref.body_hash).toMatch(/^[0-9a-f]{16}$/);
 
-    // Routing map rebuilt with the new page.
     const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.pages.some((p) => p.id === outcome.page.id)).toBe(true);
   });

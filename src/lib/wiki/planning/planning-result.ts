@@ -7,11 +7,9 @@
  * so putting the vocabulary in either one would close an import cycle at
  * runtime. A third module keeps the graph acyclic: result <- decisions <- ops.
  *
- * Before ADR-0034's consolidation these types existed twice, once per module,
- * under two names for the same union (`OpErrorCode` / `PlanningErrorCode`). The
- * duplication is what let one side return a raw state object the other side had
- * already learned to redact, so the vocabulary being single-homed is a
- * correctness property, not tidiness.
+ * The vocabulary being single-homed is a correctness property, not tidiness: a
+ * second copy is what let one side return a raw state object the other side
+ * had already learned to redact (ADR-0034).
  */
 
 import { agentResolutionOutcome, type ResolveAgentResult } from "@/lib/agents/resolve";

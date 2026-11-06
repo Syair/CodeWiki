@@ -11,19 +11,18 @@ import type { DecisionSettings } from "@/lib/decisions/settings";
  * fold the Handoffs into the cross-batch frontier, persist the surviving
  * proposals to the durable backlog.
  *
- * That tail was written twice, and the copies had drifted in ways no comment
- * recorded — each difference an *omitted argument* rather than a decision:
+ * Both lanes run that tail here because each of its inputs degrades silently
+ * when omitted, not by decision:
  *
- *   - The speculative lane called `mergeScoutProposals` without `slices`, which
- *     turns off the check that a candidate may only cite files inside its own
- *     Planning slice. Its proposals were merged on weaker evidence than the
- *     foreground lane's, silently.
- *   - It never folded its Handoffs. A speculative scout could pay for the Agent
- *     call that discovers a cross-slice join, keep the proposal, and throw the
- *     join away — so the frontier only ever learned from foreground batches.
- *   - It persisted without `forcedParent`, so an Area-scoped speculative
- *     proposal lost its Area jurisdiction and the very next backlog refresh
- *     marked it `stale` for a forced-Parent mismatch it could never satisfy.
+ *   - `mergeScoutProposals` without `slices` turns off the check that a
+ *     candidate may only cite files inside its own Planning slice, so proposals
+ *     merge on weaker evidence.
+ *   - A lane that skips the Handoff fold pays for the Agent call that discovers
+ *     a cross-slice join, keeps the proposal, and throws the join away, so the
+ *     frontier learns from one lane only.
+ *   - Persisting without `forcedParent` loses an Area-scoped proposal's Area
+ *     jurisdiction, and the very next backlog refresh marks it `stale` for a
+ *     forced-Parent mismatch it could never satisfy.
  *
  * ### Speculative Handoffs: the policy
  *
@@ -72,8 +71,8 @@ export type FoldScoutsInput = {
   agent: Agent;
   /**
    * The slices these results were scouted from. Required, not optional: it is
-   * what bounds every candidate's citations to its own slice, and a lane that
-   * omitted it was merging on weaker evidence than it looked like.
+   * what bounds every candidate's citations to its own slice, and without it a
+   * lane merges on weaker evidence than it looks like.
    */
   slices: readonly PlanningSlice[];
   scouts: readonly ScoutResult[];

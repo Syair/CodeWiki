@@ -1,15 +1,10 @@
 /**
  * The Drift sweep, behind a Page selection (COD-170).
  *
- * There is one expensive thing here — read the cited files once, parse each one
+ * There is one expensive thing here: read the cited files once, parse each one
  * once, diff each distinct baseline once, roll every Page up with bounded
- * concurrency — and it used to be reachable four ways. `checkAllPagesDetailed`
- * swept everything and let the caller filter; `checkDriftForPaths` re-derived
- * the narrowing, the changed-file map, the FileCache and the resolver by hand;
- * the Live endpoint and the reader each threaded their own kit through.
- *
- * The public input is now *which Pages*, not *which caches*. Everything the
- * sweep needs to be fast is private to it, so a new caller cannot get the
+ * concurrency. Its public input is *which Pages*, not *which caches*.
+ * Everything the sweep needs to be fast is private to it, so a caller cannot get the
  * lifetime of a cache wrong: a FileCache that outlives its working-tree
  * snapshot answers from bytes that no longer exist on disk, and a resolver
  * keyed on cited path does the same for parses.
