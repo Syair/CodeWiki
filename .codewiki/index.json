@@ -238,11 +238,11 @@
         "src/lib/agents/agent-json.ts"
       ],
       "symbols": [
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/agents/failure.test.ts#isTransientAgentFailure",
         "src/lib/agents/failure.ts#AGENT_FAILURE_DETAIL_CHARS",
         "src/lib/agents/failure.ts#agentFailureDetail",
-        "src/lib/agents/failure.ts#isTransientAgentFailure",
-        "src/lib/agents/agent-json.ts#generateValidatedJson"
+        "src/lib/agents/failure.ts#isTransientAgentFailure"
       ],
       "files": [],
       "lines": [],
@@ -1411,7 +1411,7 @@
       "parent": "01M06TJKST6414H2HC8Y1BR3B1",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/write.ts",
         "src/lib/wiki/routing-map.ts",
         "src/lib/wiki/proposal-backlog.ts",
@@ -1420,10 +1420,10 @@
         "src/lib/projects/registry.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#AtomicReplaceOps",
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
-        "src/lib/wiki/atomic-file.ts#defaultOps",
-        "src/lib/wiki/atomic-file.ts#syncFile"
+        "src/lib/fs/atomic-file.ts#AtomicReplaceOps",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#defaultOps",
+        "src/lib/fs/atomic-file.ts#syncFile"
       ],
       "files": [
         "src/lib/projects/registry.ts",
@@ -1436,7 +1436,7 @@
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "replace a text file on disk without ever leaving a torn, half-written, or zero-length file behind, even across a crash or power loss",
           "status": "exported",
@@ -1444,7 +1444,7 @@
           "signature_hash": "4efd77d2d3a7bfe0"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "syncFile",
           "purpose": "fsync an already-written file's bytes to stable storage by reopening its path",
           "status": "internal",
@@ -2003,8 +2003,8 @@
         "src/app/api/http.ts#parseJson",
         "src/app/api/http.ts#requireAgent",
         "src/app/api/http.ts#requireProjectTarget",
-        "src/lib/git.ts#systemGit",
         "src/lib/agents/agent-json.ts#generateValidatedJson",
+        "src/lib/git.ts#systemGit",
         "src/lib/wiki/categories-rebalance.ts#matchCategories",
         "src/lib/wiki/category-rollup.ts#rollUpCategories",
         "src/lib/wiki/category-service.ts#RebalanceResult",
@@ -3111,6 +3111,7 @@
       "symbols": [],
       "files": [
         "src/lib/agents/capacity.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/wiki/agent-telemetry.ts",
         "src/lib/wiki/bounded-stdout.ts",
         "src/lib/wiki/coverage-result.ts",
@@ -3125,8 +3126,7 @@
         "src/lib/wiki/planning-throughput-service.ts",
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/run-ownership.ts",
-        "src/lib/wiki/scout-ahead.ts",
-        "src/lib/agents/token-usage.ts"
+        "src/lib/wiki/scout-ahead.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -4637,6 +4637,7 @@
       "provenance": "outline",
       "references": [
         "src/lib/wiki/page-location-server.ts",
+        "src/lib/projects/wiki-dir-name.ts",
         "src/lib/wiki/page-location.ts",
         "src/app/(app)/wiki/[slug]/page.tsx",
         "src/app/(app)/wiki/drift/page.tsx",
@@ -4646,8 +4647,8 @@
       "symbols": [
         "src/components/wiki/drift-dashboard.tsx#DriftDashboard",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
+        "src/lib/projects/wiki-dir-name.ts#WIKI_DIR",
         "src/lib/wiki/page-location-server.ts#effectiveWikiLabelBase",
-        "src/lib/wiki/page-location.ts#WIKI_DIR",
         "src/lib/wiki/page-location.ts#pageFileLabel"
       ],
       "files": [
@@ -4714,12 +4715,12 @@
       "symbols": [],
       "files": [
         "scripts/planning-decision-fixture.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/decisions/choices.ts",
         "src/lib/decisions/provider.ts",
         "src/lib/util/hash.ts",
         "src/lib/util/repo-file.ts",
         "src/lib/util/title-key.ts",
-        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/consolidate-judge.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/extract.ts",
@@ -4929,9 +4930,9 @@
       ],
       "symbols": [
         "scripts/validate-area-bootstrap.ts#snapshot",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/agents/agent.ts#createCliAgent",
         "src/lib/agents/index.ts#detectAgents",
-        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/code-graph/area-naming.ts#areasToProposedPages",
         "src/lib/wiki/code-graph/area-naming.ts#buildAreaNamingPrompt",
         "src/lib/wiki/code-graph/area-naming.ts#validateAreaNames",
@@ -5882,10 +5883,10 @@
         "src/lib/wiki/coverage.ts",
         "src/lib/wiki/repository-content.ts",
         "src/lib/wiki/code-graph/imports.ts",
-        "src/lib/wiki/atomic-file.ts"
+        "src/lib/fs/atomic-file.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
         "src/lib/wiki/code-graph/imports.ts#buildImportEdges",
         "src/lib/wiki/coverage.ts#loadImportGraph",
         "src/lib/wiki/import-graph-cache.ts#ImportGraphArtifact",
@@ -5940,7 +5941,7 @@
           "signature_hash": "aad54e880705515e"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "atomically replace a text file through a staged sibling file",
           "status": "exported",
@@ -7620,11 +7621,11 @@
         "src/lib/wiki/outline-schema.ts",
         "src/lib/wiki/planning-brief.ts",
         "src/lib/wiki/read.ts",
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/outline-state.ts"
       ],
       "symbols": [
-        "src/lib/wiki/atomic-file.ts#atomicReplace",
+        "src/lib/fs/atomic-file.ts#atomicReplace",
         "src/lib/wiki/bootstrap-cache.ts#readCachedBootstrap",
         "src/lib/wiki/bootstrap-cache.ts#writeBootstrapCache",
         "src/lib/wiki/code-graph/area-outline.ts#bootstrapCodeGraph",
@@ -7734,7 +7735,7 @@
           "signature_hash": "7ff5924cffffcf2f"
         },
         {
-          "path": "src/lib/wiki/atomic-file.ts",
+          "path": "src/lib/fs/atomic-file.ts",
           "symbol": "atomicReplace",
           "purpose": "replace a text file through a synced temporary file and atomic rename",
           "status": "exported",
@@ -8602,10 +8603,11 @@
       "parent": "01M0748A17RS25AXPPPT9MDN64",
       "provenance": "outline",
       "references": [
+        "src/lib/projects/wiki-dir-name.ts",
         "src/lib/wiki/page-location.ts"
       ],
       "symbols": [
-        "src/lib/wiki/page-location.ts#WIKI_DIR",
+        "src/lib/projects/wiki-dir-name.ts#WIKI_DIR",
         "src/lib/wiki/page-location.ts#pageFileLabel"
       ],
       "files": [],
@@ -8620,7 +8622,7 @@
           "signature_hash": "8f39a7c67d2c1cae"
         },
         {
-          "path": "src/lib/wiki/page-location.ts",
+          "path": "src/lib/projects/wiki-dir-name.ts",
           "symbol": "WIKI_DIR",
           "purpose": "the shared \".codewiki\" directory name constant used across UI and node-side code",
           "status": "exported",
@@ -8784,6 +8786,7 @@
       "references": [
         "src/lib/wiki/policy.ts",
         "src/lib/wiki/publication.ts",
+        "src/lib/wiki/publication-errors.ts",
         "src/lib/wiki/renderability.ts",
         "src/lib/drift/capture.ts",
         "src/lib/wiki/write.ts",
@@ -8794,12 +8797,12 @@
         "src/lib/drift/capture.ts#captureReferenceHashesStrict",
         "src/lib/wiki/policy.ts#readWikiPolicy",
         "src/lib/wiki/policy.ts#resolveTrunk",
+        "src/lib/wiki/publication-errors.ts#PublicationRefusal",
         "src/lib/wiki/publication.ts#PUBLICATION_POLICY",
         "src/lib/wiki/publication.ts#PageIdentity",
         "src/lib/wiki/publication.ts#PreparedPage",
         "src/lib/wiki/publication.ts#PublicationIntent",
         "src/lib/wiki/publication.ts#PublicationIntentKind",
-        "src/lib/wiki/publication.ts#PublicationRefusal",
         "src/lib/wiki/publication.ts#ResolvedAnchor",
         "src/lib/wiki/publication.ts#assertPrepared",
         "src/lib/wiki/publication.ts#prepare",
@@ -9077,6 +9080,8 @@
         "src/app/api/refresh/pages/route.ts#POST",
         "src/app/api/revalidate/page/route.ts#POST",
         "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/drift/capture.ts#captureReferenceHashesStrict",
         "src/lib/drift/check.ts#checkPageDrift",
         "src/lib/http/action-result.ts#readActionResponse",
@@ -9105,8 +9110,6 @@
         "src/lib/wiki/refresh-proposal.ts#applyAnchoredEdits",
         "src/lib/wiki/refresh-proposal.ts#extractGroupedRefreshProposals",
         "src/lib/wiki/refresh-proposal.ts#parseProposal",
-        "src/lib/agents/token-usage.ts#estimateTokens",
-        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/write.ts#writePage"
       ],
       "files": [],
@@ -10045,13 +10048,13 @@
         "src/app/api/outline/decision/route.ts",
         "src/lib/wiki/planning-decision-ops.ts",
         "src/lib/wiki/outline-state.ts",
-        "src/lib/wiki/planning-decisions.ts"
+        "src/lib/wiki/planning-contract.ts"
       ],
       "symbols": [
         "src/app/api/outline/decision/route.ts#POST",
         "src/lib/wiki/outline-state.ts#getState",
-        "src/lib/wiki/planning-decision-ops.ts#hidePlanningProposal",
-        "src/lib/wiki/planning-decisions.ts#PlanningDecision"
+        "src/lib/wiki/planning-contract.ts#PlanningDecision",
+        "src/lib/wiki/planning-decision-ops.ts#hidePlanningProposal"
       ],
       "files": [],
       "lines": [],
@@ -10121,7 +10124,7 @@
           "signature_hash": "bfbd77c210f8c3c6"
         },
         {
-          "path": "src/lib/projects/registry.ts",
+          "path": "src/lib/wiki/planning-decision-store.ts",
           "symbol": "savePlanningDecision",
           "purpose": "durably persist (upsert by key) one planning decision on a project's registry entry",
           "status": "exported",
@@ -10129,7 +10132,7 @@
           "signature_hash": "7843112a203d0a9f"
         },
         {
-          "path": "src/lib/projects/registry.ts",
+          "path": "src/lib/wiki/planning-decision-store.ts",
           "symbol": "removePlanningDecision",
           "purpose": "durably delete one planning decision by key from a project's registry entry",
           "status": "exported",
@@ -10137,7 +10140,7 @@
           "signature_hash": "544a79308ca26ffe"
         },
         {
-          "path": "src/lib/projects/registry.ts",
+          "path": "src/lib/wiki/planning-decision-store.ts",
           "symbol": "clearPlanningDecisions",
           "purpose": "durably delete all planning decisions for a project",
           "status": "exported",
@@ -10422,6 +10425,7 @@
       ],
       "symbols": [
         "src/components/wiki/plan/ThroughputSummary.tsx#ThroughputSummary",
+        "src/lib/agents/token-usage.ts#TokenUsage",
         "src/lib/wiki/outline-phase.ts#OutlinePhase",
         "src/lib/wiki/outline-state.ts#resumePlanningRun",
         "src/lib/wiki/outline-state.ts#terminalPlanningThroughput",
@@ -10443,8 +10447,7 @@
         "src/lib/wiki/planning-throughput.ts#recordValidationRetry",
         "src/lib/wiki/planning-throughput.ts#resumePlanningThroughput",
         "src/lib/wiki/planning-throughput.ts#summarizePlanningThroughput",
-        "src/lib/wiki/planning-throughput.ts#transitionPlanningThroughput",
-        "src/lib/agents/token-usage.ts#TokenUsage"
+        "src/lib/wiki/planning-throughput.ts#transitionPlanningThroughput"
       ],
       "files": [],
       "lines": [],
@@ -10703,6 +10706,7 @@
       ],
       "symbols": [
         "src/lib/agents/agent.ts#AgentAttribution",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/agent-telemetry.ts#ProjectAgentTelemetry",
         "src/lib/wiki/agent-telemetry.ts#createProjectAgentTelemetry",
         "src/lib/wiki/outline-batch.ts#runBatch",
@@ -10712,8 +10716,7 @@
         "src/lib/wiki/planning-lifecycle.ts#retryOutlinePage",
         "src/lib/wiki/planning-ops.ts#reproposePlanning",
         "src/lib/wiki/planning-ops.ts#startPlanning",
-        "src/lib/wiki/planning-throughput.ts#invocationRecordFromCall",
-        "src/lib/agents/token-usage.ts#recordCall"
+        "src/lib/wiki/planning-throughput.ts#invocationRecordFromCall"
       ],
       "files": [
         "src/lib/wiki/agent-telemetry.test.ts",
@@ -10989,6 +10992,7 @@
       "parent": "01KYHBPR3EKC4ZPJ29ARVBQW4G",
       "provenance": "outline",
       "references": [
+        "src/lib/wiki/planning-contract.ts",
         "src/lib/wiki/proposal-evidence.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/outline-schema.ts",
@@ -11002,10 +11006,10 @@
       "symbols": [
         "src/lib/wiki/expand.ts#findDuplicate",
         "src/lib/wiki/outline-schema.ts#CandidateReference",
+        "src/lib/wiki/planning-contract.ts#HandoffEvidence",
+        "src/lib/wiki/planning-contract.ts#NoveltyMatch",
+        "src/lib/wiki/planning-contract.ts#ProposalEvidence",
         "src/lib/wiki/planning-decisions.ts#decisionIsActive",
-        "src/lib/wiki/proposal-evidence.ts#HandoffEvidence",
-        "src/lib/wiki/proposal-evidence.ts#NoveltyMatch",
-        "src/lib/wiki/proposal-evidence.ts#ProposalEvidence",
         "src/lib/wiki/proposal-evidence.ts#aggregateProposalEvidence",
         "src/lib/wiki/proposal-evidence.ts#noveltyMatches",
         "src/lib/wiki/proposal-evidence.ts#sourceOverlapMatches",
@@ -11641,7 +11645,7 @@
         "src/components/wiki/plan/review-state.ts",
         "src/lib/wiki/outline-state.ts",
         "src/lib/wiki/outline-schema.ts",
-        "src/lib/wiki/proposal-evidence.ts",
+        "src/lib/wiki/planning-contract.ts",
         "src/lib/wiki/coverage-estimate.ts",
         "src/components/wiki/plan/types.ts",
         "src/components/wiki/plan/ReviewView.tsx",
@@ -11664,7 +11668,7 @@
         "src/lib/wiki/outline-schema.ts#CandidateReferenceSchema",
         "src/lib/wiki/outline-state.ts#DraftPage",
         "src/lib/wiki/outline-state.ts#OutlineStateSnapshot",
-        "src/lib/wiki/proposal-evidence.ts#ProposalEvidence"
+        "src/lib/wiki/planning-contract.ts#ProposalEvidence"
       ],
       "files": [],
       "lines": [
@@ -12943,7 +12947,7 @@
       "parent": "01M35YPN55SYZDWD6RBDGF4TAN",
       "provenance": "outline",
       "references": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/bootstrap-cache.ts",
         "src/lib/wiki/discovery-cache.ts",
         "src/lib/wiki/layout.ts",
@@ -12956,7 +12960,7 @@
       ],
       "symbols": [],
       "files": [
-        "src/lib/wiki/atomic-file.ts",
+        "src/lib/fs/atomic-file.ts",
         "src/lib/wiki/bootstrap-cache.ts",
         "src/lib/wiki/discovery-cache.ts",
         "src/lib/wiki/layout.ts",
@@ -13752,15 +13756,15 @@
       "symbols": [
         "src/components/wiki/plan/TokenUsageBadge.tsx#TokenUsageBadge",
         "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/agents/token-usage.ts#bucketTotal",
+        "src/lib/agents/token-usage.ts#emptyUsage",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/outline-batch.ts#runBatch",
         "src/lib/wiki/outline-run.ts#runOutlinePipeline",
         "src/lib/wiki/outline-state.ts#OutlineState",
         "src/lib/wiki/planning-ops.ts#startPlanning",
-        "src/lib/wiki/planning-slices.ts#selectPlanningSlices",
-        "src/lib/agents/token-usage.ts#bucketTotal",
-        "src/lib/agents/token-usage.ts#emptyUsage",
-        "src/lib/agents/token-usage.ts#estimateTokens",
-        "src/lib/agents/token-usage.ts#recordCall"
+        "src/lib/wiki/planning-slices.ts#selectPlanningSlices"
       ],
       "files": [],
       "lines": [],
@@ -15526,6 +15530,16 @@
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
+    "src/lib/agents/agent-json.ts": [
+      "01M35YN9QEY1VWNC4XNQ2SCX6J",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "01M06QZPTZ3A5XDTPFZQC1PRG5",
+      "01M0KP6P3WM20TEH6VNBHE8C8J",
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
     "src/lib/agents/agent.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KYY74C0H768G42C9Z747NKJN",
@@ -15623,6 +15637,13 @@
     "src/lib/agents/selection-display.ts": [
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/lib/agents/token-usage.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KY3X4EXD1Z5GGSQEPPZQJQKD",
+      "01M0S2JHY80D2C0H7CDECD81F6",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/bench/aggregate.ts": [
       "01KYY74C0H768G42C9Z747NKJN"
@@ -15778,6 +15799,12 @@
       "01M06QZPTZVC236DKZ55V4JP2B",
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
+    "src/lib/fs/atomic-file.ts": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5",
+      "01M0JGMSYA3K52VY6XYEH5RV9J",
+      "01KYYE4PYJQQW02RPD495492NA",
+      "01KYY74C0H285XNN6S33D60XH1"
+    ],
     "src/lib/fs/cross-process-lock.ts": [
       "01KYY6ACZ91J19E5S54F8GMYC1",
       "01KVX7S6KA3MNBGNRK2X2CTZJ1"
@@ -15869,6 +15896,10 @@
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
+    "src/lib/projects/wiki-dir-name.ts": [
+      "01M0748A17RS25AXPPPT9MDN64",
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
     "src/lib/repository-path.ts": [
       "01M06QZPTZTM52FQW0SFYF1XJH",
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
@@ -15911,16 +15942,6 @@
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
-    "src/lib/agents/agent-json.ts": [
-      "01M35YN9QEY1VWNC4XNQ2SCX6J",
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
-      "01M06QZPTZ3A5XDTPFZQC1PRG5",
-      "01M0KP6P3WM20TEH6VNBHE8C8J",
-      "01KYY5WHAFC336XR84EZMW2ACE",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
     "src/lib/wiki/agent-telemetry.test.ts": [
       "01M0S2JHY80D2C0H7CDECD81F6"
     ],
@@ -15936,12 +15957,6 @@
     "src/lib/wiki/ask.ts": [
       "01M35YN56APBKZPDH29FSPEM7M",
       "01KWBCZBANEXPN4CHEKSN0NXC0"
-    ],
-    "src/lib/wiki/atomic-file.ts": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5",
-      "01M0JGMSYA3K52VY6XYEH5RV9J",
-      "01KYYE4PYJQQW02RPD495492NA",
-      "01KYY74C0H285XNN6S33D60XH1"
     ],
     "src/lib/wiki/authoring-guide.ts": [
       "01KWBCYTBC6TSZMDKT09NVWG6F",
@@ -16486,13 +16501,17 @@
       "01M06QZPTZ4T9C99QDX94B18FP",
       "01KY3WXA5NRJ1FG2H7FGZ8486F"
     ],
+    "src/lib/wiki/planning-contract.ts": [
+      "01KY53X8A66XW6YMB3T0HCBCPQ",
+      "01KY54437TJ6QACMZHWE3CZB0K",
+      "01KYHBPR3EKC4ZPJ29ARVBQW4G"
+    ],
     "src/lib/wiki/planning-decision-ops.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
       "01KY53X8A66XW6YMB3T0HCBCPQ"
     ],
     "src/lib/wiki/planning-decisions.ts": [
       "01KWBCZBANEXPN4CHEKSN0NXC0",
-      "01KY53X8A66XW6YMB3T0HCBCPQ",
       "01KY54437TJ6QACMZHWE3CZB0K"
     ],
     "src/lib/wiki/planning-lifecycle.ts": [
@@ -16574,11 +16593,13 @@
     ],
     "src/lib/wiki/proposal-evidence.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5",
-      "01KY54437TJ6QACMZHWE3CZB0K",
-      "01KYHBPR3EKC4ZPJ29ARVBQW4G"
+      "01KY54437TJ6QACMZHWE3CZB0K"
     ],
     "src/lib/wiki/proposal-status.ts": [
       "01M06QZPTZ3A5XDTPFZQC1PRG5"
+    ],
+    "src/lib/wiki/publication-errors.ts": [
+      "01M073F3YHJZ576XREGNEEDWB9"
     ],
     "src/lib/wiki/publication.ts": [
       "01M0JDW1N771R8MQNHQK7B10EB",
@@ -16830,13 +16851,6 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY3W41KH92AEXSG11KV8DYRK",
       "01KYY74C0H285XNN6S33D60XH1"
-    ],
-    "src/lib/agents/token-usage.ts": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KY3X4EXD1Z5GGSQEPPZQJQKD",
-      "01M0S2JHY80D2C0H7CDECD81F6",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/validate.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
@@ -17896,6 +17910,18 @@
     "src/components/wiki/vocab.ts#refLabel": [
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
+    "src/lib/agents/agent-json.ts#Transform": [
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
+    "src/lib/agents/agent-json.ts#generateValidatedJson": [
+      "01M35YN9QEY1VWNC4XNQ2SCX6J",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "01M0KP6P3WM20TEH6VNBHE8C8J",
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
     "src/lib/agents/agent.ts#Agent": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KYY74C0H768G42C9Z747NKJN",
@@ -18208,6 +18234,24 @@
     "src/lib/agents/selection-display.ts#describeAgentSelection": [
       "01KY3W7ERDJ41J7TE05HR656M9"
     ],
+    "src/lib/agents/token-usage.ts#TokenUsage": [
+      "01KY3X4EXD1Z5GGSQEPPZQJQKD"
+    ],
+    "src/lib/agents/token-usage.ts#bucketTotal": [
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#emptyUsage": [
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#estimateTokens": [
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#recordCall": [
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01M0S2JHY80D2C0H7CDECD81F6",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
     "src/lib/catchup/load.ts#loadReviewQueue": [
       "01KY3VZ26G019TWVT4033J14W7"
     ],
@@ -18412,6 +18456,20 @@
     "src/lib/drift/treesitter.ts#selectDeclaration": [
       "01M0JD3BE53C6DT5D74ZCYXRD2"
     ],
+    "src/lib/fs/atomic-file.ts#AtomicReplaceOps": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
+    "src/lib/fs/atomic-file.ts#atomicReplace": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5",
+      "01M0JGMSYA3K52VY6XYEH5RV9J",
+      "01KYYE4PYJQQW02RPD495492NA"
+    ],
+    "src/lib/fs/atomic-file.ts#defaultOps": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
+    "src/lib/fs/atomic-file.ts#syncFile": [
+      "01KYHDHB20VQXZ38C3VKD1NYG5"
+    ],
     "src/lib/fs/cross-process-lock.ts#withCrossProcessLock": [
       "01KYY6ACZ91J19E5S54F8GMYC1"
     ],
@@ -18589,6 +18647,10 @@
       "01KXKNXBJ6VT1H3TEFB8QDYNHS",
       "01KXKNXXSR0B2AQ5E1JKSD7QA4"
     ],
+    "src/lib/projects/wiki-dir-name.ts#WIKI_DIR": [
+      "01M0748A17RS25AXPPPT9MDN64",
+      "01KY8R3278F9DVBCYAQNGC7KQA"
+    ],
     "src/lib/repository-path.ts#canonicalizeCitationBody": [
       "01M0JDB5Q8Q0J3CC121GMAD7F5"
     ],
@@ -18630,18 +18692,6 @@
       "01KYYENHN70DK8332RWY0PQ4RC",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
     ],
-    "src/lib/agents/agent-json.ts#Transform": [
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
-    "src/lib/agents/agent-json.ts#generateValidatedJson": [
-      "01M35YN9QEY1VWNC4XNQ2SCX6J",
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
-      "01M0KP6P3WM20TEH6VNBHE8C8J",
-      "01KYY5WHAFC336XR84EZMW2ACE",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
     "src/lib/wiki/agent-telemetry.ts#ProjectAgentTelemetry": [
       "01M0S2JHY80D2C0H7CDECD81F6"
     ],
@@ -18669,20 +18719,6 @@
     ],
     "src/lib/wiki/ask.ts#writeAskMcpConfig": [
       "01M35YN56APBKZPDH29FSPEM7M"
-    ],
-    "src/lib/wiki/atomic-file.ts#AtomicReplaceOps": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
-    ],
-    "src/lib/wiki/atomic-file.ts#atomicReplace": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5",
-      "01M0JGMSYA3K52VY6XYEH5RV9J",
-      "01KYYE4PYJQQW02RPD495492NA"
-    ],
-    "src/lib/wiki/atomic-file.ts#defaultOps": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
-    ],
-    "src/lib/wiki/atomic-file.ts#syncFile": [
-      "01KYHDHB20VQXZ38C3VKD1NYG5"
     ],
     "src/lib/wiki/authoring-guide.ts#CAPABILITY_RULES": [
       "01KY3W41KH92AEXSG11KV8DYRK"
@@ -19889,10 +19925,6 @@
     "src/lib/wiki/page-location-server.ts#effectiveWikiLabelBase": [
       "01M0748A17RS25AXPPPT9MDN64"
     ],
-    "src/lib/wiki/page-location.ts#WIKI_DIR": [
-      "01M0748A17RS25AXPPPT9MDN64",
-      "01KY8R3278F9DVBCYAQNGC7KQA"
-    ],
     "src/lib/wiki/page-location.ts#pageFileLabel": [
       "01M0748A17RS25AXPPPT9MDN64",
       "01KY8R3278F9DVBCYAQNGC7KQA"
@@ -19998,10 +20030,20 @@
     "src/lib/wiki/planning-brief.ts#orderedCandidates": [
       "01KY3WXA5NRJ1FG2H7FGZ8486F"
     ],
-    "src/lib/wiki/planning-decision-ops.ts#hidePlanningProposal": [
+    "src/lib/wiki/planning-contract.ts#HandoffEvidence": [
+      "01KY54437TJ6QACMZHWE3CZB0K"
+    ],
+    "src/lib/wiki/planning-contract.ts#NoveltyMatch": [
+      "01KY54437TJ6QACMZHWE3CZB0K"
+    ],
+    "src/lib/wiki/planning-contract.ts#PlanningDecision": [
       "01KY53X8A66XW6YMB3T0HCBCPQ"
     ],
-    "src/lib/wiki/planning-decisions.ts#PlanningDecision": [
+    "src/lib/wiki/planning-contract.ts#ProposalEvidence": [
+      "01KY54437TJ6QACMZHWE3CZB0K",
+      "01KYHBPR3EKC4ZPJ29ARVBQW4G"
+    ],
+    "src/lib/wiki/planning-decision-ops.ts#hidePlanningProposal": [
       "01KY53X8A66XW6YMB3T0HCBCPQ"
     ],
     "src/lib/wiki/planning-decisions.ts#decisionIsActive": [
@@ -20231,16 +20273,6 @@
     "src/lib/wiki/proposal-backlog.ts#updateProposalBacklogStatus": [
       "01KYHBEB75RR2HTGQJY7GY23RB"
     ],
-    "src/lib/wiki/proposal-evidence.ts#HandoffEvidence": [
-      "01KY54437TJ6QACMZHWE3CZB0K"
-    ],
-    "src/lib/wiki/proposal-evidence.ts#NoveltyMatch": [
-      "01KY54437TJ6QACMZHWE3CZB0K"
-    ],
-    "src/lib/wiki/proposal-evidence.ts#ProposalEvidence": [
-      "01KY54437TJ6QACMZHWE3CZB0K",
-      "01KYHBPR3EKC4ZPJ29ARVBQW4G"
-    ],
     "src/lib/wiki/proposal-evidence.ts#aggregateProposalEvidence": [
       "01KY54437TJ6QACMZHWE3CZB0K"
     ],
@@ -20249,6 +20281,9 @@
     ],
     "src/lib/wiki/proposal-evidence.ts#sourceOverlapMatches": [
       "01KY54437TJ6QACMZHWE3CZB0K"
+    ],
+    "src/lib/wiki/publication-errors.ts#PublicationRefusal": [
+      "01M073F3YHJZ576XREGNEEDWB9"
     ],
     "src/lib/wiki/publication.ts#PUBLICATION_POLICY": [
       "01KWBCJE04AQZGX646JX055AN4",
@@ -20269,9 +20304,6 @@
       "01M073F3YHJZ576XREGNEEDWB9"
     ],
     "src/lib/wiki/publication.ts#PublicationIntentKind": [
-      "01M073F3YHJZ576XREGNEEDWB9"
-    ],
-    "src/lib/wiki/publication.ts#PublicationRefusal": [
       "01M073F3YHJZ576XREGNEEDWB9"
     ],
     "src/lib/wiki/publication.ts#ResolvedAnchor": [
@@ -20841,24 +20873,6 @@
     ],
     "src/lib/wiki/title-rule.ts#validateTitle": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/agents/token-usage.ts#TokenUsage": [
-      "01KY3X4EXD1Z5GGSQEPPZQJQKD"
-    ],
-    "src/lib/agents/token-usage.ts#bucketTotal": [
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#emptyUsage": [
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#estimateTokens": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#recordCall": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01M0S2JHY80D2C0H7CDECD81F6",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/validate.ts#ValidationResult": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
