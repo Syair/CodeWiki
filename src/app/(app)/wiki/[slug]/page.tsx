@@ -68,10 +68,19 @@ export default async function WikiPage({
   // second `rev-parse`: Drift, Lag, the verdict and the HEAD the Version rail
   // prints then describe one checkout even when a commit lands mid-request.
   // Printed at the basis label's length, as the drift dashboard prints it.
-  const placementPromise = openEvidencePlacement({ cwd, wikiDir });
-  const currentHeadShaPromise = placementPromise
-    .then((placement) => placement.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null)
-    .catch(() => null);
+  //
+  // Each read below degrades rather than failing the Page, and says so in the
+  // terminal: the degradation is deliberate, a bug behind it must not be
+  // invisible (as /wiki/plan logs its own).
+  const degrade = <T,>(what: string, fallback: T) => (error: unknown): T => {
+    console.error(`[wiki/${raw.slug}] ${what}; rendering without it:`, error);
+    return fallback;
+  };
+  const placementPromise = openEvidencePlacement({ cwd, wikiDir })
+    .catch(degrade("could not open Evidence placement", null));
+  const currentHeadShaPromise = placementPromise.then(
+    (placement) => placement?.facts.head?.slice(0, LABEL_SHA_LENGTH) ?? null,
+  );
 
   let compiled: CompiledPage | null = null;
   let compileError: string | null = null;
@@ -95,11 +104,12 @@ export default async function WikiPage({
     // every surface reads, by the one composition get_page reads through too,
     // on the request's one placement. Freshness never blocks the read
     // experience: a failed check renders as "unknown", not an error page.
-    placementPromise
-      .then((placement) =>
-        readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement }),
-      )
-      .catch(() => null),
+    placementPromise.then((placement) =>
+      placement
+        ? readPageFreshness({ cwd, wikiDir }, { key: raw.slug, frontmatter }, { placement })
+          .catch(degrade("could not read freshness", null))
+        : null,
+    ),
   ]);
   // One corpus read shared with the page sidebar and related rail (COD-47).
   const [pages, related] = await Promise.all([
@@ -107,7 +117,7 @@ export default async function WikiPage({
     // Related-pages rail (COD-18). A page with no stamped id can't be scored;
     // relevance failures never block the read, so they degrade to an empty rail.
     frontmatter.id
-      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(() => [])
+      ? relatedPagesForReader(wikiDir, frontmatter.id, {}, loaded).catch(degrade("could not score related Pages", []))
       : Promise.resolve([]),
   ]);
   const tocEntries = extractH2Headings(raw.source);
