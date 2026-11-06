@@ -14,11 +14,24 @@ import AxeBuilder from "@axe-core/playwright";
 
 const git = (args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 
+/** `sha`'s parent, or null where the clone does not hold one. */
+function parentOf(sha: string): string | null {
+  try {
+    return git(["rev-parse", "--verify", "--quiet", `${sha}^`]) || null;
+  } catch {
+    return null;
+  }
+}
+
 function smallChange(): { before: string; head: string } {
-  for (const sha of git(["log", "--no-merges", "-n", "120", "--format=%H", "--", "src/lib"]).split("\n")) {
-    const files = git(["diff", "--name-only", `${sha}^`, sha]).split("\n").filter(Boolean);
+  // No pathspec: path-limited history rewrites parents, so a merge (CI's
+  // pull-request merge ref among them) can pass --no-merges with one parent.
+  for (const sha of git(["log", "--no-merges", "-n", "400", "--format=%H"]).split("\n")) {
+    const before = parentOf(sha);
+    if (!before) continue;
+    const files = git(["diff", "--name-only", before, sha]).split("\n").filter(Boolean);
     if (files.length >= 1 && files.length <= 3 && files.every((f) => f.startsWith("src/lib/") && f.endsWith(".ts") && !f.endsWith(".test.ts"))) {
-      return { before: git(["rev-parse", `${sha}^`]), head: sha };
+      return { before, head: sha };
     }
   }
   throw new Error("no small src/lib change in recent history");
