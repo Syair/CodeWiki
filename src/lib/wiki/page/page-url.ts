@@ -71,11 +71,20 @@ export function canonicalPageUrl(page: IdentifiedPage): string {
   return `${WIKI_BASE}/${canonicalPageSegment(page)}`;
 }
 
+/**
+ * A Page known only by its storage slug (a pre-migration Page, or one this
+ * surface has no summary of): the segment route resolves the slug and
+ * redirects to the canonical URL.
+ */
+export function slugPageUrl(slug: string): string {
+  return `${WIKI_BASE}/${slug}`;
+}
+
 /** Pre-migration pages without ids keep their legacy storage-slug URL. */
 export function pageUrl(page: PageUrlInput): string {
   return page.id
     ? canonicalPageUrl({ id: page.id, title: page.title })
-    : `${WIKI_BASE}/${page.slug}`;
+    : slugPageUrl(page.slug);
 }
 
 /**
@@ -167,4 +176,23 @@ export function parsePlanScope(params: PageSearchParams): ScopedPlanIntent | nul
   if (scope === "coverage" || scope === "discovery") return { kind: scope };
   if (scope === "area" && slug) return { kind: "area", slug };
   return null;
+}
+
+/** What `/wiki/consolidate` opens on: the standard review, or the Area refresh. */
+export type ConsolidateMode = "standard" | "refresh-areas";
+
+/**
+ * The `/wiki/consolidate` link for a mode (`?refresh=areas` for the Area
+ * refresh). {@link parseConsolidateMode} reads it back.
+ */
+export function consolidateUrl(mode: ConsolidateMode = "standard"): string {
+  return withSearchParams(`${WIKI_BASE}/consolidate`, {
+    refresh: mode === "refresh-areas" ? "areas" : undefined,
+  });
+}
+
+/** The mode a `/wiki/consolidate` link names; the standard review otherwise. */
+export function parseConsolidateMode(params: PageSearchParams): ConsolidateMode {
+  const refresh = Array.isArray(params.refresh) ? params.refresh[0] : params.refresh;
+  return refresh === "areas" ? "refresh-areas" : "standard";
 }

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   canonicalPageUrl,
+  consolidateUrl,
   pageUrl,
+  parseConsolidateMode,
   parseCanonicalPageSegment,
   parsePlanScope,
   planUrl,
@@ -124,5 +126,17 @@ describe("planUrl", () => {
     expect(parsePlanScope({})).toBeNull();
     expect(parsePlanScope({ scope: "area" })).toBeNull();
     expect(parsePlanScope({ scope: "default" })).toBeNull();
+  });
+});
+
+describe("consolidateUrl", () => {
+  it("writes the mode links the consolidate route reads back", () => {
+    expect(consolidateUrl()).toBe("/wiki/consolidate");
+    expect(consolidateUrl("refresh-areas")).toBe("/wiki/consolidate?refresh=areas");
+    for (const mode of ["standard", "refresh-areas"] as const) {
+      const query = Object.fromEntries(new URL(consolidateUrl(mode), "http://x").searchParams);
+      expect(parseConsolidateMode(query)).toBe(mode);
+    }
+    expect(parseConsolidateMode({ refresh: "pages" })).toBe("standard");
   });
 });

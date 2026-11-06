@@ -34,7 +34,7 @@ import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
 import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
-import { pageUrl } from "@/lib/wiki/page/page-url";
+import { pageUrl, slugPageUrl } from "@/lib/wiki/page/page-url";
 import { headingSlug } from "@/lib/wiki/page/heading-anchor";
 
 type Props = {
@@ -485,7 +485,7 @@ export function ReaderShell({
             onMerged={(keepSlug) => {
               setOrganizeMode(null);
               const keep = pages.find((page) => page.slug === keepSlug);
-              router.push(keep ? pageUrl(keep) : `/wiki/${keepSlug}`);
+              router.push(keep ? pageUrl(keep) : slugPageUrl(keepSlug));
             }}
           />
         )}

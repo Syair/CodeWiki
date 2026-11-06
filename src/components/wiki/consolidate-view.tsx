@@ -2,6 +2,7 @@
 
 import { StandardConsolidateView } from "./consolidate/standard-workflow";
 import { RefreshAreasView } from "./consolidate/refresh-areas-workflow";
+import type { ConsolidateMode } from "@/lib/wiki/page/page-url";
 
 /**
  * The one gated structural surface (ADR-0015, ADR-0030). It presents two deep
@@ -15,7 +16,7 @@ import { RefreshAreasView } from "./consolidate/refresh-areas-workflow";
 export function ConsolidateView({
   initialMode = "standard",
 }: {
-  initialMode?: "standard" | "refresh-areas";
+  initialMode?: ConsolidateMode;
 }) {
   if (initialMode === "refresh-areas") return <RefreshAreasView />;
   return <StandardConsolidateView />;

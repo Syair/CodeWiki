@@ -25,9 +25,8 @@ import {
 import type { PageSummary } from "@/lib/wiki/store/read";
 import { roleOf } from "@/lib/wiki/page/schema";
 import type { RefStatus } from "@/lib/drift/check";
-import type { OutlinePhase } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL, PAGE_TYPE_STYLE, PAGE_TYPE_LABEL } from "./vocab";
-import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page/page-url";
+import { pageUrl, resolvePageSegment } from "@/lib/wiki/page/page-url";
 import { useSidebarForest } from "./sidebar-forest";
 import {
   useResidentConsolidationDue,
@@ -36,6 +35,7 @@ import {
 } from "./sidebar-residents";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";
 import { useMobileSidebar, useSidebarWidth } from "./sidebar-shell";
+import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 
 const PHASE_LABEL: Partial<Record<OutlinePhase, string>> = {
   surveying: "Surveying…",
@@ -210,15 +210,9 @@ export function WikiSidebar({
   pages: PageSummary[];
 }) {
   const pathname = usePathname();
-  const currentSegment = pathname?.startsWith("/wiki/")
-    ? pathname.slice("/wiki/".length)
+  const currentSlug = pathname?.startsWith("/wiki/")
+    ? (resolvePageSegment(pathname.slice("/wiki/".length), pages)?.page.slug ?? null)
     : null;
-  const currentId = currentSegment
-    ? parseCanonicalPageSegment(currentSegment)?.id ?? null
-    : null;
-  const currentSlug = currentId
-    ? pages.find((page) => page.id === currentId)?.slug ?? null
-    : currentSegment;
   const onPlanRoute = pathname === "/wiki/plan";
   const onDriftRoute = pathname === "/wiki/drift";
   const onCoverageRoute = pathname?.startsWith("/wiki/coverage") ?? false;
