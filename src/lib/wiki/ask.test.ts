@@ -31,6 +31,7 @@ import {
 } from "./ask-routing";
 import { CHECKOUT_BEHIND_MEANING } from "./placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
+import { repositoryToolSet } from "@/lib/agents/repository-tools";
 
 /**
  * A minimal on-disk wiki: two pages with distinct prose, plus the routing map
@@ -573,9 +574,11 @@ describe("runAskTurn with an EvidencePack (COD-204)", () => {
     const agent = createNativeAgent({
       id: "scripted",
       adapter: model,
-      repositoryTools: [],
-      createTools: () => {
-        throw new Error("Ask injects its own toolset");
+      repositoryTools: {
+        ...repositoryToolSet(),
+        createExecutor: () => {
+          throw new Error("Ask injects its own toolset");
+        },
       },
     });
     const result = await runAskTurn({

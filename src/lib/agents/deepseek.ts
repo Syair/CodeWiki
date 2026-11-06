@@ -1,10 +1,9 @@
 import type { AgentUsage } from "./agent";
 import type { AgentCatalogEntry } from "./catalog";
 import {
-  createRepositoryToolExecutor,
-  repositoryToolsFor,
   type RepositoryToolExecutor,
   type RepositoryToolSet,
+  repositoryToolSet,
 } from "./repository-tools";
 import type {
   ModelAdapter,
@@ -72,6 +71,7 @@ export type DeepSeekAgentSpec = {
   model: string;
   effort?: string;
   fetchImpl?: typeof fetch;
+  /** Replaces the tool set's executor (a test seam); its definitions stay declared. */
   createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
   /** Runtime limits; omitted fields keep the frozen baseline's (COD-206). */
@@ -329,17 +329,13 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
  * requires.
  */
 export function createDeepSeekAgent(spec: DeepSeekAgentSpec): NativeAgent {
-  const toolSet = spec.repositoryTools ?? "baseline";
+  const toolSet = spec.repositoryTools ?? repositoryToolSet("baseline");
   return createNativeAgent({
     id: "deepseek",
     adapter: createDeepSeekModel(spec),
     effort: spec.effort ?? null,
     ...(spec.policy ? { policy: spec.policy } : {}),
-    repositoryTools: repositoryToolsFor(toolSet),
-    createTools:
-      spec.createTools ??
-      ((cwd: string, scope?: readonly string[]) =>
-        createRepositoryToolExecutor(cwd, undefined, scope, toolSet)),
+    repositoryTools: spec.createTools ? { ...toolSet, createExecutor: spec.createTools } : toolSet,
     ...(spec.sleep ? { sleep: spec.sleep } : {}),
   });
 }

@@ -12,7 +12,7 @@ import { scratchDir } from "@/test/scratch-dir";
 import {
   createRepositoryToolExecutor,
   observeRepositoryToolCall,
-  repositoryToolsFor,
+  repositoryToolSet,
 } from "./repository-tools";
 import {
   findReferences,
@@ -117,7 +117,8 @@ describe("symbol-aware repository tools (COD-211)", () => {
   });
 
   it("declares the symbol tools only in the symbols set", () => {
-    const names = (set: "baseline" | "symbols") => repositoryToolsFor(set).map((t) => t.function.name);
+    const names = (set: "baseline" | "symbols") =>
+      repositoryToolSet(set).definitions.map((t) => t.function.name);
     expect(names("baseline")).toEqual(["list_files", "search_text", "read_file"]);
     expect(names("symbols")).toEqual([
       "list_files",

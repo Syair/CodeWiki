@@ -16,7 +16,7 @@ import { join } from "node:path";
 import process from "node:process";
 
 import { decorateAgent, type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
-import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
+import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { AgentCall } from "@/lib/agents/metered";
 import type { Anchor, DiffAnchor } from "@/lib/bench/anchor";
@@ -175,7 +175,7 @@ export function routingRefusal(requested: {
  */
 export function routedAgentBuilder(input: {
   capacityKey: string;
-  repositoryTools: RepositoryToolSet;
+  repositoryTools: RepositoryToolSetId;
   record: (invocation: Invocation) => void;
   trace: TraceRecorder;
   nextInvocation: () => number;

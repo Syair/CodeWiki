@@ -21,7 +21,7 @@ import process from "node:process";
 import type { Agent } from "@/lib/agents/agent";
 import { AGENTS } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
-import type { RepositoryToolSet } from "@/lib/agents/repository-tools";
+import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import { runtimePolicyOf } from "@/lib/agents/runtime/native-agent";
 import {
   DEFAULT_RUNTIME_POLICY,
@@ -155,7 +155,7 @@ type Args = {
   /** Run only these case ids, from any set. Such a run is never a baseline. */
   cases: string[];
   /** The repository tools a native Agent declares (COD-211). */
-  tools: RepositoryToolSet;
+  tools: RepositoryToolSetId;
   /** The qa EvidencePack budget in tokens, or null for none (COD-204). */
   evidenceBudget: number | null;
   /** The EvidencePack's retrieval strategy (COD-207); null for the default. */

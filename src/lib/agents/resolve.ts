@@ -7,7 +7,7 @@ import { createCliAgent, type Agent } from "./agent";
 import { effortArgsFor, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
-import type { RepositoryToolSet } from "./repository-tools";
+import { repositoryToolSet, type RepositoryToolSetId } from "./repository-tools";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
@@ -93,7 +93,7 @@ export type ResolveAgentInput = {
    * The repository tools a native API Agent declares (COD-211). Omitted, the
    * frozen baseline set. Ignored by CLI Agents, whose tools are their own.
    */
-  repositoryTools?: RepositoryToolSet;
+  repositoryTools?: RepositoryToolSetId;
   /**
    * Overrides of the native runtime's limits for this Agent, such as Ask
    * routing's one request per round (ADR-0069). Omitted, the frozen
@@ -152,7 +152,7 @@ async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
-  repositoryTools?: RepositoryToolSet,
+  repositoryTools?: RepositoryToolSetId,
   runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
@@ -185,7 +185,7 @@ async function bind(
         api: status.api,
         model: selectedModel,
         effort,
-        ...(repositoryTools ? { repositoryTools } : {}),
+        ...(repositoryTools ? { repositoryTools: repositoryToolSet(repositoryTools) } : {}),
         ...(runtimePolicy ? { policy: runtimePolicy } : {}),
       }),
     };

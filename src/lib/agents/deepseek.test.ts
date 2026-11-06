@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent, MAX_TOOL_ROUNDS } from "./deepseek";
 import { AGENTS } from "@/lib/agents/catalog";
+import { repositoryToolSet } from "./repository-tools";
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
 const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
@@ -575,7 +576,12 @@ describe("createDeepSeekAgent repository tool sets (COD-211)", () => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return completion("ok");
     }) as typeof fetch;
-    await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, ...(repositoryTools ? { repositoryTools } : {}) }).invoke("p", {
+    await createDeepSeekAgent({
+      ...DEEPSEEK,
+      apiKey: "k",
+      fetchImpl,
+      ...(repositoryTools ? { repositoryTools: repositoryToolSet(repositoryTools) } : {}),
+    }).invoke("p", {
       cwd: "/repo",
     });
     return (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name);
