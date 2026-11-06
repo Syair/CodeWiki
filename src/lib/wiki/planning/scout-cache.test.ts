@@ -14,6 +14,7 @@ import {
 import { withScoutCache, proposeSliceScout } from "./scout-run";
 import type { ScoutResult } from "./scout-schema";
 import { scratchDir } from "@/test/scratch-dir";
+import { scoutContextDecisionsDir } from "@/lib/wiki/store/layout";
 import { type PlanningSlice } from "./planning-slices";
 import {
   MAX_NEARBY_PAGES,
@@ -378,6 +379,23 @@ describe("readScoutCache / writeScoutCache", () => {
     await writeScoutCache(dir, "fresh", result(), { now, maxAgeMs: 1_000, maxEntries: 20 });
     expect((await readdir(dir)).sort()).toEqual(["fresh.json", "unreadable.json"]);
     expect(await readScoutCache(dir, "unreadable")).toBeNull();
+    expect(await readScoutCache(dir, "fresh")).toEqual(result());
+  });
+
+  it("prunes the Scout context decisions under the same budget", async () => {
+    // One decision entry per slice id lives beside the scout entries; a new
+    // slice id each run must not grow it without bound.
+    const now = Date.now();
+    const decisions = scoutContextDecisionsDir(dir);
+    await mkdir(decisions, { recursive: true });
+    for (const [key, age] of [["stale", 10_000], ["older", 300], ["recent", 200], ["newest", 100]] as const) {
+      const path = join(decisions, `${key}.json`);
+      await writeFile(path, "{}", "utf8");
+      await utimes(path, (now - age) / 1_000, (now - age) / 1_000);
+    }
+
+    await writeScoutCache(dir, "fresh", result(), { now, maxAgeMs: 1_000, maxEntries: 2 });
+    expect((await readdir(decisions)).sort()).toEqual(["newest.json", "recent.json"]);
     expect(await readScoutCache(dir, "fresh")).toEqual(result());
   });
 

@@ -179,6 +179,25 @@ export function scoutCacheDir(wikiDir: string): string {
   return join(cacheDir(wikiDir), "scouts");
 }
 
+/**
+ * Scout context decisions: one advisory `<slice>.json` per Planning slice,
+ * nested in a scout cache dir (the one {@link scoutCacheDir} names, or a
+ * caller's own) so the scout cache's prune bounds them under its budget.
+ */
+export function scoutContextDecisionsDir(scoutCache: string): string {
+  return join(scoutCache, "context-decisions");
+}
+
+/** Bounded history of per-Page and batch generation timing reports (ADR-0056). */
+export function generationTimingDir(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "generation-runs");
+}
+
+/** Bounded history of batch-refresh timing reports, kept like generation's. */
+export function refreshTimingDir(wikiDir: string): string {
+  return join(cacheDir(wikiDir), "refresh-runs");
+}
+
 /** Repository identity for the current committed Survey artifact. */
 export function surveyCachePath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "survey.json");

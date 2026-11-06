@@ -25,14 +25,15 @@
  * read-modify-write over a shared manifest.
  */
 
-import { processGlobal } from "@/lib/util/process-global";
 import { createHash } from "node:crypto";
 import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { contentHash } from "@/lib/code/hash";
 import { mapBounded } from "@/lib/util/async";
+import { processGlobal } from "@/lib/util/process-global";
 import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
+import { scoutContextDecisionsDir } from "@/lib/wiki/store/layout";
 import { versionedArtifact } from "@/lib/wiki/store/versioned-artifact";
 import { boundScoutSliceEvidence } from "./planning-slices";
 import type { NearbyPage } from "./nearby-page";
@@ -364,7 +365,10 @@ export async function writeScoutCache(
       await entry.writeSerialized(serialized);
       try {
         if (pruneHookForTests) await pruneHookForTests(dir, key);
-        else await pruneScoutCacheDirectory(dir, key, options);
+        else {
+          await pruneScoutCacheDirectory(dir, key, options);
+          await pruneScoutCacheDirectory(scoutContextDecisionsDir(dir), undefined, options);
+        }
       } catch {
         // Cleanup is advisory. A successful scout result must still be usable
         // when a filesystem race or an injected cleanup failure occurs.

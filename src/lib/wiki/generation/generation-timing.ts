@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
+import { generationTimingDir } from "@/lib/wiki/store/layout";
 import { ensureWikiCacheDir } from "@/lib/wiki/store/wiki-dir-hygiene";
 import type { Agent } from "@/lib/agents/agent";
 
@@ -15,20 +16,21 @@ export function timingReportId(): string {
 }
 
 /**
- * Write one run report to `.cache/<folder>/<id>.json` under the wiki dir and
- * keep only the newest {@link GENERATION_TIMING_HISTORY_LIMIT} in that folder
+ * Write one run report to `<dir>/<id>.json`, a timing folder of the wiki dir's
+ * cache (`generationTimingDir`, `refreshTimingDir`), and keep only the newest
+ * {@link GENERATION_TIMING_HISTORY_LIMIT} in that folder
  * (ADR-0056). Every timed lane — generation, Page refresh — persists through
  * here so they share one retention rule. Best-effort by contract: unwritable
  * telemetry must never discard the work it was observing.
  */
 export async function persistTimingReport(
   wikiDir: string,
-  folder: string,
+  dir: string,
   id: string,
   report: unknown,
 ): Promise<void> {
   try {
-    const dir = join(await ensureWikiCacheDir(wikiDir), folder);
+    await ensureWikiCacheDir(wikiDir);
     await mkdir(dir, { recursive: true });
     await atomicReplace(join(dir, `${id}.json`), JSON.stringify(report, null, 2));
     const files = (await readdir(dir)).filter((name) => /^\d+-[\da-f-]+\.json$/.test(name)).sort().reverse();
@@ -74,7 +76,7 @@ export function createGenerationTiming(input: {
       report.status = status;
       report.elapsedMs = Math.max(0, Math.round(performance.now() - started));
       report.updatedAt = new Date().toISOString();
-      await persistTimingReport(input.wikiDir, "generation-runs", id, report);
+      await persistTimingReport(input.wikiDir, generationTimingDir(input.wikiDir), id, report);
     },
   };
 }
