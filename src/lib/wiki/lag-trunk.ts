@@ -43,11 +43,14 @@ const UNRESOLVED_WALK_LIMIT = 500;
 const WALK_SLACK = 50;
 
 /**
- * The deepest walk read at a basis tip, per (common dir, basis ref). Held as a
- * promise so concurrent reads share one walk rather than racing their own. An
- * entry answers only for its own tip and shallow digest: a moved tip, or a
- * `git fetch --unshallow` or `--deepen` that leaves the tip where it was but
- * changes the line under it, walks again.
+ * The deepest walk read at a basis tip, per (common dir, working directory,
+ * basis ref). The working directory is part of the key because a walk's
+ * touched files are relative to it (the GitPort's one path vocabulary): two
+ * source roots in one clone walk the same commits and name different paths.
+ * Held as a promise so concurrent reads share one walk rather than racing
+ * their own. An entry answers only for its own tip and shallow digest: a moved
+ * tip, or a `git fetch --unshallow` or `--deepen` that leaves the tip where it
+ * was but changes the line under it, walks again.
  */
 type CacheEntry = {
   tip: string;
@@ -205,7 +208,7 @@ async function readHistory(
   const walkOnce = () => git.firstParentHistory(facts.cwd, { tip, limit });
   if (!facts.commonDir) return sliced(await walkOnce(), limit);
 
-  const cacheKey = `${facts.commonDir}\u0000${basis.fullRef}`;
+  const cacheKey = `${facts.commonDir}\u0000${facts.cwd}\u0000${basis.fullRef}`;
   const answers = (entry: CacheEntry | undefined): entry is CacheEntry =>
     entry !== undefined && entry.tip === tip && entry.shallowKey === shallowKey;
   const cached = historyCache.get(cacheKey);

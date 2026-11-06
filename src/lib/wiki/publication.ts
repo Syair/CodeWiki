@@ -801,7 +801,20 @@ async function offTrunkMessage(at: {
     );
   }
   const branch = await at.git.currentBranch(at.cwd);
-  if (!branch || branch === "HEAD") {
+  if (!branch.ok) {
+    // The refusal stands on placement alone; only naming where HEAD is failed,
+    // so neither a branch nor a detached HEAD is claimed, and both remedies
+    // are offered.
+    return (
+      `${words.refusing}: HEAD (${short}) is not on the first-parent history of ${ref} ` +
+      `(trunk "${trunk}"), and ${causeText(branch.cause)} naming the branch it is on. A ` +
+      `commit off that line can be squashed out of existence, and an anchor nothing can ` +
+      `locate cannot support a Lag count (ADR-0040). From a branch: ` +
+      `${words.mergeFirst(trunk)} From a detached HEAD: check out the trunk ` +
+      `(git switch --detach ${ref}), then ${words.there}.`
+    );
+  }
+  if (branch.value === "HEAD") {
     return (
       `${words.refusing}: HEAD is detached at ${short}, which is not on the ` +
       `first-parent history of ${ref} (trunk "${trunk}"). A commit off that line can be ` +
@@ -811,7 +824,7 @@ async function offTrunkMessage(at: {
     );
   }
   return (
-    `${words.refusing}: HEAD is on branch "${branch}", which is not on the ` +
+    `${words.refusing}: HEAD is on branch "${branch.value}", which is not on the ` +
     `first-parent history of ${ref} (trunk "${trunk}"). A branch commit can be squashed ` +
     `out of existence, and an anchor nothing can locate cannot support a Lag count ` +
     `(ADR-0040). ${words.mergeFirst(trunk)}`

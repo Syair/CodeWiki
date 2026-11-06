@@ -50,7 +50,7 @@ function primeHappyPath() {
     cwd: CWD,
     wikiDir: "C:/repo/.codewiki",
   });
-  mocks.headSha.mockResolvedValue("abc123");
+  mocks.headSha.mockResolvedValue({ ok: true, value: "abc123" });
   mocks.ensureRoles.mockResolvedValue([]);
 }
 
@@ -134,7 +134,7 @@ describe("POST /api/categorize", () => {
 
   it("records a refused precondition as a terminal error, not a thrown 409", async () => {
     primeHappyPath();
-    mocks.headSha.mockResolvedValue(null);
+    mocks.headSha.mockResolvedValue({ ok: false, cause: "git-failed" });
 
     expect((await post()).status).toBe(202);
     await vi.waitFor(async () => {

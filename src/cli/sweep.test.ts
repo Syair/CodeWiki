@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { Agent } from "@/lib/agents/agent";
-import { systemGit } from "@/lib/git";
+import { systemGit, type GitPort } from "@/lib/git";
 import type { RefreshPagesOptions, RefreshPagesResult } from "@/lib/wiki/page-refresh";
 import { planBetween } from "@/lib/drift/impact-io";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
@@ -344,9 +344,36 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
     expect(code).toBe(EXIT.refused);
     expect(stderr).toContain("impact analysis failed: boom");
     expect(stdout).toBe("");
-    expect(d.planBetween).toHaveBeenCalledWith(expect.objectContaining({ cwd: repo }), wikiCommit, head);
+    expect(d.planBetween).toHaveBeenCalledWith(
+      expect.objectContaining({ cwd: repo }),
+      wikiCommit,
+      head,
+      undefined,
+      d.git,
+    );
     expect(d.resolveAgent).not.toHaveBeenCalled();
     expect(d.refreshPages).not.toHaveBeenCalled();
+  });
+
+  it("plans the impact through the sweep's own GitPort", async () => {
+    scratch.stubForCodeUnderTest();
+    const ranges: string[] = [];
+    const git: GitPort = {
+      ...systemGit,
+      async changesBetween(cwd, before, after) {
+        ranges.push(`${before}..${after}`);
+        return systemGit.changesBetween(cwd, before, after);
+      },
+    };
+    const d = {
+      ...deps(async () => {
+        throw new Error("no refresh in a dry run");
+      }),
+      git,
+    };
+    const { code } = await sweep(["--since", wikiCommit], d);
+    expect(code).toBe(EXIT.ok);
+    expect(ranges).toEqual([`${wikiCommit}..${head}`]);
   });
 
   it("shows the plan's review list, exclusions, fallback and notes, bounding long lists", async () => {

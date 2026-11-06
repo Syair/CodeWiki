@@ -462,7 +462,7 @@ async function main(): Promise<number> {
     promptTemplateDigest: digestPromptTemplates(await readPromptTemplates(repoRoot)),
     // The CodeWiki doing the documenting, distinct from the anchor, which
     // pins what is documented. COD-211 moves this and leaves the anchor alone.
-    codewikiSha: await systemGit.headSha(repoRoot),
+    codewikiSha: await systemGit.headSha(repoRoot).then((head) => (head.ok ? head.value : null)),
     ...tools.treatment,
     ...(evidence ? { evidence: evidenceTreatment(evidence) } : {}),
     ...(args.routing

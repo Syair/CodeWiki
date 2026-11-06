@@ -1,19 +1,25 @@
 /**
- * Drift from a source root below the repository's top level (a monorepo's
- * `pkg/`), against a real clone.
+ * Drift and Lag from a source root below the repository's top level (a
+ * monorepo's `pkg/`), against a real clone.
  *
  * A Reference names its file relative to the source root, as `ls-files` run
- * there prints it. `git diff` prints paths against the top level unless asked
- * for `--relative`, so a GitPort answering in that vocabulary names no cited
- * path: a hashless Reference into an edited file reads as Fresh, and the dirty
- * selection picks no Page.
+ * there prints it. `git diff` and `git log --name-only` print paths against
+ * the top level unless asked for `--relative`, so a GitPort answering in that
+ * vocabulary names no cited path: a hashless Reference into an edited file
+ * reads as Fresh, the dirty selection picks no Page, and a Page's Lag counts
+ * none of the commits that touched its files.
  */
 
 import { mkdir, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { systemGit, TRUNK_REMOTE_ENV } from "@/lib/git";
-import { _resetPlacementMemoForTests, fixedPlacement } from "@/lib/wiki/evidence-placement";
+import {
+  _resetPlacementMemoForTests,
+  fixedPlacement,
+  openEvidencePlacement,
+} from "@/lib/wiki/evidence-placement";
+import { _resetTrunkOrderCacheForTests, measureWikiLag } from "@/lib/wiki/lag-trunk";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
 import { checkPageDrift } from "./check";
 import { sweepDrift } from "./sweep";
@@ -45,6 +51,7 @@ beforeEach(() => {
   scratch.stubForCodeUnderTest();
   vi.stubEnv(TRUNK_REMOTE_ENV, undefined);
   _resetPlacementMemoForTests();
+  _resetTrunkOrderCacheForTests();
 });
 
 afterEach(() => {
@@ -136,5 +143,54 @@ describe("drift from a source root below the top level", { timeout: 60_000 }, ()
       ok: true,
       value: ["README.md", "pkg/src/auth.ts", "pkg/src/new.ts", "pkg/src/old.ts"],
     });
+
+    // The Lag walk lists every first-parent commit, its files in the same vocabulary.
+    const staged = await commit(top, {}, "c2", T + 2);
+    const tip = await commit(top, { "README.md": "# edited\n" }, "c3", T + 3);
+    expect(await systemGit.firstParentHistory(cwd, { tip })).toMatchObject({
+      ok: true,
+      value: [
+        { sha: tip, files: [] },
+        { sha: staged, files: ["src/auth.ts", "src/new.ts", "src/old.ts"] },
+        { sha, files: ["src/auth.ts", "src/old.ts"] },
+      ],
+    });
+    expect(await systemGit.firstParentHistory(top, { tip })).toMatchObject({
+      ok: true,
+      value: [
+        { sha: tip, files: ["README.md"] },
+        { sha: staged, files: ["pkg/src/auth.ts", "pkg/src/new.ts", "pkg/src/old.ts"] },
+        { sha, files: ["README.md", "pkg/src/auth.ts", "pkg/src/old.ts"] },
+      ],
+    });
+  });
+});
+
+describe("Lag from a source root below the top level", { timeout: 60_000 }, () => {
+  /** The Lag of one Page anchored at `anchor` and citing `file`, measured from `cwd`. */
+  async function lagOf(cwd: string, anchor: string, file: string) {
+    const placement = await openEvidencePlacement({ cwd, wikiDir: join(cwd, ".codewiki") });
+    const measured = await measureWikiLag({
+      placement,
+      pages: [{ key: "page", anchor, files: [file] }],
+    });
+    return measured.lag.get("page");
+  }
+
+  it("counts the trunk commits that touched a cited file", async () => {
+    const { top, cwd, sha } = await packageRepo();
+    await commit(top, { "pkg/src/auth.ts": EDITED }, "edit auth", T + 2);
+    await commit(top, { "README.md": "# edited\n" }, "edit readme", T + 3);
+
+    expect(await lagOf(cwd, sha, "src/auth.ts")).toMatchObject({ kind: "known", commits: 1 });
+  });
+
+  it("walks again for another source root in the same clone", async () => {
+    const { top, cwd, sha } = await packageRepo();
+    await commit(top, { "pkg/src/auth.ts": EDITED }, "edit auth", T + 2);
+
+    // One clone and one basis tip: only the working directory tells the walks apart.
+    expect(await lagOf(top, sha, "pkg/src/auth.ts")).toMatchObject({ kind: "known", commits: 1 });
+    expect(await lagOf(cwd, sha, "src/auth.ts")).toMatchObject({ kind: "known", commits: 1 });
   });
 });

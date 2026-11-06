@@ -46,7 +46,7 @@ export async function repositoryContentKey(
   git: GitPort = systemGit,
   options: RepositoryContentKeyOptions = {},
 ): Promise<string | null> {
-  // The four git views have no data dependency; only the null checks are
+  // The four git views have no data dependency; only the failure checks are
   // ordered, and they read identically either way.
   const [head, dirty, tracked, visible] = await Promise.all([
     git.headSha(cwd),
@@ -54,8 +54,7 @@ export async function repositoryContentKey(
     git.listFiles(cwd),
     git.listFiles(cwd, { untracked: true }),
   ]);
-  if (head === null) return null;
-  if (!dirty.ok) return null;
+  if (!head.ok || !dirty.ok) return null;
   if (tracked === null || visible === null) return null;
   // Matched case-exactly on every platform: a root that misses a path spelled
   // in other case only moves the key, a cache miss, and never hides an edit.
@@ -70,7 +69,7 @@ export async function repositoryContentKey(
       `${path}:${(await workingTreeDigest(cwd, path)) ?? "gone"}`,
     ),
   );
-  return [cwd, head, ...stamps].join("\0");
+  return [cwd, head.value, ...stamps].join("\0");
 }
 
 export type ImportGraphIdentityOptions = {

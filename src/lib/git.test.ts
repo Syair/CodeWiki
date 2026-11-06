@@ -226,9 +226,9 @@ describe("git version", () => {
 });
 
 describe("systemGit", () => {
-  it("headSha returns the short sha, null outside a repo", async () => {
-    expect(await systemGit.headSha(dir)).toMatch(/^[0-9a-f]{7,}$/);
-    expect(await systemGit.headSha(plainDir)).toBeNull();
+  it("headSha returns the short sha, unanswered outside a repo", async () => {
+    expect(valueOf(await systemGit.headSha(dir))).toMatch(/^[0-9a-f]{7,}$/);
+    expect(await systemGit.headSha(plainDir)).toEqual(FAILED);
   });
 
   it("changedFilesSince sees committed and uncommitted changes as posix paths", async () => {
@@ -398,11 +398,11 @@ describe("systemGit trunk operations", () => {
   });
 
   it("reads the checked-out branch, and names a detached HEAD as such", async () => {
-    expect(await systemGit.currentBranch(repo)).toBe("main");
+    expect(await systemGit.currentBranch(repo)).toEqual({ ok: true, value: "main" });
     await git(repo, `checkout -q --detach ${mainTip}`);
-    expect(await systemGit.currentBranch(repo)).toBe("HEAD");
+    expect(await systemGit.currentBranch(repo)).toEqual({ ok: true, value: "HEAD" });
     await git(repo, "checkout -q main");
-    expect(await systemGit.currentBranch(plainDir)).toBeNull();
+    expect(await systemGit.currentBranch(plainDir)).toEqual(FAILED);
   });
 
   it("firstParentHistory walks only the trunk line, newest first, with touched files", async () => {
@@ -1768,7 +1768,7 @@ describe("createFakeGit commit graph", () => {
   it("derives lines, ancestry, reachability and refs from the one graph", async () => {
     const fake = createFakeGit({ graph: graphFixture() });
 
-    expect(await fake.headSha("/repo")).toBe(m3.slice(0, 7));
+    expect(await fake.headSha("/repo")).toEqual({ ok: true, value: m3.slice(0, 7) });
     expect(await fake.headFullSha("/repo")).toEqual({ ok: true, value: m3 });
     const line = valueOf(await fake.firstParentLine("/repo", m3));
     expect(line.commits).toEqual([m3, m2, m1, r]);
@@ -1788,7 +1788,7 @@ describe("createFakeGit commit graph", () => {
       value: new Map([["refs/heads/main", m3]]),
     });
     expect(await fake.localBranchExists("/repo", "feature")).toEqual({ ok: true, value: true });
-    expect(await fake.currentBranch("/repo")).toBe("main");
+    expect(await fake.currentBranch("/repo")).toEqual({ ok: true, value: "main" });
     expect(await fake.gitVersion()).toMatchObject({ major: 2, minor: 45, patch: 0 });
   });
 
@@ -1872,7 +1872,7 @@ describe("createFakeGit commit graph", () => {
 
     expect(await fake.firstParentLine("/repo", m3)).toEqual(TIMED_OUT);
     expect(await fake.reachableCommits("/repo")).toEqual(TIMED_OUT);
-    expect(await fake.headSha("/repo")).toBeNull();
+    expect(await fake.headSha("/repo")).toEqual(TIMED_OUT);
     expect(await fake.fetchedSince("/repo", "origin/main", 0, { atSha: m2 })).toEqual(TIMED_OUT);
     expect(await fake.isAncestor("/repo", r, m3)).toEqual({ ok: true, value: true });
   });

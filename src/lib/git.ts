@@ -34,13 +34,12 @@
  *   - one path vocabulary: every path the port takes or answers is relative
  *     to `cwd`, the source root, in posix spelling, which is how `ls-files`
  *     prints paths and how frontmatter References and the routing map store
- *     them. Diffs run under `--relative` and blob reads name `<sha>:./<path>`,
- *     so a source root below the repository's top level (a monorepo's
- *     package) compares like with like, and what lies outside it is not
- *     listed. A caller that needs the whole work tree asks at its top level
- *     ({@link GitPort.showToplevel}). The one exception is
- *     {@link TrunkCommit.files}, which the Lag walk reads against the top
- *     level.
+ *     them. Diffs and the Lag walk run under `--relative` and blob reads name
+ *     `<sha>:./<path>`, so a source root below the repository's top level (a
+ *     monorepo's package) compares like with like, and what lies outside it
+ *     is not listed. A caller that needs the whole work tree asks at its top
+ *     level ({@link GitPort.showToplevel}), and a caller that memoizes an
+ *     answer per clone keys it on `cwd` as well.
  */
 
 import { execFile as execFileCb } from "node:child_process";
@@ -494,8 +493,12 @@ function promisorFilters(entries: Array<[string, string | null]>): string[] {
 /* ------------------------------------------------------------------------- */
 
 export interface GitPort {
-  /** Short HEAD sha; null when `cwd` has no usable git repo. */
-  headSha(cwd: string): Promise<string | null>;
+  /**
+   * Short HEAD sha. Unanswered when `cwd` is in no repository git will open,
+   * HEAD is unborn, or git did not answer in time: a refusal that reads
+   * "no HEAD commit" must not be what a timeout says.
+   */
+  headSha(cwd: string): Promise<GitAnswer<string>>;
   /**
    * HEAD's full sha (`rev-parse --verify HEAD`): the commit a read places
    * evidence against. An unborn HEAD fails like any other git failure.
@@ -648,11 +651,12 @@ export interface GitPort {
    */
   listFilesWithShas(cwd: string): Promise<Map<string, string | null> | null>;
   /**
-   * The checked-out branch name; the literal `"HEAD"` when detached, null on
-   * any git failure. Used to name the branch back to a caller whose write was
-   * refused for being off the **Trunk** (ADR-0040).
+   * The checked-out branch name; the literal `"HEAD"` when detached,
+   * unanswered when git could not say. Used to name the branch back to a
+   * caller whose write was refused for being off the **Trunk** (ADR-0040),
+   * which must not call a HEAD detached because git failed to name its branch.
    */
-  currentBranch(cwd: string): Promise<string | null>;
+  currentBranch(cwd: string): Promise<GitAnswer<string>>;
   /**
    * Whether `refs/heads/<branch>` resolves locally; unanswered when git could
    * not say. Trunk resolution tells the two apart: a branch it could not
@@ -811,7 +815,11 @@ export type TrunkCommit = {
   sha: string;
   /** Commit timestamp, epoch milliseconds. */
   committedAt: number;
-  /** Posix paths this commit touched, relative to the repository's top level. */
+  /**
+   * Posix paths this commit touched below `cwd`, relative to it. A commit
+   * that touched nothing there is still listed, with none: it still holds its
+   * position in the order.
+   */
   files: string[];
 };
 
@@ -1067,8 +1075,10 @@ export function mainCheckoutOf(commonDir: string): string | null {
 /** The real adapter: spawns `git` in the target codebase. */
 export const systemGit: GitPort = {
   async headSha(cwd) {
-    const out = await run(cwd, ["rev-parse", "--short", "HEAD"]);
-    return out?.trim() || null;
+    const result = await runGit(cwd, ["rev-parse", "--short", "HEAD"]);
+    if (!result.ok) return unanswered(result);
+    const sha = result.stdout.trim();
+    return sha ? answered(sha) : GIT_FAILED;
   },
 
   async headFullSha(cwd) {
@@ -1327,8 +1337,10 @@ export const systemGit: GitPort = {
   },
 
   async currentBranch(cwd) {
-    const out = await run(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
-    return out?.trim() || null;
+    const result = await runGit(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]);
+    if (!result.ok) return unanswered(result);
+    const branch = result.stdout.trim();
+    return branch ? answered(branch) : GIT_FAILED;
   },
 
   async localBranchExists(cwd, branch) {
@@ -1359,6 +1371,7 @@ export const systemGit: GitPort = {
       "--first-parent",
       "--diff-merges=first-parent",
       "--name-only",
+      "--relative",
       "--no-renames",
       "--format=%x00%H%x1f%ct",
       ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),

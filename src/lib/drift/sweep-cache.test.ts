@@ -8,6 +8,7 @@ import { _clearSweepCache } from "./sweep-cache";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { GIT_FAILED } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
 import {
   fixedPlacement,
@@ -428,7 +429,7 @@ describe("checkAllPagesDetailedCached", { timeout: 20_000 }, () => {
     const git: GitPort = {
       ...fake,
       async headSha() {
-        return null;
+        return GIT_FAILED;
       },
       async changedFilesSince(cwd, since) {
         asked.push(since);
