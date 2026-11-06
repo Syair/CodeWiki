@@ -130,9 +130,13 @@ describe("committing a reviewed proposal", () => {
 
   it("classifies the result from the graph it already validated, not a second read", async () => {
     const proposal = await preview();
-    coverage.buildCoverageGraph.mockClear();
+    // Any read after the one the token is checked against sees a repository
+    // that has grown one more, unmapped, file.
+    const grown = graph();
+    grown.report.files.push({ path: "src/c.ts", tier: "unmapped", documentedBy: [], area: null });
+    coverage.buildCoverageGraph.mockResolvedValueOnce(graph()).mockResolvedValue(grown);
 
-    await commitAreaRefresh({
+    const committed = await commitAreaRefresh({
       cwd,
       wikiDir,
       strategy: "assign",
@@ -141,7 +145,7 @@ describe("committing a reviewed proposal", () => {
       git,
     });
 
-    expect(coverage.buildCoverageGraph).toHaveBeenCalledTimes(1);
+    expect(committed).toMatchObject({ ok: true, afterUnmapped: 0, coverage: { files: 2 } });
   });
 
   it("reads the token's graph through the git port the write is given", async () => {
