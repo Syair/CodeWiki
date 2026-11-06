@@ -4,153 +4,153 @@
  * they were served under, the Lag figures and the header name one set of
  * refs. A second read of HEAD, or a Lag pass that resolved its own trunk, could
  * each land on a commit the others never saw.
+ *
+ * The route runs whole over a real temp wiki. Two seams are stubbed: the app's
+ * WikiTarget (it reads the machine-local project registry) and git, through
+ * the fake GitPort, so a clone's history is declared rather than built.
  */
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { systemGit } from "@/lib/git";
-import type { PageDriftDetail } from "@/lib/drift/check";
-import { fixedPlacement, type TrunkBasis } from "@/lib/wiki/placement/evidence-placement";
-import { lagUnknown } from "@/lib/wiki/freshness/lag";
-import { UNPLACED } from "@/lib/wiki/placement/placement-summary";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import type { GitPort } from "@/lib/git";
+import { answered } from "@/lib/git-internal";
+import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
+import { scratchDir } from "@/test/scratch-dir";
+import { writePage } from "@/test/page-file";
 
-const deps = vi.hoisted(() => ({
-  resolveTarget: vi.fn(),
-  sweepDrift: vi.fn(),
-  measureWikiLag: vi.fn(),
-  readTrunkBasis: vi.fn(),
-  dashboard: vi.fn(() => null),
+const state = vi.hoisted(() => ({
+  target: { cwd: "", wikiDir: "" },
+  git: null as unknown as GitPort,
 }));
 
-vi.mock("@/lib/wiki/store/target", () => ({ resolveAppWikiTarget: deps.resolveTarget }));
-vi.mock("@/lib/wiki/freshness/sweep", () => ({ sweepDrift: deps.sweepDrift }));
-vi.mock("@/lib/wiki/freshness/lag-trunk", () => ({
-  measureWikiLag: deps.measureWikiLag,
-  readTrunkBasis: deps.readTrunkBasis,
+vi.mock("@/lib/wiki/store/target", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/store/target")>()),
+  resolveAppWikiTarget: async () => state.target,
 }));
-vi.mock("@/lib/wiki/reader/page-graph", () => ({
-  checkPageGraph: vi.fn(async () => ({ dangling: [], orphans: [] })),
-}));
-vi.mock("@/lib/wiki/store/format-health", () => ({ checkAllPagesFormat: vi.fn(async () => []) }));
-vi.mock("@/lib/wiki/store/wiki-index", () => ({ loadWikiPagesCached: vi.fn(async () => []) }));
-vi.mock("@/lib/wiki/placement/policy", () => ({
-  resolveFreshnessThresholds: vi.fn(async () => ({ staleRatio: 0.5, lag: 40 })),
-}));
-vi.mock("@/components/wiki/drift-dashboard", () => ({ DriftDashboard: deps.dashboard }));
-vi.mock("@/lib/wiki/store/page-location-server", () => ({ effectiveWikiLabelBase: vi.fn(() => ".codewiki") }));
+vi.mock("@/lib/git", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/git")>();
+  // Every method reads the case's fake at call time.
+  const systemGit = new Proxy({} as GitPort, {
+    get: (_, method: keyof GitPort) => state.git[method],
+  });
+  return { ...actual, systemGit };
+});
 
-import DriftPage from "./page";
+const { default: DriftPage } = await import("./page");
+const { _resetPlacementMemoForTests } = await import("@/lib/wiki/placement/evidence-placement");
+const { _resetTrunkOrderCacheForTests } = await import("@/lib/wiki/freshness/lag-trunk");
 
-const HEAD = "1234567890abcdef1234567890abcdef12345678";
-const TIP = "abcdef0123456789abcdef0123456789abcdef01";
+const c1 = "c1".repeat(20);
+const c2 = "c2".repeat(20);
+const c3 = "c3".repeat(20);
+const CITED = "src/a.ts";
 
-const basis: TrunkBasis = {
-  trunk: "main",
-  kind: "tracking",
-  ref: "origin/main",
-  fullRef: "refs/remotes/origin/main",
-  tip: TIP,
-  unpushed: null,
-  label: `origin/main@${TIP.slice(0, 12)}`,
+/** c1 ─ c2 ─ c3, each touching the cited file; main and HEAD at c3. */
+function clone(): FakeCommitGraph {
+  return {
+    commits: [
+      { sha: c1, files: [CITED], committedAt: 1_000 },
+      { sha: c2, parents: [c1], files: [CITED], committedAt: 2_000 },
+      { sha: c3, parents: [c2], files: [CITED], committedAt: 3_000 },
+    ],
+    refs: { "refs/heads/main": c3 },
+    head: c3,
+    gitVersion: "git version 2.45.0",
+  };
+}
+
+function git(graph: FakeCommitGraph | null): GitPort {
+  return createFakeGit({
+    ...(graph ? { graph } : {}),
+    changedFiles: [],
+    dirtyFiles: [],
+    files: [CITED],
+  });
+}
+
+type DashboardProps = {
+  headSha: string | null;
+  trunk: { label: string } | null;
+  basisFailure: string | null;
+  pages: { slug: string; verdict: { lag: { kind: string; commits?: number } } }[];
 };
 
-const row: PageDriftDetail = {
-  id: "PAGE_A",
-  slug: "a",
-  title: "A",
-  type: "module",
-  role: "content",
-  generated_at_sha: "abcdef0",
-  verified_at_sha: null,
-  state: "fresh",
-  refs: [],
-  placement: UNPLACED,
-};
+async function dashboardProps(): Promise<DashboardProps> {
+  return ((await DriftPage()) as { props: DashboardProps }).props;
+}
 
-afterEach(() => {
-  vi.clearAllMocks();
-  vi.restoreAllMocks();
+beforeEach(async () => {
+  _resetPlacementMemoForTests();
+  _resetTrunkOrderCacheForTests();
+  vi.stubEnv("CODEWIKI_TRUNK_REMOTE", "");
+  const cwd = await scratchDir("drift-route-");
+  state.target = { cwd, wikiDir: join(cwd, ".codewiki") };
+  await mkdir(join(cwd, "src"), { recursive: true });
+  await writeFile(join(cwd, CITED), "export const a = 1;\n", "utf8");
+  await writePage(
+    "alpha",
+    [
+      "---",
+      "id: ALPHA",
+      "title: Alpha",
+      "type: module",
+      `generated_at_sha: ${c1}`,
+      "references:",
+      "  - kind: file",
+      `    path: ${CITED}`,
+      "---",
+      "",
+      "# Alpha",
+      "",
+    ].join("\n"),
+    { wikiDir: state.target.wikiDir },
+  );
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(state.target.cwd, { recursive: true, force: true });
 });
 
 describe("DriftPage", () => {
   it("takes HEAD, Lag and the basis label from the placement the sweep opened", async () => {
-    const headSha = vi.spyOn(systemGit, "headSha");
-    const placement = fixedPlacement(undefined, { cwd: "/repo", head: HEAD, basis });
-    const order = { trunk: "main", basis, tip: TIP, commits: [], position: new Map(), truncated: false };
-    const reading = { trunk: "main", ref: basis.ref, label: basis.label, tip: TIP };
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.sweepDrift.mockResolvedValue({ ok: true, paths: [], pages: [row], placement });
-    deps.measureWikiLag.mockResolvedValue({
-      order,
-      lag: new Map([["a", { kind: "known", commits: 3, spanMs: 0, anchoredAt: 1 }]]),
-      basis,
-      failure: null,
-    });
-    deps.readTrunkBasis.mockResolvedValue(reading);
+    // A second rev-parse would see a newer commit than the one placement read.
+    state.git = { ...git(clone()), headSha: async () => answered("f".repeat(40)) };
 
-    const result = (await DriftPage()) as { props: Record<string, unknown> };
+    const props = await dashboardProps();
 
-    expect(deps.measureWikiLag).toHaveBeenCalledWith({
-      placement,
-      pages: [{ key: "a", anchor: "abcdef0", files: [] }],
-    });
-    expect(deps.readTrunkBasis).toHaveBeenCalledWith(placement, order);
-    // HEAD as placement read it, never a second probe that could see a newer commit.
-    expect(headSha).not.toHaveBeenCalled();
-    expect(result.props).toMatchObject({
-      headSha: HEAD.slice(0, 12),
-      trunk: reading,
-      basisFailure: null,
-      pages: [expect.objectContaining({ slug: "a", verdict: expect.objectContaining({ lag: expect.objectContaining({ commits: 3 }) }) })],
-    });
+    expect(props.headSha).toBe(c3.slice(0, 12));
+    expect(props.trunk?.label).toBe(`main@${c3.slice(0, 12)}`);
+    expect(props.basisFailure).toBeNull();
+    expect(props.pages).toEqual([
+      expect.objectContaining({
+        slug: "alpha",
+        // c2 and c3 touched the cited file after the anchor, c1.
+        verdict: expect.objectContaining({ lag: expect.objectContaining({ kind: "known", commits: 2 }) }),
+      }),
+    ]);
   });
 
-  it("counts no Lag and names no HEAD or basis when the sweep itself failed", async () => {
-    // No sweep, no placement: nothing may resolve a trunk or probe HEAD of its own.
-    const headSha = vi.spyOn(systemGit, "headSha");
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.sweepDrift.mockResolvedValue({ ok: false, code: "no-git", message: "git is unavailable." });
+  it("counts no Lag and names no HEAD or basis when git cannot answer", async () => {
+    state.git = git(null);
 
-    const result = (await DriftPage()) as { props: Record<string, unknown> };
+    const props = await dashboardProps();
 
-    expect(deps.measureWikiLag).not.toHaveBeenCalled();
-    expect(deps.readTrunkBasis).not.toHaveBeenCalled();
-    expect(headSha).not.toHaveBeenCalled();
-    expect(result.props).toMatchObject({ headSha: null, trunk: null, pages: [] });
-  });
-
-  it("names no HEAD and no basis when placement could read neither", async () => {
-    const placement = fixedPlacement();
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.sweepDrift.mockResolvedValue({ ok: true, paths: [], pages: [], placement });
-    deps.measureWikiLag.mockResolvedValue({ order: null, lag: new Map(), basis: null, failure: null });
-    deps.readTrunkBasis.mockResolvedValue(null);
-
-    const result = (await DriftPage()) as { props: Record<string, unknown> };
-
-    expect(deps.readTrunkBasis).toHaveBeenCalledWith(placement, null);
-    expect(result.props).toMatchObject({ headSha: null, trunk: null, basisFailure: null, pages: [] });
+    expect(props).toMatchObject({ headSha: null, trunk: null });
+    expect(props.pages.every((page) => page.verdict.lag.kind !== "known")).toBe(true);
   });
 
   it("hands the strip why there is no basis, in Lag's own words", async () => {
     // A CODEWIKI_TRUNK_REMOTE naming a remote this clone lacks: the fix is to
     // correct the variable, which "no Trunk history" alone would never say.
-    const configError =
-      "CODEWIKI_TRUNK_REMOTE names the remote \"upstream\", but this clone has no " +
-      "refs/remotes/upstream/main. Fetch that remote, or unset CODEWIKI_TRUNK_REMOTE.";
-    const failure = lagUnknown("no-trunk", { configError });
-    const placement = fixedPlacement(undefined, { cwd: "/repo", head: HEAD });
-    deps.resolveTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
-    deps.sweepDrift.mockResolvedValue({ ok: true, paths: [], pages: [row], placement });
-    deps.measureWikiLag.mockResolvedValue({
-      order: null,
-      lag: new Map([["a", failure]]),
-      basis: null,
-      failure,
-    });
-    deps.readTrunkBasis.mockResolvedValue(null);
+    vi.stubEnv("CODEWIKI_TRUNK_REMOTE", "upstream");
+    state.git = git(clone());
 
-    const result = (await DriftPage()) as { props: Record<string, unknown> };
+    const props = await dashboardProps();
 
-    expect(result.props).toMatchObject({ trunk: null, basisFailure: failure.reason });
-    expect(failure.reason).toContain(configError);
+    expect(props.trunk).toBeNull();
+    expect(props.basisFailure).toContain(
+      'CODEWIKI_TRUNK_REMOTE names the remote "upstream", but this clone has no refs/remotes/upstream/main.',
+    );
   });
 });
