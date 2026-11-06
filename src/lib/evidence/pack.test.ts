@@ -2,12 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_EVIDENCE_CONFIG,
   compareCandidates,
-  estimateTokens,
   evidencePackSummary,
   resolveEvidenceConfig,
   scoreCandidate,
   selectEvidencePack,
-  truncateToTokens,
   type EvidenceCandidate,
 } from "./pack";
 
@@ -103,7 +101,7 @@ describe("selectEvidencePack", () => {
     const [item] = pack.items;
     expect(item.form).toBe("truncated");
     expect(item.tokens).toBeLessThanOrEqual(200);
-    expect(item.fullTokens).toBe(estimateTokens(body, 4));
+    expect(item.fullTokens).toBe(995); // 3979 characters at 4 per token
     expect(body.startsWith(item.text)).toBe(true);
     expect(body[item.text.length]).toBe("\n");
     expect(item.reason).toMatch(/truncated \d+→\d+ tokens/);
@@ -142,7 +140,6 @@ describe("selectEvidencePack", () => {
     // 38 tokens in, the last line break in the second half of the room.
     const paragraphs = `${"abc ".repeat(37)}abc\n\n${words(200)}`;
     const config = { budgetTokens: 120, minPartialTokens: 64 };
-    expect(estimateTokens(truncateToTokens(paragraphs, 70, 4), 4)).toBe(38);
     const pack = selectEvidencePack({
       task,
       revision,
@@ -294,17 +291,26 @@ describe("scoring", () => {
   });
 });
 
-describe("truncateToTokens", () => {
-  it("returns text that fits unchanged", () => {
-    expect(truncateToTokens("short", 10, 4)).toBe("short");
+describe("truncation of an item larger than the room left", () => {
+  /** The one item a `budgetTokens` pack keeps of `text`, with no partial floor. */
+  const only = (text: string, budgetTokens: number) =>
+    selectEvidencePack({
+      task,
+      revision,
+      candidates: [candidate("t#0", 0.9, text)],
+      config: { budgetTokens, minPartialTokens: 1 },
+    }).items[0];
+
+  it("keeps text that fits unchanged", () => {
+    expect(only("short", 10)).toMatchObject({ form: "full", text: "short" });
   });
 
   it("cuts at a word when no line break is near", () => {
-    expect(truncateToTokens("alpha beta gamma delta", 3, 4)).toBe("alpha beta");
+    expect(only("alpha beta gamma delta", 3)).toMatchObject({ form: "truncated", text: "alpha beta" });
   });
 
   it("hard-cuts text with no break in its second half", () => {
-    expect(truncateToTokens("x".repeat(100), 5, 4)).toBe("x".repeat(20));
+    expect(only("x".repeat(100), 5)).toMatchObject({ form: "truncated", text: "x".repeat(20) });
   });
 });
 

@@ -239,7 +239,7 @@ export function resolveEvidenceConfig(
   };
 }
 
-export function estimateTokens(text: string, charsPerToken: number): number {
+function estimateTokens(text: string, charsPerToken: number): number {
   return Math.ceil(text.length / charsPerToken);
 }
 
@@ -326,7 +326,7 @@ export function compareCandidates(
  * else the last space, in its second half. A cut never lands inside a word
  * when it can avoid it, and never leaves more than the budget.
  */
-export function truncateToTokens(text: string, tokens: number, charsPerToken: number): string {
+function truncateToTokens(text: string, tokens: number, charsPerToken: number): string {
   const limit = Math.max(0, tokens * charsPerToken);
   if (text.length <= limit) return text;
   const head = text.slice(0, limit);

@@ -94,14 +94,7 @@ describe("parseManifest", () => {
   });
 
   it("names the offending field in the error", () => {
-    let message = "";
-    try {
-      parseManifest(VALID.replace("version: 1", "version: 2"));
-    } catch (err) {
-      message = (err as Error).message;
-    }
-
-    expect(message).toContain("version");
+    expect(() => parseManifest(VALID.replace("version: 1", "version: 2"))).toThrow(/version/);
   });
 
   it("reports malformed YAML as a manifest error, not a raw parser crash", () => {

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { LruMap } from "@/lib/util/memo";
 import { selectEvidencePack } from "./pack";
 import {
   HASHED_SUBWORD_EMBEDDER,
@@ -204,17 +203,16 @@ describe("hybrid", () => {
     expect(semanticIndex(corpus, { ...HASHED_SUBWORD_EMBEDDER, version: 2 }, cache).built).toBe(true);
   });
 
-  it("keeps at most INDEX_CACHE_MAX indexes, evicting the least recently used", () => {
-    const cache: SemanticIndexCache = new LruMap(INDEX_CACHE_MAX);
-    const at = (digest: string) => semanticIndex({ ...corpus, digest }, HASHED_SUBWORD_EMBEDDER, cache).built;
+  it("keeps at most INDEX_CACHE_MAX indexes by default, evicting the least recently used", () => {
+    // The process-wide default cache; digests unique to this test.
+    const at = (digest: string) => semanticIndex({ ...corpus, digest: `lru-${digest}` }).built;
     for (let i = 1; i <= INDEX_CACHE_MAX; i += 1) expect(at(`d${i}`)).toBe(true);
     // Reusing d1 makes d2 the least recently used, so a new digest evicts d2.
     expect(at("d1")).toBe(false);
     expect(at("new")).toBe(true);
-    expect(cache.size).toBe(INDEX_CACHE_MAX);
     expect(at("d1")).toBe(false);
+    expect(at("d3")).toBe(false);
     expect(at("d2")).toBe(true);
-    expect(cache.size).toBe(INDEX_CACHE_MAX);
   });
 
   it("records the index it used, and keeps cache warmth out of the pack's identity", () => {

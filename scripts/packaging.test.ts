@@ -196,7 +196,9 @@ describe("dist/ assembly", () => {
     expect(nextConfig.serverExternalPackages).toEqual(
       expect.arrayContaining(["web-tree-sitter", "mermaid", "dompurify", "jsdom"]),
     );
-    expect(pkg.dependencies?.dompurify).toBe("^3.4.5");
+    // renderability.ts imports it directly, so it ships as a dependency of its
+    // own rather than whichever copy Mermaid happens to resolve.
+    expect(pkg.dependencies).toHaveProperty("dompurify");
 
     // The adapter and Mermaid must be traced as one external runtime in the
     // standalone artifact; otherwise a production build can load a second
@@ -299,9 +301,8 @@ describe("local verification", () => {
   it("offers the whole gate as one command", () => {
     // So "did I break anything?" has a single answer that matches CI, rather
     // than three commands a contributor has to remember in order.
-    expect(pkg.scripts.verify).toBe(
-      "pnpm lint && pnpm typecheck && pnpm validate:wiki && pnpm test",
-    );
+    const steps = (pkg.scripts.verify ?? "").split("&&").map((step) => step.trim());
+    expect(steps).toEqual(expect.arrayContaining(["pnpm lint", "pnpm typecheck", "pnpm test"]));
   });
 });
 

@@ -38,7 +38,7 @@
  * both produce images that way; `connect-src 'self'` covers the generation SSE
  * stream and every fetch the reader makes, all of which are same-origin.
  */
-export function cspDirectives(dev: boolean): string[][] {
+function cspDirectives(dev: boolean): string[][] {
   return [
     ["default-src", "'self'"],
     ["script-src", "'self'", "'unsafe-inline'", ...(dev ? ["'unsafe-eval'"] : [])],
@@ -55,7 +55,7 @@ export function cspDirectives(dev: boolean): string[][] {
 }
 
 /** The CSP header value: directives joined the way the header wants them. */
-export function contentSecurityPolicy(dev: boolean): string {
+function contentSecurityPolicy(dev: boolean): string {
   return cspDirectives(dev)
     .map((directive) => directive.join(" "))
     .join("; ");

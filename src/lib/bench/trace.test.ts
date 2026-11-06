@@ -6,7 +6,6 @@ import { decideAskRoute, FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask/ask-rou
 import { evidencePackSummary, selectEvidencePack } from "@/lib/evidence/pack";
 
 import {
-  MAX_TRACE_EVENTS,
   TRACE_SCHEMA_VERSION,
   caseStats,
   compareRuns,
@@ -115,7 +114,10 @@ describe("createTraceRecorder", () => {
   });
 
   it("defaults to a cap far above a real run", () => {
-    expect(MAX_TRACE_EVENTS).toBeGreaterThanOrEqual(1000);
+    const recorder = createTraceRecorder();
+    const events = apiTrial(Array.from({ length: 1000 }, (_, i) => `src/f${i}.ts`));
+    events.forEach((e) => recorder.record(e));
+    expect(recorder.events()).toEqual(events);
   });
 });
 

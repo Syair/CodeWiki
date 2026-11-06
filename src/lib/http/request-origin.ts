@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-export const LOCAL_TOKEN_HEADER = "x-codewiki-local-token";
+const LOCAL_TOKEN_HEADER = "x-codewiki-local-token";
 
 function forbidden(): Response {
   return Response.json(

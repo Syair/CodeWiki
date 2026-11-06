@@ -41,7 +41,7 @@ export const TRACE_SCHEMA_VERSION = 1;
  * The frozen baseline's worst case is 25 rounds of a few tool calls each, so
  * this bounds a runaway loop's file without touching a real run.
  */
-export const MAX_TRACE_EVENTS = 2_000;
+const MAX_TRACE_EVENTS = 2_000;
 
 type AgentStep = AgentTraceEvent & { invocation: number };
 
