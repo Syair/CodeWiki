@@ -215,28 +215,31 @@ type GetSourceResult =
       ok: true;
       window: SourceWindow;
       /** Pages that cite this file, from the routing map's reverse index. */
-      citedBy: { slug: string; title: string }[];
+      citedBy: { id: string; slug: string; title: string }[];
     }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
 /**
  * Open a **Source window** (CONTEXT.md) on the target codebase — the read of
- * *current* source, the second adapter over `openSourceWindow`. The safety
+ * *current* source, the one composition over `openSourceWindow` every
+ * binding reads it by (the Live endpoint, `/api/source`). The safety
  * invariants (containment inside `cwd`, the extension allowlist, byte/line
  * caps) live behind that seam and cannot be skipped here; this operation
- * composes only the reverse-index `citedBy`. No Shiki — the window is raw
+ * composes only the reverse-index `citedBy`, leaving out `excludeSlug` (the
+ * Page the reader opened the window from). No Shiki — the window is raw
  * text, per the transport-neutral contract.
  */
 export async function getSourceOp(
   target: WikiTarget,
   req: SourceWindowRequest,
+  opts: { excludeSlug?: string | null } = {},
 ): Promise<GetSourceResult> {
   const result = await openSourceWindow(req, { cwd: target.cwd });
   if (!result.ok) return result;
   return {
     ok: true,
     window: result.window,
-    citedBy: await citingPagesFor(target.wikiDir, result.window.path),
+    citedBy: await citingPagesFor(target.wikiDir, result.window.path, opts.excludeSlug ?? null),
   };
 }
 

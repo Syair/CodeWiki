@@ -1,16 +1,15 @@
 /**
- * GET /api/source — the HTTP adapter over the Source window seam
- * (`@/lib/source/window`). The window itself (containment, allowlist, caps,
- * symbol anchoring) lives behind that seam; this route owns only what is
- * HTTP-and-reader-specific: query decoding, Shiki per-line
- * HTML, and the reverse-index `citedBy` composition.
+ * GET /api/source — the HTTP adapter over the Source window operation
+ * (`getSourceOp`, the one the Live endpoint binds). The window itself
+ * (containment, allowlist, caps, symbol anchoring) and its `citedBy` live
+ * behind that seam; this route owns only what is HTTP-and-reader-specific:
+ * query decoding, Shiki per-line HTML, and the editor link.
  */
 
 import { NextResponse } from "next/server";
 import { resolve } from "node:path";
-import { citingPagesFor } from "@/lib/wiki/store/routing-map";
+import { getSourceOp } from "@/lib/wiki/operations/operations";
 import {
-  openSourceWindow,
   parseLineRange,
   SOURCE_EXTENSIONS,
   sourceWindowOutcome,
@@ -109,32 +108,26 @@ export async function GET(req: Request) {
     const path = url.searchParams.get("path");
     if (!path) return jsonError("Missing path", 400);
 
-    const { cwd, wikiDir } = await requireProjectTarget({
-      cwd: url.searchParams.get("cwd") ?? undefined,
-    });
-    const result = await openSourceWindow(
+    const target = await requireProjectTarget();
+    const result = await getSourceOp(
+      target,
       {
         path,
         symbol: url.searchParams.get("symbol") ?? undefined,
         lines: parseLineRange(url.searchParams.get("lines")),
       },
-      { cwd },
+      { excludeSlug: url.searchParams.get("from") },
     );
     if (!result.ok) {
       return jsonError(result.message, HTTP_STATUS[sourceWindowOutcome(result.code)]);
     }
 
     const w = result.window;
-    const [linesHtml, citers] = await Promise.all([
-      highlightLines(w.body, w.ext),
-      citingPagesFor(wikiDir, w.path, url.searchParams.get("from")),
-    ]);
-
     const body: SourceWireResponse = {
       ...w,
-      editorUri: vscodeFileUri(resolve(cwd, w.path), w.symbolLine),
-      linesHtml,
-      citedBy: citers,
+      editorUri: vscodeFileUri(resolve(target.cwd, w.path), w.symbolLine),
+      linesHtml: await highlightLines(w.body, w.ext),
+      citedBy: result.citedBy,
     };
     return NextResponse.json(body);
   }, `api/source`);
