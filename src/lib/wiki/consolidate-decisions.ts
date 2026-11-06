@@ -1,3 +1,4 @@
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { judgeCandidates, type CandidateVerdict, type JudgeOutcome } from "./consolidate-judge";
 import type { EnrichedProposal } from "./consolidate";
@@ -35,7 +36,7 @@ export async function reviewConsolidation(input: {
   const settings = input.settings ?? await readDecisionSettings();
   const mode = settings.tasks.consolidation;
   const candidates = judgeCandidates(input.proposal);
-  if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
+  if (input.signal?.aborted) return { ok: false, error: CANCELLED_MESSAGE };
   if (mode === "off" || candidates.length === 0) {
     return candidates.length ? input.fallback() : { ok: true, verdicts: [] };
   }
@@ -47,7 +48,7 @@ export async function reviewConsolidation(input: {
     decisionMs: 0, totalMs: 0, baseline: "not-run",
   };
   const baseline = async (): Promise<JudgeOutcome> => {
-    if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
+    if (input.signal?.aborted) return { ok: false, error: CANCELLED_MESSAGE };
     try {
       const outcome = await input.fallback();
       report.baseline = outcome.ok ? "completed" : "failed";
@@ -148,7 +149,7 @@ export async function reviewConsolidation(input: {
     }
   }
   if (input.signal?.aborted) {
-    outcome = { ok: false, error: "Cancelled" };
+    outcome = { ok: false, error: CANCELLED_MESSAGE };
     report.outcome = "cancelled";
     report.reason = "cancelled";
     report.avoidedAgentCalls = 0;

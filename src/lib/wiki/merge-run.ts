@@ -16,6 +16,7 @@
  * attribution are deterministic in code on both paths.
  */
 
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import type { Agent } from "@/lib/agents/agent";
 import { z } from "zod";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
@@ -338,7 +339,7 @@ export async function mergeScoutProposals(input: {
   maxAttempts?: number;
   onValidationRetry?: () => void;
 }): Promise<ScoutMergeResult> {
-  if (input.signal?.aborted) return { ok: false, error: "Cancelled" };
+  if (input.signal?.aborted) return { ok: false, error: CANCELLED_MESSAGE };
   const pageBudget = Math.max(1, input.pageBudget ?? DEFAULT_PAGE_BUDGET);
   const totalCandidates = input.scouts.reduce((n, s) => n + s.candidates.length, 0);
   if (totalCandidates === 0) return { ok: true, pages: [], hiddenByDecisions: 0 };
