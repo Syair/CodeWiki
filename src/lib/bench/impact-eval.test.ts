@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { planImpact, resolveImpactPolicy, type ImpactPlan, type SelectedPage } from "@/lib/drift/impact";
+import { planImpact, resolveImpactPolicy, type ImpactPlan, type SelectedPage } from "@/lib/wiki/freshness/impact";
 import { IMPACT_PRESETS, missingGold, poolScores, scorePlan } from "./impact-eval";
 
 function listed(...slugs: string[]): SelectedPage[] {

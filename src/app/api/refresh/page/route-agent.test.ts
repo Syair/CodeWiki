@@ -21,7 +21,7 @@ vi.mock("@/lib/agents/resolve", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agents/resolve")>()),
   resolveAgent: mocks.resolveAgent,
 }));
-vi.mock("@/lib/wiki/page-refresh", () => ({ refreshPage: mocks.refreshPage }));
+vi.mock("@/lib/wiki/refresh/page-refresh", () => ({ refreshPage: mocks.refreshPage }));
 
 const { POST } = await import("./route");
 

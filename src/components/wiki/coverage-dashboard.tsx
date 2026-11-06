@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { planUrl } from "@/lib/wiki/page-url";
+import { planUrl } from "@/lib/wiki/page/page-url";
 import { pct } from "@/lib/format";
 import { TIER_STYLE } from "./vocab";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
@@ -8,7 +8,7 @@ import type {
   CoverageGap,
   CoverageReport,
   CoverageTier,
-} from "@/lib/wiki/coverage";
+} from "@/lib/wiki/coverage/coverage";
 
 /** Gap rows shown before the rest collapse behind a <details> fold. */
 const GAPS_ABOVE_FOLD = 30;

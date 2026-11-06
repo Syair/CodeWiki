@@ -3,7 +3,7 @@ import type {
   AuthoredProps,
   ChildrenOf,
   VocabularyComponentName,
-} from "@/lib/wiki/component-vocabulary";
+} from "@/lib/wiki/page/component-vocabulary";
 
 type Children<C> = C extends "required"
   ? { children: ReactNode }

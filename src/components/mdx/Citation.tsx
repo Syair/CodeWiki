@@ -2,7 +2,7 @@
 
 import { createContext, useContext } from "react";
 import { FileCode2, Hash } from "lucide-react";
-import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
+import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
 
 export type CitationRef = AuthoredProps<"Citation">;
 

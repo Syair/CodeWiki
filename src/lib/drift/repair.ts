@@ -33,17 +33,17 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
-import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { placedSha } from "@/lib/wiki/placement-summary";
-import type { Reference } from "@/lib/wiki/schema";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { loadWikiPage } from "@/lib/wiki/wiki-pages";
+import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import { placedSha } from "@/lib/wiki/placement/placement-summary";
+import type { Reference } from "@/lib/wiki/page/schema";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { loadWikiPage } from "@/lib/wiki/store/wiki-pages";
 import { checkPageDrift } from "./check";
-import { contentHash } from "./hash";
-import { langForPath, type LangId } from "./treesitter";
-import { defaultSymbolResolver } from "./symbol-index";
-import type { ResolvedSymbol } from "./symbol";
-import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
+import { contentHash } from "@/lib/code/hash";
+import { langForPath, type LangId } from "@/lib/code/treesitter";
+import { defaultSymbolResolver } from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
+import { readProjectFile, sliceLines, type ProjectFile } from "@/lib/code/read-source";
 
 type RepairConfidence = "exact" | "signature" | "rename" | "name";
 

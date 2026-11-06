@@ -5,8 +5,8 @@ import { promisify } from "node:util";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkAllPagesDetailedCached, type SweepOptions } from "./check";
 import { _clearSweepCache } from "./sweep-cache";
-import { contentHash } from "./hash";
-import { resolveSymbol } from "./symbol-index";
+import { contentHash } from "@/lib/code/hash";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { GIT_FAILED } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
@@ -15,8 +15,8 @@ import {
   openEvidencePlacement,
   type CloneFacts,
   type EvidencePlacement,
-} from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/placement/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

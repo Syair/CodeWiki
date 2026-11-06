@@ -9,7 +9,7 @@
 
 import { parse, stringify } from "yaml";
 import type { z } from "zod";
-import { FrontmatterSchema, type Frontmatter } from "@/lib/wiki/schema";
+import { FrontmatterSchema, type Frontmatter } from "./schema";
 
 /**
  * Where a source's frontmatter block sits, as offsets into it: the YAML runs

@@ -4,8 +4,8 @@
  * test has to hand-assemble a PreparedPage (it cannot: ADR-0047).
  */
 import { joinPage } from "@/lib/wiki/page/frontmatter";
-import { prepare, type PreparedPage } from "@/lib/wiki/publication";
-import { newPageId } from "@/lib/wiki/id";
+import { prepare, type PreparedPage } from "@/lib/wiki/publication/publication";
+import { newPageId } from "@/lib/wiki/page/id";
 import { stampingGit } from "./stamping-git";
 
 export async function preparedCreate(input: {

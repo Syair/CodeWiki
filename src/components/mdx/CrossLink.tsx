@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { createContext, useContext } from "react";
 import { BookOpen } from "lucide-react";
-import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
+import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
 
 /** The props off the authored tag: the bound target id (ADR-0013) when the
  * link has been bound, and the visible title. Navigation resolves id-first

@@ -1,6 +1,6 @@
 import { handle } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
-import { cancelOutlineWithThroughput } from "@/lib/wiki/planning-ops";
+import { cancelOutlineWithThroughput } from "@/lib/wiki/planning/planning-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";

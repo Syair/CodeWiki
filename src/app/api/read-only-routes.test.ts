@@ -16,8 +16,8 @@ vi.mock("@/app/api/preamble", async (importOriginal) => ({
 
 const { GET: sourceGET } = await import("./source/route");
 const { POST: findRelatedPOST } = await import("./find-related/route");
-const { writeRoutingMap } = await import("@/lib/wiki/routing-map");
-const { routingMapPath } = await import("@/lib/wiki/layout");
+const { writeRoutingMap } = await import("@/lib/wiki/store/routing-map");
+const { routingMapPath } = await import("@/lib/wiki/store/layout");
 
 describe("read-only source and related routes", () => {
   let root = "";

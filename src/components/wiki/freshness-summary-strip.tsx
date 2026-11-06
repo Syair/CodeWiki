@@ -1,12 +1,12 @@
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
 import {
   describeTrackingComparison,
   type FreshnessFigures,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/lag";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { formatLag, formatSpan, type LagUnknownCause } from "@/lib/wiki/freshness/lag";
+import type { CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
 import { LAG_UNKNOWN_CAUSE_NAME, REF_STATUS_LOUDEST_FIRST, REMEDY_NAME } from "./vocab";
 
 /** Loudest first, matching the dashboard chips beneath the strip. */

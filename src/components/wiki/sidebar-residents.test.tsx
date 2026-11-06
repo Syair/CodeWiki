@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode, type PropsWithChildren } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
-import type { PageSummary } from "@/lib/wiki/read";
+import type { PageSummary } from "@/lib/wiki/store/read";
 import {
   useResidentConsolidationDue,
   useResidentDriftSummary,
   useResidentPlanningPhase,
 } from "./sidebar-residents";
-import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 /**
  * COD-203 — the Sidebar's resident reads, without a rail around them. Their

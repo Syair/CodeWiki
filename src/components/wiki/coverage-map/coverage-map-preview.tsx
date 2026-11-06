@@ -22,8 +22,8 @@ import {
   Search,
 } from "lucide-react";
 import { startTransition, useMemo, useRef, useState } from "react";
-import { readCoverageMapLevel } from "@/lib/wiki/coverage-map-client";
-import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage-map";
+import { readCoverageMapLevel } from "@/lib/wiki/coverage/coverage-map-client";
+import type { CoverageMapNode, CoverageMapTier, CoverageMapView } from "@/lib/wiki/coverage/coverage-map";
 import { MapCanvas } from "./coverage-map-canvas";
 import { FileInspector, Stat } from "./coverage-map-panels";
 import { TIER_ORDER, TIER_STYLE as TIER } from "../vocab";

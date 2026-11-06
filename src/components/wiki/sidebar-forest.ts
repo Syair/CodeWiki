@@ -1,7 +1,7 @@
 import { useMemo } from "react";
-import type { PageSummary } from "@/lib/wiki/read";
-import type { PageType } from "@/lib/wiki/schema";
-import { forestIndex, forestNavigator } from "@/lib/wiki/navigation-forest";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import type { PageType } from "@/lib/wiki/page/schema";
+import { forestIndex, forestNavigator } from "@/lib/wiki/page/navigation-forest";
 import { activeAncestorSlugs } from "./sidebar-selection";
 
 /**

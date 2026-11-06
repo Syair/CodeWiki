@@ -34,7 +34,7 @@ import { loadAllSeeds, loadSeed, merge, renderSeeds, seedFileName, seederKey } f
 import type { Invocation } from "./bench-drivers";
 import { allKnownSecrets } from "@/lib/credentials/store";
 import { driveCase, recordingAgent, writeTranscript } from "./bench-drivers";
-import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
+import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask/ask-routing";
 
 const SEEDS_DIR = join("bench", "seeds");
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");

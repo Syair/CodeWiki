@@ -7,7 +7,7 @@ const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { readActionResponse } from "@/lib/http/action-result";
-import { readRepairApply } from "@/lib/wiki/repair-client";
+import { readRepairApply } from "@/lib/wiki/refresh/repair-client";
 import { RepairPanel } from "./repair-panel";
 
 const proposals: PageRepairs = {

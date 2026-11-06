@@ -2,15 +2,15 @@
 
 import { useEffect, useState } from "react";
 import type { RefStatus } from "@/lib/drift/check";
-import type { PageSummary } from "@/lib/wiki/read";
-import { readConsolidation } from "@/lib/wiki/consolidate-client";
-import { readDriftRollup } from "@/lib/wiki/drift-client";
-import { isTerminal, type OutlinePhase } from "@/lib/wiki/outline-phase";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import { readConsolidation } from "@/lib/wiki/consolidation/consolidate-client";
+import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
+import { isTerminal, type OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import {
   refreshOutlineState,
   rescheduleOutlineState,
   subscribeOutlineState,
-} from "@/lib/wiki/planning-client";
+} from "@/lib/wiki/planning/planning-client";
 
 /**
  * The Sidebar's *resident* reads (COD-203): the wiki-wide Drift rollup that

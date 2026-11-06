@@ -22,7 +22,7 @@ import {
   writeAgentPreferences,
 } from "@/lib/agents/preferences";
 import type { DetectedAgent } from "@/lib/agents/detect";
-import { readAgents } from "@/lib/wiki/agents-client";
+import { readAgents } from "@/lib/agents/agents-client";
 
 /** A detected coding Agent, as /api/agents reports it. */
 export type Agent = DetectedAgent;

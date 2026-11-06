@@ -15,13 +15,13 @@
 // Type-only, deliberately: this module is imported by the drift dashboard, a
 // Client Component, and a value import from `schema` would pull zod into the
 // browser bundle for the sake of one lookup table.
-import type { Reference, Role } from "@/lib/wiki/schema";
-import { contentHash } from "./hash";
+import type { Reference, Role } from "@/lib/wiki/page/schema";
+import { contentHash } from "@/lib/code/hash";
 // From `./symbol`, not `./treesitter`: the classifier is reached from the drift
 // dashboard, a Client Component, and importing the loader here pulls the
 // `web-tree-sitter` WASM runtime — and its `fs/promises` — into the browser
 // bundle, which fails the production build.
-import { symbolAmbiguityGuidance, type ResolvedSymbol } from "./symbol";
+import { symbolAmbiguityGuidance, type ResolvedSymbol } from "@/lib/code/symbol";
 
 export type RefStatus = "fresh" | "stale" | "broken" | "unknown";
 

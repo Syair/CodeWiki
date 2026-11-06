@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { editOutline } from "@/lib/wiki/planning-ops";
-import { PAGE_TYPES } from "@/lib/wiki/schema";
+import { editOutline } from "@/lib/wiki/planning/planning-ops";
+import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/component-vocabulary";
+import { ALLOWED_COMPONENT_NAMES } from "@/lib/wiki/page/component-vocabulary";
 import { MDX_COMPONENTS } from "./index";
 
 describe("MDX_COMPONENTS", () => {

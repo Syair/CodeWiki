@@ -5,7 +5,7 @@ import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/placement/checkout-refusal";
 
 /**
  * The Missing-evidence confirm flow (ADR-0059), once for every surface that

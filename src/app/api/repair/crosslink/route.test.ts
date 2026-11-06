@@ -1,14 +1,14 @@
 /**
  * The cross-link repair HTTP adapter.
  *
- * The operation itself moved to `@/lib/wiki/crosslink-repair` (COD-166), and is
+ * The operation itself moved to `@/lib/wiki/refresh/crosslink-repair` (COD-166), and is
  * tested there against a real wiki. What is left here is the adapter's whole
  * job: reject a request that never should reach the operation, and map each of
  * its outcomes onto the right status code.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PageRevisionConflict } from "@/lib/wiki/publication-errors";
+import { PageRevisionConflict } from "@/lib/wiki/publication/publication-errors";
 
 const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const op = vi.hoisted(() => ({ repairCrossLink: vi.fn() }));
@@ -16,8 +16,8 @@ const op = vi.hoisted(() => ({ repairCrossLink: vi.fn() }));
 vi.mock("@/app/api/preamble", () => ({
   requireProjectTarget: target.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/crosslink-repair", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/crosslink-repair")>()),
+vi.mock("@/lib/wiki/refresh/crosslink-repair", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/refresh/crosslink-repair")>()),
   repairCrossLink: op.repairCrossLink,
 }));
 

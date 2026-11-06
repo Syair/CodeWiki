@@ -14,8 +14,8 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
-import { ReferenceSchema } from "@/lib/wiki/schema";
-import { applyRepair } from "@/lib/wiki/repair-apply";
+import { ReferenceSchema } from "@/lib/wiki/page/schema";
+import { applyRepair } from "@/lib/wiki/refresh/repair-apply";
 import { handle, internalError, jsonError, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 

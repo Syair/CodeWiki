@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { PageSummary } from "@/lib/wiki/read";
+import type { PageSummary } from "@/lib/wiki/store/read";
 import { STATE_LABEL } from "./vocab";
 
 // The sidebar reads the active route to highlight a row, and polls two endpoints
@@ -13,7 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { WikiSidebar } from "./sidebar";
-import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 const PAGES: PageSummary[] = [
   {

@@ -1,10 +1,10 @@
 import { systemGit, type GitPort } from "@/lib/git";
-import { formatLag, type PageLag } from "@/lib/wiki/lag";
-import { basisFacts } from "@/lib/wiki/lag-trunk";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
-import { CHECKOUT_REMEDIES, remedyInstruction } from "@/lib/wiki/placement-summary";
-import type { WikiTarget } from "@/lib/wiki/target";
-import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/wiki-freshness";
+import { formatLag, type PageLag } from "@/lib/wiki/freshness/lag";
+import { basisFacts } from "@/lib/wiki/freshness/lag-trunk";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness/freshness-verdict";
+import { CHECKOUT_REMEDIES, remedyInstruction } from "@/lib/wiki/placement/placement-summary";
+import type { WikiTarget } from "@/lib/wiki/store/target";
+import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/freshness/wiki-freshness";
 import { booleanFlag, parseArgs } from "./args";
 import { EXIT, type CliIo, type ExitCode } from "./io";
 import { STATUS_SCHEMA_VERSION, type StatusReport } from "./status-schema";

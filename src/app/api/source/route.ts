@@ -8,7 +8,7 @@
 
 import { NextResponse } from "next/server";
 import { resolve } from "node:path";
-import { citingPagesFor } from "@/lib/wiki/routing-map";
+import { citingPagesFor } from "@/lib/wiki/store/routing-map";
 import {
   openSourceWindow,
   parseLineRange,

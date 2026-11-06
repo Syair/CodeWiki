@@ -4,7 +4,7 @@ import {
   RefStatusSchema,
   RepairActionSchema,
   ShaSchema,
-} from "@/lib/wiki/wire-schemas";
+} from "@/lib/wiki/operations/wire-schemas";
 
 /**
  * The shape `codewiki status --json` prints: the reading `/wiki/drift` shows

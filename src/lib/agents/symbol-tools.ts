@@ -3,7 +3,7 @@
  * `find_references`.
  *
  * They answer with CodeWiki's own language analysis, the tree-sitter symbol
- * index the drift check already trusts (`drift/symbol-index.ts`), rather than
+ * index the drift check already trusts (`code/symbol-index.ts`), rather than
  * a second, weaker one. Where no grammar exists the answer says so: a file in
  * an unsupported language yields line matches marked `lexical`, never a
  * declaration it could not actually parse.
@@ -26,11 +26,11 @@
 
 import type { Node } from "web-tree-sitter";
 
-import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
-import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/drift/symbol-index";
-import type { ResolvedSymbol } from "@/lib/drift/symbol";
-import { declarationNameNode } from "@/lib/drift/languages";
-import { langForPath, withTree, type LangId } from "@/lib/drift/treesitter";
+import { MAX_CITED_FILE_BYTES } from "@/lib/code/read-source";
+import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/code/symbol-index";
+import type { ResolvedSymbol } from "@/lib/code/symbol";
+import { declarationNameNode } from "@/lib/code/languages";
+import { langForPath, withTree, type LangId } from "@/lib/code/treesitter";
 import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { mapBounded } from "@/lib/util/async";

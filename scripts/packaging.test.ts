@@ -176,7 +176,7 @@ describe("dist/ assembly", () => {
     // without moving the probe (or the reverse) breaks every symbol citation on
     // a published install, and nothing else in the suite can see it.
     const build = readFileSync(join(root, "scripts", "build-mcp.mjs"), "utf8");
-    const probe = readFileSync(join(root, "src", "lib", "drift", "treesitter.ts"), "utf8");
+    const probe = readFileSync(join(root, "src", "lib", "code", "treesitter.ts"), "utf8");
 
     expect(build).toMatch(/join\(\s*root,\s*"dist",\s*"node_modules"\s*\)/);
     // dist/mcp/server.mjs → one directory up → dist/node_modules.

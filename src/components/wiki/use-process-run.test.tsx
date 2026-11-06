@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import type { ActionFailure } from "@/lib/http/action-result";
-import type { RunClient } from "@/lib/wiki/run-client";
-import type { RunPhase } from "@/lib/wiki/run-model";
+import type { RunClient } from "@/lib/runs/run-client";
+import type { RunPhase } from "@/lib/runs/run-model";
 import {
   MAX_RUN_POLL_FAILURES,
   RUN_POLL_MS,

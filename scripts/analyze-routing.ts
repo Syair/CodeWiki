@@ -23,7 +23,7 @@ import {
   FROZEN_ASK_CONFIGURATION,
   decideAskRoute,
   type AskRoutingRecord,
-} from "@/lib/wiki/ask-routing";
+} from "@/lib/wiki/ask/ask-routing";
 
 const MANIFEST = join(EXPERIMENTS_DIR, "cod-208", "qa-manifest.yaml");
 

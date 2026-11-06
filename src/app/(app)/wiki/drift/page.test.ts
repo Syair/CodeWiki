@@ -8,9 +8,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
 import type { PageDriftDetail } from "@/lib/drift/check";
-import { fixedPlacement, type TrunkBasis } from "@/lib/wiki/evidence-placement";
-import { lagUnknown } from "@/lib/wiki/lag";
-import { UNPLACED } from "@/lib/wiki/placement-summary";
+import { fixedPlacement, type TrunkBasis } from "@/lib/wiki/placement/evidence-placement";
+import { lagUnknown } from "@/lib/wiki/freshness/lag";
+import { UNPLACED } from "@/lib/wiki/placement/placement-summary";
 
 const deps = vi.hoisted(() => ({
   resolveTarget: vi.fn(),
@@ -20,22 +20,22 @@ const deps = vi.hoisted(() => ({
   dashboard: vi.fn(() => null),
 }));
 
-vi.mock("@/lib/wiki/target", () => ({ resolveAppWikiTarget: deps.resolveTarget }));
-vi.mock("@/lib/drift/sweep", () => ({ sweepDrift: deps.sweepDrift }));
-vi.mock("@/lib/wiki/lag-trunk", () => ({
+vi.mock("@/lib/wiki/store/target", () => ({ resolveAppWikiTarget: deps.resolveTarget }));
+vi.mock("@/lib/wiki/freshness/sweep", () => ({ sweepDrift: deps.sweepDrift }));
+vi.mock("@/lib/wiki/freshness/lag-trunk", () => ({
   measureWikiLag: deps.measureWikiLag,
   readTrunkBasis: deps.readTrunkBasis,
 }));
-vi.mock("@/lib/wiki/page-graph", () => ({
+vi.mock("@/lib/wiki/reader/page-graph", () => ({
   checkPageGraph: vi.fn(async () => ({ dangling: [], orphans: [] })),
 }));
-vi.mock("@/lib/wiki/format-health", () => ({ checkAllPagesFormat: vi.fn(async () => []) }));
-vi.mock("@/lib/wiki/wiki-index", () => ({ loadWikiPagesCached: vi.fn(async () => []) }));
-vi.mock("@/lib/wiki/policy", () => ({
+vi.mock("@/lib/wiki/store/format-health", () => ({ checkAllPagesFormat: vi.fn(async () => []) }));
+vi.mock("@/lib/wiki/store/wiki-index", () => ({ loadWikiPagesCached: vi.fn(async () => []) }));
+vi.mock("@/lib/wiki/placement/policy", () => ({
   resolveFreshnessThresholds: vi.fn(async () => ({ staleRatio: 0.5, lag: 40 })),
 }));
 vi.mock("@/components/wiki/drift-dashboard", () => ({ DriftDashboard: deps.dashboard }));
-vi.mock("@/lib/wiki/page-location-server", () => ({ effectiveWikiLabelBase: vi.fn(() => ".codewiki") }));
+vi.mock("@/lib/wiki/store/page-location-server", () => ({ effectiveWikiLabelBase: vi.fn(() => ".codewiki") }));
 
 import DriftPage from "./page";
 

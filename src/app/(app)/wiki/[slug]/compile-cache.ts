@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { LruMap, memoAsync } from "@/lib/util/memo";
-import type { CompiledPage } from "@/lib/wiki/compile-core";
+import type { CompiledPage } from "@/lib/wiki/page/compile-core";
 import { compilePage } from "./render";
 
 /**

@@ -3,7 +3,7 @@ import {
   cancelCategorizeRun,
   getCategorizeRun,
   startCategorizeRun,
-} from "@/lib/wiki/categorize-run-store";
+} from "@/lib/wiki/categories/categorize-run-store";
 import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 

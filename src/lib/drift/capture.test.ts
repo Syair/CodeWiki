@@ -3,8 +3,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
-import { contentHash } from "./hash";
-import { resolveSymbol } from "./symbol-index";
+import { contentHash } from "@/lib/code/hash";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import { scratchDir } from "@/test/scratch-dir";
 
 const TS_FILE = `export function login(user: string): boolean {

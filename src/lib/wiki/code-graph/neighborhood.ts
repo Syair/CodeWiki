@@ -21,10 +21,10 @@
  * this module can fake.
  */
 
-import { isGraphNodePath, type ImportEdge } from "./imports";
-import { rankLoadBearing, type GodNode } from "./god-nodes";
-import { findImportCycles, type ImportCycle } from "./cycles";
-import { citingPages, type RoutingMap } from "@/lib/wiki/routing-map";
+import { isGraphNodePath, type ImportEdge } from "@/lib/code/graph/imports";
+import { rankLoadBearing, type GodNode } from "@/lib/code/graph/god-nodes";
+import { findImportCycles, type ImportCycle } from "@/lib/code/graph/cycles";
+import { citingPages, type RoutingMap } from "@/lib/wiki/store/routing-map";
 import { toPosixPath } from "@/lib/util/path";
 
 /** The File universe plus its import edges, as every consumer receives it. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CapabilityHit } from "@/lib/wiki/capability-search";
+import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
 import { capabilitySummary } from "./read-tools";
 
 describe("capabilitySummary", () => {

@@ -18,8 +18,8 @@ import {
   FolderTree,
   GitMerge,
 } from "lucide-react";
-import type { ConsolidationStatus } from "@/lib/wiki/consolidate";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
+import type { ConsolidationStatus } from "@/lib/wiki/consolidation/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
 import { percent as pct } from "@/lib/format";
 import { mergeKey, reparentKey, type Data } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";

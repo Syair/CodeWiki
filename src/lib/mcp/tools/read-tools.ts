@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { parseLineRange } from "@/lib/source/window";
 import {
   codeGraphOp,
@@ -8,10 +8,10 @@ import {
   getSourceOp,
   QUERY_BOUNDS,
   type OpsPolicy,
-} from "@/lib/wiki/operations";
+} from "@/lib/wiki/operations/operations";
 import { addTool, callTarget, errorResult, guard, text, type ToolResult } from "@/lib/mcp/tool-registration";
-import type { CapabilityHit } from "@/lib/wiki/capability-search";
-import { freshnessNotice } from "@/lib/wiki/freshness-notice";
+import type { CapabilityHit } from "@/lib/wiki/search/capability-search";
+import { freshnessNotice } from "@/lib/wiki/freshness/freshness-notice";
 import {
   capabilitySearchTool,
   findRelatedTool,
@@ -19,7 +19,7 @@ import {
   getRoutingMapTool,
   searchWikiTool,
   type WikiReadTool,
-} from "@/lib/wiki/wiki-read-tools";
+} from "@/lib/wiki/operations/wiki-read-tools";
 import type { McpAuthority } from "@/lib/mcp/authority";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 

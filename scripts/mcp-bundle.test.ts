@@ -72,7 +72,7 @@ describe("the packaged codewiki-mcp", () => {
 
   it("emits a bundle and the tree-sitter runtime beside it", () => {
     expect(existsSync(bundle)).toBe(true);
-    // The probe in lib/drift/treesitter resolves grammars relative to the
+    // The probe in lib/code/treesitter resolves grammars relative to the
     // bundle. When these disagree the server still starts and simply never
     // resolves a symbol — a silent degradation, which is why it shipped.
     expect(existsSync(join(root, "dist", "node_modules", "web-tree-sitter"))).toBe(true);

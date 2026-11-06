@@ -28,8 +28,8 @@ import { z } from "zod";
 import { withDiffAnchor, type DiffAnchor } from "@/lib/bench/anchor";
 import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
 import { percentile } from "@/lib/bench/stats";
-import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/drift/impact";
-import { gatherImpactInput } from "@/lib/drift/impact-io";
+import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/wiki/freshness/impact";
+import { gatherImpactInput } from "@/lib/wiki/freshness/impact-io";
 import { createSystemGit } from "@/lib/git";
 
 const execFile = promisify(execFileCb);

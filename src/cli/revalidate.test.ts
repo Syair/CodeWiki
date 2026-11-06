@@ -2,7 +2,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { systemGit } from "@/lib/git";
-import type { revalidatePage, RevalidatePageResult } from "@/lib/wiki/page-refresh";
+import type { revalidatePage, RevalidatePageResult } from "@/lib/wiki/refresh/page-refresh";
 import { CliError, EXIT, type CliIo } from "./io";
 import { revalidateCommand } from "./revalidate";
 import { scratchDir } from "@/test/scratch-dir";

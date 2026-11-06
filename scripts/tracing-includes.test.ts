@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import nextConfig from "../next.config";
-import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "../src/lib/drift/grammars.mjs";
+import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "../src/lib/code/grammars.mjs";
 
 /**
  * The tree-sitter grammar WASM binaries are read with `fs` at runtime, so
@@ -11,14 +11,14 @@ import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM, TREE_SITTER_WASM_GLOBS } from "
  * them into the standalone output (ADR-0002/0008). A missing route there is a
  * silent failure — the route only breaks once someone runs the published CLI
  * and asks it to resolve a symbol. So re-derive the set of route entry points
- * that reach src/lib/drift/treesitter.ts by walking imports, and assert the
+ * that reach src/lib/code/treesitter.ts by walking imports, and assert the
  * config's keys still cover all of them.
  */
 
 const repoRoot = path.resolve(import.meta.dirname, "..");
 const srcDir = path.join(repoRoot, "src");
 const appDir = path.join(srcDir, "app");
-const treesitter = path.join(srcDir, "lib", "drift", "treesitter.ts");
+const treesitter = path.join(srcDir, "lib", "code", "treesitter.ts");
 
 // Next matches `outputFileTracingIncludes` keys against route paths with its
 // own bundled picomatch and these exact options (next/dist/build/

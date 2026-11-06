@@ -7,10 +7,10 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { PlanImpactEstimate } from "@/lib/wiki/coverage-estimate";
+import type { PlanImpactEstimate } from "@/lib/wiki/planning/coverage-estimate";
 import type { Agent } from "../use-agents";
 import type { OutlineStateSnapshot } from "./types";
-import type { PlanningDecisionAction } from "@/lib/wiki/planning-client";
+import type { PlanningDecisionAction } from "@/lib/wiki/planning/planning-client";
 
 type BatchSummary = {
   gapsConsidered: number;

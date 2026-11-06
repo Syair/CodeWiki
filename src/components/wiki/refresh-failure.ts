@@ -1,15 +1,15 @@
-import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/checkout-refusal";
-import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
+import type { RefreshTransportError } from "@/lib/wiki/refresh/page-refresh-client";
 import {
   refreshFailureMessage as refreshWords,
   revalidationFailureMessage as revalidationWords,
   type RefreshFailure as RefreshResultFailure,
   type RevalidationFailure as RevalidationResultFailure,
-} from "@/lib/wiki/refresh-failure";
+} from "@/lib/wiki/refresh/refresh-failure";
 
 /**
  * The reader's wording of refresh and Revalidation failures: the
- * surface-neutral words (`@/lib/wiki/refresh-failure`) plus what only the
+ * surface-neutral words (`@/lib/wiki/refresh/refresh-failure`) plus what only the
  * reader says, where its human confirms missing evidence (the Page's
  * freshness dialog), and the transport failure only its fetch client meets.
  */

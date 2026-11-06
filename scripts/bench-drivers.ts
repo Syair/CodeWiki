@@ -34,20 +34,20 @@ import type {
   QaOutput,
   ScorerVerdict,
 } from "@/lib/bench/types";
-import { checkDriftForPaths } from "@/lib/drift/affected";
-import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
-import { planBetween } from "@/lib/drift/impact-io";
+import { checkDriftForPaths } from "@/lib/wiki/freshness/affected";
+import type { ImpactPlan, ImpactPolicy } from "@/lib/wiki/freshness/impact";
+import { planBetween } from "@/lib/wiki/freshness/impact-io";
 import { createSystemGit, type GitPort } from "@/lib/git";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
-import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask-routing";
+import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask/ask";
+import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
-import { generatePage } from "@/lib/wiki/generate-page";
-import type { GenerateExecutionResult } from "@/lib/wiki/generate-page";
-import { refreshPages } from "@/lib/wiki/page-refresh";
-import { readPage } from "@/lib/wiki/read";
-import type { Reference } from "@/lib/wiki/schema";
+import { generatePage } from "@/lib/wiki/generation/generate-page";
+import type { GenerateExecutionResult } from "@/lib/wiki/generation/generate-page";
+import { refreshPages } from "@/lib/wiki/refresh/page-refresh";
+import { readPage } from "@/lib/wiki/store/read";
+import type { Reference } from "@/lib/wiki/page/schema";
 
 /** One Agent invocation, kept whole — stderr included. */
 export type Invocation = { prompt: string; result: AgentResult };

@@ -6,8 +6,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { readPage } from "@/lib/wiki/read";
-import { sweepDrift } from "@/lib/drift/sweep";
+import { readPage } from "@/lib/wiki/store/read";
+import { sweepDrift } from "@/lib/wiki/freshness/sweep";
 import { etagJson, handle, jsonError } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 

@@ -1,8 +1,8 @@
-import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
-import { freshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { UNPLACED } from "@/lib/wiki/placement-summary";
-import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
+import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
+import { freshnessVerdict } from "@/lib/wiki/freshness/freshness-verdict";
+import { UNPLACED } from "@/lib/wiki/placement/placement-summary";
+import type { CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
 
 /**
  * A Freshness verdict carrying exactly the permissions a case states, built on

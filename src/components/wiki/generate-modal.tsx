@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
-import { PAGE_TYPES, type PageType } from "@/lib/wiki/schema";
+import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
 import { GEN_PHASE_LABEL, PAGE_TYPE_LABEL } from "./vocab";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";

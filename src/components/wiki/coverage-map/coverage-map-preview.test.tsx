@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import type {
   CoverageMapNode,
   CoverageMapView,
-} from "@/lib/wiki/coverage-map";
+} from "@/lib/wiki/coverage/coverage-map";
 import { CoverageMapPreview } from "./coverage-map-preview";
 
 function node(over: Partial<CoverageMapNode> & { id: string }): CoverageMapNode {

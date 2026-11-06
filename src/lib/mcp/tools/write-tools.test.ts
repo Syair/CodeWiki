@@ -2,13 +2,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
-import { PageRevisionConflict } from "@/lib/wiki/publication-errors";
+import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
+import { PageRevisionConflict } from "@/lib/wiki/publication/publication-errors";
 
 const ops = vi.hoisted(() => ({ revalidatePageOp: vi.fn(), repairCrossLinkOp: vi.fn() }));
 
-vi.mock("@/lib/wiki/operations", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/operations")>()),
+vi.mock("@/lib/wiki/operations/operations", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/operations/operations")>()),
   revalidatePageOp: ops.revalidatePageOp,
   repairCrossLinkOp: ops.repairCrossLinkOp,
 }));

@@ -1,4 +1,4 @@
-import { reproposePlanning } from "@/lib/wiki/planning-ops";
+import { reproposePlanning } from "@/lib/wiki/planning/planning-ops";
 import { z } from "zod";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";

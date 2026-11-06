@@ -3,7 +3,7 @@ import {
   clearAllPlanningDecisions,
   hidePlanningProposal,
   restorePlanningDecision,
-} from "@/lib/wiki/planning-ops";
+} from "@/lib/wiki/planning/planning-ops";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";

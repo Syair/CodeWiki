@@ -11,16 +11,16 @@
  * direction.
  */
 
-import type { PageType } from "@/lib/wiki/schema";
-import type { OutlinePhase } from "@/lib/wiki/outline-phase";
+import type { PageType } from "@/lib/wiki/page/schema";
+import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
 import type {
   DraftPage,
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
   OutlineStateSnapshot,
-} from "@/lib/wiki/outline-state";
-import type { PlanningIntent } from "@/lib/wiki/page-url";
+} from "@/lib/wiki/planning/outline-state";
+import type { PlanningIntent } from "@/lib/wiki/page/page-url";
 import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
 export type {
@@ -40,7 +40,7 @@ export type {
  * the default bootstrap. The workspace skeleton and the auto-start read it as
  * is, so the URL, the pending launch and the start request carry one shape.
  */
-export type { ScopedPlanIntent as ScopedPlanLaunch } from "@/lib/wiki/page-url";
+export type { ScopedPlanIntent as ScopedPlanLaunch } from "@/lib/wiki/page/page-url";
 
 export const PAGE_TYPE_ORDER: PageType[] = [
   "flow",

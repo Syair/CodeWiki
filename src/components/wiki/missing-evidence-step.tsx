@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { AlertTriangle, Loader2, ShieldCheck } from "lucide-react";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import { confirmMissingEvidenceLabel } from "./vocab";
 
 /**

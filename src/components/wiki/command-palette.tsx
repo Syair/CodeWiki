@@ -11,10 +11,10 @@ import {
   Search,
   TextSearch,
 } from "lucide-react";
-import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search-payload";
-import type { BodyHit } from "@/lib/wiki/body-search";
-import { readSearchIndex, searchBodies } from "@/lib/wiki/search-client";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { type SearchEntry, unpackSearchIndex } from "@/lib/wiki/search/search-payload";
+import type { BodyHit } from "@/lib/wiki/search/body-search";
+import { readSearchIndex, searchBodies } from "@/lib/wiki/search/search-client";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { highlightParts } from "./highlight";
 import { useDialogPanel } from "./modal-shell";
 import { ASK_SHORTCUT_LABEL } from "./ask-store";

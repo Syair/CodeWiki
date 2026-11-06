@@ -18,14 +18,14 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 
-vi.mock("@/lib/wiki/consolidation-marker", () => ({
+vi.mock("@/lib/wiki/consolidation/consolidation-marker", () => ({
   readConsolidationMarker: async (path: string) => markers.get(path) ?? null,
   markConsolidated: vi.fn(),
 }));
 
 const { GET } = await import("./route");
-const { writeRoutingMap } = await import("@/lib/wiki/routing-map");
-const { routingMapPath } = await import("@/lib/wiki/layout");
+const { writeRoutingMap } = await import("@/lib/wiki/store/routing-map");
+const { routingMapPath } = await import("@/lib/wiki/store/layout");
 
 const page = (id: string, title: string) =>
   [

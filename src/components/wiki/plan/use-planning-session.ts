@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import type { ActionResult } from "@/lib/http/action-result";
-import { isWorkingPhase } from "@/lib/wiki/outline-phase";
+import { isWorkingPhase } from "@/lib/wiki/planning/outline-phase";
 import {
   approvePlan,
   cancelPlanning,
@@ -18,8 +18,8 @@ import {
   subscribeOutlineState,
   type PlanningDecisionAction,
   type PlanningEditAction,
-} from "@/lib/wiki/planning-client";
-import type { PlanningBatchPreset } from "@/lib/wiki/planning-contract";
+} from "@/lib/wiki/planning/planning-client";
+import type { PlanningBatchPreset } from "@/lib/wiki/planning/planning-contract";
 import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 
 /**

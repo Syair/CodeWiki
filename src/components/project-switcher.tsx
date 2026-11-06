@@ -21,7 +21,7 @@ import {
   type EnrichedRegistry,
 } from "@/lib/projects/projects-client";
 import { useDialogPanel } from "@/components/wiki/modal-shell";
-import { WIKI_DIR } from "@/lib/wiki/page-location";
+import { WIKI_DIR } from "@/lib/wiki/store/page-location";
 
 type Props = {
   /** The bare registry; enriched fields populate on the first refresh. */

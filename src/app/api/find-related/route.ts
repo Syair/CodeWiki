@@ -9,7 +9,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { findRelatedHits } from "@/lib/wiki/find-related";
+import { findRelatedHits } from "@/lib/wiki/search/find-related";
 import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 

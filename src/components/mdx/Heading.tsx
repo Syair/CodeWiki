@@ -1,5 +1,5 @@
 import { Children, isValidElement, type ReactNode } from "react";
-import { headingSlug } from "@/lib/wiki/heading-anchor";
+import { headingSlug } from "@/lib/wiki/page/heading-anchor";
 
 /** The visible text of rendered children, for deriving a heading's id. */
 function textOf(node: ReactNode): string {

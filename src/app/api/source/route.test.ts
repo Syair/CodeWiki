@@ -12,7 +12,7 @@ let dir = "";
 vi.mock("@/app/api/preamble", () => ({
   requireProjectTarget: async () => ({ cwd: dir, wikiDir: join(dir, ".codewiki") }),
 }));
-vi.mock("@/lib/wiki/routing-map", () => ({
+vi.mock("@/lib/wiki/store/routing-map", () => ({
   citingPagesFor: async () => [],
 }));
 

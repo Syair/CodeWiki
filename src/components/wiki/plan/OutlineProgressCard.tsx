@@ -11,7 +11,7 @@ import {
 import { useEffect, useState } from "react";
 import type { OutlineStateSnapshot } from "./types";
 import { ageMs, formatAge, formatDuration } from "@/lib/format";
-import { describeRunLiveness } from "@/lib/wiki/run-model";
+import { describeRunLiveness } from "@/lib/runs/run-model";
 
 /** Presentation aliases derived from the server contract's single source of truth. */
 export type OutlineProgress = NonNullable<OutlineStateSnapshot["progress"]>;

@@ -1,17 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
-import { driftDashboardPages } from "@/lib/wiki/drift-payload";
-import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness-summary";
-import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement-summary";
-import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
+import type { RefreshRunSnapshot } from "@/lib/wiki/refresh/refresh-run";
+import { driftDashboardPages } from "@/lib/wiki/freshness/drift-payload";
+import { summarizeWikiFreshness, type TrunkBasisReading } from "@/lib/wiki/freshness/freshness-summary";
+import { remedyInstruction, type PagePlacementSummary } from "@/lib/wiki/placement/placement-summary";
+import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/placement/policy";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
 import { notComparedReason } from "@/lib/drift/classify";
-import { mayRefresh } from "@/lib/wiki/freshness-verdict";
-import { selectSweep } from "@/lib/wiki/sweep-selection";
+import { mayRefresh } from "@/lib/wiki/freshness/freshness-verdict";
+import { selectSweep } from "@/lib/wiki/freshness/sweep-selection";
 import { DriftDashboard } from "./drift-dashboard";
-import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/checkout-refusal";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const refreshApi = vi.hoisted(() => ({
@@ -34,7 +34,7 @@ vi.mock("./use-agents", () => ({
 }));
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
-vi.mock("@/lib/wiki/page-refresh-client", () => ({
+vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({
   // The run client answers ActionResults; the cases state the route's bodies.
   pageBatchRefreshClient: {
     read: async () => ({ ok: true, data: await refreshApi.read() }),

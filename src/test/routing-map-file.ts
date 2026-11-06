@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { routingMapPath } from "@/lib/wiki/layout";
-import { parseRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
+import { routingMapPath } from "@/lib/wiki/store/layout";
+import { parseRoutingMap, type RoutingMap } from "@/lib/wiki/store/routing-map";
 
 /**
  * What the committed `index.json` holds, or null when it is missing or not a

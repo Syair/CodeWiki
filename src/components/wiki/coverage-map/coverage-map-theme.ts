@@ -4,7 +4,7 @@
  * with the Coverage dashboard.
  */
 
-import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage-map";
+import type { CoverageMapNode, CoverageMapTier } from "@/lib/wiki/coverage/coverage-map";
 
 /**
  * The tier a node reads as: whichever tier holds the plurality of its files,

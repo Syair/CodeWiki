@@ -1,10 +1,10 @@
-import { checkPageGraph } from "@/lib/wiki/page-graph";
-import { checkAllPagesFormat } from "@/lib/wiki/format-health";
-import { loadWikiPagesCached } from "@/lib/wiki/wiki-index";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { readWikiFreshness } from "@/lib/wiki/wiki-freshness";
+import { checkPageGraph } from "@/lib/wiki/reader/page-graph";
+import { checkAllPagesFormat } from "@/lib/wiki/store/format-health";
+import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
+import { readWikiFreshness } from "@/lib/wiki/freshness/wiki-freshness";
 import { DriftDashboard } from "@/components/wiki/drift-dashboard";
-import { effectiveWikiLabelBase } from "@/lib/wiki/page-location-server";
+import { effectiveWikiLabelBase } from "@/lib/wiki/store/page-location-server";
 
 export const dynamic = "force-dynamic";
 

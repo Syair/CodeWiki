@@ -1,7 +1,7 @@
 import { z, type ZodRawShape } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { classifyError, type ClassifiedError } from "@/lib/outcome";
-import { resolveAgentWikiTarget, type WikiTarget } from "@/lib/wiki/target";
+import { resolveAgentWikiTarget, type WikiTarget } from "@/lib/wiki/store/target";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */

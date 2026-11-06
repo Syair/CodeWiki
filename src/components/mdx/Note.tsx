@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Info, Lightbulb, ShieldAlert } from "lucide-react";
-import { NOTE_TYPES, type NoteType } from "@/lib/wiki/component-vocabulary";
+import { NOTE_TYPES, type NoteType } from "@/lib/wiki/page/component-vocabulary";
 import type { MdxProps } from "./props";
 
 type NoteStyle = {

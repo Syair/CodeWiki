@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Sparkles, Link2 } from "lucide-react";
-import type { RelatedPageView } from "@/lib/wiki/related";
+import type { RelatedPageView } from "@/lib/wiki/reader/related";
 
 /**
  * "Related pages" rail (ADR-0018, COD-18): the top pages that cite the same

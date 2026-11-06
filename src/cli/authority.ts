@@ -1,5 +1,5 @@
 import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 import type { CliIo } from "./io";
 
 /**

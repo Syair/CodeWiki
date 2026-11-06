@@ -7,8 +7,8 @@
  * windows, related/body/capability search, the import graph), health reads
  * (dedup precheck, coverage, drift), and the writes (`save_page`,
  * `revalidate_page`, `repair_crosslink`) that `CODEWIKI_MCP_READONLY`
- * withholds — over the transport-neutral operations in `lib/wiki/operations.ts`
- * (the shared read tools declared in `lib/wiki/wiki-read-tools.ts`), resolving
+ * withholds — over the transport-neutral operations in `lib/wiki/operations/operations.ts`
+ * (the shared read tools declared in `lib/wiki/operations/wiki-read-tools.ts`), resolving
  * each call's WikiTarget through the agent adapter and mapping results onto
  * MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
@@ -37,7 +37,7 @@ import {
   McpServer,
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { buildAuthoringGuide } from "@/lib/wiki/generation/authoring-guide";
 import { OperationError } from "@/lib/outcome";
 import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
 import {
@@ -45,7 +45,7 @@ import {
   getRoutingMapOp,
   listPageSlugs,
   QUERY_BOUNDS,
-} from "@/lib/wiki/operations";
+} from "@/lib/wiki/operations/operations";
 import { callTarget } from "@/lib/mcp/tool-registration";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";

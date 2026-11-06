@@ -6,7 +6,7 @@ import {
   useState,
   type ReactElement,
 } from "react";
-import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
+import type { AuthoredProps } from "@/lib/wiki/page/component-vocabulary";
 import type { MdxProps } from "./props";
 
 /** Positions and box sizes are percentages (0-100) of the image; `marker` is

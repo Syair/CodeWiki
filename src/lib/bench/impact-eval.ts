@@ -9,7 +9,7 @@
  * error, refused before anything is scored ({@link missingGold}).
  */
 
-import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
+import type { ImpactPlan, ImpactPolicy } from "@/lib/wiki/freshness/impact";
 
 /**
  * The impact policies a run can name: the production default and the

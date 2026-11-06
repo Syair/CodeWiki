@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { publicSnapshot } from "@/lib/wiki/outline-state";
+import { publicSnapshot } from "@/lib/wiki/planning/outline-state";
 import { handle } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 

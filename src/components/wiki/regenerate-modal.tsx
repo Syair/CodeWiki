@@ -10,30 +10,30 @@ import {
   RefreshCw,
   RotateCcw,
 } from "lucide-react";
-import type { GenProgress } from "@/lib/wiki/gen-events";
+import type { GenProgress } from "@/lib/wiki/generation/gen-events";
 import { GEN_PHASE_LABEL } from "./vocab";
 import {
   runPageRefresh,
   runPageRevalidation,
-} from "@/lib/wiki/page-refresh-client";
+} from "@/lib/wiki/refresh/page-refresh-client";
 import { useAgents, type Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
-import { pageFileLabel } from "@/lib/wiki/page-location";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
 import {
   REPAIR_ACTIONS,
   type FreshnessVerdict,
   type RepairAction,
-} from "@/lib/wiki/freshness-verdict";
-import { sameCommit } from "@/lib/wiki/freshness-summary";
-import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-verdict";
+import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+} from "@/lib/wiki/placement/checkout-refusal";
 import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
 import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
 import { REPAIR_ACTION_LABEL } from "./vocab";

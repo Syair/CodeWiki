@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { buildRoutingMap } from "@/lib/wiki/routing-map";
-import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage";
-import type { CoverageGraph } from "@/lib/wiki/coverage";
+import { buildRoutingMap } from "@/lib/wiki/store/routing-map";
+import { computeCoverage, createCoverageGraphSnapshot } from "@/lib/wiki/coverage/coverage";
+import type { CoverageGraph } from "@/lib/wiki/coverage/coverage";
 
 const target = vi.hoisted(() => ({ cwd: "/coverage-repo", wikiDir: "/coverage-repo/.codewiki" }));
 const build = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
@@ -10,8 +10,8 @@ const build = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
 vi.mock("@/app/api/preamble", () => ({
   requireProjectTarget: async () => target,
 }));
-vi.mock("@/lib/wiki/coverage", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/coverage")>()),
+vi.mock("@/lib/wiki/coverage/coverage", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/coverage/coverage")>()),
   buildCoverageGraph: build.buildCoverageGraph,
 }));
 
@@ -19,7 +19,7 @@ const { GET } = await import("./route");
 
 function fixture(): CoverageGraph {
   const map = buildRoutingMap([]);
-  const edges: import("@/lib/wiki/code-graph/imports").ImportEdge[] = [];
+  const edges: import("@/lib/code/graph/imports").ImportEdge[] = [];
   const report = computeCoverage({ universe: ["src/a.ts"], edges, map });
   return { report, edges, map };
 }

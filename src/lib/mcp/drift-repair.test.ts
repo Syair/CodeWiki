@@ -11,7 +11,7 @@ import { mkdir, writeFile, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { WIKI_DIR } from "@/lib/wiki/layout";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
 import { createCodewikiMcpServer } from "./server";
 import { scratchDir } from "@/test/scratch-dir";
 

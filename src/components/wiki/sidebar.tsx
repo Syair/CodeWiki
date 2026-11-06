@@ -22,12 +22,12 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import type { PageSummary } from "@/lib/wiki/read";
-import { roleOf } from "@/lib/wiki/schema";
+import type { PageSummary } from "@/lib/wiki/store/read";
+import { roleOf } from "@/lib/wiki/page/schema";
 import type { RefStatus } from "@/lib/drift/check";
 import type { OutlinePhase } from "@/components/wiki/plan/types";
 import { STATE_DOT, STATE_LABEL, PAGE_TYPE_STYLE, PAGE_TYPE_LABEL } from "./vocab";
-import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page-url";
+import { pageUrl, parseCanonicalPageSegment } from "@/lib/wiki/page/page-url";
 import { useSidebarForest } from "./sidebar-forest";
 import {
   useResidentConsolidationDue,

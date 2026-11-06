@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Project } from "@/lib/projects/registry";
-import type { GenerateOptions } from "@/lib/wiki/generate-page";
-import type { RegenerateOptions } from "@/lib/wiki/regenerate-page";
+import type { GenerateOptions } from "@/lib/wiki/generation/generate-page";
+import type { RegenerateOptions } from "@/lib/wiki/generation/regenerate-page";
 
 /**
  * `POST /api/generate/run` is the one way the app starts a generation
@@ -49,11 +49,11 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   getCurrentProject: registry.getCurrentProject,
 }));
 
-vi.mock("@/lib/wiki/generate-page", () => ({ generatePage: generator.generatePage }));
-vi.mock("@/lib/wiki/regenerate-page", () => ({ regeneratePage: generator.regeneratePage }));
+vi.mock("@/lib/wiki/generation/generate-page", () => ({ generatePage: generator.generatePage }));
+vi.mock("@/lib/wiki/generation/regenerate-page", () => ({ regeneratePage: generator.regeneratePage }));
 
-vi.mock("@/lib/wiki/read", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/read")>()),
+vi.mock("@/lib/wiki/store/read", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/store/read")>()),
   readPage: reader.readPage,
 }));
 
@@ -62,7 +62,7 @@ vi.mock("@/lib/agents/resolve", () => ({
 }));
 
 const { POST } = await import("./route");
-const { clearGenRuns } = await import("@/lib/wiki/gen-run");
+const { clearGenRuns } = await import("@/lib/wiki/generation/gen-run");
 
 function post(body: unknown): Request {
   return new Request("http://localhost/api/generate/run", {

@@ -19,8 +19,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { isSha, runGit } from "@/lib/git";
-import { WIKI_DIR } from "@/lib/wiki/layout";
-import { readWikiPolicy } from "@/lib/wiki/policy";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { readWikiPolicy } from "@/lib/wiki/placement/policy";
 
 /** A worktree checkout writes the whole tree, which outlasts a probe's deadline. */
 const TIMEOUT_MS = 60_000;

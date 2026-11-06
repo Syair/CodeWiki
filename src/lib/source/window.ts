@@ -20,11 +20,11 @@
  * unreachable" from "windowed, pageable via lines=N-M".
  *
  * The request is deliberately flat and structural: every `Reference` from
- * `@/lib/wiki/schema` is assignable as-is (its extra `kind`/hash props ride
+ * `@/lib/wiki/page/schema` is assignable as-is (its extra `kind`/hash props ride
  * along harmlessly), and wire adapters assemble {path, symbol, lines} from
  * their params without fabricating a discriminant.
  *
- * Static imports are Node built-ins plus `@/lib/drift/treesitter` (itself
+ * Static imports are Node built-ins plus `@/lib/code/treesitter` (itself
  * Next- and React-free, wasm lazily loaded inside) and `@/lib/repository-path`
  * (which owns the shared containment gate), so the Live endpoint's bundle can
  * consume this module.
@@ -36,7 +36,7 @@ import { resolve } from "node:path";
 import { resolveContainedPath } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
 import { StringDecoder } from "node:string_decoder";
-import { locateSymbolLine } from "@/lib/drift/fallback-locate";
+import { locateSymbolLine } from "@/lib/code/fallback-locate";
 import type { FailureOutcome } from "@/lib/outcome";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */

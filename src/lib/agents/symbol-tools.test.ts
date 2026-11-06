@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { MAX_CITED_FILE_BYTES } from "@/lib/drift/read-source";
+import { MAX_CITED_FILE_BYTES } from "@/lib/code/read-source";
 import { createFakeGit } from "@/test/fake-git";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { scratchDir } from "@/test/scratch-dir";
@@ -29,8 +29,8 @@ import {
 // load. A sentinel stands in for it, so the test does not hang on the stack
 // size of the machine running it.
 const { UNANALYZABLE } = vi.hoisted(() => ({ UNANALYZABLE: "/* codewiki-test: unanalyzable */" }));
-vi.mock("@/lib/drift/symbol-index", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/drift/symbol-index")>();
+vi.mock("@/lib/code/symbol-index", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/code/symbol-index")>();
   const guard = (source: string) => {
     if (source.includes(UNANALYZABLE)) throw new RangeError("Maximum call stack size exceeded");
   };

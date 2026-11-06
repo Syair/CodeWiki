@@ -38,7 +38,7 @@ await bundleForNode({ entry: join(root, "src", "lib", "mcp", "main.ts"), outfile
 // standalone server. Node resolves imports from dist/mcp/server.mjs through
 // this parent directory, so a second dist/mcp/node_modules copy only bloats
 // installs without isolating anything. The .wasm binaries inside are located
-// by fs, not by resolution — lib/drift/treesitter probes for this exact
+// by fs, not by resolution — lib/code/treesitter probes for this exact
 // directory, so the two must move together.
 // Grammar packages vendor wasm-only (see node-bundle.mjs); web-tree-sitter drops its
 // debug build and sourcemap.

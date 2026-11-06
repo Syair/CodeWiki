@@ -3,12 +3,12 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { buildCoverageGraph } from "@/lib/wiki/coverage";
-import { readImportGraphArtifact } from "@/lib/wiki/import-graph-cache";
-import { buildPlanningEdgeIndex } from "@/lib/wiki/planning-slices";
-import { buildAreaRefreshPlan } from "@/lib/wiki/refresh-areas";
-import { WIKI_DIR } from "../layout";
-import { buildCodeGraphAreas } from "./build";
+import { buildCoverageGraph } from "@/lib/wiki/coverage/coverage";
+import { readImportGraphArtifact } from "./import-graph-cache";
+import { buildPlanningEdgeIndex } from "@/lib/wiki/planning/planning-slices";
+import { buildAreaRefreshPlan } from "@/lib/wiki/consolidation/refresh-areas";
+import { WIKI_DIR } from "@/lib/wiki/store/layout";
+import { buildCodeGraphAreas } from "@/lib/wiki/planning/area-clusters";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   _clearImportGraphCache,

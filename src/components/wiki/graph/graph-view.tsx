@@ -13,15 +13,15 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { FileCode, Loader2, X } from "lucide-react";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import type { RefStatus } from "@/lib/drift/check";
-import type { CitedFile } from "@/lib/wiki/page-graph";
+import type { CitedFile } from "@/lib/wiki/reader/page-graph";
 import {
   type GraphPayload,
   unpackGraphPayload,
-} from "@/lib/wiki/graph-payload";
+} from "@/lib/wiki/reader/graph-payload";
 import { TYPE_ORDER } from "./graph-theme";
-import { canonicalPageUrl } from "@/lib/wiki/page-url";
+import { canonicalPageUrl } from "@/lib/wiki/page/page-url";
 import { graphStateToQuery, type GraphViewState } from "./graph-url-state";
 import { fetchDriftMap } from "./graph-drift";
 import { GraphLegend } from "./graph-legend";

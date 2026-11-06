@@ -6,7 +6,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
-import { pagePath } from "@/lib/wiki/layout";
+import { pagePath } from "@/lib/wiki/store/layout";
 
 export async function writePage(
   slug: string,

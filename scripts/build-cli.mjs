@@ -8,7 +8,7 @@
  * It shares build-mcp.mjs's settings (node-bundle.mjs) and the tree-sitter
  * runtime that script vendors into dist/node_modules: dist/cli/cli.mjs sits
  * one directory below dist/ exactly as dist/mcp/server.mjs does, so the
- * grammar probe in lib/drift/treesitter finds the same copy.
+ * grammar probe in lib/code/treesitter finds the same copy.
  *
  * `--dist <dir>` builds a self-contained package instead, bundle and vendored
  * runtime both under <dir>, for scripts/cli-bundle.test.ts: a test that

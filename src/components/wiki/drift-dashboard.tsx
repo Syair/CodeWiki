@@ -19,15 +19,15 @@ import {
 // imports below can stay on the barrel.
 import { REF_STATUS_SEVERITY } from "@/lib/drift/classify";
 import type { RefDrift, RefStatus } from "@/lib/drift/check";
-import type { DriftDashboardRow } from "@/lib/wiki/drift-payload";
+import type { DriftDashboardRow } from "@/lib/wiki/freshness/drift-payload";
 import {
   sameCommit,
   type TrunkBasisReading,
   type WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { bulkRefreshable, mayRefresh } from "@/lib/wiki/freshness-verdict";
-import { formatLag } from "@/lib/wiki/lag";
-import { remedyInstruction } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { bulkRefreshable, mayRefresh } from "@/lib/wiki/freshness/freshness-verdict";
+import { formatLag } from "@/lib/wiki/freshness/lag";
+import { remedyInstruction } from "@/lib/wiki/placement/placement-summary";
 import {
   CHECKOUT_BEHIND_DOT,
   CHECKOUT_BEHIND_LABEL,
@@ -37,24 +37,24 @@ import {
   STATE_BADGE,
   STATE_DOT,
 } from "./vocab";
-import { referenceDisplayLabel } from "@/lib/wiki/schema";
-import { pageFileLabel } from "@/lib/wiki/page-location";
-import type { GraphHealth } from "@/lib/wiki/page-graph";
-import type { MalformedPage } from "@/lib/wiki/format-health";
+import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
+import { pageFileLabel } from "@/lib/wiki/store/page-location";
+import type { GraphHealth } from "@/lib/wiki/reader/page-graph";
+import type { MalformedPage } from "@/lib/wiki/store/format-health";
 import {
   pageBatchRefreshClient,
   type PageBatchRefreshStart,
-} from "@/lib/wiki/page-refresh-client";
-import type { RefreshPageResult } from "@/lib/wiki/page-refresh";
-import type { RefreshRunSnapshot } from "@/lib/wiki/refresh-run";
-import { describeRunLiveness, isRunInFlight } from "@/lib/wiki/run-model";
+} from "@/lib/wiki/refresh/page-refresh-client";
+import type { RefreshPageResult } from "@/lib/wiki/refresh/page-refresh";
+import type { RefreshRunSnapshot } from "@/lib/wiki/refresh/refresh-run";
+import { describeRunLiveness, isRunInFlight } from "@/lib/runs/run-model";
 import { ageMs, formatAge, formatDuration } from "@/lib/format";
-import { agentSelectionBody } from "@/lib/wiki/agents-client";
+import { agentSelectionBody } from "@/lib/agents/agents-client";
 import { useAgents } from "./use-agents";
 import { GraphHealthSection } from "./graph-health";
 import { MalformedSection } from "./malformed-section";
 import { FreshnessSummaryStrip } from "./freshness-summary-strip";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
 import { refreshFailureMessage } from "./refresh-failure";

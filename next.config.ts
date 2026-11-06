@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 import { securityHeaders } from "./src/lib/http/security-headers";
-import { TREE_SITTER_RUNTIME_PACKAGE, TREE_SITTER_WASM_GLOBS } from "./src/lib/drift/grammars.mjs";
+import { TREE_SITTER_RUNTIME_PACKAGE, TREE_SITTER_WASM_GLOBS } from "./src/lib/code/grammars.mjs";
 
 // Mermaid and its DOM adapter must resolve from the same node_modules
 // singletons on the server. renderability.ts binds the external DOMPurify
@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
   // a prebuilt dist/). Turning it off keeps the tarball platform-independent.
   images: { unoptimized: true },
   // web-tree-sitter is an emscripten module that locates its WASM at runtime
-  // via fs — it must stay external to the server bundle (see lib/drift). The
+  // via fs — it must stay external to the server bundle (see lib/code). The
   // grammar packages hold nothing but WASM and are never imported, so only the
   // runtime needs naming here.
   serverExternalPackages: [TREE_SITTER_RUNTIME_PACKAGE, ...MERMAID_RENDER_PACKAGES],
@@ -83,7 +83,7 @@ const nextConfig: NextConfig = {
   // standalone output for every route that resolves symbols.
   //
   // One `"*"` key rather than a route list: 34 of the 41 route entry points
-  // reach src/lib/drift/treesitter.ts, most of them transitively — every API
+  // reach src/lib/code/treesitter.ts, most of them transitively — every API
   // route that resolves a project pulls in src/app/api/preamble.ts, which
   // reaches the agents barrel and its repository tools; the reader routes
   // arrive via @/lib/drift,

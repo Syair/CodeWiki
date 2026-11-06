@@ -13,12 +13,12 @@ import {
   Waypoints,
   Wrench,
 } from "lucide-react";
-import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/page-graph";
-import { repairCrossLink } from "@/lib/wiki/repair-client";
-import { isRunInFlight } from "@/lib/wiki/run-model";
+import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/reader/page-graph";
+import { repairCrossLink } from "@/lib/wiki/refresh/repair-client";
+import { isRunInFlight } from "@/lib/runs/run-model";
 import type { Agent } from "./use-agents";
 import { useGeneration } from "./use-generation";
-import { pageUrl } from "@/lib/wiki/page-url";
+import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 
 type Source = { fromId: string | null; fromSlug: string; fromTitle: string };

@@ -1,7 +1,7 @@
 "use client";
 
 import type { RefStatus } from "@/lib/drift/check";
-import { readDriftRollup } from "@/lib/wiki/drift-client";
+import { readDriftRollup } from "@/lib/wiki/freshness/drift-client";
 
 /**
  * The per-page drift sweep, keyed by slug — the one rollup read the sidebar

@@ -19,11 +19,11 @@ vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
   getCurrentProject: registry.getCurrentProject,
 }));
-vi.mock("@/lib/wiki/consolidation-marker", () => ({
+vi.mock("@/lib/wiki/consolidation/consolidation-marker", () => ({
   readConsolidationMarker: vi.fn(),
   markConsolidated: registry.markConsolidated,
 }));
-vi.mock("@/lib/wiki/refresh-areas-apply", () => ({
+vi.mock("@/lib/wiki/consolidation/refresh-areas-apply", () => ({
   commitAreaRefresh: op.commitAreaRefresh,
 }));
 

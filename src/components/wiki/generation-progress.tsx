@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Terminal } from "lucide-react";
-import type { GenProgress } from "@/lib/wiki/gen-events";
+import type { GenProgress } from "@/lib/wiki/generation/gen-events";
 import { GEN_PHASE_LABEL } from "./vocab";
 import { AgentModelBadge } from "./agent-model-control";
 

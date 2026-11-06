@@ -1,7 +1,7 @@
 import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
 import { stubVerdict } from "@/test/stub-verdict";
 
 /**
@@ -17,8 +17,8 @@ import { stubVerdict } from "@/test/stub-verdict";
 
 const runs = vi.hoisted(() => ({ reads: 0, cancels: 0 }));
 
-vi.mock("@/lib/wiki/gen-run-client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/gen-run-client")>()),
+vi.mock("@/lib/wiki/generation/gen-run-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/generation/gen-run-client")>()),
   genRunClient: {
     read: async () => {
       runs.reads += 1;

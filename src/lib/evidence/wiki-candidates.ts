@@ -25,11 +25,11 @@
  */
 
 import { createHash } from "node:crypto";
-import { proseBlocks, proseSections } from "@/lib/wiki/body-search";
-import { extractCrossLinkIds } from "@/lib/wiki/crosslinks";
-import { foldCase } from "@/lib/wiki/text-fold";
-import { QUESTION_STOPWORDS, jaccard, textTerms, type TermPolicy } from "@/lib/wiki/text-match";
-import { loadWikiPages, type LoadedPage } from "@/lib/wiki/wiki-pages";
+import { proseBlocks, proseSections } from "@/lib/wiki/search/body-search";
+import { extractCrossLinkIds } from "@/lib/wiki/store/crosslinks";
+import { foldCase } from "@/lib/util/text-fold";
+import { QUESTION_STOPWORDS, jaccard, textTerms, type TermPolicy } from "@/lib/util/text-match";
+import { loadWikiPages, type LoadedPage } from "@/lib/wiki/store/wiki-pages";
 import type { EvidenceCandidate, EvidenceRetrieval, EvidenceSignals } from "./pack";
 
 export const WIKI_LEXICAL_STRATEGY = "wiki-lexical";

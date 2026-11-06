@@ -19,9 +19,9 @@ const reads = { count: 0 };
 let deletes: number;
 let startOverride: (() => Promise<unknown>) | null = null;
 
-vi.mock("@/lib/wiki/gen-run-client", async () => {
-  const actual = await vi.importActual<typeof import("@/lib/wiki/gen-run-client")>(
-    "@/lib/wiki/gen-run-client",
+vi.mock("@/lib/wiki/generation/gen-run-client", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/wiki/generation/gen-run-client")>(
+    "@/lib/wiki/generation/gen-run-client",
   );
   return {
     ...actual,

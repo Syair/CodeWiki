@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { coveragePlanResult } from "@/lib/wiki/planning-ops";
+import { coveragePlanResult } from "@/lib/wiki/planning/planning-ops";
 import { handle, jsonError } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { planningStatus } from "../respond";

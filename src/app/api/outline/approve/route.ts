@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
-import { approveOutlineWithBacklog } from "@/lib/wiki/planning-ops";
+import { approveOutlineWithBacklog } from "@/lib/wiki/planning/planning-ops";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";

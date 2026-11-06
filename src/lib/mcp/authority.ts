@@ -8,7 +8,7 @@
  */
 
 import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
-import type { AgentAuthority } from "@/lib/wiki/caller-authority";
+import type { AgentAuthority } from "@/lib/wiki/publication/caller-authority";
 
 export type McpAuthority = AgentAuthority;
 

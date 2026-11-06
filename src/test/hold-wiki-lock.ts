@@ -5,7 +5,7 @@
  * unlocked write after a plain write's short wait (ADR-0020).
  */
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
-import { wikiWriteLockDir } from "@/lib/wiki/layout";
+import { wikiWriteLockDir } from "@/lib/wiki/store/layout";
 
 /** Longer than a plain write's wait, far shorter than a transaction's. */
 const PAST_PLAIN_WRITE_WAIT_MS = 800;

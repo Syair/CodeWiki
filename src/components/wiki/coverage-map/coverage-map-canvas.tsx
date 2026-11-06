@@ -11,7 +11,7 @@
  */
 
 import { useMemo, useState } from "react";
-import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage-map";
+import type { CoverageMapEdge, CoverageMapNode } from "@/lib/wiki/coverage/coverage-map";
 import { shorten, tierOf } from "./coverage-map-theme";
 import { TIER_STYLE as TIER } from "../vocab";
 

@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { AgentSelection } from "@/lib/agents/preferences";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import { isRunInFlight } from "@/lib/wiki/run-model";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
+import { isRunInFlight } from "@/lib/runs/run-model";
 import { useConfirmableAction } from "./use-confirmable-action";
 import { useGeneration } from "./use-generation";
 

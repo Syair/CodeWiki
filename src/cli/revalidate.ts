@@ -1,9 +1,9 @@
 import { systemGit, type GitPort } from "@/lib/git";
-import { confirmationFor, type MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
-import { revalidatePage } from "@/lib/wiki/page-refresh";
-import { isValidSlug } from "@/lib/wiki/read";
-import { revalidationFailureMessage } from "@/lib/wiki/refresh-failure";
-import { readMissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
+import { confirmationFor, type MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
+import { revalidatePage } from "@/lib/wiki/refresh/page-refresh";
+import { isValidSlug } from "@/lib/wiki/store/read";
+import { revalidationFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
+import { readMissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";

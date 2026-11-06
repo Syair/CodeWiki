@@ -10,12 +10,12 @@ import {
   Loader2,
   Sparkles,
 } from "lucide-react";
-import { readCoveragePlanResult } from "@/lib/wiki/planning-client";
-import { planUrl } from "@/lib/wiki/page-url";
-import { isScoutPlan } from "@/lib/wiki/planning-contract";
+import { readCoveragePlanResult } from "@/lib/wiki/planning/planning-client";
+import { planUrl } from "@/lib/wiki/page/page-url";
+import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
-import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
+import type { CoveragePlanResult } from "@/lib/wiki/planning/coverage-result";
 import type { Agent } from "../use-agents";
 import { ThroughputSummary } from "./ThroughputSummary";
 

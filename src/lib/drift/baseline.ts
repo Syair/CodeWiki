@@ -17,9 +17,9 @@
 
 import type { GitAnswer, GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
-import type { CloneFacts } from "@/lib/wiki/evidence-placement";
-import { freshnessAnchor, placedSha, type Placement } from "@/lib/wiki/placement-summary";
-import type { Frontmatter, Reference } from "@/lib/wiki/schema";
+import type { CloneFacts } from "@/lib/wiki/placement/evidence-placement";
+import { freshnessAnchor, placedSha, type Placement } from "@/lib/wiki/placement/placement-summary";
+import type { Frontmatter, Reference } from "@/lib/wiki/page/schema";
 
 /**
  * The git baseline a page's drift is measured from. Revalidation metadata is

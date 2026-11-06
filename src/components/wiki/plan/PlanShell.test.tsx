@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { emptyUsage } from "@/lib/agents/token-usage";
 import type { OutlineStateSnapshot } from "./types";
 import { PlanShell } from "./PlanShell";
-import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 
 /**
  * COD-198 — the Planning client Adapter, exercised through the actions a

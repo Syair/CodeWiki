@@ -34,13 +34,13 @@ import {
   loadModuleResolutionConfig,
   readImportSourceFile,
   type ModuleResolutionOptions,
-} from "./imports";
+} from "@/lib/code/graph/imports";
 import {
   readImportGraphArtifact,
   writeImportGraphArtifact,
   type CachedImportGraph,
-} from "@/lib/wiki/import-graph-cache";
-import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
+} from "./import-graph-cache";
+import { importGraphContentIdentity } from "@/lib/code/repository-content";
 
 /** The File universe plus its import edges — the repo-only half of any build. */
 type ImportGraphSnapshot = CachedImportGraph;

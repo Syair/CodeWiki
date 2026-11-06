@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { EnrichedProposal, ConsolidationStatus } from "@/lib/wiki/consolidate";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
+import type { EnrichedProposal, ConsolidationStatus } from "@/lib/wiki/consolidation/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
 import { ConsolidateView } from "./consolidate-view";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));

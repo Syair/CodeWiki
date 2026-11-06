@@ -1,7 +1,7 @@
 /**
  * HTTP adapter for one page-graph cross-link fix (drift dashboard → Page graph).
  *
- * The operation itself lives in `@/lib/wiki/crosslink-repair`, so this handler
+ * The operation itself lives in `@/lib/wiki/refresh/crosslink-repair`, so this handler
  * only parses the request, resolves the **WikiTarget**, and answers with the
  * outcome class and wording the operation gives each result, as the Live
  * endpoint's `repair_crosslink` does. Not auto-committed: git stays the undo,
@@ -10,8 +10,8 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { crossLinkRepairOutcome } from "@/lib/wiki/crosslink-repair";
-import { repairCrossLinkOp } from "@/lib/wiki/operations";
+import { crossLinkRepairOutcome } from "@/lib/wiki/refresh/crosslink-repair";
+import { repairCrossLinkOp } from "@/lib/wiki/operations/operations";
 import { handle, HTTP_STATUS, jsonError, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 

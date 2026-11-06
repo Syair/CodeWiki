@@ -42,14 +42,14 @@ import {
   type RetrievalStrategy,
 } from "@/lib/evidence/retrieval";
 import { DEFAULT_WIKI_CANDIDATE_CAP } from "@/lib/evidence/wiki-candidates";
-import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask";
+import { ROUTED_EVIDENCE, ROUTED_RUNTIME_POLICY, type AskRoutingOptions } from "@/lib/wiki/ask/ask";
 import {
   ASK_ROUTING_VERSION,
   DEFAULT_ASK_ROUTING_POLICY,
   FROZEN_ASK_CONFIGURATION,
   ROUTED_ASK_CONFIGURATION,
-} from "@/lib/wiki/ask-routing";
-import { IMPACT_POLICY_VERSION, impactTraceSummary, resolveImpactPolicy } from "@/lib/drift/impact";
+} from "@/lib/wiki/ask/ask-routing";
+import { IMPACT_POLICY_VERSION, impactTraceSummary, resolveImpactPolicy } from "@/lib/wiki/freshness/impact";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
@@ -109,9 +109,9 @@ import type {
 
 /** Prompt templates whose wording silently redefines what a baseline measured. */
 const PROMPT_TEMPLATE_SOURCES = [
-  "src/lib/wiki/prompts.ts",
-  "src/lib/wiki/authoring-guide.ts",
-  "src/lib/wiki/refresh-prompt.ts",
+  "src/lib/wiki/generation/prompts.ts",
+  "src/lib/wiki/generation/authoring-guide.ts",
+  "src/lib/wiki/refresh/refresh-prompt.ts",
 ];
 
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");

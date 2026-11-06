@@ -7,7 +7,7 @@ import {
   removeProject,
   setOutputPath,
 } from "@/lib/projects/registry";
-import { migrateOutput } from "@/lib/wiki/wiki-dir-migration";
+import { migrateOutput } from "@/lib/wiki/store/wiki-dir-migration";
 import { handle, jsonError, parseJson } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";

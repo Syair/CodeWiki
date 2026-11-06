@@ -13,12 +13,12 @@
  */
 
 import { REF_STATUS_SEVERITY, type RefStatus } from "@/lib/drift/classify";
-import type { CoverageTier } from "@/lib/wiki/coverage";
-import type { RepairAction } from "@/lib/wiki/freshness-verdict";
-import type { GenPhase, GenUiPhase } from "@/lib/wiki/gen-events";
-import type { LagUnknownCause } from "@/lib/wiki/lag";
-import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement-summary";
-import type { PageType } from "@/lib/wiki/schema";
+import type { CoverageTier } from "@/lib/wiki/coverage/coverage";
+import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
+import type { GenPhase, GenUiPhase } from "@/lib/wiki/generation/gen-events";
+import type { LagUnknownCause } from "@/lib/wiki/freshness/lag";
+import { NO_MAIN_CHECKOUT_FETCH, type CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
+import type { PageType } from "@/lib/wiki/page/schema";
 
 /** Freshness dot per drift state. */
 export const STATE_DOT: Record<RefStatus, string> = {

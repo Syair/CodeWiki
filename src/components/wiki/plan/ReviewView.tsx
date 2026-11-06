@@ -1,19 +1,19 @@
 "use client";
 
 import { useMemo, useReducer } from "react";
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import type { OutlineStateSnapshot, DraftPage } from "./types";
 import { PAGE_TYPE_ORDER } from "./types";
-import { isScoutPlan } from "@/lib/wiki/planning-contract";
+import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
 import {
   estimatePlanImpact,
   proposalTargetHits,
-} from "@/lib/wiki/coverage-estimate";
+} from "@/lib/wiki/planning/coverage-estimate";
 import type { Agent } from "../use-agents";
 import type {
   PlanningDecisionAction,
   PlanningEditAction,
-} from "@/lib/wiki/planning-client";
+} from "@/lib/wiki/planning/planning-client";
 import { INITIAL_REVIEW_STATE, reviewReducer } from "./review-state";
 import { ReviewTree } from "./ReviewTree";
 import { ReviewActionBar } from "./ReviewActionBar";

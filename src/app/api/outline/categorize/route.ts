@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { retryOutlineCategorization } from "@/lib/wiki/planning-ops";
+import { retryOutlineCategorization } from "@/lib/wiki/planning/planning-ops";
 import { handle, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";

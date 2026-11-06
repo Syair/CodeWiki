@@ -7,10 +7,10 @@ import { AlertCircle, CheckCircle2, FolderTree, Loader2 } from "lucide-react";
 import type {
   CategorizeRunResult,
   CategorizeRunSnapshot,
-} from "@/lib/wiki/categorize-run-store";
-import { agentSelectionBody, type AgentSelectionBody } from "@/lib/wiki/agents-client";
-import { categorizeRunClient } from "@/lib/wiki/categorize-client";
-import { isRunInFlight } from "@/lib/wiki/run-model";
+} from "@/lib/wiki/categories/categorize-run-store";
+import { agentSelectionBody, type AgentSelectionBody } from "@/lib/agents/agents-client";
+import { categorizeRunClient } from "@/lib/wiki/categories/categorize-client";
+import { isRunInFlight } from "@/lib/runs/run-model";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgents } from "./use-agents";
 import { useProcessRun } from "./use-process-run";

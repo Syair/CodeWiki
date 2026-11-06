@@ -14,7 +14,7 @@ import {
   type ReadCappedSourceFileResult,
   type SourceWindow,
 } from "./window";
-import type { Reference } from "@/lib/wiki/schema";
+import type { Reference } from "@/lib/wiki/page/schema";
 import { scratchDir } from "@/test/scratch-dir";
 
 /** Unwrap an ok result or fail the test with the error. */

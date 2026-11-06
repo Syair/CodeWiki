@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ageMs, formatAge, formatCount, formatDuration, formatTokens, pct, plural } from "./format";
-import { describeRunLiveness, RUN_HEARTBEAT_MS } from "./wiki/run-model";
+import { describeRunLiveness, RUN_HEARTBEAT_MS } from "@/lib/runs/run-model";
 
 describe("format", () => {
   it("counts with the right noun", () => {

@@ -14,34 +14,34 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { markConsolidated, readConsolidationMarker } from "@/lib/wiki/consolidation-marker";
+import { markConsolidated, readConsolidationMarker } from "@/lib/wiki/consolidation/consolidation-marker";
 import {
   loadOrBuildRoutingMap,
   loadOrBuildRoutingMapReadOnly,
-} from "@/lib/wiki/routing-map";
+} from "@/lib/wiki/store/routing-map";
 import {
   proposeConsolidation,
   consolidationStatus,
   enrichProposal,
-} from "@/lib/wiki/consolidate";
+} from "@/lib/wiki/consolidation/consolidate";
 import {
   applyConsolidation,
   type MergeOp,
   type ReparentOp,
-} from "@/lib/wiki/consolidate-apply";
-import { reviewConsolidation } from "@/lib/wiki/consolidate-decisions";
+} from "@/lib/wiki/consolidation/consolidate-apply";
+import { reviewConsolidation } from "@/lib/wiki/consolidation/consolidate-decisions";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { readDecisionSettings } from "@/lib/decisions/store";
 import { getProviderCredentialStatus } from "@/lib/credentials/store";
-import { judgeConsolidation } from "@/lib/wiki/consolidate-judge";
+import { judgeConsolidation } from "@/lib/wiki/consolidation/consolidate-judge";
 import { handle, HttpError, jsonError, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
-import type { AreaRefreshStrategy } from "@/lib/wiki/refresh-areas";
+import type { AreaRefreshStrategy } from "@/lib/wiki/consolidation/refresh-areas";
 import {
   previewAreaRefresh,
   type NamedNewArea,
-} from "@/lib/wiki/refresh-areas-service";
-import { commitAreaRefresh } from "@/lib/wiki/refresh-areas-apply";
+} from "@/lib/wiki/consolidation/refresh-areas-service";
+import { commitAreaRefresh } from "@/lib/wiki/consolidation/refresh-areas-apply";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

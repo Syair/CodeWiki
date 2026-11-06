@@ -9,7 +9,7 @@ import { build } from "esbuild";
 import { copyFile, cp, mkdir, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { GRAMMAR_PACKAGES, TREE_SITTER_PACKAGES } from "../src/lib/drift/grammars.mjs";
+import { GRAMMAR_PACKAGES, TREE_SITTER_PACKAGES } from "../src/lib/code/grammars.mjs";
 import { NODE_FLOOR } from "../bin/node-floor.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -49,7 +49,7 @@ export async function bundleForNode({ entry, outfile }) {
 }
 
 // Grammar packages are never imported as modules — `Language.load` reads the
-// package-root `.wasm` via fs (lib/drift/treesitter). Vendoring the whole
+// package-root `.wasm` via fs (lib/code/treesitter). Vendoring the whole
 // package would ship multi-MB `src/parser.c` sources and native prebuilds for
 // six platforms that the WASM runtime never touches (~100 MB unpacked), so
 // these vendor as package.json + *.wasm only.

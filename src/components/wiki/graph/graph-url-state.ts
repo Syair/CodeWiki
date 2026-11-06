@@ -1,4 +1,4 @@
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 
 /**
  * The graph view's state, as it travels in the URL (AUD-012).

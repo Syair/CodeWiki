@@ -10,7 +10,7 @@
  * hashes a `JSON.stringify`d payload it composes itself; only the digest step
  * is shared.
  *
- * Distinct from `drift/hash.ts`, which hashes *source* for drift evidence.
+ * Distinct from `code/hash.ts`, which hashes *source* for drift evidence.
  */
 
 import { createHash } from "node:crypto";

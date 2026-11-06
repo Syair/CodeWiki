@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RevalidatePageOptions } from "@/lib/wiki/page-refresh";
+import type { RevalidatePageOptions } from "@/lib/wiki/refresh/page-refresh";
 
 const mocks = vi.hoisted(() => ({
   requireProjectTarget: vi.fn(),
@@ -12,7 +12,7 @@ vi.mock("@/app/api/preamble", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: mocks.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/page-refresh", () => ({ revalidatePage: mocks.revalidatePage }));
+vi.mock("@/lib/wiki/refresh/page-refresh", () => ({ revalidatePage: mocks.revalidatePage }));
 
 const { POST } = await import("./route");
 

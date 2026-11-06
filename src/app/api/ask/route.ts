@@ -9,8 +9,8 @@
  */
 
 import { NextResponse } from "next/server";
-import { runAskTurn, type AskTurn } from "@/lib/wiki/ask";
-import { askRoutingEnabled } from "@/lib/wiki/ask-routing";
+import { runAskTurn, type AskTurn } from "@/lib/wiki/ask/ask";
+import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
 import { OperationError } from "@/lib/outcome";
 import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";

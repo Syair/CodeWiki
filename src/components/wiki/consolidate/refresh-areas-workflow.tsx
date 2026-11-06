@@ -3,16 +3,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, AlertCircle, RefreshCw, Network } from "lucide-react";
-import type { AreaRefreshStrategy } from "@/lib/wiki/refresh-areas";
+import type { AreaRefreshStrategy } from "@/lib/wiki/consolidation/refresh-areas";
 import type {
   AreaRefreshPreview,
   NamedNewArea,
-} from "@/lib/wiki/refresh-areas-service";
+} from "@/lib/wiki/consolidation/refresh-areas-service";
 import {
   applyAreaRefreshRequest,
   previewAreaRefreshRequest,
   type AreaRefreshResult,
-} from "@/lib/wiki/consolidate-client";
+} from "@/lib/wiki/consolidation/consolidate-client";
 import { useAgents } from "../use-agents";
 import { StrategyCard } from "./refresh-areas-rows";
 import { RefreshPreviewView } from "./refresh-areas-preview-view";

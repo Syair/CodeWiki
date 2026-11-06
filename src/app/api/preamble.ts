@@ -12,8 +12,8 @@ import {
   type Project,
 } from "@/lib/projects/registry";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import { requireProjectAgent } from "@/lib/wiki/project-agent";
-import type { WikiTarget } from "@/lib/wiki/target";
+import { requireProjectAgent } from "@/lib/wiki/operations/project-agent";
+import type { WikiTarget } from "@/lib/wiki/store/target";
 import { HttpError } from "./http-errors";
 
 /** A WikiTarget resolved against a *known* project. */

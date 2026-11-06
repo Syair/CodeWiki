@@ -9,14 +9,14 @@ import {
   type FileCache,
 } from "./check";
 import { BASELINE_TIMED_OUT_REASON } from "./classify";
-import { contentHash } from "./hash";
-import { createFileCache, MAX_CITED_FILE_BYTES } from "./read-source";
-import { resolveSymbol } from "./symbol-index";
+import { contentHash } from "@/lib/code/hash";
+import { createFileCache, MAX_CITED_FILE_BYTES } from "@/lib/code/read-source";
+import { resolveSymbol } from "@/lib/code/symbol-index";
 import { GIT_HISTORY_TIMEOUT_ENV, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
-import { fixedPlacement, openEvidencePlacement } from "@/lib/wiki/evidence-placement";
-import type { Placement } from "@/lib/wiki/placement-summary";
-import type { Reference } from "@/lib/wiki/schema";
+import { fixedPlacement, openEvidencePlacement } from "@/lib/wiki/placement/evidence-placement";
+import type { Placement } from "@/lib/wiki/placement/placement-summary";
+import type { Reference } from "@/lib/wiki/page/schema";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

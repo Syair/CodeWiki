@@ -1,6 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning/planning-client";
 import { useResidentPlanningPhase } from "../sidebar-residents";
 import { usePlanningSession } from "./use-planning-session";
 

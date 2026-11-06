@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { resolveGenerationTarget } from "@/app/api/generate/target";
 import { handle, HttpError } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
-import { cancelGenRun, getGenRun, startGenRun } from "@/lib/wiki/gen-run";
+import { cancelGenRun, getGenRun, startGenRun } from "@/lib/wiki/generation/gen-run";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

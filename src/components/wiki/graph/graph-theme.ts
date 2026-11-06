@@ -5,7 +5,7 @@
  * the node ring is the orphan / drift channel.
  */
 
-import type { PageType } from "@/lib/wiki/schema";
+import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_STYLE } from "../vocab";
 import type { RefStatus } from "@/lib/drift/check";
 

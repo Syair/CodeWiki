@@ -13,13 +13,13 @@
  * unchanged; capture must never lose a validated page.
  */
 
-import { langForPath } from "./treesitter";
-import { defaultSymbolResolver } from "./symbol-index";
-import { symbolAmbiguityGuidance } from "./symbol";
-import { contentHash } from "./hash";
+import { langForPath } from "@/lib/code/treesitter";
+import { defaultSymbolResolver } from "@/lib/code/symbol-index";
+import { symbolAmbiguityGuidance } from "@/lib/code/symbol";
+import { contentHash } from "@/lib/code/hash";
 import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
-import { referenceUnitKey, symbolUnit } from "@/lib/wiki/schema";
-import { readProjectFile, sliceLines } from "./read-source";
+import { referenceUnitKey, symbolUnit } from "@/lib/wiki/page/schema";
+import { readProjectFile, sliceLines } from "@/lib/code/read-source";
 
 type StrictCaptureResult =
   | { ok: true; source: string }

@@ -13,14 +13,14 @@ import {
 } from "lucide-react";
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift/check";
-import { referenceDisplayLabel, type Reference } from "@/lib/wiki/schema";
+import { referenceDisplayLabel, type Reference } from "@/lib/wiki/page/schema";
 import {
   mayRefresh,
   type FreshnessVerdict,
   type RepairAction,
-} from "@/lib/wiki/freshness-verdict";
-import { describeLag, formatLag, type PageLag } from "@/lib/wiki/lag";
-import { freshnessAnchor } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/freshness/freshness-verdict";
+import { describeLag, formatLag, type PageLag } from "@/lib/wiki/freshness/lag";
+import { freshnessAnchor } from "@/lib/wiki/placement/placement-summary";
 import { Button } from "@/components/ui/button";
 import {
   CHECKOUT_BEHIND_DOT,

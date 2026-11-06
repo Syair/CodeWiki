@@ -1,5 +1,5 @@
-import { startPlanning } from "@/lib/wiki/planning-ops";
-import type { PlanningIntent } from "@/lib/wiki/page-url";
+import { startPlanning } from "@/lib/wiki/planning/planning-ops";
+import type { PlanningIntent } from "@/lib/wiki/page/page-url";
 import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";

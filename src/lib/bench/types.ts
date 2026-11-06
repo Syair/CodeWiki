@@ -19,9 +19,9 @@
 
 import type { AgentTerminalReason } from "@/lib/agents/agent";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import type { ImpactPolicy } from "@/lib/drift/impact";
+import type { ImpactPolicy } from "@/lib/wiki/freshness/impact";
 import type { EvidenceSelectionConfig } from "@/lib/evidence/pack";
-import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask-routing";
+import type { AskConfiguration, AskRoutingPolicy } from "@/lib/wiki/ask/ask-routing";
 
 /** The three complete workflows the benchmark exercises. */
 export type BenchWorkflow = "qa" | "flow" | "diff";

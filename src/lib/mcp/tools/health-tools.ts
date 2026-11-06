@@ -5,12 +5,12 @@ import {
   checkDriftOp,
   coverageOp,
   type OpsPolicy,
-} from "@/lib/wiki/operations";
+} from "@/lib/wiki/operations/operations";
 import { addTool, callTarget, guard, text } from "@/lib/mcp/tool-registration";
-import { limitSchema } from "@/lib/wiki/wiki-read-tools";
-import { RefStatusSchema } from "@/lib/wiki/wire-schemas";
+import { limitSchema } from "@/lib/wiki/operations/wiki-read-tools";
+import { RefStatusSchema } from "@/lib/wiki/operations/wire-schemas";
 import type { McpAuthority } from "@/lib/mcp/authority";
-import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/wiki-read-tools";
+import { UNATTENDED_NO_REWRITE } from "@/lib/wiki/operations/wiki-read-tools";
 
 /**
  * Register the health reads. `authority` only words the advice that would

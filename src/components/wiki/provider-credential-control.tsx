@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 import type { ActionFailure } from "@/lib/http/action-result";
-import type { CredentialClient } from "@/lib/wiki/agents-client";
+import type { CredentialClient } from "@/lib/agents/agents-client";
 
 
 /**

@@ -1,5 +1,5 @@
 "use client";
-import { agentCredentialClient } from "@/lib/wiki/agents-client";
+import { agentCredentialClient } from "@/lib/agents/agents-client";
 import type { Agent } from "./use-agents";
 import { ProviderCredentialControl } from "./provider-credential-control";
 

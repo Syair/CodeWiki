@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { CategorizeRunSnapshot } from "@/lib/wiki/categorize-run-store";
+import type { CategorizeRunSnapshot } from "@/lib/wiki/categories/categorize-run-store";
 import { CategorizeWikiControl } from "./categorize-wiki-control";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));

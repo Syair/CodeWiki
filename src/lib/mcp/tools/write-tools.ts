@@ -1,20 +1,20 @@
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { repairCrossLinkOp, revalidatePageOp, savePageOp } from "@/lib/wiki/operations";
-import { PAGE_TYPES } from "@/lib/wiki/schema";
+import { repairCrossLinkOp, revalidatePageOp, savePageOp } from "@/lib/wiki/operations/operations";
+import { PAGE_TYPES } from "@/lib/wiki/page/schema";
 import {
   crossLinkRepairOutcome,
   type CrossLinkRepairResult,
-} from "@/lib/wiki/crosslink-repair";
-import type { RevalidatePageResult } from "@/lib/wiki/page-refresh";
-import { NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement-summary";
+} from "@/lib/wiki/refresh/crosslink-repair";
+import type { RevalidatePageResult } from "@/lib/wiki/refresh/page-refresh";
+import { NO_MAIN_CHECKOUT_FETCH } from "@/lib/wiki/placement/placement-summary";
 import {
   checkoutRefusalMessage,
   revalidationFailureMessage,
   WIKI_WRITE_BUSY,
   type RevalidationFailure,
-} from "@/lib/wiki/refresh-failure";
-import { CheckoutRefusalFieldsShape } from "@/lib/wiki/wire-schemas";
+} from "@/lib/wiki/refresh/refresh-failure";
+import { CheckoutRefusalFieldsShape } from "@/lib/wiki/operations/wire-schemas";
 import { unattendedAuthorityCause, type McpAuthority } from "@/lib/mcp/authority";
 import { addTool, callTarget, errorResult, guard, text } from "@/lib/mcp/tool-registration";
 

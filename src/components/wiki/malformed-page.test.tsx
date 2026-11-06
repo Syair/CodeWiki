@@ -1,9 +1,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
-import type { GenOutcome } from "@/lib/wiki/gen-events";
-import type { GenStart } from "@/lib/wiki/gen-run-client";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
+import type { GenOutcome } from "@/lib/wiki/generation/gen-events";
+import type { GenStart } from "@/lib/wiki/generation/gen-run-client";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const generation = vi.hoisted(() => ({

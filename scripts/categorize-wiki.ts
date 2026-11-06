@@ -19,8 +19,8 @@
 
 import { join } from "node:path";
 import { resolveAgent } from "@/lib/agents/resolve";
-import { runCategorization } from "@/lib/wiki/categorize-run";
-import type { CallerAuthority } from "@/lib/wiki/caller-authority";
+import { runCategorization } from "@/lib/wiki/categories/categorize-run";
+import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
 
 const USAGE = "usage: pnpm categorize [wikiDir]   (defaults to ./.codewiki)";
 

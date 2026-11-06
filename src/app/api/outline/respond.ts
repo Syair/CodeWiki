@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { HTTP_STATUS, jsonError } from "@/app/api/http-errors";
-import type { PlanningErrorCode, PlanningResult } from "@/lib/wiki/planning-ops";
+import type { PlanningErrorCode, PlanningResult } from "@/lib/wiki/planning/planning-ops";
 
 /** A Planning error code as a status: a refusal class's, or 500 for `internal`. */
 export function planningStatus(code: PlanningErrorCode): number {

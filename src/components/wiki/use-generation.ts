@@ -6,16 +6,16 @@ import {
   type GenOutcome,
   type GenProgress,
   type GenRequest,
-} from "@/lib/wiki/gen-events";
+} from "@/lib/wiki/generation/gen-events";
 import {
   genRequestBody,
   genRunClient,
   type GenStart,
-} from "@/lib/wiki/gen-run-client";
+} from "@/lib/wiki/generation/gen-run-client";
 import {
   genOutcomeFromSnapshot,
   type GenRunSnapshot,
-} from "@/lib/wiki/gen-run-snapshot";
+} from "@/lib/wiki/generation/gen-run-snapshot";
 import { useProcessRun } from "./use-process-run";
 
 const DETACHED: GenOutcome = {

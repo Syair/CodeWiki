@@ -1,12 +1,12 @@
 /**
  * The renderer for the locked component vocabulary (ADR-0004/0033) inside
  * `.codewiki/*.mdx` pages, passed to next-mdx-remote. The vocabulary and each
- * component's props are declared once in `@/lib/wiki/component-vocabulary`;
+ * component's props are declared once in `@/lib/wiki/page/component-vocabulary`;
  * this map must render every name declared there, which `tsc` enforces.
  */
 
 import type { ComponentType } from "react";
-import type { VocabularyComponentName } from "@/lib/wiki/component-vocabulary";
+import type { VocabularyComponentName } from "@/lib/wiki/page/component-vocabulary";
 import { AtAGlance } from "./AtAGlance";
 import { Citation } from "./Citation";
 import { CodeEmbed } from "./CodeEmbed";

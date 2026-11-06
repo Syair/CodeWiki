@@ -1,7 +1,7 @@
 import { CoverageMapPreview } from "@/components/wiki/coverage-map/coverage-map-preview";
-import { buildCoverageGraph, createCoverageGraphSnapshot } from "@/lib/wiki/coverage";
-import { buildCoverageMapOverview } from "@/lib/wiki/coverage-map";
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { buildCoverageGraph, createCoverageGraphSnapshot } from "@/lib/wiki/coverage/coverage";
+import { buildCoverageMapOverview } from "@/lib/wiki/coverage/coverage-map";
+import { resolveAppWikiTarget } from "@/lib/wiki/store/target";
 
 export const dynamic = "force-dynamic";
 

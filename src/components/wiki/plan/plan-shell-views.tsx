@@ -20,8 +20,8 @@ import {
 } from "@/components/ui/tooltip";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { ThroughputSummary } from "./ThroughputSummary";
-import { PLANNING_BATCH_PRESETS, type PlanningBatchPreset } from "@/lib/wiki/planning-contract";
-import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import { PLANNING_BATCH_PRESETS, type PlanningBatchPreset } from "@/lib/wiki/planning/planning-contract";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
 import type { ScopedPlanLaunch } from "./types";
 
 export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {

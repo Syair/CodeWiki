@@ -12,9 +12,9 @@ import type { DecisionReviewReport } from "@/lib/decisions/report";
 import type {
   EnrichedMerge,
   EnrichedReparent,
-} from "@/lib/wiki/consolidate";
-import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
-import type { ConsolidationView } from "@/lib/wiki/consolidate-client";
+} from "@/lib/wiki/consolidation/consolidate";
+import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
+import type { ConsolidationView } from "@/lib/wiki/consolidation/consolidate-client";
 
 type Merge = EnrichedMerge;
 type Reparent = EnrichedReparent;

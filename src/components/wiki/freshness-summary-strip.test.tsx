@@ -4,8 +4,8 @@ import type {
   FreshnessFigures,
   TrunkBasisReading,
   WikiFreshnessSummary,
-} from "@/lib/wiki/freshness-summary";
-import { lagUnknown } from "@/lib/wiki/lag";
+} from "@/lib/wiki/freshness/freshness-summary";
+import { lagUnknown } from "@/lib/wiki/freshness/lag";
 import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 
 const DAY = 24 * 60 * 60 * 1000;
