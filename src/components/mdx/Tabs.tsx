@@ -5,14 +5,10 @@ import {
   isValidElement,
   useState,
   type ReactElement,
-  type ReactNode,
 } from "react";
+import type { MdxProps } from "./props";
 
-type TabProps = {
-  id: string;
-  label: string;
-  children: ReactNode;
-};
+type TabProps = MdxProps<"Tab">;
 
 export function Tab(props: TabProps): null {
   void props;
@@ -25,7 +21,7 @@ export function Tab(props: TabProps): null {
  * MDX-friendly tabs. Children must be <Tab id="..." label="..."> elements.
  * Anything that isn't a Tab is ignored.
  */
-export function Tabs({ children }: { children?: ReactNode }) {
+export function Tabs({ children }: MdxProps<"Tabs">) {
   const tabs = Children.toArray(children)
     .filter((c): c is ReactElement<TabProps> => isValidElement(c) && c.type === Tab)
     .map((c) => c.props);

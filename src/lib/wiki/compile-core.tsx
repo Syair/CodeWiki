@@ -1,6 +1,6 @@
 import { compileMDX } from "next-mdx-remote/rsc";
 import remarkGfm from "remark-gfm";
-import type { ComponentType, ReactNode } from "react";
+import type { ReactNode } from "react";
 import { requoteFrontmatter } from "@/lib/wiki/page/frontmatter";
 import { FrontmatterSchema, type Frontmatter } from "./schema";
 
@@ -45,16 +45,20 @@ function rejectBareMdxExpressions() {
   };
 }
 
+type MdxComponentMap = NonNullable<Parameters<typeof compileMDX>[0]["components"]>;
+
 export type CompiledPage = {
   content: ReactNode;
   frontmatter: Frontmatter;
 };
 
 /** Compile with a caller-provided vocabulary so headless validation can use
- * lightweight stubs while the reader supplies the real UI components. */
+ * lightweight stubs while the reader supplies the real UI components. Each
+ * component's own prop type is the caller's to check (`MDX_COMPONENTS`): MDX
+ * passes whatever the file authored. */
 export async function compilePageWithComponents(
   source: string,
-  components: Record<string, ComponentType<Record<string, unknown>>>,
+  components: MdxComponentMap,
 ): Promise<CompiledPage> {
   const { content, frontmatter } = await compileMDX<Record<string, unknown>>({
     // Its own YAML parse reads the frontmatter, so it is requoted first as
