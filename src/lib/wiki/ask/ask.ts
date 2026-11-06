@@ -258,10 +258,13 @@ async function writeAskMcpConfig(target: {
         env: {
           CODEWIKI_TARGET: target.cwd,
           CODEWIKI_WIKI_DIR: target.wikiDir,
-          // Ask's tools are read-only by allowlist, so it needs no write
-          // authority; pinning Unattended keeps the spawned endpoint from
-          // taking direct authority whenever CI happens to be unset (ADR-0059).
-          CODEWIKI_MCP_AUTHORITY: "unattended",
+          // Ask is read-only (ADR-0052): the endpoint registers no write tool
+          // and persists no cache, rather than relying on the CLI allowlist
+          // alone. Pinning Unattended keeps it from taking direct authority
+          // whenever CI happens to be unset (ADR-0059), and matches the
+          // authority Ask's tool texts are worded for.
+          CODEWIKI_MCP_READONLY: "1",
+          CODEWIKI_MCP_AUTHORITY: ASK_AUTHORITY,
         },
       },
     },
