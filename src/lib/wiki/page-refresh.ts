@@ -48,6 +48,7 @@ import {
   type SourceCleanliness,
 } from "./source-cleanliness";
 import {
+  checkAcceptance,
   prepare,
   preparedAttestation,
   publish as publishPrepared,
@@ -57,18 +58,12 @@ import {
 } from "./publication";
 import { proseView } from "./page/body-view";
 import { referenceUnitKey } from "./schema";
-import { validatePageCompleteness } from "./page-completeness";
-import { checkPageRenderability } from "./renderability";
-import {
-  loadOrBuildRoutingMap,
-  loadOrBuildRoutingMapReadOnly,
-} from "./routing-map";
+import { loadOrBuildRoutingMapReadOnly } from "./routing-map";
 import {
   commitWikiBatch,
   type CommitWikiBatch,
-  type WikiBatchMutation,
+  type WikiBatchDecision,
 } from "./batch-commit";
-import { validateCrossLinkTargets } from "./crosslinks";
 import { pageUrl } from "./page-url";
 import {
   emptyBucket,
@@ -621,11 +616,21 @@ function componentContract(body: string, name: "Citation" | "CrossLink"): string
   );
 }
 
+/**
+ * Judge a localized refresh's candidate body: the edits may not change the
+ * Page's Citation or CrossLink contract (a localized refresh rewrites prose,
+ * never what it cites or links), and the result must pass the `refresh` row's
+ * acceptance (ADR-0047), every failure named so the one retry can fix them all.
+ *
+ * Runs outside the wiki write lock, while a sibling group's commit can be
+ * midway through its members, so it only reads the Routing map: persisting
+ * from here would wait out the lock and then write `index.json` unlocked.
+ * Publication judges the same rules again under the lock.
+ */
 async function validateCandidate(
   original: SplitPage,
   body: string,
-  wikiDir: string,
-  opts: { persistMap?: boolean } = {},
+  context: { cwd: string; wikiDir: string; git?: GitPort },
 ): Promise<{ source: string } | { errors: string[] }> {
   const errors: string[] = [];
   if (
@@ -645,26 +650,15 @@ async function validateCandidate(
     );
   }
   const source = joinPage(original.data, body);
-  const renderability = await checkPageRenderability(source);
-  if (!renderability.ok) errors.push(...renderability.errors);
-  const completeness = validatePageCompleteness(source);
-  if (!completeness.ok) errors.push(...completeness.errors);
   // Load-or-build (COD-47): a missing or version-stale `index.json` is a cold
   // cache, not an empty wiki. Reading it as nullable here would fail every
   // authored CrossLink on a Page this seam never touched.
-  //
-  // Only a caller already holding the wiki write lock may persist the rebuild.
-  // Adjudication runs outside it, while a sibling group's commit can be midway
-  // through its members — the map is stale by design until that commit's own
-  // rebuild — so persisting from there would wait out the lock and then write
-  // `index.json` unlocked. An in-memory build answers the same question.
-  const map =
-    opts.persistMap === false
-      ? await loadOrBuildRoutingMapReadOnly(wikiDir)
-      : await loadOrBuildRoutingMap(wikiDir);
-  errors.push(
-    ...validateCrossLinkTargets(source, map, [original.frontmatter.title]),
-  );
+  const accepted = await checkAcceptance("refresh", source, {
+    cwd: context.cwd,
+    git: context.git,
+    map: () => loadOrBuildRoutingMapReadOnly(context.wikiDir),
+  });
+  if (!accepted.ok) errors.push(...accepted.errors);
   return errors.length > 0 ? { errors } : { source };
 }
 
@@ -733,13 +727,13 @@ type ProposalAssessment =
 
 /**
  * Parse, apply and validate one proposal against the prepared Page. Runs
- * outside the wiki write lock, so it only reads the Routing map; the locked
- * publication tail validates again against the persisted one.
+ * outside the wiki write lock, so it only reads the Routing map; Publication
+ * judges the accepted bytes again under the lock.
  */
 async function assessProposal(
   prepared: PreparedRefresh,
   raw: string,
-  wikiDir: string,
+  context: { cwd: string; wikiDir: string; git?: GitPort },
 ): Promise<ProposalAssessment> {
   const proposal = parseProposal(raw);
   if ("errors" in proposal) return { kind: "rejected", errors: proposal.errors };
@@ -747,9 +741,7 @@ async function assessProposal(
   if (proposal.disposition === "unchanged") return { kind: "unchanged", ...summary };
   const applied = applyAnchoredEdits(prepared.page.body, proposal.edits);
   if ("errors" in applied) return { kind: "rejected", errors: applied.errors };
-  const validated = await validateCandidate(prepared.page, applied.body, wikiDir, {
-    persistMap: false,
-  });
+  const validated = await validateCandidate(prepared.page, applied.body, context);
   if ("errors" in validated) return { kind: "rejected", errors: validated.errors };
   return {
     kind: "candidate",
@@ -775,7 +767,7 @@ async function adjudicate(
   let rawResponse = firstResponse;
   for (let attempts = 1; ; attempts += 1) {
     const assessed = await clock.measure("validate", () =>
-      assessProposal(prepared, rawResponse, opts.wikiDir),
+      assessProposal(prepared, rawResponse, opts),
     );
     if (assessed.kind === "candidate") {
       return { candidate: assessed.candidate, attempts };
@@ -836,10 +828,11 @@ function publicationPlacement(
 type DeferredRefreshPublication = {
   kind: "deferred";
   /**
-   * The Page's locked write, for the batch's group commit to run with the
-   * one {@link PublicationPlacement} that commit's lock hold opens.
+   * The Page's locked decision, for the batch's group commit to run with the
+   * one {@link PublicationPlacement} that commit's lock hold opens; the batch
+   * lands the Page it accepts.
    */
-  publish: (placement: PublicationPlacement) => ReturnType<WikiBatchMutation<RefreshPageResult>>;
+  decide: (placement: PublicationPlacement) => Promise<WikiBatchDecision<RefreshPageResult>>;
 };
 
 function isDeferred(
@@ -905,115 +898,105 @@ async function runRefreshPage(
   if ("status" in adjudicated) return adjudicated;
   const { candidate, attempts } = adjudicated;
 
-  const publish = async (
-    rebuildRoutingMap: boolean,
+  /**
+   * Under the lock: re-check what the Agent read, then let Publication judge
+   * the candidate. Writes nothing; the accepted Page lands through the
+   * caller's transaction.
+   */
+  const decide = async (
     placement: PublicationPlacement,
-  ): Promise<RefreshPageResult> => {
-      const current = await readPage(opts.slug, opts.wikiDir);
-      if (!current || revision(current.source) !== prepared.pageRevision) {
-        return {
-          status: "conflict",
-          target: "page",
-          message:
-            "The Page changed after the refresh Agent inspected it. Nothing was written.",
-        };
-      }
-      const currentPage = splitPage(current.source);
-      if (!currentPage) {
-        return {
-          status: "invalid",
-          errors: ["The current Page no longer has valid frontmatter."],
-        };
-      }
-      const currentSource = await sourceSnapshot(
-        currentPage.frontmatter,
-        opts.cwd,
-      );
-      if (
-        "errors" in currentSource ||
-        currentSource.revision !== prepared.source.revision
-      ) {
-        return {
-          status: "conflict",
-          target: "source",
-          message:
-            "Referenced source changed after the refresh Agent inspected it. Nothing was written.",
-        };
-      }
-      // Capture is strict here and the body is unchanged by it, so validating
-      // the candidate body before Publication is equivalent to validating it
-      // after — and keeps this Page-shaped check out of the write path.
-      const finalValidation = await validateCandidate(
-        currentPage,
-        candidate.body,
-        opts.wikiDir,
-      );
-      if ("errors" in finalValidation) {
-        return {
-          status: "needs-full-repair",
-          slug: opts.slug,
-          attempts,
-          errors: finalValidation.errors,
-        };
-      }
-
-      // Publication owns the stamps, strict recapture, Monotone capture and
-      // the gate (ADR-0047, ADR-0059). The anchor is the run's, resolved
-      // before the Agent was paid, and the preflight already judged it
-      // against this prior, so the only refusals left here are ones this
-      // Page cannot fix by trying the same localized edits again. The prior
-      // is the prepared Page, which the revision check above just found on
-      // disk under this lock. Monotone capture judges it again with a
-      // placement opened under this lock ({@link PublicationPlacement}):
-      // the clone may have fetched while the Agent worked.
-      const accepted = await prepare({
-        intent: {
-          kind: "refresh",
-          generatedBy: { agent_id: opts.agent.id, version: opts.agent.version },
-        },
-        source: candidate.source,
-        prior: prepared.rawSource,
-        cwd: opts.cwd,
-        wikiDir: opts.wikiDir,
-        slug: opts.slug,
-        anchor: context.anchor,
-        placement: await placement(),
-        authority: opts.authority,
-        ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
-        git: opts.git,
-        now: opts.now,
+  ): Promise<WikiBatchDecision<RefreshPageResult>> => {
+    const refused = (value: RefreshPageResult) => ({ page: null, value });
+    const current = await readPage(opts.slug, opts.wikiDir);
+    if (!current || revision(current.source) !== prepared.pageRevision) {
+      return refused({
+        status: "conflict",
+        target: "page",
+        message:
+          "The Page changed after the refresh Agent inspected it. Nothing was written.",
       });
-      if (!accepted.ok) {
-        // The checkout, or the source, has to change before this Page can
-        // take a stamp: the same outcomes the preflight reports, never a
-        // content error to repair.
-        if (accepted.refusal) {
-          return { status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal };
-        }
-        if (accepted.code === "unclean-source") {
-          return {
-            status: "needs-clean-source",
-            slug: opts.slug,
-            paths: accepted.paths ?? [],
-            message: accepted.errors.join(" "),
-          };
-        }
-        return accepted.code === "invalid"
+    }
+    const currentPage = splitPage(current.source);
+    if (!currentPage) {
+      return refused({
+        status: "invalid",
+        errors: ["The current Page no longer has valid frontmatter."],
+      });
+    }
+    const currentSource = await sourceSnapshot(
+      currentPage.frontmatter,
+      opts.cwd,
+    );
+    if (
+      "errors" in currentSource ||
+      currentSource.revision !== prepared.source.revision
+    ) {
+      return refused({
+        status: "conflict",
+        target: "source",
+        message:
+          "Referenced source changed after the refresh Agent inspected it. Nothing was written.",
+      });
+    }
+
+    // Publication owns the stamps, strict recapture, Monotone capture, the
+    // gate and the refresh row's authoring rules (ADR-0047, ADR-0059). The
+    // anchor is the run's, resolved before the Agent was paid, and the
+    // preflight already judged it against this prior, so the only refusals
+    // left here are ones this Page cannot fix by trying the same localized
+    // edits again. The prior is the prepared Page, which the revision check
+    // above just found on disk under this lock; the Page and its cited source
+    // are as adjudication judged them, so the candidate's Citation and
+    // CrossLink contract still holds. Monotone capture judges it again with a
+    // placement opened under this lock ({@link PublicationPlacement}): the
+    // clone may have fetched while the Agent worked.
+    const accepted = await prepare({
+      intent: {
+        kind: "refresh",
+        generatedBy: { agent_id: opts.agent.id, version: opts.agent.version },
+      },
+      source: candidate.source,
+      prior: prepared.rawSource,
+      cwd: opts.cwd,
+      wikiDir: opts.wikiDir,
+      slug: opts.slug,
+      anchor: context.anchor,
+      placement: await placement(),
+      authority: opts.authority,
+      ...(opts.confirmation ? { confirmation: opts.confirmation } : {}),
+      git: opts.git,
+      now: opts.now,
+    });
+    if (!accepted.ok) {
+      // The checkout, or the source, has to change before this Page can
+      // take a stamp: the same outcomes the preflight reports, never a
+      // content error to repair.
+      if (accepted.refusal) {
+        return refused({ status: "needs-checkout-remedy", slug: opts.slug, ...accepted.refusal });
+      }
+      if (accepted.code === "unclean-source") {
+        return refused({
+          status: "needs-clean-source",
+          slug: opts.slug,
+          paths: accepted.paths ?? [],
+          message: accepted.errors.join(" "),
+        });
+      }
+      return refused(
+        accepted.code === "invalid"
           ? {
               status: "needs-full-repair",
               slug: opts.slug,
               attempts,
               errors: accepted.errors,
             }
-          : { status: "invalid", errors: accepted.errors };
-      }
+          : { status: "invalid", errors: accepted.errors },
+      );
+    }
 
-      await publishPrepared(accepted.page, {
-        wikiDir: opts.wikiDir,
-        rebuildRoutingMap,
-        context: "page refresh update",
-      });
-      return {
+    return {
+      page: accepted.page,
+      landed: () => ({
         status: "updated",
         slug: opts.slug,
         url: pageUrl({
@@ -1025,23 +1008,23 @@ async function runRefreshPage(
         editsApplied: candidate.edits.length,
         ...(candidate.summary ? { summary: candidate.summary } : {}),
         anchor: runAnchorOf(context.anchor),
-      };
+      }),
+    };
   };
 
-  if (context.deferPublish) {
-    return {
-      kind: "deferred",
-      publish: async (placement) => {
-        const value = await publish(false, placement);
-        return { changed: value.status === "updated", value };
-      },
-    };
-  }
+  if (context.deferPublish) return { kind: "deferred", decide };
 
   const locked = await clock.measure("publish", () =>
-    withWikiWriteOrBusy<RefreshPageResult>(opts.wikiDir, () =>
-      publish(true, publicationPlacement(opts)),
-    ),
+    withWikiWriteOrBusy<RefreshPageResult>(opts.wikiDir, async () => {
+      const decision = await decide(publicationPlacement(opts));
+      if (decision.page === null) return decision.value;
+      return decision.landed(
+        await publishPrepared(decision.page, {
+          wikiDir: opts.wikiDir,
+          context: "page refresh update",
+        }),
+      );
+    }),
   );
   return locked.ok ? locked.value : { status: "busy" };
 }
@@ -1452,7 +1435,7 @@ async function runRefreshBatch(run: {
     const placement = publicationPlacement(opts);
     const committed = await commit(
       opts.wikiDir,
-      deferred.map(({ publication }) => () => publication.publish(placement)),
+      deferred.map(({ publication }) => () => publication.decide(placement)),
     );
     if (!committed.ok) {
       for (const { slug } of deferred) recordResult(slug, { status: "busy" });
@@ -1664,9 +1647,9 @@ export async function revalidatePage(
       // Publication stamps the attestation itself — including the Trunk check
       // that makes the new Freshness anchor locatable (ADR-0040) and the
       // Monotone capture that keeps it from moving the Page's evidence
-      // backward (ADR-0059) — and recaptures evidence strictly, because this
-      // asserts the Page is Fresh. The prior is the Page read above, under
-      // this lock.
+      // backward (ADR-0059) — recaptures evidence strictly, because this
+      // asserts the Page is Fresh, and holds the Page to the revalidate row's
+      // authoring rules. The prior is the Page read above, under this lock.
       const accepted = await prepare({
         intent: { kind: "revalidate", authority },
         source: joinPage(page.data, page.body),
@@ -1687,10 +1670,6 @@ export async function revalidatePage(
         return { status: "invalid", errors: accepted.errors };
       }
 
-      const validation = await validateCandidate(page, page.body, opts.wikiDir);
-      if ("errors" in validation) {
-        return { status: "invalid", errors: validation.errors };
-      }
       const after = await sourceSnapshot(page.frontmatter, opts.cwd);
       if ("errors" in after || after.revision !== before.revision) {
         return {

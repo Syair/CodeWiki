@@ -16,11 +16,11 @@ import { loadPageDocs, pageCorpusFingerprint, type PageDoc } from "@/lib/wiki/wi
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug, listSlugs } from "@/lib/wiki/read";
-import { deletePage } from "@/lib/wiki/write";
 import {
+  openWikiTransaction,
   prepareStructural,
-  publish,
   type PublicationIntent,
+  type WikiTransaction,
 } from "@/lib/wiki/publication";
 import { StructuralRefusal } from "@/lib/wiki/publication-errors";
 import type { GitPort } from "@/lib/git";
@@ -131,7 +131,7 @@ function recordWrite(writes: PassWrites, doc: PageDoc, intent: PublicationIntent
 }
 
 /**
- * Judge every Page of a pass, then publish them. One refusal refuses the pass
+ * Judge every Page of a pass, then stage them on the pass's transaction. One refusal refuses the pass
  * before anything is written: a Category pass is one tier, and publishing the
  * part of it planned ahead of a refused Page (a new Category and its re-filed
  * members ahead of a reused Category that is Checkout behind, say) would leave
@@ -141,14 +141,14 @@ function recordWrite(writes: PassWrites, doc: PageDoc, intent: PublicationIntent
  * anchor ({@link prepareStructural}).
  *
  * Each Page is written once, judged against the bytes the pass read under its
- * lock (`doc.source`, ADR-0059, Monotone capture), so `publish` re-reads the
- * very Page it was judged against. The tier's map rebuild belongs to
- * `category-service`, which does it once for the whole pass, so every write
- * here defers it (ADR-0047).
+ * lock (`doc.source`, ADR-0059, Monotone capture), so the transaction re-reads
+ * the very Page it was judged against, every one before the first lands. Its
+ * commit rebuilds the map once for the whole tier (ADR-0047).
  */
-async function publishPass(
+async function stagePass(
   writes: PassWrites,
   target: PassTarget,
+  transaction: WikiTransaction,
   exclude: ReadonlySet<string> = new Set(),
 ): Promise<void> {
   const prepared = await prepareStructural(
@@ -172,13 +172,7 @@ async function publishPass(
     },
   );
   if (!prepared.ok) throw new StructuralRefusal(prepared);
-  for (const page of prepared.pages) {
-    await publish(page, {
-      wikiDir: target.wikiDir,
-      rebuildRoutingMap: false,
-      context: "category write",
-    });
-  }
+  for (const page of prepared.pages) transaction.write(page);
 }
 
 /**
@@ -295,7 +289,9 @@ async function applyCategoryPlanUnlocked(input: {
     fileUnder(writes, docById, cat.pageIds, id);
   }
 
-  await publishPass(writes, { cwd, wikiDir, authority: input.authority, git: input.git, now });
+  const transaction = openWikiTransaction(wikiDir, { context: "category write" });
+  await stagePass(writes, { cwd, wikiDir, authority: input.authority, git: input.git, now }, transaction);
+  await transaction.commit();
   return { created };
 }
 
@@ -437,24 +433,18 @@ async function applyRebalanceUnlocked(input: {
     }
   }
 
-  await publishPass(
+  const transaction = openWikiTransaction(wikiDir, { context: "category write" });
+  await stagePass(
     writes,
     { cwd, wikiDir, authority: input.authority, git: input.git, now },
+    transaction,
     dissolvingSlugs,
   );
+  // The transaction lands every write before any removal, as every structural
+  // change orders them: a pass that stops midway never leaves a link pointing
+  // at a Page already gone.
+  for (const doc of dissolving) transaction.delete(doc.slug);
+  await transaction.commit();
 
-  // Writes before deletes, as every structural change orders them: a pass that
-  // stops midway never leaves a link pointing at a Page already gone.
-  const removed: string[] = [];
-  for (const doc of dissolving) {
-    // Not a raw `unlink(doc.path)`: page removal is `deletePage`'s job, and it
-    // is the one place the slug is validated before a path is derived from it
-    // (ADR-0047). The wiki write lock is re-entrant, so taking it again inside
-    // this structural transaction is free, and the routing-map rebuild stays
-    // where it was — in the caller, after the whole reconciliation.
-    await deletePage(doc.slug, { wikiDir });
-    removed.push(doc.id as string);
-  }
-
-  return { created, reused, dissolved: removed };
+  return { created, reused, dissolved: dissolving.map((doc) => doc.id as string) };
 }

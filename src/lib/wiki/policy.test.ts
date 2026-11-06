@@ -425,7 +425,7 @@ describe("wiki policy", () => {
         generatedBy: { agent_id: "fake", version: "1.0" },
       };
       const page = (body: string) =>
-        ["---", "title: Login flow", "type: module", "references: []", "---", "", "# Login flow", "",
+        ["---", "title: Login handling", "type: module", "references: []", "---", "", "# Login handling", "",
           body, ""].join("\n");
       const POLICY = JSON.stringify({ trunk: "main" });
 

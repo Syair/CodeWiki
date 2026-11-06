@@ -12,11 +12,15 @@
  * The split is between the *invariant* and the *transaction*:
  *
  *   - {@link prepare} owns everything that makes a Page acceptable — anchor,
- *     stamps, capture, gate — and returns a {@link PreparedPage} that no caller
- *     can construct. It performs no writes.
- *   - The integrators accept only a `PreparedPage`: {@link publish} (the
- *     content write — slug claim, lock, map rebuild) here, with the batch and
- *     structural transactions keeping their own proven shapes.
+ *     stamps, capture, the gate and the intent's authoring rules — and returns
+ *     a {@link PreparedPage} that no caller can construct. It performs no
+ *     writes.
+ *   - {@link openWikiTransaction} is the one integrator, and it accepts only
+ *     a `PreparedPage`: every Page write and removal lands through it, in the
+ *     structural path's proven order (every prior re-read, writes before
+ *     deletes, then one Routing map rebuild whose policy the landed intents
+ *     decide). {@link publish} is one-Page sugar over it; the batch and
+ *     structural commits are thin callers that hand it what they prepared.
  *
  * Policy is derived from a **closed** set of write intents, never passed in.
  * An intent carries per-call *data* (which id, which parent); every decision it
@@ -31,12 +35,18 @@
  * way, and the lock is re-entrant (ADR-0020).
  */
 
+import { access, link, mkdir, rename, unlink } from "node:fs/promises";
+import { constants } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { dirname } from "node:path";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 // Straight from `capture`, not the `@/lib/drift` barrel: the barrel re-exports
 // `repair`, which imports this module — a runtime cycle that only held because
 // nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
-import { joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
+import { bodyAfterFrontmatter, joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
+import { createRepositoryPathResolver, type RepositoryPathResolver } from "@/lib/repository-path";
 import { belowRoot, CASE_INSENSITIVE_FS, normalizedRoots, toPosixPath } from "@/lib/util/path";
 import {
   mayFoldUpdateExisting,
@@ -50,7 +60,8 @@ import type {
   CheckoutRemedyRefusal,
   MissingEvidenceConfirmation,
 } from "./checkout-refusal";
-import { bindCrossLinkIds } from "./crosslinks";
+import { codeWrappedCitationErrors } from "./citation-references";
+import { bindCrossLinkIds, validateCrossLinkTargets } from "./crosslinks";
 import type { DeploymentShape } from "./deployment-shape";
 import {
   LABEL_SHA_LENGTH,
@@ -59,20 +70,26 @@ import {
 } from "./evidence-placement";
 import { withWikiWrite } from "./write-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
+import { validatePageCompleteness } from "./page-completeness";
 import { normalizePagePurpose } from "./page-purpose";
+import { validatePageStructure } from "./page-structure";
 import { PageRevisionConflict, type PublicationRefusal } from "./publication-errors";
 import { remedyInstruction } from "./placement-summary";
+import { pagePath } from "./layout";
 import { applyPolicyWrites, wikiDirExists, type PolicyWrites } from "./policy";
-import { readPage } from "./read";
+import { isValidSlug, readPage } from "./read";
 import {
+  loadOrBuildRoutingMapReadOnly,
   reportRoutingMapRebuildFailure,
   writeRoutingMap,
   type RoutingMap,
 } from "./routing-map";
 import type { Provenance, Role } from "./schema";
 import { readSourceCleanliness, subject, uncleanSource } from "./source-cleanliness";
+import { validateTitle } from "./title-rule";
+import { validateComponents } from "./validate";
 import { ensureWikiDirHygieneBestEffort } from "./wiki-dir-hygiene";
-import { PageExistsError, resolveSlug, writePage } from "./write";
+import { resolveSlug } from "./write";
 
 /* -------------------------------------------------------------------------- */
 /* Intents and their policy                                                    */
@@ -86,6 +103,7 @@ import { PageExistsError, resolveSlug, writePage } from "./write";
 export type PublicationIntentKind =
   | "generate"
   | "regen-in-place"
+  | "reformat"
   | "direct-create"
   | "direct-update"
   | "refresh"
@@ -116,6 +134,36 @@ export type VerifiedPolicy = "clear" | "preserve" | "stamp";
  */
 export type RebuildPolicy = "best-effort" | "awaited";
 
+/**
+ * The authoring rules a Page is accepted under, beyond the renderability gate
+ * (ADR-0007): one row per intent, so a new rule is a new column and the flows
+ * that skip it say so here rather than by leaving a call out. Every writer that
+ * wants the answer before {@link prepare} (a retry prompt, an early refusal)
+ * asks {@link checkAcceptance} for it, and `prepare` asks again over the bytes
+ * it is about to accept.
+ */
+export type AcceptanceRules = {
+  /** The topic-noun title rule (ADR-0022). */
+  title: boolean;
+  /** No empty section, no Page that ends on a heading. */
+  completeness: boolean;
+  /** No wall of text: the paragraph and unsectioned-prose limits. */
+  structure: boolean;
+  /**
+   * Every CrossLink resolves in the Routing map, or names this Page or one a
+   * caller knows is about to land beside it.
+   */
+  crossLinks: boolean;
+  /** No Citation of a real file hidden in inline code, citing nothing. */
+  codeWrappedCitations: boolean;
+  /**
+   * `first` stops at the first rule that fails, for a writer that feeds the
+   * errors to one Agent retry and wants it to fix one thing (ADR-0007);
+   * `accumulate` names every failure, for a caller that fixes all at once.
+   */
+  errors: "first" | "accumulate";
+};
+
 export type PublicationPolicy = {
   /**
    * Mints or advances the **Freshness anchor**, and is therefore subject to
@@ -127,6 +175,8 @@ export type PublicationPolicy = {
   verified: VerifiedPolicy;
   /** The ADR-0007 renderability gate over the exact bytes to be published. */
   gate: boolean;
+  /** The authoring rules over and above the gate. */
+  accept: AcceptanceRules;
   rebuild: RebuildPolicy;
   /**
    * Stamps a **Location commit** on the one Reference the intent names, but
@@ -141,30 +191,66 @@ export type PublicationPolicy = {
   stampsLocation: boolean;
 };
 
+const GENERATED: AcceptanceRules = {
+  title: true,
+  completeness: true,
+  structure: true,
+  crossLinks: true,
+  codeWrappedCitations: true,
+  errors: "first",
+};
+/** A reformat repairs a Page that may predate the title rule; a retitle would dangle its title-form links. */
+const REFORMATTED: AcceptanceRules = { ...GENERATED, title: false };
+const DIRECT: AcceptanceRules = { ...GENERATED, errors: "accumulate" };
+/**
+ * Localized edits change no title, and are held to the rules a Page already
+ * met when it was written, never to the structure rule it may predate.
+ */
+const LOCALIZED: AcceptanceRules = {
+  title: false,
+  completeness: true,
+  structure: false,
+  crossLinks: true,
+  codeWrappedCitations: false,
+  errors: "accumulate",
+};
+/** Writes whose prose is CodeWiki's own or untouched by the write. */
+const NO_RULES: AcceptanceRules = {
+  title: false,
+  completeness: false,
+  structure: false,
+  crossLinks: false,
+  codeWrappedCitations: false,
+  errors: "accumulate",
+};
+
 /**
  * The write-intent truth table (ADR-0047). This *is* the specification — the
  * test asserts these rows directly, so a policy drift is a failing test rather
  * than a Page written with the wrong evidence.
  *
- * Rows whose callers land in later stages of the COD-166 migration are declared
- * here already: the policy is the reviewed decision, and wiring a caller to an
- * existing row is a smaller, safer change than inventing the row alongside it.
+ * A transaction's one rebuild is `awaited` when any Page it landed is, or when
+ * it removed a Page: a structural change, an Area's jurisdiction and a
+ * Category tier exist to change the forest and the reverse index the map
+ * materializes, so reporting one done over a stale map reports the wrong
+ * thing.
  */
 export const PUBLICATION_POLICY: Record<
   PublicationIntentKind,
   PublicationPolicy
 > = {
-  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited", stampsLocation: true },
-  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, rebuild: "best-effort", stampsLocation: false },
-  "structural-move": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, rebuild: "awaited", stampsLocation: false },
+  generate: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: GENERATED, rebuild: "best-effort", stampsLocation: false },
+  "regen-in-place": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: GENERATED, rebuild: "best-effort", stampsLocation: false },
+  reformat: { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: REFORMATTED, rebuild: "best-effort", stampsLocation: false },
+  "direct-create": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: DIRECT, rebuild: "best-effort", stampsLocation: false },
+  "direct-update": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: DIRECT, rebuild: "best-effort", stampsLocation: false },
+  refresh: { capturesAnchor: true, capture: "strict", verified: "clear", gate: true, accept: LOCALIZED, rebuild: "best-effort", stampsLocation: false },
+  revalidate: { capturesAnchor: true, capture: "strict", verified: "stamp", gate: true, accept: LOCALIZED, rebuild: "best-effort", stampsLocation: false },
+  "repair-anchor": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, accept: NO_RULES, rebuild: "awaited", stampsLocation: true },
+  "link-rebind": { capturesAnchor: false, capture: "none", verified: "preserve", gate: true, accept: NO_RULES, rebuild: "best-effort", stampsLocation: false },
+  "area-jurisdiction": { capturesAnchor: true, capture: "lenient", verified: "clear", gate: true, accept: NO_RULES, rebuild: "awaited", stampsLocation: false },
+  "category-create": { capturesAnchor: true, capture: "none", verified: "clear", gate: true, accept: NO_RULES, rebuild: "awaited", stampsLocation: false },
+  "structural-move": { capturesAnchor: false, capture: "none", verified: "preserve", gate: false, accept: NO_RULES, rebuild: "awaited", stampsLocation: false },
 };
 
 /**
@@ -189,6 +275,12 @@ export type PageIdentity = {
 export type PublicationIntent =
   | { kind: "generate"; identity: PageIdentity }
   | { kind: "regen-in-place"; identity: PageIdentity }
+  /**
+   * A regeneration sent to repair a Page that will not render or will not
+   * scan: the write `regen-in-place` is, held to every authoring rule but
+   * the title rule ({@link PUBLICATION_POLICY}).
+   */
+  | { kind: "reformat"; identity: PageIdentity }
   | { kind: "direct-create"; id: string; parent: string | null }
   | { kind: "direct-update"; id: string }
   /** Localized **Page refresh** (ADR-0039): new prose, same identity. */
@@ -307,75 +399,23 @@ export type PreparedPage = {
   readonly locatedAt: string | null;
 };
 
-// Thrown by the integrators below and by the structural passes; they live in
-// a module of their own so the route boundary can map them to a 409 without
-// importing Publication.
-
-/**
- * Throw {@link PageRevisionConflict} unless the slug `page` names still holds
- * exactly what it was prepared against: its prior's bytes, or, for a create
- * at a slug the writer chose (a Category or an Area), no file at all. A
- * create never replaces a file: `loadPageDocs` skips a Page whose frontmatter
- * does not parse, so a slug can look free while a human's Page stands there
- * (ADR-0059: a stamp never lands over evidence nobody judged).
- *
- * Every integrator runs it inside its wiki-lock section before its first
- * write, for every Page, so a change is all-or-nothing. The lock can degrade
- * to none (`withWikiWrite` writes unlocked when it waits too long), and then
- * this re-read is what stands between a structural change and bytes another
- * writer landed since it read the corpus.
- */
-export async function assertPriorStands(page: PreparedPage, wikiDir: string): Promise<void> {
-  // A fresh slug is claimed atomically at write time instead.
-  if (page.slug === null) return;
-  const current = await readPage(page.slug, wikiDir);
-  if (page.prior === null) {
-    if (current !== null) throw new PageRevisionConflict(page.slug, "taken");
-    return;
-  }
-  if (current?.source !== page.prior) throw new PageRevisionConflict(page.slug);
-}
-
-/**
- * Write an accepted Page at the slug it was prepared for: over its prior, or
- * as a create that claims the slug atomically and never replaces a file, so a
- * Page that appeared after {@link assertPriorStands} looked is refused too.
- */
-export async function writePreparedAt(
-  page: PreparedPage,
-  wikiDir: string,
-  context: string,
-): Promise<{ slug: string; path: string }> {
-  assertPrepared(page, context);
-  const { slug } = page;
-  if (slug === null) {
-    throw new Error(`${context}: a Page with no slug claims a fresh one; it is not written at one.`);
-  }
-  try {
-    return await writePage(slug, page.source, { wikiDir, overwrite: page.prior !== null });
-  } catch (err) {
-    if (err instanceof PageExistsError) throw new PageRevisionConflict(slug, "taken");
-    throw err;
-  }
-}
-
 /**
  * The Pages this module actually accepted.
  *
  * The type brand alone does not hold: `{ ...prepared, source: handStamped }`
  * carries the brand property into the spread result, so it typechecks with no
- * cast and no `unknown` — an integrator would take hand-stamped bytes believing
- * they had passed the gate. Membership here is minted only by {@link prepare},
- * and a spread copy is a different object, so the check the integrators run
- * below is the one that means something.
+ * cast and no `unknown` — the transaction would take hand-stamped bytes
+ * believing they had passed the gate. Membership here is minted only by
+ * {@link prepare}, and a spread copy is a different object, so the check the
+ * transaction runs is the one that means something.
  */
 const accepted = new WeakSet<PreparedPage>();
 
 /**
- * Refuse anything an integrator was handed that this module did not accept.
- * Both write transactions call it, so there is no path to disk that skips it.
+ * Refuse anything the transaction was handed that this module did not
+ * accept. Its `write` calls it, so there is no path to disk that skips it.
  */
-export function assertPrepared(page: PreparedPage, context: string): void {
+function assertPrepared(page: PreparedPage, context: string): void {
   if (accepted.has(page)) return;
   throw new Error(
     `${context}: refusing a Page that did not come from Publication. ` +
@@ -840,6 +880,7 @@ function identityFor(intent: PublicationIntent): PageIdentity | null {
   switch (intent.kind) {
     case "generate":
     case "regen-in-place":
+    case "reformat":
       return intent.identity;
     case "direct-create":
       return {
@@ -945,6 +986,7 @@ function updatesExisting(intent: PublicationIntent): boolean {
     case "refresh":
     case "revalidate":
     case "regen-in-place":
+    case "reformat":
     case "repair-anchor":
       return true;
     case "area-jurisdiction":
@@ -983,6 +1025,7 @@ function authorityRefusal(
   const foldUpdate =
     intent.kind === "direct-update" ||
     intent.kind === "regen-in-place" ||
+    intent.kind === "reformat" ||
     ((intent.kind === "area-jurisdiction" || intent.kind === "category-create") &&
       prior !== null);
   if (foldUpdate && !mayFoldUpdateExisting(authority)) {
@@ -1067,6 +1110,148 @@ async function uncleanCitedPaths(
 }
 
 /* -------------------------------------------------------------------------- */
+/* Acceptance rules                                                            */
+/* -------------------------------------------------------------------------- */
+
+/** What an intent row's rules judge a Page against, beyond its own bytes. */
+export type AcceptanceContext = {
+  /** Source root: where a backticked Citation's path is looked for. */
+  cwd: string;
+  git?: GitPort;
+  /** The Routing map every CrossLink must resolve in, read only if a rule needs it. */
+  map: RoutingMap | (() => Promise<RoutingMap>);
+  /** Pages about to land beside this one, which a CrossLink may name by title. */
+  knownPageTitles?: readonly string[];
+};
+
+/**
+ * A Direct-authoring draft is judged before CodeWiki has stamped it, so it has
+ * no frontmatter yet: its title comes as data, and its map is optional.
+ * Without one, CrossLink targets are left to {@link prepare}, which judges
+ * them against the map the write read under its lock; an update may not read
+ * the map before it holds the lock.
+ */
+export type DraftAcceptanceContext = Omit<AcceptanceContext, "map"> & {
+  title: string;
+  map?: RoutingMap;
+};
+
+export type AcceptanceResult =
+  | { ok: true; title: string | null }
+  | { ok: false; errors: string[] };
+
+/**
+ * An intent row's acceptance over a stamped Page's bytes: the renderability
+ * gate when the row gates, and its authoring rules ({@link AcceptanceRules}),
+ * in the row's error mode. On success it returns the Page's title.
+ *
+ * Exported for a writer that needs the verdict before {@link prepare}: one
+ * whose Agent gets a retry, or whose caller gets an early refusal. It is the
+ * judgement prepare passes again over the bytes it accepts.
+ */
+export async function checkAcceptance(
+  kind: PublicationIntentKind,
+  source: string,
+  context: AcceptanceContext,
+): Promise<AcceptanceResult> {
+  const policy = PUBLICATION_POLICY[kind];
+  let title = rawTitleOf(source);
+  const errors = await runRules(policy.accept, source, {
+    ...context,
+    title: () => title,
+    gate: async () => {
+      if (!policy.gate) return [];
+      const { checkPageRenderability } = await import("./renderability");
+      const renderable = await checkPageRenderability(source);
+      if (!renderable.ok) return renderable.errors;
+      title = renderable.frontmatter.title;
+      return [];
+    },
+  });
+  return errors.length === 0 ? { ok: true, title } : { ok: false, errors };
+}
+
+/**
+ * An intent row's acceptance over an unstamped draft body: its authoring
+ * rules, with the component vocabulary standing in for the gate (a draft
+ * cannot be compiled before its frontmatter exists; {@link prepare} gates
+ * the stamped bytes).
+ */
+export async function checkDraftAcceptance(
+  kind: PublicationIntentKind,
+  body: string,
+  context: DraftAcceptanceContext,
+): Promise<string[]> {
+  const policy = PUBLICATION_POLICY[kind];
+  return runRules(policy.accept, body, {
+    ...context,
+    title: () => context.title,
+    gate: async () => {
+      if (!policy.gate) return [];
+      const components = validateComponents(body);
+      return components.ok ? [] : components.errors;
+    },
+  });
+}
+
+/**
+ * The one chain both entry points run. A backticked Citation comes first: it
+ * explains why a Page cites less than its prose says, which nothing after it
+ * can. Then the gate, the title, completeness, structure, and CrossLink
+ * targets last, since a link is the cheapest thing to fix once the Page is
+ * otherwise sound.
+ */
+async function runRules(
+  rules: AcceptanceRules,
+  text: string,
+  context: Omit<AcceptanceContext, "map"> & {
+    map?: AcceptanceContext["map"];
+    title: () => string | null;
+    gate: () => Promise<string[]>;
+  },
+): Promise<string[]> {
+  let resolver: RepositoryPathResolver | null = null;
+  const getResolver = async () =>
+    (resolver ??= await createRepositoryPathResolver(context.cwd, context.git ?? systemGit));
+  const verdict = (result: { ok: true } | { ok: false; errors: string[] }) =>
+    result.ok ? [] : result.errors;
+
+  const steps: Array<() => Promise<string[]> | string[]> = [];
+  if (rules.codeWrappedCitations) {
+    steps.push(() =>
+      codeWrappedCitationErrors(bodyAfterFrontmatter(text), context.cwd, getResolver),
+    );
+  }
+  steps.push(context.gate);
+  if (rules.title) steps.push(() => verdict(validateTitle(context.title() ?? "")));
+  if (rules.completeness) steps.push(() => verdict(validatePageCompleteness(text)));
+  if (rules.structure) steps.push(() => verdict(validatePageStructure(text)));
+  const { map } = context;
+  if (rules.crossLinks && map) {
+    steps.push(async () => {
+      const title = context.title();
+      return validateCrossLinkTargets(text, typeof map === "function" ? await map() : map, [
+        ...(title ? [title] : []),
+        ...(context.knownPageTitles ?? []),
+      ]);
+    });
+  }
+
+  const errors: string[] = [];
+  for (const step of steps) {
+    const found = await step();
+    errors.push(...found);
+    if (found.length > 0 && rules.errors === "first") break;
+  }
+  return errors;
+}
+
+function rawTitleOf(source: string): string | null {
+  const raw = splitPageRaw(source)?.data.title;
+  return typeof raw === "string" ? raw : null;
+}
+
+/* -------------------------------------------------------------------------- */
 /* prepare                                                                     */
 /* -------------------------------------------------------------------------- */
 
@@ -1087,6 +1272,11 @@ export type PrepareInput = {
    * disagree with the duplicate check that preceded it.
    */
   map?: RoutingMap | null;
+  /**
+   * Pages about to land beside this one (an outline batch's siblings), which
+   * a CrossLink may name by title before they are in the map.
+   */
+  knownPageTitles?: readonly string[];
   /**
    * A previously minted anchor to stamp instead of resolving a new one. Only
    * an anchor-capturing intent takes one: a Location commit is always the
@@ -1144,8 +1334,8 @@ export type PrepareInput = {
  * that stamp. Stamping precedes capture so the hashes
  * describe the Page that will exist; capture precedes the clean-path check
  * so an edit that landed before capture read the file is seen dirty; and
- * both precede the gate, so the gate validates the exact bytes to be published
- * rather than a draft that later mutates.
+ * both precede the gate, so the gate and the intent's authoring rules judge the
+ * exact bytes to be published rather than a draft that later mutates.
  */
 export async function prepare(input: PrepareInput): Promise<PrepareResult> {
   const policy = PUBLICATION_POLICY[input.intent.kind];
@@ -1393,20 +1583,17 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     }
   }
 
-  let title: string | null = null;
-  if (policy.gate) {
-    const { checkPageRenderability } = await import("./renderability");
-    const renderable = await checkPageRenderability(source);
-    if (!renderable.ok) {
-      return { ok: false, code: "invalid", errors: renderable.errors };
-    }
-    title = renderable.frontmatter.title;
-  }
-  if (title === null) {
-    const finalSplit = splitPageRaw(source);
-    const raw = finalSplit?.data.title;
-    title = typeof raw === "string" ? raw : "";
-  }
+  // The row's whole acceptance over the exact bytes to be published. CrossLink
+  // targets resolve in the map the flow reasoned about, else in the Pages on
+  // disk now.
+  const acceptance = await checkAcceptance(input.intent.kind, source, {
+    cwd: input.cwd,
+    git,
+    map: input.map ?? (() => loadOrBuildRoutingMapReadOnly(input.wikiDir)),
+    knownPageTitles: input.knownPageTitles,
+  });
+  if (!acceptance.ok) return { ok: false, code: "invalid", errors: acceptance.errors };
+  const title = acceptance.title ?? "";
 
   // A carried anchor was minted under its own authority. This write's is
   // checked again, so an anchor minted for a person persists nothing when an
@@ -1501,99 +1688,223 @@ export async function prepareStructural(
 }
 
 /* -------------------------------------------------------------------------- */
-/* The content-write transaction                                               */
+/* The wiki transaction                                                        */
 /* -------------------------------------------------------------------------- */
 
-export type PublishOptions = {
-  wikiDir: string;
-  /**
-   * Rebuild the **Routing map** after the write. Batches pass false: their
-   * outer commit awaits one rebuild after every sibling has landed, instead of
-   * one per Page.
-   */
-  rebuildRoutingMap?: boolean;
-  /** Names this write in a rebuild-failure report. */
+/** Where a Page landed. */
+export type WrittenPage = { slug: string; path: string };
+
+/** What one flush landed, in the order it was staged. */
+export type Landed = {
+  written: WrittenPage[];
+  /** Per staged removal: whether a file was there to remove. */
+  removed: boolean[];
+};
+
+export type TransactionOptions = {
+  /** Names the transaction in a refusal and in a rebuild-failure report. */
   context: string;
-  /** Surfaces a rebuild failure through a caller's own telemetry. */
+  /** Surfaces a best-effort rebuild failure through a caller's own telemetry. */
   onRebuildFailure?: (message: string) => void;
 };
+
+/**
+ * The one way a Page reaches or leaves the wiki dir (ADR-0047). Stage what a
+ * flow decided, then land it:
+ *
+ *   - {@link WikiTransaction.flush} lands what is staged now, without the
+ *     rebuild: every prior is re-read first ({@link assertPriorStands}), so
+ *     the staged set is all-or-nothing; then every write, the policy the
+ *     writes' anchor detected, and only then every removal, so a crash
+ *     midway never leaves a link pointing at a Page already gone (ADR-0013).
+ *     A batch flushes once per member, so one refused Page does not refuse
+ *     its siblings.
+ *   - {@link WikiTransaction.commit} flushes the rest, keeps the wiki dir's
+ *     git hygiene (ADR-0023 amendment), and rebuilds the Routing map once.
+ *     The rebuild is awaited, a failure failing the commit, when any Page
+ *     the transaction landed has an `awaited` row or it removed a Page;
+ *     otherwise it is best-effort: the Pages are on disk and the map is a
+ *     cache the next write heals.
+ *
+ * Both run under the wiki write lock, which is re-entrant, so a flow that
+ * read its priors under the lock lands in the same critical section and the
+ * rebuilt map sees every write beside it and no half of a concurrent change
+ * (ADR-0020). A committed transaction takes nothing more.
+ */
+export type WikiTransaction = {
+  /** Stage an accepted Page: over its prior, at a slug it claims, or as a fresh claim. */
+  write(page: PreparedPage): void;
+  /** Stage the removal of a Page; it lands after every write of its flush. */
+  delete(slug: string): void;
+  flush(): Promise<Landed>;
+  commit(): Promise<Landed & { map: RoutingMap | null }>;
+};
+
+export function openWikiTransaction(wikiDir: string, opts: TransactionOptions): WikiTransaction {
+  let writes: PreparedPage[] = [];
+  let removals: string[] = [];
+  let landedAny = false;
+  let rebuild: RebuildPolicy = "best-effort";
+  let committed = false;
+  const stillOpen = () => {
+    if (committed) throw new Error(`${opts.context}: this wiki transaction has already committed.`);
+  };
+
+  const flush = (): Promise<Landed> =>
+    withWikiWrite(wikiDir, async () => {
+      stillOpen();
+      const pages = writes;
+      const slugs = removals;
+      writes = [];
+      removals = [];
+      // Every prior before the first write: a moved Page, or a file standing
+      // where a create meant to go, refuses the whole flush before anything
+      // lands. The lock can degrade to none when another writer holds it too
+      // long, and then this re-read is what stands between the flush and
+      // bytes another writer landed since this flow read them.
+      await Promise.all(pages.map((page) => assertPriorStands(page, wikiDir)));
+      if (pages.length > 0 || slugs.length > 0) landedAny = true;
+      if (slugs.length > 0 || pages.some((page) => PUBLICATION_POLICY[page.intent].rebuild === "awaited")) {
+        rebuild = "awaited";
+      }
+      // Each write touches only its own slug, so the named ones land side by
+      // side; fresh claims go one at a time, in staged order, so their slug
+      // suffixes are deterministic.
+      const written: WrittenPage[] = new Array(pages.length);
+      await Promise.all(
+        pages.map(async (page, index) => {
+          if (page.slug !== null) written[index] = await writeAt(page, page.slug, wikiDir);
+        }),
+      );
+      for (const [index, page] of pages.entries()) {
+        if (page.slug === null) written[index] = await claimSlug(page, wikiDir);
+      }
+      // Only now that the Pages are on disk: a write refused or failed before
+      // this point persists no policy (ADR-0059). Pages prepared together
+      // share one anchor, so the union is that anchor's writes.
+      if (pages.length > 0) {
+        await persistPolicyWrites(
+          wikiDir,
+          Object.assign({}, ...pages.map((page) => page.policyWrites)),
+          opts.context,
+        );
+      }
+      const removed = await Promise.all(slugs.map((slug) => removePageFile(slug, wikiDir)));
+      return { written, removed };
+    });
+
+  return {
+    write(page) {
+      stillOpen();
+      assertPrepared(page, opts.context);
+      writes.push(page);
+    },
+    delete(slug) {
+      stillOpen();
+      // Refused before a path is derived from it, so `../` never reaches unlink.
+      if (!isValidSlug(slug)) throw new Error(`Invalid slug "${slug}"`);
+      removals.push(slug);
+    },
+    flush,
+    commit: () =>
+      withWikiWrite(wikiDir, async () => {
+        const landed = await flush();
+        committed = true;
+        if (!landedAny) return { ...landed, map: null };
+        await ensureWikiDirHygieneBestEffort(wikiDir, opts.context);
+        if (rebuild === "awaited") return { ...landed, map: await writeRoutingMap(wikiDir) };
+        const map = await writeRoutingMap(wikiDir).catch((error: unknown) => {
+          reportRoutingMapRebuildFailure(opts.context, error, opts.onRebuildFailure);
+          return null;
+        });
+        return { ...landed, map };
+      }),
+  };
+}
+
+export type PublishOptions = TransactionOptions & { wikiDir: string };
+
+/**
+ * Land one accepted Page: a transaction of one write. A Page prepared against
+ * bytes on disk is written only while those bytes still stand, and a create
+ * at a named slug only while no file stands there; otherwise it throws
+ * {@link PageRevisionConflict} and writes nothing. A caller that read them
+ * under the lock it publishes in always passes; one that prepared outside it
+ * (a regeneration, which cannot hold the lock through an Agent run) is caught
+ * here instead of overwriting a Page nobody judged.
+ */
+export async function publish(page: PreparedPage, opts: PublishOptions): Promise<WrittenPage> {
+  const transaction = openWikiTransaction(opts.wikiDir, opts);
+  transaction.write(page);
+  const { written } = await transaction.commit();
+  return written[0]!;
+}
+
+/**
+ * Throw {@link PageRevisionConflict} unless the slug `page` names still holds
+ * exactly what it was prepared against: its prior's bytes, or, for a create
+ * at a slug the writer chose (a Category or an Area), no file at all. A
+ * create never replaces a file: `loadPageDocs` skips a Page whose frontmatter
+ * does not parse, so a slug can look free while a human's Page stands there
+ * (ADR-0059: a stamp never lands over evidence nobody judged). A fresh slug
+ * is claimed atomically at write time instead.
+ */
+async function assertPriorStands(page: PreparedPage, wikiDir: string): Promise<void> {
+  if (page.slug === null) return;
+  const current = await readPage(page.slug, wikiDir);
+  if (page.prior === null) {
+    if (current !== null) throw new PageRevisionConflict(page.slug, "taken");
+    return;
+  }
+  if (current?.source !== page.prior) throw new PageRevisionConflict(page.slug);
+}
+
+/**
+ * Write an accepted Page at the slug it was prepared for: over its prior, or
+ * as a create that claims the slug atomically and never replaces a file, so a
+ * Page that appeared after {@link assertPriorStands} looked is refused too.
+ */
+async function writeAt(page: PreparedPage, slug: string, wikiDir: string): Promise<WrittenPage> {
+  try {
+    return await writePageFile(slug, page.source, wikiDir, { overwrite: page.prior !== null });
+  } catch (err) {
+    if (err instanceof PageExistsError) throw new PageRevisionConflict(slug, "taken");
+    throw err;
+  }
+}
 
 /** How many times a lost slug race is re-resolved before giving up. */
 const SLUG_CLAIM_ATTEMPTS = 5;
 
 /**
- * The content write: claim a slug, write the file, persist the policy its
- * anchor detected, keep the wiki dir's git hygiene, rebuild the map — one
- * critical section, so a rebuild cannot publish an `index.json` that omits the
- * Page written beside it (ADR-0020). Batch commits publish each member through
- * here, so they get the hygiene too. Re-entrant, so a caller that already
- * holds the wiki lock (an update that prepared under it) takes no second lock.
- *
- * Slug claiming is a retry loop rather than a check-then-write because
- * `resolveSlug` and the write are separate acts and the MCP server is a
- * separate process: the atomic claim in `writePage` is what actually decides,
- * and the loser re-resolves.
- *
- * A Page prepared against bytes on disk is re-read here, inside the section,
- * and written only while those bytes still stand, and a create at a named
- * slug only while no file stands there: otherwise it throws
- * {@link PageRevisionConflict} and writes nothing ({@link assertPriorStands}).
- * A caller that read them under the lock it publishes in always passes; one
- * that prepared outside it (a regeneration, which cannot hold the lock
- * through an Agent run) is caught here instead of overwriting a Page nobody
- * judged.
+ * Claim a fresh slug from the title. A retry loop rather than a
+ * check-then-write because `resolveSlug` and the write are separate acts and
+ * the MCP server is a separate process: the atomic claim in
+ * {@link writePageFile} is what decides, and the loser re-resolves.
  */
-export async function publish(
-  page: PreparedPage,
-  opts: PublishOptions,
-): Promise<{ slug: string; path: string }> {
-  const { wikiDir } = opts;
-  assertPrepared(page, opts.context);
-  return withWikiWrite(wikiDir, async () => {
-    // prepare() refuses a prior without a slug, so a prior is always checked.
-    await assertPriorStands(page, wikiDir);
-
-    const written =
-      page.slug !== null
-        ? await writePreparedAt(page, wikiDir, opts.context)
-        : await claimSlug(page, wikiDir);
-
-    // Only now that the Page is on disk: a write refused or failed before
-    // this point persists no policy (ADR-0059).
-    await persistPolicyWrites(wikiDir, page.policyWrites, opts.context);
-
-    // Every Publication write keeps the wiki dir's git rules in place (ADR-0023
-    // amendment), before the rebuild below records its key under `.cache/`.
-    await ensureWikiDirHygieneBestEffort(wikiDir, opts.context);
-
-    if (opts.rebuildRoutingMap !== false) {
-      if (PUBLICATION_POLICY[page.intent].rebuild === "awaited") {
-        // The materialized index *is* what this intent set out to change, so a
-        // failed rebuild is a failed write rather than a cache to heal later.
-        await writeRoutingMap(wikiDir);
-      } else {
-        // Best-effort by design: the Page is on disk and the map is a derived
-        // cache, so a failed rebuild is reported and self-heals on the next
-        // structural change rather than failing a write that already succeeded.
-        await writeRoutingMap(wikiDir).catch((error) => {
-          reportRoutingMapRebuildFailure(opts.context, error, opts.onRebuildFailure);
-        });
+async function claimSlug(page: PreparedPage, wikiDir: string): Promise<WrittenPage> {
+  for (let attempt = 0; ; attempt++) {
+    const slug = await resolveSlug(page.title, wikiDir);
+    try {
+      return await writePageFile(slug, page.source, wikiDir, { overwrite: false });
+    } catch (err) {
+      if (!(err instanceof PageExistsError) || attempt >= SLUG_CLAIM_ATTEMPTS - 1) {
+        throw err;
       }
     }
-    return written;
-  });
+  }
 }
 
 /**
  * Apply what accepted Pages detected, after their writes landed and under the
- * wiki lock the integrator holds. Best-effort: the Page is already on disk, so
- * a failed policy write is reported rather than failing a write that
+ * wiki lock the transaction holds. Best-effort: the Page is already on disk,
+ * so a failed policy write is reported rather than failing a write that
  * succeeded, and the next accepted write detects and persists it again. That
  * holds for `code.root` too (ADR-0059:27): until a later write records it,
  * every read carries the basis fact "code identity not recorded", so the loss
  * is visible rather than silent, and nothing is checked against a wrong value.
  */
-export async function persistPolicyWrites(
+async function persistPolicyWrites(
   wikiDir: string,
   writes: PolicyWrites,
   context: string,
@@ -1609,19 +1920,88 @@ export async function persistPolicyWrites(
   }
 }
 
-async function claimSlug(
-  page: PreparedPage,
+/** A non-overwrite write lost the slug to a file already standing there. */
+class PageExistsError extends Error {
+  constructor(slug: string, path: string) {
+    super(`Page "${slug}" already exists at ${path}.`);
+    this.name = "PageExistsError";
+  }
+}
+
+async function fileExists(path: string): Promise<boolean> {
+  try {
+    await access(path, constants.F_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The raw Page file write, private to the transaction so there is no bypass
+ * to reach for. Atomic: the bytes are staged in a unique sibling and fsynced
+ * (`atomicReplace`) before they publish, so a reader never sees a partial
+ * file and a power loss cannot publish a torn Page. Creates the wiki dir if
+ * it does not exist.
+ *
+ * Without `overwrite` the publish step is a *claim*: a hardlink, which fails
+ * on an existing target, so two writes to one slug cannot silently clobber
+ * each other and the loser gets a {@link PageExistsError}. With it, the
+ * staged bytes replace the file by rename.
+ */
+async function writePageFile(
+  slug: string,
+  mdxSource: string,
   wikiDir: string,
-): Promise<{ slug: string; path: string }> {
-  for (let attempt = 0; ; attempt++) {
-    const slug = await resolveSlug(page.title, wikiDir);
-    try {
-      return await writePage(slug, page.source, { wikiDir, overwrite: false });
-    } catch (err) {
-      if (!(err instanceof PageExistsError) || attempt >= SLUG_CLAIM_ATTEMPTS - 1) {
-        throw err;
-      }
+  options: { overwrite: boolean },
+): Promise<WrittenPage> {
+  if (!isValidSlug(slug)) throw new Error(`Invalid slug "${slug}"`);
+  const path = pagePath(wikiDir, slug);
+  await mkdir(dirname(path), { recursive: true });
+
+  if (options.overwrite) {
+    await atomicReplace(path, mdxSource);
+    return { slug, path };
+  }
+
+  // A claim cannot publish with `atomicReplace`'s rename, which would
+  // clobber. It still stages through `atomicReplace` (the one place staged
+  // bytes are fsynced), onto a sibling unique per write: concurrent writers to
+  // one slug must not share a staging file, or one can publish the other's
+  // half-written content.
+  const staged = `${path}.${randomUUID()}.tmp`;
+  await atomicReplace(staged, mdxSource);
+  try {
+    await link(staged, path);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "EEXIST") throw new PageExistsError(slug, path);
+    // A filesystem without hardlinks: fall back to the best-effort
+    // check-then-rename. Loses the atomic claim but keeps working.
+    if (code === "EPERM" || code === "ENOSYS" || code === "EXDEV") {
+      if (await fileExists(path)) throw new PageExistsError(slug, path);
+      await rename(staged, path);
+      return { slug, path };
     }
+    throw err;
+  } finally {
+    await unlink(staged).catch(() => {});
+  }
+  return { slug, path };
+}
+
+/**
+ * Remove a Page file: true when one was removed, false when it was already
+ * gone (consolidation and discard re-run against a wiki a partial apply
+ * already touched). The slug was validated when the removal was staged.
+ */
+async function removePageFile(slug: string, wikiDir: string): Promise<boolean> {
+  try {
+    await unlink(pagePath(wikiDir, slug));
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw err;
   }
 }
 

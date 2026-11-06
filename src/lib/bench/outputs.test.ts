@@ -131,7 +131,9 @@ describe("flowOutputOf", () => {
     const deferred: GenerateExecutionResult = {
       ok: true,
       attempts: 1,
-      publish: async () => published as Extract<typeof published, { ok: true }>,
+      publication: async () => {
+        throw new Error("a deferred publication lands only inside its batch");
+      },
     };
 
     expect(flowOutputOf(deferred, []).validationPassed).toBe(true);

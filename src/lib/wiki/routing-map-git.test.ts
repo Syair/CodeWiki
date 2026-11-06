@@ -30,7 +30,7 @@ import {
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { pageCorpusFingerprint } from "./wiki-pages";
 import { CACHE_DIR_GITIGNORE, ensureWikiDirHygiene } from "./wiki-dir-hygiene";
-import { writePage } from "./write";
+import { writePage } from "@/test/page-file";
 
 const GIT_TIMEOUT = 120_000;
 

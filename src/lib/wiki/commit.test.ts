@@ -20,6 +20,7 @@ import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { readPage } from "./read";
 import type { PageDoc } from "./wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
+import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
 const page = (id: string, title: string, body = "Body.") =>
   [
@@ -235,6 +236,26 @@ describe("withStructuralChange", () => {
     expect(await readFile(join(wikiDir, "gamma.mdx"), "utf8")).toBe(malformed);
     expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toBe(page("ID_A", "Alpha"));
     await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("waits out a writer holding the lock past a plain write's wait, never committing unlocked", async () => {
+    // A structural change decides its writes from the corpus it read under
+    // the lock. Degrading to unlocked after a plain write's short wait would
+    // read a corpus another writer is still changing.
+    const release = await holdWikiLock(wikiDir);
+    let settled = false;
+    const change = withStructuralChange(wikiDir, async (docs) => ({
+      change: { write: await rewrite(docs.find((doc) => doc.slug === "alpha")!, "Rewritten.") },
+      result: null,
+    })).finally(() => {
+      settled = true;
+    });
+    await pastPlainWriteWait();
+    expect(settled).toBe(false);
+    expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toBe(page("ID_A", "Alpha"));
+    await release();
+    await change;
+    expect(await readFile(join(wikiDir, "alpha.mdx"), "utf8")).toContain("Rewritten.");
   });
 
   it("exposes no way to commit outside the lock", () => {

@@ -69,7 +69,7 @@ const READ_AT = Date.UTC(2026, 8, 25, 12, 0, 0);
 /** A fetch the human ran after reading the refusal. */
 const FETCHED = new Date(READ_AT + 30_000);
 const ID = "01MONOTONEGITTESTPAGE00000";
-const SLUG = "login-flow";
+const SLUG = "login-handling";
 
 let scratch: HermeticScratch;
 let seed: string;
@@ -141,13 +141,13 @@ function onDisk(anchor: string): string {
   return [
     "---",
     `id: ${ID}`,
-    "title: Login flow",
+    "title: Login handling",
     "type: module",
     `generated_at_sha: ${anchor}`,
     "references: []",
     "---",
     "",
-    "# Login flow",
+    "# Login handling",
     "",
     "Prose that is long enough to read as a real page.",
     "",
@@ -158,12 +158,12 @@ function onDisk(anchor: string): string {
 const CANDIDATE = [
   "---",
   `id: ${ID}`,
-  "title: Login flow",
+  "title: Login handling",
   "type: module",
   "references: []",
   "---",
   "",
-  "# Login flow",
+  "# Login handling",
   "",
   "Prose that is long enough to read as a real page, rewritten.",
   "",

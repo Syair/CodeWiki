@@ -28,12 +28,12 @@ import { langForPath } from "@/lib/drift/treesitter";
 import { defaultSymbolResolver } from "@/lib/drift/symbol-index";
 import { symbolAmbiguityGuidance } from "@/lib/drift/symbol";
 import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
-import { validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
 import { joinPage, splitPage } from "@/lib/wiki/page/frontmatter";
 import { withWikiWriteOrBusy } from "./write-lock";
 import { newPageId } from "./id";
 import {
+  checkDraftAcceptance,
   prepare,
   publish,
   type PreparedPage,
@@ -57,18 +57,10 @@ import {
   type PageType,
   type Reference,
 } from "./schema";
-import { validateTitle } from "./title-rule";
 import { mayFoldUpdateExisting, type CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import { OperationError } from "@/lib/outcome";
-import { validateComponents } from "./validate";
-import {
-  canonicalizeCitationBody,
-  codeWrappedCitationErrors,
-  deriveReferences,
-} from "./citation-references";
-import { validatePageCompleteness } from "./page-completeness";
-import { validatePageStructure } from "./page-structure";
+import { canonicalizeCitationBody, deriveReferences } from "./citation-references";
 import { canonicalPageUrl, pageIdKey } from "./page-url";
 import {
   createRepositoryPathResolver,
@@ -399,6 +391,7 @@ export async function savePage(
   }
 
   const errors: string[] = [];
+  const isUpdate = input.id !== undefined;
 
   // -- Input-shape validation (cheap, before any IO) ---------------------
   if (!PAGE_TYPES.includes(input.type)) {
@@ -406,10 +399,8 @@ export async function savePage(
       `Unknown page type "${input.type}". Allowed: ${PAGE_TYPES.join(", ")}.`,
     );
   }
-  const titleCheck = validateTitle(input.title);
-  if (!titleCheck.ok) errors.push(...titleCheck.errors);
 
-  let body = input.body.replace(/^﻿/, "");
+  let body = input.body.replace(/^\uFEFF/, "");
   if (/^\s*---\r?\n/.test(body)) {
     errors.push(
       "body must not include frontmatter — submit title/type/parentId as fields; CodeWiki assembles and stamps the frontmatter itself.",
@@ -419,15 +410,26 @@ export async function savePage(
     errors.push("body is empty.");
   }
 
-  const comp = validateComponents(body);
-  if (!comp.ok) errors.push(...comp.errors);
-  const completeness = validatePageCompleteness(body);
-  if (!completeness.ok) errors.push(...completeness.errors);
-  // Direct authors get the same structural gate as spawned Agents — the
-  // shared authoring contract promises one standard, so a wall of text must
-  // not be able to enter through the Live endpoint instead.
-  const structure = validatePageStructure(body);
-  if (!structure.ok) errors.push(...structure.errors);
+  // An update must not inspect its target or routing map until it owns the
+  // write lock: either snapshot can otherwise be stale by the time the page is
+  // rewritten. Creates retain the cheap pre-lock validation, then re-load the
+  // map under the lock before deduplication and cross-link binding.
+  const initialMap: RoutingMap | null = isUpdate ? null : await loadOrBuildRoutingMap(wikiDir);
+
+  // -- The Direct-authoring rows' acceptance (ADR-0047) -------------------
+  // Direct authors are held to the rules spawned Agents are — the shared
+  // authoring contract promises one standard, so a wall of text must not be
+  // able to enter through the Live endpoint instead — with every failure
+  // named at once. An update's CrossLinks are judged by Publication, against
+  // the map read under the lock.
+  errors.push(
+    ...(await checkDraftAcceptance(isUpdate ? "direct-update" : "direct-create", body, {
+      cwd,
+      git: opts.git,
+      title: input.title,
+      ...(initialMap ? { map: initialMap } : {}),
+    })),
+  );
 
   // -- Canonicalize citation paths before deriving References -------------
   // The body and the stamped frontmatter must share one spelling so the
@@ -449,9 +451,6 @@ export async function savePage(
   // -- Derive references from the body's citations (ADR-0027) ------------
   const derived = deriveReferences(body);
   errors.push(...derived.errors);
-  if (errors.length === 0) {
-    errors.push(...(await codeWrappedCitationErrors(body, cwd, getRepositoryPathResolver)));
-  }
 
   const capabilities = (input.capabilities ?? []).map((capability) => ({ ...capability }));
   if (errors.length === 0) {
@@ -467,16 +466,6 @@ export async function savePage(
       resolveCapabilityAnchors(capabilities, cwd),
     ]);
     errors.push(...referenceErrors, ...capabilityErrors);
-  }
-
-  // An update must not inspect its target or routing map until it owns the
-  // write lock: either snapshot can otherwise be stale by the time the page is
-  // rewritten. Creates retain the cheap pre-lock validation, then re-load the
-  // map under the lock before deduplication and cross-link binding.
-  const initialMap: RoutingMap | null =
-    input.id === undefined ? await loadOrBuildRoutingMap(wikiDir) : null;
-  if (initialMap) {
-    errors.push(...validateCrossLinkTargets(body, initialMap, [input.title]));
   }
 
   // -- Forest parent rules ------------------------------------------------
@@ -499,7 +488,6 @@ export async function savePage(
 
   if (errors.length > 0) return { status: "invalid", errors };
 
-  const isUpdate = input.id !== undefined;
   let pageId = input.id ?? newPageId();
   const canonicalParent = parentEntry?.id ?? null;
 
@@ -576,7 +564,6 @@ export async function savePage(
             );
           }
         }
-        updateErrors.push(...validateCrossLinkTargets(body, lockedMap, [input.title]));
         if (updateErrors.length > 0) {
           return { status: "invalid", errors: updateErrors };
         }

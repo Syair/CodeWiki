@@ -6,6 +6,7 @@ import { scratchDir } from "@/test/scratch-dir";
 import { WIKI_DIR, wikiWriteLockDir } from "./layout";
 import {
   _setAfterLockAcquireForTests,
+  withWikiCacheWrite,
   withWikiWrite,
   withWikiWriteOrBusy,
   withWikiWritesOrBusy,
@@ -48,6 +49,26 @@ describe("wiki write lock", () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("writing unlocked"));
     } finally {
       await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
+    }
+  });
+
+  it("degrades a Routing map rebuild after a short wait, but holds a mutation for a transaction's", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const holder = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
+    try {
+      const started = Date.now();
+      await expect(withWikiCacheWrite(wikiDir, async () => "rebuilt")).resolves.toBe("rebuilt");
+      expect(Date.now() - started).toBeLessThan(2_000);
+      let settled = false;
+      const write = withWikiWrite(wikiDir, async () => "written").finally(() => {
+        settled = true;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      expect(settled).toBe(false);
+      await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!);
+      await expect(write).resolves.toBe("written");
+    } finally {
+      await releaseCrossProcessLock(wikiWriteLockDir(wikiDir), holder!).catch(() => {});
     }
   });
 

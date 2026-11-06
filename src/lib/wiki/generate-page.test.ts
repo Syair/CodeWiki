@@ -11,6 +11,7 @@ import { regeneratePage } from "./regenerate-page";
 import { generatePage, type GenEvent } from "./generate-page";
 import { confirmationMisuseMessage } from "./monotone-capture";
 import { resolveAnchor } from "./publication";
+import { commitWikiBatch } from "./batch-commit";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { WIKI_DIR } from "./layout";
 import { roleOf } from "./schema";
@@ -101,9 +102,9 @@ describe("generatePage (fake agent)", () => {
     expect(agent.calls[0].prompt).toContain("export const value = 1");
     expect(events).toContainEqual(expect.objectContaining({ kind: "timing", stage: "source-evidence" }));
     expect(result.ok).toBe(true);
-    if (!result.ok || !("publish" in result)) throw new Error("Expected deferred page");
+    if (!result.ok || !("publication" in result)) throw new Error("Expected deferred page");
     await writeFile(join(cwd, "entry.ts"), "export const value = 2;\n");
-    await expect(result.publish()).rejects.toThrow(/evidence/i);
+    await expect(result.publication()).rejects.toThrow(/evidence/i);
   });
 
   it("refuses evidence changed while the model was writing", async () => {
@@ -713,14 +714,15 @@ describe("generatePage (fake agent)", () => {
     });
 
     expect(prepared.ok).toBe(true);
-    expect("publish" in prepared).toBe(true);
+    expect("publication" in prepared).toBe(true);
     await expect(
       readFile(join(wikiDir, "deferred-page.mdx"), "utf8"),
     ).rejects.toMatchObject({ code: "ENOENT" });
-    if (!(prepared.ok && "publish" in prepared)) return;
+    if (!(prepared.ok && "publication" in prepared)) return;
 
-    const published = await prepared.publish();
-    expect(published.slug).toBe("deferred-page");
+    const committed = await commitWikiBatch(wikiDir, [prepared.publication]);
+    if (!committed.ok || !committed.results[0].ok) throw new Error("Expected the batch to land the Page");
+    expect(committed.results[0].value.slug).toBe("deferred-page");
     await expect(
       readFile(join(wikiDir, "deferred-page.mdx"), "utf8"),
     ).resolves.toContain("title: Deferred page");

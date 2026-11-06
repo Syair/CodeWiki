@@ -22,8 +22,6 @@ import {
   type CreatedCategory,
 } from "@/lib/wiki/category-write";
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
-import { withWikiWrite } from "@/lib/wiki/write-lock";
-import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 
@@ -139,19 +137,16 @@ export async function categorizeTopLevelPages(input: {
   });
   if (!rolled.ok) return { ok: false, error: rolled.error };
 
-  const { created } = await withWikiWrite(input.wikiDir, async () => {
-    const applied = await applyCategoryPlan({
-      wikiDir: input.wikiDir,
-      plan: rolled.plan,
-      cwd: input.cwd,
-      authority: input.authority,
-      git: input.git,
-      now: input.now,
-      docs,
-      corpusFingerprint: corpus.corpusFingerprint,
-    });
-    if (applied.created.length > 0) await writeRoutingMap(input.wikiDir);
-    return applied;
+  // The pass commits its tier as one transaction, Routing map rebuild included.
+  const { created } = await applyCategoryPlan({
+    wikiDir: input.wikiDir,
+    plan: rolled.plan,
+    cwd: input.cwd,
+    authority: input.authority,
+    git: input.git,
+    now: input.now,
+    docs,
+    corpusFingerprint: corpus.corpusFingerprint,
   });
   return { ok: true, status: "applied", created };
 }
@@ -226,27 +221,17 @@ export async function rebalanceCategories(input: {
     rolled.plan.categories.map((c) => ({ pageIds: c.pageIds })),
   );
 
-  const outcome = await withWikiWrite(input.wikiDir, async () => {
-    const applied = await applyRebalance({
-      wikiDir: input.wikiDir,
-      plan: rolled.plan,
-      matches,
-      dissolved,
-      cwd: input.cwd,
-      authority: input.authority,
-      git: input.git,
-      now: input.now,
-      docs,
-      corpusFingerprint: corpus.corpusFingerprint,
-    });
-    if (
-      applied.created.length > 0 ||
-      applied.reused.length > 0 ||
-      applied.dissolved.length > 0
-    ) {
-      await writeRoutingMap(input.wikiDir);
-    }
-    return applied;
+  const outcome = await applyRebalance({
+    wikiDir: input.wikiDir,
+    plan: rolled.plan,
+    matches,
+    dissolved,
+    cwd: input.cwd,
+    authority: input.authority,
+    git: input.git,
+    now: input.now,
+    docs,
+    corpusFingerprint: corpus.corpusFingerprint,
   });
   return { ok: true, status: "applied", ...outcome };
 }

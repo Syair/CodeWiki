@@ -113,12 +113,12 @@ const IDENTITY: PageIdentity = {
 
 const DRAFT = [
   "---",
-  "title: Login flow",
+  "title: Login handling",
   "type: module",
   "references: []",
   "---",
   "",
-  "# Login flow",
+  "# Login handling",
   "",
   "Prose that is long enough to read as a real page.",
   "",
@@ -229,26 +229,26 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     [
       "---",
       `id: ${IDENTITY.id}`,
-      "title: Login flow",
+      "title: Login handling",
       "type: module",
       `generated_at_sha: ${c1.slice(0, 12)}`,
       "references: []",
       "---",
       "",
-      "# Login flow",
+      "# Login handling",
       "",
       "Prose that is long enough to read as a real page.",
       "",
     ].join("\n");
 
-  /** Revalidate the Page at `login-flow` as it stands; did the source read clean? */
+  /** Revalidate the Page at `login-handling` as it stands; did the source read clean? */
   async function sourceClean(cwd: string, wikiDir: string): Promise<boolean> {
-    const prior = await readFile(join(wikiDir, "login-flow.mdx"), "utf8");
+    const prior = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
     const result = await prepare({
       intent: { kind: "revalidate", authority: "human" },
       source: prior,
       prior,
-      slug: "login-flow",
+      slug: "login-handling",
       cwd,
       wikiDir,
       authority: "human",
@@ -271,14 +271,14 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     const wikiDir = join(cwd, ".codewiki");
     await commit(
       cwd,
-      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-handling.mdx": page() },
       "wiki",
       T + 30,
     );
     await scratchGit(cwd, "push", "--quiet", "origin", "main");
 
-    await edit(join(wikiDir, "login-flow.mdx"));
-    expect(await changed(cwd)).toEqual([".codewiki/login-flow.mdx"]);
+    await edit(join(wikiDir, "login-handling.mdx"));
+    expect(await changed(cwd)).toEqual([".codewiki/login-handling.mdx"]);
     expect(await sourceClean(cwd, wikiDir)).toBe(true);
     // Git prints paths against the top level from any directory below it.
     expect(await sourceClean(join(cwd, "src"), wikiDir)).toBe(true);
@@ -298,7 +298,7 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     const wikiDir = join(cwd, ".codewiki");
     await commit(
       cwd,
-      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-handling.mdx": page() },
       "wiki",
       T + 35,
     );
@@ -315,7 +315,7 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     await scratchGit(scratch.dir, "init", "--quiet", wSeed);
     await commit(
       wSeed,
-      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-flow.mdx": page() },
+      { ".codewiki/policy.json": JSON.stringify({ trunk: "main" }), ".codewiki/login-handling.mdx": page() },
       "wiki",
       T + 40,
     );
@@ -331,7 +331,7 @@ describe("a Revalidation's clean check in real clones", { timeout: 60_000 }, () 
     const wikiDir = join(cwd, "wiki", ".codewiki");
 
     // C's diff lists the submodule once the wiki's checkout is dirty.
-    await edit(join(wikiDir, "login-flow.mdx"));
+    await edit(join(wikiDir, "login-handling.mdx"));
     expect(await changed(cwd)).toEqual(["wiki"]);
     expect(await sourceClean(cwd, wikiDir)).toBe(true);
 
