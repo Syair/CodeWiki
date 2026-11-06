@@ -15,12 +15,6 @@ import { createFakeAgent } from "@/test/agents";
 const Schema = z.object({ n: z.number() });
 type S = z.infer<typeof Schema>;
 
-/** Trivial extractor: pass through anything that looks like a JSON object. */
-const extract = (s: string) => {
-  const t = s.trim();
-  return t.startsWith("{") ? t : null;
-};
-
 describe("generateValidatedJson", () => {
   it("returns the transformed value on a clean first attempt", async () => {
     const agent = createFakeAgent({ respond: '{"n":21}' });
@@ -28,7 +22,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n * 2 }),
     });
@@ -42,7 +36,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       repositoryAccess: { mode: "none" },
@@ -59,7 +53,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       attribution: { stage: "scout", unit: "area:x" },
@@ -76,7 +70,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
@@ -89,7 +83,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Naming",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
@@ -107,7 +101,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       signal: ac.signal,
@@ -121,7 +115,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
@@ -136,7 +130,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       maxAttempts: 2,
@@ -155,7 +149,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       maxAttempts: 2,
@@ -171,7 +165,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? `retry:${errs.join("|")}` : "first"),
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => (d.n % 2 === 0 ? { value: d.n * 10 } : { errors: ["n must be even"] }),
     });
@@ -187,7 +181,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       onAttempt: (attempt, errors) => seen.push({ attempt, errors: [...errors] }),
@@ -216,7 +210,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Categorizing",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       retryTransient: false,
@@ -235,7 +229,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Categorizing",
       buildPrompt: (errs) => (errs.length ? "retry" : "first"),
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       transientRetryDelayMs: 10,
@@ -269,7 +263,7 @@ describe("generateValidatedJson", () => {
           agent,
           label: "Categorizing",
           buildPrompt: () => "first",
-          extract,
+          requiredKey: "n",
           schema: Schema,
           transform: (d) => ({ value: d.n }),
           sleep: async () => {},
@@ -296,7 +290,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: (errs) => (errs.length ? "retry" : "first"),
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       maxAttempts: 2,
@@ -313,7 +307,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Categorizing",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       maxAttempts: 1,
@@ -342,7 +336,7 @@ describe("generateValidatedJson", () => {
       agent: createFakeAgent({ respond }),
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       retryTransient: false,
@@ -354,7 +348,7 @@ describe("generateValidatedJson", () => {
       }),
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
@@ -369,7 +363,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       sleep: async () => {
@@ -387,7 +381,7 @@ describe("generateValidatedJson", () => {
       agent: createFakeAgent({ respond: cancelledResult("codewiki: budget reached") }),
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
     });
@@ -401,7 +395,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       transientRetryDelayMs: 5,
@@ -420,7 +414,7 @@ describe("generateValidatedJson", () => {
       agent,
       label: "Test",
       buildPrompt: () => "p",
-      extract,
+      requiredKey: "n",
       schema: Schema,
       transform: (data) => ({ value: data.n }),
       maxAttempts: 3,

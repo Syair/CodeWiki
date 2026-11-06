@@ -28,7 +28,6 @@ import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/l
 import { rankedPages, type EvidencePack } from "@/lib/evidence/pack";
 import { classifyError, zodIssueLines } from "@/lib/outcome";
 import { loadPageBodyCorpus, pageBodyHits, proseSections } from "@/lib/wiki/search/body-search";
-import { extractJson } from "@/lib/wiki/page/extract";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
 import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
 import {
@@ -636,7 +635,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
             ...(options.evidence ? { evidence: options.evidence } : {}),
             validationErrors: errors,
           }),
-        extract: (stdout) => extractJson(stdout, { requiredKey: "answer" }),
+        requiredKey: "answer",
         schema: askResponseSchema,
         transform: (data) => ({ value: data }),
         cwd,

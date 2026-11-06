@@ -18,7 +18,6 @@ import type { DecisionReviewReport } from "@/lib/decisions/report";
 import type { Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
-import { extractJson } from "@/lib/wiki/page/extract";
 import type { PlanningSlice } from "./planning-slices";
 import {
   completeFrontierBatch,
@@ -77,7 +76,7 @@ export async function compareFrontierAliases(input: {
         pairs: input.pairs,
         validationErrors: validationErrors.length ? validationErrors : undefined,
       }),
-    extract: (stdout) => extractJson(stdout, { requiredKey: "matches" }),
+    requiredKey: "matches",
     schema: AliasVerdictSchema,
     transform: (data) => {
       if (data.matches.length !== input.pairs.length || new Set(data.matches.map((m) => m.pair)).size !== input.pairs.length) {

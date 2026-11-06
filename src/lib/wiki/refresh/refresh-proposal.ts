@@ -11,7 +11,7 @@
  * write.
  */
 
-import { groupedOutput } from "@/lib/agents/output-contract";
+import { extractJson, groupedOutput } from "@/lib/agents/output-contract";
 
 export type AnchoredEdit = {
   find: string;
@@ -35,19 +35,13 @@ const MAX_EDIT_TEXT_CHARS = 32_000;
  * Errors are phrased for the retry prompt: they go back to the Agent verbatim.
  */
 export function parseProposal(raw: string): RefreshProposal | { errors: string[] } {
-  const trimmed = raw.trim();
-  const unfenced = trimmed
-    .replace(/^```(?:json)?\s*/i, "")
-    .replace(/\s*```$/, "")
-    .trim();
-  const start = unfenced.indexOf("{");
-  const end = unfenced.lastIndexOf("}");
-  if (start < 0 || end < start) {
+  const json = extractJson(raw, { requiredKey: "disposition", embedded: true });
+  if (json === null) {
     return { errors: ["Agent response did not contain a JSON object."] };
   }
   let value: unknown;
   try {
-    value = JSON.parse(unfenced.slice(start, end + 1));
+    value = JSON.parse(json);
   } catch (err) {
     return {
       errors: [

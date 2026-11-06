@@ -34,7 +34,6 @@ import {
 import { flagRunbookTitle } from "@/lib/wiki/page/title-rule";
 import { bootstrapCodeGraph } from "./area-outline";
 import {
-  extractOutlineJson,
   ProposalSetSchema,
   type ProposalSet,
 } from "./outline-schema";
@@ -590,12 +589,9 @@ async function runDiscovery(
       },
       onValidationRetry: (validationErrors) => run.patch({ outlineErrors: validationErrors }),
       onChunk: run.streamOutline,
-      // Extraction is the first thing done with a good response, so this is
-      // where the pass stops proposing and starts validating.
-      extract: (stdout) => {
-        run.report({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] });
-        return extractOutlineJson(stdout);
-      },
+      requiredKey: "pages",
+      onValidating: () =>
+        run.report({ stage: "validating", completed: 0, total: 1, activeUnits: ["outline"] }),
       schema: ProposalSetSchema,
       // Topic-noun title rule (ADR-0022, COD-35): reject runbook titles so the
       // agent retries with topic nouns instead of process/how-to phrasing.

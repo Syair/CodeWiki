@@ -23,7 +23,6 @@ import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import {
   ProposedPageSchema,
-  extractOutlineJson,
   type ProposedPage,
 } from "./outline-schema";
 import { flagRunbookTitle } from "@/lib/wiki/page/title-rule";
@@ -415,7 +414,7 @@ export async function mergeScoutProposals(input: {
         pageBudget,
         validationErrors: validationErrors.length ? validationErrors : undefined,
       }),
-    extract: extractOutlineJson,
+    requiredKey: "pages",
     schema: MergeAgentOutputSchema,
     transform: (data) => {
       const titleIssues = data.pages
