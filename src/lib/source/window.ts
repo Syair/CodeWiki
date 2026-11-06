@@ -50,36 +50,44 @@ export const MAX_SYMBOL_LENGTH = 256;
 /** Characters {@link scanSourceFile} keeps of each matching line; the rest is never retained. */
 export const SCAN_LINE_CHARS = 500;
 
-/** Extensions a Source window may open. Informational export — not config. */
-export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set([
-  ".ts",
-  ".tsx",
-  ".js",
-  ".jsx",
-  ".mjs",
-  ".cjs",
-  ".py",
-  ".rs",
-  ".go",
-  ".java",
-  ".kt",
-  ".rb",
-  ".php",
-  ".cs",
-  ".swift",
-  ".md",
-  ".mdx",
-  ".json",
-  ".yaml",
-  ".yml",
-  ".toml",
-  ".prisma",
-  ".sql",
-  ".css",
-  ".scss",
-  ".html",
-  ".sh",
-]);
+/**
+ * The extensions a Source window may open, each with the highlighter language
+ * the reader renders it in (a Shiki id; absent renders plain text). One table,
+ * so an extension the window opens cannot silently lose its highlighting.
+ * Informational export — not config.
+ */
+export const SOURCE_EXTENSIONS: Readonly<Record<string, { highlight?: string }>> = {
+  ".ts": { highlight: "typescript" },
+  ".tsx": { highlight: "tsx" },
+  ".js": { highlight: "javascript" },
+  ".jsx": { highlight: "jsx" },
+  ".mjs": { highlight: "javascript" },
+  ".cjs": { highlight: "javascript" },
+  ".py": { highlight: "python" },
+  ".rs": { highlight: "rust" },
+  ".go": { highlight: "go" },
+  ".java": { highlight: "java" },
+  ".kt": { highlight: "kotlin" },
+  ".rb": { highlight: "ruby" },
+  ".php": { highlight: "php" },
+  ".cs": { highlight: "csharp" },
+  ".swift": { highlight: "swift" },
+  ".md": { highlight: "markdown" },
+  ".mdx": { highlight: "mdx" },
+  ".json": { highlight: "json" },
+  ".yaml": { highlight: "yaml" },
+  ".yml": { highlight: "yaml" },
+  ".toml": { highlight: "toml" },
+  ".prisma": { highlight: "prisma" },
+  ".sql": { highlight: "sql" },
+  ".css": { highlight: "css" },
+  ".scss": { highlight: "scss" },
+  ".html": { highlight: "html" },
+  ".sh": { highlight: "shellscript" },
+};
+
+/** Extensions a Source window may open: the keys of {@link SOURCE_EXTENSIONS}. */
+export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(SOURCE_EXTENSIONS));
 
 /**
  * A request to open a Source window. Flat so a `Reference` is assignable
