@@ -89,7 +89,7 @@ export function ProjectSwitcher({ initial }: Props) {
   }, [open]);
 
   // Toggle the panel; on open, pull the enriched registry
-  // (effectiveWikiDir / wikiHasContent) so Migrate's enabled state is current.
+  // (effectiveWikiDir / wikiMigratable) so Migrate's enabled state is current.
   const toggleOpen = () => {
     const next = !open;
     setOpen(next);
@@ -306,12 +306,12 @@ export function ProjectSwitcher({ initial }: Props) {
                           </button>
                           <button
                             onClick={() => saveOutput(p.path, "migrate")}
-                            disabled={!p.wikiHasContent}
+                            disabled={!p.wikiMigratable}
                             className="rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
                             title={
-                              p.wikiHasContent
+                              p.wikiMigratable
                                 ? "Move the existing wiki to this location"
-                                : "Nothing to migrate — the wiki directory is empty"
+                                : "Nothing to migrate — the wiki directory holds no CodeWiki wiki"
                             }
                           >
                             Migrate now

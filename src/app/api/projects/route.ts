@@ -1,4 +1,3 @@
-import { readdir } from "node:fs/promises";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -9,7 +8,7 @@ import {
   setOutputPath,
   type EnrichedRegistry,
 } from "@/lib/projects/registry";
-import { migrateOutput } from "@/lib/wiki/store/wiki-dir-migration";
+import { migrateOutput, wikiDirMigratable } from "@/lib/wiki/store/wiki-dir-migration";
 import { handle, parseBody } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";
@@ -20,8 +19,8 @@ const ProjectPath = z.string().min(1);
 
 /**
  * The registry, with each project enriched (ADR-0023) by its resolved wiki
- * directory and whether that directory currently holds anything — the switcher
- * uses `wikiHasContent` to disable "Migrate now" when there is nothing to move.
+ * directory and whether the migration would move it — the switcher uses
+ * `wikiMigratable` to disable "Migrate now" when the move would be refused.
  */
 export async function GET() {
   return handle(async () => {
@@ -29,21 +28,11 @@ export async function GET() {
     const projects = await Promise.all(
       reg.projects.map(async (p) => {
         const dir = effectiveWikiDir(p);
-        return { ...p, effectiveWikiDir: dir, wikiHasContent: await hasContent(dir) };
+        return { ...p, effectiveWikiDir: dir, wikiMigratable: await wikiDirMigratable(dir) };
       }),
     );
     return NextResponse.json({ projects, currentPath: reg.currentPath } satisfies EnrichedRegistry);
   }, "api/projects");
-}
-
-/** Whether `dir` holds anything; a dir not created yet holds nothing to migrate. */
-async function hasContent(dir: string): Promise<boolean> {
-  try {
-    return (await readdir(dir)).length > 0;
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return false;
-    throw err;
-  }
 }
 
 export async function POST(req: Request) {

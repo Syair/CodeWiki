@@ -59,6 +59,22 @@ async function looksLikeWiki(dir: string): Promise<boolean> {
   return entries.some((name) => name.endsWith(PAGE_FILE_EXTENSION)) && entries.every(isWikiArtifact);
 }
 
+/** Why `dir` cannot be migrated, or null when it can. */
+async function migrationSourceRefusal(dir: string): Promise<"empty" | "not-a-wiki" | null> {
+  if (!(await dirHasContent(dir))) return "empty";
+  if (!(await looksLikeWiki(dir))) return "not-a-wiki";
+  return null;
+}
+
+/**
+ * Whether {@link migrateOutput} would move `dir`: the one precondition it
+ * checks of a source, so a surface offering "Migrate now" offers exactly the
+ * moves the operation accepts.
+ */
+export async function wikiDirMigratable(dir: string): Promise<boolean> {
+  return (await migrationSourceRefusal(dir)) === null;
+}
+
 type MigrationFs = {
   mkdir: typeof mkdir;
   rename: typeof rename;
@@ -204,10 +220,11 @@ export async function migrateOutput(
     },
     relocate: async ({ from: src, to: dest }) => {
       if (samePath(src, dest)) return;
-      if (!(await dirHasContent(src))) {
+      const refusal = await migrationSourceRefusal(src);
+      if (refusal === "empty") {
         throw new OperationError("conflict", `Nothing to migrate: ${src} is empty.`);
       }
-      if (!(await looksLikeWiki(src))) {
+      if (refusal === "not-a-wiki") {
         throw new OperationError(
           "conflict",
           `Refusing to migrate ${src}: it does not hold a CodeWiki wiki ` +

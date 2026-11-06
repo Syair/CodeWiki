@@ -82,9 +82,9 @@ export type Registry = {
 /**
  * What a project's wiki dir holds, as `GET /api/projects` adds it to each
  * record (ADR-0023): the dir it resolves to ({@link effectiveWikiDir}) and
- * whether anything is in it, which is what a migration would move.
+ * whether a migration would move it (it holds a wiki CodeWiki wrote).
  */
-export type ProjectWikiState = { effectiveWikiDir: string; wikiHasContent: boolean };
+export type ProjectWikiState = { effectiveWikiDir: string; wikiMigratable: boolean };
 
 /** What `GET /api/projects` answers: the registry, each project enriched. */
 export type EnrichedRegistry = {
