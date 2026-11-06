@@ -17,9 +17,9 @@ import { SCROLL_HEADING_EVENT } from "./command-palette";
 
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-// The freshness dialog's Agent and generation hooks talk to API routes; these
-// cases only read what the dialog says about the Freshness anchor. Partial
-// mocks, because other reader modules import the hooks' siblings.
+// The freshness dialog's Agent picker talks to an API route; these cases only
+// read what the dialog says about the Freshness anchor. A partial mock,
+// because other reader modules import the hook's siblings.
 vi.mock("./use-agents", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./use-agents")>()),
   useAgents: () => ({
@@ -31,17 +31,6 @@ vi.mock("./use-agents", async (importOriginal) => ({
     effort: "",
     setEffort: () => {},
     loadError: null,
-  }),
-}));
-vi.mock("./use-generation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-generation")>()),
-  useGeneration: () => ({
-    progress: { phase: "idle" },
-    running: false,
-    target: null,
-    run: async () => ({ ok: false, cancelled: true, message: "" }),
-    cancel: () => {},
-    reset: () => {},
   }),
 }));
 
@@ -86,6 +75,16 @@ beforeEach(() => {
   // ReaderShell's scroll-spy effect always constructs an observer when a
   // heading is present; every case gets a DOM-safe default before rendering.
   stubDefaultIntersectionObserver();
+  // The closed freshness dialog's generation hook looks for a run to adopt;
+  // there is none. Anything else the shell fetched would be news.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (!url.startsWith("/api/generate/run")) throw new Error(`unexpected fetch: ${url}`);
+      return Response.json({ run: null });
+    }),
+  );
 });
 
 describe("ReaderShell heading identity", () => {
