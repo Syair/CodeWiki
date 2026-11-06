@@ -123,7 +123,6 @@ export type PlanningThroughput = {
   speculativeCacheHits: number;
   speculativeDiscarded: number;
   hiddenPlanningMs: number;
-  foregroundWaitSavedMs: number;
   /** Bounded per-invocation cost log (COD-106). */
   invocations: PlanningInvocationRecord[];
   /** Records dropped once the bounded log filled — visible, not silent. */
@@ -201,7 +200,6 @@ export function emptyPlanningThroughput(now = new Date().toISOString()): Plannin
     speculativeCacheHits: 0,
     speculativeDiscarded: 0,
     hiddenPlanningMs: 0,
-    foregroundWaitSavedMs: 0,
     invocations: [],
     droppedInvocations: 0,
   };
@@ -243,13 +241,10 @@ export function recordInvocation(
 export function invocationRecordFromCall(input: {
   call: AgentCall;
   agent: { id: string; model: string | null };
-  /** Stage when the call carries no attribution (e.g. per-page generation
-   * invokes that don't label themselves). */
-  fallbackStage?: PlanningStage;
   speculative?: boolean;
 }): PlanningInvocationRecord {
   const { call } = input;
-  const attributedStage = call.attribution?.stage ?? input.fallbackStage;
+  const attributedStage = call.attribution?.stage;
   const stage: PlanningStage =
     attributedStage && (PLANNING_STAGES as readonly string[]).includes(attributedStage)
       ? (attributedStage as PlanningStage)
@@ -452,14 +447,12 @@ export function recordSpeculativePlanning(
     cacheHits?: number;
     discarded?: number;
     hiddenMs?: number;
-    foregroundWaitSavedMs?: number;
   },
 ): void {
   throughput.speculativeAgentCalls += Math.max(0, input.agentCalls ?? 0);
   throughput.speculativeCacheHits += Math.max(0, input.cacheHits ?? 0);
   throughput.speculativeDiscarded += Math.max(0, input.discarded ?? 0);
   throughput.hiddenPlanningMs += Math.max(0, input.hiddenMs ?? 0);
-  throughput.foregroundWaitSavedMs += Math.max(0, input.foregroundWaitSavedMs ?? 0);
 }
 
 export function summarizePlanningThroughput(input: {

@@ -150,7 +150,9 @@ export type GroupedResponseContractInput = {
  * Written once because the extractors depend on it — a group whose members are
  * not separable gets one Page's edits applied to another (`grouped-generation`,
  * `refresh-proposal`), so the manifest-then-delimiters shape must not drift
- * between the passes that share those parsers.
+ * between the passes that share those parsers. The manifest and delimiters a
+ * caller passes in come from that pass's `groupedOutput` codec, the same
+ * declaration its parser reads.
  */
 export function groupedResponseContract(
   input: GroupedResponseContractInput,

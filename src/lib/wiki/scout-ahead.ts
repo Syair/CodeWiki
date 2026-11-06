@@ -1,10 +1,8 @@
 import { readDecisionSettings } from "@/lib/decisions/store";
-import { readFile } from "node:fs/promises";
 import { decorateAgent, type Agent } from "@/lib/agents/agent";
+import { processGlobal } from "@/lib/util/process-global";
 import { buildCoverageGraph } from "./coverage";
-import { scoutAheadPath, scoutCacheDir } from "./layout";
-import { atomicReplace } from "@/lib/fs/atomic-file";
-import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
+import { scoutCacheDir } from "./layout";
 import { buildPlanningBrief } from "./planning-brief";
 import { buildPlanningSlices, type PlanningSlice } from "./planning-slices";
 import { foldScoutResults } from "./scout-pipeline";
@@ -23,14 +21,15 @@ import {
 } from "./scout-run";
 import { type ScoutResult } from "./scout-schema";
 
-const SCOUT_AHEAD_VERSION = 1;
-type ProvisionalScoutFile = {
-  version: number;
-  createdAt: string;
-  results: ScoutResult[];
-};
-
-const controllers = new Map<string, { controller: AbortController; sliceIds: string[] }>();
+/**
+ * The live speculative lane per project. Process-global: `/api/outline/cancel`
+ * must abort the controller `/api/outline/approve` installed, and each route
+ * is its own bundle.
+ */
+const controllers = processGlobal(
+  "scout-ahead.controllers",
+  () => new Map<string, { controller: AbortController; sliceIds: string[] }>(),
+);
 
 export type ScoutAheadDeps = {
   runScouts: typeof runScouts;
@@ -46,36 +45,6 @@ const defaultDeps: ScoutAheadDeps = {
   buildGraph: buildCoverageGraph,
   now: Date.now,
 };
-
-async function writeProvisionalScouts(wikiDir: string, results: ScoutResult[]): Promise<void> {
-  const path = scoutAheadPath(wikiDir);
-  await ensureWikiCacheDir(wikiDir);
-  await atomicReplace(
-    path,
-    JSON.stringify({
-      version: SCOUT_AHEAD_VERSION,
-      createdAt: new Date().toISOString(),
-      results,
-    } satisfies ProvisionalScoutFile, null, 2),
-  );
-}
-
-export async function readProvisionalScouts(wikiDir: string): Promise<ScoutResult[]> {
-  try {
-    const parsed = JSON.parse(await readFile(scoutAheadPath(wikiDir), "utf8")) as ProvisionalScoutFile;
-    if (parsed.version !== SCOUT_AHEAD_VERSION || !Array.isArray(parsed.results)) return [];
-    return parsed.results.filter(
-      (result) =>
-        result &&
-        typeof result.sliceId === "string" &&
-        typeof result.evidenceHash === "string" &&
-        Array.isArray(result.candidates) &&
-        Array.isArray(result.handoffs),
-    );
-  } catch {
-    return [];
-  }
-}
 
 export function cancelScoutAhead(projectPath: string): void {
   controllers.get(projectPath)?.controller.abort();
@@ -147,7 +116,6 @@ export async function runScoutAhead(input: {
       cacheHits,
       discarded: metrics.discarded,
       hiddenMs: metrics.hiddenMs,
-      foregroundWaitSavedMs: metrics.hiddenMs,
     });
     if (metrics.persist) {
       await persistPlanningThroughput({
@@ -187,7 +155,6 @@ export async function runScoutAhead(input: {
         },
       }),
     });
-    await writeProvisionalScouts(input.wikiDir, provisional.results);
   } catch (error) {
     if (!controller.signal.aborted) {
       console.error("[scout-ahead] speculative scouts failed:", error);

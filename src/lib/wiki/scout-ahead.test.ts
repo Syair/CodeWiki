@@ -14,7 +14,6 @@ import { getState, patchState, resetState, type PlanningScope } from "./outline-
 import { buildRoutingMap } from "./routing-map";
 import {
   cancelScoutAhead,
-  readProvisionalScouts,
   runScoutAhead,
   type ScoutAheadDeps,
 } from "./scout-ahead";
@@ -187,7 +186,6 @@ describe("scout ahead", () => {
     expect(folded?.scouts.flatMap((scout) => scout.candidates.map((c) => c.title))).toEqual([
       "Next workflow",
     ]);
-    expect(await readProvisionalScouts(wikiDir)).toHaveLength(1);
   });
 
   it("keeps the Area jurisdiction an Area-scoped run was started under", async () => {
@@ -241,19 +239,32 @@ describe("scout ahead", () => {
     expect(folded?.forcedParent).toBe("AREA_PAGE");
   });
 
-  it("cancels speculation independently and preserves completed provisional evidence", async () => {
+  it("cancels speculation independently of foreground generation", async () => {
+    // Completed scouts are already in the scout cache (keyed by evidence), so a
+    // cancelled lane's paid work is reused by the next scout of the same slice;
+    // what cancellation must stop is the fold into the backlog.
     let finishGeneration!: () => void;
     const generation = new Promise<void>((resolve) => { finishGeneration = resolve; });
+    let scouted!: () => void;
+    const scoutsDone = new Promise<void>((resolve) => { scouted = resolve; });
+    let folds = 0;
     const deps: ScoutAheadDeps = {
-      runScouts: async () => ({ results: [await scoutResult()], failures: [] }),
+      runScouts: async () => {
+        const results = [await scoutResult()];
+        scouted();
+        return { results, failures: [] };
+      },
       buildGraph: async () => graph(false),
-      fold: async () => ({
-        ok: true,
-        drafts: [],
-        proposals: [proposal()],
-        hiddenByDecisions: 0,
-        discarded: 0,
-      }),
+      fold: async () => {
+        folds++;
+        return {
+          ok: true,
+          drafts: [],
+          proposals: [proposal()],
+          hiddenByDecisions: 0,
+          discarded: 0,
+        };
+      },
       now: Date.now,
     };
     const running = runScoutAhead({
@@ -266,16 +277,13 @@ describe("scout ahead", () => {
       generation,
     }, deps);
 
-    for (let attempt = 0; attempt < 20; attempt++) {
-      if ((await readProvisionalScouts(wikiDir)).length > 0) break;
-      await new Promise((resolve) => setTimeout(resolve, 1));
-    }
+    await scoutsDone;
     cancelScoutAhead(cwd);
     await running;
-    expect(getState(cwd).throughputSummary).toBeUndefined();
     finishGeneration();
 
-    expect(await readProvisionalScouts(wikiDir)).toHaveLength(1);
+    expect(folds).toBe(0);
+    expect(getState(cwd).throughputSummary).toBeUndefined();
   });
 
   it("contains speculative failure without rejecting foreground generation", async () => {

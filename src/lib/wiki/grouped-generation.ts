@@ -1,6 +1,7 @@
 import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
 import { AgentCancelledError, isCancellation } from "@/lib/agents/cancellation";
+import { groupedOutput } from "@/lib/agents/output-contract";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
@@ -69,33 +70,17 @@ export type GroupedGenerationResult = {
   anchor: ResolvedAnchor;
 };
 
-const sectionPattern = (pageId: string) =>
-  new RegExp(
-    `<CODEWIKI_PAGE\\s+id=["']${pageId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}["']>([\\s\\S]*?)<\\/CODEWIKI_PAGE>`,
-  );
+/** The grouped generation response shape, prompt and parser alike. */
+export const GROUPED_PAGES = groupedOutput("CODEWIKI_PAGE", "id");
 
 export function extractGroupedPageOutputs(
   stdout: string,
   expectedIds: readonly string[],
 ): GroupedPageOutput[] {
-  const manifestMatch = stdout.match(/```json\s*([\s\S]*?)```/);
-  let manifestIds = new Set<string>();
-  if (manifestMatch) {
-    try {
-      const parsed = JSON.parse(manifestMatch[1]) as { pages?: Array<{ id?: unknown }> };
-      manifestIds = new Set(
-        (parsed.pages ?? [])
-          .map((page) => page.id)
-          .filter((id): id is string => typeof id === "string"),
-      );
-    } catch {
-      manifestIds = new Set();
-    }
-  }
-
+  const sections = GROUPED_PAGES.parse(stdout, expectedIds);
   return expectedIds.map((pageId) => {
-    if (!manifestIds.has(pageId)) return { pageId, source: null, complete: false };
-    const section = stdout.match(sectionPattern(pageId))?.[1] ?? "";
+    const section = sections.get(pageId);
+    if (section === undefined) return { pageId, source: null, complete: false };
     const extracted = extractMdx(section);
     return { pageId, source: extracted.source, complete: extracted.complete };
   });
@@ -117,16 +102,16 @@ export function buildGroupedPagePrompt(
 ): string {
   return groupedResponseContract({
     lead: `Generate ${pagePrompts.length} complete CodeWiki Pages in one response.`,
-    manifest: JSON.stringify({
-      pages: pagePrompts.map((page) => ({ id: page.id, title: page.title })),
-    }),
+    manifest: GROUPED_PAGES.manifest(
+      pagePrompts.map((page) => ({ id: page.id, title: page.title })),
+    ),
     entryQualifier: ", in manifest order",
-    entryShape: `   <CODEWIKI_PAGE id="PAGE_ID">
+    entryShape: `   ${GROUPED_PAGES.open("PAGE_ID")}
    \`\`\`mdx
    ...the complete Page...
    \`\`\`
    CODEWIKI_PAGE_COMPLETE
-   </CODEWIKI_PAGE>`,
+   ${GROUPED_PAGES.close}`,
     rules: ["Never combine documents or place one Page inside another Page's fence."],
     framing:
       "Each Page has its own full authoring instruction below. Follow every instruction except its single-document response framing; the grouped response contract above replaces that framing.",

@@ -15,6 +15,7 @@ import type { GodNode } from "./god-nodes";
 import type { ImportCycle } from "./cycles";
 import type { BootstrapProposedPage } from "../outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 
 export const AreaNameSchema = z.object({
   id: z.number().int().nonnegative(),
@@ -89,12 +90,6 @@ export function buildAreaNamingPrompt(input: {
   validationErrors?: string[];
 }): string {
   const perArea = input.filesPerArea ?? DEFAULT_FILES_PER_AREA;
-  const retryBlock =
-    input.validationErrors && input.validationErrors.length > 0
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Respond with the fenced JSON block only.`
-      : "";
   const areaBlocks = input.areas
     .map(
       (a) =>
@@ -123,19 +118,11 @@ For **each** Area above, emit a JSON object with:
 
 If two Areas clearly describe the same subsystem, still name each one (you may note a suggested merge in its purpose) — do not drop or renumber Areas.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block**. No prose before or after.
-
-\`\`\`json
-{
+${jsonOutputDiscipline(`{
   "areas": [
     { "id": 0, "title": "Page generation", "purpose": "Surveys the codebase and writes wiki pages from agent output." }
   ]
-}
-\`\`\`
-
-Make sure the JSON parses, with no trailing commas.${retryBlock}`;
+}`)}${retryBlock(input.validationErrors)}`;
 }
 
 /** Reasons any named Area's title violates the topic-noun rule (COD-35). */

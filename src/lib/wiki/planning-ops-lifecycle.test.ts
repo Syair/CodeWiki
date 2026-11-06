@@ -25,13 +25,12 @@ import {
   cancelOutline,
   coveragePlanResult,
   editOutline,
-
   retryOutlineCategorization,
   retryOutlinePage,
-
   type PlanningLifecycleDeps,
-} from "./planning-lifecycle";
-import { planningSnapshot, type PlanningResult } from "./planning-ops";
+  type PlanningResult,
+} from "./planning-ops";
+import { publicSnapshot } from "./outline-state";
 import { persistMergedProposals } from "./proposal-backlog";
 import type { PlanningSlice } from "./planning-slices";
 import { scratchDir } from "@/test/scratch-dir";
@@ -128,7 +127,7 @@ const draft = (id: string, over: Partial<DraftPage> = {}): DraftPage => ({
   ...over,
 });
 
-describe("outline-ops", () => {
+describe("Planning lifecycle ops", () => {
   let cwd: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -670,7 +669,7 @@ describe("outline-ops", () => {
   describe("the public snapshot", () => {
     it("returns the current state", async () => {
       patchState(cwd, { phase: "review" });
-      expect(planningSnapshot(cwd).phase).toBe("review");
+      expect(publicSnapshot(cwd).phase).toBe("review");
     });
 
     it("keeps the server-only preparedRun out of every op's snapshot", async () => {
@@ -698,7 +697,7 @@ describe("outline-ops", () => {
       expect(approved.ok).toBe(true);
       if (!approved.ok) return;
       expect(Object.keys(approved.snapshot)).not.toContain("preparedRun");
-      expect(Object.keys(planningSnapshot(cwd))).not.toContain("preparedRun");
+      expect(Object.keys(publicSnapshot(cwd))).not.toContain("preparedRun");
       // Redacted at the seam only — the server still holds it for Re-propose.
       expect(getState(cwd).preparedRun).toBe(preparedRun);
     });
@@ -723,7 +722,7 @@ describe("outline-ops", () => {
       expect(approved.ok).toBe(true);
       if (!approved.ok) return;
       expect(Object.keys(approved.snapshot)).not.toContain("runId");
-      expect(Object.keys(planningSnapshot(cwd))).not.toContain("runId");
+      expect(Object.keys(publicSnapshot(cwd))).not.toContain("runId");
       // Still there server-side — stale runners compare against it.
       expect(typeof getState(cwd).runId).toBe("number");
     });

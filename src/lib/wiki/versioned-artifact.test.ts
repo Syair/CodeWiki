@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
-import { versionedArtifact } from "./versioned-artifact";
+import { lenientArray, persistedState, versionedArtifact } from "./versioned-artifact";
 import { scratchDir } from "@/test/scratch-dir";
 
 const Schema = z.object({
@@ -133,5 +133,96 @@ describe("versionedArtifact", () => {
     expect(value!.items).toEqual([value!.repositoryKey.replace("repo-", "")]);
     // Staging files are cleaned up rather than left beside the artifact.
     expect(await readdir(join(dir, "nested"))).toEqual([".cache.json"]);
+  });
+});
+
+describe("persistedState", () => {
+  let dir: string;
+  let path: string;
+
+  beforeEach(async () => {
+    dir = await scratchDir("persisted-state-");
+    path = join(dir, "nested", "state.json");
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  const State = z.object({ items: lenientArray(z.string()) });
+  const state = (legacy?: z.ZodType<{ items: string[] }>) =>
+    persistedState({
+      path,
+      version: 1,
+      schema: State,
+      empty: () => ({ items: [] }),
+      lockDir: join(dir, "locks", "state"),
+      ...(legacy ? { legacy } : {}),
+    });
+
+  it("reads a missing file as the empty state", async () => {
+    await expect(state().read()).resolves.toEqual({ items: [] });
+  });
+
+  it("reads a corrupt or foreign file as the empty state", async () => {
+    await mkdir(join(dir, "nested"), { recursive: true });
+    await writeFile(path, "not json", "utf8");
+    await expect(state().read()).resolves.toEqual({ items: [] });
+    await writeFile(path, '{"version":9,"items":["x"]}', "utf8");
+    await expect(state().read()).resolves.toEqual({ items: [] });
+  });
+
+  it("surfaces a file that exists but cannot be read", async () => {
+    // A directory stands in for an unreadable file portably (EISDIR). Read as
+    // "empty", the next update would overwrite whatever the file held.
+    await mkdir(path, { recursive: true });
+    await expect(state().read()).rejects.toMatchObject({ code: "EISDIR" });
+    await expect(state().update((current) => current)).rejects.toMatchObject({
+      code: "EISDIR",
+    });
+  });
+
+  it("drops a malformed entry and keeps its siblings", async () => {
+    await mkdir(join(dir, "nested"), { recursive: true });
+    await writeFile(path, '{"version":1,"items":["a",7,"b"]}', "utf8");
+    await expect(state().read()).resolves.toEqual({ items: ["a", "b"] });
+  });
+
+  it("reads the pretty-printed layout earlier writers left", async () => {
+    await mkdir(join(dir, "nested"), { recursive: true });
+    await writeFile(path, JSON.stringify({ version: 1, items: ["a"] }, null, 2), "utf8");
+    await expect(state().read()).resolves.toEqual({ items: ["a"] });
+  });
+
+  it("reads a pre-versioned layout and rewrites it versioned on the next update", async () => {
+    await mkdir(join(dir, "nested"), { recursive: true });
+    await writeFile(path, '["a"]', "utf8");
+    const legacy = z.array(z.string()).transform((items) => ({ items }));
+    await expect(state(legacy).read()).resolves.toEqual({ items: ["a"] });
+
+    await state(legacy).update(({ items }) => ({ items: [...items, "b"] }));
+    expect(await readFile(path, "utf8")).toBe('{"version":1,"items":["a","b"]}');
+  });
+
+  it("loses no update when writers race", async () => {
+    const writers = Array.from({ length: 12 }, (_, index) =>
+      state().update(async ({ items }) => {
+        // Yield inside the read-modify-write: a writer that read before this
+        // one wrote would drop its item.
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        return { items: [...items, `${index}`] };
+      }),
+    );
+    await Promise.all(writers);
+
+    const { items } = await state().read();
+    expect(items.sort((a, b) => Number(a) - Number(b))).toEqual(
+      Array.from({ length: 12 }, (_, index) => `${index}`),
+    );
+  });
+
+  it("leaves the file untouched when the update returns undefined", async () => {
+    await expect(state().update(() => undefined)).resolves.toEqual({ items: [] });
+    await expect(readFile(path, "utf8")).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

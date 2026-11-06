@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { planningSnapshot } from "@/lib/wiki/planning-ops";
+import { publicSnapshot } from "@/lib/wiki/outline-state";
 import { handle } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const cwdOverride = url.searchParams.get("cwd") ?? undefined;
     const { cwd } = await requireProjectTarget({ cwd: cwdOverride });
-    const snapshot = planningSnapshot(cwd);
+    const snapshot = publicSnapshot(cwd);
     const phaseOnly = url.searchParams.get("fields") === "phase";
     return stateResponse(
       req,

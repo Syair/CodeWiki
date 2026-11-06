@@ -13,6 +13,8 @@
  * write.
  */
 
+import { groupedOutput } from "@/lib/agents/output-contract";
+
 export type AnchoredEdit = {
   find: string;
   replaceWith: string;
@@ -161,9 +163,8 @@ export function applyAnchoredEdits(
   return { body: out };
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
+/** The grouped refresh response shape, prompt and parser alike. */
+export const GROUPED_REFRESHES = groupedOutput("CODEWIKI_REFRESH", "slug");
 
 /**
  * Split one grouped-refresh response into its per-slug proposals.
@@ -177,31 +178,10 @@ export function extractGroupedRefreshProposals(
   stdout: string,
   expectedSlugs: readonly string[],
 ): Map<string, string> {
-  const manifestMatch = stdout.match(/```json\s*([\s\S]*?)```/);
-  let manifestSlugs = new Set<string>();
-  if (manifestMatch) {
-    try {
-      const parsed = JSON.parse(manifestMatch[1]) as {
-        pages?: Array<{ slug?: unknown }>;
-      };
-      manifestSlugs = new Set(
-        (parsed.pages ?? [])
-          .map((page) => page.slug)
-          .filter((slug): slug is string => typeof slug === "string"),
-      );
-    } catch {
-      manifestSlugs = new Set();
-    }
-  }
-
   const proposals = new Map<string, string>();
-  for (const slug of expectedSlugs) {
-    if (!manifestSlugs.has(slug)) continue;
-    const pattern = new RegExp(
-      `<CODEWIKI_REFRESH\\s+slug=["']${escapeRegExp(slug)}["']>([\\s\\S]*?)<\\/CODEWIKI_REFRESH>`,
-    );
-    const section = stdout.match(pattern)?.[1]?.trim();
-    if (section) proposals.set(slug, section);
+  for (const [slug, section] of GROUPED_REFRESHES.parse(stdout, expectedSlugs)) {
+    const trimmed = section.trim();
+    if (trimmed) proposals.set(slug, trimmed);
   }
   return proposals;
 }

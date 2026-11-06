@@ -1,7 +1,7 @@
+import { exactTitleIdentity } from "@/lib/util/title-key";
 import { describe, it, expect } from "vitest";
 import {
   canonicalReference,
-  normalizeTitle,
   planMerge,
   validateScoutEvidence,
 } from "./merge-plan";
@@ -62,10 +62,10 @@ const mapWith = (title: string): RoutingMap =>
     bySymbol: {},
   }) as unknown as RoutingMap;
 
-describe("normalizeTitle / canonicalReference", () => {
+describe("exactTitleIdentity / canonicalReference", () => {
   it("normalizes case and whitespace only — never fuzzy", () => {
-    expect(normalizeTitle("  Login   Handling ")).toBe("login handling");
-    expect(normalizeTitle("Login")).not.toBe(normalizeTitle("Logins"));
+    expect(exactTitleIdentity("  Login   Handling ")).toBe("login handling");
+    expect(exactTitleIdentity("Login")).not.toBe(exactTitleIdentity("Logins"));
   });
 
   it("canonicalizes references into stable, kind-faithful keys", () => {

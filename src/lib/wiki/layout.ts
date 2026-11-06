@@ -198,6 +198,11 @@ export function planningRunHistoryPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-runs.json");
 }
 
+/** Cross-process lock for run-history read-modify-write cycles. */
+export function planningRunHistoryLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "planning-runs");
+}
+
 /** Durable machine-local Planning proposals; never committed wiki truth. */
 export function planningBacklogPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "planning-backlog.json");
@@ -208,15 +213,15 @@ export function planningBacklogLockDir(wikiDir: string): string {
   return join(locksDir(wikiDir), "planning-backlog");
 }
 
-/** Latest provisional scout-ahead evidence awaiting post-generation recheck. */
-export function scoutAheadPath(wikiDir: string): string {
-  return join(cacheDir(wikiDir), "scout-ahead.json");
-}
-
 /** Cross-batch Handoff frontier (COD-109) — operational planning state,
  * never wiki truth or Coverage input. */
 export function handoffFrontierPath(wikiDir: string): string {
   return join(cacheDir(wikiDir), "handoff-frontier.json");
+}
+
+/** Cross-process lock for Handoff-frontier read-modify-write cycles. */
+export function handoffFrontierLockDir(wikiDir: string): string {
+  return join(locksDir(wikiDir), "handoff-frontier");
 }
 
 /**

@@ -15,6 +15,7 @@ import {
   MAX_CANDIDATE_REFERENCES,
   MAX_OUTLINE_PAGES,
   MAX_PROPOSED_PAGE_PURPOSE_CHARS,
+  MAX_PROPOSED_TITLE_CHARS,
   MAX_PROPOSED_PAGE_TOPIC_CHARS,
   MAX_REFERENCE_PATH_CHARS,
   MAX_REFERENCE_SYMBOL_CHARS,
@@ -43,7 +44,7 @@ export const CandidateReferenceSchema = z.discriminatedUnion("kind", [
 export type CandidateReference = z.infer<typeof CandidateReferenceSchema>;
 
 export const ProposedPageSchema = z.object({
-  title: z.string().min(1).max(120),
+  title: z.string().min(1).max(MAX_PROPOSED_TITLE_CHARS),
   type: z.enum(PAGE_TYPES),
   purpose: z.string().min(1).max(MAX_PROPOSED_PAGE_PURPOSE_CHARS),
   topic: z.string().min(1).max(MAX_PROPOSED_PAGE_TOPIC_CHARS),
@@ -65,12 +66,6 @@ export const BootstrapProposedPageSchema = ProposedPageSchema.extend({
 });
 
 export type BootstrapProposedPage = z.infer<typeof BootstrapProposedPageSchema>;
-
-export const OutlineSchema = z.object({
-  pages: z.array(ProposedPageSchema).min(1).max(MAX_OUTLINE_PAGES),
-});
-
-export type Outline = z.infer<typeof OutlineSchema>;
 
 /** Discovery and merge may validly conclude that no new Page is warranted. */
 export const ProposalSetSchema = z.object({

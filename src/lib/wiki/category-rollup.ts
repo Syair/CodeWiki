@@ -17,6 +17,7 @@ import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
 import { extractJson } from "./extract";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import { DEFAULT_CATEGORY_BAND, type CategorizationPageSummary } from "./categories";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 
@@ -95,12 +96,6 @@ export function buildCategoryRollupPrompt(input: {
   const pageBlocks = input.pages
     .map((page, i) => `- [${handleFor(i)}] (${page.role}) "${page.title}" — ${page.purpose}`)
     .join("\n");
-  const retryBlock =
-    input.validationErrors && input.validationErrors.length > 0
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${input.validationErrors
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Respond with the fenced JSON block only.`
-      : "";
 
   return `You are organizing the top level of a code wiki for CodeWiki. There are too many top-level Pages to present as a flat list, so your job is to group them into a small number of **Categories** — the reader-facing shelves a newcomer scans first.
 
@@ -120,19 +115,11 @@ Aim for **${band.min}–${band.max} Pages** per Category, but prefer semantic co
 
 Every Page handle above must appear in **exactly one** Category — do not drop or duplicate any.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block**. No prose before or after.
-
-\`\`\`json
-{
+${jsonOutputDiscipline(`{
   "categories": [
     { "title": "Coverage & planning", "purpose": "How the wiki measures what it covers and plans what to write next.", "pages": ["P0", "P3"] }
   ]
-}
-\`\`\`
-
-Make sure the JSON parses, with no trailing commas.${retryBlock}`;
+}`)}${retryBlock(input.validationErrors)}`;
 }
 
 export type RollUpResult =

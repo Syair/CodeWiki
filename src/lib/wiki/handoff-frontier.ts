@@ -18,12 +18,12 @@
  * actually lives; the steps themselves are internal, reachable for unit tests
  * only through {@link _frontierInternals}.
  *
- * Apart from those two operations and the persistence pair, everything here is
+ * Apart from those two operations and the persisted store, everything here is
  * pure and deterministic: same frontier + same inputs → same result, which is
  * what makes restart recovery an ordinary read.
  */
 
-import { readFile } from "node:fs/promises";
+import { z } from "zod";
 import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import type { ImportEdge } from "./code-graph/imports";
@@ -38,8 +38,8 @@ import {
   type HandoffDirection,
   type HandoffKind,
 } from "./planning-contract";
-import { handoffFrontierPath } from "./layout";
-import { atomicReplace } from "@/lib/fs/atomic-file";
+import { handoffFrontierLockDir, handoffFrontierPath } from "./layout";
+import { lenientArray, persistedState } from "./versioned-artifact";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import type { ScoutResult } from "./scout-schema";
 
@@ -98,7 +98,6 @@ export type FrontierEntry = {
 };
 
 export type HandoffFrontier = {
-  version: 1;
   entries: FrontierEntry[];
   /** Flow-lane work that met the batch budget and paused — still eligible. */
   pendingFlowSliceIds: string[];
@@ -106,7 +105,7 @@ export type HandoffFrontier = {
 };
 
 function emptyHandoffFrontier(now = new Date().toISOString()): HandoffFrontier {
-  return { version: 1, entries: [], pendingFlowSliceIds: [], updatedAt: now };
+  return { entries: [], pendingFlowSliceIds: [], updatedAt: now };
 }
 
 /* ------------------------------------------------------------------------ */
@@ -626,121 +625,75 @@ function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
 /* Persistence — machine-local operational state, never wiki truth           */
 /* ------------------------------------------------------------------------ */
 
-const FRONTIER_KINDS: ReadonlySet<string> = new Set<FrontierKind>([...HANDOFF_KINDS, "import"]);
-const FRONTIER_DIRECTIONS: ReadonlySet<string> = new Set<FrontierDirection>(HANDOFF_DIRECTIONS);
-const FRONTIER_STATES: ReadonlySet<string> = new Set<FrontierState>([
-  "unmatched",
-  "matched",
-  "proposed",
-  "stale",
-  "exhausted",
-]);
-
-function isStringArray(value: unknown): value is string[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
+const FRONTIER_STATES = ["unmatched", "matched", "proposed", "stale", "exhausted"] as const;
 
 /**
- * Structural check for one persisted entry, field for field against
- * {@link FrontierEntry}. Every step above dereferences these fields without
- * guards (`entry.citedPaths.map`, `weight[entry.state]`, …), so an entry that
- * fails here would otherwise throw deep inside a batch and be swallowed by the
- * operation's fail-open catch — disabling the frontier on every later batch
- * while the file kept the damage. Validation belongs at the read boundary.
+ * One persisted entry, field for field against {@link FrontierEntry}. Every
+ * step above dereferences these fields without guards (`entry.citedPaths.map`,
+ * `weight[entry.state]`, …), so an entry that fails here would otherwise throw
+ * deep inside a batch and be swallowed by the operation's fail-open catch —
+ * disabling the frontier on every later batch. Validation belongs at the read
+ * boundary, and a dropped entry leaves the file at the next batch's write.
  */
-function isFrontierEntry(value: unknown): value is FrontierEntry {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  const entry = value as Record<keyof FrontierEntry, unknown>;
-  return (
-    typeof entry.id === "string" &&
-    typeof entry.kind === "string" &&
-    FRONTIER_KINDS.has(entry.kind) &&
-    typeof entry.key === "string" &&
-    typeof entry.direction === "string" &&
-    FRONTIER_DIRECTIONS.has(entry.direction) &&
-    typeof entry.sourceSliceId === "string" &&
-    isStringArray(entry.sourceAreaIds) &&
-    isStringArray(entry.citedPaths) &&
-    typeof entry.evidenceFingerprint === "string" &&
-    isStringArray(entry.counterpartCandidates) &&
-    typeof entry.state === "string" &&
-    FRONTIER_STATES.has(entry.state) &&
-    typeof entry.lastObservedRun === "string" &&
-    typeof entry.observedRuns === "number" &&
-    Number.isFinite(entry.observedRuns) &&
-    (entry.matchGroup === undefined || typeof entry.matchGroup === "string")
-  );
-}
-
-function isFrontier(value: unknown): value is { version: 1; entries: unknown[] } & Record<string, unknown> {
-  if (!value || typeof value !== "object") return false;
-  const frontier = value as Partial<HandoffFrontier>;
-  return frontier.version === 1 && Array.isArray(frontier.entries);
-}
+const FrontierEntrySchema = z.object({
+  id: z.string(),
+  kind: z.enum([...HANDOFF_KINDS, "import"]),
+  key: z.string(),
+  direction: z.enum(HANDOFF_DIRECTIONS),
+  sourceSliceId: z.string(),
+  sourceAreaIds: z.array(z.string()),
+  citedPaths: z.array(z.string()),
+  evidenceFingerprint: z.string(),
+  counterpartCandidates: z.array(z.string()),
+  state: z.enum(FRONTIER_STATES),
+  lastObservedRun: z.string(),
+  observedRuns: z.number(),
+  matchGroup: z.string().optional(),
+}) satisfies z.ZodType<FrontierEntry>;
 
 /**
- * Read the persisted frontier; corrupt or missing state is an empty frontier
- * (fail-open to re-discovery, never to a crash — ADR-0046).
- *
- * Damage is handled at two grains. An unreadable or unparseable file, or one
- * that is not a frontier at all, degrades to an empty frontier. A file that
- * *is* a frontier but carries malformed entries keeps every valid entry and
- * drops the rest — and, because a read that silently tolerated them would
- * leave the damage on disk to be re-tolerated (or re-thrown) on every later
- * batch, the cleaned frontier is written back once, so the corruption cannot
- * persist. The write-back is itself best-effort: failing to repair the file
- * must not fail the read.
+ * The frontier store: corrupt or missing state is an empty frontier (fail-open
+ * to re-discovery, never to a crash — ADR-0046), and a frontier that carries
+ * malformed entries keeps every valid one.
  */
-export async function readHandoffFrontier(wikiDir: string): Promise<HandoffFrontier> {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(await readFile(handoffFrontierPath(wikiDir), "utf8"));
-  } catch {
-    return emptyHandoffFrontier();
-  }
-  if (!isFrontier(parsed)) return emptyHandoffFrontier();
-
-  const entries = parsed.entries.filter(isFrontierEntry);
-  const pending = parsed.pendingFlowSliceIds;
-  const pendingFlowSliceIds = Array.isArray(pending)
-    ? pending.filter((id): id is string => typeof id === "string")
-    : [];
-  const frontier: HandoffFrontier = {
+function frontierState(wikiDir: string) {
+  return persistedState<HandoffFrontier>({
+    path: handoffFrontierPath(wikiDir),
     version: 1,
-    entries,
-    pendingFlowSliceIds,
-    updatedAt: typeof parsed.updatedAt === "string" ? parsed.updatedAt : "",
-  };
-
-  const dropped = parsed.entries.length - entries.length;
-  if (dropped > 0) {
-    console.warn(
-      `[handoff-frontier] dropped ${dropped} malformed ${dropped === 1 ? "entry" : "entries"} ` +
-        `from ${handoffFrontierPath(wikiDir)}; keeping ${entries.length} valid, rewriting the file`,
-    );
-    try {
-      await writeHandoffFrontier(wikiDir, frontier);
-    } catch (error) {
-      console.warn(
-        "[handoff-frontier] could not rewrite the repaired frontier:",
-        error instanceof Error ? error.message : String(error),
-      );
-    }
-  }
-  return frontier;
+    schema: z.object({
+      entries: lenientArray(FrontierEntrySchema, (dropped) => {
+        console.warn(
+          `[handoff-frontier] dropped ${dropped} malformed ${dropped === 1 ? "entry" : "entries"} ` +
+            `from ${handoffFrontierPath(wikiDir)}; the next batch rewrites the file without them`,
+        );
+      }),
+      pendingFlowSliceIds: lenientArray(z.string()),
+      updatedAt: z.string().catch(""),
+    }),
+    empty: () => emptyHandoffFrontier(),
+    lockDir: handoffFrontierLockDir(wikiDir),
+    ensureDir: () => ensureWikiCacheDir(wikiDir),
+  });
 }
 
-/** Atomic write — a cancelled run that never reaches this checkpoint leaves
- * the previous frontier intact and truthful. */
+/** A snapshot of the persisted frontier. */
+export function readHandoffFrontier(wikiDir: string): Promise<HandoffFrontier> {
+  return frontierState(wikiDir).read();
+}
+
+/** Prune by settled state and stamp the write time — the shape every write takes. */
+function settled(frontier: HandoffFrontier, now: string): HandoffFrontier {
+  pruneFrontier(frontier);
+  return { ...frontier, updatedAt: now };
+}
+
+/** Replace the persisted frontier wholesale. */
 export async function writeHandoffFrontier(
   wikiDir: string,
   frontier: HandoffFrontier,
   now = new Date().toISOString(),
 ): Promise<void> {
-  const path = handoffFrontierPath(wikiDir);
-  await ensureWikiCacheDir(wikiDir);
-  pruneFrontier(frontier);
-  await atomicReplace(path, JSON.stringify({ ...frontier, updatedAt: now }, null, 2));
+  await frontierState(wikiDir).update(() => settled(frontier, now));
 }
 
 /* ------------------------------------------------------------------------ */
@@ -768,12 +721,31 @@ function sourceReader(cwd: string, override?: ReadSource): ReadSource {
   return override ?? repoFileReader(cwd);
 }
 
-async function fingerprinter(
-  paths: readonly string[],
-  read: ReadSource,
-): Promise<(path: string) => string> {
-  const hashes = await hashSliceFiles([...paths], read);
-  return (path) => hashes[path] ?? MISSING_SOURCE_HASH;
+/**
+ * Content hashes for cited source, read once per path. Reading source is the
+ * slow part of a batch operation, so it is done against a snapshot before the
+ * frontier's lock is taken; inside the lock only the paths a concurrent writer
+ * added since are still unread.
+ */
+function fingerprints(read: ReadSource) {
+  const known: Record<string, string> = {};
+  return async (paths: Iterable<string>): Promise<(path: string) => string> => {
+    const unread = [...new Set(paths)].filter((path) => !(path in known));
+    if (unread.length > 0) Object.assign(known, await hashSliceFiles(unread, read));
+    return (path) => known[path] ?? MISSING_SOURCE_HASH;
+  };
+}
+
+function preparationCitedPaths(
+  frontier: HandoffFrontier,
+  slices: readonly PlanningSlice[],
+): string[] {
+  return [
+    ...frontier.entries.flatMap((entry) => entry.citedPaths),
+    ...slices.flatMap((slice) =>
+      (slice.frontierEdges ?? []).flatMap((edge) => [edge.from, edge.to]),
+    ),
+  ];
 }
 
 /**
@@ -802,8 +774,11 @@ async function fingerprinter(
  *    this run must not also be charged an observation for the run observing it.
  * 5. **match after seed** — this run's seeds are matchable evidence; matching
  *    first would defer every new join by a whole batch.
- * 6. **persist last** — {@link writeHandoffFrontier} prunes, and pruning ranks
- *    by state, so it must see the states this run settled on.
+ * 6. **persist last** — every write prunes, and pruning ranks by state, so it
+ *    must see the states this run settled on.
+ *
+ * The steps run on the frontier as read under its lock, so a concurrent fold
+ * (the Scout-ahead lane's, ADR-0036) is never overwritten by a stale copy.
  *
  * Fail-open by contract (ADR-0046): a frontier failure degrades to pure
  * breadth planning and can never fail a Planning run.
@@ -829,48 +804,44 @@ export async function prepareFrontierBatch(input: {
 }): Promise<FlowLanePlan> {
   if (input.scope === "area") return { flowSlices: [], pendingFlowSliceIds: [] };
   try {
-    const frontier = await readHandoffFrontier(input.wikiDir);
-    const citedPaths = new Set([
-      ...frontier.entries.flatMap((entry) => entry.citedPaths),
-      ...input.slices.flatMap((slice) =>
-        (slice.frontierEdges ?? []).flatMap((edge) => [edge.from, edge.to]),
-      ),
-    ]);
-    const hashOf = await fingerprinter(
-      [...citedPaths],
-      sourceReader(input.cwd, input.readSource),
-    );
+    const state = frontierState(input.wikiDir);
+    const hashesFor = fingerprints(sourceReader(input.cwd, input.readSource));
+    await hashesFor(preparationCitedPaths(await state.read(), input.slices));
 
-    reconcileFrontierSlices(frontier, input.slices);
-    markStaleEvidence(frontier, hashOf);
-    ageFrontier(frontier);
-    seedImportFrontier({
-      frontier,
-      runId: input.runId,
-      hashOf,
-      slices: input.slices,
-    });
-    matchExactFrontier(frontier);
+    let flow: FlowLanePlan = { flowSlices: [], pendingFlowSliceIds: [] };
+    await state.update(async (frontier) => {
+      const hashOf = await hashesFor(preparationCitedPaths(frontier, input.slices));
+      reconcileFrontierSlices(frontier, input.slices);
+      markStaleEvidence(frontier, hashOf);
+      ageFrontier(frontier);
+      seedImportFrontier({
+        frontier,
+        runId: input.runId,
+        hashOf,
+        slices: input.slices,
+      });
+      matchExactFrontier(frontier);
 
-    // `hasFlowWork` is true because whether flow work exists is precisely what
-    // planFlowLane determines; a zero budget here would suppress the lane
-    // before it could answer. Overflow pauses as pending, never fails.
-    const flow = planFlowLane({
-      frontier,
-      slices: input.slices,
-      edges: input.edges,
-      liveGaps: input.liveGaps,
-      budget: flowLaneBudget(input.scoutBudget, true),
+      // `hasFlowWork` is true because whether flow work exists is precisely
+      // what planFlowLane determines; a zero budget here would suppress the
+      // lane before it could answer. Overflow pauses as pending, never fails.
+      flow = planFlowLane({
+        frontier,
+        slices: input.slices,
+        edges: input.edges,
+        liveGaps: input.liveGaps,
+        budget: flowLaneBudget(input.scoutBudget, true),
+      });
+      frontier.pendingFlowSliceIds = flow.pendingFlowSliceIds;
+      return settled(frontier, new Date().toISOString());
     });
-    frontier.pendingFlowSliceIds = flow.pendingFlowSliceIds;
-    await writeHandoffFrontier(input.wikiDir, frontier);
     return flow;
   } catch (error) {
     // Fail-open is the ADR-0046/0049 contract, so nothing is rethrown — but
     // what reaches here is no longer expected. Missing or corrupt state is
-    // absorbed by `readHandoffFrontier` before any step runs, and unreadable
-    // cited source hashes as a sentinel. So an error here is either a
-    // repository read failure or a programming error, and the log has to say
+    // absorbed by the store before any step runs, and unreadable cited source
+    // hashes as a sentinel. So an error here is either a repository or
+    // frontier-file read failure or a programming error, and the log has to say
     // which and why, loudly, since the run itself will look healthy.
     const detail = error instanceof Error ? error.stack ?? error.message : String(error);
     console.error(
@@ -917,36 +888,41 @@ export async function completeFrontierBatch(input: {
   readSource?: ReadSource;
 }): Promise<void> {
   if (input.signal?.aborted) return;
-  const frontier = await readHandoffFrontier(input.wikiDir);
   const slicesById = new Map(input.slices.map((slice) => [slice.id, slice]));
-  const citedPaths = new Set(
+  const hashOf = await fingerprints(sourceReader(input.cwd, input.readSource))(
     input.scouts.flatMap((scout) => slicesById.get(scout.sliceId)?.seedGaps ?? []),
   );
-  const hashOf = await fingerprinter(
-    [...citedPaths],
-    sourceReader(input.cwd, input.readSource),
-  );
+  const fold = (frontier: HandoffFrontier): void => {
+    recordScoutHandoffs({
+      frontier,
+      runId: input.runId,
+      hashOf,
+      scouts: input.scouts,
+      slicesById,
+    });
+    matchExactFrontier(frontier);
+  };
 
-  recordScoutHandoffs({
-    frontier,
-    runId: input.runId,
-    hashOf,
-    scouts: input.scouts,
-    slicesById,
-  });
-  matchExactFrontier(frontier);
-
-  const pairs = aliasCandidatePairs(frontier);
-  if (pairs.length > 0) {
-    applyAliasMatches(frontier, await input.resolveAliases(pairs));
-  }
-  markProposedGroups(
-    frontier,
-    input.slices.map((slice) => slice.id),
-  );
+  // The alias comparison is an Agent call, far too slow to hold the lock for,
+  // so it is asked about a snapshot. The steps are deterministic, so folding
+  // the same scouts into the frontier as it stands under the lock reproduces
+  // every pair; a confirmed pair whose entries a concurrent writer changed is
+  // skipped by `applyAliasMatches` and offered again next batch.
+  const snapshot = await readHandoffFrontier(input.wikiDir);
+  fold(snapshot);
+  const pairs = aliasCandidatePairs(snapshot);
+  const confirmed = pairs.length > 0 ? await input.resolveAliases(pairs) : [];
 
   if (input.signal?.aborted) return;
-  await writeHandoffFrontier(input.wikiDir, frontier);
+  await frontierState(input.wikiDir).update((frontier) => {
+    fold(frontier);
+    applyAliasMatches(frontier, confirmed);
+    markProposedGroups(
+      frontier,
+      input.slices.map((slice) => slice.id),
+    );
+    return settled(frontier, new Date().toISOString());
+  });
 }
 
 /**

@@ -1,5 +1,6 @@
 import { PAGE_TYPES } from "./schema";
-import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
+import { DEFAULT_PAGE_BUDGET, MAX_PROPOSED_TITLE_CHARS } from "./planning-contract";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import type { PageSummary } from "./read";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
@@ -83,18 +84,6 @@ ${input.planningBrief ?? input.existingPages.map((p) => `- "${p.title}" (${p.typ
 None — this is a fresh wiki run. Propose pages from scratch.
 `;
 
-  const retryBlock =
-    input.validationErrors && input.validationErrors.length > 0
-      ? `
-
----
-
-Your previous attempt failed validation with these errors:
-
-${input.validationErrors.map((e) => `- ${e}`).join("\n")}
-
-Regenerate the JSON, fixing the errors. Respond with the fenced JSON block only.`
-      : "";
 
   return `You are proposing a wiki page graph for a CodeWiki documentation site. Below is the Survey markdown you (or a sibling agent) just wrote for this codebase.
 
@@ -114,11 +103,11 @@ is warranted.
 
 **Hard constraint**: cap Module pages at **10**. Module pages are 1:1 with directories and easy to over-enumerate; pick the directories that matter.
 
-The four page types are: ${PAGE_TYPES.map((t) => `\`${t}\``).join(", ")}.
+The ${PAGE_TYPES.length} page types are: ${PAGE_TYPES.map((t) => `\`${t}\``).join(", ")}.
 
 For each proposed page emit:
 
-- **title** — short, descriptive, under 60 chars. Sentence case. ${TITLE_RULE_PROMPT}
+- **title** — short and descriptive: at most ${MAX_PROPOSED_TITLE_CHARS} chars, ideally under 60. Sentence case. ${TITLE_RULE_PROMPT}
 - **type** — one of: ${PAGE_TYPES.join(" | ")}.
 - **purpose** — one-paragraph description of what the page should cover and why it matters. Written for a human reviewer who'll decide whether to keep/skip this page.
 - **topic** — the natural-language description that will be fed verbatim into the per-page generation prompt as the topic. Should be a complete instruction (e.g. "Document how the request middleware chain composes — how each middleware wraps the next handler, what context it adds, and when it short-circuits.").
@@ -129,12 +118,7 @@ For each proposed page emit:
 
 \`candidate_references\` is a hint to the human reviewer; per-page generation will discover the authoritative references when each page is actually written.
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block**. No prose before. No prose after. No "Here is the outline:" preamble.
-
-\`\`\`json
-{
+${jsonOutputDiscipline(`{
   "pages": [
     {
       "title": "Request lifecycle",
@@ -147,8 +131,5 @@ Respond with **ONLY a single fenced JSON code block**. No prose before. No prose
       ]
     }
   ]
-}
-\`\`\`
-
-Make sure the JSON parses. Strings with quotes must be properly escaped. No trailing commas.${retryBlock}`;
+}`, "Strings with quotes must be properly escaped.")}${retryBlock(input.validationErrors)}`;
 }

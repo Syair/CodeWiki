@@ -326,6 +326,77 @@ describe("runOutlinePipeline (fake agent)", () => {
     expect(bootstrapCalls).toBe(1);
   });
 
+  it("drops a superseded pipeline's cached bootstrap instead of landing it on the new run", async () => {
+    const git = createFakeGit({ headSha: "abc1234", dirtyFiles: [], files: [] });
+    const bootstrap = async (input: Parameters<NonNullable<
+      Parameters<typeof runOutlinePipeline>[0]["bootstrap"]
+    >>[0]) => {
+      await writeFile(
+        join(input.wikiDir, ".clusters.json"),
+        JSON.stringify({ version: 1, generatedAt: "2026-07-31T00:00:00.000Z", fileCount: 0, areas: [] }),
+        "utf8",
+      );
+      return {
+        ok: true as const,
+        pages: [{
+          title: "Core area",
+          type: "overview" as const,
+          purpose: "The core area.",
+          topic: "Document the core area.",
+          candidate_references: [],
+        }],
+        names: [],
+        areas: [],
+        fileCount: 0,
+      };
+    };
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: createFakeAgent({ respond: [SURVEY] }),
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: { kind: "bootstrap" },
+      git,
+      bootstrap,
+    });
+
+    // The second run is superseded while it reads repository identity — the
+    // user cancelled and started again — and every hit after that is cached,
+    // so nothing it does afterwards passes through an Agent call.
+    resetState(cwd);
+    newAbortController(cwd);
+    patchState(cwd, { phase: "surveying" });
+    let superseded = false;
+    const supersedingGit = {
+      ...git,
+      headSha: async (dir: string) => {
+        if (!superseded) {
+          superseded = true;
+          resetState(cwd);
+          newAbortController(cwd);
+          patchState(cwd, { phase: "surveying" });
+        }
+        return git.headSha(dir);
+      },
+    };
+    await runOutlinePipeline({
+      projectPath: cwd,
+      agent: createFakeAgent({ respond: [] }),
+      cwd,
+      wikiDir,
+      existingPages: [],
+      preparedRun: { kind: "bootstrap" },
+      git: supersedingGit,
+      bootstrap,
+    });
+
+    expect(superseded).toBe(true);
+    expect(getState(cwd).phase).toBe("surveying");
+    expect(getState(cwd).draftPages).toEqual([]);
+    expect(getState(cwd).surveyMarkdown).toBe("");
+  });
+
   it("bypasses persisted Discovery proposals for explicit Re-propose", async () => {
     const git = createFakeGit({
       headSha: "abc1234",

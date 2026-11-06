@@ -109,6 +109,21 @@ describe("buildScoutPrompt", () => {
     expect(prompt).toContain("Auth");
     expect(nearbyPages[0].title.length).toBeGreaterThan(MAX_SCOUT_PAGE_FIELD_CHARS);
   });
+
+  it("keeps the slice evidence inside the budget when a retry feeds back many errors", async () => {
+    // A batch-sized answer can fail on every field of every candidate; the
+    // retry must still show the scout which files it is scouting.
+    const validationErrors = Array.from(
+      { length: 400 },
+      (_, index) => `candidates.${index}.candidate_references: ${"too long ".repeat(10)}`,
+    );
+    const prompt = buildScoutPrompt({ slice: slice(), validationErrors });
+
+    expect(prompt.length).toBeLessThanOrEqual(MAX_SCOUT_PROMPT_CHARS);
+    expect(prompt).toContain("## Target gaps");
+    expect(prompt).toContain("- src/auth/login.ts");
+    expect(prompt).toContain(validationErrors[0]);
+  });
 });
 
 describe("proposeSliceScout", () => {

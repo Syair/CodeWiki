@@ -5,7 +5,6 @@ import {
   computeAreas,
   toArtifact,
   writeClustersArtifact,
-  readClustersArtifact,
   CLUSTERS_FILE,
 } from "./build";
 import { WIKI_DIR } from "../layout";
@@ -110,11 +109,5 @@ describe("clusters artifact", () => {
     expect(onDisk.version).toBe(1);
     expect(onDisk.generatedAt).toBe("2026-06-23T00:00:00.000Z");
     expect(onDisk.areas).toEqual(areas);
-
-    expect(await readClustersArtifact(join(dir, WIKI_DIR))).toEqual(artifact);
-  });
-
-  it("returns null when no artifact exists", async () => {
-    expect(await readClustersArtifact(join(dir, WIKI_DIR))).toBeNull();
   });
 });

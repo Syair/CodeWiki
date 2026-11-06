@@ -49,8 +49,6 @@ import {
   withinScoutBudget,
 } from "./planning-contract";
 
-export { nearbyPageOf } from "./nearby-page";
-export type { NearbyPage } from "./nearby-page";
 
 export type PlanningSliceKind = "area" | "boundary";
 

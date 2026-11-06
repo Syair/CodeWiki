@@ -99,6 +99,7 @@ export const MAX_OUTLINE_PAGES = MAX_PAGE_BUDGET;
 /** A page may cite at most one slice's worth of context files. */
 export const MAX_CANDIDATE_REFERENCES = MAX_SLICE_CONTEXT_FILES;
 export const MAX_REFERENCE_PATH_CHARS = 1_024;
+export const MAX_PROPOSED_TITLE_CHARS = 120;
 export const MAX_REFERENCE_SYMBOL_CHARS = 512;
 export const MAX_PROPOSED_PAGE_PURPOSE_CHARS = 4_000;
 export const MAX_PROPOSED_PAGE_TOPIC_CHARS = 8_000;
@@ -108,6 +109,26 @@ export const MAX_SCOUT_CANDIDATES = MAX_OUTLINE_PAGES;
 export const MAX_SCOUT_HANDOFFS = MAX_OUTLINE_PAGES;
 /** A candidate can only claim files from one slice's target set. */
 export const MAX_SCOUT_FILES = MAX_SLICE_TARGETS;
+
+/* ------------------------------------------------------------------------ */
+/* Scout-backed plans                                                        */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The plans Scout batches serve: a repository-wide Coverage batch and one
+ * Area's batch (ADR-0031, ADR-0034). They share slices, scouts, the merge and
+ * the backlog, and differ only in the Area's jurisdiction — so a Planning
+ * scope or prepared run of either kind is asked about through
+ * {@link isScoutPlan}, never by naming both kinds.
+ */
+export const SCOUT_PLAN_KINDS = ["batch", "area"] as const;
+export type ScoutPlanKind = (typeof SCOUT_PLAN_KINDS)[number];
+
+export function isScoutPlan<T extends { kind: string }>(
+  plan: T | null | undefined,
+): plan is Extract<T, { kind: ScoutPlanKind }> {
+  return plan != null && (SCOUT_PLAN_KINDS as readonly string[]).includes(plan.kind);
+}
 
 /* ------------------------------------------------------------------------ */
 /* Handoff vocabulary (ADR-0031, ADR-0046)                                   */

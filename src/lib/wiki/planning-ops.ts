@@ -3,10 +3,11 @@
  *
  * This is the one deep Interface between HTTP/UI adapters and Planning's
  * implementation, and — since ADR-0034's consolidation — the only one: every
- * `/api/outline/*` route except `/decision` dispatches through an op declared
- * here. Callers state an intent; the Module resolves wiki lifecycle, live
- * Coverage, deterministic slices, a bounded Planning Brief, and the frozen scope
- * used by review, measurement, and Re-propose.
+ * `/api/outline/*` route that acts dispatches through an op answered here
+ * (`/state` only reads, through `outline-state`'s redacting `publicSnapshot`).
+ * Callers state an intent; the Module resolves wiki lifecycle, live Coverage,
+ * deterministic slices, a bounded Planning Brief, and the frozen scope used by
+ * review, measurement, and Re-propose.
  *
  * It used to share that job with an `outline-ops` module that redeclared the
  * budgets, the error union, the Area-overview loader and the `preparedRun`
@@ -14,10 +15,11 @@
  * and that is exactly what happened — `/start` returned a redacted snapshot
  * while `/edit` returned the server-only Planning Brief and RoutingMap for the
  * same store. The redaction now has a single home (`outline-state`'s
- * `publicSnapshot`), the vocabulary another (`planning-result`), and the five
- * lifecycle ops a third (`planning-lifecycle`) — which is *internal*: it is
- * re-exported below so adapters have exactly one module to import, and nothing
- * outside this file may import it directly.
+ * `publicSnapshot`) and the result vocabulary another (`planning-result`).
+ * Starting a run and the lifecycle ops that follow it (approve, retry, cancel,
+ * edit, measure) live together here because they change together; the
+ * Planning-decision ops sit beside their store and are re-exported, so
+ * adapters have exactly one module to import.
  *
  * Contract:
  *   - Every op returns a {@link PlanningResult}: a fresh public snapshot on
@@ -33,6 +35,7 @@
  */
 
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents/resolve";
+import { processGlobal } from "@/lib/util/process-global";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { roleOf } from "./schema";
 import { readPage } from "./read";
@@ -52,21 +55,38 @@ import {
   DEFAULT_SCOUT_BUDGET,
   MAX_PAGE_BUDGET,
   MAX_SCOUT_BUDGET,
+  isScoutPlan,
   type PlanningDecision,
 } from "./planning-contract";
 import { isPrePublicationPhase, isTerminal } from "./outline-phase";
+import type { PageType } from "./schema";
+import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
+import { categorizationOutcome, runCategorization } from "./categorize-run";
+import { buildCoverageReport, type CoverageReport } from "./coverage";
+import { computeCoveragePlanResult, type CoveragePlanResult } from "./coverage-result";
+import { persistPlanningThroughput } from "./planning-throughput-service";
+import { transitionProposals } from "./proposal-backlog";
+import { cancelScoutAhead } from "./scout-ahead";
 import {
+  addDraftPage,
+  cancelledBatchPage,
+  coverageFromScope,
+  getAbortController,
   getState,
   newAbortController,
+  patchBatchPage,
+  patchDraftPage,
   patchState,
-  publicSnapshot,
+  removeDraftPage,
   resumePlanningRun,
   resetState,
+  reviveAbortController,
+  setCancelled,
   setError,
   transitionPhase,
+  type BatchPageState,
   type CoverageSnapshot,
   type DraftPage,
-  type OutlineStateSnapshot,
   type PlanningBatchInfo,
   type PlanningIntent,
   type PlanningOutcome,
@@ -88,6 +108,7 @@ import {
   agentError,
   fail,
   ok,
+  type PlanningError,
   type PlanningResult,
 } from "./planning-result";
 import {
@@ -135,8 +156,15 @@ const defaultDeps: PlanningDeps = {
   runScoutAhead,
 };
 
-/** Redaction lives in `outline-state`; this is only the local name for it. */
-const snapshot = publicSnapshot;
+const defaultLifecycleDeps: PlanningLifecycleDeps = {
+  resolveAgent: resolveAgentImpl,
+  runBatch,
+  retryOnePage,
+  buildCoverage: buildCoverageReport,
+  buildCoverageGraph,
+  runScoutAhead,
+  runCategorization,
+};
 
 function budgets(input: { scoutBudget?: number; pageBudget?: number }):
   | { ok: true; scoutBudget: number; pageBudget: number }
@@ -280,21 +308,14 @@ export type ResolvedPlanningIntent =
     };
 
 /**
- * How many slices a lane may scout.
- *
- * The one place the budget is spent, because the two lanes spend it
- * differently and used to say so only by arithmetic at their call sites. A
- * foreground batch pays for its flow lane out of the same budget — the
- * Handoff-driven slices are scouted, so they count — while the speculative
- * ahead-lane and a warm-queue replan each start from the full budget: they are
- * separate rounds of work, not the remainder of this one.
+ * How many breadth slices a foreground batch may scout. It pays for its flow
+ * lane out of the same budget — the Handoff-driven slices are scouted, so they
+ * count — while the speculative ahead-lane and a warm-queue replan each start
+ * from the full budget: they are separate rounds of work, not the remainder of
+ * this one.
  */
-function sliceBudget(
-  total: number,
-  lane: "foreground" | "ahead" | "warm-queue",
-  flowSlices = 0,
-): number {
-  return lane === "foreground" ? Math.max(0, total - flowSlices) : total;
+function foregroundSliceBudget(total: number, flowSlices: number): number {
+  return Math.max(0, total - flowSlices);
 }
 
 export async function resolvePlanningIntent(
@@ -390,10 +411,11 @@ export async function resolvePlanningIntent(
     });
   }
 
-  let overview: AreaOverviewInfo | null = null;
+  let overview: (AreaOverviewInfo & { slug: string }) | null = null;
   if (intent.kind === "area") {
     try {
-      overview = await deps.loadAreaOverview(input.wikiDir, intent.slug);
+      const info = await deps.loadAreaOverview(input.wikiDir, intent.slug);
+      overview = info ? { ...info, slug: intent.slug } : null;
     } catch (error) {
       return refuse(
         "internal",
@@ -414,7 +436,6 @@ export async function resolvePlanningIntent(
     );
   }
 
-  const overviewSlug = (intent as Extract<PlanningIntent, { kind: "area" }>).slug;
   const partitionDrift = graph.report.totals.unmapped > 0;
   /** The one construction of Planning Scope for a batch or Area plan. */
   const planningScope = (
@@ -428,7 +449,7 @@ export async function resolvePlanningIntent(
           batch,
           partitionDrift,
           parentId: overview.id!,
-          overviewSlug,
+          overviewSlug: overview.slug,
           areaTitle: overview.title,
         }
       : { kind: "batch", coverage, batch, partitionDrift };
@@ -504,11 +525,7 @@ export async function resolvePlanningIntent(
         ...selectPlanningSlices(
           allSlices.filter((slice) => !flowIds.has(slice.id)),
           {
-            scoutBudget: sliceBudget(
-              checkedBudgets.scoutBudget,
-              "foreground",
-              flowSlices.length,
-            ),
+            scoutBudget: foregroundSliceBudget(checkedBudgets.scoutBudget, flowSlices.length),
             progress,
           },
         ),
@@ -521,7 +538,7 @@ export async function resolvePlanningIntent(
   const aheadSlices = overview
     ? []
     : selectPlanningSlices(allSlices.filter((slice) => !selectedIds.has(slice.id)), {
-        scoutBudget: sliceBudget(checkedBudgets.scoutBudget, "ahead"),
+        scoutBudget: checkedBudgets.scoutBudget,
         progress,
       });
   const selectedFiles = new Set(selected.flatMap((slice) => slice.seedGaps));
@@ -600,7 +617,7 @@ export async function resolvePlanningIntent(
       slices: reusedSlices,
       aheadSlices: selectPlanningSlices(
         allSlices.filter((slice) => !readySliceIds.has(slice.id)),
-        { scoutBudget: sliceBudget(checkedBudgets.scoutBudget, "warm-queue"), progress },
+        { scoutBudget: checkedBudgets.scoutBudget, progress },
       ),
       pageBudget: checkedBudgets.pageBudget,
       brief: buildPlanningBrief({
@@ -627,10 +644,10 @@ export async function resolvePlanningIntent(
  * the check, which closes that window.
  *
  * In-memory and unreplicated on purpose: one Node process owns a wiki
- * (ADR-0011), so a Set is the whole mutual exclusion — the same assumption the
- * run store itself rests on.
+ * (ADR-0011), so a process-global Set is the whole mutual exclusion — held
+ * where the run store holds its runs, since every route is its own bundle.
  */
-const preparingProjects = new Set<string>();
+const preparingProjects = processGlobal("planning.preparing", () => new Set<string>());
 
 /**
  * Start a Planning run: resolve the intent, then act on it. Everything that
@@ -701,7 +718,7 @@ export async function startPlanning(
       transitionPhase(input.cwd, "review");
       if (
         deps.runScoutAhead &&
-        (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
+        isScoutPlan(preparedRun) &&
         preparedRun.aheadSlices?.length
       ) {
         void deps.runScoutAhead({
@@ -852,28 +869,568 @@ export async function reproposePlanning(
   return ok(input.cwd);
 }
 
-export function planningSnapshot(cwd: string): OutlineStateSnapshot {
-  return snapshot(cwd);
+/* ------------------------------------------------------------------------ */
+/* Injected seam — background runners + agent resolution                     */
+/* ------------------------------------------------------------------------ */
+
+export type PlanningLifecycleDeps = {
+  resolveAgent: typeof resolveAgentImpl;
+  runBatch: (opts: StartBatchOptions) => Promise<void>;
+  retryOnePage: (opts: Parameters<typeof retryOnePage>[0]) => Promise<void>;
+  /** Live Coverage computation (COD-69) — injected so ops test with a stub report. */
+  buildCoverage: (target: WikiTarget) => Promise<CoverageReport>;
+  /** Live Coverage + graph inputs (COD-94) — for planning-slice construction. */
+  buildCoverageGraph: (target: WikiTarget) => Promise<CoverageGraph>;
+  runScoutAhead?: typeof runScoutAhead;
+  /** The Categorization operation (COD-173) — injected for the Summary retry. */
+  runCategorization: typeof runCategorization;
+};
+
+
+/* ------------------------------------------------------------------------ */
+/* Edit action — the one structured op input. The Zod schema that validates  */
+/* the wire body stays in the /edit route; this is its narrowed domain type. */
+/* ------------------------------------------------------------------------ */
+
+export type EditAction =
+  | { op: "rename"; id: string; title: string }
+  | { op: "delete"; id: string }
+  | { op: "update"; id: string; purpose?: string; topic?: string; type?: PageType }
+  | { op: "add"; title: string; type: PageType; topic: string; purpose: string };
+
+/* ------------------------------------------------------------------------ */
+/* Operations                                                                */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * Accept the chosen subset of draft pages, seed the batch queue, move to
+ * `batching`, and kick off the bounded-concurrency runner. Valid from `review`.
+ */
+export async function approveOutline(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageIds: string[];
+  },
+  deps: PlanningLifecycleDeps = defaultLifecycleDeps,
+): Promise<PlanningResult> {
+  const { cwd, wikiDir, agentId, pageIds } = input;
+  // One telemetry sink and one capacity pool for the whole approval: generation,
+  // and the scout-ahead lane that runs beside it, share both (COD-172).
+  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: cwd, onCall: telemetry.onCall },
+  });
+  if (!resolved.ok) return agentError(resolved);
+
+  const state = getState(cwd);
+  if (state.phase !== "review") {
+    return fail("conflict", `Cannot approve in phase "${state.phase}".`);
+  }
+
+  const wanted = new Set(pageIds);
+  // COD-71: for an Area plan, seed each page with the Area overview's id as its
+  // forest parent so it generates as a child of the Area.
+  const parent = state.scope?.kind === "area" ? state.scope.parentId ?? undefined : undefined;
+  const seeded: BatchPageState[] = state.draftPages
+    .filter((p) => wanted.has(p.id))
+    .map((p) => {
+      const planningBrief =
+        isScoutPlan(state.preparedRun)
+          ? state.preparedRun.slices.find((slice) =>
+              p.evidence?.sourceSliceIds.includes(slice.id),
+            )?.planningBrief ?? state.preparedRun.brief.text
+          : state.preparedRun?.kind === "discovery"
+            ? state.preparedRun.brief.text
+            : undefined;
+      return {
+        id: p.id,
+        title: p.title,
+        type: p.type,
+        topic: p.topic,
+        purpose: p.purpose,
+        candidate_references: p.candidate_references,
+        area_files: p.area_files,
+        evidence: p.evidence,
+        planningBrief,
+        status: "queued",
+        stdout: "",
+        attempts: 0,
+        ...(parent ? { parent } : {}),
+      };
+    });
+  if (seeded.length === 0) {
+    return fail("bad-request", "No matching draft pages to approve");
+  }
+
+  patchState(cwd, {
+    batch: seeded,
+    runAgent: {
+      id: resolved.agent.id,
+      model: resolved.agent.model,
+      effort: resolved.agent.effort,
+    },
+  });
+  recordPlanningThroughput(cwd, { kind: "approved-pages", count: seeded.length });
+  newAbortController(cwd);
+  transitionPhase(cwd, "batching");
+
+  const generation = deps.runBatch({
+    projectPath: cwd,
+    agent: resolved.agent,
+    cwd,
+    wikiDir,
+    telemetry,
+  });
+  void generation.catch((err) => {
+      console.error("[planning-ops] batch runner crashed:", err);
+      setError(cwd, err instanceof Error ? err.message : String(err));
+    });
+  const prepared = state.preparedRun;
+  if (
+    deps.runScoutAhead &&
+    isScoutPlan(prepared) &&
+    prepared.aheadSlices &&
+    prepared.aheadSlices.length > 0
+  ) {
+    void deps.runScoutAhead({
+      projectPath: cwd,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+      slices: prepared.aheadSlices,
+      pageBudget: prepared.pageBudget,
+      generation,
+    }).catch((error) => {
+      console.error("[planning-ops] scout-ahead failed (non-fatal):", error);
+    });
+  }
+
+  return ok(cwd);
+}
+
+/**
+ * Re-run one failed batch page in place. Valid from `summary` (the usual case
+ * after a partial failure) or `batching`.
+ */
+export async function retryOutlinePage(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageId: string;
+  },
+  deps: PlanningLifecycleDeps = defaultLifecycleDeps,
+): Promise<PlanningResult> {
+  const { cwd, wikiDir, agentId, pageId } = input;
+  const resolved = await deps.resolveAgent({
+    agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: {
+      capacityKey: cwd,
+      onCall: createProjectAgentTelemetry({ projectPath: cwd }).onCall,
+    },
+  });
+  if (!resolved.ok) return agentError(resolved);
+
+  const state = getState(cwd);
+  if (state.phase !== "summary" && state.phase !== "batching") {
+    return fail("conflict", `Cannot retry in phase "${state.phase}".`);
+  }
+  const page = state.batch.find((p) => p.id === pageId);
+  if (!page) return fail("not-found", "Batch page not found");
+  if (page.status !== "failed") {
+    return fail(
+      "conflict",
+      `Page is not in "failed" status (currently: ${page.status})`,
+    );
+  }
+
+  // Ensure the project has a *live* AbortController for the retry, without
+  // minting a new run: a single-page retry is work inside this run, and
+  // `newAbortController` renews — it aborts the token it replaces and bumps the
+  // run identity.
+  //
+  // Both are wrong here. During `batching` the outgoing token is the exact one
+  // `runBatch` captured and threads into every in-flight `generatePage`, so
+  // aborting it would SIGTERM the whole queue — the opposite of "retry just
+  // this one" — and the same holds for a second retry launched while the first
+  // is still generating. In `summary` the token can already be spent (a cancel
+  // during batching aborts it), and there `renew`'s identity bump is the
+  // damage: the ADR-0036 scout-ahead lane launched at approval outlives the
+  // foreground batch by design, and a bumped `runId` supersedes it — its
+  // invocations stop being metered (`ownedBy`) and its backlog write lands
+  // against a run identity that no longer exists.
+  //
+  // `reviveAbortController` is the narrow move that covers all three: replace
+  // the token only when it is spent, keep the identity, abort nothing.
+  reviveAbortController(cwd);
+  // A retry may run under a different picked model than the original batch.
+  patchState(cwd, {
+    runAgent: {
+      id: resolved.agent.id,
+      model: resolved.agent.model,
+      effort: resolved.agent.effort,
+    },
+  });
+
+  void deps
+    .retryOnePage({
+      projectPath: cwd,
+      pageId,
+      agent: resolved.agent,
+      cwd,
+      wikiDir,
+    })
+    .catch((err) => {
+      console.error(`[planning-ops] retry of "${pageId}" crashed:`, err);
+      patchBatchPage(cwd, pageId, {
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+        finishedAt: new Date().toISOString(),
+      });
+    });
+
+  return ok(cwd);
+}
+
+/**
+ * Re-run the Category pass for a finished batch whose pass failed (ADR-0032).
+ *
+ * The failure this exists for is a provider that was busy for the four minutes
+ * the rollup needed — the Pages are on disk and correct, only their shelving is
+ * missing, and the fix is to ask again. Valid only from `summary`: the run is
+ * terminal and stays terminal, so this deliberately does **not** transition
+ * back into `categorizing` (that would make a finished run live again, against
+ * the phase table's one-way exits) and instead runs to completion inside the
+ * request, the same way the wiki-level Categorize control does.
+ *
+ * `runCategorization` is the whole operation, not just the rollup — the git
+ * precondition and the role stamping are as load-bearing on a retry as they are
+ * on the first pass.
+ */
+export async function retryOutlineCategorization(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    signal?: AbortSignal;
+  },
+  deps: PlanningLifecycleDeps = defaultLifecycleDeps,
+): Promise<PlanningResult> {
+  const { cwd, wikiDir } = input;
+  const state = getState(cwd);
+  if (state.phase !== "summary") {
+    return fail("conflict", `Cannot organize Categories in phase "${state.phase}".`);
+  }
+  const telemetry = createProjectAgentTelemetry({ projectPath: cwd });
+  const resolved = await deps.resolveAgent({
+    agentId: input.agentId,
+    model: input.model,
+    effort: input.effort,
+    policy: { capacityKey: cwd, onCall: telemetry.onCall },
+  });
+  if (!resolved.ok) return agentError(resolved);
+
+  const failed = (message: string): PlanningResult => {
+    patchState(cwd, { categoryError: message });
+    return fail("conflict", message);
+  };
+
+  let run;
+  try {
+    run = await deps.runCategorization({
+      cwd,
+      wikiDir,
+      agent: resolved.agent,
+      // The Summary retry a person clicked in the web app (ADR-0059).
+      authority: "human",
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+  } catch (err) {
+    return failed(err instanceof Error ? err.message : String(err));
+  }
+  const outcome = categorizationOutcome(run);
+  if (!outcome.ok) return failed(outcome.error);
+
+  // Landed. Clear the notice, and point "Back to wiki" at a new shelf when the
+  // pass minted one — the same landing rule the first pass applies.
+  patchState(cwd, {
+    categoryError: undefined,
+    ...(outcome.landing ? { doneRedirectSlug: outcome.landing } : {}),
+  });
+  await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "categorize-retry" });
+  return ok(cwd);
+}
+
+/**
+ * Hard cancel for the in-flight run. Behaviour depends on phase (ADR-0011):
+ * surveying/outlining abort → error; review discards the draft → idle; batching
+ * or categorizing aborts in-flight work → summary. From summary/error it clears
+ * the finished run → idle so the Plan page can start again. Idle is a no-op.
+ * Never fails.
+ */
+export function cancelOutline(input: { cwd: string }): PlanningResult {
+  const { cwd } = input;
+  cancelScoutAhead(cwd);
+  const state = getState(cwd);
+
+  switch (state.phase) {
+    case "surveying":
+    case "outlining": {
+      getAbortController(cwd)?.abort();
+      setCancelled(cwd);
+      return ok(cwd);
+    }
+    case "review": {
+      // No background work; just discard the draft.
+      resetState(cwd);
+      return ok(cwd);
+    }
+    case "batching":
+    case "categorizing": {
+      getAbortController(cwd)?.abort();
+      for (const p of getState(cwd).batch) {
+        if (p.status === "queued" || p.status === "running") {
+          patchBatchPage(cwd, p.id, cancelledBatchPage());
+        }
+      }
+      // runBatch will see the abort and self-transition to summary, but if it
+      // hasn't yet, force the move so the UI updates immediately.
+      transitionPhase(cwd, "summary");
+      return ok(cwd);
+    }
+    case "summary":
+    case "error": {
+      resetState(cwd);
+      return ok(cwd);
+    }
+    default:
+      return ok(cwd);
+  }
+}
+
+/**
+ * Mutate the draft outline (rename / delete / update / add). Valid from
+ * `review` only. The wire body is Zod-validated at the route; `action` is the
+ * narrowed result.
+ */
+export function editOutline(input: { cwd: string; action: EditAction }): PlanningResult {
+  const { cwd, action } = input;
+  const state = getState(cwd);
+  if (state.phase !== "review") {
+    return fail("conflict", `Cannot edit outline in phase "${state.phase}"`);
+  }
+
+  switch (action.op) {
+    case "rename": {
+      if (!patchDraftPage(cwd, action.id, { title: action.title })) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "delete": {
+      if (!removeDraftPage(cwd, action.id)) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "update": {
+      const patch: { purpose?: string; topic?: string; type?: PageType } = {};
+      if (action.purpose !== undefined) patch.purpose = action.purpose;
+      if (action.topic !== undefined) patch.topic = action.topic;
+      if (action.type !== undefined) patch.type = action.type;
+      if (!patchDraftPage(cwd, action.id, patch)) {
+        return fail("not-found", "Page not found");
+      }
+      break;
+    }
+    case "add": {
+      addDraftPage(cwd, {
+        origin: "user",
+        title: action.title,
+        type: action.type,
+        purpose: action.purpose,
+        topic: action.topic,
+        candidate_references: [],
+      });
+      break;
+    }
+  }
+
+  return ok(cwd);
+}
+
+
+export async function approveOutlineWithBacklog(
+  input: {
+    cwd: string;
+    wikiDir: string;
+    agentId: string;
+    model?: string;
+    effort?: string;
+    pageIds: string[];
+  },
+  deps: PlanningLifecycleDeps = defaultLifecycleDeps,
+): Promise<PlanningResult> {
+  const state = getState(input.cwd);
+  if (
+    state.phase === "review" &&
+    isScoutPlan(state.preparedRun)
+  ) {
+    try {
+      const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+      const refreshed = await refreshProposalBacklog({
+        cwd: input.cwd,
+        wikiDir: input.wikiDir,
+        map: graph.map,
+        liveGapFiles: graph.report.gaps.map((gap) => gap.path),
+        slices: state.preparedRun.slices,
+        decisions: state.planningDecisions,
+        ...(state.scope?.kind === "area" && state.scope.parentId
+          ? { forcedParentByArea: { [state.scope.parentId]: state.scope.parentId } }
+          : {}),
+      });
+      const byId = new Map(refreshed.map((entry) => [entry.id, entry]));
+      const invalid = input.pageIds.filter((id) => {
+        const entry = byId.get(id);
+        return entry && entry.status !== "ready" && entry.status !== "approved";
+      });
+      if (invalid.length > 0) {
+        return fail(
+          "conflict",
+          `${invalid.length} proposal${invalid.length === 1 ? " is" : "s are"} no longer fresh. Replan before generation.`,
+        );
+      }
+    } catch (error) {
+      console.error("[planning-ops] failed to recheck proposal backlog:", error);
+      return fail("internal", "Could not refresh Planning evidence before generation.");
+    }
+  }
+  const result = await approveOutline(input, deps);
+  if (result.ok) {
+    try {
+      await transitionProposals(input.wikiDir, input.pageIds, "approve");
+    } catch (error) {
+      console.error("[planning-ops] failed to mark proposal backlog approved:", error);
+    }
+  }
+  return result;
+}
+
+/** Production cancel adapter that records a terminal cancellation before a
+ * review reset can discard the ephemeral run state, and after any in-flight
+ * phase has been stopped. */
+export async function cancelOutlineWithThroughput(input: {
+  cwd: string;
+  wikiDir: string;
+}): Promise<PlanningResult> {
+  const phase = getState(input.cwd).phase;
+  if (phase === "review") {
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "planning-ops",
+    });
+  }
+  const result = cancelOutline({ cwd: input.cwd });
+  // Review was closed out above; a terminal run has nothing left to cancel.
+  if (!isTerminal(phase) && phase !== "review") {
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      status: "cancelled",
+      context: "planning-ops",
+    });
+  }
+  return result;
+}
+
+export type CoverageResultOp =
+  | { ok: true; result: CoveragePlanResult }
+  | { ok: false; error: PlanningError };
+
+/**
+ * The actual Coverage delta for a scoped run (COD-73). Recomputes live Coverage
+ * and diffs it against the baseline frozen in the run's Planning Scope. Meant to
+ * be called once the batch is terminal (the Summary view), and again after a
+ * retry — it is a fresh read each time, never cached, so it always reflects the
+ * pages currently on disk. 400 if the run wasn't launched from Coverage.
+ */
+export async function coveragePlanResult(
+  input: { cwd: string; wikiDir: string },
+  deps: PlanningLifecycleDeps = defaultLifecycleDeps,
+): Promise<CoverageResultOp> {
+  const coverageStartedAt = Date.now();
+  const state = getState(input.cwd);
+  const coverage = coverageFromScope(state.scope);
+  if (!coverage) {
+    return {
+      ok: false,
+      error: {
+        code: "bad-request",
+        message: "This run was not launched from Coverage — no target scope to measure.",
+      },
+    };
+  }
+
+  let report: CoverageReport;
+  try {
+    report = await deps.buildCoverage({ cwd: input.cwd, wikiDir: input.wikiDir });
+  } catch (err) {
+    recordPlanningThroughput(input.cwd, {
+      kind: "coverage-recompute",
+      durationMs: Date.now() - coverageStartedAt,
+    });
+    await persistPlanningThroughput({
+      projectPath: input.cwd,
+      wikiDir: input.wikiDir,
+      context: "planning-ops",
+    });
+    return {
+      ok: false,
+      error: {
+        code: "internal",
+        message: `Failed to compute Coverage: ${
+          err instanceof Error ? err.message : String(err)
+        }`,
+      },
+    };
+  }
+
+  recordPlanningThroughput(input.cwd, {
+    kind: "coverage-recompute",
+    durationMs: Date.now() - coverageStartedAt,
+  });
+  await persistPlanningThroughput({
+    projectPath: input.cwd,
+    wikiDir: input.wikiDir,
+    context: "planning-ops",
+  });
+  return { ok: true, result: computeCoveragePlanResult(coverage, report) };
 }
 
 /* ------------------------------------------------------------------------ */
-/* The lifecycle ops                                                          */
-/*                                                                            */
-/* Declared in `planning-lifecycle` and re-exported here so that this module  */
-/* is the whole Planning Interface. Adapters import from `planning-ops` only;  */
-/* splitting the file is an implementation detail, not a second seam.         */
+/* Planning decisions — declared beside their store, answered here           */
 /* ------------------------------------------------------------------------ */
 
 export {
-  approveOutlineWithBacklog,
-  cancelOutlineWithThroughput,
-  coveragePlanResult,
-  editOutline,
-  retryOutlineCategorization,
-  retryOutlinePage,
-  type CoverageResultOp,
-  type EditAction,
-} from "./planning-lifecycle";
+  clearAllPlanningDecisions,
+  hidePlanningProposal,
+  restorePlanningDecision,
+} from "./planning-decision-ops";
 
 export type {
   PlanningError,

@@ -19,6 +19,7 @@
 import type { Agent } from "@/lib/agents/agent";
 import { z } from "zod";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
+import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 import {
   ProposedPageSchema,
   extractOutlineJson,
@@ -33,21 +34,21 @@ import {
   draftFromGroup,
   handoffIdentity,
   planMerge,
-  typedTitleKey,
   type AmbiguityComponent,
   type MergedDraft,
   type MergePlan,
 } from "./merge-plan";
 import { aggregateProposalEvidence } from "./proposal-evidence";
+import { typedTitleKey } from "@/lib/util/title-key";
 import {
   DEFAULT_PAGE_BUDGET,
+  MAX_OUTLINE_PAGES,
   type PlanningDecision,
   type ProposalEvidence,
 } from "./planning-contract";
 import { activeDecisionFor } from "./planning-decisions";
 import type { ScoutResult } from "./scout-schema";
 
-export { joinableHandoffs } from "./merge-plan";
 
 /** Independent ambiguities judged in one merge invocation. Additional alias
  * components keep their candidates separate; Handoff components stay on the
@@ -62,7 +63,9 @@ const MergedProposalSchema = ProposedPageSchema.extend({
   source_candidate_ids: z.array(z.string()).default([]),
   source_handoff_keys: z.array(z.string()).default([]),
 });
-const MergeAgentOutputSchema = z.object({ pages: z.array(MergedProposalSchema) });
+const MergeAgentOutputSchema = z.object({
+  pages: z.array(MergedProposalSchema).max(MAX_OUTLINE_PAGES),
+});
 type MergeAgentOutput = z.infer<typeof MergeAgentOutputSchema>;
 export type EvidenceProposedPage = ProposedPage & { evidence: ProposalEvidence };
 
@@ -198,13 +201,6 @@ export function buildMergePrompt(input: {
         .join("\n")}\n\nDo not replay these concepts.`
     : "";
 
-  const retry =
-    input.validationErrors && input.validationErrors.length
-      ? `\n\n---\n\nYour previous attempt had these problems:\n\n${boundedLines(input.validationErrors)
-          .map((e) => `- ${e}`)
-          .join("\n")}\n\nRegenerate the JSON, fixing them. Fenced JSON only.`
-      : "";
-
   return `You are the **semantic merge** step of CodeWiki coverage planning. The exact merge work is already done in code — only the genuinely ambiguous components below need your judgment.
 
 ## Ambiguous components (each is independent — decide each on its own)
@@ -243,15 +239,10 @@ Every emitted page must also include \`component_index\`, using the 1-based Comp
 - \`{ "kind": "symbol", "path": "src/x.ts", "symbol": "name" }\`
 - \`{ "kind": "lines", "path": "src/x.ts", "lines": [12, 24] }\`
 
-## Output discipline (strict)
-
-Respond with **ONLY a single fenced JSON code block**:
-
-\`\`\`json
-{ "pages": [ { "component_index": 1, "title": "Example", "type": "flow", "purpose": "Example purpose", "topic": "Document the example.", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }], "source_candidate_ids": ["candidate:..."], "source_handoff_keys": [] } ] }
-\`\`\`
-
-An empty \`pages\` array is valid when no component warrants a page. No trailing commas.${retry}`;
+${jsonOutputDiscipline(
+    '{ "pages": [ { "component_index": 1, "title": "Example", "type": "flow", "purpose": "Example purpose", "topic": "Document the example.", "candidate_references": [{ "kind": "file", "path": "src/x.ts" }], "source_candidate_ids": ["candidate:..."], "source_handoff_keys": [] } ] }',
+    "An empty `pages` array is valid when no component warrants a page.",
+  )}${retryBlock(input.validationErrors, { maxChars: MAX_MERGE_CONTEXT_CHARS })}`;
 }
 
 /* ------------------------------------------------------------------------ */

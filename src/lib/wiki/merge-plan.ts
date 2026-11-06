@@ -30,7 +30,7 @@ import type { ScoutCandidate, ScoutResult } from "./scout-schema";
  * backlog persist. Two titles differing by punctuation are an ambiguity for
  * the semantic pass to judge, never a silent merge (see `planMerge`).
  */
-export { exactTitleIdentity as normalizeTitle, typedTitleKey } from "@/lib/util/title-key";
+
 
 /** Canonical serialization of one reference — the equality key the semantic
  * step is validated against (it may reuse these, never mint new ones). */
@@ -241,7 +241,7 @@ export function draftFromGroup(entries: CandidateEntry[]): MergedDraft {
  * partitions what remains into independent ambiguity components.
  *
  * Exact-duplicate identity is typed and normalized: same page `type` plus the
- * same {@link normalizeTitle} — never fuzzy. Two same-type groups whose
+ * same `exactTitleIdentity` — never fuzzy. Two same-type groups whose
  * evidence overlaps (a shared seed gap or reference path), or any two groups
  * colliding on normalized title alone, are *related but not identical*: an
  * ambiguity component for the semantic pass.

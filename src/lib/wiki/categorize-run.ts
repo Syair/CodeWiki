@@ -14,7 +14,8 @@
  *
  * That recipe lived twice — in the HTTP route and in `scripts/categorize-wiki`
  * — kept in step by a comment asking each side to remember the other. It lives
- * here now, and both are adapters over it.
+ * here now: the route, the script, and Planning's first pass and Summary retry
+ * are all adapters over it.
  */
 
 import type { Agent } from "@/lib/agents/agent";
@@ -73,4 +74,19 @@ export async function runCategorization(input: {
     ...(input.onChunk ? { onChunk: input.onChunk } : {}),
   });
   return { ok: true, stamped, rebalance };
+}
+
+/**
+ * What a finished run means for the Pages it shelved: the new Category to land
+ * on, if the pass minted one, or why the Pages stay un-shelved. One reading for
+ * the batch's first pass and the Summary retry, so they cannot disagree.
+ */
+export function categorizationOutcome(
+  run: CategorizationResult,
+): { ok: true; landing?: string } | { ok: false; error: string } {
+  if (!run.ok) return { ok: false, error: run.message };
+  if (!run.rebalance.ok) return { ok: false, error: run.rebalance.error };
+  const landing =
+    run.rebalance.status === "applied" ? run.rebalance.created[0]?.slug : undefined;
+  return { ok: true, ...(landing ? { landing } : {}) };
 }

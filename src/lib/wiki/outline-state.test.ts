@@ -1,3 +1,4 @@
+import { STDOUT_TRUNCATION_MARKER } from "./bounded-stdout";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import {
   getState,
@@ -18,7 +19,6 @@ import {
   OUTLINE_STDOUT_BYTES,
   CATEGORY_STDOUT_BYTES,
   SURVEY_MARKDOWN_BYTES,
-  STDOUT_TRUNCATION_MARKER,
   transitionPhase,
   setError,
   newAbortController,

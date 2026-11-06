@@ -361,6 +361,48 @@ describe("one batch is one observed run (COD-168)", () => {
     expect([...runs]).toEqual([runId]);
   });
 
+  it("keeps both folds when the foreground and speculative lanes complete at once", async () => {
+    // ADR-0036: Scout-ahead folds its Handoffs while the batch runs. Each fold
+    // is a read-modify-write of the whole file, so one taken from a snapshot
+    // read before the other's write would erase it.
+    const handoffScout = (sliceId: string, key: string): ScoutResult =>
+      ({
+        sliceId,
+        areaIds: [],
+        handoffs: [{ kind: "http", key, direction: "emit" }],
+        proposals: [],
+      }) as unknown as ScoutResult;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+
+    const slow = completeFrontierBatch({
+      wikiDir,
+      cwd,
+      runId: newBatchRunId(1),
+      scouts: [handoffScout("area:ui", "POST /api/orders")],
+      slices: [uiSlice],
+      resolveAliases: async () => [],
+      readSource: async (path) => {
+        await gate;
+        return readSource(path);
+      },
+    });
+    await completeFrontierBatch({
+      wikiDir,
+      cwd,
+      runId: newBatchRunId(2),
+      scouts: [handoffScout("area:api", "GET /api/users")],
+      slices: [apiSlice],
+      resolveAliases: async () => [],
+      readSource,
+    });
+    release();
+    await slow;
+
+    const keys = (await readHandoffFrontier(wikiDir)).entries.map((entry) => entry.key).sort();
+    expect(keys).toEqual(["GET /api/users", "POST /api/orders"]);
+  });
+
   it("persists nothing when the run was cancelled", async () => {
     await writeHandoffFrontier(wikiDir, emptyHandoffFrontier());
     const controller = new AbortController();
