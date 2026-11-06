@@ -12,8 +12,10 @@ export type DecisionAnswer =
   | { kind: "choice"; value: string; probabilities?: Record<string, number>; confidence?: number }
   | { kind: "boolean"; probability: number }
   | { kind: "score"; value: number; probabilities?: Record<string, number>; confidence?: number };
-type DecisionFailure = "cancelled" | "timeout" | "unavailable" | "authentication" |
-  "rate-limit" | "provider-error" | "network-error" | "invalid-response" | "input-limit";
+/** Why a decision pass produced no answers. */
+export const DECISION_FAILURES = ["cancelled", "timeout", "unavailable", "authentication",
+  "rate-limit", "provider-error", "network-error", "invalid-response", "input-limit"] as const;
+type DecisionFailure = typeof DECISION_FAILURES[number];
 type DecisionUsage = { inputTokens: number; outputTokens: number };
 export type DecisionResult = {
   durationMs: number;
