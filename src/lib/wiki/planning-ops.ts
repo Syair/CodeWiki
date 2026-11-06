@@ -53,6 +53,7 @@ import {
   DEFAULT_SCOUT_BUDGET,
   MAX_PAGE_BUDGET,
   MAX_SCOUT_BUDGET,
+  isScoutPlan,
   type PlanningDecision,
 } from "./planning-contract";
 import { isPrePublicationPhase, isTerminal } from "./outline-phase";
@@ -391,10 +392,11 @@ export async function resolvePlanningIntent(
     });
   }
 
-  let overview: AreaOverviewInfo | null = null;
+  let overview: (AreaOverviewInfo & { slug: string }) | null = null;
   if (intent.kind === "area") {
     try {
-      overview = await deps.loadAreaOverview(input.wikiDir, intent.slug);
+      const info = await deps.loadAreaOverview(input.wikiDir, intent.slug);
+      overview = info ? { ...info, slug: intent.slug } : null;
     } catch (error) {
       return refuse(
         "internal",
@@ -415,7 +417,6 @@ export async function resolvePlanningIntent(
     );
   }
 
-  const overviewSlug = (intent as Extract<PlanningIntent, { kind: "area" }>).slug;
   const partitionDrift = graph.report.totals.unmapped > 0;
   /** The one construction of Planning Scope for a batch or Area plan. */
   const planningScope = (
@@ -429,7 +430,7 @@ export async function resolvePlanningIntent(
           batch,
           partitionDrift,
           parentId: overview.id!,
-          overviewSlug,
+          overviewSlug: overview.slug,
           areaTitle: overview.title,
         }
       : { kind: "batch", coverage, batch, partitionDrift };
@@ -702,7 +703,7 @@ export async function startPlanning(
       transitionPhase(input.cwd, "review");
       if (
         deps.runScoutAhead &&
-        (preparedRun.kind === "batch" || preparedRun.kind === "area") &&
+        isScoutPlan(preparedRun) &&
         preparedRun.aheadSlices?.length
       ) {
         void deps.runScoutAhead({

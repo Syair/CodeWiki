@@ -111,6 +111,26 @@ export const MAX_SCOUT_HANDOFFS = MAX_OUTLINE_PAGES;
 export const MAX_SCOUT_FILES = MAX_SLICE_TARGETS;
 
 /* ------------------------------------------------------------------------ */
+/* Scout-backed plans                                                        */
+/* ------------------------------------------------------------------------ */
+
+/**
+ * The plans Scout batches serve: a repository-wide Coverage batch and one
+ * Area's batch (ADR-0031, ADR-0034). They share slices, scouts, the merge and
+ * the backlog, and differ only in the Area's jurisdiction — so a Planning
+ * scope or prepared run of either kind is asked about through
+ * {@link isScoutPlan}, never by naming both kinds.
+ */
+export const SCOUT_PLAN_KINDS = ["batch", "area"] as const;
+export type ScoutPlanKind = (typeof SCOUT_PLAN_KINDS)[number];
+
+export function isScoutPlan<T extends { kind: string }>(
+  plan: T | null | undefined,
+): plan is Extract<T, { kind: ScoutPlanKind }> {
+  return plan != null && (SCOUT_PLAN_KINDS as readonly string[]).includes(plan.kind);
+}
+
+/* ------------------------------------------------------------------------ */
 /* Handoff vocabulary (ADR-0031, ADR-0046)                                   */
 /* ------------------------------------------------------------------------ */
 

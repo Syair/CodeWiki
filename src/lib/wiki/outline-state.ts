@@ -45,7 +45,11 @@ import {
   type PlanningRunSummary,
   type PlanningThroughput,
 } from "./planning-throughput";
-import type { ProposalEvidence, PlanningDecision } from "./planning-contract";
+import {
+  isScoutPlan,
+  type ProposalEvidence,
+  type PlanningDecision,
+} from "./planning-contract";
 
 export type { OutlinePhase };
 
@@ -200,7 +204,7 @@ export type PlanningOutcome =
     };
 
 export function coverageFromScope(scope?: PlanningScope): CoverageSnapshot | undefined {
-  return scope?.kind === "batch" || scope?.kind === "area" ? scope.coverage : undefined;
+  return isScoutPlan(scope) ? scope.coverage : undefined;
 }
 
 export function areaFromScope(

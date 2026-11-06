@@ -71,6 +71,7 @@ import {
   transitionProposals,
 } from "./proposal-backlog";
 import { cancelScoutAhead, runScoutAhead } from "./scout-ahead";
+import { isScoutPlan } from "./planning-contract";
 
 /* ------------------------------------------------------------------------ */
 /* Injected seam — background runners + agent resolution                     */
@@ -158,7 +159,7 @@ export async function approveOutline(
     .filter((p) => wanted.has(p.id))
     .map((p) => {
       const planningBrief =
-        state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area"
+        isScoutPlan(state.preparedRun)
           ? state.preparedRun.slices.find((slice) =>
               p.evidence?.sourceSliceIds.includes(slice.id),
             )?.planningBrief ?? state.preparedRun.brief.text
@@ -211,7 +212,7 @@ export async function approveOutline(
   const prepared = state.preparedRun;
   if (
     deps.runScoutAhead &&
-    (prepared?.kind === "batch" || prepared?.kind === "area") &&
+    isScoutPlan(prepared) &&
     prepared.aheadSlices &&
     prepared.aheadSlices.length > 0
   ) {
@@ -503,7 +504,7 @@ export async function approveOutlineWithBacklog(
   const state = getState(input.cwd);
   if (
     state.phase === "review" &&
-    (state.preparedRun?.kind === "batch" || state.preparedRun?.kind === "area")
+    isScoutPlan(state.preparedRun)
   ) {
     try {
       const graph = await deps.buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });

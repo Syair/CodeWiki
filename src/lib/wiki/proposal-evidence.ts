@@ -1,4 +1,7 @@
 import { sha256Hex } from "@/lib/util/hash";
+import type { RepoFileReader } from "@/lib/util/repo-file";
+import { roleOf } from "./schema";
+import { computeScoutEvidenceHash, hashSliceFiles } from "./scout-cache";
 import type { CandidateReference } from "./outline-schema";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
@@ -86,5 +89,49 @@ export function aggregateProposalEvidence(input: {
       candidateReferences: input.candidateReferences,
       map: input.map,
     }),
+  };
+}
+
+/**
+ * Evidence for a Discovery proposal, which no scout produced: its own cited
+ * files stand in for a slice. `evidenceHash` is therefore a different formula
+ * from {@link aggregateProposalEvidence}'s — the content of the cited files and
+ * the Planning Brief the pass read, not scout hashes — but it plays the same
+ * role: a durable decision deferred against one hash holds until the evidence
+ * behind the proposal changes (`planning-decisions`).
+ */
+export async function discoveryProposalEvidence(input: {
+  title: string;
+  candidateReferences: readonly CandidateReference[];
+  map: RoutingMap;
+  planningBrief: string;
+  readSource: RepoFileReader;
+}): Promise<ProposalEvidence> {
+  const targetFiles = [...new Set(input.candidateReferences.map((ref) => ref.path))].sort();
+  const matches = noveltyMatches({
+    title: input.title,
+    candidateReferences: input.candidateReferences,
+    map: input.map,
+  });
+  const fileHashes = await hashSliceFiles(targetFiles, input.readSource);
+  return {
+    sourceSliceIds: ["discovery"],
+    targetFiles,
+    nearbyPageIds: [...new Set(matches.map((match) => match.pageId))].sort(),
+    areaIds: input.map.pages
+      .filter(
+        (entry) =>
+          roleOf(entry) === "area" &&
+          entry.references.some((path) => targetFiles.includes(path)),
+      )
+      .map((entry) => entry.id)
+      .sort(),
+    handoffs: [],
+    evidenceHash: computeScoutEvidenceHash({
+      fileHashes,
+      areaContext: input.planningBrief,
+      nearbyPages: [],
+    }),
+    noveltyMatches: matches,
   };
 }
