@@ -16,11 +16,6 @@ import {
  */
 export const STATUS_SCHEMA_VERSION = 1;
 
-const REPAIR_ACTION = RepairActionSchema;
-const DRIFT_STATE = RefStatusSchema;
-const REMEDY = CheckoutRemedySchema;
-const SHA = ShaSchema;
-
 const lag = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("known"),
@@ -35,9 +30,9 @@ const figures = z.object({
   citingPages: z.number().int().nonnegative(),
   unreadable: z.number().int().nonnegative(),
   needAttention: z.number().int().nonnegative(),
-  byAction: z.record(REPAIR_ACTION, z.number().int().nonnegative()),
-  byDrift: z.record(DRIFT_STATE, z.number().int().nonnegative()),
-  byRemedy: z.record(REMEDY, z.number().int().nonnegative()),
+  byAction: z.record(RepairActionSchema, z.number().int().nonnegative()),
+  byDrift: z.record(RefStatusSchema, z.number().int().nonnegative()),
+  byRemedy: z.record(CheckoutRemedySchema, z.number().int().nonnegative()),
   wrongRepository: z.number().int().nonnegative(),
   lag: z.object({
     known: z.number().int().nonnegative(),
@@ -65,16 +60,16 @@ export const StatusReportSchema = z.object({
     trunkBasis: z
       .object({
         ref: z.string(),
-        tip: SHA,
+        tip: ShaSchema,
         label: z.string(),
         tipAt: z.number(),
         unpushed: z.number().int().nullable(),
       })
       .nullable(),
     failure: z.string().nullable(),
-    head: SHA.nullable(),
-    tracking: z.object({ ref: z.string(), tip: SHA }).nullable(),
-    local: z.object({ tip: SHA }).nullable(),
+    head: ShaSchema.nullable(),
+    tracking: z.object({ ref: z.string(), tip: ShaSchema }).nullable(),
+    local: z.object({ tip: ShaSchema }).nullable(),
     /** The local trunk against the Tracking ref, as of the last fetch. */
     comparison: z
       .object({ trackingOnly: z.number().int(), localOnly: z.number().int() })
@@ -108,15 +103,15 @@ export const StatusReportSchema = z.object({
     z.object({
       slug: z.string(),
       title: z.string().nullable(),
-      drift: DRIFT_STATE,
+      drift: RefStatusSchema,
       citations: z.number().int().nullable(),
       staleRatio: z.number(),
       lag,
       headline: z.string(),
-      recommended: REPAIR_ACTION.nullable(),
-      alternates: z.array(REPAIR_ACTION),
-      humanOnly: z.array(REPAIR_ACTION),
-      remedy: REMEDY.nullable(),
+      recommended: RepairActionSchema.nullable(),
+      alternates: z.array(RepairActionSchema),
+      humanOnly: z.array(RepairActionSchema),
+      remedy: CheckoutRemedySchema.nullable(),
       wrongRepository: z.boolean(),
     }),
   ),

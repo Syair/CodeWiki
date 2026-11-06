@@ -34,16 +34,13 @@ export async function statusCommand(argv: readonly string[], io: CliIo): Promise
 }
 
 /** The reading, as data: every field `codewiki status --json` prints. */
-async function statusReport(
-  target: WikiTarget,
-  opts: { git?: GitPort } = {},
-): Promise<StatusReport> {
-  const reading = await readWikiFreshness(target, opts.git ? { git: opts.git } : {});
+async function statusReport(target: WikiTarget): Promise<StatusReport> {
+  const reading = await readWikiFreshness(target);
   return {
     schemaVersion: STATUS_SCHEMA_VERSION,
     target: { source: target.cwd, wiki: target.wikiDir },
     sweepFailure: reading.sweepFailure,
-    basis: await basisBlock(reading, opts.git ?? systemGit),
+    basis: await basisBlock(reading, systemGit),
     summary: reading.summary,
     pages: reading.rows.map((row) => ({
       slug: row.slug,
