@@ -1,6 +1,4 @@
 import {
-  AGENTS,
-  type AgentCatalogEntry,
   type AgentModelConfig,
   validateSelection,
 } from "./catalog";
@@ -355,30 +353,4 @@ export function subscribeAgentPreferences(onChange: () => void): () => void {
     window.removeEventListener("storage", onChange);
     window.removeEventListener(AGENT_PREFERENCES_CHANGE_EVENT, onChange);
   };
-}
-
-/** Validated model for picker-less paths. */
-export function preferredModelForAgent(
-  agentId: string,
-  preferences: AgentPreferences = readAgentPreferences(),
-  catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
-  profile: AgentFeatureProfile = "generation",
-): string {
-  const agent = catalog.find((entry) => entry.id === agentId);
-  const requested = wantedModel(preferences, profile, agentId);
-  return agent && requested && validateSelection(agent, requested, undefined).ok ? requested : "";
-}
-
-/** Validated effort for picker-less paths. */
-export function preferredEffortForAgent(
-  agentId: string,
-  model: string,
-  preferences: AgentPreferences = readAgentPreferences(),
-  catalog: readonly Pick<AgentCatalogEntry, "id" | "model">[] = AGENTS,
-  profile: AgentFeatureProfile = "generation",
-): string {
-  if (!model) return "";
-  const agent = catalog.find((entry) => entry.id === agentId);
-  const requested = wantedEffort(preferences, profile, agentId, model);
-  return agent && requested && validateSelection(agent, model, requested).ok ? requested : "";
 }

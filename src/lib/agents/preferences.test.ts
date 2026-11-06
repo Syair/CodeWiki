@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   parseAgentPreferences,
-  preferredEffortForAgent,
-  preferredModelForAgent,
   resolveAgentSelection,
   withPreferredAgent,
   withPreferredEffort,
@@ -110,47 +108,6 @@ describe("Agent preferences", () => {
     ).toEqual({ agentId: "codex", model: "", effort: "" });
   });
 
-  it("only returns allowlisted request defaults for the requested profile", () => {
-    let preferences = parseAgentPreferences(null);
-    preferences = withPreferredModel(
-      preferences,
-      "codex",
-      "gpt-5.6",
-      "maintenance",
-    );
-    preferences = withPreferredEffort(
-      preferences,
-      "codex",
-      "gpt-5.6",
-      "low",
-      "maintenance",
-    );
-    const catalog = [
-      { id: "codex", model: model(["gpt-5.6"]) },
-      { id: "claude", model: model(["sonnet"]) },
-    ];
-    expect(
-      preferredModelForAgent(
-        "codex",
-        preferences,
-        catalog,
-        "maintenance",
-      ),
-    ).toBe("gpt-5.6");
-    expect(
-      preferredEffortForAgent(
-        "codex",
-        "gpt-5.6",
-        preferences,
-        catalog,
-        "maintenance",
-      ),
-    ).toBe("low");
-    expect(
-      preferredModelForAgent("codex", preferences, catalog, "planning"),
-    ).toBe("");
-  });
-
   describe("page-writing default (ADR-0058)", () => {
     const gpt6 = [
       { id: "claude", available: true, model: model(["sonnet"]) },
@@ -202,21 +159,6 @@ describe("Agent preferences", () => {
       const parsed = parseAgentPreferences(stored).profiles.generation;
       expect(parsed.models).toEqual({ codex: "" });
       expect(parsed.efforts).toEqual({ codex: { "gpt-6-sol": "" } });
-    });
-
-    it("applies to picker-less requests for the default Agent only", () => {
-      const preferences = parseAgentPreferences(null);
-      expect(preferredModelForAgent("codex", preferences)).toBe("gpt-6-sol");
-      expect(
-        preferredEffortForAgent("codex", "gpt-6-sol", preferences),
-      ).toBe("low");
-      expect(preferredEffortForAgent("codex", "gpt-5.6-sol", preferences)).toBe(
-        "",
-      );
-      expect(preferredModelForAgent("claude", preferences)).toBe("");
-      expect(
-        preferredModelForAgent("codex", preferences, undefined, "maintenance"),
-      ).toBe("");
     });
   });
 
