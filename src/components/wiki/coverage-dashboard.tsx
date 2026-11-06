@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { planUrl } from "@/lib/wiki/page-url";
 import { Gauge, Map, RefreshCw, Sparkles, TriangleAlert } from "lucide-react";
 import type {
   AreaCoverage,
@@ -76,7 +77,7 @@ function AreaRow({ area }: { area: AreaCoverage }) {
       </span>
       {area.mapped > 0 ? (
         <Link
-          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(area.overview.slug)}`}
+          href={planUrl({ kind: "area", slug: area.overview.slug })}
           className="w-24 shrink-0 text-right text-xs font-medium text-indigo-700 hover:underline dark:text-indigo-300"
           title={`Plan reviewed detail pages for this Area's ${area.mapped} undocumented file${area.mapped === 1 ? "" : "s"}`}
         >
@@ -241,7 +242,7 @@ export function CoverageDashboard({ report }: { report: CoverageReport }) {
                 </h2>
                 {gaps.length > 0 && (
                   <Link
-                    href="/wiki/plan?scope=coverage"
+                    href={planUrl({ kind: "coverage" })}
                     className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground shadow-sm hover:bg-primary/90"
                     title="Plan the next batch of coverage pages — the whole gap list is considered, a diverse set of workflow slices is scouted, and you review the proposals before anything is generated"
                   >

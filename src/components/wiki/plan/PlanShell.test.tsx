@@ -172,13 +172,13 @@ describe("Planning session transport", () => {
   });
 
   it("sends a scoped Coverage launch down the same path", async () => {
-    shell({ initialScopedLaunch: { scope: "coverage" } });
+    shell({ initialScopedLaunch: { kind: "coverage" } });
     await waitFor(() => expect(startCalls()).toHaveLength(1));
     expect(startIntents()).toEqual([{ kind: "coverage" }]);
   });
 
   it("sends a scoped Area launch down the same path, carrying its slug", async () => {
-    shell({ initialScopedLaunch: { scope: "area", slug: "drift" } });
+    shell({ initialScopedLaunch: { kind: "area", slug: "drift" } });
     await waitFor(() => expect(startCalls()).toHaveLength(1));
     expect(startIntents()).toEqual([{ kind: "area", slug: "drift" }]);
   });

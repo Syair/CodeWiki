@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { readCoveragePlanResult } from "@/lib/wiki/planning-client";
+import { planUrl } from "@/lib/wiki/page-url";
 import { BatchProgressView } from "./BatchProgressView";
 import type { OutlineStateSnapshot } from "./types";
 import type { CoveragePlanResult } from "@/lib/wiki/coverage-result";
@@ -238,7 +239,7 @@ function NoWorkSummary({
           : `Planning considered ${outcome.gapsConsidered} gap${outcome.gapsConsidered === 1 ? "" : "s"}, but scouts found no useful new Page or every candidate was already covered${outcome.hiddenByDecisions ? ` (${outcome.hiddenByDecisions} hidden by your decisions)` : ""}.`}
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3 text-sm">
-        <Link href="/wiki/plan?scope=discovery" className="font-medium text-primary hover:underline">
+        <Link href={planUrl({ kind: "discovery" })} className="font-medium text-primary hover:underline">
           Discover emerging concepts
         </Link>
         <Link href="/wiki/drift" className="font-medium text-primary hover:underline">

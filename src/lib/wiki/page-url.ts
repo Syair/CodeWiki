@@ -1,4 +1,5 @@
 import { isValidPageId } from "./id-format";
+import type { PlanningIntent } from "./outline-state";
 import { slugify } from "./slug";
 
 const WIKI_BASE = "/wiki";
@@ -129,4 +130,30 @@ export function withSearchParams(
   }
   const encoded = query.toString();
   return encoded ? `${url}?${encoded}` : url;
+}
+
+/** A Planning run a link can start: every intent but the default bootstrap. */
+export type ScopedPlanIntent = Exclude<PlanningIntent, { kind: "default" }>;
+
+/**
+ * The `/wiki/plan` link that starts a scoped Planning run (COD-69/COD-71):
+ * `?scope=coverage`, `?scope=area&slug=<overview>` or `?scope=discovery`.
+ * {@link parsePlanScope} reads it back, so the contract is written once.
+ */
+export function planUrl(intent: ScopedPlanIntent): string {
+  return withSearchParams(`${WIKI_BASE}/plan`, {
+    scope: intent.kind,
+    ...(intent.kind === "area" ? { slug: intent.slug } : {}),
+  });
+}
+
+/** The scoped intent a `/wiki/plan` link names; null for a plain visit or a malformed scope. */
+export function parsePlanScope(params: PageSearchParams): ScopedPlanIntent | null {
+  const first = (value: string | string[] | undefined) =>
+    Array.isArray(value) ? value[0] : value;
+  const scope = first(params.scope);
+  const slug = first(params.slug);
+  if (scope === "coverage" || scope === "discovery") return { kind: scope };
+  if (scope === "area" && slug) return { kind: "area", slug };
+  return null;
 }

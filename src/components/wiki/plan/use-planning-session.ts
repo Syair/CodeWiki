@@ -19,7 +19,7 @@ import {
   type PlanningDecisionAction,
   type PlanningEditAction,
 } from "@/lib/wiki/planning-client";
-import type { PlanningBatchPreset } from "@/lib/wiki/planning-queue";
+import type { PlanningBatchPreset } from "@/lib/wiki/planning-contract";
 import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 
 /**

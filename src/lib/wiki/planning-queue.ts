@@ -1,7 +1,5 @@
 import type { ProposalBacklogEntry } from "./proposal-backlog";
 
-export { PLANNING_BATCH_PRESETS, type PlanningBatchPreset } from "./planning-contract";
-
 export type PlanningQueueSummary = {
   readyProposals: number;
   staleProposals: number;

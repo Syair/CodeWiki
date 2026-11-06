@@ -3,7 +3,8 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { planningBacklogPath } from "./layout";
 import { makePlanningDecision } from "./planning-decisions";
-import { PLANNING_BATCH_PRESETS, summarizePlanningQueue } from "./planning-queue";
+import { PLANNING_BATCH_PRESETS } from "./planning-contract";
+import { summarizePlanningQueue } from "./planning-queue";
 import type { PlanningSlice } from "./planning-slices";
 import type { EvidenceProposedPage } from "./merge-run";
 import {

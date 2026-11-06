@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Layers, ArrowRight } from "lucide-react";
+import { planUrl } from "@/lib/wiki/page-url";
 
 /**
  * Round-2 deepening affordance (ADR-0022, COD-40/COD-71). Shown only on Area
@@ -25,7 +26,7 @@ export function AreaDetailPanel({ slug }: { slug: string }) {
           </div>
         </div>
         <Link
-          href={`/wiki/plan?scope=area&slug=${encodeURIComponent(slug)}`}
+          href={planUrl({ kind: "area", slug })}
           className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white transition-colors hover:bg-indigo-500"
         >
           Plan detail pages

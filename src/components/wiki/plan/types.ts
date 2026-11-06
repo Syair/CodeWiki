@@ -40,6 +40,13 @@ export type {
   TokenBucket,
 };
 
+/**
+ * A Planning run started from a scope link (`planUrl`): every intent except
+ * the default bootstrap. The workspace skeleton and the auto-start read it as
+ * is, so the URL, the pending launch and the start request carry one shape.
+ */
+export type { ScopedPlanIntent as ScopedPlanLaunch } from "@/lib/wiki/page-url";
+
 export const PAGE_TYPE_ORDER: PageType[] = [
   "flow",
   "overview",

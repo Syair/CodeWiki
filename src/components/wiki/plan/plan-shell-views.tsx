@@ -20,15 +20,12 @@ import {
 } from "@/components/ui/tooltip";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { ThroughputSummary } from "./ThroughputSummary";
-import {
-  PLANNING_BATCH_PRESETS,
-  type PlanningBatchPreset,
-  type PlanningQueueSummary,
-} from "@/lib/wiki/planning-queue";
-import type { ScopedPlanLaunch } from "./PlanShell";
+import { PLANNING_BATCH_PRESETS, type PlanningBatchPreset } from "@/lib/wiki/planning-contract";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import type { ScopedPlanLaunch } from "./types";
 
 export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {
-  const isCoverage = launch.scope === "coverage";
+  const isCoverage = launch.kind === "coverage";
   return (
     <div
       className="flex min-h-0 min-w-0 flex-1 flex-col"

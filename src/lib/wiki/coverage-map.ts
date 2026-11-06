@@ -16,6 +16,7 @@ import type {
 import { loadBearingDegreeFor } from "@/lib/wiki/coverage";
 import type { ImportEdge } from "@/lib/wiki/code-graph/imports";
 import { roleOf } from "@/lib/wiki/schema";
+import { planUrl } from "@/lib/wiki/page-url";
 
 export const DIRECT_FILE_LIMIT = 36;
 const MAX_DRAWN_EDGES = 72;
@@ -229,7 +230,7 @@ function areaNode(ctx: MapContext, areaId: string, parentId: string | null): Int
     files,
     areaTitle: entry.title,
     areaUrl: entry.url,
-    planUrl: `/wiki/plan?scope=area&slug=${encodeURIComponent(entry.slug)}`,
+    planUrl: planUrl({ kind: "area", slug: entry.slug }),
   });
 }
 
@@ -283,7 +284,7 @@ function repositoryGroups(ctx: MapContext): InternalNode[] {
         title: "Outside Areas",
         files: outside,
         subtitle: `${outsideCounts.unmapped} unmapped · ${outsideCounts.documented} documented`,
-        planUrl: "/wiki/plan?scope=coverage",
+        planUrl: planUrl({ kind: "coverage" }),
       }),
     );
   }
@@ -518,8 +519,8 @@ function fileNodes(
         areaTitle: file.area?.title ?? null,
         areaUrl: file.area?.url ?? null,
         planUrl: file.area
-          ? `/wiki/plan?scope=area&slug=${encodeURIComponent(file.area.slug)}`
-          : "/wiki/plan?scope=coverage",
+          ? planUrl({ kind: "area", slug: file.area.slug })
+          : planUrl({ kind: "coverage" }),
         documentedBy: file.documentedBy.map((page) => ({
           title: page.title,
           url: page.url,

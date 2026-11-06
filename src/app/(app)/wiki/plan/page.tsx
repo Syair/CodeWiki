@@ -3,6 +3,7 @@ import { resolveAppWikiTarget } from "@/lib/wiki/target";
 import { listPagesWithFrontmatter } from "@/lib/wiki/wiki-pages";
 import { inspectPlanningQueue } from "@/lib/wiki/planning-ops";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import { parsePlanScope } from "@/lib/wiki/page-url";
 
 export const dynamic = "force-dynamic";
 
@@ -17,22 +18,8 @@ type PlanPageProps = {
   }>;
 };
 
-function first(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
 export default async function PlanPage({ searchParams }: PlanPageProps) {
-  const params = await searchParams;
-  const scope = first(params.scope);
-  const slug = first(params.slug);
-  const initialScopedLaunch =
-    scope === "coverage"
-      ? ({ scope: "coverage" } as const)
-      : scope === "area" && slug
-        ? ({ scope: "area", slug } as const)
-        : scope === "discovery"
-          ? ({ scope: "discovery" } as const)
-          : null;
+  const initialScopedLaunch = parsePlanScope(await searchParams);
 
   const { cwd, wikiDir } = await resolveAppWikiTarget();
   // The page count and the queue inspection both need only the resolved target,

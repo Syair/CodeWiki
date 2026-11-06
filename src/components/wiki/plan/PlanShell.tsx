@@ -7,6 +7,7 @@ import type {
   OutlineStateSnapshot,
   OutlinePhase,
   PlanningIntent,
+  ScopedPlanLaunch,
 } from "./types";
 // Pure rule, no runtime state — safe to pull into the client bundle.
 import { isPrePublicationPhase } from "@/lib/wiki/outline-phase";
@@ -20,10 +21,8 @@ import {
   usePlanningSession,
 } from "./use-planning-session";
 import type { AgentSelection } from "@/lib/agents/preferences";
-import {
-  type PlanningBatchPreset,
-  type PlanningQueueSummary,
-} from "@/lib/wiki/planning-queue";
+import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
+import { DEFAULT_PAGE_BUDGET, type PlanningBatchPreset } from "@/lib/wiki/planning-contract";
 import {
   ActionErrorBanner,
   CancelStrip,
@@ -32,11 +31,6 @@ import {
   IdleView,
   ScopedPlanSkeleton,
 } from "./plan-shell-views";
-
-export type ScopedPlanLaunch =
-  | { scope: "coverage" }
-  | { scope: "area"; slug: string }
-  | { scope: "discovery" };
 
 export function PlanShell({
   initialScopedLaunch = null,
@@ -88,7 +82,7 @@ export function PlanShell({
     (effort: string) => setProfileEffort("planning", effort),
     [setProfileEffort],
   );
-  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(8);
+  const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(DEFAULT_PAGE_BUDGET);
 
   const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
   const writingSelection = selections.generation;
@@ -127,8 +121,8 @@ export function PlanShell({
 
   /** A scoped start shows the workspace skeleton until the run is installed. */
   const startScoped = useCallback(
-    async (intent: PlanningIntent, launch: ScopedPlanLaunch) => {
-      setPendingScopedLaunch(launch);
+    async (intent: ScopedPlanLaunch) => {
+      setPendingScopedLaunch(intent);
       try {
         await startPlanning(intent);
       } finally {
@@ -140,15 +134,15 @@ export function PlanShell({
 
   const handleStart = () => startPlanning({ kind: "default" });
   const handleStartCoverage = useCallback(
-    () => startScoped({ kind: "coverage" }, { scope: "coverage" }),
+    () => startScoped({ kind: "coverage" }),
     [startScoped],
   );
   const handleStartArea = useCallback(
-    (slug: string) => startScoped({ kind: "area", slug }, { scope: "area", slug }),
+    (slug: string) => startScoped({ kind: "area", slug }),
     [startScoped],
   );
   const handleStartDiscovery = useCallback(
-    () => startScoped({ kind: "discovery" }, { scope: "discovery" }),
+    () => startScoped({ kind: "discovery" }),
     [startScoped],
   );
 
@@ -171,18 +165,8 @@ export function PlanShell({
     }
     // Canonical "run an action once on mount from a navigation param" — the
     // action's state update is the whole point, same as the initial read.
-    if (initialScopedLaunch.scope === "coverage") void handleStartCoverage();
-    else if (initialScopedLaunch.scope === "area") void handleStartArea(initialScopedLaunch.slug);
-    else void handleStartDiscovery();
-  }, [
-    initialScopedLaunch,
-    state,
-    agents,
-    agent,
-    handleStartCoverage,
-    handleStartArea,
-    handleStartDiscovery,
-  ]);
+    void startScoped(initialScopedLaunch);
+  }, [initialScopedLaunch, state, agents, agent, startScoped]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!writingRunSelection) return setActionError(NO_WRITING_AGENT);

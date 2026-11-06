@@ -4,6 +4,8 @@ import {
   canonicalPageUrl,
   pageUrl,
   parseCanonicalPageSegment,
+  parsePlanScope,
+  planUrl,
   resolvePageSegment,
   withSearchParams,
 } from "./page-url";
@@ -100,5 +102,28 @@ describe("resolvePageSegment", () => {
   it("returns null for an unknown id or storage slug", () => {
     expect(resolvePageSegment(`title--01KVVYDKKCYH7BVQH2V7XA6S09`, pages)).toBeNull();
     expect(resolvePageSegment("missing-page", pages)).toBeNull();
+  });
+});
+
+describe("planUrl", () => {
+  it("writes the scope links the plan route reads back", () => {
+    expect(planUrl({ kind: "coverage" })).toBe("/wiki/plan?scope=coverage");
+    expect(planUrl({ kind: "area", slug: "drift-engine" })).toBe(
+      "/wiki/plan?scope=area&slug=drift-engine",
+    );
+    for (const intent of [
+      { kind: "coverage" as const },
+      { kind: "discovery" as const },
+      { kind: "area" as const, slug: "drift-engine" },
+    ]) {
+      const query = Object.fromEntries(new URL(planUrl(intent), "http://x").searchParams);
+      expect(parsePlanScope(query)).toEqual(intent);
+    }
+  });
+
+  it("reads a plain visit, an Area with no slug and an unknown scope as no scope", () => {
+    expect(parsePlanScope({})).toBeNull();
+    expect(parsePlanScope({ scope: "area" })).toBeNull();
+    expect(parsePlanScope({ scope: "default" })).toBeNull();
   });
 });
