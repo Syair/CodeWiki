@@ -159,6 +159,8 @@ export function CommandPalette() {
   const [query, setQuery] = useState("");
   const [selected, setSelected] = useState(0);
   const [entries, setEntries] = useState<SearchEntry[] | null>(null);
+  /** The route shed part of the corpus to stay under its ceilings. */
+  const [truncated, setTruncated] = useState(false);
   /**
    * Prose results *and the query they answer*. Keeping the query alongside them
    * is what makes a stale group impossible: results whose query no longer
@@ -200,11 +202,14 @@ export function CommandPalette() {
     let cancelled = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEntries(null);
+    setTruncated(false);
     setQuery("");
     setSelected(0);
     setBodyResult(null);
     void readSearchIndex().then((result) => {
-      if (!cancelled) setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
+      if (cancelled) return;
+      setEntries(result.ok ? unpackSearchIndex(result.data.index) : []);
+      setTruncated(result.ok && result.data.truncated);
     });
     // Focus is placed by useDialogPanel, which also has to restore it on close.
     return () => {
@@ -503,6 +508,14 @@ export function CommandPalette() {
                 </li>
               )}
             </ul>
+          )}
+          {entries !== null && truncated && (
+            // The index ships whole only up to a ceiling; past it the route
+            // sheds cited code first, then headings, so Pages go last.
+            <p className="border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
+              This wiki&rsquo;s index was truncated: some headings and cited code
+              may be missing. Page text search still covers every Page.
+            </p>
           )}
         </div>
       </div>

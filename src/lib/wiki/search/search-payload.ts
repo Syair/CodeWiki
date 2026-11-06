@@ -30,6 +30,13 @@ export type SearchIndexPayload = {
   i: SearchDetailRow[];
 };
 
+/**
+ * What `/api/search-index` answers: the packed corpus, and whether the route's
+ * entry or byte ceiling shed part of it, so the palette can say its index is
+ * not the whole wiki.
+ */
+export type SearchIndexAnswer = { index: SearchIndexPayload; truncated: boolean };
+
 export function packSearchIndex(entries: SearchEntry[]): SearchIndexPayload {
   const pages: SearchPageRow[] = [];
   const indexByKey = new Map<string, number>();

@@ -8,14 +8,14 @@
  * a later, unchanged read with a 304.
  */
 
-import type { PageDriftSummary, RefStatus } from "@/lib/drift/check";
+import type { DriftRollupAnswer, RefStatus } from "@/lib/drift/check";
 import { fetchJson, sharedRead, type ActionResult } from "@/lib/http/action-result";
 
 type DriftRollup = Record<string, RefStatus>;
 
 const readRollup = sharedRead(
   async (): Promise<ActionResult<DriftRollup>> => {
-    const result = await fetchJson<{ pages: PageDriftSummary[] }>("/api/drift?all=1", {
+    const result = await fetchJson<DriftRollupAnswer>("/api/drift?all=1", {
       cache: "no-cache",
     });
     if (!result.ok) return result;

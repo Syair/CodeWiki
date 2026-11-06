@@ -101,6 +101,9 @@ export type BodyHit = {
   missing: string[];
 };
 
+/** What `/api/search-body` answers: the query's best prose matches. */
+export type SearchBodyAnswer = { hits: BodyHit[] };
+
 /**
  * `<Tag`, `</Tag`, `<Tag/>` — but not `Map<string, number>` or `n < 10`. The
  * `$` alternative matches a tag whose attributes begin on the next line, which

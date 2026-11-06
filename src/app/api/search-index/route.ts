@@ -12,8 +12,11 @@
 import { etagJson, handle } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { buildSearchIndex } from "@/lib/wiki/search/search-index";
-import type { SearchEntry } from "@/lib/wiki/search/search-payload";
-import { packSearchIndex } from "@/lib/wiki/search/search-payload";
+import {
+  packSearchIndex,
+  type SearchEntry,
+  type SearchIndexAnswer,
+} from "@/lib/wiki/search/search-payload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,12 +45,15 @@ function priorityOrder(entries: SearchEntry[]): SearchEntry[] {
   ];
 }
 
-function serialize(entries: SearchEntry[], truncated: boolean): string {
-  return JSON.stringify({ index: packSearchIndex(entries), truncated });
+function answer(entries: SearchEntry[], truncated: boolean): SearchIndexAnswer {
+  return { index: packSearchIndex(entries), truncated };
 }
 
+const fits = (candidate: SearchIndexAnswer): boolean =>
+  Buffer.byteLength(JSON.stringify(candidate), "utf8") <= MAX_SEARCH_INDEX_PAYLOAD_BYTES;
+
 /** Apply both cardinality and exact serialized-byte limits deterministically. */
-function boundedBody(entries: SearchEntry[]): string {
+function boundedAnswer(entries: SearchEntry[]): SearchIndexAnswer {
   let candidates = entries;
   let truncated = false;
   if (entries.length > MAX_SEARCH_INDEX_ENTRIES) {
@@ -55,10 +61,8 @@ function boundedBody(entries: SearchEntry[]): string {
     truncated = true;
   }
 
-  let body = serialize(candidates, truncated);
-  if (Buffer.byteLength(body, "utf8") <= MAX_SEARCH_INDEX_PAYLOAD_BYTES) {
-    return body;
-  }
+  const whole = answer(candidates, truncated);
+  if (fits(whole)) return whole;
 
   // The byte ceiling is content-sensitive, so find the largest deterministic
   // priority prefix that fits. Binary search keeps serialization O(log N), not
@@ -68,15 +72,13 @@ function boundedBody(entries: SearchEntry[]): string {
   let high = ordered.length;
   while (low < high) {
     const middle = Math.ceil((low + high) / 2);
-    const attempt = serialize(ordered.slice(0, middle), true);
-    if (Buffer.byteLength(attempt, "utf8") <= MAX_SEARCH_INDEX_PAYLOAD_BYTES) {
+    if (fits(answer(ordered.slice(0, middle), true))) {
       low = middle;
     } else {
       high = middle - 1;
     }
   }
-  body = serialize(ordered.slice(0, low), true);
-  return body;
+  return answer(ordered.slice(0, low), true);
 }
 
 export async function GET(req: Request) {
@@ -84,6 +86,6 @@ export async function GET(req: Request) {
     const { wikiDir } = await requireProjectTarget();
     // Revalidated on every open: the palette wants a fresh corpus (pages may
     // have been generated since), and an unchanged one costs a 304.
-    return etagJson(req, boundedBody(await buildSearchIndex(wikiDir)));
+    return etagJson(req, boundedAnswer(await buildSearchIndex(wikiDir)));
   }, "api/search-index");
 }

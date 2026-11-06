@@ -9,9 +9,9 @@ import {
   postJson,
   type ActionResult,
 } from "@/lib/http/action-result";
-import type { BodyHit } from "./body-search";
+import type { SearchBodyAnswer } from "./body-search";
 import type { RelatedHit } from "./find-related";
-import type { SearchIndexPayload } from "./search-payload";
+import type { SearchIndexAnswer } from "./search-payload";
 
 /**
  * The palette's corpus. `no-cache`, not `no-store`: both give a fresh corpus
@@ -20,8 +20,8 @@ import type { SearchIndexPayload } from "./search-payload";
  * (AUD-014). `no-cache` stores the response and revalidates, so an unchanged
  * corpus costs a 304.
  */
-export function readSearchIndex(): Promise<ActionResult<{ index: SearchIndexPayload }>> {
-  return fetchJson<{ index: SearchIndexPayload }>("/api/search-index", {
+export function readSearchIndex(): Promise<ActionResult<SearchIndexAnswer>> {
+  return fetchJson<SearchIndexAnswer>("/api/search-index", {
     cache: "no-cache",
   });
 }
@@ -30,8 +30,8 @@ export function readSearchIndex(): Promise<ActionResult<{ index: SearchIndexPayl
 export function searchBodies(
   query: string,
   signal?: AbortSignal,
-): Promise<ActionResult<{ hits: BodyHit[] }>> {
-  return fetchJson<{ hits: BodyHit[] }>(
+): Promise<ActionResult<SearchBodyAnswer>> {
+  return fetchJson<SearchBodyAnswer>(
     `/api/search-body?q=${encodeURIComponent(query)}`,
     { cache: "no-cache", ...(signal ? { signal } : {}) },
   );

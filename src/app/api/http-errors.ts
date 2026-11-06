@@ -139,26 +139,58 @@ export function handle(fn: () => Promise<Response>, context?: string): Promise<R
 }
 
 /**
- * A serialized JSON body behind an ETag: store it, but revalidate every time
- * (`private, no-cache`), so a caller refetching an unchanged answer costs a
- * 304, not the bytes. Callers must fetch with `cache: "no-cache"`, not
- * `no-store`, or the browser never sends If-None-Match.
+ * Who holds the validator of an ETagged answer.
+ *
+ * - `revalidate`: the browser's HTTP cache. The answer is stored but
+ *   revalidated on every use (`private, no-cache`), so refetching an unchanged
+ *   one costs a 304, not the bytes. Callers must fetch with
+ *   `cache: "no-cache"`, not `no-store`, or the browser never sends
+ *   If-None-Match.
+ * - `client-validator`: the caller itself. Nothing is stored (`no-store`): a
+ *   poller keeps the last ETag beside the value it decoded and sends it back
+ *   itself, so a stored copy could only answer a request it never makes.
  */
-export function etagJson(req: Request, body: string): Response {
-  const etag = `"${createHash("sha1").update(body).digest("base64url")}"`;
-  const cacheControl = "private, no-cache";
-  if (req.headers.get("if-none-match") === etag) {
-    return new Response(null, {
-      status: 304,
-      headers: { ETag: etag, "Cache-Control": cacheControl },
-    });
+type EtagCache = "revalidate" | "client-validator";
+
+const CACHE_CONTROL: Record<EtagCache, string> = {
+  revalidate: "private, no-cache",
+  "client-validator": "no-store",
+};
+
+/** If-None-Match per RFC 9110: a list of validators, or `*` for any. */
+function matchesEtag(header: string | null, etag: string): boolean {
+  if (!header) return false;
+  return header.split(",").some((candidate) => {
+    const value = candidate.trim();
+    return value === etag || value === "*";
+  });
+}
+
+/**
+ * A route's JSON answer behind a strong ETag. Generic over the answer, so the
+ * route checks what it sends against its declared answer type (`satisfies`)
+ * as every other route does. `variant` joins the hash domain, for a route
+ * serving several representations at one URL: byte-identical answers to
+ * different request shapes still carry different validators.
+ */
+export function etagJson<T>(
+  req: Request,
+  answer: T,
+  options: { cache?: EtagCache; variant?: string } = {},
+): Response {
+  const body = JSON.stringify(answer);
+  const hash = createHash("sha256");
+  if (options.variant !== undefined) hash.update(options.variant).update("\0");
+  const etag = `"${hash.update(body).digest("base64url")}"`;
+  const headers = {
+    ETag: etag,
+    "Cache-Control": CACHE_CONTROL[options.cache ?? "revalidate"],
+  };
+  if (matchesEtag(req.headers.get("if-none-match"), etag)) {
+    return new Response(null, { status: 304, headers });
   }
   return new Response(body, {
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ETag: etag,
-      "Cache-Control": cacheControl,
-    },
+    headers: { ...headers, "Content-Type": "application/json; charset=utf-8" },
   });
 }
 

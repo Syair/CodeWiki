@@ -20,6 +20,7 @@ import {
   bodyQueryTokens,
   pageBodyHits,
   MAX_BODY_QUERY_CHARS,
+  type SearchBodyAnswer,
 } from "@/lib/wiki/search/body-search";
 
 export const runtime = "nodejs";
@@ -37,13 +38,13 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const query = (url.searchParams.get("q") ?? "").slice(0, MAX_BODY_QUERY_CHARS);
     if (bodyQueryTokens(query).length === 0) {
-      return NextResponse.json({ hits: [] });
+      return NextResponse.json({ hits: [] } satisfies SearchBodyAnswer);
     }
 
     const { wikiDir } = await requireProjectTarget();
     const hits = await pageBodyHits(wikiDir, query, { limit: MAX_BODY_RESULTS });
     // Same contract as /api/search-index: typing backwards over a query
     // re-issues a request this turns into a 304.
-    return etagJson(req, JSON.stringify({ hits }));
+    return etagJson(req, { hits } satisfies SearchBodyAnswer);
   }, "api/search-body");
 }

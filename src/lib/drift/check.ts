@@ -510,6 +510,9 @@ export type PageDriftSummary = {
   state: RefStatus;
 };
 
+/** What the wiki-wide rollup (`/api/drift?all=1`) answers: every Page's state. */
+export type DriftRollupAnswer = { pages: PageDriftSummary[] };
+
 export type PageDriftDetail = {
   id: string | null;
   slug: string;

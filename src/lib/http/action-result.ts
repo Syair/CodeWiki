@@ -7,7 +7,7 @@
  * and no route path.
  *
  * The app's routes settled on one failure convention — JSON `{ error: string }`
- * (see `@/app/api/http`) — but the reader stays defensive: a stray plain-text
+ * (see `@/app/api/http-errors`) — but the reader stays defensive: a stray plain-text
  * body or a bare status still yields a usable message. Success bodies are JSON
  * (or empty, for 204); a non-JSON success body degrades to `undefined` data
  * rather than throwing.

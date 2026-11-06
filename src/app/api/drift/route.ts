@@ -7,6 +7,7 @@
  */
 
 import { OperationError } from "@/lib/outcome";
+import type { DriftRollupAnswer } from "@/lib/drift/check";
 import { sweepDrift } from "@/lib/wiki/freshness/sweep";
 import { etagJson, handle, jsonError } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
@@ -29,6 +30,6 @@ export async function GET(req: Request) {
     // rollup that reads as "no Page has a state".
     if (!sweep.ok) throw new OperationError("conflict", sweep.message);
     const pages = sweep.pages.map(({ slug, state }) => ({ slug, state }));
-    return etagJson(req, JSON.stringify({ pages }));
+    return etagJson(req, { pages } satisfies DriftRollupAnswer);
   }, "api/drift");
 }
