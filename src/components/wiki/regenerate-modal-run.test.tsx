@@ -2,6 +2,7 @@ import { act, cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { stubVerdict } from "@/test/stub-verdict";
 
 /**
  * The freshness dialog against the real generation hook (COD-195).
@@ -80,12 +81,13 @@ function dialog(open: boolean, remedy: CheckoutRemedyNotice | null = null) {
       headSha="bbbb222"
       wikiLocationBase=".codewiki"
       // A remedy's verdict recommends nothing and permits nothing.
-      recommended={remedy ? null : "refresh"}
-      alternates={remedy ? [] : ["regenerate", "revalidate", "investigate"]}
-      remedy={remedy}
-      humanOnly={[]}
+      verdict={stubVerdict(
+        remedy
+          ? { remedy: remedy.kind }
+          : { recommended: "refresh", alternates: ["regenerate", "revalidate", "investigate"] },
+      )}
       trunk="main"
-      configurationError={null}
+      identityError={null}
     />
   );
 }
@@ -191,12 +193,12 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
         revalidated={false}
         headSha="aaaa111"
         wikiLocationBase=".codewiki"
-        recommended={null}
-        alternates={[]}
-        remedy={remedyNotice("fetch-then-confirm", "main")}
-        humanOnly={["regenerate", "revalidate"]}
+        verdict={stubVerdict({
+          remedy: "fetch-then-confirm",
+          humanOnly: ["regenerate", "revalidate"],
+        })}
         trunk="main"
-        configurationError={null}
+        identityError={null}
       />,
     );
     await flush();

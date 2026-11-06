@@ -121,15 +121,7 @@ export default async function WikiPage({
       tocEntries={tocEntries}
       pages={pages}
       currentHeadSha={currentHeadSha}
-      drift={read?.drift ?? null}
-      freshness={read?.verdict ?? null}
-      remedy={read?.remedy ?? null}
-      basis={read?.basis ?? null}
-      // The trunk the verdict's placement judged against, for the name a
-      // Missing-evidence confirmation gives it, and the clone's code.root
-      // error, for the reader's configuration notice (ADR-0059).
-      trunk={read?.drift.placement.trunk ?? null}
-      identityError={read?.identityError ?? null}
+      read={read}
       related={related}
       wikiLocationBase={effectiveWikiLabelBase(cwd, wikiDir)}
     >

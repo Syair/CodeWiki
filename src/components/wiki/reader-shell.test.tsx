@@ -45,6 +45,7 @@ vi.mock("./use-generation", async (importOriginal) => ({
   }),
 }));
 
+import type { PageFreshnessReading } from "@/lib/wiki/page-freshness";
 import { ReaderShell } from "./reader-shell";
 
 function stubDefaultIntersectionObserver(): void {
@@ -121,12 +122,7 @@ describe("ReaderShell heading identity", () => {
         tocEntries={tocEntries}
         pages={[]}
         currentHeadSha={null}
-        drift={null}
-        freshness={null}
-        remedy={null}
-        basis={null}
-        trunk={null}
-        identityError={null}
+        read={null}
         related={[]}
         wikiLocationBase=".codewiki"
       >
@@ -177,12 +173,7 @@ describe("ReaderShell heading identity", () => {
           tocEntries={[heading]}
           pages={[]}
           currentHeadSha={null}
-          drift={null}
-        freshness={null}
-        remedy={null}
-        basis={null}
-        trunk={null}
-        identityError={null}
+          read={null}
           related={[]}
           wikiLocationBase=".codewiki"
         >
@@ -250,12 +241,19 @@ describe("ReaderShell Freshness anchor", () => {
         tocEntries={[]}
         pages={[]}
         currentHeadSha={currentHeadSha}
-        drift={freshness?.drift ?? null}
-        freshness={verdict}
-        remedy={verdict?.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null}
-        basis={freshness?.basis ?? null}
-        trunk={placement.trunk}
-        identityError={freshness?.identityError ?? null}
+        read={
+          freshness && verdict
+            ? ({
+                drift: { ...freshness.drift, placement },
+                lag: freshness.lag ?? knownLag,
+                verdict,
+                remedy: verdict.remedy ? remedyNotice(verdict.remedy, placement.trunk) : null,
+                basis: freshness.basis ?? null,
+                basisFacts: [],
+                identityError: freshness.identityError ?? null,
+              } as PageFreshnessReading)
+            : null
+        }
         related={[]}
         wikiLocationBase=".codewiki"
       >

@@ -18,7 +18,6 @@ import {
 import type { PageSummary } from "@/lib/wiki/read";
 import type { Frontmatter } from "@/lib/wiki/schema";
 import { roleOf } from "@/lib/wiki/schema";
-import type { DriftReport } from "@/lib/drift/check";
 import type { RelatedPageView } from "@/lib/wiki/related";
 import { Button } from "@/components/ui/button";
 import { RegenerateModal } from "./regenerate-modal";
@@ -30,11 +29,9 @@ import { SCROLL_HEADING_EVENT } from "./command-palette";
 import { STATE_BADGE, STATE_DOT } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
-import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
+import type { PageFreshnessReading } from "@/lib/wiki/page-freshness";
 import { sameCommit } from "@/lib/wiki/freshness-summary";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
 import { freshnessAnchor } from "@/lib/wiki/lag";
-import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 import { RelatedRail } from "./related-rail";
 import { CitationModal } from "./citation-modal";
 import { pageUrl } from "@/lib/wiki/page-url";
@@ -49,27 +46,14 @@ type Props = {
    *  basis label is, or null if the target isn't a git repo. Drives the
    *  Version rail and the Page freshness dialog. */
   currentHeadSha: string | null;
-  /** Per-reference drift computed server-side at view time (ADR-0002).
-   *  Null when the check itself failed — rendered as "unknown". */
-  drift: DriftReport | null;
-  /** Drift + Lag + the repair recommendation, one shared verdict (ADR-0041).
-   *  Null only when drift itself could not be computed. */
-  freshness: FreshnessVerdict | null;
-  /** The verdict's Checkout remedy with its one wording (ADR-0059); null
-   *  when it names none, or when there is no verdict. */
-  remedy: CheckoutRemedyNotice | null;
-  /** The Trunk basis Lag was counted on, `<ref>@<sha>`; null without one. */
-  basis: string | null;
   /**
-   * The trunk the Page's evidence was judged against, which a
-   * Missing-evidence confirmation names (ADR-0059); null without a basis.
+   * The Page's freshness as every per-Page surface reads it
+   * (`readPageFreshness`): per-Reference Drift computed at view time
+   * (ADR-0002), Lag, the one verdict (ADR-0041), its Checkout remedy, the
+   * Trunk basis and the clone's `code.root` error (ADR-0059). Null when the
+   * drift check itself failed, which renders as "unknown".
    */
-  trunk: string | null;
-  /**
-   * The clone's one `code.root` configuration error (ADR-0059:27); null in
-   * the code repository this wiki documents.
-   */
-  identityError: string | null;
+  read: PageFreshnessReading | null;
   /** Top related pages by source overlap + cross-link (ADR-0018, COD-18). */
   related: RelatedPageView[];
   wikiLocationBase: string;
@@ -82,16 +66,19 @@ export function ReaderShell({
   tocEntries,
   pages,
   currentHeadSha,
-  drift,
-  freshness,
-  remedy,
-  basis,
-  trunk,
-  identityError,
+  read,
   related,
   wikiLocationBase,
   children,
 }: Props) {
+  const drift = read?.drift ?? null;
+  const freshness = read?.verdict ?? null;
+  const remedy = read?.remedy ?? null;
+  const basis = read?.basis ?? null;
+  // The trunk the verdict's placement judged against, which a
+  // Missing-evidence confirmation names.
+  const trunk = read?.drift.placement.trunk ?? null;
+  const identityError = read?.identityError ?? null;
   const router = useRouter();
   const [openCitation, setOpenCitation] = useState<CitationRef | null>(null);
   const [regenOpen, setRegenOpen] = useState(false);
@@ -477,19 +464,9 @@ export function ReaderShell({
           revalidated={revalidated}
           headSha={currentHeadSha}
           wikiLocationBase={wikiLocationBase}
-          recommended={freshness?.recommended ?? null}
-          // With no verdict nothing was judged, so nothing is withheld.
-          alternates={freshness?.alternates ?? REPAIR_ACTIONS}
-          remedy={remedy}
-          // A human's alone under fetch-then-confirm (ADR-0059); this dialog
-          // is the person's, so it offers them and takes the confirmation.
-          humanOnly={freshness?.humanOnly ?? []}
+          verdict={freshness}
           trunk={trunk}
-          // A clone that failed the code.root check: the one configuration
-          // error when the placement named it, else the verdict's reason.
-          configurationError={
-            freshness?.wrongRepository ? (identityError ?? freshness.reason) : null
-          }
+          identityError={identityError}
         />
 
         {organizeMode !== null && (

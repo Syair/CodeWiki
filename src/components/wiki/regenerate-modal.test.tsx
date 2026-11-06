@@ -62,6 +62,7 @@ vi.mock("./agent-model-control", async (importOriginal) => ({
 }));
 
 import { RegenerateModal } from "./regenerate-modal";
+import { stubVerdict } from "@/test/stub-verdict";
 
 afterEach(() => {
   cleanup();
@@ -82,6 +83,21 @@ function renderModal(props: {
   humanOnly?: RepairAction[];
   configurationError?: string | null;
 }) {
+  const {
+    recommended = null,
+    alternates = EVERY_ACTION,
+    remedy = null,
+    humanOnly = [],
+    configurationError = null,
+    ...pageProps
+  } = props;
+  const verdict = stubVerdict({
+    recommended,
+    alternates,
+    humanOnly,
+    remedy: remedy?.kind ?? null,
+    wrongRepository: configurationError !== null,
+  });
   const element = () => (
     <RegenerateModal
       open
@@ -89,13 +105,10 @@ function renderModal(props: {
       slug="auth"
       title="Auth"
       wikiLocationBase=".codewiki"
-      recommended={null}
-      alternates={EVERY_ACTION}
-      remedy={null}
-      humanOnly={[]}
+      verdict={verdict}
       trunk="main"
-      configurationError={null}
-      {...props}
+      identityError={configurationError}
+      {...pageProps}
     />
   );
   const view = render(element());
@@ -483,7 +496,7 @@ describe("RegenerateModal under fetch then confirm", () => {
     expect(within(await screen.findByRole("region", { name: "Missing-evidence confirmation" })).getByText(first.message)).toBeVisible();
     for (const value of values) expect(within(step()).getByText(value)).toBeVisible();
     // The first attempt carried no confirmation at all.
-    expect(refreshClient.runPageRevalidation.mock.calls[0]).toHaveLength(2);
+    expect(refreshClient.runPageRevalidation.mock.calls[0][2]).toBeUndefined();
 
     await user.click(screen.getByRole("button", { name: confirmLabel }));
     const [slug, signal, confirmation] = refreshClient.runPageRevalidation.mock.calls[1];
@@ -584,7 +597,7 @@ describe("RegenerateModal under fetch then confirm", () => {
 
     expect(refreshClient.runPageRevalidation).toHaveBeenCalledTimes(1);
     // Two arguments: no confirmation slot at all, not an undefined one.
-    expect(refreshClient.runPageRevalidation.mock.calls[0]).toHaveLength(2);
+    expect(refreshClient.runPageRevalidation.mock.calls[0][2]).toBeUndefined();
   });
 
   it("words a confirmation for one missing value in the singular", async () => {

@@ -2,20 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ChevronDown, FileWarning, Loader2, ShieldCheck, Wrench } from "lucide-react";
+import { ChevronDown, FileWarning, Loader2, Wrench } from "lucide-react";
 import { GEN_PHASE_LABEL } from "./vocab";
-import { isRunInFlight } from "@/lib/wiki/run-model";
-import {
-  confirmationFor,
-  type CheckoutRemedyRefusal,
-  type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
 import { useAgents } from "./use-agents";
-import { useGeneration } from "./use-generation";
+import { useReformat } from "./use-reformat";
 import { AgentModelBadge } from "./agent-model-control";
-import { MissingEvidenceStep } from "./missing-evidence-step";
-import { confirmMissingEvidenceLabel } from "./vocab";
+import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
 
 /**
  * The reader's fallback when a page file no longer compiles — usually an
@@ -24,15 +16,10 @@ import { confirmMissingEvidenceLabel } from "./vocab";
  * what's wrong and offers the one-click repair: reformat, which re-authors
  * the page's structure with an agent while preserving its content.
  *
- * Reformat regenerates a Page on disk, so in a wiki repository Monotone
- * capture can refuse it as `evidence-missing` (ADR-0059): the broken file
- * still holds evidence values, and the code clone may lack them. This view is
- * the only surface such a Page has, since it never renders the freshness
- * dialog, so the refusal's confirm step is offered here, and the confirmation
- * re-runs the reformat carrying exactly the refusal's values and read time.
- *
- * The reformat is a process-owned generation run (COD-195): leaving the page
- * does not stop it, and coming back shows it while it is still working.
+ * The broken file still holds evidence values the code clone may lack, so
+ * the reformat can be refused for missing evidence (ADR-0059); this view is
+ * the only surface such a Page has, so its confirm step is offered here
+ * (`useReformat`).
  */
 export function MalformedPageView({
   slug,
@@ -50,51 +37,19 @@ export function MalformedPageView({
    */
   trunk?: string | null;
 }) {
-  const router = useRouter();
   const { agents, agentId, model, effort } = useAgents({
     profile: "maintenance",
   });
-  const { progress, running, run } = useGeneration({
-    attach: (snapshot) =>
-      snapshot.target.reformat &&
-      snapshot.target.overwriteSlug === slug &&
-      isRunInFlight(snapshot.phase),
+  const { progress, running, reformat, errorFor, refusalFor, confirm } = useReformat({
+    slugs: [slug],
+    agent: { agentId, model, effort },
   });
-  const [error, setError] = useState<string | null>(null);
-  // The `evidence-missing` refusal a human answers next; a second refusal
-  // replaces it, read time and all.
-  const [pending, setPending] = useState<CheckoutRemedyRefusal | null>(null);
+  const error = errorFor(slug);
+  const pending = refusalFor(slug);
   const [showSource, setShowSource] = useState(false);
 
   const availableAgents = agents?.filter((a) => a.available) ?? [];
   const canReformat = !!agentId && availableAgents.length > 0;
-
-  const reformat = async (confirmation?: MissingEvidenceConfirmation) => {
-    if (running) return;
-    setError(null);
-    const outcome = await run({
-      agent: { agentId, model, effort },
-      overwriteSlug: slug,
-      reformat: true,
-      ...(confirmation ? { confirmation } : {}),
-    });
-    if (outcome.ok) {
-      setPending(null);
-      router.refresh();
-    } else if (!outcome.cancelled) {
-      if (outcome.refusal && confirmationFor(outcome.refusal)) {
-        setPending(outcome.refusal);
-      } else {
-        setPending(null);
-        setError(outcome.message);
-      }
-    }
-  };
-
-  const confirm = () => {
-    const confirmation = pending ? confirmationFor(pending) : null;
-    if (confirmation) void reformat(confirmation);
-  };
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -143,7 +98,9 @@ export function MalformedPageView({
             ) : null}
             {pending === null ? (
               <button
-                onClick={() => void reformat()}
+                onClick={() => {
+                  if (!running) void reformat(slug);
+                }}
                 disabled={running || !canReformat}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
               >
@@ -160,20 +117,15 @@ export function MalformedPageView({
               // The refusal is the step, not a failed run to try again: a
               // plain reformat would meet it anew. The confirmation re-runs
               // the reformat, so it needs an Agent as the reformat does.
-              <button
-                onClick={confirm}
+              <MissingEvidenceConfirmButton
+                refusal={pending}
+                trunk={trunk}
+                onConfirm={() => confirm(slug)}
                 disabled={running || !canReformat}
+                busy={running}
+                busyLabel={GEN_PHASE_LABEL[progress.phase] ?? "Reformatting…"}
                 className="flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {running ? (
-                  <Loader2 className="size-3 animate-spin" />
-                ) : (
-                  <ShieldCheck className="size-3" />
-                )}
-                {running
-                  ? GEN_PHASE_LABEL[progress.phase] ?? "Reformatting…"
-                  : confirmMissingEvidenceLabel(trunk, pending.values.length)}
-              </button>
+              />
             )}
             <Link
               href="/wiki/drift"

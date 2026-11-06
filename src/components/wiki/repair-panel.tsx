@@ -2,16 +2,13 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Loader2, SearchX, ShieldCheck, Wrench } from "lucide-react";
+import { Check, Loader2, SearchX, Wrench } from "lucide-react";
 import type { RepairCandidate, RefRepair } from "@/lib/drift/repair";
-import {
-  confirmationFor,
-  type CheckoutRemedyRefusal,
-  type MissingEvidenceConfirmation,
-} from "@/lib/wiki/checkout-refusal";
+import type { MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import { applyRepair, proposeRepairs } from "@/lib/wiki/repair-client";
-import { confirmMissingEvidenceLabel, refLabel } from "./vocab";
-import { MissingEvidenceStep } from "./missing-evidence-step";
+import { refLabel } from "./vocab";
+import { MissingEvidenceConfirm } from "./missing-evidence-step";
+import { useConfirmableAction } from "./use-confirmable-action";
 
 const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; cls: string }> = {
   exact: {
@@ -32,10 +29,13 @@ const CONFIDENCE_BADGE: Record<RepairCandidate["confidence"], { label: string; c
   },
 };
 
-/** Where one Reference's repair stands. */
+/**
+ * Where one Reference's repair stands. A `confirm` one waits on the
+ * Missing-evidence step `useConfirmableAction` holds for it.
+ */
 type RepairStatus =
   | { kind: "applied"; locatedAt: string | null }
-  | { kind: "confirm"; candidate: RepairCandidate; refusal: CheckoutRemedyRefusal }
+  | { kind: "confirm"; candidate: RepairCandidate }
   | { kind: "refused"; message: string };
 
 /**
@@ -49,8 +49,8 @@ type RepairStatus =
  * In a Wiki repository accepting a repair also stamps a Location commit
  * (ADR-0059:94), so it can be refused for the checkout's sake. Each refusal
  * shows its own message under the Reference it concerns; an `evidence-missing`
- * one becomes a confirm step, which re-sends exactly the refusal's values and
- * read time with the same proposal, and a second refusal replaces it.
+ * one becomes a confirm step, which re-sends the same proposal with the
+ * confirmation.
  */
 export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: string | null }) {
   const router = useRouter();
@@ -80,6 +80,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
 
   const settle = (refIndex: number, next: RepairStatus) =>
     setStatus((current) => new Map(current).set(refIndex, next));
+  const confirmable = useConfirmableAction<number>();
 
   const accept = async (
     repair: RefRepair,
@@ -98,15 +99,22 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
       });
       switch (outcome.kind) {
         case "applied":
+          confirmable.settle(repair.refIndex, null);
           settle(repair.refIndex, outcome);
           startTransition(() => {
             router.refresh();
           });
           return;
         case "confirm":
-          settle(repair.refIndex, { kind: "confirm", candidate, refusal: outcome.refusal });
+          settle(
+            repair.refIndex,
+            confirmable.settle(repair.refIndex, outcome.refusal)
+              ? { kind: "confirm", candidate }
+              : { kind: "refused", message: outcome.refusal.message },
+          );
           return;
         case "refused":
+          confirmable.settle(repair.refIndex, null);
           settle(repair.refIndex, outcome);
           return;
       }
@@ -146,6 +154,7 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
       </div>
       {state.repairs.map((repair) => {
         const current = status.get(repair.refIndex);
+        const step = confirmable.refusalFor(repair.refIndex);
         return (
           <div key={repair.refIndex} className="text-xs">
             <p className="truncate font-mono" title={refLabel(repair.ref)}>
@@ -167,28 +176,23 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
                   "Anchor updated — re-checking drift…"
                 )}
               </p>
-            ) : current?.kind === "confirm" ? (
-              <div className="mt-2 space-y-2">
-                <MissingEvidenceStep refusal={current.refusal} trunk={trunk} />
+            ) : current?.kind === "confirm" && step ? (
+              <MissingEvidenceConfirm
+                refusal={step}
+                trunk={trunk}
+                onConfirm={() =>
+                  confirmable.confirm(repair.refIndex, (confirmation) =>
+                    void accept(repair, current.candidate, confirmation),
+                  )
+                }
+                disabled={applying !== null}
+                busy={applying !== null}
+                className="flex items-center gap-1.5 rounded border border-current/30 px-2 py-1 text-[11px] font-medium hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
+              >
                 <p className="truncate font-mono opacity-80" title={refLabel(current.candidate.ref)}>
                   → {refLabel(current.candidate.ref)}
                 </p>
-                <button
-                  onClick={() => {
-                    const confirmation = confirmationFor(current.refusal);
-                    if (confirmation) void accept(repair, current.candidate, confirmation);
-                  }}
-                  disabled={applying !== null}
-                  className="flex items-center gap-1.5 rounded border border-current/30 px-2 py-1 text-[11px] font-medium hover:bg-background disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  {applying !== null ? (
-                    <Loader2 className="size-3 animate-spin" />
-                  ) : (
-                    <ShieldCheck className="size-3" />
-                  )}
-                  {confirmMissingEvidenceLabel(trunk, current.refusal.values.length)}
-                </button>
-              </div>
+              </MissingEvidenceConfirm>
             ) : repair.candidates.length === 0 ? (
               <p className="mt-1 flex items-center gap-1.5 opacity-75">
                 <SearchX className="size-3" />

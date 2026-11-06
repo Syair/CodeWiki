@@ -9,7 +9,6 @@ import {
   Loader2,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
 } from "lucide-react";
 import type { GenProgress } from "@/lib/wiki/gen-events";
 import { GEN_PHASE_LABEL } from "./vocab";
@@ -23,17 +22,22 @@ import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
 import { ModalShell } from "./modal-shell";
 import { pageFileLabel } from "@/lib/wiki/page-location";
-import type { RepairAction } from "@/lib/wiki/freshness-verdict";
+import {
+  REPAIR_ACTIONS,
+  type FreshnessVerdict,
+  type RepairAction,
+} from "@/lib/wiki/freshness-verdict";
 import { sameCommit } from "@/lib/wiki/freshness-summary";
-import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
+import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 import {
   confirmationFor,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
 } from "@/lib/wiki/checkout-refusal";
 import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
-import { MissingEvidenceStep } from "./missing-evidence-step";
-import { confirmMissingEvidenceLabel, REPAIR_ACTION_LABEL } from "./vocab";
+import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
+import { REPAIR_ACTION_LABEL } from "./vocab";
+import { useConfirmableAction } from "./use-confirmable-action";
 
 /** The action this dialog puts first. */
 type PrimaryAction = Extract<RepairAction, "refresh" | "regenerate" | "revalidate">;
@@ -71,44 +75,23 @@ type Props = {
   headSha: string | null;
   wikiLocationBase: string;
   /**
-   * The Page's Freshness verdict recommendation; null when it recommends
-   * nothing or no verdict could be computed. The recommended action, when the
-   * dialog can run it, is its primary action; with none, no action leads.
+   * The Page's Freshness verdict (ADR-0041); null when none could be computed,
+   * in which case nothing was judged, so nothing is withheld. The dialog offers
+   * only what the verdict permits: its recommendation, which leads when the
+   * dialog can run it, and its alternates; under a Checkout remedy (ADR-0059)
+   * nothing, except under fetch-then-confirm its human-only actions, since this
+   * dialog is a human's; in a clone that failed the `code.root` check nothing
+   * at all.
    */
-  recommended: RepairAction | null;
-  /**
-   * Every other action the verdict permits. The dialog offers only these and
-   * the recommendation, so it never offers a Refresh the verdict withholds
-   * (a Broken Page, or one with no Stale or an unchecked citation). A caller
-   * with no verdict passes every action, so an unknown never hides one.
-   */
-  alternates: readonly RepairAction[];
-  /**
-   * The verdict's Checkout remedy with its one wording (ADR-0059); null when
-   * none. While set, this checkout cannot judge the Page: the dialog names the
-   * remedy and offers no action that would stamp the Page, except, under
-   * fetch-then-confirm, the {@link humanOnly} ones.
-   */
-  remedy: CheckoutRemedyNotice | null;
-  /**
-   * The verdict's human-only actions (ADR-0059): under fetch-then-confirm, the
-   * stamping actions a human may still take once a fetch in the main checkout
-   * (or through the common dir where there is none) leaves the evidence
-   * missing and they confirm it. This dialog is a human's, so it offers them
-   * live, and each one's `evidence-missing` refusal becomes the confirm step.
-   * Empty on every other branch.
-   */
-  humanOnly: readonly RepairAction[];
-  /** The trunk the Page's evidence is judged against, which a confirmation names; null without one. */
+  verdict: FreshnessVerdict | null;
+  /** The trunk the Page's evidence is judged against, which a confirmation and the remedy name; null without one. */
   trunk: string | null;
   /**
-   * The clone's one `code.root` configuration error (ADR-0059:27), or the
-   * verdict's reason for it; null in the code repository this wiki documents.
-   * While set, nothing here is about the Page's own code, and every stamp
-   * from this clone is refused: the dialog shows the error in place of its
-   * freshness paragraph and offers nothing.
+   * The clone's one `code.root` configuration error (ADR-0059:27); null in the
+   * code repository this wiki documents. Shown in place of the freshness
+   * paragraph when the verdict says the clone failed the check.
    */
-  configurationError: string | null;
+  identityError: string | null;
 };
 
 type LocalAction = "refresh" | "revalidate";
@@ -124,8 +107,6 @@ type LocalState =
    * for a second fetch.
    */
   | { phase: "review"; summary: string; confirmation: MissingEvidenceConfirmation | null }
-  /** An `evidence-missing` refusal a human answers with a confirmation (ADR-0059). */
-  | { phase: "confirm"; action: LocalAction; refusal: CheckoutRemedyRefusal }
   /**
    * The action wrote nothing. `retryable` is false for a Checkout refusal,
    * which every other action here would meet too until the checkout moves.
@@ -163,13 +144,19 @@ export function RegenerateModal({
   revalidated,
   headSha,
   wikiLocationBase,
-  recommended,
-  alternates,
-  remedy,
-  humanOnly,
+  verdict,
   trunk,
-  configurationError,
+  identityError,
 }: Props) {
+  const recommended = verdict?.recommended ?? null;
+  const alternates: readonly RepairAction[] = verdict ? verdict.alternates : REPAIR_ACTIONS;
+  const humanOnly = verdict?.humanOnly ?? [];
+  const remedy: CheckoutRemedyNotice | null = verdict?.remedy
+    ? remedyNotice(verdict.remedy, trunk)
+    : null;
+  // The one configuration error when the placement named it, else the
+  // verdict's reason for it.
+  const configurationError = verdict?.wrongRepository ? (identityError ?? verdict.reason) : null;
   const router = useRouter();
   const [, startTransition] = useTransition();
   const {
@@ -196,6 +183,9 @@ export function RegenerateModal({
       (snapshot.phase === "running" || snapshot.phase === "cancelling"),
   });
   const [local, setLocal] = useState<LocalState>({ phase: "idle" });
+  // The `evidence-missing` refusal of a refresh or Revalidation a human
+  // answers next (ADR-0059); a rebuild's is read off the generation run.
+  const confirmable = useConfirmableAction<LocalAction>();
   const abortRef = useRef<AbortController | null>(null);
 
   const localRunning = local.phase === "running";
@@ -203,6 +193,7 @@ export function RegenerateModal({
 
   const resetAll = () => {
     setLocal({ phase: "idle" });
+    confirmable.reset();
     resetGeneration();
   };
 
@@ -236,7 +227,9 @@ export function RegenerateModal({
       abort.signal,
     );
     abortRef.current = null;
-    if (result.status === "updated") {
+    if (confirmable.settle("refresh", result.status === "needs-checkout-remedy" ? refusalOf(result) : null)) {
+      setLocal({ phase: "idle" });
+    } else if (result.status === "updated") {
       setLocal({
         phase: "done",
         message: `Refreshed ${result.editsApplied} localized edit${result.editsApplied === 1 ? "" : "s"} in ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.`,
@@ -249,8 +242,6 @@ export function RegenerateModal({
           "The refresh Agent believes the existing Page remains accurate.",
         confirmation: confirmation ?? null,
       });
-    } else if (result.status === "needs-checkout-remedy" && confirmationFor(result)) {
-      setLocal({ phase: "confirm", action: "refresh", refusal: refusalOf(result) });
     } else {
       setLocal({
         phase: "error",
@@ -266,17 +257,17 @@ export function RegenerateModal({
     const abort = new AbortController();
     abortRef.current = abort;
     setLocal({ phase: "running", action: "revalidate" });
-    const result = confirmation
-      ? await runPageRevalidation(slug, abort.signal, confirmation)
-      : await runPageRevalidation(slug, abort.signal);
+    const result = await runPageRevalidation(slug, abort.signal, confirmation);
     abortRef.current = null;
-    if (result.status === "revalidated") {
+    if (
+      confirmable.settle("revalidate", result.status === "needs-checkout-remedy" ? refusalOf(result) : null)
+    ) {
+      setLocal({ phase: "idle" });
+    } else if (result.status === "revalidated") {
       setLocal({
         phase: "done",
         message: `Revalidated at ${result.verifiedAtSha}${result.sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
       });
-    } else if (result.status === "needs-checkout-remedy" && confirmationFor(result)) {
-      setLocal({ phase: "confirm", action: "revalidate", refusal: refusalOf(result) });
     } else {
       setLocal({
         phase: "error",
@@ -313,7 +304,21 @@ export function RegenerateModal({
     progress.phase !== "error";
   const generationDone = progress.phase === "done";
   const generationError = progress.phase === "error";
-  const showingConfirm = local.phase === "idle" && !generationActive;
+  // The refusal a human answers next, whichever action met it: a local one's
+  // from its result, a rebuild's from the generation run's progress. A second
+  // refusal replaces the first, read time and all.
+  const rebuildRefusal =
+    generationError && progress.refusal && confirmationFor(progress.refusal)
+      ? progress.refusal
+      : null;
+  const [localPending] = [...confirmable.pending];
+  const pending: { action: LocalAction | "regenerate"; refusal: CheckoutRemedyRefusal } | null =
+    rebuildRefusal
+      ? { action: "regenerate", refusal: rebuildRefusal }
+      : localPending
+        ? { action: localPending[0], refusal: localPending[1] }
+        : null;
+  const showingConfirm = local.phase === "idle" && !generationActive && pending === null;
   // One commit however each side abbreviates it: HEAD arrives at the basis
   // label's length, an anchor at whatever length it was stamped.
   const shaChanged = !!headSha && !sameCommit(headSha, anchorSha);
@@ -337,35 +342,18 @@ export function RegenerateModal({
   const refreshOffered = permits("refresh");
   const canRunAgent = !!agentId && availableAgents.length > 0;
 
-  // The refusal a human answers next, whichever action met it: a local one's
-  // from its result, a rebuild's from the generation run's progress. A second
-  // refusal replaces the first, read time and all.
-  const rebuildRefusal =
-    generationError && progress.refusal && confirmationFor(progress.refusal)
-      ? progress.refusal
-      : null;
-  const pending: { action: LocalAction | "regenerate"; refusal: CheckoutRemedyRefusal } | null =
-    local.phase === "confirm"
-      ? { action: local.action, refusal: local.refusal }
-      : rebuildRefusal
-        ? { action: "regenerate", refusal: rebuildRefusal }
-        : null;
   const confirmNeedsAgent = pending !== null && pending.action !== "revalidate";
 
   const confirm = () => {
-    const confirmation = pending ? confirmationFor(pending.refusal) : null;
-    if (!pending || !confirmation) return;
-    switch (pending.action) {
-      case "refresh":
-        void refresh(confirmation);
-        return;
-      case "revalidate":
-        void revalidate(confirmation);
-        return;
-      case "regenerate":
-        rebuild(confirmation);
-        return;
+    if (!pending) return;
+    if (pending.action === "regenerate") {
+      const confirmation = confirmationFor(pending.refusal);
+      if (confirmation) rebuild(confirmation);
+      return;
     }
+    confirmable.confirm(pending.action, (confirmation) =>
+      void (pending.action === "refresh" ? refresh(confirmation) : revalidate(confirmation)),
+    );
   };
 
   const footerStatus = footerStatusFor({
@@ -445,14 +433,13 @@ export function RegenerateModal({
               >
                 Close
               </button>
-              <button
-                onClick={confirm}
+              <MissingEvidenceConfirmButton
+                refusal={pending.refusal}
+                trunk={trunk}
+                onConfirm={confirm}
                 disabled={confirmNeedsAgent && !canRunAgent}
                 className={PRIMARY_BUTTON}
-              >
-                <ShieldCheck className="size-3" />
-                {confirmMissingEvidenceLabel(trunk, pending.refusal.values.length)}
-              </button>
+              />
             </>
           )}
 
@@ -716,8 +703,6 @@ function footerStatusFor({
         : "Recapturing current evidence without generation…",
     done: (s) => (s.phase === "done" ? s.message : null),
     review: () => "Agent proposed unchanged; your explicit confirmation is required.",
-    // Answered above: a confirm phase is always pending.
-    confirm: () => "Nothing was written. The write waits on your confirmation.",
     error: () => "Freshness action did not write the Page.",
   };
   if (local.phase !== "idle") return localStatus[local.phase](local);
