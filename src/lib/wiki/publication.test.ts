@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
-import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { GIT_TIMED_OUT } from "@/lib/git-internal";
@@ -14,14 +14,19 @@ import { applyPolicyWrites } from "./policy";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 import { PageRevisionConflict } from "./publication-errors";
+import type { RoutingMap } from "./routing-map";
 import {
+  checkDraftAcceptance,
+  openWikiTransaction,
   prepare,
   prepareStructural,
   preparedAttestation,
   publish,
   resolveAnchor,
   PUBLICATION_POLICY,
+  type AcceptanceRules,
   type PageIdentity,
+  type PreparedPage,
   type PublicationIntent,
   type PublicationIntentKind,
 } from "./publication";
@@ -49,13 +54,13 @@ const draft = (input: {
 }) =>
   [
     "---",
-    `title: ${input.title ?? "Login flow"}`,
+    `title: ${input.title ?? "Login handling"}`,
     `type: ${input.type ?? "module"}`,
     ...Object.entries(input.extra ?? {}).map(([k, v]) => `${k}: ${v}`),
     "references: []",
     "---",
     "",
-    `# ${input.title ?? "Login flow"}`,
+    `# ${input.title ?? "Login handling"}`,
     "",
     input.body ?? "Prose that is long enough to read as a real page.",
     "",
@@ -92,14 +97,14 @@ describe("Publication", () => {
   ) => prepare({ intent, source, cwd, wikiDir, git, authority: "human", prior: null, ...overrides });
 
   /**
-   * An update of the Page at `login-flow` whose bytes on disk are `source`
+   * An update of the Page at `login-handling` whose bytes on disk are `source`
    * itself, the candidate's own starting point (ADR-0059, Monotone capture).
    */
   const updated = async (
     intent: PublicationIntent,
     source: string,
     overrides: Partial<Parameters<typeof prepare>[0]> = {},
-  ) => prepared(intent, source, { slug: "login-flow", prior: source, ...overrides });
+  ) => prepared(intent, source, { slug: "login-handling", prior: source, ...overrides });
 
   const frontmatterOf = (source: string) => splitPage(source)!.frontmatter;
   const rawOf = (source: string) => splitPage(source)!.data;
@@ -116,36 +121,58 @@ describe("Publication", () => {
         capture: string,
         verified: string,
         gate: boolean,
+        accept: string,
         rebuild: string,
         stampsLocation: boolean,
       ]
     > = {
-      generate: [true, "lenient", "clear", true, "best-effort", false],
-      "regen-in-place": [true, "lenient", "clear", true, "best-effort", false],
-      "direct-create": [true, "lenient", "clear", true, "best-effort", false],
-      "direct-update": [true, "lenient", "clear", true, "best-effort", false],
-      refresh: [true, "strict", "clear", true, "best-effort", false],
-      revalidate: [true, "strict", "stamp", true, "best-effort", false],
-      "repair-anchor": [false, "none", "preserve", false, "awaited", true],
-      "link-rebind": [false, "none", "preserve", true, "best-effort", false],
-      "area-jurisdiction": [true, "lenient", "clear", true, "best-effort", false],
-      "category-create": [true, "none", "clear", true, "best-effort", false],
-      "structural-move": [false, "none", "preserve", false, "awaited", false],
+      generate: [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
+      "regen-in-place": [true, "lenient", "clear", true, "TCSXW first", "best-effort", false],
+      reformat: [true, "lenient", "clear", true, "CSXW first", "best-effort", false],
+      "direct-create": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
+      "direct-update": [true, "lenient", "clear", true, "TCSXW accumulate", "best-effort", false],
+      refresh: [true, "strict", "clear", true, "CX accumulate", "best-effort", false],
+      revalidate: [true, "strict", "stamp", true, "CX accumulate", "best-effort", false],
+      "repair-anchor": [false, "none", "preserve", false, "", "awaited", true],
+      "link-rebind": [false, "none", "preserve", true, "", "best-effort", false],
+      "area-jurisdiction": [true, "lenient", "clear", true, "", "awaited", false],
+      "category-create": [true, "none", "clear", true, "", "awaited", false],
+      "structural-move": [false, "none", "preserve", false, "", "awaited", false],
+    };
+
+    /** A row's authoring rules, spelled as letters, then its error mode. */
+    const rulesOf = (rules: AcceptanceRules): string => {
+      const letters =
+        (rules.title ? "T" : "") +
+        (rules.completeness ? "C" : "") +
+        (rules.structure ? "S" : "") +
+        (rules.crossLinks ? "X" : "") +
+        (rules.codeWrappedCitations ? "W" : "");
+      return letters ? `${letters} ${rules.errors}` : "";
     };
 
     it.each(Object.entries(EXPECTED))(
       "%s",
-      (kind, [capturesAnchor, capture, verified, gate, rebuild, stampsLocation]) => {
-        expect(PUBLICATION_POLICY[kind as PublicationIntentKind]).toEqual({
+      (kind, [capturesAnchor, capture, verified, gate, accept, rebuild, stampsLocation]) => {
+        const { accept: rules, ...policy } = PUBLICATION_POLICY[kind as PublicationIntentKind];
+        expect({ ...policy, accept: rulesOf(rules) }).toEqual({
           capturesAnchor,
           capture,
           verified,
           gate,
+          accept,
           rebuild,
           stampsLocation,
         });
       },
     );
+
+    it("only holds a gated intent to authoring rules", () => {
+      // The rules sit on top of the renderability gate, never in place of it.
+      for (const [kind, policy] of Object.entries(PUBLICATION_POLICY)) {
+        if (rulesOf(policy.accept)) expect(policy.gate, kind).toBe(true);
+      }
+    });
 
     it("covers every intent kind exactly once", () => {
       expect(Object.keys(PUBLICATION_POLICY).sort()).toEqual(
@@ -366,7 +393,7 @@ describe("Publication", () => {
 
     describe("leaves the wiki's own files out of the clean check (ADR-0059:149)", () => {
       /**
-       * Revalidate the Page at `login-flow` in a clone whose `dirtyFiles` are
+       * Revalidate the Page at `login-handling` in a clone whose `dirtyFiles` are
        * `dirty`, returning whether the attestation vouched the source clean.
        * The Page's evidence is HEAD itself, which every shape accepts: a Wiki
        * repository refuses a value its clone lacks.
@@ -391,7 +418,7 @@ describe("Publication", () => {
       it("in-repo, a dirty Page under the wiki dir leaves the source clean", async () => {
         // The Page being revalidated, and the Routing map a write rebuilds.
         const { clean, page } = await sourceCleanWith([
-          ".codewiki/login-flow.mdx",
+          ".codewiki/login-handling.mdx",
           ".codewiki/index.json",
         ]);
         expect(clean).toBe(true);
@@ -402,7 +429,7 @@ describe("Publication", () => {
       it("in-repo, a dirty path anywhere else is still unclean", async () => {
         for (const dirty of [
           ["src/login.ts"],
-          [".codewiki/login-flow.mdx", "src/login.ts"],
+          [".codewiki/login-handling.mdx", "src/login.ts"],
           // Sharing the wiki dir's name or prefix is not being beneath it.
           [".codewiki-notes/todo.md"],
           ["docs/.codewiki/page.mdx"],
@@ -420,15 +447,15 @@ describe("Publication", () => {
         await mkdir(appWiki, { recursive: true });
         const at = { cwd: app, wikiDir: appWiki };
 
-        expect((await sourceCleanWith(["app/.codewiki/login-flow.mdx"], {}, at)).clean).toBe(true);
-        expect((await sourceCleanWith([".codewiki/login-flow.mdx"], {}, at)).clean).toBe(false);
+        expect((await sourceCleanWith(["app/.codewiki/login-handling.mdx"], {}, at)).clean).toBe(true);
+        expect((await sourceCleanWith([".codewiki/login-handling.mdx"], {}, at)).clean).toBe(false);
       });
 
       it("folds case where the filesystem does: git prints the index's spelling", async () => {
         // The wiki dir on disk is `.codewiki`; an index that added its Pages
         // under another case prints `.CodeWiki`, one directory on a volume
         // that folds case and two where none does.
-        const { clean } = await sourceCleanWith([".CodeWiki/login-flow.mdx"]);
+        const { clean } = await sourceCleanWith([".CodeWiki/login-handling.mdx"]);
         expect(clean).toBe(process.platform === "win32" || process.platform === "darwin");
       });
 
@@ -453,7 +480,7 @@ describe("Publication", () => {
         // Pages C still tracks under an ignored wiki dir (added before the
         // rule, or forced) show in its diff. Only the in-repo shape and a
         // gitlink leave a root out, never the wiki dir's path as such.
-        const { clean, page } = await sourceCleanWith([".codewiki/login-flow.mdx"], {
+        const { clean, page } = await sourceCleanWith([".codewiki/login-handling.mdx"], {
           ignored: [".codewiki/"],
         });
         expect(page.policyWrites.codeRoot).toBeDefined();
@@ -1001,7 +1028,7 @@ describe("Publication", () => {
       [
         "---",
         `id: ${IDENTITY.id}`,
-        "title: Login flow",
+        "title: Login handling",
         "type: module",
         `generated_at_sha: ${anchor}`,
         `verified_at_sha: ${anchor}`,
@@ -1018,7 +1045,7 @@ describe("Publication", () => {
         ...(located.second ? [`    located_at: ${located.second}`] : []),
         "---",
         "",
-        "# Login flow",
+        "# Login handling",
         "",
         "Prose that is long enough to read as a real page.",
         "",
@@ -1151,7 +1178,7 @@ describe("Publication", () => {
       const flat = createFakeGit({});
       const prior = onDisk("old1234");
 
-      const noPrior = await prepared(repair, repaired(prior), { slug: "login-flow", git: flat });
+      const noPrior = await prepared(repair, repaired(prior), { slug: "login-handling", git: flat });
       expect(noPrior).toMatchObject({ ok: false, code: "invalid" });
       if (!noPrior.ok) expect(noPrior.errors[0]).toContain("No on-disk prior");
 
@@ -1221,7 +1248,7 @@ describe("Publication", () => {
 
       const written = await publish(result.page, { wikiDir, context: "test" });
 
-      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      expect(await readFile(written.path, "utf8")).toContain("title: Login handling");
       expect(JSON.parse(await readFile(policyFile(), "utf8"))).toEqual({
         freshness: { lag: 12 },
         trunk: "main",
@@ -1259,7 +1286,7 @@ describe("Publication", () => {
       if (!minted.ok) return;
       const carried = await prepared(
         { kind: "generate", identity: { ...IDENTITY, id: "01CARRIED" } },
-        draft({ title: "Session flow" }),
+        draft({ title: "Session handling" }),
         { anchor: minted.anchor, authority: "unattended" },
       );
       expect(carried.ok && carried.page.policyWrites).toEqual({});
@@ -1276,7 +1303,7 @@ describe("Publication", () => {
 
       const written = await publish(result.page, { wikiDir: fresh, context: "test" });
 
-      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      expect(await readFile(written.path, "utf8")).toContain("title: Login handling");
       await expect(readFile(join(fresh, "policy.json"), "utf8")).rejects.toMatchObject({
         code: "ENOENT",
       });
@@ -1353,7 +1380,7 @@ describe("Publication", () => {
 
       const source = [
         "---",
-        "title: Login flow",
+        "title: Login handling",
         "type: module",
         "references:",
         "  - kind: symbol",
@@ -1361,7 +1388,7 @@ describe("Publication", () => {
         "    symbol: login",
         "---",
         "",
-        "# Login flow",
+        "# Login handling",
         "",
         'Prose citing <Citation path="src/login.ts" symbol="login" /> the handler.',
         "",
@@ -1381,14 +1408,14 @@ describe("Publication", () => {
     it("tolerates an unresolvable citation under a lenient intent", async () => {
       const source = [
         "---",
-        "title: Login flow",
+        "title: Login handling",
         "type: module",
         "references:",
         "  - kind: file",
         "    path: src/gone.ts",
         "---",
         "",
-        "# Login flow",
+        "# Login handling",
         "",
         "Prose about a file that is not there.",
         "",
@@ -1404,7 +1431,7 @@ describe("Publication", () => {
     it("refuses that same citation under a strict intent", async () => {
       const source = [
         "---",
-        "title: Login flow",
+        "title: Login handling",
         "type: module",
         "generated_at_sha: old1234",
         "references:",
@@ -1412,7 +1439,7 @@ describe("Publication", () => {
         "    path: src/gone.ts",
         "---",
         "",
-        "# Login flow",
+        "# Login handling",
         "",
         "Prose about a file that is not there.",
         "",
@@ -1458,6 +1485,163 @@ describe("Publication", () => {
 
   /* ---------------------------------------------------------------------- */
 
+  describe("each intent's authoring rules (ADR-0047)", () => {
+    const wall = "Prose that runs on. ".repeat(40).trim();
+
+    it("holds a generated Page to the structure rule, and a localized refresh not", async () => {
+      const generated = await prepared({ kind: "generate", identity: IDENTITY }, draft({ body: wall }));
+      expect(generated).toMatchObject({ ok: false, code: "invalid" });
+      expect(!generated.ok && generated.errors.join(" ")).toMatch(/split it into 2–4 sentence paragraphs/);
+
+      // A Page that predates the rule is refreshed as it stands.
+      const refreshed = await updated(
+        { kind: "refresh", generatedBy: { agent_id: "fake", version: "1.0" } },
+        draft({ body: wall }),
+      );
+      expect(refreshed.ok).toBe(true);
+    });
+
+    it("holds a regeneration to the title rule, and a reformat not", async () => {
+      const source = draft({ title: "How login works" });
+      await writeFile(join(wikiDir, "login-handling.mdx"), source, "utf8");
+      const regen = await updated({ kind: "regen-in-place", identity: IDENTITY }, source);
+      expect(regen).toMatchObject({ ok: false, code: "invalid" });
+      expect(!regen.ok && regen.errors[0]).toMatch(/process word/);
+
+      const reformat = await updated({ kind: "reformat", identity: IDENTITY }, source);
+      expect(reformat.ok).toBe(true);
+    });
+
+    it("stops a generated Page at its first failing rule, and names every one for a Direct author", async () => {
+      const source = draft({ title: "How login works", body: `${wall}\n\n## Empty` });
+      const generated = await prepared({ kind: "generate", identity: IDENTITY }, source);
+      expect(!generated.ok && generated.errors).toEqual([expect.stringMatching(/process word/)]);
+
+      const direct = await prepared({ kind: "direct-create", id: "01DIRECT", parent: null }, source);
+      expect(!direct.ok && direct.errors).toEqual([
+        expect.stringMatching(/process word/),
+        expect.stringMatching(/has no content/),
+        expect.stringMatching(/ends with the heading/),
+        expect.stringMatching(/split it into 2–4 sentence paragraphs/),
+      ]);
+    });
+
+    it("refuses a CrossLink nothing resolves, unless it names a Page landing beside this one", async () => {
+      const source = draft({ body: 'See <CrossLink page="Session storage" /> for the rest.' });
+      const alone = await prepared({ kind: "generate", identity: IDENTITY }, source);
+      expect(!alone.ok && alone.errors).toEqual([
+        'CrossLink target "Session storage" does not resolve to an existing or approved Page.',
+      ]);
+
+      const beside = await prepared({ kind: "generate", identity: IDENTITY }, source, {
+        knownPageTitles: ["Session storage"],
+      });
+      expect(beside.ok).toBe(true);
+    });
+
+    it("refuses a backticked Citation of a real file", async () => {
+      await mkdir(join(cwd, "src"), { recursive: true });
+      await writeFile(join(cwd, "src/login.ts"), "export function login() {}\n");
+      const result = await prepared(
+        { kind: "generate", identity: IDENTITY },
+        draft({ body: 'Login starts at `<Citation path="src/login.ts" symbol="login" />`.' }),
+      );
+      expect(!result.ok && result.errors[0]).toMatch(/Remove the backticks to cite src\/login\.ts/);
+    });
+
+    it("leaves a draft's CrossLinks to prepare when it has no map yet", async () => {
+      const body = 'See <CrossLink page="Session storage" />.\n';
+      await expect(
+        checkDraftAcceptance("direct-update", body, { cwd, title: "Login handling" }),
+      ).resolves.toEqual([]);
+      await expect(
+        checkDraftAcceptance("direct-create", body, {
+          cwd,
+          title: "Login handling",
+          map: { version: 5, pages: [], byFile: {}, bySymbol: {} } as unknown as RoutingMap,
+        }),
+      ).resolves.toEqual([
+        'CrossLink target "Session storage" does not resolve to an existing or approved Page.',
+      ]);
+    });
+  });
+
+  describe("the wiki transaction", () => {
+    const create = async (title: string, id = `01${title.toUpperCase().replace(/\W/g, "")}`) => {
+      const result = await prepared({ kind: "generate", identity: { ...IDENTITY, id } }, draft({ title }));
+      if (!result.ok) throw new Error(result.errors.join("; "));
+      return result.page;
+    };
+    const pageFiles = async () => (await readdir(wikiDir)).filter((name) => name.endsWith(".mdx")).sort();
+    /** A rebuild that cannot write: `index.json` is a directory. */
+    const breakTheMap = () => mkdir(join(wikiDir, "index.json"), { recursive: true });
+
+    it("lands a flush without rebuilding, and rebuilds once on commit", async () => {
+      const transaction = openWikiTransaction(wikiDir, { context: "test" });
+      transaction.write(await create("Alpha"));
+      const flushed = await transaction.flush();
+      expect(flushed.written.map((page) => page.slug)).toEqual(["alpha"]);
+      await expect(readFile(join(wikiDir, "index.json"), "utf8")).rejects.toMatchObject({ code: "ENOENT" });
+
+      transaction.write(await create("Beta"));
+      const { written, map } = await transaction.commit();
+      expect(written.map((page) => page.slug)).toEqual(["beta"]);
+      expect(map?.pages.map((entry) => entry.slug)).toEqual(["alpha", "beta"]);
+      expect(await pageFiles()).toEqual(["alpha.mdx", "beta.mdx"]);
+      expect(() => transaction.write({} as PreparedPage)).toThrow(/already committed/);
+    });
+
+    it("lets one of two concurrent claims of a title win the slug, and suffixes the other", async () => {
+      const [first, second] = await Promise.all([
+        publish(await create("Alpha", "01FIRST"), { wikiDir, context: "test" }),
+        publish(await create("Alpha", "01SECOND"), { wikiDir, context: "test" }),
+      ]);
+      expect([first.slug, second.slug].sort()).toEqual(["alpha", "alpha-2"]);
+      // No staging file is left behind.
+      expect((await readdir(wikiDir)).filter((name) => name.includes(".mdx")).sort()).toEqual([
+        "alpha-2.mdx",
+        "alpha.mdx",
+      ]);
+    });
+
+    it("reports which removals found a Page, and refuses a slug that is not one before touching disk", async () => {
+      await publish(await create("Alpha"), { wikiDir, context: "test" });
+      const outside = join(cwd, "outside.mdx");
+      await writeFile(outside, "not a page", "utf8");
+
+      const transaction = openWikiTransaction(wikiDir, { context: "test" });
+      expect(() => transaction.delete("../outside")).toThrow(/Invalid slug/);
+      expect(() => transaction.delete("graph")).toThrow(/Invalid slug/);
+      transaction.delete("alpha");
+      transaction.delete("never-existed");
+      const { removed, map } = await transaction.commit();
+
+      expect(removed).toEqual([true, false]);
+      expect(map?.pages).toEqual([]);
+      expect(await readFile(outside, "utf8")).toBe("not a page");
+    });
+
+    it("reports a failed rebuild after a content write, and fails a commit that removed a Page", async () => {
+      const warn = vi.spyOn(console, "error").mockImplementation(() => {});
+      const page = await create("Alpha");
+      await breakTheMap();
+      const failures: string[] = [];
+      const content = await publish(page, {
+        wikiDir,
+        context: "test",
+        onRebuildFailure: (message) => failures.push(message),
+      });
+      expect(content.slug).toBe("alpha");
+      expect(failures).toHaveLength(1);
+
+      const removal = openWikiTransaction(wikiDir, { context: "test" });
+      removal.delete("alpha");
+      await expect(removal.commit()).rejects.toThrow();
+      expect(await pageFiles()).toEqual([]);
+      warn.mockRestore();
+    });
+  });
+
   describe("acceptance cannot be forged", () => {
     it("refuses a copy of a prepared Page carrying different bytes", async () => {
       // The type brand survives an object spread, so the copy below typechecks
@@ -1471,7 +1655,7 @@ describe("Publication", () => {
       await expect(
         publish(forged, { wikiDir, context: "forgery test" }),
       ).rejects.toThrow(/did not come from Publication/);
-      await expect(readFile(join(wikiDir, "login-flow.mdx"), "utf8")).rejects.toMatchObject({
+      await expect(readFile(join(wikiDir, "login-handling.mdx"), "utf8")).rejects.toMatchObject({
         code: "ENOENT",
       });
     });
@@ -1485,8 +1669,8 @@ describe("Publication", () => {
 
       const written = await publish(result.page, { wikiDir, context: "test" });
 
-      expect(written.slug).toBe("login-flow");
-      expect(await readFile(written.path, "utf8")).toContain("title: Login flow");
+      expect(written.slug).toBe("login-handling");
+      expect(await readFile(written.path, "utf8")).toContain("title: Login handling");
       const map = JSON.parse(await readFile(join(wikiDir, "index.json"), "utf8"));
       expect(map.pages).toHaveLength(1);
     });
@@ -1503,7 +1687,7 @@ describe("Publication", () => {
       if (!second.ok) throw new Error("fixture");
       const written = await publish(second.page, { wikiDir, context: "test" });
 
-      expect(written.slug).toBe("login-flow-2");
+      expect(written.slug).toBe("login-handling-2");
     });
 
     it("overwrites in place when the intent carries a slug", async () => {
@@ -1514,32 +1698,15 @@ describe("Publication", () => {
       const again = await prepared(
         { kind: "regen-in-place", identity: IDENTITY },
         draft({ body: "Replacement prose for the very same Page." }),
-        { slug: "login-flow", prior: await readFile(join(wikiDir, "login-flow.mdx"), "utf8") },
+        { slug: "login-handling", prior: await readFile(join(wikiDir, "login-handling.mdx"), "utf8") },
       );
       if (!again.ok) throw new Error("fixture");
       const written = await publish(again.page, { wikiDir, context: "test" });
 
-      expect(written.slug).toBe("login-flow");
+      expect(written.slug).toBe("login-handling");
       expect(await readFile(written.path, "utf8")).toContain("Replacement prose");
       const map = JSON.parse(await readFile(join(wikiDir, "index.json"), "utf8"));
       expect(map.pages).toHaveLength(1);
-    });
-
-    it("leaves the map to an outer commit when a batch owns publication", async () => {
-      const result = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
-      if (!result.ok) throw new Error("fixture");
-
-      await publish(result.page, {
-        wikiDir,
-        context: "test",
-        rebuildRoutingMap: false,
-      });
-
-      await expect(readFile(join(wikiDir, "index.json"), "utf8")).rejects.toMatchObject({
-        code: "ENOENT",
-      });
-      // The hygiene is not the batch's to defer: each member write keeps it.
-      expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
     });
 
     it("waits out a writer holding the lock past a plain write's wait, never writing unlocked", async () => {
@@ -1555,11 +1722,11 @@ describe("Publication", () => {
       });
       await pastPlainWriteWait();
       expect(settled).toBe(false);
-      await expect(readFile(join(wikiDir, "login-flow.mdx"), "utf8")).rejects.toMatchObject({
+      await expect(readFile(join(wikiDir, "login-handling.mdx"), "utf8")).rejects.toMatchObject({
         code: "ENOENT",
       });
       await release();
-      expect((await publishing).slug).toBe("login-flow");
+      expect((await publishing).slug).toBe("login-handling");
     });
 
     it("keeps the wiki dir's git hygiene on every write, without dropping user lines", async () => {
@@ -1578,7 +1745,7 @@ describe("Publication", () => {
       const again = await prepared(
         { kind: "regen-in-place", identity: IDENTITY },
         draft({ body: "Replacement prose for the very same Page." }),
-        { slug: "login-flow", prior: await readFile(join(wikiDir, "login-flow.mdx"), "utf8") },
+        { slug: "login-handling", prior: await readFile(join(wikiDir, "login-handling.mdx"), "utf8") },
       );
       if (!again.ok) throw new Error("fixture");
       await publish(again.page, { wikiDir, context: "test" });
@@ -1617,7 +1784,7 @@ describe("Publication", () => {
       [
         "---",
         `id: ${IDENTITY.id}`,
-        "title: Login flow",
+        "title: Login handling",
         "type: module",
         `generated_at_sha: ${stamps.generated}`,
         "references:",
@@ -1626,7 +1793,7 @@ describe("Publication", () => {
         ...(stamps.located ? [`    located_at: ${stamps.located}`] : []),
         "---",
         "",
-        "# Login flow",
+        "# Login handling",
         "",
         "Prose that is long enough to read as a real page.",
         "",
@@ -1648,7 +1815,7 @@ describe("Publication", () => {
       for (const intent of UPDATES) {
         _resetPlacementMemoForTests();
         const result = await prepared(intent, candidate, {
-          slug: "login-flow",
+          slug: "login-handling",
           prior,
           git: behind(),
         });
@@ -1672,7 +1839,7 @@ describe("Publication", () => {
       const result = await prepared(
         { kind: "direct-update", id: IDENTITY.id },
         onDisk({ generated: c1.slice(0, 12), located: c2 }),
-        { slug: "login-flow", prior: onDisk({ generated: c1.slice(0, 12) }), git: behind() },
+        { slug: "login-handling", prior: onDisk({ generated: c1.slice(0, 12) }), git: behind() },
       );
       expect(result.ok).toBe(true);
       if (!result.ok) return;
@@ -1686,7 +1853,7 @@ describe("Publication", () => {
         { kind: "direct-update", id: IDENTITY.id },
         draft({ extra: { id: IDENTITY.id } }),
         {
-          slug: "login-flow",
+          slug: "login-handling",
           prior: onDisk({ generated: c1.slice(0, 12), located: stranger }),
           git: behind({ ignored: [".codewiki/"] }),
           now: () => new Date(1_790_000_001_500),
@@ -1711,7 +1878,7 @@ describe("Publication", () => {
       const refused = await prepared(
         { kind: "direct-update", id: IDENTITY.id },
         draft({ extra: { id: IDENTITY.id } }),
-        { slug: "login-flow", prior: fenceless, git: behind() },
+        { slug: "login-handling", prior: fenceless, git: behind() },
       );
       expect(refused).toMatchObject({ ok: false, code: "checkout-behind", refusal: { values: [c2] } });
 
@@ -1719,7 +1886,7 @@ describe("Publication", () => {
       const prose = await prepared(
         { kind: "direct-update", id: IDENTITY.id },
         draft({ extra: { id: IDENTITY.id } }),
-        { slug: "login-flow", prior: "# Someone replaced the whole Page\n", git: behind() },
+        { slug: "login-handling", prior: "# Someone replaced the whole Page\n", git: behind() },
       );
       expect(prose.ok).toBe(true);
     });
@@ -1729,7 +1896,7 @@ describe("Publication", () => {
       // anchor-unavailable instead.
       for (const intent of UPDATES) {
         const result = await prepared(intent, draft({ extra: { id: IDENTITY.id } }), {
-          slug: "login-flow",
+          slug: "login-handling",
           prior: null,
           git: createFakeGit({}),
         });
@@ -1776,7 +1943,7 @@ describe("Publication", () => {
         const result = await prepared(
           intent,
           page,
-          creates ? {} : { slug: "login-flow", prior: page },
+          creates ? {} : { slug: "login-handling", prior: page },
         );
         expect(result.ok, intent.kind).toBe(true);
         if (result.ok) expect(located(result.page.source), intent.kind).toBeUndefined();
@@ -1789,7 +1956,7 @@ describe("Publication", () => {
         { kind: "repair-anchor", refIndex: 0 },
       ];
       for (const intent of carries) {
-        const result = await prepared(intent, page, { slug: "login-flow", prior: page });
+        const result = await prepared(intent, page, { slug: "login-handling", prior: page });
         expect(result.ok, intent.kind).toBe(true);
         if (result.ok) expect(located(result.page.source), intent.kind).toBe(head);
       }
@@ -1809,7 +1976,7 @@ describe("Publication", () => {
         const existing = draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } });
         for (const intent of rewrites) {
           const result = await prepared(intent, existing, {
-            slug: "login-flow",
+            slug: "login-handling",
             prior: existing,
             authority: "unattended",
             git: createFakeGit({}),
@@ -1819,7 +1986,7 @@ describe("Publication", () => {
         }
         // The same writes by a person are judged, not forbidden.
         for (const intent of rewrites) {
-          const result = await prepared(intent, existing, { slug: "login-flow", prior: existing });
+          const result = await prepared(intent, existing, { slug: "login-handling", prior: existing });
           expect(result.ok, intent.kind).toBe(true);
         }
       });
@@ -1846,7 +2013,7 @@ describe("Publication", () => {
           { kind: "refresh", generatedBy: { agent_id: "fake", version: "1.0" } },
           draft({ extra: { id: IDENTITY.id, generated_at_sha: "old1234" } }),
           {
-            slug: "login-flow",
+            slug: "login-handling",
             prior: draft({ extra: { id: IDENTITY.id } }),
             authority: "unattended",
             git: clean,
@@ -1861,7 +2028,7 @@ describe("Publication", () => {
         await writeFile(join(cwd, "src/session.ts"), "export const session = 1;\n");
         const citing = [
           "---",
-          "title: Login flow",
+          "title: Login handling",
           "type: module",
           "references:",
           "  - kind: file",
@@ -1873,7 +2040,7 @@ describe("Publication", () => {
           "    status: exported",
           "---",
           "",
-          "# Login flow",
+          "# Login handling",
           "",
           "Prose that is long enough to read as a real page.",
           "",
@@ -1923,11 +2090,11 @@ describe("Publication", () => {
         const first = await prepared({ kind: "generate", identity: IDENTITY }, draft({}));
         if (!first.ok) throw new Error("fixture");
         await publish(first.page, { wikiDir, context: "test" });
-        const path = join(wikiDir, "login-flow.mdx");
+        const path = join(wikiDir, "login-handling.mdx");
         const again = await prepared(
           { kind: "regen-in-place", identity: IDENTITY },
           draft({ body: "Replacement prose for the very same Page." }),
-          { slug: "login-flow", prior: await readFile(path, "utf8") },
+          { slug: "login-handling", prior: await readFile(path, "utf8") },
         );
         if (!again.ok) throw new Error("fixture");
         return { path, again: again.page };
@@ -1969,17 +2136,17 @@ describe("Publication", () => {
         const create = await prepared(
           { kind: "category-create", identity: { ...IDENTITY, role: "category" } },
           draft({}),
-          { slug: "login-flow" },
+          { slug: "login-handling" },
         );
         if (!create.ok) throw new Error("fixture");
         expect(create.page.policyWrites).not.toEqual({});
-        const path = join(wikiDir, "login-flow.mdx");
-        const standing = "---\ntitle: Login flow\ntype: not-a-type\n---\n\nA human's Page.\n";
+        const path = join(wikiDir, "login-handling.mdx");
+        const standing = "---\ntitle: Login handling\ntype: not-a-type\n---\n\nA human's Page.\n";
         await writeFile(path, standing, "utf8");
 
         const refused = publish(create.page, { wikiDir, context: "test" });
         await expect(refused).rejects.toBeInstanceOf(PageRevisionConflict);
-        await expect(refused).rejects.toThrow(/A Page already stands at "login-flow"/);
+        await expect(refused).rejects.toThrow(/A Page already stands at "login-handling"/);
         expect(await readFile(path, "utf8")).toBe(standing);
         await expect(readFile(join(wikiDir, "policy.json"), "utf8")).rejects.toMatchObject({
           code: "ENOENT",

@@ -7,7 +7,7 @@ import { type Agent } from "@/lib/agents/agent";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { readPage } from "./read";
 import { WIKI_DIR } from "./layout";
-import { writePage } from "./write";
+import { writePage } from "@/test/page-file";
 import { loadPageDocs } from "./wiki-pages";
 import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";

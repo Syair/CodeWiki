@@ -78,7 +78,7 @@ export type ForestViolation = {
 /**
  * Enforce the always-true structural invariants of the navigation forest and
  * its Category tier (ADR-0032). Pure: a routing map / page set in, the list of
- * violations out (empty ⇒ valid). `commitStructuralChange` runs this over the
+ * violations out (empty ⇒ valid). The structural commit (`withStructuralChange`) runs this over the
  * freshly rebuilt routing map after every structural write and *reports* what it
  * finds (the write has already landed by then; refusal belongs at the op, as
  * applyMerge/applyReparent do for cycles).

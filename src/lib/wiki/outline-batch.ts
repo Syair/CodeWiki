@@ -33,8 +33,9 @@ import {
 } from "@/lib/wiki/outline-state";
 import {
   prepare,
-  publish,
+  type PreparedPage,
   type ResolvedAnchor,
+  type WikiTransaction,
 } from "@/lib/wiki/publication";
 import type { Agent } from "@/lib/agents/agent";
 import { isCancellation } from "@/lib/agents/cancellation";
@@ -44,17 +45,12 @@ import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { categorizationOutcome, runCategorization } from "@/lib/wiki/categorize-run";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
-import { deletePage } from "@/lib/wiki/write";
-import {
-  buildRoutingMap,
-  pageInputsFromDisk,
-  writeRoutingMap,
-} from "@/lib/wiki/routing-map";
+import { buildRoutingMap, pageInputsFromDisk } from "@/lib/wiki/routing-map";
 import { unwrapUnresolvedTitleOnlyCrossLinks } from "@/lib/wiki/crosslinks";
 import {
   commitWikiBatch,
   type CommitWikiBatch,
-  type WikiBatchMutationResult,
+  type WikiBatchMemberResult,
 } from "@/lib/wiki/batch-commit";
 import {
   persistPlanningThroughput,
@@ -128,11 +124,12 @@ async function moveBacklog(
 type PublishedPage = Extract<GenerateResult, { ok: true }>;
 
 /**
- * Reconcile title-only links only after the corresponding batch mutations have
+ * Reconcile title-only links only after the corresponding batch members have
  * landed. The map is built from those actual disk pages, so a failed same-batch
  * target is absent while existing and successful targets remain resolvable.
  * Fresh outline pages are rolled back if any read/rewrite fails; this prevents
- * the caller from marking a partially reconciled batch done.
+ * the caller from marking a partially reconciled batch done. Both land through
+ * the batch's own transaction, so its one rebuild covers them.
  */
 async function reconcileBatchCrossLinks(
   projectPath: string,
@@ -140,9 +137,11 @@ async function reconcileBatchCrossLinks(
   wikiDir: string,
   deferred: readonly DeferredBatchPage[],
   context: {
-    results: readonly WikiBatchMutationResult<PublishedPage>[];
+    results: readonly WikiBatchMemberResult<PublishedPage>[];
+    transaction: WikiTransaction;
   },
 ): Promise<void> {
+  const { transaction } = context;
   const committed = context.results.flatMap((result, index) => {
     if (!result.ok || !result.changed) return [];
     const generated = result.value;
@@ -152,12 +151,14 @@ async function reconcileBatchCrossLinks(
   });
 
   try {
-    // Construct this map only after all mutation functions have returned.  It
-    // therefore contains every successful same-batch Page while excluding a
-    // mutation that failed to publish.  This is intentionally inside the try:
-    // a malformed page or read error must trigger the fresh-page rollback too.
+    // Construct this map only after every member has landed.  It therefore
+    // contains every successful same-batch Page while excluding a member
+    // that failed to land.  This is intentionally inside the try: a
+    // malformed page or read error must trigger the fresh-page rollback too.
     const map = buildRoutingMap(await pageInputsFromDisk(wikiDir));
     const docs = await loadPageDocs(wikiDir);
+    const rebinds: PreparedPage[] = [];
+    const reports: Array<{ pageId: string; line: string }> = [];
     for (const { generated, page } of committed) {
       const doc = docs.find((candidate) => candidate.slug === generated.slug);
       if (!doc) {
@@ -168,8 +169,7 @@ async function reconcileBatchCrossLinks(
       const next = unwrapUnresolvedTitleOnlyCrossLinks(doc.body, map);
       if (next.removed > 0) {
         // Unwrapping a dangling link is a body edit like any other, so it is
-        // accepted rather than written straight to disk (ADR-0047). The batch
-        // owns the one map rebuild that follows all of its writes.
+        // accepted rather than written straight to disk (ADR-0047).
         const accepted = await prepare({
           intent: { kind: "link-rebind" },
           source: joinPage(doc.data, next.body),
@@ -181,11 +181,7 @@ async function reconcileBatchCrossLinks(
           authority: OUTLINE_BATCH_AUTHORITY,
         });
         if (accepted.ok) {
-          await publish(accepted.page, {
-            wikiDir,
-            rebuildRoutingMap: false,
-            context: "batch crosslink reconciliation",
-          });
+          rebinds.push(accepted.page);
         } else {
           // Report and move on. The rollback below deletes every Page of the
           // batch, which is the right answer for a corpus that could not be
@@ -200,34 +196,29 @@ async function reconcileBatchCrossLinks(
           continue;
         }
       }
-      appendBatchStdout(
-        projectPath,
-        page.id,
-        `[crosslink reconciliation] removed ${next.removed} dangling title-only link${next.removed === 1 ? "" : "s"}.\n`,
-      );
+      reports.push({
+        pageId: page.id,
+        line: `[crosslink reconciliation] removed ${next.removed} dangling title-only link${next.removed === 1 ? "" : "s"}.\n`,
+      });
     }
+    for (const page of rebinds) transaction.write(page);
+    await transaction.flush();
+    for (const { pageId, line } of reports) appendBatchStdout(projectPath, pageId, line);
   } catch (error) {
     // Outline generation only creates fresh Pages. Remove every successful
-    // write in this batch before reporting a hook failure, then heal the map
-    // from the remaining source-of-truth pages. Deletion is best effort so the
-    // original reconciliation error remains visible to the caller.
-    const rollbackErrors: unknown[] = [];
-    for (const { generated } of committed) {
-      try {
-        await deletePage(generated.slug, { wikiDir });
-      } catch (rollbackError) {
-        rollbackErrors.push(rollbackError);
-      }
-    }
+    // write in this batch before reporting a hook failure; the batch's
+    // rebuild then heals the map from the remaining source-of-truth pages.
+    // Removal is best effort so the original reconciliation error remains
+    // visible to the caller.
+    let rollbackError: unknown = null;
     try {
-      await writeRoutingMap(wikiDir);
-    } catch (mapError) {
-      rollbackErrors.push(mapError);
+      for (const { generated } of committed) transaction.delete(generated.slug);
+      await transaction.flush();
+    } catch (failure) {
+      rollbackError = failure;
     }
-    if (rollbackErrors.length > 0) {
-      const detail = rollbackErrors
-        .map((item) => (item instanceof Error ? item.message : String(item)))
-        .join("; ");
+    if (rollbackError !== null) {
+      const detail = rollbackError instanceof Error ? rollbackError.message : String(rollbackError);
       throw new Error(
         `${error instanceof Error ? error.message : String(error)} Rollback also failed: ${detail}`,
       );
@@ -346,7 +337,7 @@ async function runOnePage(
       },
     });
 
-    if (result.ok && "publish" in result) {
+    if (result.ok && "publication" in result) {
       return [{ page, prepared: result }];
     } else if (result.ok) {
       patchBatchPage(projectPath, page.id, {
@@ -668,12 +659,9 @@ async function runBatchEngine(
     );
     const committed = await timing.measure("batch-commit", () => commitBatch(
       wikiDir,
-      deferred.map(({ prepared }) => async () => ({
-        changed: true,
-        value: await prepared.publish(),
-      })),
+      deferred.map(({ prepared }) => prepared.publication),
       {
-        afterMutations: (context) =>
+        afterMembers: (context) =>
           reconcileBatchCrossLinks(projectPath, cwd, wikiDir, deferred, context),
       },
     ));

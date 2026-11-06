@@ -1,8 +1,12 @@
-import { readFile, rm } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import type { GenerateOptions, GenerateResult } from "@/lib/wiki/generate-page";
+import type {
+  GenerateExecutionResult,
+  GenerateOptions,
+  GenerateResult,
+} from "@/lib/wiki/generate-page";
 import {
   runBatch,
   retryOnePage,
@@ -26,9 +30,15 @@ import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
 import type { CategorizationResult } from "./categorize-run";
 import type { RebalanceResult } from "./category-service";
-import { writePage } from "./write";
+import { writePage } from "@/test/page-file";
 import * as publication from "./publication";
-import { resolveAnchor, type ResolvedAnchor } from "./publication";
+import {
+  resolveAnchor,
+  type PreparedPage,
+  type ResolvedAnchor,
+  type WrittenPage,
+} from "./publication";
+import { preparedCreate } from "@/test/prepared-page";
 import { stampingGit } from "@/test/stamping-git";
 import { persistPlanningThroughput } from "./planning-throughput-service";
 import { readPlanningRunHistory } from "./planning-throughput-history";
@@ -133,6 +143,73 @@ async function publishPage(
   };
 }
 
+type Generated = Extract<GenerateResult, { ok: true }>;
+
+const generated = (written: WrittenPage): Generated => ({
+  ok: true,
+  slug: written.slug,
+  path: written.path,
+  url: `/wiki/${written.slug}`,
+  attempts: 1,
+});
+
+/**
+ * A deferred generation of a fresh Page titled `title`, accepted by
+ * Publication against `wikiDir`, for the real batch commit to land.
+ */
+function deferredCreate(
+  wikiDir: string,
+  title: string,
+  body: string,
+  opts: { knownPageTitles?: string[]; landed?: (written: WrittenPage) => Promise<void> } = {},
+): Extract<GenerateExecutionResult, { publication: unknown }> {
+  return {
+    ok: true,
+    attempts: 1,
+    publication: async () => ({
+      page: await preparedCreate({
+        cwd: process.cwd(),
+        wikiDir,
+        title,
+        body,
+        knownPageTitles: opts.knownPageTitles,
+      }),
+      landed: async (written) => {
+        await opts.landed?.(written);
+        return generated(written);
+      },
+    }),
+  };
+}
+
+/**
+ * A batch commit that runs every member and reports it landed at its own
+ * slug, writing nothing: for the runs whose fakes never touch disk.
+ */
+const landInMemory: CommitWikiBatch = async (_wikiDir, members) => {
+  const results = [];
+  for (const member of members) {
+    try {
+      const decision = await member();
+      if (decision.page === null) {
+        results.push({ ok: true as const, value: decision.value, changed: false });
+        continue;
+      }
+      results.push({ ok: true as const, value: await decision.landed({ slug: "", path: "" }), changed: true });
+    } catch (error) {
+      results.push({ ok: false as const, error });
+    }
+  }
+  return { ok: true, results };
+};
+
+/** A deferred generation for {@link landInMemory}, which never writes its Page. */
+const inMemoryDeferred = (outcome: () => Generated): Extract<GenerateExecutionResult, { publication: unknown }> => ({
+  ok: true,
+  attempts: 1,
+  publication: async () => ({ page: {} as PreparedPage, landed: () => outcome() }),
+});
+
 /** A generate that succeeds, deriving a slug from the topic. */
 const okGenerate: GenerateFn = async (opts: GenerateOptions): Promise<GenerateResult> => {
   const slug = opts.topic.replace(/\s+/g, "-");
@@ -214,10 +291,8 @@ describe("runBatch", () => {
   it("commits all prepared Pages in one routing-map batch", async () => {
     seedBatch([queued("a"), queued("b"), queued("c"), queued("d")]);
     const published: string[] = [];
-    const generate: GenerateFn = async (opts) => ({
-      ok: true,
-      attempts: 1,
-      publish: async () => {
+    const generate: GenerateFn = async (opts) =>
+      inMemoryDeferred(() => {
         const slug = opts.topic.replace(/\s+/g, "-");
         published.push(slug);
         return {
@@ -227,23 +302,13 @@ describe("runBatch", () => {
           url: `/wiki/${slug}`,
           attempts: 1,
         };
-      },
-    });
+      });
     let commitCalls = 0;
     let mutationCount = 0;
-    const commitBatch: CommitWikiBatch = async (_wikiDir, mutations) => {
+    const commitBatch: CommitWikiBatch = async (dir, members, opts) => {
       commitCalls++;
-      mutationCount = mutations.length;
-      const results = [];
-      for (const mutate of mutations) {
-        try {
-          const result = await mutate();
-          results.push({ ok: true as const, ...result });
-        } catch (error) {
-          results.push({ ok: false as const, error });
-        }
-      }
-      return { ok: true, results };
+      mutationCount = members.length;
+      return landInMemory(dir, members, opts);
     };
 
     await runBatch({
@@ -690,16 +755,9 @@ describe("runBatch", () => {
         if (opts.topic === "topic b") {
           return { ok: false, phase: "generate", errors: ["agent failed"], attempts: 1 };
         }
-        return {
-          ok: true,
-          attempts: 1,
-          publish: () =>
-            publishPage(
-              wikiDir,
-              "a",
-              pageSource("ID_A", "A", '<CrossLink page="B">the failed page</CrossLink>'),
-            ),
-        };
+        return deferredCreate(wikiDir, "A", '<CrossLink page="B">the failed page</CrossLink>', {
+          knownPageTitles: ["B"],
+        });
       };
       await runBatch({
         projectPath: PROJECT,
@@ -748,12 +806,9 @@ describe("runBatch", () => {
         if (opts.topic === "topic b") {
           return { ok: false, phase: "generate", errors: ["agent failed"], attempts: 1 };
         }
-        return {
-          ok: true,
-          attempts: 1,
-          publish: () =>
-            publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B">the failed page</CrossLink>')),
-        };
+        return deferredCreate(wikiDir, "A", '<CrossLink page="B">the failed page</CrossLink>', {
+          knownPageTitles: ["B"],
+        });
       };
       await runBatch({
         projectPath: PROJECT,
@@ -783,26 +838,14 @@ describe("runBatch", () => {
       seedBatch([queued("a"), queued("b")]);
       const generate: GenerateFn = async (opts) => {
         if (opts.topic === "topic a") {
-          return {
-            ok: true,
-            attempts: 1,
-            publish: () =>
-              publishPage(
-                wikiDir,
-                "a",
-                pageSource(
-                  "ID_A",
-                  "A",
-                  '<CrossLink page="Existing" /> <CrossLink page="B">same batch</CrossLink>',
-                ),
-              ),
-          };
+          return deferredCreate(
+            wikiDir,
+            "A",
+            '<CrossLink page="Existing" /> <CrossLink page="B">same batch</CrossLink>',
+            { knownPageTitles: ["B"] },
+          );
         }
-        return {
-          ok: true,
-          attempts: 1,
-          publish: () => publishPage(wikiDir, "b", pageSource("ID_B", "B", "B page.")),
-        };
+        return deferredCreate(wikiDir, "B", "B page.");
       };
       await runBatch({
         projectPath: PROJECT,
@@ -835,17 +878,12 @@ describe("runBatch", () => {
           return {
             ok: true,
             attempts: 1,
-            publish: async () => {
+            publication: async () => {
               throw new Error("disk full");
             },
           };
         }
-        return {
-          ok: true,
-          attempts: 1,
-          publish: () =>
-            publishPage(wikiDir, "a", pageSource("ID_A", "A", '<CrossLink page="B" />')),
-        };
+        return deferredCreate(wikiDir, "A", '<CrossLink page="B" />', { knownPageTitles: ["B"] });
       };
       await runBatch({
         projectPath: PROJECT,
@@ -869,13 +907,12 @@ describe("runBatch", () => {
     const wikiDir = await scratchDir("codewiki-cod119-reconcile-fail-");
     try {
       seedBatch([queued("a")]);
-      const generate: GenerateFn = async () => ({
-        ok: true,
-        attempts: 1,
-        // The malformed frontmatter writes successfully, but cannot be read
-        // by the strict page sweep used by reconciliation.
-        publish: () => publishPage(wikiDir, "a", "not a valid CodeWiki page"),
-      });
+      const generate: GenerateFn = async () =>
+        // The Page lands, then is mangled on disk before reconciliation reads
+        // it: malformed frontmatter the strict page sweep cannot read.
+        deferredCreate(wikiDir, "A", "A page.", {
+          landed: (written) => writeFile(written.path, "not a valid CodeWiki page", "utf8"),
+        });
       await runBatch({
         projectPath: PROJECT,
         agent,
@@ -961,29 +998,18 @@ describe("runBatch", () => {
           attempts: 1,
         };
       }
-      return {
-        ok: true,
-        attempts: 1,
-        publish: async () => {
-          published.push("finished");
-          return {
-            ok: true,
-            slug: "finished",
-            path: ".codewiki/finished.mdx",
-            url: "/wiki/finished",
-            attempts: 1,
-          };
-        },
-      };
+      return inMemoryDeferred(() => {
+        published.push("finished");
+        return {
+          ok: true,
+          slug: "finished",
+          path: ".codewiki/finished.mdx",
+          url: "/wiki/finished",
+          attempts: 1,
+        };
+      });
     };
-    const commitBatch: CommitWikiBatch = async (_wikiDir, mutations) => {
-      const results = [];
-      for (const mutate of mutations) {
-        const result = await mutate();
-        results.push({ ok: true as const, ...result });
-      }
-      return { ok: true, results };
-    };
+    const commitBatch = landInMemory;
 
     await runBatch({
       projectPath: PROJECT,

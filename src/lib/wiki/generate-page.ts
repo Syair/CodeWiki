@@ -26,23 +26,22 @@ import {
 } from "@/lib/wiki/prompts";
 import { checkPageFormat } from "@/lib/wiki/format-health";
 import { extractMdx } from "@/lib/wiki/extract";
-import {
-  CODEWIKI_PAGE_COMPLETE,
-  validatePageCompleteness,
-} from "@/lib/wiki/page-completeness";
+import { CODEWIKI_PAGE_COMPLETE } from "@/lib/wiki/page-completeness";
 import { validatePageStructure } from "@/lib/wiki/page-structure";
-import { validateTitle } from "@/lib/wiki/title-rule";
-import { checkPageRenderability } from "@/lib/wiki/renderability";
 import { joinPage, splitPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { newPageId } from "@/lib/wiki/id";
 import {
+  checkAcceptance,
   prepare,
   publish,
   resolveAnchor,
   UNATTENDED_REWRITE_REFUSAL,
   type PageIdentity,
+  type PublicationIntentKind,
   type ResolvedAnchor,
+  type WrittenPage,
 } from "@/lib/wiki/publication";
+import type { WikiBatchWrite } from "@/lib/wiki/batch-commit";
 import { PageRevisionConflict, type PublicationRefusal } from "@/lib/wiki/publication-errors";
 import type {
   CheckoutRemedyRefusal,
@@ -59,7 +58,6 @@ import {
 import { validateForest } from "@/lib/wiki/categories";
 import { ancestorIds, parentIndex } from "@/lib/wiki/navigation-forest";
 import { pickParentByReferences } from "@/lib/wiki/consolidate";
-import { validateCrossLinkTargets } from "@/lib/wiki/crosslinks";
 import { ReferenceSchema, type PageType, type Provenance, type Reference, type Role } from "@/lib/wiki/schema";
 import type { GenEvent } from "@/lib/wiki/gen-events";
 import { mayFoldUpdateExisting, type CallerAuthority } from "@/lib/wiki/caller-authority";
@@ -70,7 +68,7 @@ import {
   type RepositoryPathResolver,
 } from "@/lib/repository-path";
 import { mergeFileReferences } from "./file-references";
-import { canonicalizePageReferences, codeWrappedCitationErrors } from "./citation-references";
+import { canonicalizePageReferences } from "./citation-references";
 import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 import type { CandidateReference } from "./outline-schema";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
@@ -112,11 +110,15 @@ export type GenerateResult =
       refusal?: CheckoutRemedyRefusal;
     };
 
-/** A validated Page whose disk publication is owned by an outer batch. */
+/**
+ * A validated Page whose landing is owned by an outer batch: `publication`
+ * runs under the batch's lock and hands back the accepted Page for the
+ * batch's transaction to write.
+ */
 export type DeferredGenerateResult = {
   ok: true;
   attempts: number;
-  publish: () => Promise<Extract<GenerateResult, { ok: true }>>;
+  publication: () => Promise<WikiBatchWrite<Extract<GenerateResult, { ok: true }>>>;
 };
 
 export type GenerateExecutionResult = GenerateResult | DeferredGenerateResult;
@@ -343,11 +345,17 @@ export async function _runRegeneration(
     onTiming: (event) => opts.onEvent?.({ kind: "timing", ...event }) });
   try {
     const result = await runGenerationEngine(opts, target, reformat, timing);
-    if (result.ok && "publish" in result) {
+    if (result.ok && "publication" in result) {
       await timing.finish("prepared");
-      return { ...result, publish: async () => {
-        try { const written = await result.publish(); await timing.finish("completed"); return written; }
+      return { ...result, publication: async () => {
+        let write: WikiBatchWrite<Extract<GenerateResult, { ok: true }>>;
+        try { write = await result.publication(); }
         catch (error) { await timing.finish("failed"); throw error; }
+        return {
+          page: write.page,
+          landed: async (written) => { const value = await write.landed(written); await timing.finish("completed"); return value; },
+          failed: () => timing.finish("failed"),
+        };
       } };
     }
     await timing.finish(result.ok ? "completed" : result.phase === "cancelled" ? "cancelled" : "failed");
@@ -669,12 +677,7 @@ async function runGenerationEngine(
       cwd,
       opts.git ?? systemGit,
     ));
-    // A backticked Citation derives no Reference; reject it alongside any
-    // canonicalization error so one retry repairs both.
-    const wrapped = await codeWrappedCitationErrors(parsed.body, cwd, async () => resolver);
-    const canonical = await canonicalizePageReferences(candidate, resolver);
-    if (wrapped.length === 0) return canonical;
-    return { ok: false, errors: [...wrapped, ...(canonical.ok ? [] : canonical.errors)] };
+    return canonicalizePageReferences(candidate, resolver);
   };
 
   // The Agent writes prose, citations and capabilities; CodeWiki computes the
@@ -714,40 +717,27 @@ async function runGenerationEngine(
     return { ok: false, phase: "agent", errors: [message], attempts: attempt, message };
   }
 
+  // Which row of the write-intent table this Page is accepted under: its
+  // authoring rules feed the one retry (ADR-0007) exactly as Publication will
+  // judge the final bytes.
+  const intentKind: PublicationIntentKind = target
+    ? reformat
+      ? "reformat"
+      : "regen-in-place"
+    : "generate";
   const tryValidate = async (
     src: string,
   ): Promise<{ ok: true; errors: string[]; frontmatterTitle?: string } | { ok: false; errors: string[] }> => {
     emit({ kind: "phase", phase: "validating" });
     try {
-      const renderability = await checkPageRenderability(src);
-      if (!renderability.ok) return renderability;
-      const { frontmatter } = renderability;
-      // Topic-noun title gate (ADR-0022). A runbook/how-to title fails here and
-      // rides the existing one-retry (ADR-0007), so the generator self-corrects
-      // long sentence-style titles instead of shipping them. Skipped on
-      // reformat: repairing a page that predates the rule must not force a
-      // retitle (inbound title-form cross-links would dangle).
-      if (!reformat) {
-        const titleCheck = validateTitle(frontmatter.title);
-        if (!titleCheck.ok) return { ok: false, errors: titleCheck.errors };
-      }
-      const completeness = validatePageCompleteness(src);
-      if (!completeness.ok) return completeness;
-      // Structural shape gate. Unlike the title rule above this *does* run on
-      // reformat: repairing a wall of text changes no identity and dangles no
-      // link, so a page that predates the rule should be fixed by the repair
-      // it was sent for rather than preserved as-is.
-      const structure = validatePageStructure(src);
-      if (!structure.ok) return structure;
-      const crossLinkErrors = validateCrossLinkTargets(
-        src,
-        existingMap,
-        [frontmatter.title, ...(opts.knownPageTitles ?? [])],
-      );
-      if (crossLinkErrors.length > 0) {
-        return { ok: false, errors: crossLinkErrors };
-      }
-      return { ok: true, errors: [], frontmatterTitle: frontmatter.title };
+      const accepted = await checkAcceptance(intentKind, src, {
+        cwd,
+        git: opts.git,
+        map: existingMap,
+        knownPageTitles: opts.knownPageTitles,
+      });
+      if (!accepted.ok) return accepted;
+      return { ok: true, errors: [], frontmatterTitle: accepted.title ?? undefined };
     } catch (err) {
       return {
         ok: false,
@@ -932,9 +922,7 @@ async function runGenerationEngine(
     return { ok: false, phase: "evidence", errors: [message], message, attempts: attempt, preservedSource: source };
   }
   const prepared = await timing.measure("prepare-publication", () => prepare({
-    intent: target
-      ? { kind: "regen-in-place", identity }
-      : { kind: "generate", identity },
+    intent: { kind: intentKind, identity },
     source,
     // A regeneration is judged against the Page it claimed (ADR-0059,
     // Monotone capture), and publish() refuses it if that Page has moved on
@@ -944,6 +932,7 @@ async function runGenerationEngine(
     wikiDir,
     slug: target?.slug ?? null,
     map: existingMap,
+    knownPageTitles: opts.knownPageTitles,
     anchor,
     authority: opts.authority,
     ...(target && opts.confirmation ? { confirmation: opts.confirmation } : {}),
@@ -970,21 +959,7 @@ async function runGenerationEngine(
 
   const title = prepared.page.title || (valid.frontmatterTitle ?? topic);
 
-  const publishPage = async (
-    rebuildRoutingMap: boolean,
-  ): Promise<Extract<GenerateResult, { ok: true }>> => {
-    if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
-      throw new Error("Source evidence changed before publication. Regenerate with current source.");
-    }
-    const written = await timing.measure("publish", () => publish(prepared.page, {
-      wikiDir,
-      rebuildRoutingMap,
-      context: "generate_page publish",
-      onRebuildFailure: (message) => {
-        emit({ kind: "error", phase: "routing-map", message });
-      },
-    }));
-
+  const landed = (written: WrittenPage): Extract<GenerateResult, { ok: true }> => {
     const url = canonicalPageUrl({ id: pageId, title });
     emit({
       kind: "done",
@@ -1002,14 +977,38 @@ async function runGenerationEngine(
       attempts: attempt,
     };
   };
+  const evidenceStillCurrent = async (): Promise<void> => {
+    if (!(await timing.measure("evidence-check", () => generationEvidenceIsCurrent(cwd, evidence)))) {
+      throw new Error("Source evidence changed before publication. Regenerate with current source.");
+    }
+  };
 
   if (opts.deferPublish) {
     // Only outline batching defers, and only creates: a prior-less Page gives
-    // publish() no revision to find moved, and the batch reports any throw.
-    return { ok: true, attempts: attempt, publish: () => publishPage(false) };
+    // the transaction no revision to find moved, and the batch reports any
+    // throw.
+    return {
+      ok: true,
+      attempts: attempt,
+      publication: async () => {
+        await evidenceStillCurrent();
+        return { page: prepared.page, landed };
+      },
+    };
   }
+  const publishPage = async (): Promise<Extract<GenerateResult, { ok: true }>> => {
+    await evidenceStillCurrent();
+    const written = await timing.measure("publish", () => publish(prepared.page, {
+      wikiDir,
+      context: "generate_page publish",
+      onRebuildFailure: (message) => {
+        emit({ kind: "error", phase: "routing-map", message });
+      },
+    }));
+    return landed(written);
+  };
   try {
-    return await publishPage(true);
+    return await publishPage();
   } catch (error) {
     if (!(error instanceof PageRevisionConflict)) throw error;
     // The claimed Page was rewritten while the Agent worked: publication

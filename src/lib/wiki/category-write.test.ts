@@ -6,8 +6,7 @@ import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { WIKI_DIR } from "./layout";
-import { writePage } from "./write";
-import * as writeModule from "./write";
+import { writePage } from "@/test/page-file";
 import * as publication from "./publication";
 import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
@@ -17,14 +16,11 @@ import { applyCategoryPlan, applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
-// ADR-0047: every Page removal goes through `deletePage`, which is the one
+// ADR-0047: every Page removal goes through the wiki transaction, the one
 // place a slug is validated before a filesystem path is derived from it. The
-// spy is what keeps the dissolve path from quietly regressing to a raw
+// record is what keeps the dissolve path from quietly regressing to a raw
 // `unlink(doc.path)` — a behavioural assertion cannot tell the two apart.
-vi.mock("./write", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./write")>();
-  return { ...actual, deletePage: vi.fn(actual.deletePage) };
-});
+const removals = vi.hoisted(() => [] as string[]);
 
 // Called through. A carry (a re-parent, a rebound link) judges nothing against
 // its prior, so only the prior each write hands Publication shows that it
@@ -32,7 +28,20 @@ vi.mock("./write", async (importOriginal) => {
 // that it is judged whole, before any Page of it lands.
 vi.mock("./publication", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./publication")>();
-  return { ...actual, prepareStructural: vi.fn(actual.prepareStructural) };
+  return {
+    ...actual,
+    prepareStructural: vi.fn(actual.prepareStructural),
+    openWikiTransaction: (...args: Parameters<typeof actual.openWikiTransaction>) => {
+      const transaction = actual.openWikiTransaction(...args);
+      return {
+        ...transaction,
+        delete: (slug: string) => {
+          removals.push(slug);
+          transaction.delete(slug);
+        },
+      };
+    },
+  };
 });
 
 const areaPage = (id: string, title: string, refs: string[]) =>
@@ -265,8 +274,7 @@ describe("applyRebalance cross-link integrity", () => {
   });
 
   it("repoints inbound links before deleting a dissolved Category", async () => {
-    const deletePage = vi.mocked(writeModule.deletePage);
-    deletePage.mockClear();
+    removals.length = 0;
 
     await applyRebalance({
       wikiDir,
@@ -292,10 +300,9 @@ describe("applyRebalance cross-link integrity", () => {
     expect(areaA?.body).toContain('id="CAT_A"');
     expect(areaA?.body).not.toContain('id="CAT_B"');
 
-    // Removed by slug through the Publication-adjacent write seam, not by a
-    // raw path unlink, so the slug validation and the write lock both apply.
-    expect(deletePage).toHaveBeenCalledTimes(1);
-    expect(deletePage).toHaveBeenCalledWith("category-b", { wikiDir });
+    // Removed by slug through the wiki transaction, not by a raw path unlink,
+    // so the slug validation and the write lock both apply.
+    expect(removals).toEqual(["category-b"]);
     await expect(
       access(join(wikiDir, "category-b.mdx")),
     ).rejects.toThrow();
