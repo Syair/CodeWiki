@@ -1,4 +1,5 @@
 import type { AgentUsage } from "./agent";
+import type { AgentCatalogEntry } from "./catalog";
 import {
   createRepositoryToolExecutor,
   repositoryToolsFor,
@@ -16,7 +17,6 @@ import type {
 import { createNativeAgent, type NativeAgent } from "./runtime/native-agent";
 import { DEFAULT_RUNTIME_POLICY, type NativeRuntimePolicy } from "./runtime/policy";
 
-const DEFAULT_BASE_URL = "https://api.deepseek.com";
 /**
  * The frozen baseline's tool-round budget, kept as an export for tests that
  * exercise the exhaustion path (ADR-0042/0043). The runtime reads it from
@@ -66,9 +66,11 @@ type DeepSeekTurnState = {
 
 export type DeepSeekAgentSpec = {
   apiKey: string;
-  model?: string;
+  /** Where the API is and which variable holds its key: the catalog entry's. */
+  api: Pick<NonNullable<AgentCatalogEntry["api"]>, "baseUrl" | "credentialEnv">;
+  /** An allowlisted catalog model; resolution supplies the default. */
+  model: string;
   effort?: string;
-  baseUrl?: string;
   fetchImpl?: typeof fetch;
   createTools?: (cwd: string, scope?: readonly string[]) => RepositoryToolExecutor;
   sleep?: (milliseconds: number) => Promise<void>;
@@ -126,12 +128,12 @@ function runtimeCall(call: DeepSeekToolCall): RuntimeToolCall | null {
   return { id: call.id, name: call.function.name, arguments: call.function.arguments };
 }
 
-function providerError(status: number, detail?: string): string {
+function providerError(status: number, credentialEnv: string, detail?: string): string {
   const base =
     status === 400
       ? "DeepSeek rejected the request format."
       : status === 401
-        ? "DeepSeek authentication failed. Check DEEPSEEK_API_KEY."
+        ? `DeepSeek authentication failed. Check ${credentialEnv}.`
         : status === 402
           ? "DeepSeek account balance is insufficient."
           : status === 422
@@ -209,10 +211,10 @@ function wireMessages(messages: readonly RuntimeMessage[]): unknown[] {
  * native runtime.
  */
 export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
-  if (!spec.apiKey.trim()) throw new Error("DEEPSEEK_API_KEY is not configured");
-  const model = spec.model ?? "deepseek-v4-flash";
+  if (!spec.apiKey.trim()) throw new Error(`${spec.api.credentialEnv} is not configured`);
+  const { model } = spec;
   const fetchImpl = spec.fetchImpl ?? fetch;
-  const endpoint = `${(spec.baseUrl ?? DEFAULT_BASE_URL).replace(/\/$/, "")}/chat/completions`;
+  const endpoint = `${spec.api.baseUrl.replace(/\/$/, "")}/chat/completions`;
 
   return {
     label: "DeepSeek",
@@ -243,7 +245,7 @@ export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
           signal: request.signal,
         });
         if (!response.ok) {
-          const message = providerError(response.status, await errorDetail(response));
+          const message = providerError(response.status, spec.api.credentialEnv, await errorDetail(response));
           if (!TRANSIENT_STATUSES.has(response.status)) {
             return { kind: "failure", reason: "provider-error", message };
           }

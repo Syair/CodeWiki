@@ -41,7 +41,7 @@ import { planBetween } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
-import { FROZEN_ASK_CONFIGURATION } from "@/lib/wiki/ask-routing";
+import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { generatePage } from "@/lib/wiki/generate-page";
@@ -157,14 +157,8 @@ export function routingRefusal(requested: {
   model: string | undefined;
   effort: string | undefined;
 }): string | null {
+  if (isFrozenAskConfiguration(requested)) return null;
   const frozen = FROZEN_ASK_CONFIGURATION;
-  if (
-    requested.agentId === frozen.agentId &&
-    requested.model === frozen.model &&
-    (requested.effort ?? frozen.effort) === frozen.effort
-  ) {
-    return null;
-  }
   return (
     `--routing routes only the frozen configuration ` +
     `(${frozen.agentId} · ${frozen.model} · ${frozen.effort}, or effort unset); ` +

@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
 import { createDeepSeekAgent, MAX_TOOL_ROUNDS } from "./deepseek";
+import { AGENTS } from "@/lib/agents/catalog";
+
+/** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
+const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
+const DEEPSEEK = { api: DEEPSEEK_API, model: DEEPSEEK_API.defaultModel };
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -21,7 +26,7 @@ describe("createDeepSeekAgent", () => {
       bodies.push(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return completion("answer");
     }) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "k", fetchImpl, effort: "none" });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, effort: "none" });
     await agent.invoke("q", { cwd: "/repo" });
     expect(bodies[0]).toMatchObject({ thinking: { type: "disabled" } });
     expect(bodies[0]).not.toHaveProperty("reasoning_effort");
@@ -40,7 +45,7 @@ describe("createDeepSeekAgent", () => {
       });
     }) as typeof fetch;
     const chunks: string[] = [];
-    const agent = createDeepSeekAgent({ apiKey: "secret-key", fetchImpl, effort: "max" });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "secret-key", fetchImpl, effort: "max" });
 
     const response = await agent.invoke("write it", {
       cwd: "/repo",
@@ -128,7 +133,7 @@ describe("createDeepSeekAgent", () => {
       });
     }) as typeof fetch;
     const execute = vi.fn(async () => '{"ok":true,"body":"export const a = 1"}');
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
@@ -163,7 +168,7 @@ describe("createDeepSeekAgent", () => {
     const fetchImpl = vi.fn(async () =>
       json({ error: { message: "Authentication Fails" } }, 401),
     ) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "bad", fetchImpl });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "bad", fetchImpl });
 
     const response = await agent.invoke("p");
 
@@ -181,7 +186,7 @@ describe("createDeepSeekAgent", () => {
         : completion("ok");
     }) as typeof fetch;
     const sleep = vi.fn(async () => {});
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep });
 
     const response = await agent.invoke("p");
     expect(response.stdout).toBe("ok");
@@ -199,7 +204,7 @@ describe("createDeepSeekAgent", () => {
         : completion("ok");
     }) as typeof fetch;
     const events: AgentTraceEvent[] = [];
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
     const response = await agent.invoke("p", { onTraceEvent: (e) => events.push(e) });
 
@@ -211,7 +216,7 @@ describe("createDeepSeekAgent", () => {
 
   it("reports an unreadable body that outlasts its retries as transient", async () => {
     const fetchImpl = vi.fn(async () => new Response("<html>gateway</html>", { status: 200 })) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
     const response = await agent.invoke("p");
 
@@ -235,7 +240,7 @@ describe("createDeepSeekAgent", () => {
           })
         : completion("ok", { prompt_tokens: 10, completion_tokens: 2 });
     }) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
     const response = await agent.invoke("p");
 
@@ -244,7 +249,7 @@ describe("createDeepSeekAgent", () => {
   });
 
   it("marks only transient exhaustion as transient", async () => {
-    const exhausted = await createDeepSeekAgent({
+    const exhausted = await createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl: vi.fn(async () => json({ error: { message: "busy" } }, 429)) as typeof fetch,
       sleep: async () => {},
@@ -255,7 +260,7 @@ describe("createDeepSeekAgent", () => {
     });
     expect(exhausted.stderr).toMatch(/rate or concurrency limit/);
 
-    const offline = await createDeepSeekAgent({
+    const offline = await createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl: vi.fn(async () => {
         throw new TypeError("fetch failed");
@@ -264,7 +269,7 @@ describe("createDeepSeekAgent", () => {
     }).invoke("p");
     expect(offline.invocation).toMatchObject({ terminalReason: "network-error", transientCause: "network" });
 
-    const auth = await createDeepSeekAgent({
+    const auth = await createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl: vi.fn(async () => json({ error: { message: "no" } }, 401)) as typeof fetch,
     }).invoke("p");
@@ -273,7 +278,7 @@ describe("createDeepSeekAgent", () => {
     // A readable 200 with no choice is the response being wrong, not the
     // transfer: final, and not retried.
     const noChoice = vi.fn(async () => json({ choices: [] })) as typeof fetch;
-    const empty = await createDeepSeekAgent({ apiKey: "key", fetchImpl: noChoice }).invoke("p");
+    const empty = await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl: noChoice }).invoke("p");
     expect(noChoice).toHaveBeenCalledTimes(1);
     expect(empty.invocation).toMatchObject({ terminalReason: "malformed-response" });
     expect(empty.invocation?.transientCause).toBeUndefined();
@@ -288,7 +293,7 @@ describe("createDeepSeekAgent", () => {
         usage: { prompt_tokens: 5, completion_tokens: 64_000 },
       }),
     ) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
     expect(await agent.invoke("p")).toMatchObject({
       stdout: "",
@@ -304,7 +309,7 @@ describe("createDeepSeekAgent", () => {
       return completion("self-contained answer");
     }) as typeof fetch;
     const createTools = vi.fn(() => ({ execute: async () => "" }));
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, createTools });
 
     const response = await agent.invoke("merge these summaries", {
       cwd: "/repo",
@@ -344,7 +349,7 @@ describe("createDeepSeekAgent", () => {
       }),
     ) as typeof fetch;
     const execute = vi.fn(async () => "");
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
@@ -362,7 +367,7 @@ describe("createDeepSeekAgent", () => {
   it("threads the scoped allowlist into the tool executor", async () => {
     const fetchImpl = vi.fn(async () => completion("ok")) as typeof fetch;
     const createTools = vi.fn(() => ({ execute: async () => "" }));
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, createTools });
 
     await agent.invoke("scout", {
       cwd: "/repo",
@@ -403,7 +408,7 @@ describe("createDeepSeekAgent", () => {
         : completion("answer from collected evidence");
     }) as typeof fetch;
     const execute = vi.fn(async () => '{"ok":true,"files":[]}');
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
@@ -442,7 +447,7 @@ describe("createDeepSeekAgent", () => {
           });
     }) as typeof fetch;
     const execute = vi.fn(async () => '{"ok":true,"files":[]}');
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute }),
@@ -472,7 +477,7 @@ describe("createDeepSeekAgent", () => {
       }
       return toolCallResponse(request);
     }) as typeof fetch;
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute: async () => "{}" }),
@@ -489,7 +494,7 @@ describe("createDeepSeekAgent", () => {
   it("maps cancellation to the existing Agent exit code", async () => {
     const controller = new AbortController();
     controller.abort();
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl: vi.fn() as unknown as typeof fetch,
     });
@@ -529,7 +534,7 @@ describe("createDeepSeekAgent", () => {
 
     const execute = vi.fn(async () => '{"hits":[]}');
     const createTools = vi.fn();
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, createTools });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, createTools });
 
     const response = await agent.invoke("q", {
       toolset: {
@@ -570,7 +575,7 @@ describe("createDeepSeekAgent repository tool sets (COD-211)", () => {
       body = JSON.parse(String(init?.body)) as Record<string, unknown>;
       return completion("ok");
     }) as typeof fetch;
-    await createDeepSeekAgent({ apiKey: "k", fetchImpl, ...(repositoryTools ? { repositoryTools } : {}) }).invoke("p", {
+    await createDeepSeekAgent({ ...DEEPSEEK, apiKey: "k", fetchImpl, ...(repositoryTools ? { repositoryTools } : {}) }).invoke("p", {
       cwd: "/repo",
     });
     return (body.tools as { function: { name: string } }[]).map((tool) => tool.function.name);
@@ -640,7 +645,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
       invented_tool: JSON.stringify({ ok: false, error: "Unknown repository tool: invented_tool" }),
     };
     const events: AgentTraceEvent[] = [];
-    const agent = createDeepSeekAgent({
+    const agent = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       sleep: async () => {},
@@ -679,7 +684,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
     const fetchImpl = vi.fn(async () =>
       completion("answer", { prompt_tokens: 1, completion_tokens: 1 }),
     ) as typeof fetch;
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
     const response = await agent.invoke("go", {
       onTraceEvent: () => {
@@ -698,7 +703,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
       return json({ choices: [{ finish_reason: "length", message: { content: "partial" } }] });
     }) as typeof fetch;
     const events: AgentTraceEvent[] = [];
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl, sleep: async () => {} });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl, sleep: async () => {} });
 
     const response = await agent.invoke("go", {
       repositoryAccess: { mode: "none" },
@@ -723,7 +728,7 @@ describe("createDeepSeekAgent trace events (COD-209)", () => {
     }) as typeof fetch;
     const observe = vi.fn(() => ({ outcome: "ok" as const, items: 7 }));
     const events: AgentTraceEvent[] = [];
-    const agent = createDeepSeekAgent({ apiKey: "key", fetchImpl });
+    const agent = createDeepSeekAgent({ ...DEEPSEEK, apiKey: "key", fetchImpl });
 
     await agent.invoke("go", {
       toolset: {

@@ -4,9 +4,9 @@
  */
 
 import { createCliAgent, type Agent } from "./agent";
-import { effortArgsFor, modelArgsFor } from "./catalog";
+import { effortArgsFor, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
-import { createDeepSeekAgent } from "./deepseek";
+import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
 import type { RepositoryToolSet } from "./repository-tools";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
@@ -139,6 +139,14 @@ export async function resolveAgent(
   return wrap(await bind(status, model, effort, input.repositoryTools, input.runtimePolicy));
 }
 
+/** The native-runtime Agent each API provider's model adapter drives (ADR-0066). */
+const API_AGENTS: Record<
+  NonNullable<AgentStatus["api"]>["provider"],
+  (spec: DeepSeekAgentSpec) => Agent
+> = {
+  deepseek: createDeepSeekAgent,
+};
+
 /** Validate the requested model and effort against the allowlist, then wrap it. */
 async function bind(
   status: AgentStatus,
@@ -148,25 +156,17 @@ async function bind(
   runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
+    // An API Agent always runs a model: an unpinned one is the catalog's default.
     const selectedModel = model || status.api?.defaultModel;
-    const choice = status.model?.options.find((option) => option.id === selectedModel);
-    if (!selectedModel || !choice) {
+    if (!selectedModel) {
       return {
         ok: false,
         reason: "unknown-model",
-        message: `Unknown model "${selectedModel ?? ""}" for agent "${status.id}"`,
+        message: `Unknown model "" for agent "${status.id}"`,
       };
     }
-    if (
-      effort &&
-      !choice.efforts?.includes(effort as NonNullable<typeof choice.efforts>[number])
-    ) {
-      return {
-        ok: false,
-        reason: "unknown-effort",
-        message: `Effort "${effort}" is not supported by model "${selectedModel}"`,
-      };
-    }
+    const check = validateSelection(status, selectedModel, effort);
+    if (!check.ok) return check;
     if (!status.api) {
       return { ok: false, reason: "unavailable", message: "API agent is not configured" };
     }
@@ -180,9 +180,9 @@ async function bind(
     }
     return {
       ok: true,
-      agent: createDeepSeekAgent({
+      agent: API_AGENTS[status.api.provider]({
         apiKey: credential.apiKey,
-        baseUrl: status.api.baseUrl,
+        api: status.api,
         model: selectedModel,
         effort,
         ...(repositoryTools ? { repositoryTools } : {}),
