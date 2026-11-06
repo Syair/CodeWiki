@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import {
-  selectExplicitTarget,
-  TargetSelectionError,
-} from "./select-target.mjs";
+import { selectExplicitTarget } from "./select-target.mjs";
 
 const input = {
   url: "http://localhost:3000",
@@ -10,19 +7,8 @@ const input = {
   localToken: "token",
 };
 
-async function runStartup(fetchImpl: typeof fetch) {
-  const openBrowser = vi.fn();
-  try {
-    await selectExplicitTarget({ ...input, fetchImpl });
-    openBrowser("http://localhost:3000");
-    return { error: null, openBrowser };
-  } catch (error) {
-    return { error, openBrowser };
-  }
-}
-
 describe("CLI target selection", () => {
-  it("aborts on a 400 registration response and never opens a stale URL", async () => {
+  it("rejects on a 400 registration response without attempting the selection", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ error: "path is not registered" }), {
         status: 400,
@@ -30,17 +16,13 @@ describe("CLI target selection", () => {
       }),
     );
 
-    const result = await runStartup(fetchImpl);
-
-    expect(result.error).toBeInstanceOf(TargetSelectionError);
-    expect((result.error as Error).message).toBe(
+    await expect(selectExplicitTarget({ ...input, fetchImpl })).rejects.toThrow(
       "project registration failed with HTTP 400: path is not registered",
     );
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(result.openBrowser).not.toHaveBeenCalled();
   });
 
-  it("aborts on a 409 current-project response and never opens a stale URL", async () => {
+  it("rejects on a 409 current-project response, naming the selection request", async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(null, { status: 201 }))
@@ -48,16 +30,23 @@ describe("CLI target selection", () => {
         new Response("another selection is in progress", { status: 409 }),
       );
 
-    const result = await runStartup(fetchImpl);
-
-    expect(result.error).toBeInstanceOf(TargetSelectionError);
-    expect((result.error as Error).message).toBe(
+    await expect(selectExplicitTarget({ ...input, fetchImpl })).rejects.toThrow(
       "current-project selection failed with HTTP 409: another selection is in progress",
     );
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    expect(fetchImpl.mock.calls[1]?.[0]).toBe(
+    expect(fetchImpl.mock.calls.map(([endpoint]) => endpoint)).toEqual([
+      "http://localhost:3000/api/projects",
       "http://localhost:3000/api/projects/current",
-    );
-    expect(result.openBrowser).not.toHaveBeenCalled();
+    ]);
+  });
+
+  it("registers then selects the target with the local token, and resolves", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 200 }));
+
+    await expect(selectExplicitTarget({ ...input, fetchImpl })).resolves.toBeUndefined();
+    for (const [, init] of fetchImpl.mock.calls) {
+      expect(init).toMatchObject({ method: "POST", body: JSON.stringify({ path: "/repo/new" }) });
+      expect((init?.headers as Record<string, string>)["x-codewiki-local-token"]).toBe("token");
+    }
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 });

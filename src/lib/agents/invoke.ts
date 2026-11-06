@@ -112,11 +112,6 @@ const processState = globalThis as unknown as {
 const liveChildren: Set<ChildProcess> = (processState.__codewikiAgentChildren ??=
   new Set());
 
-/** Live agent children, for tests and diagnostics. */
-export function liveAgentChildCount(): number {
-  return liveChildren.size;
-}
-
 /**
  * SIGTERM every tracked child and forget it — the body of the exit hook below,
  * exported so the teardown contract is testable without emitting process
