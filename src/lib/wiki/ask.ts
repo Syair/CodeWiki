@@ -30,7 +30,7 @@ import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
 import { findRelatedHits } from "./find-related";
 import type { NativeRuntimePolicy } from "@/lib/agents/runtime/policy";
-import { generateValidatedJson, type AgentJsonOutcome } from "./agent-json";
+import { generateValidatedJson, type AgentJsonOutcome } from "@/lib/agents/agent-json";
 import {
   askQualityGate,
   awaitsRetrieval,

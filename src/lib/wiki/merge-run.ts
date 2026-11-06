@@ -18,7 +18,7 @@
 
 import type { Agent } from "@/lib/agents/agent";
 import { z } from "zod";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import {
   ProposedPageSchema,
   extractOutlineJson,

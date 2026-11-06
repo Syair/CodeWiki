@@ -16,7 +16,7 @@
 import { z } from "zod";
 import type { Agent } from "@/lib/agents/agent";
 import { extractJson } from "./extract";
-import { generateValidatedJson } from "./agent-json";
+import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { DEFAULT_CATEGORY_BAND, type CategorizationPageSummary } from "./categories";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 

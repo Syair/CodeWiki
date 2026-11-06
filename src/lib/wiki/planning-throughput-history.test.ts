@@ -14,7 +14,7 @@ import {
   summarizePlanningThroughput,
   type PlanningRunSummary,
 } from "./planning-throughput";
-import { emptyUsage } from "./token-usage";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import { scratchDir } from "@/test/scratch-dir";
 
 let wikiDir: string;

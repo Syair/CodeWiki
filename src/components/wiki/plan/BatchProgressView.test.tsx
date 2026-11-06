@@ -1,7 +1,7 @@
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { emptyUsage } from "@/lib/wiki/token-usage";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import type { OutlineStateSnapshot } from "./types";
 import { BatchProgressView } from "./BatchProgressView";
 

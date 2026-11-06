@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentCall } from "@/lib/agents/metered";
-import { emptyUsage } from "./token-usage";
+import { emptyUsage } from "@/lib/agents/token-usage";
 import {
   aggregateStageCosts,
   avoidedInvocationRecord,

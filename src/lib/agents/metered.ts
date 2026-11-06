@@ -5,10 +5,9 @@
  * streaming (`onChunk`), cancellation, and the exact `{ stdout, stderr, code }`
  * contract callers already depend on.
  *
- * The decorator stays in the framework-agnostic agents layer, so it knows
- * nothing about tokens: it hands the caller the prompt/output *strings* and lets
- * the wiki side estimate (see `token-usage.ts`). That keeps the tokenizer choice
- * — or a future switch to exact CLI `usage` — out of this layer entirely.
+ * The decorator knows nothing about tokens: it hands the sink the prompt/output
+ * *strings* and lets the sink estimate (see `token-usage.ts`). That keeps the
+ * tokenizer choice — or a future switch to exact CLI `usage` — out of metering.
  */
 
 import {

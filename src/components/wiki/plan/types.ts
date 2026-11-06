@@ -24,7 +24,7 @@ import type {
   PlanningScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
-import type { TokenUsage, TokenBucket } from "@/lib/wiki/token-usage";
+import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
 export type {
   CandidateReference,
