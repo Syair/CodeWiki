@@ -152,8 +152,13 @@ function wikiLockIdentity(wikiDir: string): string {
   return resolve(wikiDir);
 }
 
-/** The global expand write-lock directory (ADR-0020). */
-export function expandLockDir(wikiDir: string): string {
+/**
+ * The wiki write-lock directory (ADR-0020). The leaf keeps the `expand` name
+ * of the retired flow that introduced the lock: a process still running an
+ * older CodeWiki contends on this exact path, so renaming it would let two
+ * versions write one wiki at once.
+ */
+export function wikiWriteLockDir(wikiDir: string): string {
   const key = createHash("sha256").update(wikiLockIdentity(wikiDir)).digest("hex");
   return join(wikiLockRoot(), key, "expand");
 }

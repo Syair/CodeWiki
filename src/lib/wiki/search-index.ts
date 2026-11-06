@@ -13,6 +13,8 @@
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { mapBounded } from "@/lib/util/async";
+import { VersionedCache } from "@/lib/util/memo";
 import { extractH2Headings, listSlugs } from "./read";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import type { SearchEntry } from "./search-payload";
@@ -26,13 +28,7 @@ const SEARCH_INDEX_VERSION = 1;
 const SEARCH_INDEX_CACHE_MAX_TARGETS = 32;
 const FINGERPRINT_CONCURRENCY = 32;
 
-type SearchIndexCacheEntry = {
-  key: string;
-  entries: SearchEntry[];
-};
-
-const searchIndexCache = new Map<string, SearchIndexCacheEntry>();
-const searchIndexInFlight = new Map<string, Promise<SearchEntry[]>>();
+const searchIndexCache = new VersionedCache<SearchEntry[]>(SEARCH_INDEX_CACHE_MAX_TARGETS);
 
 /**
  * Build an inexpensive identity before loading page bytes. A changed filename
@@ -57,48 +53,26 @@ function corpusKey(wikiDir: string, pages: readonly LoadedPage[]): string {
  */
 export async function pageCorpusFingerprint(wikiDir: string): Promise<string> {
   const slugs = await listSlugs(wikiDir);
-  const stamps = new Array<string>(slugs.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (let index = next++; index < slugs.length; index = next++) {
-      const slug = slugs[index];
-      try {
-        const info = await stat(join(wikiDir, `${slug}.mdx`), { bigint: true });
-        stamps[index] = `${slug}\0${info.size}\0${info.mtimeNs}\0${info.ctimeNs}`;
-      } catch {
-        // A file can disappear between readdir and stat. Keep the name in the
-        // identity; the next request's directory walk will remove it and move
-        // the key again, so no stale entry can be served indefinitely.
-        stamps[index] = `${slug}\0gone`;
-      }
+  const stamps = await mapBounded(slugs, FINGERPRINT_CONCURRENCY, async (slug) => {
+    try {
+      const info = await stat(join(wikiDir, `${slug}.mdx`), { bigint: true });
+      return `${slug}\0${info.size}\0${info.mtimeNs}\0${info.ctimeNs}`;
+    } catch {
+      // A file can disappear between readdir and stat. Keep the name in the
+      // identity; the next request's directory walk will remove it and move
+      // the key again, so no stale entry can be served indefinitely.
+      return `${slug}\0gone`;
     }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(FINGERPRINT_CONCURRENCY, slugs.length) },
-      worker,
-    ),
-  );
+  });
   const hash = createHash("sha1");
   hash.update(String(SEARCH_INDEX_VERSION)).update("\0").update(wikiDir);
   for (const stamp of stamps) hash.update("\0").update(stamp);
   return hash.digest("hex");
 }
 
-function touchCache(target: string, value: SearchIndexCacheEntry): void {
-  searchIndexCache.delete(target);
-  searchIndexCache.set(target, value);
-  while (searchIndexCache.size > SEARCH_INDEX_CACHE_MAX_TARGETS) {
-    const oldest = searchIndexCache.keys().next().value;
-    if (oldest === undefined) break;
-    searchIndexCache.delete(oldest);
-  }
-}
-
 /** Test/diagnostic hook. */
 export function _clearSearchIndexCache(): void {
   searchIndexCache.clear();
-  searchIndexInFlight.clear();
 }
 
 function extractEntries(loaded: readonly LoadedPage[]): SearchEntry[] {
@@ -139,34 +113,10 @@ export async function buildSearchIndex(
   const key = pages
     ? corpusKey(target, pages)
     : await pageCorpusFingerprint(target);
-  const hit = searchIndexCache.get(target);
-  if (hit?.key === key) {
-    touchCache(target, hit);
-    return hit.entries;
-  }
-
-  // The loaded pages are the snapshot this caller can prove it read. Dedup
-  // only callers with the same snapshot; a concurrent write therefore cannot
-  // make a new request attach to an older build.
-  const inFlightKey = `${target}\0${key}`;
-  const pending = searchIndexInFlight.get(inFlightKey);
-  if (pending) return pending;
-
+  // The loaded pages are the snapshot this caller can prove it read, so a
+  // build is shared only with callers that observed the same key.
   const loadPages = options?.loadPages ?? loadWikiPages;
-  const run = (pages ? Promise.resolve(pages) : loadPages(target)).then(extractEntries);
-  searchIndexInFlight.set(inFlightKey, run);
-  run.then(
-    (entries) => {
-      touchCache(target, { key, entries });
-    },
-    () => {
-      // A failed extraction is not a property of the page bytes; retry it on
-      // the next request instead of pinning a rejected Promise in the cache.
-    },
-  ).finally(() => {
-    if (searchIndexInFlight.get(inFlightKey) === run) {
-      searchIndexInFlight.delete(inFlightKey);
-    }
-  });
-  return run;
+  return searchIndexCache.load(target, key, () =>
+    (pages ? Promise.resolve(pages) : loadPages(target)).then(extractEntries),
+  );
 }

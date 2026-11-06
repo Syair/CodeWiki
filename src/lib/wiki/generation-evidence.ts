@@ -3,6 +3,7 @@ import { locateSymbolLine } from "@/lib/drift/fallback-locate";
 import { langForPath } from "@/lib/drift/treesitter";
 import { readCappedSourceFile, SYMBOL_WINDOW } from "@/lib/source/window";
 import { sha256Hex } from "@/lib/util/hash";
+import { toPosixPath } from "@/lib/util/path";
 import type { CandidateReference } from "./outline-schema";
 
 export const MAX_GENERATION_EVIDENCE_FILES = 12;
@@ -95,7 +96,7 @@ function groupRequests(references: readonly CandidateReference[], targetFiles: r
   const byPath = new Map<string, FileRequest>();
   const seen = new Set<string>();
   const fileFor = (path: string) => {
-    const key = path.replace(/\\/g, "/");
+    const key = toPosixPath(path);
     let file = byPath.get(key);
     if (!file) { file = { path: key, whole: false, lines: [], symbols: [], requests: 0 }; byPath.set(key, file); }
     return file;
@@ -103,7 +104,7 @@ function groupRequests(references: readonly CandidateReference[], targetFiles: r
   for (const ref of references) {
     const request = ref.kind === "symbol" ? { path: ref.path, symbol: ref.symbol }
       : ref.kind === "lines" ? { path: ref.path, lines: ref.lines } : { path: ref.path };
-    const key = JSON.stringify({ ...request, path: request.path.replace(/\\/g, "/") });
+    const key = JSON.stringify({ ...request, path: toPosixPath(request.path) });
     if (seen.has(key)) continue;
     seen.add(key);
     const file = fileFor(ref.path);
@@ -114,7 +115,7 @@ function groupRequests(references: readonly CandidateReference[], targetFiles: r
   }
   // Target files are a fallback: a file already cited by a Reference is not re-requested.
   for (const path of targetFiles) {
-    const key = path.replace(/\\/g, "/");
+    const key = toPosixPath(path);
     if (byPath.has(key)) continue;
     const file = fileFor(path);
     file.whole = true;

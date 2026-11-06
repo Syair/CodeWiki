@@ -26,6 +26,7 @@
  * section id in code-unit order.
  */
 
+import { LruMap } from "@/lib/util/memo";
 import type { EvidenceCandidate, EvidenceIndex, EvidenceRetrieval } from "./pack";
 import {
   DEFAULT_WIKI_CANDIDATE_CAP,
@@ -237,6 +238,7 @@ export type SemanticIndex = {
   embed(text: string): Float64Array;
 };
 
+/** Bounded and recency-ordered when it is an {@link LruMap}, as the default is. */
 export type SemanticIndexCache = Map<string, SemanticIndex>;
 
 /**
@@ -245,7 +247,7 @@ export type SemanticIndexCache = Map<string, SemanticIndex>;
  * new digest, so this bound is what keeps it from growing by an index per edit.
  */
 export const INDEX_CACHE_MAX = 4;
-const defaultIndexCache: SemanticIndexCache = new Map();
+const defaultIndexCache: SemanticIndexCache = new LruMap(INDEX_CACHE_MAX);
 
 /** The reciprocal-rank-fusion constant (Cormack et al.), damping the head. */
 export const RRF_K = 60;
@@ -328,8 +330,6 @@ export function semanticIndex(
   const key = indexKey(embedder, corpus.digest);
   const hit = cache.get(key);
   if (hit && hit.digest === corpus.digest && hit.vectors.length === corpus.sections.length) {
-    cache.delete(key);
-    cache.set(key, hit);
     return { index: hit, built: false };
   }
   const fitted = embedder.fit(corpus.sections.map(sectionText));
@@ -341,7 +341,6 @@ export function semanticIndex(
     embed: fitted.embed,
   };
   cache.set(key, index);
-  while (cache.size > INDEX_CACHE_MAX) cache.delete(cache.keys().next().value!);
   return { index, built: true };
 }
 

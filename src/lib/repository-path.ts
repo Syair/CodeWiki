@@ -18,10 +18,10 @@
  */
 
 import { readdir, realpath } from "node:fs/promises";
-import { isAbsolute, join, normalize, resolve, sep } from "node:path";
+import { isAbsolute, join, normalize, resolve } from "node:path";
 import { systemGit, type GitPort } from "@/lib/git";
 import { splitPage, joinPage } from "@/lib/drift/frontmatter";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, toPosixPath } from "@/lib/util/path";
 
 /** A lexical path after repository-relative normalization. */
 export function normalizeRepositoryPath(path: string): string | null {
@@ -430,7 +430,9 @@ export async function resolveContainedPath(
   // separator — comparing against the raw `cwd` would then never match.
   const root = resolve(cwd);
   const abs = resolve(root, lexical);
-  if (abs !== root && !abs.startsWith(root + sep)) {
+  // Both sides of each gate come from one resolver, so they share a spelling
+  // and are compared exactly: folding could only widen the gate.
+  if (!containsPath(root, abs, { foldCase: false })) {
     return { ok: false, reason: "escapes-root" };
   }
 
@@ -439,7 +441,7 @@ export async function resolveContainedPath(
       opts.realRoot === undefined ? realpath(root) : opts.realRoot,
       realpath(abs),
     ]);
-    if (real !== realRoot && !real.startsWith(realRoot + sep)) {
+    if (!containsPath(realRoot, real, { foldCase: false })) {
       return { ok: false, reason: "escapes-root" };
     }
     return { ok: true, path: lexical, real, ext };

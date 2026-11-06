@@ -24,6 +24,7 @@
 
 import { systemGit, type GitPort } from "@/lib/git";
 import { mapBounded } from "@/lib/util/async";
+import type { LruMap } from "@/lib/util/memo";
 import { toPosixPath } from "@/lib/util/path";
 import type { CloneFacts, EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import {
@@ -67,6 +68,7 @@ import {
   type SymbolResolution,
 } from "./classify";
 import {
+  createFileCache,
   readProjectFile,
   readProjectFileCached,
   sliceLines,
@@ -224,7 +226,7 @@ async function probeSymbol(
  * re-read its file from disk. Scoped to one sweep so it never outlives the
  * working-tree snapshot the sweep read.
  */
-export type FileCache = Map<string, Promise<ProjectFile>>;
+export type FileCache = LruMap<string, Promise<ProjectFile>>;
 
 /** Bound per-Reference file/symbol work without changing result order. */
 const REFERENCE_CONCURRENCY = 16;
@@ -406,7 +408,7 @@ async function checkPageDriftWithMetadata(
   // itself is a pure function of (source, lang, symbol), so verdicts are
   // byte-identical to the uncached loop.
   const resolver = opts?.resolver ?? createSweepResolver();
-  const files = opts?.files ?? new Map();
+  const files = opts?.files ?? createFileCache();
   const git = opts?.git ?? systemGit;
   const placementOf = (ref: Reference) => referencePlacement(frontmatter, ref, where.placed);
   // Only a hashless Reference that will be probed asks git anything: a
@@ -757,7 +759,7 @@ async function sweepAllPages(
   ]);
 
   // (2) One read and (3) one parse per distinct file, shared across all pages.
-  const files: FileCache = new Map();
+  const files: FileCache = createFileCache();
   const sweepResolver = resolver ?? createSweepResolver();
 
   // (4) Drift pages with bounded concurrency; keep results in input order.

@@ -27,7 +27,7 @@ import {
 } from "@/lib/wiki/publication";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import type { CategoryPlan } from "@/lib/wiki/category-rollup";
 import {
   rewriteCrossLinkId,

@@ -7,6 +7,7 @@
 
 import { open } from "node:fs/promises";
 import { resolveContainedPath } from "@/lib/repository-path";
+import { LruMap, memoAsync } from "@/lib/util/memo";
 
 export type ProjectFile =
   | { kind: "ok"; text: string }
@@ -73,30 +74,19 @@ export async function readProjectFile(
   }
 }
 
-/** Read through a bounded, sweep-scoped Promise cache with LRU recency. */
+/** A sweep-scoped cited-file cache, bounded with LRU recency. */
+export function createFileCache(): LruMap<string, Promise<ProjectFile>> {
+  return new LruMap(MAX_FILE_CACHE_ENTRIES);
+}
+
+/** Read through a sweep-scoped Promise cache from {@link createFileCache}. */
 export function readProjectFileCached(
   cwd: string,
   relPath: string,
   files: Map<string, Promise<ProjectFile>>,
   reader: typeof readProjectFile = readProjectFile,
 ): Promise<ProjectFile> {
-  const hit = files.get(relPath);
-  if (hit) {
-    files.delete(relPath);
-    files.set(relPath, hit);
-    return hit;
-  }
-  const read = reader(cwd, relPath);
-  files.set(relPath, read);
-  while (files.size > MAX_FILE_CACHE_ENTRIES) {
-    const oldest = files.keys().next().value;
-    if (oldest === undefined) break;
-    files.delete(oldest);
-  }
-  void read.catch(() => {
-    if (files.get(relPath) === read) files.delete(relPath);
-  });
-  return read;
+  return memoAsync(files, relPath, () => reader(cwd, relPath));
 }
 
 /**

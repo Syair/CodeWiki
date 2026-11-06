@@ -30,6 +30,7 @@ import { readdir, stat, unlink } from "node:fs/promises";
 import { join } from "node:path";
 import { z } from "zod";
 import { contentHash } from "@/lib/drift/hash";
+import { mapBounded } from "@/lib/util/async";
 import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
 import { versionedArtifact } from "./versioned-artifact";
 import {
@@ -255,23 +256,14 @@ export async function hashSliceFiles(
 
   const hashes = new Map<string, string>();
   const failures: HashSliceFileFailure[] = [];
-  let cursor = 0;
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const index = cursor++;
-      if (index >= unique.length) return;
-      const path = unique[index];
-      try {
-        hashes.set(path, contentHash(await read(path)));
-      } catch (error) {
-        if (isMissingError(error)) hashes.set(path, MISSING);
-        else failures.push({ path, error, code: errorCode(error) });
-      }
+  await mapBounded(unique, boundedHashConcurrency(options), async (path) => {
+    try {
+      hashes.set(path, contentHash(await read(path)));
+    } catch (error) {
+      if (isMissingError(error)) hashes.set(path, MISSING);
+      else failures.push({ path, error, code: errorCode(error) });
     }
-  };
-
-  const width = Math.min(unique.length, boundedHashConcurrency(options));
-  await Promise.all(Array.from({ length: width }, () => worker()));
+  });
   if (failures.length > 0) throw new HashSliceFilesError(failures);
 
   // Worker completion order is intentionally not part of the fingerprint.

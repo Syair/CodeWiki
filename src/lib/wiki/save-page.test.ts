@@ -9,11 +9,9 @@ import { splitPage } from "@/lib/drift/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { computeCoverage } from "./coverage";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
-import {
-  _setAfterLockAcquireForTests,
-  releaseExpandLock,
-  tryAcquireExpandLock,
-} from "./expand-lock";
+import { _setAfterLockAcquireForTests } from "./write-lock";
+import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { wikiWriteLockDir } from "./layout";
 import { buildRoutingMap, loadRoutingMap, type PageInput } from "./routing-map";
 import { checkDriftForPaths } from "@/lib/drift/affected";
 import { scratchDir } from "@/test/scratch-dir";
@@ -787,7 +785,7 @@ describe("savePage (create)", () => {
       // that came any later than the top would show as one or the other.
       await rm(join(wikiDir, "index.json"));
       const treeBefore = await snapshotTree(wikiDir);
-      expect(await tryAcquireExpandLock(wikiDir)).toBe(true);
+      expect(await acquireCrossProcessLock(wikiWriteLockDir(wikiDir))).not.toBeNull();
       try {
         const outcome = await savePage(input({ id: created.page.id }), {
           cwd,
@@ -798,7 +796,7 @@ describe("savePage (create)", () => {
         });
         expect(outcome.status).toBe("forbidden");
       } finally {
-        await releaseExpandLock(wikiDir);
+        await releaseCrossProcessLock(wikiWriteLockDir(wikiDir));
       }
       expect(await snapshotTree(wikiDir)).toEqual(treeBefore);
     });
@@ -1142,7 +1140,7 @@ describe("savePage (create)", () => {
   });
 
   it("returns busy while another writer holds the lock", async () => {
-    expect(await tryAcquireExpandLock(wikiDir)).toBe(true);
+    expect(await acquireCrossProcessLock(wikiWriteLockDir(wikiDir))).not.toBeNull();
     try {
       const outcome = await savePage(input(), {
         cwd,
@@ -1153,7 +1151,7 @@ describe("savePage (create)", () => {
       });
       expect(outcome.status).toBe("busy");
     } finally {
-      await releaseExpandLock(wikiDir);
+      await releaseCrossProcessLock(wikiWriteLockDir(wikiDir));
     }
   });
 });

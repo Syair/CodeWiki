@@ -17,6 +17,8 @@
  */
 
 import { createHash } from "node:crypto";
+import { mapBounded } from "@/lib/util/async";
+import { LruMap, memoAsync } from "@/lib/util/memo";
 import { checkPageRenderability } from "./renderability";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import { listPageFiles, parseFrontmatterScalars } from "./read";
@@ -49,7 +51,7 @@ export type FormatCheck = { ok: true } | { ok: false; errors: string[] };
  * future mutation into a loud TypeError instead of corrupting later hits.
  */
 const FORMAT_CACHE_MAX = 512;
-const formatCache = new Map<string, Promise<FormatCheck>>();
+const formatCache = new LruMap<string, Promise<FormatCheck>>(FORMAT_CACHE_MAX);
 
 /**
  * Run one page source through the generation-time renderability gate so a
@@ -58,30 +60,14 @@ const formatCache = new Map<string, Promise<FormatCheck>>();
  */
 export async function checkPageFormat(source: string): Promise<FormatCheck> {
   const key = createHash("sha1").update(source).digest("hex");
-  const hit = formatCache.get(key);
-  if (hit) {
-    // Refresh recency: re-insert so the hottest pages survive eviction.
-    formatCache.delete(key);
-    formatCache.set(key, hit);
-    return hit;
-  }
-
-  const pending = checkPageRenderability(source).then((result): FormatCheck => {
-    if (result.ok) return Object.freeze({ ok: true as const });
-    const errors = [...result.errors];
-    Object.freeze(errors);
-    return Object.freeze({ ok: false as const, errors });
-  });
-  formatCache.set(key, pending);
-  pending.catch(() => {
-    if (formatCache.get(key) === pending) formatCache.delete(key);
-  });
-
-  if (formatCache.size > FORMAT_CACHE_MAX) {
-    const oldest = formatCache.keys().next().value;
-    if (oldest !== undefined) formatCache.delete(oldest);
-  }
-  return pending;
+  return memoAsync(formatCache, key, () =>
+    checkPageRenderability(source).then((result): FormatCheck => {
+      if (result.ok) return Object.freeze({ ok: true as const });
+      const errors = [...result.errors];
+      Object.freeze(errors);
+      return Object.freeze({ ok: false as const, errors });
+    }),
+  );
 }
 
 /** Test/diagnostic hook. */
@@ -116,17 +102,8 @@ export async function checkAllPagesFormat(
   preloaded?: LoadedPage[],
 ): Promise<MalformedPage[]> {
   const pages = preloaded ?? (await loadWikiPages(wikiDir));
-  // Worker pool over indices (drift's sweep idiom): verdicts land at their
-  // page's slot, so the output keeps corpus order however compiles interleave.
-  const checks = new Array<FormatCheck>(pages.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (let i = next++; i < pages.length; i = next++) {
-      checks[i] = await checkPageFormat(pages[i].source);
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(FORMAT_SWEEP_CONCURRENCY, pages.length) }, worker),
+  const checks = await mapBounded(pages, FORMAT_SWEEP_CONCURRENCY, (page) =>
+    checkPageFormat(page.source),
   );
 
   const out: MalformedPage[] = [];

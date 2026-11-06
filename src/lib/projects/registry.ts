@@ -31,13 +31,13 @@ import {
 } from "node:fs/promises";
 import { realpathSync } from "node:fs";
 import { randomUUID } from "node:crypto";
-import { join, basename, isAbsolute, dirname, parse, resolve, sep } from "node:path";
+import { join, basename, isAbsolute, dirname, parse, resolve } from "node:path";
 import { homedir } from "node:os";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
-import { CASE_INSENSITIVE_FS } from "@/lib/util/path";
-import { withExpandLocks } from "@/lib/wiki/expand-lock";
+import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
+import { withWikiWritesOrBusy } from "@/lib/wiki/write-lock";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -275,7 +275,7 @@ async function mutateRegistry<T>(
         }
       };
       if (!options.lockDirs) return work();
-      const locked = await withExpandLocks(options.lockDirs(registry), work, {
+      const locked = await withWikiWritesOrBusy(options.lockDirs(registry), work, {
         waitMs: options.lockWaitMs,
       });
       if (!locked.ok) {
@@ -414,31 +414,11 @@ function assertOwnableOutputPath(outputPath: string, projectPath: string): void 
 }
 
 /**
- * Canonical form of a path for *equality comparison* (ADR-0023). `resolve()`
- * normalizes separators and `.`/`..` but not case, so on a case-insensitive
- * volume two paths that name the same directory can compare unequal. Fold case
- * there ({@link CASE_INSENSITIVE_FS}, keyed off the OS rather than probed,
- * because the paths compared here often don't exist yet: a redirect targets a
- * not-yet-created dir). The fold is conservative — on a case-sensitive volume that happens to
- * be mounted on macOS it may over-match — but a false collision (we refuse a
- * redirect) is far safer than a missed one (two wikis silently corrupt a dir).
- */
-function canonicalPath(p: string): string {
-  const resolved = resolve(p);
-  return CASE_INSENSITIVE_FS ? resolved.toLowerCase() : resolved;
-}
-
-/** Whether two paths refer to the same directory on this platform. */
-export function samePath(a: string, b: string): boolean {
-  return canonicalPath(a) === canonicalPath(b);
-}
-
-/**
  * The form a project path is *stored* in. `resolve()` collapses `.`/`..`,
  * normalizes separators, and drops a trailing one, so `C:\repo\` and
  * `C:/repo/sub/..` land on the same string. Case is deliberately preserved:
  * this is the path shown in the switcher and handed to the coding Agent, and
- * only {@link canonicalPath} — comparison — folds it.
+ * only {@link pathIdentity} — comparison — folds it (ADR-0023).
  */
 function storedPath(p: string): string {
   return resolve(p);
@@ -454,7 +434,7 @@ function storedPath(p: string): string {
 async function canonicalProjectPath(p: string): Promise<string> {
   const resolved = storedPath(p);
   const physical = await realpath(resolved).catch(() => resolved);
-  return canonicalPath(physical);
+  return pathIdentity(physical);
 }
 
 /** Bring legacy registry entries onto the explicit display/identity contract. */
@@ -501,9 +481,9 @@ function canonicalProjectPathSync(
 ): string {
   const resolved = storedPath(p);
   try {
-    return canonicalPath(realpathSync.native(resolved));
+    return pathIdentity(realpathSync.native(resolved));
   } catch {
-    return canonicalPath(unavailableFallback ?? resolved);
+    return pathIdentity(unavailableFallback ?? resolved);
   }
 }
 
@@ -515,14 +495,6 @@ function requireProject(reg: Registry, path: string): Project {
   const target = findProject(reg, path);
   if (!target) throw new Error(`Project not registered: ${path}`);
   return target;
-}
-
-/** Whether `ancestor` *is* `descendant` or contains it, under {@link canonicalPath}. */
-export function containsPath(ancestor: string, descendant: string): boolean {
-  const a = canonicalPath(ancestor);
-  const d = canonicalPath(descendant);
-  if (a === d) return true;
-  return d.startsWith(a.endsWith(sep) ? a : a + sep);
 }
 
 /**

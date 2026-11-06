@@ -8,6 +8,7 @@ import type { SymbolResolver } from "@/lib/drift/symbol-index";
 import { indexSymbols } from "@/lib/drift/symbol-index";
 import { createSweepResolver } from "@/lib/drift/check";
 import type { FileCache } from "@/lib/drift/check";
+import { createFileCache } from "@/lib/drift/read-source";
 import { CapabilitySchema, FrontmatterSchema, type Capability } from "./schema";
 import { buildRoutingMap, loadOrBuildRoutingMap, type PageInput } from "./routing-map";
 import { capabilitySearchHits, capabilityTokens, searchCapabilities } from "./capability-search";
@@ -297,7 +298,7 @@ describe("capabilitySearchHits (drift-governed, ADR-0025)", () => {
   });
 
   it("shares one source-file promise across every capability in a request", async () => {
-    const files: FileCache = new Map();
+    const files: FileCache = createFileCache();
     await capabilitySearchHits(cwd, join(cwd, WIKI_DIR), "cart", {
       resolver,
       files,

@@ -55,7 +55,8 @@ import {
 } from "@/lib/wiki/page-url";
 import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { LruMap, VersionedCache } from "@/lib/util/memo";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 
@@ -154,7 +155,9 @@ const LegacyRoutingMapSchema = z.object({
  * versions and clone every result so one consumer cannot poison another.
  */
 export const ROUTING_MAP_VALIDATION_CACHE_MAX = 16;
-const routingMapValidationCache = new Map<string, RoutingMapValidationCacheEntry>();
+const routingMapValidationCache = new LruMap<string, RoutingMapValidationCacheEntry>(
+  ROUTING_MAP_VALIDATION_CACHE_MAX,
+);
 let routingMapValidationCalls = 0;
 const routingMapIndexMetadata = new WeakMap<RoutingMap, RoutingMapIndexMetadata>();
 let routingMapIndexPageVisits = 0;
@@ -211,21 +214,10 @@ function validateRoutingMapSource(raw: string): RoutingMapValidationCacheEntry {
 }
 
 function validatedRoutingMap(raw: string): RoutingMap | null {
-  const hit = routingMapValidationCache.get(raw);
-  if (routingMapValidationCache.has(raw)) {
-    routingMapValidationCache.delete(raw);
-    routingMapValidationCache.set(raw, hit!);
-    if (!hit?.map) return null;
-    const cloned = structuredClone(hit.map);
-    if (hit.index) routingMapIndexMetadata.set(cloned, hit.index);
-    return cloned;
-  }
-  const parsed = validateRoutingMapSource(raw);
-  routingMapValidationCache.set(raw, parsed);
-  while (routingMapValidationCache.size > ROUTING_MAP_VALIDATION_CACHE_MAX) {
-    const oldest = routingMapValidationCache.keys().next().value;
-    if (oldest === undefined) break;
-    routingMapValidationCache.delete(oldest);
+  let parsed = routingMapValidationCache.get(raw);
+  if (!parsed) {
+    parsed = validateRoutingMapSource(raw);
+    routingMapValidationCache.set(raw, parsed);
   }
   if (!parsed.map) return null;
   const cloned = structuredClone(parsed.map);
@@ -936,8 +928,7 @@ export async function loadRoutingMap(wikiDir: string): Promise<RoutingMap | null
  */
 type ReadOnlyBuild = StableBuild & { index: RoutingMapIndexMetadata };
 const ROUTING_MAP_READ_ONLY_MEMO_MAX = 16;
-const readOnlyBuilds = new Map<string, ReadOnlyBuild>();
-const readOnlyInFlight = new Map<string, Promise<ReadOnlyBuild>>();
+const readOnlyBuilds = new VersionedCache<ReadOnlyBuild>(ROUTING_MAP_READ_ONLY_MEMO_MAX);
 
 function isolatedCopy(build: ReadOnlyBuild): RoutingMap {
   const cloned = structuredClone(build.map);
@@ -945,53 +936,27 @@ function isolatedCopy(build: ReadOnlyBuild): RoutingMap {
   return cloned;
 }
 
-function rememberReadOnlyBuild(wikiDir: string, build: ReadOnlyBuild): void {
-  readOnlyBuilds.delete(wikiDir);
-  readOnlyBuilds.set(wikiDir, build);
-  while (readOnlyBuilds.size > ROUTING_MAP_READ_ONLY_MEMO_MAX) {
-    const oldest = readOnlyBuilds.keys().next().value;
-    if (oldest === undefined) break;
-    readOnlyBuilds.delete(oldest);
-  }
-}
-
 async function readOnlyRoutingMap(
   wikiDir: string,
   fingerprint: string,
 ): Promise<RoutingMap> {
-  const hit = readOnlyBuilds.get(wikiDir);
-  if (hit?.fingerprint === fingerprint) {
-    rememberReadOnlyBuild(wikiDir, hit);
-    return isolatedCopy(hit);
-  }
-
-  // Share a build only between callers that observed the same metadata, so a
-  // reader that has already seen a newer corpus never attaches to an older
-  // snapshot's build.
-  const flightKey = `${wikiDir}\0${fingerprint}`;
-  let pending = readOnlyInFlight.get(flightKey);
-  if (!pending) {
-    pending = buildStableRoutingMap(wikiDir).then((build) => {
-      const entry = { ...build, index: buildRoutingMapIndexMetadata(build.map) };
-      rememberReadOnlyBuild(wikiDir, entry);
-      return entry;
-    });
-    readOnlyInFlight.set(flightKey, pending);
-    pending
-      .finally(() => {
-        if (readOnlyInFlight.get(flightKey) === pending) {
-          readOnlyInFlight.delete(flightKey);
-        }
-      })
-      .catch(() => {});
-  }
-  return isolatedCopy(await pending);
+  // A build is retained under the fingerprint its stable bracket read, which
+  // can be newer than the one this caller observed.
+  const build = await readOnlyBuilds.load(
+    wikiDir,
+    fingerprint,
+    async () => {
+      const stable = await buildStableRoutingMap(wikiDir);
+      return { ...stable, index: buildRoutingMapIndexMetadata(stable.map) };
+    },
+    (entry) => entry.fingerprint,
+  );
+  return isolatedCopy(build);
 }
 
 /** Test hook: forget every in-process read-only build. */
 export function _clearRoutingMapReadOnlyMemo(): void {
   readOnlyBuilds.clear();
-  readOnlyInFlight.clear();
 }
 
 /**

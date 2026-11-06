@@ -1,5 +1,5 @@
 import { realpath, stat } from "node:fs/promises";
-import { extname, relative, resolve, sep } from "node:path";
+import { extname, relative, resolve } from "node:path";
 import type { GitPort } from "@/lib/git";
 import type { AgentToolObservation, AgentToolOutcome } from "./agent";
 import { systemGit } from "@/lib/git";
@@ -23,7 +23,7 @@ import {
   type SymbolToolContext,
 } from "./symbol-tools";
 import type { AgentToolDefinition } from "./agent";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, toPosixPath } from "@/lib/util/path";
 
 export { normalizeRepositoryPath } from "@/lib/repository-path";
 
@@ -243,7 +243,8 @@ async function canonicalScopeRoots(
 
 function canonicalInScope(path: string, root: CanonicalScopeRoot): boolean {
   if (!root.directory) return path === root.canonical;
-  return path === root.canonical || path.startsWith(`${root.canonical}${sep}`);
+  // Both sides are realpaths, so they share one spelling: compared exactly.
+  return containsPath(root.canonical, path, { foldCase: false });
 }
 
 /**

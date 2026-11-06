@@ -32,7 +32,8 @@ import { checkoutRemedy, remedyInstruction } from "./placement-summary";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
-import { withExpandLock } from "./expand-lock";
+import { withWikiWriteOrBusy } from "./write-lock";
+import { mapBounded } from "@/lib/util/async";
 import { mayRevalidate, type CallerAuthority } from "./caller-authority";
 import {
   readSourceCleanliness,
@@ -335,37 +336,6 @@ export function refreshGroupConcurrency(
         ? configured
         : DEFAULT_REFRESH_GROUP_CONCURRENCY;
   return Math.min(Math.max(1, capacity - 1), Math.max(1, wanted));
-}
-
-/** Apply an async operation with bounded workers while retaining input order. */
-export async function mapBoundedOrdered<T, R>(
-  items: readonly T[],
-  concurrency: number,
-  operation: (item: T, index: number) => Promise<R>,
-): Promise<R[]> {
-  if (items.length === 0) return [];
-  const requested = Number.isFinite(concurrency)
-    ? Math.floor(concurrency)
-    : 1;
-  const limit = Math.min(32, items.length, Math.max(1, requested));
-  const results = new Array<R>(items.length);
-  const errors: Array<{ index: number; error: unknown }> = [];
-  let next = 0;
-  const workers = Array.from({ length: limit }, async () => {
-    for (;;) {
-      const index = next++;
-      if (index >= items.length) return;
-      try {
-        results[index] = await operation(items[index], index);
-      } catch (error) {
-        errors.push({ index, error });
-      }
-    }
-  });
-  await Promise.all(workers);
-  const first = errors.sort((left, right) => left.index - right.index)[0];
-  if (first) throw first.error;
-  return results;
 }
 
 export type RevalidatePageOptions = {
@@ -1063,7 +1033,7 @@ async function runRefreshPage(
   }
 
   const locked = await clock.measure("publish", () =>
-    withExpandLock<RefreshPageResult>(opts.wikiDir, () =>
+    withWikiWriteOrBusy<RefreshPageResult>(opts.wikiDir, () =>
       publish(true, publicationPlacement(opts)),
     ),
   );
@@ -1368,7 +1338,7 @@ async function runRefreshBatch(run: {
     const preparationContext = createRefreshEvidenceContext(await openRunPlacement(opts));
     return refuseUncleanStaleSources(
       slugs,
-      await mapBoundedOrdered(
+      await mapBounded(
         slugs,
         prepareConcurrency(opts.prepareConcurrency, slugs.length),
         async (slug) => {
@@ -1388,6 +1358,7 @@ async function runRefreshBatch(run: {
             prepareMs.set(slug, performance.now() - start);
           }
         },
+        { settle: "all" },
       ),
       opts.git ?? systemGit,
       opts.cwd,
@@ -1414,7 +1385,7 @@ async function runRefreshBatch(run: {
   // one an untyped caller slipped into the options must not reach a Page.
   const judgedBy = { authority: opts.authority, now: opts.now, git: opts.git };
   const judged = await timing.measure("prepare", () =>
-    mapBoundedOrdered(
+    mapBounded(
       preparationResults,
       prepareConcurrency(opts.prepareConcurrency, slugs.length),
       async (prepared, index) =>
@@ -1422,6 +1393,7 @@ async function runRefreshBatch(run: {
           ? ((await refuseMonotoneCapture(slugs[index], prepared, anchored, judgedBy)) ??
             prepared)
           : prepared,
+      { settle: "all" },
     ),
   );
 
@@ -1644,7 +1616,7 @@ async function runRefreshBatch(run: {
     }
   };
 
-  await mapBoundedOrdered(groups, run.width, runGroup);
+  await mapBounded(groups, run.width, runGroup, { settle: "all" });
   return runAnchorOf(anchor);
 }
 
@@ -1656,7 +1628,7 @@ export async function revalidatePage(
   // not name (an untyped caller's "spawned", say) is refused the same way.
   const authority = opts.authority;
   if (!mayRevalidate(authority)) return { status: "forbidden" };
-  const locked = await withExpandLock<RevalidatePageResult>(
+  const locked = await withWikiWriteOrBusy<RevalidatePageResult>(
     opts.wikiDir,
     async () => {
       const current = await readPage(opts.slug, opts.wikiDir);

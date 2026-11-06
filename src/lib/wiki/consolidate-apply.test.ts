@@ -10,7 +10,7 @@ import { readPage, WIKI_DIR } from "./read";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
 import { validateForest } from "./categories";
-import { _setAfterLockAcquireForTests } from "./expand-lock";
+import { _setAfterLockAcquireForTests } from "./write-lock";
 import { scratchDir } from "@/test/scratch-dir";
 
 // Called through. Consolidation only carries evidence, so nothing is judged

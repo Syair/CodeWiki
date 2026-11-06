@@ -10,6 +10,7 @@
 
 import { createHash } from "node:crypto";
 import type { Node } from "web-tree-sitter";
+import { LruMap, memoAsync } from "@/lib/util/memo";
 import { declarationName, FUNCTION_SCOPE_TYPES, hashTarget, signatureOf, SKIP_SUBTREES } from "./languages";
 import { MAX_CITED_FILE_BYTES } from "./read-source";
 import type { ResolvedSymbol } from "./symbol";
@@ -65,7 +66,9 @@ export class OversizedSourceError extends Error {
  * steady-state sweep never thrashes.
  */
 export const MAX_SYMBOL_INDEX_ENTRIES = 512;
-const indexCache = new Map<string, Promise<Map<string, ResolvedSymbol[]>>>();
+const indexCache = new LruMap<string, Promise<Map<string, ResolvedSymbol[]>>>(
+  MAX_SYMBOL_INDEX_ENTRIES,
+);
 
 /** Test/diagnostic hook. */
 export function _clearSymbolIndexCache(): void {
@@ -98,23 +101,9 @@ export async function indexSymbols(
     throw new OversizedSourceError(bytes, MAX_CITED_FILE_BYTES);
   }
   const key = `${lang}\0${createHash("sha1").update(source).digest("hex")}`;
-  const hit = indexCache.get(key);
-  if (hit) {
-    // Refresh recency: re-insert so the hottest files survive eviction.
-    indexCache.delete(key);
-    indexCache.set(key, hit);
-    return hit;
-  }
-  const idx = indexSymbolsUncached(source, lang);
-  indexCache.set(key, idx);
-  // A rejected parse (missing grammar WASM, runtime init failure) must not be
-  // pinned as the permanent answer for these bytes — the next call retries.
-  idx.catch(() => indexCache.delete(key));
-  if (indexCache.size > MAX_SYMBOL_INDEX_ENTRIES) {
-    const oldest = indexCache.keys().next().value;
-    if (oldest !== undefined) indexCache.delete(oldest);
-  }
-  return idx;
+  // A rejected parse (missing grammar WASM, runtime init failure) is evicted
+  // rather than pinned as the permanent answer for these bytes.
+  return memoAsync(indexCache, key, () => indexSymbolsUncached(source, lang));
 }
 
 async function indexSymbolsUncached(

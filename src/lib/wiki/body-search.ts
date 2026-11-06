@@ -38,6 +38,7 @@
  */
 
 import { resolve } from "node:path";
+import { VersionedCache } from "@/lib/util/memo";
 import { pageCorpusFingerprint } from "./search-index";
 import { foldCase } from "./text-fold";
 import { loadWikiPages, type LoadedPage } from "./wiki-pages";
@@ -679,25 +680,11 @@ export function searchPageBodies(
   return scored.slice(0, limit).map((entry) => entry.hit);
 }
 
-type CorpusCacheEntry = { key: string; documents: PageBodyDocument[] };
-
-const corpusCache = new Map<string, CorpusCacheEntry>();
-const corpusInFlight = new Map<string, Promise<PageBodyDocument[]>>();
-
-function touchCache(target: string, value: CorpusCacheEntry): void {
-  corpusCache.delete(target);
-  corpusCache.set(target, value);
-  while (corpusCache.size > CORPUS_CACHE_MAX_TARGETS) {
-    const oldest = corpusCache.keys().next().value;
-    if (oldest === undefined) break;
-    corpusCache.delete(oldest);
-  }
-}
+const corpusCache = new VersionedCache<PageBodyDocument[]>(CORPUS_CACHE_MAX_TARGETS);
 
 /** Test/diagnostic hook. */
 export function _clearPageBodyCorpusCache(): void {
   corpusCache.clear();
-  corpusInFlight.clear();
 }
 
 /**
@@ -715,39 +702,14 @@ export async function loadPageBodyCorpus(
 ): Promise<PageBodyDocument[]> {
   const target = resolve(wikiDir);
   const key = await pageCorpusFingerprint(target);
-  const hit = corpusCache.get(target);
-  if (hit?.key === key) {
-    touchCache(target, hit);
-    return hit.documents;
-  }
-
-  const inFlightKey = `${target}\0${key}`;
-  const pending = corpusInFlight.get(inFlightKey);
-  if (pending) return pending;
-
   const loadPages = options?.loadPages ?? loadWikiPages;
-  const run = loadPages(target).then((pages) =>
-    pages
-      .map(pageBodyDocument)
-      .filter((document): document is PageBodyDocument => document !== null),
+  return corpusCache.load(target, key, () =>
+    loadPages(target).then((pages) =>
+      pages
+        .map(pageBodyDocument)
+        .filter((document): document is PageBodyDocument => document !== null),
+    ),
   );
-  corpusInFlight.set(inFlightKey, run);
-  run
-    .then(
-      (documents) => {
-        touchCache(target, { key, documents });
-      },
-      () => {
-        // A failed read is not a property of the page bytes; let the next
-        // request retry rather than pinning a rejected Promise in the cache.
-      },
-    )
-    .finally(() => {
-      if (corpusInFlight.get(inFlightKey) === run) {
-        corpusInFlight.delete(inFlightKey);
-      }
-    });
-  return run;
 }
 
 /** The I/O wrapper the route calls: load (or reuse) the corpus, then rank it. */

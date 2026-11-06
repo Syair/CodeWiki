@@ -17,7 +17,7 @@
  * errors as a branchable `status: "invalid"` (the caller fixes and resubmits;
  * ADR-0020 result convention).
  *
- * The write runs under the global expand lock (one writer per `.codewiki/`),
+ * The write runs under the wiki write lock (one writer per `.codewiki/`),
  * but the generation *budget* does not apply — nothing is spawned here, and a
  * page-spamming agent is caught by the Review queue, not a rate limiter.
  */
@@ -31,7 +31,7 @@ import { readProjectFile, sliceLines } from "@/lib/drift/read-source";
 import { validateCrossLinkTargets } from "./crosslinks";
 import { findDuplicate } from "./expand";
 import { joinPage, splitPage } from "@/lib/drift/frontmatter";
-import { withExpandLock } from "./expand-lock";
+import { withWikiWriteOrBusy } from "./write-lock";
 import { newPageId } from "./id";
 import {
   prepare,
@@ -531,7 +531,7 @@ export async function savePage(
   };
 
   // -- Integrate under the global write lock -----------------------------
-  const result = await withExpandLock<SavePageOutcome>(
+  const result = await withWikiWriteOrBusy<SavePageOutcome>(
     wikiDir,
     async () => {
       const lockedMap = await loadOrBuildRoutingMap(wikiDir);

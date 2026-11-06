@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { isValidSlug } from "./read";
 import { slugify } from "./slug";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { withWikiWrite } from "./expand-lock";
+import { withWikiWrite } from "./write-lock";
 
 export { slugify } from "./slug";
 

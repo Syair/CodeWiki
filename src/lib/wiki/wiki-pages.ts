@@ -26,6 +26,8 @@
 
 import { createHash } from "node:crypto";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { mapBounded } from "@/lib/util/async";
+import { LruMap } from "@/lib/util/memo";
 import {
   PAGE_TYPES,
   ReferenceSchema,
@@ -86,23 +88,6 @@ export type PageDoc = {
 /** Read fan-out: enough to keep the disk busy, bounded so a big wiki can't EMFILE. */
 const READ_CONCURRENCY = 32;
 
-async function mapConcurrent<T, R>(
-  items: readonly T[],
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const out = new Array<R>(items.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    while (next < items.length) {
-      const i = next++;
-      out[i] = await fn(items[i]);
-    }
-  };
-  const width = Math.min(READ_CONCURRENCY, items.length);
-  await Promise.all(Array.from({ length: width }, worker));
-  return out;
-}
-
 /**
  * Process-level, content-keyed memo for the read view's frontmatter parse
  * (COD-perf), in the same discipline as `compile-cache.ts`.
@@ -122,22 +107,17 @@ async function mapConcurrent<T, R>(
  * another (or the process-level memo).
  */
 const PARSE_CACHE_MAX = 2048;
-const parseCache = new Map<
+const parseCache = new LruMap<
   string,
   { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null
->();
+>(PARSE_CACHE_MAX);
 
 function parseRead(
   source: string,
 ): { frontmatter: Frontmatter; data: Record<string, unknown>; body: string } | null {
   const key = createHash("sha1").update(source).digest("hex");
-  if (parseCache.has(key)) {
-    // Refresh recency: re-insert so the hottest pages survive eviction.
-    const hit = parseCache.get(key)!;
-    parseCache.delete(key);
-    parseCache.set(key, hit);
-    return hit;
-  }
+  const hit = parseCache.get(key);
+  if (hit !== undefined) return hit;
 
   const split = splitPage(source);
   // A page that doesn't parse is memoized as such — the failure is a pure
@@ -146,10 +126,6 @@ function parseRead(
     ? { frontmatter: split.frontmatter, data: split.data, body: split.body }
     : null;
   parseCache.set(key, parsed);
-  if (parseCache.size > PARSE_CACHE_MAX) {
-    const oldest = parseCache.keys().next().value;
-    if (oldest !== undefined) parseCache.delete(oldest);
-  }
   return parsed;
 }
 
@@ -186,7 +162,7 @@ export function _clearPageParseCache(): void {
  */
 export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
   const slugs = await listSlugs(wikiDir);
-  const raws = await mapConcurrent(slugs, (slug) => readPage(slug, wikiDir));
+  const raws = await mapBounded(slugs, READ_CONCURRENCY, (slug) => readPage(slug, wikiDir));
   const out: LoadedPage[] = [];
   for (const raw of raws) {
     if (!raw) continue;
@@ -222,7 +198,7 @@ export async function loadPageDocs(wikiDir: string): Promise<PageDoc[]> {
       source: raw.source,
     };
   };
-  const docs = await mapConcurrent(await listSlugs(wikiDir), read);
+  const docs = await mapBounded(await listSlugs(wikiDir), READ_CONCURRENCY, read);
   return docs.filter((doc): doc is PageDoc => doc !== null);
 }
 

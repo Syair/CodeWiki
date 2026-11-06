@@ -22,6 +22,8 @@ import { open, readFile } from "node:fs/promises";
 import { dirname, relative, resolve as resolveFs } from "node:path";
 import { withTree, langForPath, type LangId } from "@/lib/drift/treesitter";
 import type { Node } from "web-tree-sitter";
+import { mapBounded } from "@/lib/util/async";
+import { toPosixPath } from "@/lib/util/path";
 
 /** A directed, weighted import edge between two repo-relative file paths. */
 export type ImportEdge = { from: string; to: string; weight: number };
@@ -225,7 +227,7 @@ function safeRepoPath(value: string): string | null {
     return null;
   }
   const out: string[] = [];
-  for (const part of value.replaceAll("\\", "/").split("/")) {
+  for (const part of toPosixPath(value).split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
       if (out.length === 0) return null;
@@ -842,65 +844,46 @@ export async function buildImportEdges(
     identity: string | undefined;
     specs: string[];
   };
-  const extracted = new Array<Extracted | null>(readableNodes.length).fill(null);
-  const parseErrors = new Array<unknown>(readableNodes.length).fill(undefined);
-  let cursor = 0;
-  const worker = async (): Promise<void> => {
-    while (true) {
-      const index = cursor++;
-      if (index >= readableNodes.length) return;
-      const file = readableNodes[index];
-      const lang = langForPath(file);
-      if (!lang) {
-        completed += 1;
-        opts.onFileProgress?.({ completed, total: readableNodes.length });
-        continue;
-      }
-      const kind: "js" | "py" = lang === "python" ? "py" : "js";
-      const identity = opts.identities?.get(file);
-      const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
-      let source: string;
-      if (
-        prior &&
-        prior.identity === identity &&
-        prior.kind === kind &&
-        prior.policy === IMPORT_GRAPH_POLICY_VERSION
-      ) {
-        extracted[index] = { file, kind, identity, specs: prior.specifiers };
-        completed += 1;
-        opts.onFileProgress?.({ completed, total: readableNodes.length });
-        continue;
-      }
-      try {
-        source = await read(file);
-      } catch {
-        // Read failures and resource-limit failures are skipped, matching the
-        // pre-concurrency adapter policy for unavailable source files.
-        completed += 1;
-        opts.onFileProgress?.({ completed, total: readableNodes.length });
-        continue;
-      }
-      if (Buffer.byteLength(source, "utf8") > MAX_IMPORT_SOURCE_BYTES) {
-        completed += 1;
-        opts.onFileProgress?.({ completed, total: readableNodes.length });
-        continue;
-      }
-      try {
-        const specs = await extractSpecifiers(source, lang);
-        extracted[index] = { file, kind, identity, specs };
-      } catch (error) {
-        // Preserve parse/extractor failures, but let all workers settle first
-        // so callers receive monotonic complete progress and no orphan reads.
-        parseErrors[index] = error;
-      }
-      completed += 1;
-      opts.onFileProgress?.({ completed, total: readableNodes.length });
+  const extractOne = async (file: string): Promise<Extracted | null> => {
+    const lang = langForPath(file);
+    if (!lang) return null;
+    const kind: "js" | "py" = lang === "python" ? "py" : "js";
+    const identity = opts.identities?.get(file);
+    const prior = identity !== undefined ? opts.memo?.get(file) : undefined;
+    if (
+      prior &&
+      prior.identity === identity &&
+      prior.kind === kind &&
+      prior.policy === IMPORT_GRAPH_POLICY_VERSION
+    ) {
+      return { file, kind, identity, specs: prior.specifiers };
     }
+    let source: string;
+    try {
+      source = await read(file);
+    } catch {
+      // Read failures and resource-limit failures are skipped, matching the
+      // pre-concurrency adapter policy for unavailable source files.
+      return null;
+    }
+    if (Buffer.byteLength(source, "utf8") > MAX_IMPORT_SOURCE_BYTES) return null;
+    return { file, kind, identity, specs: await extractSpecifiers(source, lang) };
   };
-  const width = Math.min(readableNodes.length, boundedConcurrency(opts.concurrency));
-  await Promise.all(Array.from({ length: width }, () => worker()));
-  const firstParseError = parseErrors.find((error) => error !== undefined);
-  if (firstParseError !== undefined) throw firstParseError;
+  const extracted = await mapBounded(
+    readableNodes,
+    boundedConcurrency(opts.concurrency),
+    async (file) => {
+      try {
+        return await extractOne(file);
+      } finally {
+        completed += 1;
+        opts.onFileProgress?.({ completed, total: readableNodes.length });
+      }
+    },
+    // A parse/extractor failure surfaces only once every file has settled, so
+    // callers receive monotonic complete progress and no orphan reads.
+    { settle: "all" },
+  );
 
   // Resolve and fold in the original file order.  Reads/parses may finish in
   // any order, but this keeps map insertion and edge output deterministic.

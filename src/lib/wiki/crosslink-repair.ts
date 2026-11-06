@@ -15,7 +15,7 @@
 
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "./caller-authority";
-import { withWikiWrite } from "./expand-lock";
+import { withWikiWrite } from "./write-lock";
 import { isValidSlug, readPage } from "./read";
 import { prepare, publish } from "./publication";
 import { loadOrBuildRoutingMap } from "./routing-map";

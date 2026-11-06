@@ -4,7 +4,7 @@
  * before this seam; only the short disk-publication tail is serialized.
  */
 
-import { withExpandLock } from "./expand-lock";
+import { withWikiWriteOrBusy } from "./write-lock";
 import { reportRoutingMapRebuildFailure, writeRoutingMap } from "./routing-map";
 
 export type WikiBatchMutation<T> = () => Promise<{
@@ -41,7 +41,7 @@ export async function commitWikiBatch<T>(
 ): Promise<WikiBatchCommitResult<T>> {
   if (mutations.length === 0) return { ok: true, results: [] };
 
-  const locked = await withExpandLock<WikiBatchCommitResult<T>>(wikiDir, async () => {
+  const locked = await withWikiWriteOrBusy<WikiBatchCommitResult<T>>(wikiDir, async () => {
     const results: WikiBatchMutationResult<T>[] = [];
     let changed = false;
     for (const mutate of mutations) {

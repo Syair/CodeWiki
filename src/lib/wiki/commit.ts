@@ -29,7 +29,7 @@ import {
 } from "@/lib/wiki/publication";
 import type { PolicyWrites } from "@/lib/wiki/policy";
 import { deletePage } from "@/lib/wiki/write";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { forestNodes, writeRoutingMap, type RoutingMap } from "@/lib/wiki/routing-map";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { ensureWikiDirHygieneBestEffort } from "@/lib/wiki/wiki-dir-hygiene";

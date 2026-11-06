@@ -26,7 +26,7 @@ import { resolveSymbol } from "@/lib/drift/symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { WIKI_DIR } from "@/lib/wiki/read";
-import { withExpandLock } from "@/lib/wiki/expand-lock";
+import { withWikiWriteOrBusy } from "@/lib/wiki/write-lock";
 import { loadRoutingMap, writeRoutingMap } from "@/lib/wiki/routing-map";
 import {
   bareServer,
@@ -367,7 +367,7 @@ describe("applyRepair", GIT_REPO, () => {
     const changeRequested = new Promise<void>((resolve) => {
       publishChange = resolve;
     });
-    const holder = withExpandLock(wikiDir, async () => {
+    const holder = withWikiWriteOrBusy(wikiDir, async () => {
       holderEntered();
       await changeRequested;
       await writeWikiPage(dir, sha, [changed]);
@@ -403,7 +403,7 @@ describe("applyRepair", GIT_REPO, () => {
     const release = new Promise<void>((resolve) => {
       releaseHolder = resolve;
     });
-    const holder = withExpandLock(wikiDir, async () => {
+    const holder = withWikiWriteOrBusy(wikiDir, async () => {
       holderEntered();
       await release;
     });

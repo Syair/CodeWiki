@@ -1,43 +1,11 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, join, parse, sep } from "node:path";
-import { samePath } from "./registry";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 import { scratchDir } from "@/test/scratch-dir";
-import {
-  acquireExpandLock,
-  releaseExpandLock,
-  withExpandLock,
-} from "../wiki/expand-lock";
-
-/**
- * `samePath` backs the ADR-0023 collision guard and migrate no-op check. These
- * exercise only the pure comparison helper — they never load or write the
- * registry, so the real `~/.codewiki/config.json` is untouched.
- */
-describe("samePath (ADR-0023 wiki-dir comparison)", () => {
-  it("treats an identical path as the same directory", () => {
-    expect(samePath("/home/u/wiki", "/home/u/wiki")).toBe(true);
-  });
-
-  it("treats distinct directories as different", () => {
-    expect(samePath("/home/u/wiki", "/home/u/other")).toBe(false);
-  });
-
-  it("normalizes `.` and `..` before comparing", () => {
-    expect(samePath("/home/u/x/../wiki", "/home/u/wiki")).toBe(true);
-    expect(samePath("/home/u/./wiki", join("/home/u", "wiki"))).toBe(true);
-  });
-
-  it("folds case to match the host filesystem's case sensitivity", () => {
-    // Case-insensitive on Windows + default macOS, case-sensitive on Linux.
-    // Asserting the platform contract catches a regression to a raw
-    // case-sensitive `===` (which would miss a real collision on Win/macOS).
-    const caseInsensitive =
-      process.platform === "win32" || process.platform === "darwin";
-    expect(samePath("/Home/U/Wiki", "/home/u/wiki")).toBe(caseInsensitive);
-  });
-});
+import { withWikiWriteOrBusy } from "../wiki/write-lock";
+import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { wikiWriteLockDir } from "@/lib/wiki/layout";
 
 /**
  * The stateful half. `CONFIG_DIR` is derived from `homedir()` at module load,
@@ -335,7 +303,7 @@ describe("registry file handling", () => {
     await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
     const dest = join(workspace, "wikis", "generation-barrier");
 
-    const held = await withExpandLock(wiki, async () => {
+    const held = await withWikiWriteOrBusy(wiki, async () => {
       await expect(
         registry.migrateOutput(projectDir, dest, { lockWaitMs: 40 }),
       ).rejects.toThrow(/generation is in progress/);
@@ -355,7 +323,7 @@ describe("registry file handling", () => {
     const dest = join(workspace, "wikis", "generation-barrier-exdev");
     let attempted = false;
 
-    const held = await withExpandLock(wiki, async () => {
+    const held = await withWikiWriteOrBusy(wiki, async () => {
       await expect(
         registry.migrateOutput(projectDir, dest, {
           lockWaitMs: 40,
@@ -404,12 +372,12 @@ describe("registry file handling", () => {
       },
     });
     await enteredRename;
-    const contender = await acquireExpandLock(wiki);
+    const contender = await acquireCrossProcessLock(wikiWriteLockDir(wiki));
     expect(contender).toBeNull();
     release();
     await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
+    expect(await acquireCrossProcessLock(wikiWriteLockDir(dest))).not.toBeNull();
+    await releaseCrossProcessLock(wikiWriteLockDir(dest));
   });
 
   it("holds the source lease through EXDEV install and registry commit", async () => {
@@ -445,12 +413,12 @@ describe("registry file handling", () => {
       },
     });
     await enteredInstall;
-    const contender = await acquireExpandLock(wiki);
+    const contender = await acquireCrossProcessLock(wikiWriteLockDir(wiki));
     expect(contender).toBeNull();
     release();
     await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
+    expect(await acquireCrossProcessLock(wikiWriteLockDir(dest))).not.toBeNull();
+    await releaseCrossProcessLock(wikiWriteLockDir(dest));
   });
 
   /**

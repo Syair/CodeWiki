@@ -15,6 +15,7 @@ import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/symbol-i
 import { langForPath } from "@/lib/drift/treesitter";
 import type { SplitPage } from "@/lib/drift/frontmatter";
 import {
+  createFileCache,
   readProjectFile,
   readProjectFileCached,
   sliceLines,
@@ -64,7 +65,7 @@ export function createRefreshEvidenceContext(
   reader: typeof readProjectFile = readProjectFile,
 ): RefreshEvidenceContext {
   return {
-    files: new Map(),
+    files: createFileCache(),
     resolver: createSweepResolver(),
     readProjectFile: reader,
     placement,

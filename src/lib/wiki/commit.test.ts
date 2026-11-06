@@ -14,7 +14,7 @@ import * as commit from "./commit";
 import { withStructuralChange } from "./commit";
 import { PageRevisionConflict, prepareStructural } from "./publication";
 import { joinPage } from "@/lib/drift/frontmatter";
-import { _setAfterLockAcquireForTests, withWikiWrite } from "./expand-lock";
+import { _setAfterLockAcquireForTests, withWikiWrite } from "./write-lock";
 import { loadRoutingMap } from "./routing-map";
 import { readPage } from "./read";
 import type { PageDoc } from "./wiki-pages";

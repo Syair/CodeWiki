@@ -39,6 +39,8 @@ import {
   type RefStatus,
 } from "@/lib/drift/check";
 import { splitPage } from "@/lib/drift/frontmatter";
+import { createFileCache } from "@/lib/drift/read-source";
+import { mapBounded } from "@/lib/util/async";
 import { type SymbolResolver } from "@/lib/drift/symbol-index";
 import type { GitPort } from "@/lib/git";
 import { openEvidencePlacement, type EvidencePlacement } from "./evidence-placement";
@@ -231,14 +233,13 @@ export async function capabilitySearchHits(
   // All references in one request share both the bounded source-file cache
   // and a resolver index.  Work is parallel but indexed assignment preserves
   // the pure matcher order, so suppression cannot reorder ties.
-  const files: FileCache = opts.files ?? new Map();
+  const files: FileCache = opts.files ?? createFileCache();
   const resolver =
     opts.resolver ?? (opts.resolverFactory ? opts.resolverFactory() : createSweepResolver());
-  const drifts = new Array<{ status: RefStatus; behind: boolean }>(scored.length);
-  let next = 0;
-  const worker = async (): Promise<void> => {
-    for (let index = next++; index < scored.length; index = next++) {
-      const item = scored[index];
+  const drifts = await mapBounded(
+    scored,
+    CAPABILITY_REFERENCE_CONCURRENCY,
+    async (item): Promise<{ status: RefStatus; behind: boolean }> => {
       // No git baseline (`changed: null`): captured hashes are the source of
       // truth, exactly as in the serial implementation.
       const drift = await checkReference(
@@ -249,17 +250,8 @@ export async function capabilitySearchHits(
         hitPlacement(item.capability, pages.get(item.entry.slug), placed),
         files,
       );
-      drifts[index] = {
-        status: drift.status,
-        behind: drift.notCompared?.cause === "checkout-behind",
-      };
-    }
-  };
-  await Promise.all(
-    Array.from(
-      { length: Math.min(CAPABILITY_REFERENCE_CONCURRENCY, scored.length) },
-      worker,
-    ),
+      return { status: drift.status, behind: drift.notCompared?.cause === "checkout-behind" };
+    },
   );
 
   return scored
