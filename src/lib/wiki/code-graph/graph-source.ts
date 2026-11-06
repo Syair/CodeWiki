@@ -27,6 +27,7 @@
  */
 
 import { join } from "node:path";
+import { LruMap } from "@/lib/util/memo";
 import { systemGit, type GitPort } from "@/lib/git";
 import {
   buildImportEdges,
@@ -120,7 +121,7 @@ export function moduleResolutionKey(resolution: ModuleResolutionOptions): string
  * planning-slice builders — and `/api/coverage-map`, which fires on *every*
  * drill-down click.
  *
- * Small and insertion-order evicted: one live target plus whatever a project
+ * Small and least-recently-used evicted: one live target plus whatever a project
  * switch left behind, never a set that grows with uptime.
  */
 const GRAPH_CACHE_MAX = 4;
@@ -132,7 +133,7 @@ type GraphCacheEntry = {
   settled: boolean;
 };
 
-const graphCache = new Map<string, GraphCacheEntry>();
+const graphCache = new LruMap<string, GraphCacheEntry>(GRAPH_CACHE_MAX);
 
 /** Test/diagnostic hook. */
 export function _clearImportGraphCache(): void {
@@ -171,9 +172,6 @@ export async function loadImportGraph(
       hit.observers.add(request.onFileProgress);
       if (hit.lastProgress) request.onFileProgress(hit.lastProgress);
     }
-    // Refresh recency: re-insert so the live target survives eviction.
-    graphCache.delete(key);
-    graphCache.set(key, hit);
     return hit.promise;
   }
 
@@ -265,10 +263,6 @@ export async function loadImportGraph(
     },
   );
 
-  if (graphCache.size > GRAPH_CACHE_MAX) {
-    const oldest = graphCache.keys().next().value;
-    if (oldest !== undefined) graphCache.delete(oldest);
-  }
   return pending;
 }
 

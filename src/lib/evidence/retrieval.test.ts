@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LruMap } from "@/lib/util/memo";
 import { selectEvidencePack } from "./pack";
 import {
   HASHED_SUBWORD_EMBEDDER,
@@ -204,7 +205,7 @@ describe("hybrid", () => {
   });
 
   it("keeps at most INDEX_CACHE_MAX indexes, evicting the least recently used", () => {
-    const cache: SemanticIndexCache = new Map();
+    const cache: SemanticIndexCache = new LruMap(INDEX_CACHE_MAX);
     const at = (digest: string) => semanticIndex({ ...corpus, digest }, HASHED_SUBWORD_EMBEDDER, cache).built;
     for (let i = 1; i <= INDEX_CACHE_MAX; i += 1) expect(at(`d${i}`)).toBe(true);
     // Reusing d1 makes d2 the least recently used, so a new digest evicts d2.

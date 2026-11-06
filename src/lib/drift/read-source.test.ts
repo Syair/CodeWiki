@@ -6,6 +6,7 @@ import {
   MAX_CITED_FILE_BYTES,
   MAX_FILE_CACHE_ENTRIES,
   readProjectFile,
+  createFileCache,
   readProjectFileCached,
   sliceLines,
   type ProjectFile,
@@ -187,7 +188,7 @@ describe("readProjectFile", () => {
 
 describe("readProjectFileCached", () => {
   it("bounds repeated sweeps and evicts rejected reads", async () => {
-    const files = new Map<string, Promise<ProjectFile>>();
+    const files = createFileCache();
     const calls = new Map<string, number>();
     const reader = vi.fn(async (_cwd: string, path: string): Promise<ProjectFile> => {
       calls.set(path, (calls.get(path) ?? 0) + 1);

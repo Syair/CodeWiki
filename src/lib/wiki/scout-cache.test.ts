@@ -127,11 +127,11 @@ describe("hashSliceFiles", () => {
       const batch = pending.splice(0);
       expect(batch.length).toBeGreaterThan(0);
       batch.forEach((release) => release());
-      await Promise.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
     }
     while (pending.length > 0) {
       pending.splice(0).forEach((release) => release());
-      await Promise.resolve();
+      await new Promise((resolve) => setImmediate(resolve));
     }
 
     const hashes = await hashing;

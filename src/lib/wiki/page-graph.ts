@@ -22,6 +22,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { LruMap, memoAsync } from "@/lib/util/memo";
 import type { PageType } from "@/lib/wiki/schema";
 import { type RoutingMap } from "@/lib/wiki/routing-map";
 import {
@@ -103,8 +104,7 @@ export type CrossLinkScan = {
 
 /** Process-local LRU for exact page-source + routing-map cross-link scans. */
 export const CROSS_LINK_SCAN_CACHE_MAX = 32;
-type CrossLinkScanCacheEntry = { promise: Promise<CrossLinkScan> };
-const crossLinkScanCache = new Map<string, CrossLinkScanCacheEntry>();
+const crossLinkScanCache = new LruMap<string, Promise<CrossLinkScan>>(CROSS_LINK_SCAN_CACHE_MAX);
 let crossLinkScanComputeCount = 0;
 
 function cloneCrossLinkScan(scan: CrossLinkScan): CrossLinkScan {
@@ -140,16 +140,6 @@ function crossLinkScanKey(
     ]),
   });
   return createHash("sha256").update(material).digest("hex");
-}
-
-function cacheCrossLinkScan(key: string, entry: CrossLinkScanCacheEntry): void {
-  crossLinkScanCache.delete(key);
-  crossLinkScanCache.set(key, entry);
-  while (crossLinkScanCache.size > CROSS_LINK_SCAN_CACHE_MAX) {
-    const oldest = crossLinkScanCache.keys().next().value;
-    if (oldest === undefined) break;
-    crossLinkScanCache.delete(oldest);
-  }
 }
 
 /** Test/diagnostic hook for deterministic cache and invalidation assertions. */
@@ -241,23 +231,11 @@ export async function scanCrossLinks(
     id: page.id,
   }));
   const key = crossLinkScanKey(wikiDir, scanMap, scanPages);
-  const cached = crossLinkScanCache.get(key);
-  if (cached) {
-    crossLinkScanCache.delete(key);
-    crossLinkScanCache.set(key, cached);
-    return cloneCrossLinkScan(await cached.promise);
-  }
-
-  const resolver = buildCrossLinkResolverIndex(scanMap);
-  const promise = Promise.resolve().then(() =>
-    computeCrossLinkScan(scanMap, scanPages, resolver),
-  );
-  const entry: CrossLinkScanCacheEntry = { promise };
-  cacheCrossLinkScan(key, entry);
-  promise.catch(() => {
-    if (crossLinkScanCache.get(key) === entry) crossLinkScanCache.delete(key);
+  const scan = await memoAsync(crossLinkScanCache, key, () => {
+    const resolver = buildCrossLinkResolverIndex(scanMap);
+    return Promise.resolve().then(() => computeCrossLinkScan(scanMap, scanPages, resolver));
   });
-  return cloneCrossLinkScan(await promise);
+  return cloneCrossLinkScan(scan);
 }
 
 /**

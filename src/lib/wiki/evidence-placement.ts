@@ -29,6 +29,7 @@
 
 import { createHash } from "node:crypto";
 import { join } from "node:path";
+import { mapBounded } from "@/lib/util/async";
 import {
   gitAtLeast,
   indexFirstParentLine,
@@ -435,25 +436,6 @@ function countingPort(git: GitPort, cost: PlacementCost): GitPort {
     },
   });
   return counted;
-}
-
-/** Run `task` over `items` with at most `limit` in flight. */
-async function mapLimit<T, R>(
-  items: readonly T[],
-  limit: number,
-  task: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const worker = async () => {
-    while (next < items.length) {
-      const index = next;
-      next += 1;
-      results[index] = await task(items[index]);
-    }
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
 }
 
 /** How many containment checks run at once: bounded, because each is a spawn. */
@@ -942,7 +924,7 @@ export async function openEvidencePlacement(
       return split;
     };
 
-    await mapLimit(onLine, ANCESTOR_CONCURRENCY, async ({ value, full, hits }) => {
+    await mapBounded(onLine, ANCESTOR_CONCURRENCY, async ({ value, full, hits }) => {
       const line = hits[0].view.name;
       // A line X is on decides by position alone, before any merge base.
       const holdsX = (hit: (typeof hits)[number]) => hit.view.line.lookup(x).kind === "member";

@@ -18,6 +18,7 @@ import { Parser, Language, type Node } from "web-tree-sitter";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { memoAsync } from "@/lib/util/memo";
 
 export type LangId =
   | "typescript"
@@ -151,19 +152,10 @@ function initRuntime(): Promise<void> {
 /** Load one grammar once, evicting a failed load so the next call retries. */
 async function loadLanguage(id: LangId): Promise<Language> {
   await initRuntime();
-  let lang = langCache.get(id);
-  if (!lang) {
-    const adapter = runtime;
-    const candidate = Promise.resolve().then(() =>
-      adapter.load(appNodeModules(GRAMMAR_WASM[id])),
-    );
-    lang = candidate;
-    langCache.set(id, candidate);
-    void candidate.catch(() => {
-      if (langCache.get(id) === candidate) langCache.delete(id);
-    });
-  }
-  return lang;
+  const adapter = runtime;
+  return memoAsync(langCache, id, () =>
+    Promise.resolve().then(() => adapter.load(appNodeModules(GRAMMAR_WASM[id]))),
+  );
 }
 
 /**

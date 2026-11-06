@@ -10,7 +10,7 @@ import {
 } from "./check";
 import { BASELINE_TIMED_OUT_REASON } from "./classify";
 import { contentHash } from "./hash";
-import { MAX_CITED_FILE_BYTES } from "./read-source";
+import { createFileCache, MAX_CITED_FILE_BYTES } from "./read-source";
 import { resolveSymbol } from "./symbol-index";
 import { GIT_HISTORY_TIMEOUT_ENV, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
@@ -758,7 +758,7 @@ describe("checkPageDrift — Evidence placement (ADR-0059)", GIT_REPO, () => {
       calls.resolve += 1;
       return { startLine: 1, endLine: 3, text: "x", signature: "x" };
     };
-    const files: FileCache = new Map();
+    const files: FileCache = createFileCache();
     return { calls, asked, git, resolver, files };
   }
 
@@ -930,7 +930,7 @@ describe("checkPageDrift — the sweep's per-file caches", GIT_REPO, () => {
   });
 
   it("reads each cited file once per sweep, not once per citation", async () => {
-    const files: FileCache = new Map();
+    const files: FileCache = createFileCache();
     const report = await checkPageDrift(
       {
         generated_at_sha: sha,

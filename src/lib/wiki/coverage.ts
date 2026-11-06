@@ -35,6 +35,7 @@
 
 import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
+import { LruMap } from "@/lib/util/memo";
 import { systemGit, type GitPort } from "@/lib/git";
 import type { ImportEdge } from "@/lib/wiki/code-graph/imports";
 import {
@@ -255,15 +256,15 @@ type CoverageGraphSession = {
 type CoverageGlobal = typeof globalThis & { [key: symbol]: unknown };
 const COVERAGE_SESSION_KEY = Symbol.for("codewiki.coverage.graph-sessions");
 const coverageGlobal = globalThis as CoverageGlobal;
-const coverageSessions =
-  (coverageGlobal[COVERAGE_SESSION_KEY] as
-    | Map<string, CoverageGraphSession>
-    | undefined) ??
-  (() => {
-    const sessions = new Map<string, CoverageGraphSession>();
-    coverageGlobal[COVERAGE_SESSION_KEY] = sessions;
-    return sessions;
-  })();
+const coverageSessions = (() => {
+  // Checked against the built-in Map, never LruMap: separate route bundles can
+  // each hold their own copy of the class, and must still share one store.
+  const existing = coverageGlobal[COVERAGE_SESSION_KEY];
+  if (existing instanceof Map) return existing as LruMap<string, CoverageGraphSession>;
+  const sessions = new LruMap<string, CoverageGraphSession>(COVERAGE_SESSION_MAX);
+  coverageGlobal[COVERAGE_SESSION_KEY] = sessions;
+  return sessions;
+})();
 
 export function createCoverageGraphSnapshot(
   graph: CoverageGraph,
@@ -276,11 +277,6 @@ export function createCoverageGraphSnapshot(
     wikiDir: resolve(target.wikiDir),
     expiresAt: Date.now() + COVERAGE_SESSION_TTL_MS,
   });
-  while (coverageSessions.size > COVERAGE_SESSION_MAX) {
-    const oldest = coverageSessions.keys().next().value;
-    if (oldest === undefined) break;
-    coverageSessions.delete(oldest);
-  }
   return token;
 }
 
@@ -299,8 +295,8 @@ export function getCoverageGraphSnapshot(
     coverageSessions.delete(token);
     return null;
   }
-  // Refresh recency and expiry while a user is actively drilling down.
-  coverageSessions.delete(token);
+  // Refresh expiry while a user is actively drilling down (the `get` above
+  // already refreshed recency).
   coverageSessions.set(token, {
     ...session,
     expiresAt: Date.now() + COVERAGE_SESSION_TTL_MS,
