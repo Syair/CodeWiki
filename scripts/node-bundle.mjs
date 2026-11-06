@@ -10,6 +10,7 @@ import { copyFile, cp, mkdir, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GRAMMAR_PACKAGES, TREE_SITTER_PACKAGES } from "../src/lib/drift/grammars.mjs";
+import { NODE_FLOOR } from "../bin/node-floor.mjs";
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -24,7 +25,8 @@ export async function bundleForNode({ entry, outfile }) {
     bundle: true,
     platform: "node",
     format: "esm",
-    target: "node20",
+    // The oldest Node the bins let start (package.json engines).
+    target: `node${NODE_FLOOR.major}.${NODE_FLOOR.minor}`,
     // Mirror tsconfig's "@/*" → "src/*" path alias.
     alias: { "@": join(root, "src") },
     // The generation validator drags CSS through the component tree; it's

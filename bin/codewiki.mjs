@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
 import { collisionMessage, RESERVED_COMMANDS, runHeadless } from "./cli-commands.mjs";
+import { nodeFloorFailure } from "./node-floor.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -40,14 +41,11 @@ function fail(message) {
 
 // ---- node floor ------------------------------------------------------
 
-// The bundled Next declares node >=20.9 and package.json mirrors it, but npm
-// only *warns* on an engines mismatch. Below the floor dist/server.js crashes
-// on boot, which waitForReady() can only report as the useless "server exited
-// before becoming ready" — so name the real cause here.
-const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
-if (nodeMajor < 20 || (nodeMajor === 20 && nodeMinor < 9)) {
-  fail(`requires Node 20.9 or newer, found ${process.versions.node}`);
-}
+// Below the floor (bin/node-floor.mjs) dist/server.js crashes on boot, which
+// waitForReady() can only report as the useless "server exited before
+// becoming ready", so name the real cause here.
+const belowFloor = nodeFloorFailure();
+if (belowFloor) fail(belowFloor);
 
 // ---- headless commands -----------------------------------------------
 
