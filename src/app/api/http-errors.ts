@@ -93,7 +93,7 @@ export function internalError(context: string, err: unknown): Response {
  * authored message, since nothing was done and the message says what to do;
  * anything unexpected is a logged, redacted 500 (a bug, not a caller error).
  */
-export function toResponse(err: unknown, context = "api"): Response {
+function toResponse(err: unknown, context = "api"): Response {
   if (err instanceof HttpError) return jsonError(err.message, err.status);
   const refusal = classifyError(err);
   if (refusal?.issues) {
