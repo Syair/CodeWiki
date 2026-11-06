@@ -43,11 +43,11 @@ import { updateFrontierAfterScouts } from "./frontier-update";
 import type { BatchRunId } from "./handoff-frontier";
 import { mergeScoutProposals, type EvidenceProposedPage } from "./merge-run";
 import { persistMergedProposals } from "./proposal-backlog";
-import type { PlanningDecision } from "./planning-decisions";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
-import type { ScoutResult } from "./scout-run";
 import { draftFromProposed, type DraftPage } from "./outline-state";
+import type { ScoutResult } from "./scout-schema";
+import type { PlanningDecision } from "./planning-contract";
 
 /** Which lane asked. The only difference the spine itself observes. */
 export type ScoutLane = "foreground" | "speculative";

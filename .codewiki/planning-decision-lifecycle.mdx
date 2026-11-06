@@ -23,7 +23,7 @@ references:
     body_hash: c7419e45d91f24fd
     signature_hash: dc09d69a832aa544
   - kind: symbol
-    path: src/lib/wiki/planning-decisions.ts
+    path: src/lib/wiki/planning-contract.ts
     symbol: PlanningDecision
     body_hash: 32106b7069962abf
     signature_hash: 47f924ba37ba3be0
@@ -76,19 +76,19 @@ capabilities:
     status: exported
     body_hash: 83e6302cf9669ae5
     signature_hash: bfbd77c210f8c3c6
-  - path: src/lib/projects/registry.ts
+  - path: src/lib/wiki/planning-decision-store.ts
     symbol: savePlanningDecision
     purpose: durably persist (upsert by key) one planning decision on a project's registry entry
     status: exported
     body_hash: c4e5fef0376e6fab
     signature_hash: 7843112a203d0a9f
-  - path: src/lib/projects/registry.ts
+  - path: src/lib/wiki/planning-decision-store.ts
     symbol: removePlanningDecision
     purpose: durably delete one planning decision by key from a project's registry entry
     status: exported
     body_hash: 96bc6a23463bce33
     signature_hash: 544a79308ca26ffe
-  - path: src/lib/projects/registry.ts
+  - path: src/lib/wiki/planning-decision-store.ts
     symbol: clearPlanningDecisions
     purpose: durably delete all planning decisions for a project
     status: exported

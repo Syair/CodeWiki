@@ -1,4 +1,5 @@
 import { PAGE_TYPES } from "./schema";
+import { DEFAULT_PAGE_BUDGET } from "./planning-contract";
 import type { PageSummary } from "./read";
 import { TITLE_RULE_PROMPT } from "./title-rule";
 
@@ -105,7 +106,7 @@ ${existingBlock}
 
 ## Your task
 
-Discover **up to 8 genuinely new wiki pages**, biased toward **Flows**. Existing
+Discover **up to ${DEFAULT_PAGE_BUDGET} genuinely new wiki pages**, biased toward **Flows**. Existing
 Pages already cover the obvious structure: propose only concepts that emerged
 from changed code, new cross-cutting behavior, or a meaningful seam the current
 wiki does not own. It is valid to return an empty \`pages\` array when nothing new

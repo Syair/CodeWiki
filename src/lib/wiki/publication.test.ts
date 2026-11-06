@@ -12,8 +12,8 @@ import { withStructuralChange } from "./commit";
 import { _resetPlacementMemoForTests, fixedPlacement } from "./evidence-placement";
 import { applyPolicyWrites } from "./policy";
 import { scratchDir } from "@/test/scratch-dir";
+import { PageRevisionConflict } from "./publication-errors";
 import {
-  PageRevisionConflict,
   prepare,
   prepareStructural,
   preparedAttestation,

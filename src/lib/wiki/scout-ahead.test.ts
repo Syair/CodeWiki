@@ -18,7 +18,8 @@ import {
   runScoutAhead,
   type ScoutAheadDeps,
 } from "./scout-ahead";
-import { scoutEvidenceHashForSlice, type ScoutResult } from "./scout-run";
+import { scoutEvidenceHashForSlice } from "./scout-run";
+import { type ScoutResult } from "./scout-schema";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
 

@@ -18,7 +18,7 @@
  */
 
 import type { CandidateReference } from "./outline-schema";
-import type { ProposalEvidence } from "./proposal-evidence";
+import type { ProposalEvidence } from "./planning-contract";
 
 /** A proposal reduced to the fields the estimate needs. */
 export type EstimateProposal = {

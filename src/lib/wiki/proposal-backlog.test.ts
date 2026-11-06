@@ -16,8 +16,8 @@ import {
   transitionProposals,
 } from "./proposal-backlog";
 import { buildRoutingMap } from "./routing-map";
-import type { ScoutResult } from "./scout-run";
 import { scratchDir } from "@/test/scratch-dir";
+import type { ScoutResult } from "./scout-schema";
 
 let cwd: string;
 let wikiDir: string;

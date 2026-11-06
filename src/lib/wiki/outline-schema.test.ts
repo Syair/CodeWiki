@@ -1,15 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { CandidateReferenceSchema, ProposedPageSchema, ProposalSetSchema } from "./outline-schema";
 import {
-  CandidateReferenceSchema,
+  MAX_SLICE_TARGETS,
   MAX_CANDIDATE_REFERENCES,
   MAX_OUTLINE_PAGES,
   MAX_SCOUT_FILES,
   MAX_SCOUT_CANDIDATES,
   MAX_SCOUT_HANDOFFS,
-  ProposedPageSchema,
-  ProposalSetSchema,
-} from "./outline-schema";
-import { MAX_SLICE_TARGETS } from "./planning-slices";
+} from "./planning-contract";
 
 const page = (overrides: Record<string, unknown> = {}) => ({
   title: "A page",

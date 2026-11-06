@@ -35,8 +35,6 @@ import type { PlanningSlice } from "./planning-slices";
 import type { BatchRunId } from "./handoff-frontier";
 import type { PlanningBrief } from "./planning-brief";
 import type { RoutingMap } from "./routing-map";
-import type { ProposalEvidence } from "./proposal-evidence";
-import type { PlanningDecision } from "./planning-decisions";
 import {
   emptyPlanningThroughput,
   finishPlanningThroughput,
@@ -47,6 +45,7 @@ import {
   type PlanningRunSummary,
   type PlanningThroughput,
 } from "./planning-throughput";
+import type { ProposalEvidence, PlanningDecision } from "./planning-contract";
 
 export type { OutlinePhase };
 

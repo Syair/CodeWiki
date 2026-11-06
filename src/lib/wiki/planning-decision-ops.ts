@@ -4,7 +4,7 @@ import {
   clearPlanningDecisions,
   removePlanningDecision,
   savePlanningDecision,
-} from "@/lib/projects/registry";
+} from "./planning-decision-store";
 import {
   getState,
   patchState,
@@ -12,7 +12,8 @@ import {
   removeDraftPage,
   type OutlineStateSnapshot,
 } from "./outline-state";
-import { makePlanningDecision, type PlanningDecisionReason } from "./planning-decisions";
+import { makePlanningDecision } from "./planning-decisions";
+import { type PlanningDecisionReason } from "./planning-contract";
 import { buildRoutingMap, type RoutingMap } from "./routing-map";
 
 type DecisionResult =
@@ -68,7 +69,7 @@ export async function hidePlanningProposal(input: {
     matchedPageId: input.matchedPageId,
   });
   try {
-    // Persist before hiding: a failed registry write must leave review unchanged.
+    // Persist before hiding: a failed store write must leave review unchanged.
     await savePlanningDecision(input.cwd, decision);
   } catch (error) {
     return {
@@ -80,7 +81,7 @@ export async function hidePlanningProposal(input: {
     };
   }
   removeDraftPage(input.cwd, input.pageId);
-  // Read the decision lists *after* the registry write, never from the value
+  // Read the decision lists *after* the store write, never from the value
   // captured before it: a concurrent hide can land its own decision while this
   // one awaits, and rebuilding from a pre-await copy would drop it. Today
   // `getState` hands back the live state object, so the pre-await binding

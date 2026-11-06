@@ -11,13 +11,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildRoutingMap } from "./routing-map";
 import type { EvidenceProposedPage } from "./merge-run";
 import type { PlanningSlice } from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
 import {
   foldScoutResults,
   type FoldScoutsInput,
   type ScoutLane,
   type ScoutPipelineDeps,
 } from "./scout-pipeline";
+import type { ScoutResult } from "./scout-schema";
 import { createFakeAgent } from "@/test/agents";
 
 const LANES: ScoutLane[] = ["foreground", "speculative"];

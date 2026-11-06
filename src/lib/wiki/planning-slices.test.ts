@@ -3,6 +3,11 @@ import {
   buildPlanningSlices,
   selectPlanningSlices,
   progressByArea,
+  boundScoutSliceEvidence,
+  serializeScoutSliceEvidence,
+  type PlanningSlice,
+} from "./planning-slices";
+import {
   MAX_SLICE_TARGETS,
   MAX_SLICE_CONTEXT_FILES,
   MAX_SLICE_EDGES,
@@ -12,11 +17,8 @@ import {
   MAX_SCOUT_EVIDENCE_CHARS,
   MAX_SCOUT_EVIDENCE_TOKENS,
   MAX_SCOUT_PAGE_FIELD_CHARS,
-  SCOUT_CHARS_PER_TOKEN,
-  boundScoutSliceEvidence,
-  serializeScoutSliceEvidence,
-  type PlanningSlice,
-} from "./planning-slices";
+} from "./planning-contract";
+import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
 import type { CoverageGap, AreaCoverage } from "./coverage";
 import type { ImportEdge } from "./code-graph/imports";
 import type { RoutingMap } from "./routing-map";
@@ -185,7 +187,7 @@ describe("buildPlanningSlices", () => {
       planningBrief: slice.planningBrief,
     });
     expect(boundedSerialization.length).toBeLessThanOrEqual(MAX_SCOUT_EVIDENCE_CHARS);
-    expect(Math.ceil(boundedSerialization.length / SCOUT_CHARS_PER_TOKEN)).toBeLessThanOrEqual(
+    expect(Math.ceil(boundedSerialization.length / CHARS_PER_TOKEN)).toBeLessThanOrEqual(
       MAX_SCOUT_EVIDENCE_TOKENS,
     );
     expect(slice.nearbyPages.slice(1).map((page) => page.id)).toEqual(
@@ -246,7 +248,7 @@ describe("buildPlanningSlices", () => {
     });
     const normalizedSerialization = serializeScoutSliceEvidence(normalized);
     expect(normalizedSerialization.length).toBeLessThanOrEqual(MAX_SCOUT_EVIDENCE_CHARS);
-    expect(Math.ceil(normalizedSerialization.length / SCOUT_CHARS_PER_TOKEN)).toBeLessThanOrEqual(
+    expect(Math.ceil(normalizedSerialization.length / CHARS_PER_TOKEN)).toBeLessThanOrEqual(
       MAX_SCOUT_EVIDENCE_TOKENS,
     );
     expect(normalized.areaContext.some((page) => page.role === "area")).toBe(true);

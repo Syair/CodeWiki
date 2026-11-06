@@ -36,6 +36,18 @@ import type { RoutingMap } from "./routing-map";
 import { roleOf, type Role } from "./schema";
 import { forestNavigator } from "./navigation-forest";
 import { nearbyPageOf, type NearbyPage } from "./nearby-page";
+import {
+  MAX_FRONTIER_EDGES,
+  MAX_NEARBY_PAGES,
+  MAX_SCOUT_EVIDENCE_CHARS,
+  MAX_SCOUT_EVIDENCE_TOKENS,
+  MAX_SCOUT_PAGE_FIELD_CHARS,
+  MAX_SLICE_CONTEXT_FILES,
+  MAX_SLICE_EDGES,
+  MAX_SLICE_EVIDENCE_CHARS,
+  MAX_SLICE_TARGETS,
+  withinScoutBudget,
+} from "./planning-contract";
 
 export { nearbyPageOf } from "./nearby-page";
 export type { NearbyPage } from "./nearby-page";
@@ -87,77 +99,10 @@ export function buildPlanningEdgeIndex(
   return { edges: normalized, out, inc, incident, ordinal, observer };
 }
 
-/* ------------------------------------------------------------------------ */
-/* Micro-slice bounds (COD-107)                                              */
-/* ------------------------------------------------------------------------ */
-/*
- * Hard caps on what one scout invocation may see. Rationale: a scout works
- * well on a coherent workflow-sized scope (~a dozen targets); context and
- * edges exist to orient, not to re-grow the scope; and the serialized
- * evidence must stay a small fraction of any Agent's context window so the
- * prompt, retry feedback, and output all fit (a COD-105 scoped allowlist also
- * stays reviewable at this size). These are enforced bounds with tests —
- * never prompt-only guidance.
- */
-
-/** Max seed (target) gap files per Agent-visible micro-slice. */
-export const MAX_SLICE_TARGETS = 12;
-/** Max one-hop context files kept after ranking (≈2× targets — enough to see
- * every side of a workflow without becoming a second scope). */
-export const MAX_SLICE_CONTEXT_FILES = 24;
-/** Max import edges serialized into the slice. */
-export const MAX_SLICE_EDGES = 80;
-/** Max Areas a slice may cross. Mechanical slices carry at most two (one per
- * `area` slice, an Area pair per `boundary` slice), but a frontier Flow group
- * (ADR-0046) unions the source Areas of every entry it joins — bounded
- * here so slice evidence and the ScoutResult schema stay small. */
-export const MAX_SLICE_AREAS = 8;
-/** Max retained frontier edges (workflow continuations leaving the slice). */
-export const MAX_FRONTIER_EDGES = 40;
 /** Max wiki pages serialized into the local Planning Brief. */
 const MAX_BRIEF_PAGES = 24;
 /** Max Area/ancestor pages retained as the structural part of local context. */
 const MAX_BRIEF_AREA_PAGES = 8;
-/** Max nearby Pages retained in a slice's reusable scout evidence. */
-export const MAX_NEARBY_PAGES = 24;
-/** Ceiling on the serialized evidence payload (seeds + context + edges +
- * brief) — ~8k tokens at 4 chars/token, well inside every Agent's window. */
-export const MAX_SLICE_EVIDENCE_CHARS = 32_000;
-/** Conservative mixed-text estimate used whenever a character budget is
- * translated to a token budget. Source paths and prose are intentionally
- * budgeted at four characters per token rather than relying on a provider
- * tokenizer that differs between Agent adapters. */
-export const SCOUT_CHARS_PER_TOKEN = 4;
-/** Total prompt budget, including fixed instructions and all slice evidence. */
-export const MAX_SCOUT_PROMPT_CHARS = MAX_SLICE_EVIDENCE_CHARS;
-export const MAX_SCOUT_PROMPT_TOKENS = Math.floor(
-  MAX_SCOUT_PROMPT_CHARS / SCOUT_CHARS_PER_TOKEN,
-);
-/** Headroom reserved for fixed scout instructions, targets, and edge lists. */
-const SCOUT_PROMPT_HEADROOM_CHARS = 12_000;
-/** Total Area/nearby/brief evidence budget before it enters a prompt/cache. */
-export const MAX_SCOUT_EVIDENCE_CHARS =
-  MAX_SCOUT_PROMPT_CHARS - SCOUT_PROMPT_HEADROOM_CHARS;
-export const MAX_SCOUT_EVIDENCE_TOKENS = Math.floor(
-  MAX_SCOUT_EVIDENCE_CHARS / SCOUT_CHARS_PER_TOKEN,
-);
-/** Total on-disk ScoutResult budget. Oversized results are not cached. */
-export const MAX_SCOUT_CACHE_CHARS = MAX_SLICE_EVIDENCE_CHARS;
-export const MAX_SCOUT_CACHE_TOKENS = Math.floor(
-  MAX_SCOUT_CACHE_CHARS / SCOUT_CHARS_PER_TOKEN,
-);
-
-/** Check both sides of the shared mixed-text budget contract. */
-export function withinScoutBudget(
-  value: string,
-  maxChars: number,
-  maxTokens: number,
-): boolean {
-  return (
-    value.length <= maxChars &&
-    Math.ceil(value.length / SCOUT_CHARS_PER_TOKEN) <= maxTokens
-  );
-}
 
 /**
  * The evidence fields shared by the scout prompt, evidence hash, and result
@@ -178,9 +123,6 @@ export function serializeScoutSliceEvidence(evidence: ScoutSliceEvidence): strin
     planningBrief: evidence.planningBrief,
   });
 }
-
-/** Max characters retained for each user-authored page field in scout evidence. */
-export const MAX_SCOUT_PAGE_FIELD_CHARS = 256;
 
 /** Shorten one field deterministically; this is safe inside JSON string values. */
 function boundScoutText(value: string | undefined, maxChars: number): string | undefined {

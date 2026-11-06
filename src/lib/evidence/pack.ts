@@ -13,11 +13,12 @@
  * without touching selection.
  *
  * Tokens are estimated at a fixed characters-per-token rate, the same
- * conservative one Planning uses (`SCOUT_CHARS_PER_TOKEN`). A provider
- * tokenizer differs between Agents, and the pack must not.
+ * conservative one Planning uses (`CHARS_PER_TOKEN`). A provider tokenizer
+ * differs between Agents, and the pack must not.
  */
 
 import { createHash } from "node:crypto";
+import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
 
 /**
  * Bump when the pack's shape or selection semantics change.
@@ -210,7 +211,7 @@ export const DEFAULT_EVIDENCE_CONFIG: Readonly<EvidenceSelectionConfig> = Object
   maxItems: 24,
   overflow: "truncate",
   minPartialTokens: 64,
-  charsPerToken: 4,
+  charsPerToken: CHARS_PER_TOKEN,
 });
 
 export function resolveEvidenceConfig(

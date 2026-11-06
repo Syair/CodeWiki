@@ -33,13 +33,12 @@ import { contentHash } from "@/lib/drift/hash";
 import { mapBounded } from "@/lib/util/async";
 import { ScoutResultSchema, type ScoutResult } from "./scout-schema";
 import { versionedArtifact } from "./versioned-artifact";
+import { boundScoutSliceEvidence, type NearbyPage } from "./planning-slices";
 import {
-  boundScoutSliceEvidence,
   MAX_SCOUT_CACHE_CHARS,
   MAX_SCOUT_CACHE_TOKENS,
-  type NearbyPage,
   withinScoutBudget,
-} from "./planning-slices";
+} from "./planning-contract";
 
 /**
  * Bumped when a change to `ScoutOutputSchema` (or scout post-processing) would

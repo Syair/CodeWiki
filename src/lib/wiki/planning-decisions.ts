@@ -3,20 +3,12 @@
 import { sha256Hex } from "@/lib/util/hash";
 import { normalizeTitleKey } from "@/lib/util/title-key";
 import type { PageType } from "./schema";
-import type { ProposalEvidence } from "./proposal-evidence";
 import type { RoutingMap } from "./routing-map";
-
-export type PlanningDecisionReason = "duplicate" | "defer" | "not-useful";
-
-export type PlanningDecision = {
-  key: string;
-  title: string;
-  type: PageType;
-  reason: PlanningDecisionReason;
-  matchedPageId?: string;
-  evidenceHash: string;
-  createdAt: string;
-};
+import type {
+  PlanningDecision,
+  PlanningDecisionReason,
+  ProposalEvidence,
+} from "./planning-contract";
 
 export type DecisionProposal = {
   title: string;

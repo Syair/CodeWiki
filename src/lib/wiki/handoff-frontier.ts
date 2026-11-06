@@ -28,16 +28,20 @@ import { shortSha } from "@/lib/util/hash";
 import { repoFileReader } from "@/lib/util/repo-file";
 import type { ImportEdge } from "./code-graph/imports";
 import { hashSliceFiles, MISSING as MISSING_SOURCE_HASH } from "./scout-cache";
+import { type PlanningSlice } from "./planning-slices";
 import {
+  HANDOFF_DIRECTIONS,
+  HANDOFF_KINDS,
   MAX_SLICE_AREAS,
   MAX_SLICE_EDGES,
   MAX_SLICE_TARGETS,
-  type PlanningSlice,
-} from "./planning-slices";
-import type { ScoutResult } from "./scout-run";
+  type HandoffDirection,
+  type HandoffKind,
+} from "./planning-contract";
 import { handoffFrontierPath } from "./layout";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
+import type { ScoutResult } from "./scout-schema";
 
 /* ------------------------------------------------------------------------ */
 /* Bounds                                                                    */
@@ -58,14 +62,9 @@ export const FLOW_LANE_FRACTION = 0.25;
 /* Types                                                                     */
 /* ------------------------------------------------------------------------ */
 
-export type FrontierKind =
-  | "http"
-  | "queue"
-  | "event"
-  | "command"
-  | "contract"
-  | "import";
-export type FrontierDirection = "emit" | "consume";
+/** A Handoff kind, or a mechanical import edge a slice bound cut off. */
+export type FrontierKind = HandoffKind | "import";
+export type FrontierDirection = HandoffDirection;
 export type FrontierState =
   | "unmatched"
   | "matched"
@@ -627,15 +626,8 @@ function flowLaneBudget(scoutBudget: number, hasFlowWork: boolean): number {
 /* Persistence — machine-local operational state, never wiki truth           */
 /* ------------------------------------------------------------------------ */
 
-const FRONTIER_KINDS: ReadonlySet<string> = new Set<FrontierKind>([
-  "http",
-  "queue",
-  "event",
-  "command",
-  "contract",
-  "import",
-]);
-const FRONTIER_DIRECTIONS: ReadonlySet<string> = new Set<FrontierDirection>(["emit", "consume"]);
+const FRONTIER_KINDS: ReadonlySet<string> = new Set<FrontierKind>([...HANDOFF_KINDS, "import"]);
+const FRONTIER_DIRECTIONS: ReadonlySet<string> = new Set<FrontierDirection>(HANDOFF_DIRECTIONS);
 const FRONTIER_STATES: ReadonlySet<string> = new Set<FrontierState>([
   "unmatched",
   "matched",

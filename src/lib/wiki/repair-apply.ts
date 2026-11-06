@@ -18,7 +18,8 @@ import type { CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { readPage } from "./read";
 import { withWikiWriteOrBusy } from "./write-lock";
-import { PageRevisionConflict, prepare, publish, type PublicationRefusal } from "./publication";
+import { prepare, publish } from "./publication";
+import { PageRevisionConflict, type PublicationRefusal } from "./publication-errors";
 
 /** Anchor-identity comparison — hashes deliberately excluded. */
 function sameAnchor(a: Reference, b: Reference): boolean {

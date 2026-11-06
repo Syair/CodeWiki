@@ -1,5 +1,7 @@
 # Lifecycle-aware Planning reuses the wiki instead of starting from scratch
 
+> **Amended (2026-11-06): per-project feature state sits beside the registry, not on its records.** Personal Planning decisions (ADR-0034) and the consolidation marker (ADR-0015) now live in `~/.codewiki/project-state.json`, keyed on the registry's canonical project identity. They stay machine-local, per-user and outside every wiki dir, so a wiki move still never touches them; the registry record keeps only identity, name and `outputPath`, and so no longer depends on any feature's stored shape. Values an older registry kept on the record are read from it and migrated out on first read.
+
 > **Extended by [ADR-0035](0035-durable-evidence-validated-planning-backlog.md).** Valid evidence-bearing proposals now survive process restarts in a machine-local backlog; lifecycle resolution revalidates them against live truth before reuse.
 
 > **Amends [ADR-0010](0010-two-regen-flows-structural-and-content.md), [ADR-0011](0011-outline-pass-pipeline-and-review-surface.md), [ADR-0013](0013-hierarchical-identity-forest-and-routing-map.md), [ADR-0022](0022-bootstrap-structure-from-code-graph.md), and [ADR-0031](0031-coverage-planning-workflow-slices.md).**

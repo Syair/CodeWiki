@@ -25,7 +25,6 @@ import {
   type ProposedPage,
 } from "./outline-schema";
 import { flagRunbookTitle } from "./title-rule";
-import type { ScoutResult } from "./scout-run";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
@@ -39,19 +38,17 @@ import {
   type MergedDraft,
   type MergePlan,
 } from "./merge-plan";
+import { aggregateProposalEvidence } from "./proposal-evidence";
 import {
-  aggregateProposalEvidence,
-  type ProposalEvidence,
-} from "./proposal-evidence";
-import {
-  activeDecisionFor,
+  DEFAULT_PAGE_BUDGET,
   type PlanningDecision,
-} from "./planning-decisions";
+  type ProposalEvidence,
+} from "./planning-contract";
+import { activeDecisionFor } from "./planning-decisions";
+import type { ScoutResult } from "./scout-schema";
 
 export { joinableHandoffs } from "./merge-plan";
 
-/** Default reviewable proposed-page budget for a batch (ADR-0031: 6–10). */
-export const DEFAULT_PAGE_BUDGET = 8;
 /** Independent ambiguities judged in one merge invocation. Additional alias
  * components keep their candidates separate; Handoff components stay on the
  * persistent frontier for a later bounded batch. */

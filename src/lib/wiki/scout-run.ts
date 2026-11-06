@@ -25,14 +25,19 @@ import { extractJson } from "./extract";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 import {
   boundScoutSliceEvidence,
+  type PlanningSlice,
+  type ScoutSliceEvidence,
+} from "./planning-slices";
+import {
   MAX_SCOUT_PROMPT_CHARS,
   MAX_SCOUT_PROMPT_TOKENS,
   MAX_SLICE_CONTEXT_FILES,
   MAX_SLICE_TARGETS,
   withinScoutBudget,
-  type PlanningSlice,
-  type ScoutSliceEvidence,
-} from "./planning-slices";
+  HANDOFF_DIRECTIONS,
+  HANDOFF_KINDS,
+  quotedAlternatives,
+} from "./planning-contract";
 import {
   computeScoutCacheKey,
   computeScoutEvidenceHash,
@@ -48,20 +53,6 @@ import {
   type ScoutHandoff,
   type ScoutOutput,
   type ScoutResult,
-} from "./scout-schema";
-
-export {
-  ScoutCandidateSchema,
-  ScoutHandoffSchema,
-  ScoutOutputSchema,
-  ScoutResultSchema,
-} from "./scout-schema";
-export type {
-  ScoutCandidate,
-  ScoutCandidateInput,
-  ScoutHandoff,
-  ScoutOutput,
-  ScoutResult,
 } from "./scout-schema";
 
 /** Scout concurrency — never exceeds the existing generation concurrency (ADR-0031). */
@@ -188,7 +179,7 @@ For each candidate page emit:
 - **candidate_references** — advisory citations, each \`{ "kind": "symbol"|"lines"|"file", ... }\`.
 - **seed_gaps_addressed** — the subset of the target-gap paths above this page documents.
 
-For each handoff emit \`{ "direction": "emit"|"consume", "kind": "http"|"queue"|"event"|"command"|"contract", "key": "<normalized id, e.g. POST /api/login>" }\`.
+For each handoff emit \`{ "direction": ${quotedAlternatives(HANDOFF_DIRECTIONS)}, "kind": ${quotedAlternatives(HANDOFF_KINDS)}, "key": "<normalized id, e.g. POST /api/login>" }\`.
 
 ## Output discipline (strict)
 

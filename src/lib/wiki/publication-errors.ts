@@ -8,11 +8,49 @@
  * error.
  *
  * A module of its own, apart from `publication.ts`, so that boundary need
- * not import Publication (and the drift capture behind it) into every route.
+ * not import Publication (and the drift capture behind it) into every route;
+ * the refusal vocabulary these errors carry ({@link PublicationRefusal}) lives
+ * here for the same reason, so Publication imports it rather than the reverse.
  */
 
-import { CONFIRM_FROM_THE_PAGE_THEN_RERUN } from "./checkout-refusal";
-import type { PublicationRefusal } from "./publication";
+import {
+  CONFIRM_FROM_THE_PAGE_THEN_RERUN,
+  type CheckoutRefusalCode,
+  type CheckoutRemedyRefusal,
+} from "./checkout-refusal";
+
+/**
+ * Why a draft was refused. `invalid` is the caller's to fix and resubmit. The
+ * rest are environment states no edit of the content will clear:
+ *
+ * - `off-trunk`: HEAD is not on the line a stamp must lie on (I2), so the
+ *   checkout has to move: push, fetch, switch or merge;
+ * - `configuration`: the trunk or the wiki dir's layout is misconfigured, and
+ *   a person has to correct it;
+ * - `anchor-unavailable`: git could not answer, and retrying may;
+ * - `forbidden`: the caller's authority may not take this write, or give the
+ *   Missing-evidence confirmation it carries (ADR-0059);
+ * - `unclean-source`: an Unattended write cites a path that is not committed
+ *   and clean at HEAD, so the stamp would vouch for code no commit holds;
+ * - `checkout-behind`, `shallow-history`, `evidence-missing`: Monotone capture
+ *   (I6) would not let this stamp move the Page's evidence backward, and the
+ *   checkout has to move first. These carry `refusal`.
+ */
+export type PublicationRefusal = {
+  code:
+    | "invalid"
+    | "anchor-unavailable"
+    | "off-trunk"
+    | "configuration"
+    | "forbidden"
+    | "unclean-source"
+    | CheckoutRefusalCode;
+  errors: string[];
+  /** Exactly for the three I6 codes: the Checkout remedy, its values and its wording. */
+  refusal?: CheckoutRemedyRefusal;
+  /** For `unclean-source`: the cited paths that are dirty, untracked, or could not be checked. */
+  paths?: string[];
+};
 
 /**
  * The Page on disk no longer holds the bytes a write was prepared against:

@@ -5,9 +5,9 @@ import {
   planMerge,
   validateScoutEvidence,
 } from "./merge-plan";
-import type { ScoutResult } from "./scout-run";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
+import type { ScoutResult } from "./scout-schema";
 
 const scout = (over: Partial<ScoutResult> = {}): ScoutResult => ({
   sliceId: "area:a",

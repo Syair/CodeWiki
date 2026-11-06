@@ -1,33 +1,10 @@
 import { sha256Hex } from "@/lib/util/hash";
 import type { CandidateReference } from "./outline-schema";
 import type { RoutingMap } from "./routing-map";
-import type { ScoutResult, ScoutHandoff } from "./scout-run";
 import { findDuplicate } from "./expand";
 import { handoffIdentity } from "./merge-plan";
-
-export type HandoffEvidence = {
-  key: string;
-  kind: ScoutHandoff["kind"];
-  emitters: string[];
-  consumers: string[];
-};
-
-export type NoveltyMatch = {
-  pageId: string;
-  title: string;
-  score: number;
-  reason: "title" | "source-overlap";
-};
-
-export type ProposalEvidence = {
-  sourceSliceIds: string[];
-  targetFiles: string[];
-  nearbyPageIds: string[];
-  areaIds: string[];
-  handoffs: HandoffEvidence[];
-  evidenceHash: string;
-  noveltyMatches: NoveltyMatch[];
-};
+import type { HandoffEvidence, NoveltyMatch, ProposalEvidence } from "./planning-contract";
+import type { ScoutResult } from "./scout-schema";
 
 function sourceOverlapMatches(
   refs: readonly CandidateReference[],

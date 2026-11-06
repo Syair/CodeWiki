@@ -7,20 +7,18 @@ import {
   SCOUT_CONCURRENCY,
   type ScoutOneResult,
 } from "./scout-run";
-import {
-  MAX_CANDIDATE_REFERENCES,
-  MAX_SCOUT_CANDIDATES,
-  MAX_SCOUT_FILES,
-  MAX_SCOUT_HANDOFFS,
-} from "./outline-schema";
+import { type PlanningSlice } from "./planning-slices";
 import {
   MAX_NEARBY_PAGES,
   MAX_SCOUT_PROMPT_CHARS,
   MAX_SCOUT_PAGE_FIELD_CHARS,
   MAX_SLICE_CONTEXT_FILES,
   MAX_SLICE_TARGETS,
-  type PlanningSlice,
-} from "./planning-slices";
+  MAX_CANDIDATE_REFERENCES,
+  MAX_SCOUT_CANDIDATES,
+  MAX_SCOUT_FILES,
+  MAX_SCOUT_HANDOFFS,
+} from "./planning-contract";
 import { createFakeAgent } from "@/test/agents";
 
 const fence = (o: unknown) => "```json\n" + JSON.stringify(o) + "\n```";
