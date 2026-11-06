@@ -18,12 +18,12 @@ references:
     body_hash: ae92728570f5084f
     signature_hash: 6db5473ea762e331
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
   - kind: symbol
-    path: src/lib/wiki/compile-cache.ts
+    path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: _clearCompileCache
     body_hash: 59e304e117daa1cc
     signature_hash: 4fbb6a0a6bb53960
@@ -33,7 +33,7 @@ references:
     body_hash: 3016235fd16577ca
     signature_hash: e55da028d250e075
   - kind: symbol
-    path: src/lib/wiki/render.tsx
+    path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     body_hash: da73b514b32a0053
     signature_hash: 5cf773f70158ab29
@@ -114,13 +114,13 @@ capabilities:
     status: exported
     body_hash: 9e5fc5ce108efa7b
     signature_hash: 0c199168f9f65801
-  - path: src/lib/wiki/compile-cache.ts
+  - path: src/app/(app)/wiki/[slug]/compile-cache.ts
     symbol: compilePageCached
     purpose: compile a page for the reader with a process-level, content-hashed memo so identical source is never recompiled twice
     status: exported
     body_hash: 93531a75a0794059
     signature_hash: a10cfab93f8b8f6f
-  - path: src/lib/wiki/render.tsx
+  - path: src/app/(app)/wiki/[slug]/render.tsx
     symbol: compilePage
     purpose: compile a page with the real reader UI component set (uncached) for generation-time and drift-sweep checks
     status: exported

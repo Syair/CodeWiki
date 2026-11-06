@@ -5471,8 +5471,8 @@
         "src/lib/wiki/heading-anchor.ts",
         "src/lib/wiki/read.ts",
         "src/app/(app)/wiki/[slug]/page.tsx",
-        "src/lib/wiki/compile-cache.ts",
-        "src/lib/wiki/render.tsx",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts",
+        "src/app/(app)/wiki/[slug]/render.tsx",
         "src/lib/wiki/compile-core.tsx",
         "src/components/wiki/reader-shell.tsx",
         "src/components/mdx/index.ts",
@@ -5484,13 +5484,13 @@
         "src/components/mdx/Heading.tsx#textOf",
         "src/components/mdx/index.ts#MDX_COMPONENTS",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
-        "src/lib/wiki/compile-cache.ts#compilePageCached",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
         "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
         "src/lib/wiki/heading-anchor.ts#headingSlug",
         "src/lib/wiki/heading-anchor.ts#plainHeadingText",
         "src/lib/wiki/read.ts#extractH2Headings",
-        "src/lib/wiki/render.tsx#compilePage"
+        "src/app/(app)/wiki/[slug]/render.tsx#compilePage"
       ],
       "files": [],
       "lines": [],
@@ -5536,7 +5536,7 @@
           "signature_hash": "454d8f9c1c2b62bb"
         },
         {
-          "path": "src/lib/wiki/compile-cache.ts",
+          "path": "src/app/(app)/wiki/[slug]/compile-cache.ts",
           "symbol": "compilePageCached",
           "purpose": "cache server-side MDX compilation by page source",
           "status": "exported",
@@ -5544,7 +5544,7 @@
           "signature_hash": "a10cfab93f8b8f6f"
         },
         {
-          "path": "src/lib/wiki/render.tsx",
+          "path": "src/app/(app)/wiki/[slug]/render.tsx",
           "symbol": "compilePage",
           "purpose": "compile wiki MDX with the locked rendering component map",
           "status": "exported",
@@ -6984,17 +6984,17 @@
       "references": [
         "src/app/(app)/wiki/[slug]/page.tsx",
         "src/app/api/generate/page/route.ts",
-        "src/lib/wiki/compile-cache.ts",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts",
         "src/lib/wiki/compile-core.tsx",
-        "src/lib/wiki/render.tsx"
+        "src/app/(app)/wiki/[slug]/render.tsx"
       ],
       "symbols": [],
       "files": [
         "src/app/(app)/wiki/[slug]/page.tsx",
         "src/app/api/generate/page/route.ts",
-        "src/lib/wiki/compile-cache.ts",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts",
         "src/lib/wiki/compile-core.tsx",
-        "src/lib/wiki/render.tsx"
+        "src/app/(app)/wiki/[slug]/render.tsx"
       ],
       "lines": [],
       "capabilities": []
@@ -7971,9 +7971,9 @@
       "provenance": "outline",
       "references": [
         "src/lib/wiki/compile-core.tsx",
-        "src/lib/wiki/compile-cache.ts",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts",
         "src/lib/wiki/component-vocabulary.ts",
-        "src/lib/wiki/render.tsx",
+        "src/app/(app)/wiki/[slug]/render.tsx",
         "src/components/mdx/index.ts",
         "src/lib/wiki/validate.ts",
         "src/lib/wiki/schema.ts",
@@ -7987,8 +7987,8 @@
       "symbols": [
         "src/app/(app)/wiki/[slug]/page.tsx#WikiPage",
         "src/components/mdx/index.ts#MDX_COMPONENTS",
-        "src/lib/wiki/compile-cache.ts#_clearCompileCache",
-        "src/lib/wiki/compile-cache.ts#compilePageCached",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#_clearCompileCache",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached",
         "src/lib/wiki/compile-core.tsx#compilePageWithComponents",
         "src/lib/wiki/compile-core.tsx#rejectBareMdxExpressions",
         "src/lib/wiki/component-vocabulary.ts#ALLOWED_COMPONENT_NAMES",
@@ -7997,7 +7997,7 @@
         "src/lib/wiki/format-health.ts#salvageIdentity",
         "src/lib/wiki/generate-page.ts#generatePage",
         "src/lib/wiki/read.ts#readPage",
-        "src/lib/wiki/render.tsx#compilePage",
+        "src/app/(app)/wiki/[slug]/render.tsx#compilePage",
         "src/lib/wiki/save-page.ts#savePage",
         "src/lib/wiki/schema.ts#ALLOWED_JSX_TAGS",
         "src/lib/wiki/schema.ts#FrontmatterSchema",
@@ -8017,7 +8017,7 @@
           "signature_hash": "0c199168f9f65801"
         },
         {
-          "path": "src/lib/wiki/compile-cache.ts",
+          "path": "src/app/(app)/wiki/[slug]/compile-cache.ts",
           "symbol": "compilePageCached",
           "purpose": "compile a page for the reader with a process-level, content-hashed memo so identical source is never recompiled twice",
           "status": "exported",
@@ -8025,7 +8025,7 @@
           "signature_hash": "a10cfab93f8b8f6f"
         },
         {
-          "path": "src/lib/wiki/render.tsx",
+          "path": "src/app/(app)/wiki/[slug]/render.tsx",
           "symbol": "compilePage",
           "purpose": "compile a page with the real reader UI component set (uncached) for generation-time and drift-sweep checks",
           "status": "exported",
@@ -8652,7 +8652,7 @@
         "src/app/not-found.tsx",
         "src/app/(app)/wiki/[slug]/page.tsx",
         "src/components/wiki/reader-shell.tsx",
-        "src/lib/wiki/compile-cache.ts",
+        "src/app/(app)/wiki/[slug]/compile-cache.ts",
         "src/lib/drift/check.ts",
         "src/app/page.tsx"
       ],
@@ -8663,13 +8663,13 @@
         "src/app/page.tsx#Home",
         "src/components/wiki/reader-shell.tsx#ReaderShell",
         "src/lib/drift/check.ts#checkPageDrift",
-        "src/lib/wiki/compile-cache.ts#compilePageCached"
+        "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached"
       ],
       "files": [],
       "lines": [],
       "capabilities": [
         {
-          "path": "src/lib/wiki/compile-cache.ts",
+          "path": "src/app/(app)/wiki/[slug]/compile-cache.ts",
           "symbol": "compilePageCached",
           "purpose": "cache compiled MDX for reader pages and share concurrent compiles for identical source",
           "status": "exported",
@@ -9687,7 +9687,7 @@
           "signature_hash": "260eb9ba6bb30b32"
         },
         {
-          "path": "src/lib/wiki/render.tsx",
+          "path": "src/app/(app)/wiki/[slug]/render.tsx",
           "symbol": "compilePage",
           "purpose": "compile MDX source and parse its frontmatter, surfacing compile errors",
           "status": "exported",
@@ -16084,7 +16084,7 @@
       "01KY402KXATNCYQ2HZXBJW7Z5J",
       "01M0K6MN6WTYMWQAKQ4YSVMY3H"
     ],
-    "src/lib/wiki/compile-cache.ts": [
+    "src/app/(app)/wiki/[slug]/compile-cache.ts": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01M06QZPTZBSRD0BNMAJ9FS7PH",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
@@ -16693,7 +16693,7 @@
       "01KY2T24Z5Z8R30J8JFJWNG85R",
       "01KX7PFNH95EF42Y5ZBTCSN8FF"
     ],
-    "src/lib/wiki/render.tsx": [
+    "src/app/(app)/wiki/[slug]/render.tsx": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01M06QZPTZBSRD0BNMAJ9FS7PH",
       "01KXKQG9NYZMYFR8BXY97PVZBV"
@@ -18995,10 +18995,10 @@
     "src/lib/wiki/commit.ts#reportForestViolations": [
       "01M0K7H1XXC9460MA1B56JR2BK"
     ],
-    "src/lib/wiki/compile-cache.ts#_clearCompileCache": [
+    "src/app/(app)/wiki/[slug]/compile-cache.ts#_clearCompileCache": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
-    "src/lib/wiki/compile-cache.ts#compilePageCached": [
+    "src/app/(app)/wiki/[slug]/compile-cache.ts#compilePageCached": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01M07377J65QPQX4GZAB5V55QT"
@@ -20513,7 +20513,7 @@
     "src/lib/wiki/relevance.ts#sharedUnitsOf": [
       "01KXMS913A8YAN2CTSFSYTM17V"
     ],
-    "src/lib/wiki/render.tsx#compilePage": [
+    "src/app/(app)/wiki/[slug]/render.tsx#compilePage": [
       "01KYY8DGA3R40458NFMCBX41B5",
       "01KXKQG9NYZMYFR8BXY97PVZBV"
     ],
