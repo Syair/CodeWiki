@@ -6,14 +6,11 @@ import { scratchDir } from "@/test/scratch-dir";
 
 let dir = "";
 
-// The route resolves its target through the multi-project registry and the
-// reverse index; neither is under test here, so both are stubbed to keep this
-// about the highlighting payload the reader consumes.
+// The route resolves its target through the machine-local project registry,
+// which is stubbed. The reverse index is real: with no wiki generated, it
+// names no citing Page, which keeps this about the highlighting payload.
 vi.mock("@/app/api/preamble", () => ({
   requireProjectTarget: async () => ({ cwd: dir, wikiDir: join(dir, ".codewiki") }),
-}));
-vi.mock("@/lib/wiki/store/routing-map", () => ({
-  citingPagesFor: async () => [],
 }));
 
 const { GET } = await import("./route");

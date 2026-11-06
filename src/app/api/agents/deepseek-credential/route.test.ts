@@ -1,86 +1,88 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
 
-const credentials = vi.hoisted(() => ({
-  getStatus: vi.fn(),
-  save: vi.fn(),
-  remove: vi.fn(),
-  invalidate: vi.fn(),
-}));
-
-vi.mock("@/lib/credentials/store", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/credentials/store")>()),
-  getProviderCredentialStatus: credentials.getStatus,
-  saveProviderCredential: credentials.save,
-  removeStoredProviderCredential: credentials.remove,
-}));
+/**
+ * The route over the real credential store, in a throwaway home: the user's
+ * own secrets are never read or written. Agent detection is the one stub — a
+ * real one probes the CLIs on PATH — and what it must be told is that the
+ * key it last saw has changed.
+ */
+const detection = vi.hoisted(() => ({ invalidate: vi.fn() }));
 vi.mock("@/lib/agents/detect-cache", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agents/detect-cache")>()),
-  invalidateAgentCache: credentials.invalidate,
+  invalidateAgentCache: detection.invalidate,
 }));
 
 const { PUT, DELETE } = await import("./route");
+const { getProviderCredential } = await import("@/lib/credentials/store");
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  credentials.getStatus.mockReturnValue({ configured: false, source: null });
+const URL = "http://localhost/api/agents/deepseek-credential";
+const put = (body: unknown) =>
+  PUT(
+    new Request(URL, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+  );
+
+let home = "";
+
+beforeEach(async () => {
+  home = await scratchDir("deepseek-credential-route-");
+  vi.stubEnv("HOME", home);
+  vi.stubEnv("USERPROFILE", home);
+  vi.stubEnv("DEEPSEEK_API_KEY", undefined);
+  detection.invalidate.mockClear();
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await rm(home, { recursive: true, force: true });
 });
 
 describe("/api/agents/deepseek-credential", () => {
-  it("stores a submitted key without returning it", async () => {
+  it("stores a submitted key without returning it, and re-points Agent detection", async () => {
     const secret = "sk-deepseek-never-echo";
-    const response = await PUT(
-      new Request("http://localhost/api/agents/deepseek-credential", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ apiKey: secret }),
-      }),
-    );
+    const response = await put({ apiKey: secret });
     const text = await response.text();
 
     expect(response.status).toBe(200);
-    expect(credentials.save).toHaveBeenCalledWith("deepseek", secret);
-    expect(credentials.invalidate).toHaveBeenCalledOnce();
-    expect(JSON.parse(text)).toEqual({
-      credential: { configured: true, source: "stored" },
-    });
+    expect(JSON.parse(text)).toEqual({ credential: { configured: true, source: "stored" } });
     expect(text).not.toContain(secret);
+    expect(await getProviderCredential("deepseek")).toEqual({ apiKey: secret, source: "stored" });
+    expect(detection.invalidate).toHaveBeenCalled();
   });
 
-  it("removes a stored credential and invalidates Agent detection", async () => {
+  it("removes a stored credential, and re-points Agent detection", async () => {
+    await put({ apiKey: "sk-deepseek-stored" });
+    detection.invalidate.mockClear();
+
     const response = await DELETE();
 
     expect(response.status).toBe(200);
-    expect(credentials.remove).toHaveBeenCalledExactlyOnceWith("deepseek");
-    expect(credentials.invalidate).toHaveBeenCalledOnce();
-    expect(await response.json()).toEqual({
-      credential: { configured: false, source: null },
-    });
+    expect(await response.json()).toEqual({ credential: { configured: false, source: null } });
+    expect(await getProviderCredential("deepseek")).toBeNull();
+    expect(detection.invalidate).toHaveBeenCalled();
   });
 
   it("refuses browser replacement or removal of an environment-managed key", async () => {
-    credentials.getStatus.mockReturnValue({ configured: true, source: "environment" });
-    const request = new Request("http://localhost/api/agents/deepseek-credential", {
-      method: "PUT",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ apiKey: "sk-shadow" }),
-    });
+    await put({ apiKey: "sk-deepseek-stored" });
+    vi.stubEnv("DEEPSEEK_API_KEY", "sk-deepseek-environment");
 
-    expect((await PUT(request)).status).toBe(409);
+    expect((await put({ apiKey: "sk-shadow" })).status).toBe(409);
     expect((await DELETE()).status).toBe(409);
-    expect(credentials.save).not.toHaveBeenCalled();
-    expect(credentials.remove).not.toHaveBeenCalled();
+    // The stored key underneath is untouched by either refusal.
+    const stored = await readFile(join(home, ".codewiki", "secrets.json"), "utf8");
+    expect(stored).toContain("sk-deepseek-stored");
+    expect(stored).not.toContain("sk-shadow");
   });
 
-  it("rejects blank or unexpected request fields", async () => {
-    const response = await PUT(
-      new Request("http://localhost/api/agents/deepseek-credential", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ apiKey: " ", echo: true }),
-      }),
-    );
-
-    expect(response.status).toBe(400);
-    expect(credentials.save).not.toHaveBeenCalled();
+  it("rejects blank or unexpected request fields, storing nothing", async () => {
+    expect((await put({ apiKey: " " })).status).toBe(400);
+    expect((await put({ apiKey: "sk-deepseek-echo", echo: true })).status).toBe(400);
+    expect(await getProviderCredential("deepseek")).toBeNull();
   });
 });
