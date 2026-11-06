@@ -39,7 +39,7 @@ describe("DeepSeekCredentialControl", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
     const storageWrite = vi.spyOn(Storage.prototype, "setItem");
-    const onRefresh = vi.fn(async () => {});
+    const onRefresh = vi.fn(async () => null);
     render(<DeepSeekCredentialControl agent={deepseek(null)} onRefresh={onRefresh} />);
 
     const input = screen.getByLabelText("API key");
@@ -66,7 +66,7 @@ describe("DeepSeekCredentialControl", () => {
       Response.json({ credential: { configured: false, source: null } }),
     );
     vi.stubGlobal("fetch", fetchMock);
-    const onRefresh = vi.fn(async () => {});
+    const onRefresh = vi.fn(async () => null);
     render(<DeepSeekCredentialControl agent={deepseek("stored")} onRefresh={onRefresh} />);
 
     expect(screen.getByText("~/.codewiki/secrets.json")).toBeInTheDocument();
@@ -83,7 +83,7 @@ describe("DeepSeekCredentialControl", () => {
     render(
       <DeepSeekCredentialControl
         agent={deepseek("environment")}
-        onRefresh={vi.fn(async () => {})}
+        onRefresh={vi.fn(async () => null)}
       />,
     );
 

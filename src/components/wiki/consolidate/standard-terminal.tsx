@@ -14,7 +14,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { AgentModelBadge } from "../agent-model-control";
-import type { Agent as DetectedAgent } from "../use-agents";
+import type { AgentChoice } from "../use-agents";
 import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-client";
 import type { JudgeState } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";
@@ -27,19 +27,14 @@ import { actionButtonVariants } from "@/components/ui/button";
 export function JudgeBar({
   judge,
   decisionReview,
-  agents,
-  agentId,
-  model,
-  effort,
+  choice,
   onRun,
   onCancel,
 }: {
   judge: JudgeState;
   decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
-  agents: DetectedAgent[] | null;
-  agentId: string;
-  model: string;
-  effort: string;
+  /** The Maintenance Agent that reviews when no decision provider does. */
+  choice: AgentChoice;
   onRun: () => void;
   onCancel?: () => void;
 }) {
@@ -48,7 +43,8 @@ export function JudgeBar({
       ? [...judge.verdicts.values()].filter((v) => v.verdict === "flag").length
       : 0;
   const decisionActive = decisionReview?.available && decisionReview.mode === "active";
-  const disabled = (!decisionActive && (agents === null || !agentId)) || judge.kind === "running";
+  const { agents, selection, canRun, unavailableReason } = choice;
+  const disabled = (!decisionActive && !canRun) || judge.kind === "running";
 
   return (
     <div className="mb-5 rounded-lg border border-border bg-muted/20 px-4 py-3">
@@ -72,18 +68,16 @@ export function JudgeBar({
               <span className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
                 <Loader2 className="size-3.5 animate-spin" /> Detecting Maintenance Agent...
               </span>
-            ) : agentId ? (
+            ) : canRun ? (
               <AgentModelBadge
                 agents={agents}
-                agentId={agentId}
-                model={model}
-                effort={effort}
+                selection={selection}
                 prefix="Maintenance"
                 framed={false}
               />
             ) : (
               <span className="text-[11px] text-amber-700 dark:text-amber-400">
-                No configured Agent is available.
+                {unavailableReason}
               </span>
             )}
           </div>

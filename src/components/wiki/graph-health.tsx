@@ -16,7 +16,7 @@ import {
 import type { GraphHealth, RepointSuggestion } from "@/lib/wiki/reader/page-graph";
 import { repairCrossLink } from "@/lib/wiki/refresh/repair-client";
 import { isRunInFlight } from "@/lib/runs/run-model";
-import type { Agent } from "./use-agents";
+import type { AgentChoice } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
@@ -42,21 +42,16 @@ type DanglingGroup = {
  */
 export function GraphHealthSection({
   graph,
-  agents,
-  agentId,
-  model,
-  effort,
+  choice,
 }: {
   graph: GraphHealth;
-  agents: Agent[] | null;
-  agentId: string;
-  model: string;
-  effort: string;
+  /** The Agent that generates a missing Page. */
+  choice: AgentChoice;
 }) {
   const router = useRouter();
   const { dangling, orphans } = graph;
   const healthy = dangling.length === 0 && orphans.length === 0;
-  const canGenerate = !!agentId && (agents?.some((a) => a.available) ?? false);
+  const { agents, selection, canRun: canGenerate } = choice;
 
   // `busy` keys a single in-flight action by its target; `errors` keys the last
   // failure the same way so it renders next to the row it came from.
@@ -123,7 +118,7 @@ export function GraphHealthSection({
     if (generation.running) return;
     setErrors((e) => ({ ...e, [g.target]: "" }));
     const outcome = await generation.run({
-      agent: { agentId, model, effort },
+      agent: selection,
       topic: g.target,
     });
     if (outcome.ok) router.refresh();
@@ -152,12 +147,7 @@ export function GraphHealthSection({
         <h2 className="text-lg font-semibold tracking-tight">Page graph</h2>
         <span className="flex-1" />
         {canGenerate ? (
-          <AgentModelBadge
-            agents={agents}
-            agentId={agentId}
-            model={model}
-            effort={effort}
-          />
+          <AgentModelBadge agents={agents} selection={selection} />
         ) : null}
       </div>
 

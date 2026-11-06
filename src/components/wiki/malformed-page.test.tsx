@@ -18,15 +18,13 @@ const generationRoute = vi.hoisted(() => ({
 }));
 
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("./use-agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-agents")>()),
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    model: "",
-    effort: "",
-  }),
-}));
+vi.mock("./use-agents", async (importOriginal) => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    ...(await importOriginal<typeof import("./use-agents")>()),
+    useAgents: () => stubAgentChoice(),
+  };
+});
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
   AgentModelBadge: () => null,

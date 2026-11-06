@@ -8,8 +8,7 @@ import {
   RefreshCw,
   Sparkles,
 } from "lucide-react";
-import type { CoverageScope, OutlinePhase, OutlineStateSnapshot } from "./types";
-import type { Agent } from "../use-agents";
+import type { AgentChoice } from "../use-agents";
 import { AgentModelField } from "../agent-model-control";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,9 +21,11 @@ import { TokenUsageBadge } from "./TokenUsageBadge";
 import { ThroughputSummary } from "./ThroughputSummary";
 import { PLANNING_BATCH_PRESETS, type PlanningBatchPreset } from "@/lib/wiki/planning/planning-contract";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning/planning-queue";
-import type { ScopedPlanLaunch } from "./types";
+import type { CoverageScope, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
+import type { ScopedPlanIntent } from "@/lib/wiki/page/page-url";
 
-export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanLaunch }) {
+export function ScopedPlanSkeleton({ launch }: { launch: ScopedPlanIntent }) {
   const isCoverage = launch.kind === "coverage";
   return (
     <div
@@ -159,13 +160,7 @@ export function CancelStrip({
 }
 
 export function IdleView({
-  agents,
-  agent,
-  setSelectedAgentId,
-  model,
-  setModel,
-  effort,
-  setEffort,
+  choice,
   existingPagesCount,
   queueSummary,
   pageBudget,
@@ -173,13 +168,8 @@ export function IdleView({
   onStart,
   onDiscovery,
 }: {
-  agents: Agent[] | null;
-  agent: Agent | null;
-  setSelectedAgentId: (id: string) => void;
-  model: string;
-  setModel: (model: string) => void;
-  effort: string;
-  setEffort: (effort: string) => void;
+  /** The Planning & survey profile. */
+  choice: AgentChoice;
   existingPagesCount: number;
   queueSummary: PlanningQueueSummary | null;
   pageBudget: PlanningBatchPreset;
@@ -206,14 +196,8 @@ export function IdleView({
 
       <div className="w-full">
         <AgentModelField
-          agents={agents}
-          agentId={agent?.id ?? ""}
-          setAgentId={setSelectedAgentId}
+          choice={choice}
           availableOnly
-          model={model}
-          setModel={setModel}
-          effort={effort}
-          setEffort={setEffort}
           label="Planning & survey profile"
         />
       </div>
@@ -264,7 +248,7 @@ export function IdleView({
       <Button
         size="lg"
         onClick={() => onStart()}
-        disabled={!agent}
+        disabled={!choice.canRun}
         className="px-6 shadow-sm"
       >
         <Sparkles className="size-4" />
@@ -284,7 +268,7 @@ export function IdleView({
                 <button
                   type="button"
                   onClick={() => onDiscovery()}
-                  disabled={!agent}
+                  disabled={!choice.canRun}
                   className="text-sm font-medium text-primary hover:underline disabled:opacity-50"
                 >
                   Discover emerging concepts

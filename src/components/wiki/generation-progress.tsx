@@ -69,13 +69,7 @@ export function GenerationProgress({
             )}
           </p>
           {progress.runAgent ? (
-            <AgentModelBadge
-              agentId={progress.runAgent.id}
-              model={progress.runAgent.model}
-              effort={progress.runAgent.effort}
-              prefix="Run"
-              className="mt-2"
-            />
+            <AgentModelBadge selection={progress.runAgent} prefix="Run" className="mt-2" />
           ) : null}
           {progress.errorMessage && (
             <p className="mt-1 text-xs text-red-800 dark:text-red-200">

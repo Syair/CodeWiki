@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Sparkles, RefreshCw } from "lucide-react";
 import { PAGE_TYPES, type PageType } from "@/lib/wiki/page/schema";
 import { GEN_PHASE_LABEL, PAGE_TYPE_LABEL } from "./vocab";
-import { useAgents, type Agent } from "./use-agents";
+import { useAgents, type AgentChoice } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
@@ -23,22 +23,14 @@ export function GenerateModal({
   const [, startTransition] = useTransition();
   const [topic, setTopic] = useState("");
   const [pageType, setPageType] = useState<PageType | "">("");
-  const {
-    agents,
-    agentId,
-    setAgentId,
-    model,
-    setModel,
-    effort,
-    setEffort,
-    loadError,
-  } = useAgents({ profile: "generation", enabled: open });
+  const choice = useAgents({ profile: "generation", enabled: open });
+  const { agents, selection, canRun, unavailableReason } = choice;
   const { progress, running, run, cancel, reset } = useGeneration();
 
   const submit = () => {
-    if (running || !agentId || !topic.trim()) return;
+    if (running || !canRun || !topic.trim()) return;
     void run({
-      agent: { agentId, model, effort },
+      agent: selection,
       topic: topic.trim(),
       ...(pageType ? { type: pageType } : {}),
     });
@@ -57,7 +49,6 @@ export function GenerateModal({
 
   if (!open) return null;
 
-  const availableAgents = agents?.filter((a) => a.available) ?? [];
   const showingForm = progress.phase === "idle";
   const showingProgress =
     progress.phase !== "idle" &&
@@ -75,9 +66,9 @@ export function GenerateModal({
       footerStatus={
         <>
           {showingForm &&
-            (availableAgents.length === 0
-              ? "No coding agents detected on PATH."
-              : `Will run ${availableAgents.find((a) => a.id === agentId)?.name ?? agentId} in the current project's working directory.`)}
+            (canRun
+              ? `Will run ${agents?.find((a) => a.id === selection.agentId)?.name ?? selection.agentId} in the current project's working directory.`
+              : unavailableReason)}
           {showingProgress && GEN_PHASE_LABEL[progress.phase]}
           {showingDone &&
             `Generated in ${progress.result?.attempts ?? 1} attempt${(progress.result?.attempts ?? 1) === 1 ? "" : "s"}.`}
@@ -96,11 +87,7 @@ export function GenerateModal({
               </button>
               <button
                 onClick={submit}
-                disabled={
-                  !agentId ||
-                  !topic.trim() ||
-                  availableAgents.length === 0
-                }
+                disabled={!canRun || !topic.trim()}
                 className={actionButtonVariants()}
               >
                 <Sparkles className="size-3" />
@@ -160,26 +147,13 @@ export function GenerateModal({
       }
     >
       {showingForm && (
-        <>
-          <FormView
-            agents={agents}
-            agentId={agentId}
-            setAgentId={setAgentId}
-            model={model}
-            setModel={setModel}
-            effort={effort}
-            setEffort={setEffort}
-            topic={topic}
-            setTopic={setTopic}
-            pageType={pageType}
-            setPageType={setPageType}
-          />
-          {loadError && (
-            <p className="px-5 pb-4 text-xs text-red-700 dark:text-red-300">
-              {loadError}
-            </p>
-          )}
-        </>
+        <FormView
+          choice={choice}
+          topic={topic}
+          setTopic={setTopic}
+          pageType={pageType}
+          setPageType={setPageType}
+        />
       )}
 
       {(showingProgress || showingDone || showingError) && (
@@ -213,25 +187,13 @@ export function GenerateModal({
 }
 
 function FormView({
-  agents,
-  agentId,
-  setAgentId,
-  model,
-  setModel,
-  effort,
-  setEffort,
+  choice,
   topic,
   setTopic,
   pageType,
   setPageType,
 }: {
-  agents: Agent[] | null;
-  agentId: string;
-  setAgentId: (v: string) => void;
-  model: string;
-  setModel: (v: string) => void;
-  effort: string;
-  setEffort: (v: string) => void;
+  choice: AgentChoice;
   topic: string;
   setTopic: (v: string) => void;
   pageType: PageType | "";
@@ -275,15 +237,7 @@ function FormView({
         label="Page writing profile"
         hint="This profile is snapshotted when generation starts."
       >
-        <AgentModelField
-          agents={agents}
-          agentId={agentId}
-          setAgentId={setAgentId}
-          model={model}
-          setModel={setModel}
-          effort={effort}
-          setEffort={setEffort}
-        />
+        <AgentModelField choice={choice} />
       </Field>
     </div>
   );

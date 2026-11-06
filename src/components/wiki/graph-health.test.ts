@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { stubAgentChoice } from "@/test/agent-choice";
 import { GraphHealthSection } from "./graph-health";
 
 vi.mock("next/navigation", () => ({
@@ -23,10 +24,7 @@ describe("GraphHealthSection", () => {
             },
           ],
         },
-        agents: null,
-        agentId: "",
-        model: "",
-        effort: "",
+        choice: stubAgentChoice({ agents: null, selection: { agentId: "" } }),
       }),
     );
 

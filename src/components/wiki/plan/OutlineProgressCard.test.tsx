@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
-import type { OutlineStateSnapshot } from "./types";
 import {
   OutlineProgressCard,
   type OutlineProgress,
 } from "./OutlineProgressCard";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 const NOW = Date.parse("2026-08-02T20:00:00.000Z");
 

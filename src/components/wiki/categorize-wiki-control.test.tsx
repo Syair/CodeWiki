@@ -10,23 +10,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [
-      {
-        id: "codex",
-        name: "Codex",
-        transport: "cli",
-        binary: "codex",
-        available: true,
-      },
-    ],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 
 const NOW = "2026-08-24T00:00:00.000Z";
 

@@ -3,15 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
-import type {
-  OutlineStateSnapshot,
-  OutlinePhase,
-  PlanningIntent,
-  ScopedPlanLaunch,
-} from "./types";
 // Pure rule, no runtime state — safe to pull into the client bundle.
 import { isPrePublicationPhase } from "@/lib/wiki/planning/outline-phase";
-import { useAgentSettings } from "../use-agents";
+import { useAgentSettings, useProfileAgent } from "../use-agents";
 import { SurveyView } from "./SurveyView";
 import { ReviewView } from "./ReviewView";
 import { BatchProgressView } from "./BatchProgressView";
@@ -31,12 +25,15 @@ import {
   IdleView,
   ScopedPlanSkeleton,
 } from "./plan-shell-views";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import type { OutlinePhase } from "@/lib/wiki/planning/outline-phase";
+import type { PlanningIntent, ScopedPlanIntent } from "@/lib/wiki/page/page-url";
 
 export function PlanShell({
   initialScopedLaunch = null,
   initialWikiDescriptor,
 }: {
-  initialScopedLaunch?: ScopedPlanLaunch | null;
+  initialScopedLaunch?: ScopedPlanIntent | null;
   initialWikiDescriptor: { pageCount: number; queueSummary: PlanningQueueSummary | null };
 }) {
   // Transport, polling, and error/snapshot policy belong to the Planning
@@ -51,54 +48,23 @@ export function PlanShell({
     refresh,
   } = session;
   const [pendingScopedLaunch, setPendingScopedLaunch] =
-    useState<ScopedPlanLaunch | null>(initialScopedLaunch);
-  // Planning needs *two* profile selections — the planning Agent it surveys
-  // and outlines with, and the generation Agent every published Page is
-  // written by. `useAgentSettings` already resolves every profile from one
-  // detection read and one preferences subscription, so both come from it and
-  // both track preference changes.
-  const {
-    agents,
-    selections,
-    setAgentId,
-    setModel: setProfileModel,
-    setEffort: setProfileEffort,
-  } = useAgentSettings();
-  const {
-    agentId: selectedAgentId,
-    model: selectedModel,
-    effort: selectedEffort,
-  } = selections.planning;
-  const setSelectedAgentId = useCallback(
-    (id: string) => setAgentId("planning", id),
-    [setAgentId],
-  );
-  const setSelectedModel = useCallback(
-    (model: string) => setProfileModel("planning", model),
-    [setProfileModel],
-  );
-  const setSelectedEffort = useCallback(
-    (effort: string) => setProfileEffort("planning", effort),
-    [setProfileEffort],
-  );
+    useState<ScopedPlanIntent | null>(initialScopedLaunch);
+  // Planning needs *two* profiles — the planning Agent it surveys and
+  // outlines with, and the generation Agent every published Page is written
+  // by. Both come from one `useAgentSettings` (one detection read, one
+  // preferences subscription), so both track preference changes.
+  const settings = useAgentSettings();
+  const planning = useProfileAgent(settings, "planning");
+  const writing = useProfileAgent(settings, "generation");
   const [pageBudget, setPageBudget] = useState<PlanningBatchPreset>(DEFAULT_PAGE_BUDGET);
 
-  const agent = agents?.find((a) => a.id === selectedAgentId) ?? null;
-  const writingSelection = selections.generation;
-  const writingAgent =
-    agents?.find((candidate) => candidate.id === writingSelection.agentId) ?? null;
-
   /** The planning Agent as the session's mutations take it. */
-  const planningSelection: AgentSelection | null = agent
-    ? { agentId: agent.id, model: selectedModel, effort: selectedEffort }
+  const planningSelection: AgentSelection | null = planning.canRun
+    ? planning.selection
     : null;
   /** The Page-writing Agent: approve, retry, and categorization run under it. */
-  const writingRunSelection: AgentSelection | null = writingAgent
-    ? {
-        agentId: writingAgent.id,
-        model: writingSelection.model,
-        effort: writingSelection.effort,
-      }
+  const writingRunSelection: AgentSelection | null = writing.canRun
+    ? writing.selection
     : null;
 
   const NO_WRITING_AGENT = "No Page writing Agent is available. Check Model setup.";
@@ -120,7 +86,7 @@ export function PlanShell({
 
   /** A scoped start shows the workspace skeleton until the run is installed. */
   const startScoped = useCallback(
-    async (intent: ScopedPlanLaunch) => {
+    async (intent: ScopedPlanIntent) => {
       setPendingScopedLaunch(intent);
       try {
         await startPlanning(intent);
@@ -153,11 +119,11 @@ export function PlanShell({
   useEffect(() => {
     if (!initialScopedLaunch) return;
     if (scopedAutoStartRef.current) return;
-    if (!state || agents === null) return;
+    if (!state || planning.agents === null) return;
     if (typeof window === "undefined") return;
     scopedAutoStartRef.current = true;
     window.history.replaceState(null, "", window.location.pathname);
-    if (!agent || state.phase !== "idle") {
+    if (!planning.canRun || state.phase !== "idle") {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setPendingScopedLaunch(null);
       return;
@@ -165,7 +131,7 @@ export function PlanShell({
     // Canonical "run an action once on mount from a navigation param" — the
     // action's state update is the whole point, same as the initial read.
     void startScoped(initialScopedLaunch);
-  }, [initialScopedLaunch, state, agents, agent, startScoped]);
+  }, [initialScopedLaunch, state, planning.agents, planning.canRun, startScoped]);
 
   const handleApprove = async (pageIds: string[]) => {
     if (!writingRunSelection) return setActionError(NO_WRITING_AGENT);
@@ -272,13 +238,7 @@ export function PlanShell({
 
       {state.phase === "idle" && (
           <IdleView
-            agents={agents}
-            agent={agent}
-          setSelectedAgentId={setSelectedAgentId}
-          model={selectedModel}
-          setModel={setSelectedModel}
-          effort={selectedEffort}
-          setEffort={setSelectedEffort}
+            choice={planning}
           existingPagesCount={initialWikiDescriptor.pageCount}
           queueSummary={initialWikiDescriptor.queueSummary}
           pageBudget={pageBudget}
@@ -306,7 +266,7 @@ export function PlanShell({
       {state.phase === "review" && (
           <ReviewView
             state={state}
-            agent={agent}
+            choice={planning}
           onEdit={session.edit}
           onDecide={session.decide}
           onApprove={handleApprove}
@@ -318,7 +278,7 @@ export function PlanShell({
       {(state.phase === "batching" || state.phase === "categorizing") && (
           <BatchProgressView
             state={state}
-            agent={writingAgent}
+            canRun={writing.canRun}
           onCancel={handleCancel}
           onRetry={handleRetry}
         />
@@ -327,7 +287,7 @@ export function PlanShell({
       {state.phase === "summary" && (
           <SummaryView
             state={state}
-            agent={writingAgent}
+            canRun={writing.canRun}
           onCancel={handleCancel}
           onRetry={handleRetry}
           onRetryCategorize={handleRetryCategorize}

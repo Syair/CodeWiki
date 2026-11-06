@@ -20,19 +20,13 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 // The freshness dialog's Agent picker talks to an API route; these cases only
 // read what the dialog says about the Freshness anchor. A partial mock,
 // because other reader modules import the hook's siblings.
-vi.mock("./use-agents", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-agents")>()),
-  useAgents: () => ({
-    agents: [],
-    agentId: "",
-    setAgentId: () => {},
-    model: "",
-    setModel: () => {},
-    effort: "",
-    setEffort: () => {},
-    loadError: null,
-  }),
-}));
+vi.mock("./use-agents", async (importOriginal) => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    ...(await importOriginal<typeof import("./use-agents")>()),
+    useAgents: () => stubAgentChoice({ agents: [], selection: { agentId: "" } }),
+  };
+});
 
 import type { PageFreshnessReading } from "@/lib/wiki/freshness/page-freshness";
 import { ReaderShell } from "./reader-shell";

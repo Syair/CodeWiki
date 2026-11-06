@@ -17,7 +17,7 @@ import { AgentPicker } from "./agent-picker";
 import { AgentModelBadge } from "./agent-model-control";
 import { useAgentSettings } from "./use-agents";
 import { DecisionSetup } from "./decision-setup";
-import { DeepSeekCredentialControl } from "./deepseek-credential-control";
+import { DEEPSEEK_AGENT, DeepSeekCredentialControl } from "./deepseek-credential-control";
 
 const PROFILE_ICONS: Record<AgentFeatureProfile, LucideIcon> = {
   planning: BrainCircuit,
@@ -36,7 +36,7 @@ export function ModelSetup() {
     refreshAgents,
     loadError,
   } = useAgentSettings();
-  const deepseek = agents?.find((agent) => agent.id === "deepseek") ?? null;
+  const deepseek = agents?.find((agent) => agent.id === DEEPSEEK_AGENT?.id) ?? null;
 
   return (
     // The route's scroll container, so it needs to be keyboard-scrollable:
@@ -124,15 +124,7 @@ export function ModelSetup() {
                         {profile.description}
                       </p>
                     </div>
-                    {selection.agentId ? (
-                      <AgentModelBadge
-                        agents={agents}
-                        agentId={selection.agentId}
-                        model={selection.model}
-                        effort={selection.effort}
-                        prefix="Current"
-                      />
-                    ) : null}
+                    <AgentModelBadge agents={agents} selection={selection} prefix="Current" />
                   </div>
                 </div>
 

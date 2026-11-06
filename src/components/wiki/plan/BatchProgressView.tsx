@@ -17,14 +17,10 @@ import { useRouter } from "next/navigation";
 import type { PageType } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { pageFileLabel } from "@/lib/wiki/store/page-location";
-import type {
-  OutlineStateSnapshot,
-  BatchPageState,
-  BatchPageStatus,
-} from "./types";
+import { slugPageUrl } from "@/lib/wiki/page/page-url";
 import { TokenUsageBadge } from "./TokenUsageBadge";
 import { RunModelBadge } from "./RunModelBadge";
-import type { Agent } from "../use-agents";
+import type { BatchPageState, BatchPageStatus, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 const STATUS_LABEL: Record<BatchPageStatus, string> = {
   queued: "Queued",
@@ -45,7 +41,8 @@ function StatusIcon({ status }: { status: BatchPageStatus }) {
 
 type Props = {
   state: OutlineStateSnapshot;
-  agent: Agent | null;
+  /** The Page writing Agent can run, so a failed Page may be retried. */
+  canRun: boolean;
   onCancel: () => Promise<void>;
   onRetry: (pageId: string) => Promise<void>;
   onStartOver?: () => Promise<void>;
@@ -55,7 +52,7 @@ type Props = {
 
 export function BatchProgressView({
   state,
-  agent,
+  canRun,
   onCancel,
   onRetry,
   onStartOver,
@@ -94,7 +91,7 @@ export function BatchProgressView({
     router.refresh();
     if (slug) {
       const page = state.batch.find((candidate) => candidate.slug === slug);
-      router.push(page?.url ?? `/wiki/${slug}`);
+      router.push(page?.url ?? slugPageUrl(slug));
     } else {
       router.push("/");
     }
@@ -197,7 +194,7 @@ export function BatchProgressView({
       {isComplete && state.categoryError && (
         <UnshelvedNotice
           reason={state.categoryError}
-          canRetry={Boolean(agent && onRetryCategorize)}
+          canRetry={canRun && Boolean(onRetryCategorize)}
           onRetry={onRetryCategorize}
         />
       )}
@@ -256,7 +253,7 @@ export function BatchProgressView({
           {focused && (
             <FocusedPanel
               page={focused}
-              agent={agent}
+              canRun={canRun}
               onRetry={onRetry}
             />
           )}
@@ -332,11 +329,11 @@ function UnshelvedNotice({
 
 function FocusedPanel({
   page,
-  agent,
+  canRun,
   onRetry,
 }: {
   page: BatchPageState;
-  agent: Agent | null;
+  canRun: boolean;
   onRetry: (pageId: string) => Promise<void>;
 }) {
   const router = useRouter();
@@ -356,7 +353,7 @@ function FocusedPanel({
   };
 
   const handleRetry = async () => {
-    if (retrying || !agent) return;
+    if (retrying || !canRun) return;
     setRetrying(true);
     try {
       await onRetry(page.id);
@@ -415,7 +412,7 @@ function FocusedPanel({
             </p>
             <button
               onClick={handleRetry}
-              disabled={retrying || !agent}
+              disabled={retrying || !canRun}
               className="mt-3 inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {retrying ? (

@@ -8,9 +8,10 @@
  * "Resume planning →" affordance) and the Planning session on `/wiki/plan`.
  * One feed polls at the fastest cadence any subscriber asks for, reads the full
  * snapshot only while a subscriber needs it (the phase-only representation
- * otherwise), and hands every answer to every subscriber. A mutation's answer
- * is published to the same feed, so the Sidebar learns a new phase the moment
- * the session does.
+ * otherwise), and hands every answer to every subscriber. The mutations below
+ * only answer their snapshot; the caller hands it to the feed
+ * ({@link publishOutlineState}), so the Sidebar learns a new phase the moment
+ * the session does — today's one caller, `usePlanningSession`, does.
  */
 
 import type { AgentSelection } from "@/lib/agents/preferences";

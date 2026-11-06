@@ -29,11 +29,17 @@ export type RunClient<TSnapshot, TStartBody> = {
   cancel(): Promise<ActionResult<RunRead<TSnapshot>>>;
 };
 
+/**
+ * `encode` turns what a surface starts a run with into the route's wire body,
+ * so the encoding (an Agent selection's, say) is the client's, not each
+ * caller's. Absent, the start value is the body.
+ */
 export function createRunClient<TSnapshot, TStartBody = unknown>(
   endpoint: string,
+  encode: (start: TStartBody) => unknown = (start) => start,
 ): RunClient<TSnapshot, TStartBody> {
   return {
-    start: (body) => postJson<TSnapshot>(endpoint, body, { cache: "no-store" }),
+    start: (body) => postJson<TSnapshot>(endpoint, encode(body), { cache: "no-store" }),
     read: () => getJson<RunRead<TSnapshot>>(endpoint),
     cancel: () => deleteJson<RunRead<TSnapshot>>(endpoint),
   };

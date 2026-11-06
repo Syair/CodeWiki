@@ -24,14 +24,12 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("./agent-model-control", () => ({
   AgentModelBadge: ({ prefix }: { prefix: string }) => <span>{prefix} model</span>,
 }));
-vi.mock("./use-agents", () => ({
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-  }),
-}));
+vi.mock("./use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 vi.mock("./graph-health", () => ({ GraphHealthSection: () => null }));
 vi.mock("./malformed-section", () => ({ MalformedSection: () => null }));
 vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({

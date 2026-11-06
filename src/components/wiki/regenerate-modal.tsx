@@ -16,7 +16,7 @@ import {
   runPageRefresh,
   runPageRevalidation,
 } from "@/lib/wiki/refresh/page-refresh-client";
-import { useAgents, type Agent } from "./use-agents";
+import { useAgents, type AgentChoice } from "./use-agents";
 import { useGeneration } from "./use-generation";
 import { GenerationProgress } from "./generation-progress";
 import { AgentModelField } from "./agent-model-control";
@@ -155,15 +155,8 @@ export function RegenerateModal({
   const configurationError = verdict?.wrongRepository ? (identityError ?? verdict.reason) : null;
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const {
-    agents,
-    agentId,
-    setAgentId,
-    model,
-    setModel,
-    effort,
-    setEffort,
-  } = useAgents({ profile: "maintenance", enabled: open });
+  const choice = useAgents({ profile: "maintenance", enabled: open });
+  const { selection, canRun: canRunAgent } = choice;
   const {
     progress,
     running: generationRunning,
@@ -210,14 +203,14 @@ export function RegenerateModal({
   }, [open]);
 
   const refresh = async (confirmation?: MissingEvidenceConfirmation) => {
-    if (running || !agentId) return;
+    if (running || !canRunAgent) return;
     const abort = new AbortController();
     abortRef.current = abort;
     setLocal({ phase: "running", action: "refresh" });
     const result = await runPageRefresh(
       {
         slug,
-        agent: { agentId, model, effort },
+        agent: selection,
         ...(confirmation ? { confirmation } : {}),
       },
       abort.signal,
@@ -275,10 +268,10 @@ export function RegenerateModal({
   };
 
   const rebuild = (confirmation?: MissingEvidenceConfirmation) => {
-    if (running || !agentId) return;
+    if (running || !canRunAgent) return;
     setLocal({ phase: "idle" });
     void runGeneration({
-      agent: { agentId, model, effort },
+      agent: selection,
       overwriteSlug: slug,
       ...(confirmation ? { confirmation } : {}),
     });
@@ -292,7 +285,6 @@ export function RegenerateModal({
 
   if (!open) return null;
 
-  const availableAgents = agents?.filter((agent) => agent.available) ?? [];
   const generationActive = progress.phase !== "idle";
   const generationProgress =
     generationActive &&
@@ -336,8 +328,6 @@ export function RegenerateModal({
         ? humanActions && humanOnly.includes(action)
         : recommended === action || alternates.includes(action);
   const refreshOffered = permits("refresh");
-  const canRunAgent = !!agentId && availableAgents.length > 0;
-
   const confirmNeedsAgent = pending !== null && pending.action !== "revalidate";
 
   const confirm = () => {
@@ -357,7 +347,7 @@ export function RegenerateModal({
     withheld: withheld ? (configurationError !== null ? "configuration" : "remedy") : null,
     humanActions,
     pending: pending !== null,
-    canRunAgent: availableAgents.length > 0,
+    canRunAgent,
     refreshOffered,
     local,
     progress,
@@ -486,7 +476,7 @@ export function RegenerateModal({
               {local.needsFullRepair && !withheld ? (
                 <button
                   onClick={() => rebuild()}
-                  disabled={!agentId || availableAgents.length === 0}
+                  disabled={!canRunAgent}
                   className={actionButtonVariants()}
                 >
                   <RotateCcw className="size-3" />
@@ -565,15 +555,8 @@ export function RegenerateModal({
           agentPicker={!withheld}
           rebuildOffered={permits("regenerate")}
           rebuildIsPrimary={primary === "regenerate"}
-          agents={agents}
-          agentId={agentId}
-          setAgentId={setAgentId}
-          model={model}
-          setModel={setModel}
-          effort={effort}
-          setEffort={setEffort}
+          choice={choice}
           onRebuild={() => rebuild()}
-          canRunAgent={canRunAgent}
           wikiLocationBase={wikiLocationBase}
         />
       )}
@@ -752,15 +735,8 @@ function ConfirmView({
   agentPicker,
   rebuildOffered,
   rebuildIsPrimary,
-  agents,
-  agentId,
-  setAgentId,
-  model,
-  setModel,
-  effort,
-  setEffort,
+  choice,
   onRebuild,
-  canRunAgent,
   wikiLocationBase,
 }: {
   slug: string;
@@ -789,15 +765,9 @@ function ConfirmView({
   rebuildOffered: boolean;
   /** The footer carries the rebuild as the primary action; no second button here. */
   rebuildIsPrimary: boolean;
-  agents: Agent[] | null;
-  agentId: string;
-  setAgentId: (id: string) => void;
-  model: string;
-  setModel: (id: string) => void;
-  effort: string;
-  setEffort: (id: string) => void;
+  /** The Maintenance Agent every action but Revalidation runs. */
+  choice: AgentChoice;
   onRebuild: () => void;
-  canRunAgent: boolean;
   wikiLocationBase: string;
 }) {
   return (
@@ -863,15 +833,7 @@ function ConfirmView({
           <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Maintenance profile
           </p>
-          <AgentModelField
-            agents={agents}
-            agentId={agentId}
-            setAgentId={setAgentId}
-            model={model}
-            setModel={setModel}
-            effort={effort}
-            setEffort={setEffort}
-          />
+          <AgentModelField choice={choice} />
         </div>
       )}
 
@@ -891,7 +853,7 @@ function ConfirmView({
             {!rebuildIsPrimary && (
               <button
                 onClick={onRebuild}
-                disabled={!canRunAgent}
+                disabled={!choice.canRun}
                 className="flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs hover:bg-muted disabled:cursor-not-allowed disabled:opacity-50"
               >
                 <RotateCcw className="size-3" />

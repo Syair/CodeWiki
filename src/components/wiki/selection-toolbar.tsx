@@ -7,7 +7,8 @@ import { Search, Sparkles, Loader2, ArrowRight, AlertCircle } from "lucide-react
 import type { GenPhase, GenUiPhase } from "@/lib/wiki/generation/gen-events";
 import type { RelatedHit } from "@/lib/wiki/search/find-related";
 import { findRelated as findRelatedPages } from "@/lib/wiki/search/search-client";
-import { fetchAgents, readAgentSelection } from "./use-agents";
+import type { AgentSelection } from "@/lib/agents/preferences";
+import { readAgentChoice } from "./use-agents";
 import { AgentModelBadge } from "./agent-model-control";
 import { GEN_PHASE_SHORT_LABEL } from "./vocab";
 import { useGeneration } from "./use-generation";
@@ -44,16 +45,8 @@ function phaseLabel(phase: GenUiPhase): string {
 type Mode =
   | { kind: "toolbar" }
   | { kind: "related"; loading: boolean; results: Related[] }
-  | {
-      kind: "expanding";
-      error?: string;
-      runAgent?: { id: string; model: string; effort: string };
-    }
-  | {
-      kind: "expanded";
-      url: string;
-      runAgent: { id: string; model: string; effort: string };
-    };
+  | { kind: "expanding"; error?: string; runAgent?: AgentSelection }
+  | { kind: "expanded"; url: string; runAgent: AgentSelection };
 
 type Selection = { text: string; top: number; left: number };
 
@@ -171,35 +164,24 @@ export function SelectionToolbar({
     if (!sel) return;
     setMode({ kind: "expanding" });
 
-    let agentId = "";
-    let model = "";
-    let effort = "";
-    let runAgent: { id: string; model: string; effort: string } | undefined;
-    try {
-      const selected = readAgentSelection(await fetchAgents(), "generation");
-      agentId = selected.agentId;
-      model = selected.model;
-      effort = selected.effort;
-      runAgent = agentId ? { id: agentId, model, effort } : undefined;
-    } catch {
-      // fall through to the no-agent error
-    }
-    if (!agentId) {
-      setMode({ kind: "expanding", error: "No coding agent available on PATH." });
+    const choice = await readAgentChoice("generation");
+    if (!choice.ok) {
+      setMode({ kind: "expanding", error: choice.reason });
       return;
     }
+    // The selection read here, frozen for this run: a header change while it
+    // works does not re-point it.
+    const runAgent = choice.selection;
     setMode({ kind: "expanding", runAgent });
 
     const outcome = await runGeneration({
-      // The selection read above, frozen for this run: a header change while
-      // it works does not re-point it.
-      agent: { agentId, model, effort },
+      agent: runAgent,
       topic: sel.text,
       parent: parentId ?? undefined,
       provenance: "selection",
     });
     if (outcome.ok) {
-      setMode({ kind: "expanded", url: outcome.url, runAgent: runAgent! });
+      setMode({ kind: "expanded", url: outcome.url, runAgent });
     } else {
       setMode({ kind: "expanding", error: outcome.message, runAgent });
     }
@@ -285,13 +267,7 @@ export function SelectionToolbar({
             </div>
           )}
           {mode.runAgent ? (
-            <AgentModelBadge
-              agentId={mode.runAgent.id}
-              model={mode.runAgent.model}
-              effort={mode.runAgent.effort}
-              prefix="Run"
-              className="mt-2"
-            />
+            <AgentModelBadge selection={mode.runAgent} prefix="Run" className="mt-2" />
           ) : null}
           <p className="mt-2 truncate text-[11px] text-muted-foreground/70" title={sel.text}>
             “{sel.text}”
@@ -305,9 +281,7 @@ export function SelectionToolbar({
             Sub-page generated.
           </p>
           <AgentModelBadge
-            agentId={mode.runAgent.id}
-            model={mode.runAgent.model}
-            effort={mode.runAgent.effort}
+            selection={mode.runAgent}
             prefix="Run"
             className="mt-2"
           />

@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { AskTurn } from "@/lib/wiki/ask/ask";
+import type { AgentSelection } from "@/lib/agents/preferences";
 import { askQuestion, type AskResponse } from "@/lib/wiki/ask/ask-client";
 
 /**
@@ -115,9 +116,7 @@ type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
  */
 export async function submitAskQuestion(input: {
   question: string;
-  agentId?: string;
-  model?: string;
-  effort?: string;
+  agent: AgentSelection;
 }): Promise<AskSubmitOutcome> {
   const asked = input.question.trim();
   if (!asked || state.pending) return { ok: true };
@@ -136,7 +135,7 @@ export async function submitAskQuestion(input: {
       {
         question: asked,
         transcript,
-        agent: { agentId: input.agentId, model: input.model, effort: input.effort },
+        agent: input.agent,
       },
       controller.signal,
     );

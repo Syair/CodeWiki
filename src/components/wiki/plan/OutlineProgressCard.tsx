@@ -9,9 +9,9 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import type { OutlineStateSnapshot } from "./types";
 import { ageMs, formatAge, formatDuration } from "@/lib/format";
 import { describeRunLiveness } from "@/lib/runs/run-model";
+import type { OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
 
 /** Presentation aliases derived from the server contract's single source of truth. */
 export type OutlineProgress = NonNullable<OutlineStateSnapshot["progress"]>;

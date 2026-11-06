@@ -2,14 +2,12 @@
 
 import { useMemo, useReducer } from "react";
 import type { PageType } from "@/lib/wiki/page/schema";
-import type { OutlineStateSnapshot, DraftPage } from "./types";
-import { PAGE_TYPE_ORDER } from "./types";
 import { isScoutPlan } from "@/lib/wiki/planning/planning-contract";
 import {
   estimatePlanImpact,
   proposalTargetHits,
 } from "@/lib/wiki/planning/coverage-estimate";
-import type { Agent } from "../use-agents";
+import type { AgentChoice } from "../use-agents";
 import type {
   PlanningDecisionAction,
   PlanningEditAction,
@@ -18,10 +16,13 @@ import { INITIAL_REVIEW_STATE, reviewReducer } from "./review-state";
 import { ReviewTree } from "./ReviewTree";
 import { ReviewActionBar } from "./ReviewActionBar";
 import { ReviewPageEditor } from "./ReviewPageEditor";
+import type { DraftPage, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import { PAGE_TYPE_ORDER } from "../vocab";
 
 type Props = {
   state: OutlineStateSnapshot;
-  agent: Agent | null;
+  /** The Planning Agent. */
+  choice: AgentChoice;
   onEdit: (action: PlanningEditAction) => Promise<boolean>;
   onDecide: (action: PlanningDecisionAction) => Promise<boolean>;
   onApprove: (pageIds: string[]) => Promise<void>;
@@ -31,7 +32,7 @@ type Props = {
 
 export function ReviewView({
   state,
-  agent,
+  choice,
   onEdit,
   onDecide,
   onApprove,
@@ -260,7 +261,7 @@ export function ReviewView({
             onToggleGroup={toggleGroup}
           />
           <ReviewActionBar
-            agent={agent}
+            choice={choice}
             busy={busy}
             keepCount={counts.keep}
             newConcept={newConcept}

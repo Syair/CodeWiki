@@ -11,9 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { PageType } from "@/lib/wiki/page/schema";
-import type { DraftPage, OutlineStateSnapshot } from "./types";
 import type { PlanningEditAction } from "@/lib/wiki/planning/planning-client";
-import { PAGE_TYPE_ORDER } from "./types";
 import { referenceDisplayLabel } from "@/lib/wiki/page/schema";
 import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
 import { SurveyView } from "./SurveyView";
@@ -22,6 +20,8 @@ import type {
   ReviewAction,
   ReviewEditField,
 } from "./review-state";
+import type { DraftPage, OutlineStateSnapshot } from "@/lib/wiki/planning/outline-state";
+import { PAGE_TYPE_ORDER } from "../vocab";
 
 type ReviewEditorActions = {
   dispatch: Dispatch<ReviewAction>;

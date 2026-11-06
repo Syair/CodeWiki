@@ -2,9 +2,9 @@
 
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import type { PageType } from "@/lib/wiki/page/schema";
-import type { DraftPage } from "./types";
-import { PAGE_TYPE_ORDER } from "./types";
 import { PAGE_TYPE_LABEL, PAGE_TYPE_STYLE } from "../vocab";
+import type { DraftPage } from "@/lib/wiki/planning/outline-state";
+import { PAGE_TYPE_ORDER } from "../vocab";
 
 type Props = {
   grouped: ReadonlyMap<PageType, DraftPage[]>;

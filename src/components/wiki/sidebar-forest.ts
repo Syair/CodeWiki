@@ -1,8 +1,8 @@
 import { useMemo } from "react";
 import type { PageSummary } from "@/lib/wiki/store/read";
-import type { PageType } from "@/lib/wiki/page/schema";
 import { forestIndex, forestNavigator } from "@/lib/wiki/page/navigation-forest";
 import { activeAncestorSlugs } from "./sidebar-selection";
+import { comparePageTypes } from "./vocab";
 
 /**
  * The Sidebar's forest presentation (COD-203) — how the navigation forest is
@@ -20,16 +20,9 @@ import { activeAncestorSlugs } from "./sidebar-selection";
  */
 
 // Type does not group the sidebar (ADR-0013: navigation is a forest). It
-// still orders roots and siblings so the Overview and Flows surface first.
-const TYPE_ORDER: Record<PageType, number> = {
-  overview: 0,
-  flow: 1,
-  module: 2,
-  glossary: 3,
-};
-
+// still orders roots and siblings, in the one page-type display order.
 function byTypeThenTitle(a: PageSummary, b: PageSummary): number {
-  return TYPE_ORDER[a.type] - TYPE_ORDER[b.type] || a.title.localeCompare(b.title);
+  return comparePageTypes(a.type, b.type) || a.title.localeCompare(b.title);
 }
 
 /**

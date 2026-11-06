@@ -14,15 +14,12 @@ import { RefreshAreasView } from "./refresh-areas-workflow";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-vi.mock("../use-agents", () => ({
-  useAgents: () => ({
-    agents: [{ id: "codex", available: true }],
-    agentId: "codex",
-    model: "gpt-5.6-sol",
-    effort: "medium",
-    loadError: null,
-  }),
-}));
+vi.mock("../use-agents", async () => {
+  const { stubAgentChoice } = await import("@/test/agent-choice");
+  return {
+    useAgents: () => stubAgentChoice({ selection: { model: "gpt-5.6-sol", effort: "medium" } }),
+  };
+});
 
 function preview(over: Partial<AreaRefreshPreview> = {}): AreaRefreshPreview {
   return {

@@ -24,6 +24,7 @@ vi.mock("./agent-model-control", async (importOriginal) => ({
   AgentModelBadge: () => null,
 }));
 
+import { stubAgentChoice } from "@/test/agent-choice";
 import { MalformedSection } from "./malformed-section";
 
 beforeEach(() => {
@@ -100,10 +101,7 @@ function renderSection() {
   render(
     <MalformedSection
       malformed={malformed}
-      agents={[{ id: "codex", available: true } as never]}
-      agentId="codex"
-      model=""
-      effort=""
+      choice={stubAgentChoice()}
       disabled={false}
       trunk="main"
     />,
