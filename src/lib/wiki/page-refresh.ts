@@ -31,7 +31,7 @@ import { checkoutRemedy, remedyInstruction } from "./placement-summary";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { checkMonotoneCapture } from "./monotone-capture";
 import { readPage } from "./read";
-import { withExpandLock } from "./expand-lock";
+import { withWikiWriteOrBusy } from "./write-lock";
 import { mayRevalidate, type CallerAuthority } from "./caller-authority";
 import {
   readSourceCleanliness,
@@ -1086,7 +1086,7 @@ async function runRefreshPage(
   }
 
   const locked = await clock.measure("publish", () =>
-    withExpandLock<RefreshPageResult>(opts.wikiDir, () =>
+    withWikiWriteOrBusy<RefreshPageResult>(opts.wikiDir, () =>
       publish(true, publicationPlacement(opts)),
     ),
   );
@@ -1679,7 +1679,7 @@ export async function revalidatePage(
   // not name (an untyped caller's "spawned", say) is refused the same way.
   const authority = opts.authority;
   if (!mayRevalidate(authority)) return { status: "forbidden" };
-  const locked = await withExpandLock<RevalidatePageResult>(
+  const locked = await withWikiWriteOrBusy<RevalidatePageResult>(
     opts.wikiDir,
     async () => {
       const current = await readPage(opts.slug, opts.wikiDir);

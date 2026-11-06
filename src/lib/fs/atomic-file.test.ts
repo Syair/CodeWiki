@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { scratchDir } from "@/test/scratch-dir";
@@ -15,13 +15,13 @@ describe("atomicReplace", () => {
       }
     });
 
-    await atomicReplace("/wiki/index.json", "{}\n", {
+    await atomicReplace("/wiki/index.json", "{}\n", { ops: {
       writeFile: async () => {},
       sync: async () => {},
       rename,
       unlink: async () => {},
       randomId: () => "test-id",
-    });
+    } });
 
     expect(rename).toHaveBeenCalledTimes(3);
   });
@@ -35,19 +35,19 @@ describe("atomicReplace", () => {
     const unlink = vi.fn(async () => {});
 
     await expect(
-      atomicReplace("/wiki/index.json", "{}\n", {
+      atomicReplace("/wiki/index.json", "{}\n", { ops: {
         writeFile: writeFileOp,
         sync,
         rename,
         unlink,
         randomId: () => "test-id",
-      }),
+      } }),
     ).rejects.toThrow("rename failed");
 
     expect(writeFileOp).toHaveBeenCalledWith(
       "/wiki/index.json.test-id.tmp",
       "{}\n",
-      "utf8",
+      { encoding: "utf8", flag: "wx" },
     );
     expect(unlink).toHaveBeenCalledWith("/wiki/index.json.test-id.tmp");
   });
@@ -60,7 +60,7 @@ describe("atomicReplace", () => {
       order.push("sync");
     });
 
-    await atomicReplace("/wiki/index.json", "{}\n", {
+    await atomicReplace("/wiki/index.json", "{}\n", { ops: {
       writeFile: async () => {
         order.push("writeFile");
       },
@@ -70,7 +70,7 @@ describe("atomicReplace", () => {
       },
       unlink: async () => {},
       randomId: () => "test-id",
-    });
+    } });
 
     expect(sync).toHaveBeenCalledWith("/wiki/index.json.test-id.tmp");
     expect(order).toEqual(["writeFile", "sync", "rename"]);
@@ -89,4 +89,21 @@ describe("atomicReplace", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it.skipIf(process.platform === "win32")(
+    "publishes with the requested mode over a more permissive file",
+    async () => {
+      const dir = await scratchDir("atomic-file-mode-");
+      try {
+        const target = join(dir, "secrets.json");
+        await writeFile(target, "old", { encoding: "utf8", mode: 0o644 });
+        await atomicReplace(target, "new", { mode: 0o600 });
+        expect(await readFile(target, "utf8")).toBe("new");
+        expect((await stat(target)).mode & 0o777).toBe(0o600);
+        expect((await readdir(dir)).sort()).toEqual(["secrets.json"]);
+      } finally {
+        await rm(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });

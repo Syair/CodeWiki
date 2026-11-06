@@ -86,7 +86,7 @@ import {
   type PageInput,
 } from "./routing-map";
 import { routingMapKeyPath } from "./layout";
-import { _setAfterLockAcquireForTests } from "./expand-lock";
+import { _setAfterLockAcquireForTests } from "./write-lock";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { listPageFiles, listSlugs, WIKI_DIR } from "./read";
 import { pageCorpusFingerprint } from "./search-index";

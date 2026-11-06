@@ -58,7 +58,7 @@ import {
   openEvidencePlacement,
   type EvidencePlacement,
 } from "./evidence-placement";
-import { withWikiWrite } from "./expand-lock";
+import { withWikiWrite } from "./write-lock";
 import { checkMonotoneCapture, confirmationMisuseMessage } from "./monotone-capture";
 import { normalizePagePurpose } from "./page-purpose";
 import { PageRevisionConflict } from "./publication-errors";

@@ -55,7 +55,7 @@ import {
 } from "@/lib/wiki/page-url";
 import { derivePagePurpose } from "@/lib/wiki/page-purpose";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
 import { ensureWikiCacheDir } from "@/lib/wiki/wiki-dir-hygiene";
 

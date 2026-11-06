@@ -3,11 +3,9 @@ import { mkdir, readdir, readFile, realpath, rename, rm, stat, symlink, writeFil
 import { basename, dirname, join, parse, sep } from "node:path";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 import { scratchDir } from "@/test/scratch-dir";
-import {
-  acquireExpandLock,
-  releaseExpandLock,
-  withExpandLock,
-} from "../wiki/expand-lock";
+import { withWikiWriteOrBusy } from "../wiki/write-lock";
+import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
+import { wikiWriteLockDir } from "@/lib/wiki/layout";
 
 /**
  * The stateful half. `CONFIG_DIR` is derived from `homedir()` at module load,
@@ -305,7 +303,7 @@ describe("registry file handling", () => {
     await writeFile(join(wiki, "index.json"), '{"version":1,"pages":[]}', "utf8");
     const dest = join(workspace, "wikis", "generation-barrier");
 
-    const held = await withExpandLock(wiki, async () => {
+    const held = await withWikiWriteOrBusy(wiki, async () => {
       await expect(
         registry.migrateOutput(projectDir, dest, { lockWaitMs: 40 }),
       ).rejects.toThrow(/generation is in progress/);
@@ -325,7 +323,7 @@ describe("registry file handling", () => {
     const dest = join(workspace, "wikis", "generation-barrier-exdev");
     let attempted = false;
 
-    const held = await withExpandLock(wiki, async () => {
+    const held = await withWikiWriteOrBusy(wiki, async () => {
       await expect(
         registry.migrateOutput(projectDir, dest, {
           lockWaitMs: 40,
@@ -374,12 +372,12 @@ describe("registry file handling", () => {
       },
     });
     await enteredRename;
-    const contender = await acquireExpandLock(wiki);
+    const contender = await acquireCrossProcessLock(wikiWriteLockDir(wiki));
     expect(contender).toBeNull();
     release();
     await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
+    expect(await acquireCrossProcessLock(wikiWriteLockDir(dest))).not.toBeNull();
+    await releaseCrossProcessLock(wikiWriteLockDir(dest));
   });
 
   it("holds the source lease through EXDEV install and registry commit", async () => {
@@ -415,12 +413,12 @@ describe("registry file handling", () => {
       },
     });
     await enteredInstall;
-    const contender = await acquireExpandLock(wiki);
+    const contender = await acquireCrossProcessLock(wikiWriteLockDir(wiki));
     expect(contender).toBeNull();
     release();
     await expect(migration).resolves.toMatchObject({ outputPath: dest });
-    expect(await acquireExpandLock(dest)).not.toBeNull();
-    await releaseExpandLock(dest);
+    expect(await acquireCrossProcessLock(wikiWriteLockDir(dest))).not.toBeNull();
+    await releaseCrossProcessLock(wikiWriteLockDir(dest));
   });
 
   /**

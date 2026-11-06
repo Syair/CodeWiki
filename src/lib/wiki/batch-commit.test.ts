@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const lock = vi.hoisted(() => ({ withExpandLock: vi.fn() }));
+const lock = vi.hoisted(() => ({ withWikiWriteOrBusy: vi.fn() }));
 const routing = vi.hoisted(() => ({
   writeRoutingMap: vi.fn(),
   reportRoutingMapRebuildFailure: vi.fn(),
 }));
 
-vi.mock("./expand-lock", () => ({ withExpandLock: lock.withExpandLock }));
+vi.mock("./write-lock", () => ({ withWikiWriteOrBusy: lock.withWikiWriteOrBusy }));
 vi.mock("./routing-map", () => ({
   writeRoutingMap: routing.writeRoutingMap,
   reportRoutingMapRebuildFailure: routing.reportRoutingMapRebuildFailure,
@@ -16,7 +16,7 @@ const { commitWikiBatch } = await import("./batch-commit");
 
 beforeEach(() => {
   vi.clearAllMocks();
-  lock.withExpandLock.mockImplementation(
+  lock.withWikiWriteOrBusy.mockImplementation(
     async (_wikiDir: string, run: () => Promise<unknown>) => ({
       ok: true,
       value: await run(),
@@ -38,7 +38,7 @@ describe("commitWikiBatch", () => {
 
     expect(result).toMatchObject({ ok: true });
     expect(changed).toEqual(["a", "b", "c", "d"]);
-    expect(lock.withExpandLock).toHaveBeenCalledTimes(1);
+    expect(lock.withWikiWriteOrBusy).toHaveBeenCalledTimes(1);
     expect(routing.writeRoutingMap).toHaveBeenCalledTimes(1);
     expect(routing.writeRoutingMap).toHaveBeenCalledWith("/repo/.codewiki");
   });
@@ -59,7 +59,7 @@ describe("commitWikiBatch", () => {
   });
 
   it("returns busy without running or indexing mutations", async () => {
-    lock.withExpandLock.mockResolvedValue({ ok: false, reason: "busy" });
+    lock.withWikiWriteOrBusy.mockResolvedValue({ ok: false, reason: "busy" });
     const mutate = vi.fn(async () => ({ changed: true, value: "a" }));
 
     await expect(

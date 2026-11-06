@@ -23,7 +23,7 @@ import {
   type CreatedCategory,
 } from "@/lib/wiki/category-write";
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { writeRoutingMap } from "@/lib/wiki/routing-map";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";

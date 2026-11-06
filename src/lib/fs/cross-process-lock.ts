@@ -1,34 +1,73 @@
+/**
+ * The one cross-process lock: an exclusive directory, because `mkdir` is
+ * atomically exclusive across processes on every platform (the MCP server, the
+ * web server and the CLI are *separate* processes, so an in-memory mutex won't
+ * do). Every lease in CodeWiki is this lock under a different directory and
+ * policy: the machine-local registry, credentials and decisions, the Planning
+ * backlog, and the wiki write lock (`wiki/write-lock.ts`, ADR-0020).
+ *
+ * A `meta.json` records the holder so a crashed holder's lock can be broken:
+ *   - same host + dead PID  ⇒ stale (the common crash case, detected at once)
+ *   - older than the TTL     ⇒ stale (cross-host / PID-reuse backstop)
+ * The TTL is therefore a policy each lease must choose longer than its longest
+ * live holder: past it, a holder on another host is presumed dead.
+ *
+ * Breaking a stale lock is the one part that isn't a single atomic syscall, so
+ * it is fenced by an *ownership token*: `meta.json` carries a per-acquisition
+ * uuid, the breaker moves the doomed directory aside with a `rename` (only one
+ * of two simultaneous breakers can win that), an acquirer reads its own meta
+ * back to confirm nobody recreated the lock underneath it, and a release
+ * refuses to remove a lock whose meta no longer names its token. Without the
+ * token a TTL-broken holder deletes the *new* holder's lock on the way out,
+ * and two breakers can both believe they hold it.
+ *
+ * Leases are **re-entrant**, keyed by resolved lock directory: write paths nest
+ * (a route takes the lock, then calls a service that writes), and a directory
+ * lock re-acquired by its own holder would wait out its deadline against
+ * itself. AsyncLocalStorage scopes the record to the one async call chain that
+ * holds it, so a *concurrent* caller in the same process still contends.
+ */
+
 import { AsyncLocalStorage } from "node:async_hooks";
 import { randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 const META_FILE = "meta.json";
 const DEFAULT_WAIT_MS = 10_000;
 const DEFAULT_TTL_MS = 60_000;
-const POLL_MS = 25;
+const DEFAULT_POLL_MS = 25;
 
-type LockMeta = {
-  pid: number;
-  host: string;
-  startedAt: number;
-  token: string;
+/** `token` is absent only in a meta file forged by hand; it then fences nothing. */
+type LockMeta = { pid: number; host?: string; startedAt: number; token?: string };
+
+export type LockResult<T> = { ok: true; value: T } | { ok: false; reason: "busy" };
+
+export type CrossProcessLockOptions = {
+  /** How long a contender polls for a held lock before it is busy. */
+  waitMs?: number;
+  /** Age past which a holder that cannot be probed is presumed dead. */
+  ttlMs?: number;
+  pollMs?: number;
 };
 
-const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
+/**
+ * What a contender does when `waitMs` runs out:
+ *   - `throw` (default): reject with a timeout error;
+ *   - `busy`: resolve `{ ok: false, reason: "busy" }`, for a caller with a
+ *     domain outcome for contention;
+ *   - `proceed`: run `work` unlocked (still re-entrant for its nested frames,
+ *     so the wait is paid once), after calling `onProceed`. Only for a lease
+ *     whose caller judges an unguarded interleaving cheaper than failing.
+ */
+export type OnBusy = "throw" | "busy" | { proceed: () => void };
 
 function metaPath(lockDir: string): string {
   return join(lockDir, META_FILE);
 }
 
+/** True if `pid` names a live process on this host. EPERM ⇒ alive but not ours. */
 function pidAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
@@ -41,10 +80,7 @@ function pidAlive(pid: number): boolean {
 async function readMeta(lockDir: string): Promise<LockMeta | null> {
   try {
     const value = JSON.parse(await readFile(metaPath(lockDir), "utf8")) as LockMeta;
-    return typeof value.pid === "number" &&
-      typeof value.host === "string" &&
-      typeof value.startedAt === "number" &&
-      typeof value.token === "string"
+    return typeof value?.pid === "number" && typeof value?.startedAt === "number"
       ? value
       : null;
   } catch {
@@ -52,32 +88,72 @@ async function readMeta(lockDir: string): Promise<LockMeta | null> {
   }
 }
 
-async function breakIfStale(lockDir: string, ttlMs: number): Promise<void> {
+/** Whether the holder `meta` describes (or, with no meta, the directory) has aged out. */
+function isStale(meta: LockMeta | null, mtimeMs: number, ttlMs: number, now: number): boolean {
+  if (!meta) return now - mtimeMs > ttlMs;
+  if (meta.host === hostname() && !pidAlive(meta.pid)) return true;
+  return now - meta.startedAt > ttlMs;
+}
+
+async function breakIfStale(lockDir: string, ttlMs: number, now: number): Promise<void> {
   const info = await stat(lockDir).catch(() => null);
   if (!info) return;
   const meta = await readMeta(lockDir);
-  const stale =
-    meta === null
-      ? Date.now() - info.mtimeMs > ttlMs
-      : (meta.host === hostname() && !pidAlive(meta.pid)) ||
-        Date.now() - meta.startedAt > ttlMs;
-  if (!stale) return;
+  if (!isStale(meta, info.mtimeMs, ttlMs, now)) return;
 
+  // Re-read the holder token immediately before acting: deciding "stale" took
+  // several awaits, and the lock may have been broken and re-acquired in the
+  // meantime. That fresh holder must not be evicted.
   const current = await readMeta(lockDir);
   if (current?.token !== meta?.token) return;
+
+  // Move the doomed lock aside rather than `rm`-ing it in place: of two
+  // contenders that both decided "stale", only one wins the rename, and the
+  // loser re-contends on the winner's fresh lock instead of deleting it.
   const broken = `${lockDir}.broken-${randomUUID()}`;
   try {
     await rename(lockDir, broken);
   } catch {
     return;
   }
+  console.warn(
+    `codewiki: breaking stale lock ${lockDir} (pid ${meta?.pid ?? "?"}, host ${meta?.host ?? "?"})`,
+  );
   await rm(broken, { recursive: true, force: true }).catch(() => {});
 }
 
-async function tryAcquire(
-  lockDir: string,
-  ttlMs: number,
+/**
+ * Stamp our ownership on a just-created lock directory and confirm it stuck.
+ * The read-back is the fence: if a contender broke and recreated the lock
+ * between our `mkdir` and this write, `meta.json` names their token. A failed
+ * write means the directory was moved aside under us; it is not removed,
+ * because the path may already name the next holder's lock.
+ */
+async function claim(lockDir: string, now: number): Promise<string | null> {
+  const token = randomUUID();
+  const meta: LockMeta = { pid: process.pid, host: hostname(), startedAt: now, token };
+  try {
+    await writeFile(metaPath(lockDir), JSON.stringify(meta), { encoding: "utf8", mode: 0o600 });
+  } catch {
+    return null;
+  }
+  return (await readMeta(lockDir))?.token === token ? token : null;
+}
+
+/**
+ * One non-blocking attempt: create the lock directory, breaking a stale holder
+ * once if it is taken. Returns the ownership token {@link releaseCrossProcessLock}
+ * needs to tell "my lock" from "the lock that replaced mine", or null. The
+ * leases below are the interface; this and the release are the primitive a
+ * test uses to stand in for a holder in another process.
+ */
+export async function acquireCrossProcessLock(
+  rawLockDir: string,
+  opts: { ttlMs?: number; now?: number } = {},
 ): Promise<string | null> {
+  const lockDir = resolve(rawLockDir);
+  const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
+  const now = opts.now ?? Date.now();
   await mkdir(dirname(lockDir), { recursive: true });
   const create = async (): Promise<boolean> => {
     try {
@@ -88,75 +164,118 @@ async function tryAcquire(
       throw error;
     }
   };
-
-  if (!(await create())) {
-    await breakIfStale(lockDir, ttlMs);
-    if (!(await create())) return null;
-  }
-
-  const token = randomUUID();
-  const meta: LockMeta = {
-    pid: process.pid,
-    host: hostname(),
-    startedAt: Date.now(),
-    token,
-  };
-  try {
-    await writeFile(metaPath(lockDir), JSON.stringify(meta), {
-      encoding: "utf8",
-      mode: 0o600,
-    });
-  } catch {
-    await rm(lockDir, { recursive: true, force: true }).catch(() => {});
-    return null;
-  }
-  return (await readMeta(lockDir))?.token === token ? token : null;
+  if (await create()) return claim(lockDir, now);
+  await breakIfStale(lockDir, ttlMs, now);
+  if (await create()) return claim(lockDir, now);
+  return null;
 }
 
-async function acquire(
+/**
+ * Release a held lock. With the acquiring `token`, the removal is skipped
+ * unless `meta.json` still names it: a holder whose lock was TTL-broken mid-run
+ * must not delete the new holder's lock on its way out. Without one, the lock
+ * is removed unconditionally (a test standing in for a holder). Safe when the
+ * lock is already gone.
+ */
+export async function releaseCrossProcessLock(rawLockDir: string, token?: string): Promise<void> {
+  const lockDir = resolve(rawLockDir);
+  if (token !== undefined && (await readMeta(lockDir))?.token !== token) return;
+  await rm(lockDir, { recursive: true, force: true }).catch(() => {});
+}
+
+const heldLocks = new AsyncLocalStorage<ReadonlySet<string>>();
+
+/** Whether this async call chain already holds `lockDir`. */
+export function holdsCrossProcessLock(lockDir: string): boolean {
+  return heldLocks.getStore()?.has(resolve(lockDir)) ?? false;
+}
+
+function runHolding<T>(lockDir: string, work: () => Promise<T>): Promise<T> {
+  const next = new Set(heldLocks.getStore() ?? []);
+  next.add(lockDir);
+  return heldLocks.run(next, work);
+}
+
+async function acquireWithin(
   lockDir: string,
-  waitMs: number,
-  ttlMs: number,
-): Promise<string> {
-  const deadline = Date.now() + waitMs;
-  let token = await tryAcquire(lockDir, ttlMs);
+  opts: CrossProcessLockOptions,
+): Promise<string | null> {
+  const ttlMs = opts.ttlMs ?? DEFAULT_TTL_MS;
+  const pollMs = opts.pollMs ?? DEFAULT_POLL_MS;
+  const deadline = Date.now() + (opts.waitMs ?? DEFAULT_WAIT_MS);
+  let token = await acquireCrossProcessLock(lockDir, { ttlMs });
   while (token === null && Date.now() < deadline) {
-    await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, POLL_MS));
-    token = await tryAcquire(lockDir, ttlMs);
-  }
-  if (token === null) {
-    throw new Error(`Timed out waiting for cross-process lock: ${lockDir}`);
+    await new Promise<void>((resolveSleep) => setTimeout(resolveSleep, pollMs));
+    token = await acquireCrossProcessLock(lockDir, { ttlMs });
   }
   return token;
 }
 
-async function release(lockDir: string, token: string): Promise<void> {
-  if ((await readMeta(lockDir))?.token !== token) return;
-  await rm(lockDir, { recursive: true, force: true });
+async function lease<T>(
+  rawLockDir: string,
+  work: () => Promise<T>,
+  opts: CrossProcessLockOptions,
+  onBusy: OnBusy,
+): Promise<LockResult<T>> {
+  const lockDir = resolve(rawLockDir);
+  if (holdsCrossProcessLock(lockDir)) return { ok: true, value: await work() };
+
+  const token = await acquireWithin(lockDir, opts);
+  if (token === null) {
+    if (onBusy === "busy") return { ok: false, reason: "busy" };
+    if (onBusy === "throw") throw new Error(`Timed out waiting for cross-process lock: ${lockDir}`);
+    onBusy.proceed();
+    return { ok: true, value: await runHolding(lockDir, work) };
+  }
+  try {
+    return { ok: true, value: await runHolding(lockDir, work) };
+  } finally {
+    await releaseCrossProcessLock(lockDir, token);
+  }
 }
 
 /**
- * Run a short read-modify-write cycle under an exclusive directory lock.
- * Directory creation is atomic across Node processes and works on Windows.
+ * Run `work` holding the lock at `lockDir`, released afterwards even if `work`
+ * throws (the error propagates). Contention is answered by `onBusy`.
  */
-export async function withCrossProcessLock<T>(
-  rawLockDir: string,
+export function withCrossProcessLock<T>(
+  lockDir: string,
   work: () => Promise<T>,
-  options: { waitMs?: number; ttlMs?: number } = {},
-): Promise<T> {
-  const lockDir = resolve(rawLockDir);
-  if (heldLocks.getStore()?.has(lockDir)) return work();
+  options: CrossProcessLockOptions & { onBusy: "busy" },
+): Promise<LockResult<T>>;
+export function withCrossProcessLock<T>(
+  lockDir: string,
+  work: () => Promise<T>,
+  options?: CrossProcessLockOptions & { onBusy?: "throw" | { proceed: () => void } },
+): Promise<T>;
+export async function withCrossProcessLock<T>(
+  lockDir: string,
+  work: () => Promise<T>,
+  options: CrossProcessLockOptions & { onBusy?: OnBusy } = {},
+): Promise<T | LockResult<T>> {
+  const onBusy = options.onBusy ?? "throw";
+  const result = await lease(lockDir, work, options, onBusy);
+  if (onBusy === "busy") return result;
+  // Only `busy` can resolve unheld; the other policies threw or proceeded.
+  return (result as { ok: true; value: T }).value;
+}
 
-  const token = await acquire(
-    lockDir,
-    options.waitMs ?? DEFAULT_WAIT_MS,
-    options.ttlMs ?? DEFAULT_TTL_MS,
-  );
-  const nextHeld = new Set(heldLocks.getStore() ?? []);
-  nextHeld.add(lockDir);
-  try {
-    return await heldLocks.run(nextHeld, work);
-  } finally {
-    await release(lockDir, token);
-  }
+/**
+ * One lease over several lock directories, busy if any of them is. Taken in
+ * sorted resolved-path order, so every multi-directory operation shares one
+ * global order and two of them cannot deadlock each other.
+ */
+export async function withCrossProcessLocks<T>(
+  lockDirs: readonly string[],
+  work: () => Promise<T>,
+  options: CrossProcessLockOptions = {},
+): Promise<LockResult<T>> {
+  const dirs = [...new Set(lockDirs.map((dir) => resolve(dir)))].sort();
+  const run = async (index: number): Promise<LockResult<T>> => {
+    if (index >= dirs.length) return { ok: true, value: await work() };
+    const outer = await lease(dirs[index], () => run(index + 1), options, "busy");
+    // An inner busy unwinds through the outer leases, releasing each.
+    return outer.ok ? outer.value : outer;
+  };
+  return run(0);
 }

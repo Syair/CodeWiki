@@ -18,7 +18,7 @@
 
 import { splitPage } from "@/lib/drift/frontmatter";
 import { salvageIdentity } from "@/lib/wiki/format-health";
-import { withWikiWrite } from "@/lib/wiki/expand-lock";
+import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { isValidSlug, readPage } from "@/lib/wiki/read";
 import {
   _runRegeneration,

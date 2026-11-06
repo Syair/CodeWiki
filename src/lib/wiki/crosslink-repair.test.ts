@@ -12,7 +12,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
-import { withWikiWrite } from "./expand-lock";
+import { withWikiWrite } from "./write-lock";
 import * as publication from "./publication";
 import { WIKI_DIR } from "./read";
 import { writeRoutingMap } from "./routing-map";

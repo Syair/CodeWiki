@@ -1,14 +1,7 @@
-import { randomUUID } from "node:crypto";
-import {
-  chmod,
-  mkdir,
-  open,
-  readFile,
-  rename,
-  rm,
-} from "node:fs/promises";
+import { mkdir, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 
 const HOME_DIR = homedir();
@@ -95,20 +88,7 @@ async function readSecretFile(path: string): Promise<ReadSecretFile> {
 /** Create and publish the secret file without ever staging world-readable bytes. */
 async function writeRestricted(contents: string): Promise<void> {
   await mkdir(SECRETS_DIR, { recursive: true, mode: 0o700 });
-  const staged = `${SECRETS_PATH}.${randomUUID()}.tmp`;
-  let handle: Awaited<ReturnType<typeof open>> | null = null;
-  try {
-    handle = await open(staged, "wx", 0o600);
-    await handle.writeFile(contents, "utf8");
-    await handle.sync();
-    await handle.close();
-    handle = null;
-    await rename(staged, SECRETS_PATH);
-    await chmod(SECRETS_PATH, 0o600).catch(() => {});
-  } finally {
-    await handle?.close().catch(() => {});
-    await rm(staged, { force: true }).catch(() => {});
-  }
+  await atomicReplace(SECRETS_PATH, contents, { mode: 0o600 });
 }
 
 function serializeSecretFile(secrets: SecretFile): string {

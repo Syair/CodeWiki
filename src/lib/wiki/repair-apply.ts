@@ -17,7 +17,7 @@ import { joinPage, splitPage } from "@/lib/drift/frontmatter";
 import type { CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { readPage } from "./read";
-import { withExpandLock } from "./expand-lock";
+import { withWikiWriteOrBusy } from "./write-lock";
 import { PageRevisionConflict, prepare, publish, type PublicationRefusal } from "./publication";
 
 /** Anchor-identity comparison — hashes deliberately excluded. */
@@ -179,7 +179,7 @@ export async function applyRepair(
     return { kind: "invalid", message: "Replacement is not a valid Reference." };
   }
 
-  const locked = await withExpandLock<ApplyRepairResult>(
+  const locked = await withWikiWriteOrBusy<ApplyRepairResult>(
     wikiDir,
     async () => {
       // The page must be captured only after the lock is held. A proposal may

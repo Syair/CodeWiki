@@ -37,7 +37,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { ROUTING_MAP_FILE, WIKI_DIR } from "@/lib/wiki/layout";
 import { containsPath, pathIdentity, samePath } from "@/lib/util/path";
-import { withExpandLocks } from "@/lib/wiki/expand-lock";
+import { withWikiWritesOrBusy } from "@/lib/wiki/write-lock";
 import type { PlanningDecision } from "@/lib/wiki/planning-decisions";
 
 export type Project = {
@@ -275,7 +275,7 @@ async function mutateRegistry<T>(
         }
       };
       if (!options.lockDirs) return work();
-      const locked = await withExpandLocks(options.lockDirs(registry), work, {
+      const locked = await withWikiWritesOrBusy(options.lockDirs(registry), work, {
         waitMs: options.lockWaitMs,
       });
       if (!locked.ok) {
