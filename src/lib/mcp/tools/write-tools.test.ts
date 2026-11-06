@@ -75,3 +75,51 @@ describe("a refusal thrown by a write", () => {
     expect(result.content).toEqual([{ type: "text", text: moved.message }]);
   });
 });
+
+/**
+ * ADR-0020's result convention: an expected outcome the caller branches on is
+ * a normal result with a `status`, and `isError` is for "could not complete".
+ * repair_crosslink's description tells the Agent to branch on
+ * "no-such-target" and "no-such-link", so both must come back as statuses.
+ */
+describe("repair_crosslink's not-found outcomes", () => {
+  it.each([
+    [{ status: "no-such-target", title: "Missing" }],
+    [{ status: "no-such-link", from: "Old" }],
+  ])("returns %o as a branchable status", async (outcome) => {
+    ops.repairCrossLinkOp.mockResolvedValue(outcome);
+    const client = await directClient();
+
+    const result = await client.callTool({
+      name: "repair_crosslink",
+      arguments: { slug: "auth", from: "Old", to: "Missing" },
+    });
+
+    expect(result.isError).toBeFalsy();
+    expect(result.structuredContent).toEqual(outcome);
+  });
+
+  it("still reports a Page that does not exist as could-not-complete", async () => {
+    ops.repairCrossLinkOp.mockResolvedValue({ status: "not-found", slug: "nope" });
+    const client = await directClient();
+
+    const result = await client.callTool({
+      name: "repair_crosslink",
+      arguments: { slug: "nope", from: "Old", to: null },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(result.structuredContent).toBeUndefined();
+  });
+
+  it("describes only statuses its output schema declares", async () => {
+    const client = await directClient();
+    const { tools } = await client.listTools();
+    const tool = tools.find((t) => t.name === "repair_crosslink")!;
+    const declared = (tool.outputSchema?.properties?.status as { enum: string[] }).enum;
+
+    const described = [...(tool.description ?? "").matchAll(/"([a-z-]+)"/g)].map((match) => match[1]);
+    expect(described).toEqual(expect.arrayContaining(["no-such-target", "no-such-link"]));
+    for (const status of described) expect(declared).toContain(status);
+  });
+});

@@ -1150,7 +1150,9 @@ describe("createCodewikiMcpServer", () => {
         arguments: { slug: "caller", from: "Ghost page", to: "Also missing" },
       });
 
-      expect(res.isError).toBe(true);
+      // An outcome the Agent branches on (ADR-0020), not a could-not-complete.
+      expect(res.isError).toBeFalsy();
+      expect(res.structuredContent).toEqual({ status: "no-such-target", title: "Also missing" });
       expect(await readFile(join(cwd, WIKI_DIR, "caller.mdx"), "utf8")).toBe(before);
     });
   });

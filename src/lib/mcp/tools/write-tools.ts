@@ -34,7 +34,13 @@ const REVALIDATE_RESULTS = [
   "busy",
   "needs-checkout-remedy",
 ] as const satisfies readonly RevalidatePageResult["status"][];
-const CROSSLINK_RESULTS = ["repaired", "invalid"] as const satisfies readonly CrossLinkRepairResult["status"][];
+/** Only a Page that does not exist (`not-found`) is a could-not-complete. */
+const CROSSLINK_RESULTS = [
+  "repaired",
+  "invalid",
+  "no-such-target",
+  "no-such-link",
+] as const satisfies readonly CrossLinkRepairResult["status"][];
 /** save_page returns every status as branchable. */
 const SAVE_PAGE_RESULTS = [
   "created",
@@ -185,6 +191,10 @@ export function registerWriteTools(
           status: z.enum(CROSSLINK_RESULTS),
           count: z.number().optional(),
           errors: z.array(z.string()).optional(),
+          /** no-such-target: the title no Page carries. */
+          title: z.string().optional(),
+          /** no-such-link: the title the Page no longer links to. */
+          from: z.string().optional(),
         },
       },
       async ({ slug, from, to, cwd: callCwd }) =>
@@ -195,17 +205,13 @@ export function registerWriteTools(
             authority,
           );
           const { message } = crossLinkRepairOutcome(outcome, { slug, to });
-          if (!branchable(CROSSLINK_RESULTS, outcome)) {
-            return errorResult(
-              outcome.status === "no-such-target"
-                ? `${message} Check the routing map for the exact title, or pass to:null to unwrap.`
-                : message,
-            );
-          }
+          if (!branchable(CROSSLINK_RESULTS, outcome)) return errorResult(message);
           const summary =
             outcome.status === "invalid"
               ? `Could not repair:\n${outcome.errors.map((error) => `- ${error}`).join("\n")}`
-              : message;
+              : outcome.status === "no-such-target"
+                ? `${message} Check the routing map for the exact title, or pass to:null to unwrap.`
+                : message;
           return {
             content: text(summary),
             structuredContent: outcome,
