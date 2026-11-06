@@ -14,7 +14,9 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "./policy";
 import { lagUnknown, type LagUnknownCause, type PageLag } from "./lag";
 import {
+  bulkRefreshable,
   freshnessVerdict,
+  mayRefresh,
   type FreshnessInput,
   type RepairAction,
 } from "./freshness-verdict";
@@ -82,6 +84,16 @@ function heldRefs(held: number, compared: ReturnType<typeof refs> = []) {
   ];
 }
 
+/**
+ * Whether `prepareRefresh` would let a Refresh Agent run on these References:
+ * one is Stale, and none is Broken or could not be compared. Written out here,
+ * apart from the verdict, so a verdict that drifts from the refusal fails.
+ */
+function refreshRuns(refs: FreshnessInput["refs"]): boolean {
+  const changed = refs.filter((ref) => ref.status !== "fresh");
+  return changed.length > 0 && changed.every((ref) => ref.status === "stale");
+}
+
 type Cell = Omit<FreshnessInput, "placement"> & { placement?: PagePlacementSummary };
 /** Placed on the trunk unless a cell says otherwise: today's reading. */
 const verdict = (input: Cell) => freshnessVerdict({ placement: PLACED, ...input }, T);
@@ -141,8 +153,9 @@ describe("the five states ADR-0041 names", () => {
     expect(result.recommended).toBe("regenerate");
     expect(result.reason).toContain("A Refresh cannot add it");
     expect(result.reason).toContain("elsewhere in the cited files");
-    // Still advisory: every other action stays live, Refresh included.
-    expect(result.alternates).toEqual(["refresh", "revalidate", "investigate"]);
+    // Still advisory: every other action that can run stays live. Refresh
+    // cannot, with no changed citation to edit from.
+    expect(result.alternates).toEqual(["revalidate", "investigate"]);
   });
 
   it("a Fresh Area with changed citations never claims that every citation matches", () => {
@@ -270,6 +283,70 @@ describe("the five states ADR-0041 names", () => {
         `on, so start by looking at what the missing code became, and note ${T.lag + 7} commits ` +
         "over 3 weeks landed since.",
     );
+  });
+});
+
+/**
+ * Refresh is offered exactly where Page refresh would run it (ADR-0041,
+ * amended 2026-11-06). Before, the verdict offered it on every Fresh and
+ * drift-unknown Page and recommended it beside an unchecked citation, and
+ * each surface re-checked on its own, so the drift dashboard's bulk Refresh
+ * and `codewiki sweep` chose different Pages.
+ */
+describe("Refresh eligibility", () => {
+  it("offers no Refresh on a Page with no changed citation", () => {
+    for (const lag of [noLag, lowLag, highLag, unknownLag]) {
+      const result = verdict({ drift: "fresh", lag, refs: refs(4, 0) });
+      expect(result.alternates, lag.kind).not.toContain("refresh");
+      expect(mayRefresh(result)).toBe(false);
+    }
+  });
+
+  it("offers no Refresh beside a citation Drift could not compare", () => {
+    const unknown = verdict({
+      drift: "unknown",
+      lag: lowLag,
+      refs: [{ status: "stale" }, { status: "unknown" }, { status: "fresh" }],
+    });
+    expect(unknown.recommended).toBe("revalidate");
+    expect(mayRefresh(unknown)).toBe(false);
+  });
+
+  it("regenerates a little-behind Page with an unchecked citation, and says why Refresh cannot", () => {
+    const result = verdict({
+      drift: "stale",
+      lag: lowLag,
+      refs: [{ status: "stale" }, { status: "unknown" }, ...refs(8, 0)],
+    });
+    expect(result).toMatchObject({ headline: "A little behind", recommended: "regenerate" });
+    expect(result.alternates).toEqual(["revalidate", "investigate"]);
+    expect(result.reason).toContain("1 other could not be checked");
+    expect(bulkRefreshable(result)).toBe(false);
+  });
+
+  it("keeps Refresh beside the recommendation where a citation changed and every other matches", () => {
+    const moved = verdict({ drift: "stale", lag: lowLag, refs: refs(4, 3) });
+    expect(moved.recommended).toBe("regenerate");
+    expect(mayRefresh(moved)).toBe(true);
+    // Advice only: a bulk run follows the recommendation.
+    expect(bulkRefreshable(moved)).toBe(false);
+
+    const area = verdict({ drift: "fresh", lag: highLag, refs: refs(4, 3) });
+    expect(mayRefresh(area)).toBe(true);
+
+    const little = verdict({ drift: "stale", lag: lowLag, refs: refs(10, 1) });
+    expect(bulkRefreshable(little)).toBe(true);
+    expect(mayRefresh(little)).toBe(true);
+  });
+
+  it("leaves Refresh to a human under fetch then confirm only where it can run", () => {
+    const unchecked = verdict({
+      drift: "stale",
+      lag: LAG_BY_CAUSE["fetch-first"],
+      refs: [{ status: "stale" }, { status: "unknown" }],
+      placement: MISSING,
+    });
+    expect(unchecked.humanOnly).toEqual(["regenerate", "revalidate"]);
   });
 });
 
@@ -532,7 +609,7 @@ describe("the seven-branch order (ADR-0059)", () => {
       expect(fresh, cause).toMatchObject({ tone: "none", headline: "Up to date", recommended: null });
       // The Lag-unavailable clause stands where "no trunk commit has touched" would.
       expect(fresh.reason, cause).toBe(`Every citation matches. ${lagReason}`);
-      expect(fresh.alternates).toEqual(["refresh", "regenerate", "revalidate", "investigate"]);
+      expect(fresh.alternates).toEqual(["regenerate", "revalidate", "investigate"]);
 
       const area = verdict({ drift: "fresh", lag, refs: refs(4, 3) });
       expect(area.reason, cause).toBe(
@@ -673,7 +750,7 @@ describe("invariants that hold in every cell", () => {
     }
   });
 
-  it("without a remedy, keeps both repair actions live except where Refresh cannot anchor", () => {
+  it("without a remedy, keeps both repair actions live except where Refresh cannot run", () => {
     for (const cell of noRemedy) {
       const result = verdict(cell);
       const permitted: RepairAction[] = [
@@ -681,9 +758,10 @@ describe("invariants that hold in every cell", () => {
         ...result.alternates,
       ];
       expect(permitted).toContain("regenerate");
-      // Broken is the one withheld case, and it is withheld for a mechanical
-      // reason rather than a threshold: there is no anchor left.
-      expect(permitted.includes("refresh")).toBe(cell.drift !== "broken");
+      // Refresh is withheld only for mechanical reasons, never a threshold:
+      // exactly where Page refresh would refuse it.
+      expect(permitted.includes("refresh")).toBe(refreshRuns(cell.refs));
+      expect(mayRefresh(result)).toBe(refreshRuns(cell.refs));
     }
   });
 
@@ -725,13 +803,10 @@ describe("invariants that hold in every cell", () => {
         expect(result.humanOnly, cell.drift).toEqual([]);
         continue;
       }
-      const stale = cell.refs.some((ref) => ref.status === "stale");
       expect(result.humanOnly).toEqual(
-        cell.drift === "broken"
-          ? ["regenerate", "revalidate"]
-          : stale
-            ? ["refresh", "regenerate", "revalidate"]
-            : ["regenerate", "revalidate"],
+        cell.drift !== "broken" && refreshRuns(cell.refs)
+          ? ["refresh", "regenerate", "revalidate"]
+          : ["regenerate", "revalidate"],
       );
       for (const action of result.humanOnly) {
         expect(result.alternates).not.toContain(action);

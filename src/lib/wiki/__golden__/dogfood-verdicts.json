@@ -10,7 +10,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -39,7 +38,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -68,7 +66,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -83,7 +80,6 @@
       "reason": "Every citation matches; 1 commit over 1 day touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -166,7 +162,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -181,7 +176,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -267,7 +261,6 @@
       "reason": "Every citation matches; 9 commits over 7 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -282,7 +275,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -311,7 +303,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -407,7 +398,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -503,7 +493,6 @@
       "reason": "Every citation matches; 3 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -545,7 +534,6 @@
       "reason": "Every citation matches; 8 commits over 2 months touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -560,7 +548,6 @@
       "reason": "Every citation matches; 2 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -604,7 +591,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -701,7 +687,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -743,7 +728,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -772,7 +756,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -977,7 +960,6 @@
       "reason": "Every citation matches; 1 commit over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1033,7 +1015,6 @@
       "reason": "Every citation matches; 1 commit over 4 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1090,7 +1071,6 @@
       "reason": "Every citation matches; 2 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1281,7 +1261,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1381,7 +1360,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1410,7 +1388,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1425,7 +1402,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1440,7 +1416,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1496,7 +1471,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1525,7 +1499,6 @@
       "reason": "Every citation matches; 9 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1624,7 +1597,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1639,7 +1611,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1682,7 +1653,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1711,7 +1681,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1837,7 +1806,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -1989,7 +1957,6 @@
       "reason": "Every citation matches; 2 commits over 3 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2086,7 +2053,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2143,7 +2109,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2158,7 +2123,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2214,7 +2178,6 @@
       "reason": "Every citation matches; 1 commit over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2369,7 +2332,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2480,7 +2442,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2536,7 +2497,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2551,7 +2511,6 @@
       "reason": "Every citation matches; 3 commits over 6 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2566,7 +2525,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2594,7 +2552,6 @@
       "reason": "Every citation matches; 6 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2609,7 +2566,6 @@
       "reason": "Every citation matches; 3 commits over 7 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2761,7 +2717,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2804,7 +2759,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2833,7 +2787,6 @@
       "reason": "Every citation matches; 4 commits over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2917,7 +2870,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -2974,7 +2926,6 @@
       "reason": "Every citation matches, and no trunk commit has touched a cited file since.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"
@@ -3015,7 +2966,6 @@
       "reason": "Every citation matches; 1 commit over 5 weeks touched cited files, which is within this wiki's threshold of 40.",
       "recommended": null,
       "alternates": [
-        "refresh",
         "regenerate",
         "revalidate",
         "investigate"

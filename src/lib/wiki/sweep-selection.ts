@@ -1,10 +1,11 @@
 import type { DriftDashboardRow } from "./drift-payload";
-import type { RepairAction } from "./freshness-verdict";
+import { bulkRefreshable, type RepairAction } from "./freshness-verdict";
 
 /**
  * Which Pages a sweep refreshes, decided from the Freshness verdict alone
- * (P6): exactly those whose verdict recommends `refresh`. A Stale Page whose
- * Lag sends it to regenerate, a Broken one, one held by a Checkout remedy and
+ * (P6): exactly those {@link bulkRefreshable} admits, whose verdict recommends
+ * `refresh`, the same set the drift dashboard's bulk Refresh offers. A Stale
+ * Page whose Lag sends it to regenerate, a Broken one, one held by a Checkout remedy and
  * one read in a mis-pointed clone all recommend something else or nothing,
  * so none is refreshed by a sweep, however it is named. The verdict is the
  * one answer every surface gives (ADR-0041); a sweep never second-guesses it.
@@ -47,7 +48,7 @@ export function selectSweep(
   }
   const eligible: SweepCandidate[] = [];
   for (const row of pool) {
-    if (refreshable(row)) {
+    if (bulkRefreshable(row.verdict)) {
       eligible.push({
         slug: row.slug,
         staleRatio: row.verdict.staleRatio,
@@ -67,16 +68,6 @@ export function selectSweep(
   eligible.sort(byNeed);
   const cap = opts.maxPages ?? eligible.length;
   return { selected: eligible.slice(0, cap), skipped, deferred: eligible.slice(cap) };
-}
-
-/**
- * The verdict's own recommendation, with its two blocking conditions checked
- * again: a remedy or a wrong repository already makes `recommended` null, so
- * these only keep a future verdict branch from reaching a refresh silently.
- */
-function refreshable(row: DriftDashboardRow): boolean {
-  const { verdict } = row;
-  return verdict.recommended === "refresh" && verdict.remedy === null && !verdict.wrongRepository;
 }
 
 /**

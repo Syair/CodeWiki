@@ -50,26 +50,14 @@ const SECONDARY_BUTTON =
 
 /**
  * The action the Freshness verdict recommends, when this dialog can run it
- * (ADR-0041): Refresh only with a Stale Reference to send it, since a Refresh
- * Agent works only from those. Otherwise none. Never a default: with nothing
+ * (ADR-0041). Otherwise none. Never a default: with nothing
  * recommended, because nothing needs doing or because a Checkout remedy
  * withholds every write (ADR-0059), putting Revalidation first would press a
  * stamp the verdict did not ask for, from a checkout that may be older than
  * the Page's evidence. Investigate is the banner's, not this dialog's.
  */
-function primaryActionFor(
-  recommended: RepairAction | null,
-  hasStaleRefs: boolean,
-): PrimaryAction | null {
-  switch (recommended) {
-    case "regenerate":
-    case "revalidate":
-      return recommended;
-    case "refresh":
-      return hasStaleRefs ? "refresh" : null;
-    default:
-      return null;
-  }
+function primaryActionFor(recommended: RepairAction | null): PrimaryAction | null {
+  return recommended === "investigate" ? null : recommended;
 }
 
 type Props = {
@@ -95,9 +83,9 @@ type Props = {
   recommended: RepairAction | null;
   /**
    * Every other action the verdict permits. The dialog offers only these and
-   * the recommendation, so a Broken Page is not offered the Refresh its
-   * verdict withholds. A caller with no verdict passes every action, so an
-   * unknown never hides one.
+   * the recommendation, so it never offers a Refresh the verdict withholds
+   * (a Broken Page, or one with no Stale or an unchecked citation). A caller
+   * with no verdict passes every action, so an unknown never hides one.
    */
   alternates: readonly RepairAction[];
   /**
@@ -126,13 +114,6 @@ type Props = {
    * freshness paragraph and offers nothing.
    */
   configurationError: string | null;
-  /**
-   * Whether any Reference is Stale. A Refresh Agent is shown only those
-   * citations, so without one it would be paid to read no evidence and could
-   * only answer "unchanged"; the dialog then does not offer it. Callers that
-   * cannot tell pass true, so an unknown never hides an action.
-   */
-  hasStaleRefs: boolean;
 };
 
 type LocalAction = "refresh" | "revalidate";
@@ -193,7 +174,6 @@ export function RegenerateModal({
   humanOnly,
   trunk,
   configurationError,
-  hasStaleRefs,
 }: Props) {
   const router = useRouter();
   const [, startTransition] = useTransition();
@@ -349,7 +329,7 @@ export function RegenerateModal({
   // checkout move resolves.
   const withheld = configurationError !== null || (remedy !== null && !humanActions);
   const primary =
-    remedy || configurationError ? null : primaryActionFor(recommended, hasStaleRefs);
+    remedy || configurationError ? null : primaryActionFor(recommended);
   // What the verdict permits: its recommendation and its alternates; under
   // fetch-then-confirm the human-only actions; and nothing at all under any
   // other remedy, whose alternates are empty, or in a mis-pointed clone.
@@ -359,12 +339,7 @@ export function RegenerateModal({
       : remedy
         ? humanActions && humanOnly.includes(action)
         : recommended === action || alternates.includes(action);
-  // Offered only with changed evidence to send: with no Stale Reference the
-  // Agent would be paid to answer "unchanged". And only where the verdict
-  // permits it, so a Broken Page, whose verdict has always withheld Refresh
-  // (nothing left to anchor on), is no longer offered one here either
-  // (ADR-0041, amended 2026-09-24).
-  const refreshOffered = hasStaleRefs && permits("refresh");
+  const refreshOffered = permits("refresh");
   const canRunAgent = !!agentId && availableAgents.length > 0;
 
   // The refusal a human answers next, whichever action met it: a local one's
@@ -822,7 +797,7 @@ function ConfirmView({
   revalidated: boolean;
   headSha: string | null;
   shaChanged: boolean;
-  /** Whether the footer offers a Refresh, which needs a Stale Reference. */
+  /** Whether the footer offers a Refresh, which the verdict permits only where it can run. */
   refreshOffered: boolean;
   /**
    * A cited symbol no longer resolves (the verdict says investigate), so the

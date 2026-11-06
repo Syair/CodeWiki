@@ -118,7 +118,7 @@ describe("pageFreshness", () => {
       tone: "none",
       headline: "Up to date",
       recommended: null,
-      alternates: ["refresh", "regenerate", "revalidate", "investigate"],
+      alternates: ["regenerate", "revalidate", "investigate"],
       remedy: null,
       lagCommits: 2,
       basis: `main@${history[0].sha.slice(0, 12)}`,

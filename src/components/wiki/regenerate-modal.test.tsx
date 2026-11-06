@@ -81,7 +81,6 @@ function renderModal(props: {
   remedy?: CheckoutRemedyNotice | null;
   humanOnly?: RepairAction[];
   configurationError?: string | null;
-  hasStaleRefs?: boolean;
 }) {
   const element = () => (
     <RegenerateModal
@@ -96,7 +95,6 @@ function renderModal(props: {
       humanOnly={[]}
       trunk="main"
       configurationError={null}
-      hasStaleRefs
       {...props}
     />
   );
@@ -173,7 +171,11 @@ describe("RegenerateModal actions", () => {
   const changed = { anchorSha: "aaaa111", revalidated: false, headSha: "cccc333" };
 
   it("makes the rebuild primary when regeneration is recommended, and hides a Refresh with nothing to read", () => {
-    renderModal({ ...changed, recommended: "regenerate", hasStaleRefs: false });
+    renderModal({
+      ...changed,
+      recommended: "regenerate",
+      alternates: ["revalidate", "investigate"],
+    });
 
     expect(screen.getByRole("heading", { name: "Regenerate “Auth”" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Rebuild full Page" })).toHaveClass("bg-primary");
@@ -185,7 +187,7 @@ describe("RegenerateModal actions", () => {
   });
 
   it("keeps Refresh as a secondary action when a Reference is Stale", () => {
-    renderModal({ ...changed, recommended: "regenerate", hasStaleRefs: true });
+    renderModal({ ...changed, recommended: "regenerate" });
 
     expect(screen.getByRole("button", { name: "Rebuild full Page" })).toHaveClass("bg-primary");
     const refresh = screen.getByRole("button", { name: "Refresh affected content" });
@@ -195,7 +197,7 @@ describe("RegenerateModal actions", () => {
   it("puts no action first when the verdict recommends none", () => {
     // A Fresh Page: nothing needs doing, so Revalidation is offered but not
     // pressed on the reader as though the verdict had asked for it.
-    renderModal({ ...changed, recommended: null, hasStaleRefs: false });
+    renderModal({ ...changed, recommended: null, alternates: ["regenerate", "revalidate", "investigate"] });
 
     expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
     const revalidate = screen.getByRole("button", { name: "Content is still accurate" });
@@ -205,7 +207,7 @@ describe("RegenerateModal actions", () => {
   });
 
   it("leads with Revalidation when the verdict recommends it, Stale Reference or not", () => {
-    renderModal({ ...changed, recommended: "revalidate", hasStaleRefs: true });
+    renderModal({ ...changed, recommended: "revalidate" });
 
     expect(screen.getByRole("heading", { name: "Revalidate “Auth”" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Content is still accurate" })).toHaveClass(
@@ -217,7 +219,7 @@ describe("RegenerateModal actions", () => {
   });
 
   it("leads with Refresh for a Stale Page, as before", () => {
-    renderModal({ ...changed, recommended: "refresh", hasStaleRefs: true });
+    renderModal({ ...changed, recommended: "refresh" });
 
     expect(screen.getByRole("heading", { name: "Refresh “Auth”" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Refresh affected content" })).toHaveClass(
@@ -232,7 +234,6 @@ describe("RegenerateModal actions", () => {
       ...changed,
       recommended: "investigate",
       alternates: ["regenerate", "revalidate"],
-      hasStaleRefs: true,
     });
 
     expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
@@ -255,7 +256,7 @@ describe("RegenerateModal actions", () => {
       paths: ["src/auth.ts"],
       message,
     });
-    renderModal({ ...changed, recommended: "refresh", hasStaleRefs: true });
+    renderModal({ ...changed, recommended: "refresh" });
 
     await userEvent
       .setup()
@@ -285,7 +286,6 @@ describe("RegenerateModal under a Checkout remedy", () => {
       recommended: null,
       alternates: [],
       remedy: pull,
-      hasStaleRefs: true,
     });
 
     expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
@@ -320,7 +320,6 @@ describe("RegenerateModal under a Checkout remedy", () => {
       recommended: "regenerate",
       alternates: EVERY_ACTION,
       remedy: pull,
-      hasStaleRefs: true,
     });
 
     expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
@@ -353,7 +352,6 @@ describe("RegenerateModal under a Checkout remedy", () => {
       recommended: null,
       alternates: [],
       remedy: missing,
-      hasStaleRefs: true,
     });
 
     expect(
@@ -453,7 +451,7 @@ describe("RegenerateModal under fetch then confirm", () => {
   }
 
   it("offers a human the human-only actions live, and names the main checkout once", () => {
-    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"], hasStaleRefs: true });
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
 
     expect(screen.getByRole("heading", { name: "Freshness of “Auth”" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Content is still accurate" })).toBeEnabled();
@@ -508,7 +506,7 @@ describe("RegenerateModal under fetch then confirm", () => {
     refreshClient.runPageRefresh
       .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
       .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...second });
-    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"], hasStaleRefs: true });
+    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"] });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "Refresh affected content" }));
@@ -548,7 +546,7 @@ describe("RegenerateModal under fetch then confirm", () => {
       verifiedAtSha: "784ade4f0a1b",
       sourceClean: true,
     });
-    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"], hasStaleRefs: true });
+    renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"] });
     const user = userEvent.setup();
 
     await user.click(screen.getByRole("button", { name: "Refresh affected content" }));

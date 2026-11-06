@@ -86,7 +86,6 @@ function dialog(open: boolean, remedy: CheckoutRemedyNotice | null = null) {
       humanOnly={[]}
       trunk="main"
       configurationError={null}
-      hasStaleRefs
     />
   );
 }
@@ -198,7 +197,6 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
         humanOnly={["regenerate", "revalidate"]}
         trunk="main"
         configurationError={null}
-        hasStaleRefs={false}
       />,
     );
     await flush();

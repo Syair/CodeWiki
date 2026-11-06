@@ -1,7 +1,7 @@
 import { systemGit, type GitPort } from "@/lib/git";
 import { formatLag, type PageLag } from "@/lib/wiki/lag";
 import { basisFacts } from "@/lib/wiki/lag-trunk";
-import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-summary";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
 import { CHECKOUT_REMEDIES, remedyInstruction } from "@/lib/wiki/placement-summary";
 import type { WikiTarget } from "@/lib/wiki/target";
 import { readWikiFreshness, type WikiFreshnessReading } from "@/lib/wiki/wiki-freshness";

@@ -189,14 +189,6 @@ export type TrunkBasisReading = {
   identityError: string | null;
 };
 
-/** Every repair action, in the verdict's own order: the summary's display order. */
-export const REPAIR_ACTIONS: readonly RepairAction[] = [
-  "refresh",
-  "regenerate",
-  "revalidate",
-  "investigate",
-];
-
 /**
  * Summarize the wiki's freshness from its dashboard rows.
  *

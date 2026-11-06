@@ -14,7 +14,11 @@ import {
 import type { CitationRef } from "@/components/mdx";
 import type { DriftReport, RefDrift } from "@/lib/drift/check";
 import type { Reference } from "@/lib/wiki/schema";
-import type { FreshnessVerdict, RepairAction } from "@/lib/wiki/freshness-verdict";
+import {
+  mayRefresh,
+  type FreshnessVerdict,
+  type RepairAction,
+} from "@/lib/wiki/freshness-verdict";
 import { describeLag, formatLag, freshnessAnchor, type PageLag } from "@/lib/wiki/lag";
 import { Button } from "@/components/ui/button";
 import {
@@ -144,14 +148,9 @@ export function DriftBanner({
     !remedy && verdict.recommended && verdict.recommended !== "investigate"
       ? RECOMMENDED_BUTTON[verdict.recommended]
       : null;
-  // Refresh as an alternate only with evidence to send it: a Refresh Agent is
-  // shown only the Stale References, and without one it would be paid to
-  // answer "unchanged" beside a reason that says Refresh cannot help.
-  const refreshAlternate =
-    !remedy &&
-    verdict.recommended !== "refresh" &&
-    verdict.alternates.includes("refresh") &&
-    stale.length > 0;
+  // Refresh beside another recommendation only where the verdict says it can
+  // run; under a remedy it offers none.
+  const refreshAlternate = verdict.recommended !== "refresh" && mayRefresh(verdict);
 
   return (
     <div className={`mb-6 rounded-lg border px-4 py-3 text-sm ${TONE_CLASS[verdict.tone]}`}>

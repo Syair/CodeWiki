@@ -1,6 +1,6 @@
 import type { RefStatus } from "@/lib/drift/classify";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
 import {
-  REPAIR_ACTIONS,
   describeTrackingComparison,
   type FreshnessFigures,
   type TrunkBasisReading,

@@ -11,7 +11,9 @@
  *
  * So: one pure function, one set of user-facing words, consumed by every
  * surface. Pure and total — same inputs in, same verdict out, no I/O — so the
- * truth table below is directly testable.
+ * truth table below is directly testable. Whether Refresh may run is part of
+ * that answer: {@link mayRefresh} and {@link bulkRefreshable} read it off the
+ * verdict, so no surface re-derives it from the References.
  *
  * ### The rule
  *
@@ -29,9 +31,13 @@
  * The recommendation is a suggestion with its reasoning attached, and every
  * other permitted action stays live beside it (`alternates`). This follows
  * ADR-0028's nudge-not-gate principle: a wrong threshold should cost a bad
- * suggestion, not a blocked user. Refresh on a Broken Page is withheld because
- * an anchored edit has nothing left to anchor on, which is a fact about the
- * repair tool, not a policy threshold.
+ * suggestion, not a blocked user. Refresh is withheld wherever Page refresh
+ * would refuse it, for facts about the repair tool rather than policy
+ * thresholds: on a Broken Page an anchored edit has nothing left to anchor on;
+ * beside a citation Drift could not compare it cannot tell what else moved;
+ * and with no Stale citation a Refresh Agent, shown only the changed ones,
+ * would have no evidence to edit from. `prepareRefresh` (page-refresh.ts)
+ * refuses exactly these as `needs-full-repair` and stays the enforcement point.
  *
  * The other withholding is not a threshold either. When the Page's **Evidence
  * placement** calls for a **Checkout remedy** (ADR-0059: pull the trunk,
@@ -80,7 +86,8 @@ import {
  *   `investigate` — open the broken citations; there is nothing to automate
  *                   until a human decides what the missing symbol became.
  */
-export type RepairAction = "refresh" | "regenerate" | "revalidate" | "investigate";
+export const REPAIR_ACTIONS = ["refresh", "regenerate", "revalidate", "investigate"] as const;
+export type RepairAction = (typeof REPAIR_ACTIONS)[number];
 
 /** How loudly a surface should render this. `note` is muted, not a warning. */
 export type FreshnessTone = "none" | "note" | "warning" | "alert";
@@ -143,12 +150,38 @@ export type FreshnessInput = {
   placement: PagePlacementSummary;
 };
 
-/** Every action except the ones this state genuinely forbids. */
-function others(recommended: RepairAction | null, forbidden: RepairAction[] = []): RepairAction[] {
-  const all: RepairAction[] = ["refresh", "regenerate", "revalidate", "investigate"];
-  return all.filter(
-    (action) => action !== recommended && !forbidden.includes(action),
+/**
+ * Whether Page refresh can run on these References at all: some citation is
+ * Stale, and every other one was compared and still resolves. These are the
+ * two refusals `prepareRefresh` makes before any Agent is paid, so the
+ * verdict never offers a Refresh that would come back `needs-full-repair`.
+ */
+function refreshCanRun(refs: FreshnessInput["refs"]): boolean {
+  return (
+    refs.some((ref) => ref.status === "stale") &&
+    refs.every((ref) => ref.status === "fresh" || ref.status === "stale")
   );
+}
+
+/**
+ * Whether Refresh may run on this Page from here: the verdict recommends it or
+ * offers it beside the recommendation. A human-only Refresh under
+ * fetch-then-confirm is not included; it needs a Missing-evidence
+ * confirmation, which a surface reads off `humanOnly`.
+ */
+export function mayRefresh(verdict: Pick<FreshnessVerdict, "recommended" | "alternates">): boolean {
+  return verdict.recommended === "refresh" || verdict.alternates.includes("refresh");
+}
+
+/**
+ * Whether a run over many Pages refreshes this one: only when the verdict
+ * recommends it (ADR-0041, amended 2026-11-06). Nobody reads each Page's
+ * reasoning in bulk, so the advice is what is followed; refreshing a Page the
+ * verdict sends elsewhere is a per-Page choice. The drift dashboard's bulk
+ * Refresh and `codewiki sweep` (ADR-0063) both select by it.
+ */
+export function bulkRefreshable(verdict: Pick<FreshnessVerdict, "recommended">): boolean {
+  return verdict.recommended === "refresh";
 }
 
 /**
@@ -215,6 +248,12 @@ export function freshnessVerdict(
   const ratioHigh = staleRatio >= thresholds.staleRatio;
   const remedy = checkoutRemedy(input.placement);
   const instruction = remedy ? remedyInstruction(remedy, input.placement.trunk) : "";
+  const refreshable = refreshCanRun(input.refs);
+  /** Every action except the recommendation and a Refresh that cannot run. */
+  const others = (recommended: RepairAction | null): RepairAction[] =>
+    REPAIR_ACTIONS.filter(
+      (action) => action !== recommended && (action !== "refresh" || refreshable),
+    );
   const base = {
     drift: input.drift,
     lag: input.lag,
@@ -250,8 +289,8 @@ export function freshnessVerdict(
   }
 
   if (input.drift === "broken") {
-    // Refresh is withheld, not deprioritized: an anchored edit needs the cited
-    // symbol to still resolve, and here it does not. Only broken citations
+    // Refresh is withheld, not deprioritized (`refreshCanRun`): an anchored
+    // edit needs the cited symbol to still resolve, and here it does not. Only broken citations
     // "no longer resolve"; merely stale ones are counted separately so the
     // sentence stays true when both are present. Broken is computed over the
     // citations this checkout could compare, so it stays loud under a remedy,
@@ -270,7 +309,7 @@ export function freshnessVerdict(
         instruction,
       ),
       recommended: "investigate",
-      alternates: remedy ? [] : others("investigate", ["refresh"]),
+      alternates: remedy ? [] : others("investigate"),
       // Refresh stays withheld from a human too: what stops it is the missing
       // symbol, not the missing evidence.
       humanOnly: remedy === "fetch-then-confirm" ? ["regenerate", "revalidate"] : [],
@@ -281,9 +320,8 @@ export function freshnessVerdict(
     // ADR-0059's third branch. No Agent may stamp past missing evidence; a
     // human may, once a fetch in the main checkout (or through the common
     // dir where there is none) still does not bring it and they confirm it
-    // was never on the trunk. Refresh joins the human's actions only where a
-    // citation changed, since it works only from those.
-    const stale = input.refs.some((ref) => ref.status === "stale");
+    // was never on the trunk. Refresh joins the human's actions only where it
+    // can run at all.
     return {
       ...base,
       tone: "note",
@@ -291,7 +329,9 @@ export function freshnessVerdict(
       reason: sentences(missingReason(input.placement.missing), instruction),
       recommended: null,
       alternates: [],
-      humanOnly: stale ? ["refresh", "regenerate", "revalidate"] : ["regenerate", "revalidate"],
+      humanOnly: refreshable
+        ? ["refresh", "regenerate", "revalidate"]
+        : ["regenerate", "revalidate"],
     };
   }
 
@@ -433,6 +473,27 @@ export function freshnessVerdict(
           `${formatLag(input.lag)} touched the files this Page cites — past this wiki's ` +
           `threshold of ${thresholds.lag}. Heavy surrounding churn usually means missing ` +
           `material rather than wrong material.`,
+      recommended: "regenerate",
+      alternates: others("regenerate"),
+    };
+  }
+
+  if (!refreshable) {
+    // Few citations changed, but Drift could not compare some of the others,
+    // and Page refresh refuses a Page it cannot fully compare, since it could
+    // not tell what else moved. Regeneration rebuilds from the current code.
+    const unchecked = input.refs.filter((ref) => ref.status === "unknown").length;
+    return {
+      ...base,
+      tone: "warning",
+      headline: "A little behind",
+      reason: sentences(
+        `${drifted} of ${total} citation${total === 1 ? "" : "s"} changed (${percent(staleRatio)}).`,
+        churn(input.lag),
+        `${unchecked} other${unchecked === 1 ? "" : "s"} could not be checked, and an anchored ` +
+          `Refresh runs only on a Page whose every citation was compared, so regenerating is ` +
+          `what brings it up to date.`,
+      ),
       recommended: "regenerate",
       alternates: others("regenerate"),
     };

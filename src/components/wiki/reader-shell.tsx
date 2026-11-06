@@ -31,7 +31,8 @@ import { STATE_BADGE, STATE_DOT } from "./vocab";
 import { pageFileLabel } from "@/lib/wiki/page-location";
 import { DriftBanner } from "./drift-banner";
 import type { FreshnessVerdict } from "@/lib/wiki/freshness-verdict";
-import { REPAIR_ACTIONS, sameCommit } from "@/lib/wiki/freshness-summary";
+import { sameCommit } from "@/lib/wiki/freshness-summary";
+import { REPAIR_ACTIONS } from "@/lib/wiki/freshness-verdict";
 import { freshnessAnchor } from "@/lib/wiki/lag";
 import type { CheckoutRemedyNotice } from "@/lib/wiki/placement-summary";
 import { RelatedRail } from "./related-rail";
@@ -489,8 +490,6 @@ export function ReaderShell({
           configurationError={
             freshness?.wrongRepository ? (identityError ?? freshness.reason) : null
           }
-          // Drift that could not be computed keeps Refresh on offer, as before.
-          hasStaleRefs={drift ? drift.refs.some((ref) => ref.status === "stale") : true}
         />
 
         {organizeMode !== null && (

@@ -73,12 +73,4 @@ describe("selectSweep", () => {
       { slug: "pull", reason: { kind: "recommends", action: null, headline: "pull headline" } },
     ]);
   });
-
-  it("never selects a Page held by a remedy or read in another repository, even if a verdict recommended refresh", () => {
-    const { selected } = selectSweep([
-      row("held", { recommended: "refresh", remedy: "fetch-then-confirm" }),
-      row("elsewhere", { recommended: "refresh", wrongRepository: true }),
-    ]);
-    expect(selected).toEqual([]);
-  });
 });

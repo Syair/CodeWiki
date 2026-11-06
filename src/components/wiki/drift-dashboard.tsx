@@ -25,6 +25,7 @@ import {
   type TrunkBasisReading,
   type WikiFreshnessSummary,
 } from "@/lib/wiki/freshness-summary";
+import { bulkRefreshable, mayRefresh } from "@/lib/wiki/freshness-verdict";
 import { formatLag } from "@/lib/wiki/lag";
 import { remedyInstruction } from "@/lib/wiki/placement-summary";
 import {
@@ -169,7 +170,9 @@ export function DriftDashboard({
     (acc, p) => ((acc[p.state] += 1), acc),
     { fresh: 0, stale: 0, broken: 0, unknown: 0 } as Record<RefStatus, number>,
   );
-  const stalePages = pages.filter(refreshable);
+  // The set `codewiki sweep` selects (ADR-0041, amended 2026-11-06); a row's
+  // own Refresh button follows the wider `mayRefresh`.
+  const stalePages = pages.filter((page) => bulkRefreshable(page.verdict));
 
   const runBulk = async (slugs: string[]) => {
     if (running || !agentId || slugs.length === 0) return;
@@ -373,7 +376,7 @@ export function DriftDashboard({
                 run={runState[p.slug] ?? "idle"}
                 runError={runErrors[p.slug]}
                 canRegen={
-                  refreshable(p) &&
+                  mayRefresh(p.verdict) &&
                   !running &&
                   availableAgents.length > 0 &&
                   !!agentId
@@ -597,20 +600,6 @@ function measuredAt(
   return ` · drift at HEAD ${headSha} · Lag at ${trunk.label}`;
 }
 
-/**
- * Whether a row may be refreshed from here: Stale, under no Checkout remedy,
- * and read in a clone that passed the wiki's `code.root` check: exactly the
- * Stale set this list always offered, minus the Pages whose every stamp
- * Publication would refuse (ADR-0059; ADR-0059:27). Not "the verdict permits
- * refresh": a Fresh or drift-unknown verdict permits it too, which would
- * widen the set rather than narrow it.
- */
-function refreshable(page: DriftDashboardRow): boolean {
-  return (
-    page.state === "stale" && page.verdict.remedy === null && !page.verdict.wrongRepository
-  );
-}
-
 /** Lag as a sort key; an unmeasurable one is -1, never 0 (ADR-0041). */
 function lagRank(row: DriftDashboardRow): number {
   return row.verdict.lag.kind === "known" ? row.verdict.lag.commits : -1;
@@ -697,7 +686,7 @@ function PageRow({
             <span className="sr-only">: {instruction}</span>
           </span>
         )}
-        {refreshable(page) && run !== "running" && run !== "queued" && (
+        {mayRefresh(page.verdict) && run !== "running" && run !== "queued" && (
           <button
             onClick={onRegen}
             disabled={!canRegen}

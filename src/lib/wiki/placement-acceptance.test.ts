@@ -148,7 +148,8 @@ function offTrunkVerdict(offLine: ReturnType<typeof lagUnknown>) {
       `${offLine.reason} Drift still reports "fresh" from the captured evidence, but no claim ` +
       "about how far behind trunk this Page is can be made until its anchor is back on trunk.",
     recommended: "revalidate",
-    alternates: ["refresh", "regenerate", "investigate"],
+    // No citation changed, so a Refresh would have nothing to edit from.
+    alternates: ["regenerate", "investigate"],
     humanOnly: [],
     wrongRepository: false,
   };
