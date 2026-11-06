@@ -4,10 +4,10 @@ import {
   addProject,
   effectiveWikiDir,
   loadRegistry,
-  migrateOutput,
   removeProject,
   setOutputPath,
 } from "@/lib/projects/registry";
+import { migrateOutput } from "@/lib/wiki/wiki-dir-migration";
 import { handle, jsonError, parseJson } from "@/app/api/http";
 
 export const runtime = "nodejs";

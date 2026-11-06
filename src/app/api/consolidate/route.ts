@@ -15,7 +15,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { resolveAppWikiTarget } from "@/lib/wiki/target";
-import { markConsolidated } from "@/lib/projects/registry";
+import { markConsolidated, readConsolidationMarker } from "@/lib/wiki/consolidation-marker";
 import {
   loadOrBuildRoutingMap,
   loadOrBuildRoutingMapReadOnly,
@@ -61,7 +61,8 @@ export async function GET() {
   // fingerprint-checks the persisted map, so an out-of-date index.json is
   // rebuilt in memory rather than served because the file happens to exist.
   const map = await loadOrBuildRoutingMapReadOnly(wikiDir);
-  const status = consolidationStatus(map, project?.lastConsolidatedPageCount ?? null);
+  const marker = project ? await readConsolidationMarker(project.path) : null;
+  const status = consolidationStatus(map, marker?.pageCount ?? null);
   const proposal = enrichProposal(proposeConsolidation(map), map);
   const settings = await readDecisionSettings();
   const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
@@ -111,8 +112,8 @@ export async function POST(req: Request) {
       const updated = await markConsolidated(project.path, map.pages.length);
       return NextResponse.json({
         ok: true,
-        baseline: updated.lastConsolidatedPageCount,
-        lastConsolidatedAt: updated.lastConsolidatedAt,
+        baseline: updated.pageCount,
+        lastConsolidatedAt: updated.at,
       });
     }
 
@@ -129,7 +130,7 @@ export async function POST(req: Request) {
       return NextResponse.json({
         ok: results.failed.length === 0,
         results,
-        baseline: updated.lastConsolidatedPageCount,
+        baseline: updated.pageCount,
       });
     }
 
@@ -207,7 +208,7 @@ export async function POST(req: Request) {
           coverage: committed.coverage,
           areas: committed.areas,
         },
-        baseline: updated.lastConsolidatedPageCount,
+        baseline: updated.pageCount,
       });
     }
 

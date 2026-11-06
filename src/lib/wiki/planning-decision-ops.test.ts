@@ -1,6 +1,6 @@
 /**
  * The Planning-decision operation (ADR-0034). Hiding a proposal is a *durable*
- * personal decision, so the registry write has to land before the proposal
+ * personal decision, so the store write has to land before the proposal
  * leaves review — otherwise a failed write silently loses the user's choice and
  * the proposal reappears on the next refresh with no trace of the click.
  */
@@ -8,17 +8,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { rm } from "node:fs/promises";
 import { scratchDir } from "@/test/scratch-dir";
 
-const registry = vi.hoisted(() => ({
+const store = vi.hoisted(() => ({
   save: vi.fn(),
   remove: vi.fn(),
   clear: vi.fn(),
 }));
 
-vi.mock("@/lib/projects/registry", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
-  savePlanningDecision: registry.save,
-  removePlanningDecision: registry.remove,
-  clearPlanningDecisions: registry.clear,
+vi.mock("./planning-decision-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./planning-decision-store")>()),
+  savePlanningDecision: store.save,
+  removePlanningDecision: store.remove,
+  clearPlanningDecisions: store.clear,
 }));
 
 const {
@@ -67,9 +67,9 @@ function inReview(pageIds: string[] = ["KEEPER"]) {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  registry.save.mockResolvedValue(undefined);
-  registry.remove.mockResolvedValue(undefined);
-  registry.clear.mockResolvedValue(undefined);
+  store.save.mockResolvedValue(undefined);
+  store.remove.mockResolvedValue(undefined);
+  store.clear.mockResolvedValue(undefined);
   cwd = await scratchDir("planning-decision-ops-");
   resetState(cwd);
 });
@@ -82,7 +82,7 @@ describe("hiding a proposal", () => {
   it("writes the decision before the proposal leaves review", async () => {
     inReview();
     const order: string[] = [];
-    registry.save.mockImplementation(async () => {
+    store.save.mockImplementation(async () => {
       // At the moment of the write the proposal must still be in review.
       order.push(
         getState(cwd).draftPages.some((page) => page.id === "p1")
@@ -100,15 +100,15 @@ describe("hiding a proposal", () => {
     expect(state.planningDecisions).toHaveLength(1);
   });
 
-  it("leaves review untouched when the registry write fails", async () => {
+  it("leaves review untouched when the store write fails", async () => {
     inReview();
-    registry.save.mockRejectedValue(new Error("registry is read-only"));
+    store.save.mockRejectedValue(new Error("store is read-only"));
 
     const result = await hidePlanningProposal({ cwd, pageId: "p1", reason: "not-useful" });
 
     expect(result).toMatchObject({
       ok: false,
-      error: { code: "internal", message: expect.stringContaining("registry is read-only") },
+      error: { code: "internal", message: expect.stringContaining("store is read-only") },
     });
     const state = getState(cwd);
     expect(state.draftPages.map((page) => page.id)).toEqual(["p1", "p2"]);
@@ -116,13 +116,13 @@ describe("hiding a proposal", () => {
     expect(state.hiddenDraftPages).toEqual({});
   });
 
-  it("keeps both decisions when two hides interleave across the registry write", async () => {
+  it("keeps both decisions when two hides interleave across the store write", async () => {
     inReview();
     // Hold the first write open until the second has been issued, so the first
     // resumes against a state the second already changed.
     let releaseFirst: () => void = () => {};
     const firstIsWriting = new Promise<void>((resolve) => {
-      registry.save.mockImplementationOnce(async () => {
+      store.save.mockImplementationOnce(async () => {
         resolve();
         await new Promise<void>((release) => {
           releaseFirst = release;
@@ -153,7 +153,7 @@ describe("hiding a proposal", () => {
     const result = await hidePlanningProposal({ cwd, pageId: "p1", reason: "defer" });
 
     expect(result).toMatchObject({ ok: false, error: { code: "conflict" } });
-    expect(registry.save).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
   });
 
   it("refuses an unknown proposal", async () => {
@@ -162,7 +162,7 @@ describe("hiding a proposal", () => {
     const result = await hidePlanningProposal({ cwd, pageId: "nope", reason: "defer" });
 
     expect(result).toMatchObject({ ok: false, error: { code: "not-found" } });
-    expect(registry.save).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
   });
 
   it("requires an already-covered decision to name a Page that still exists", async () => {
@@ -186,7 +186,7 @@ describe("hiding a proposal", () => {
       matchedPageId: "KEEPER",
     });
     expect(live.ok).toBe(true);
-    expect(registry.save).toHaveBeenCalledTimes(1);
+    expect(store.save).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -205,11 +205,11 @@ describe("undoing a decision", () => {
     expect(state.hiddenDraftPages).toEqual({});
   });
 
-  it("keeps the proposal hidden when the registry delete fails", async () => {
+  it("keeps the proposal hidden when the store delete fails", async () => {
     inReview();
     await hidePlanningProposal({ cwd, pageId: "p1", reason: "defer" });
     const [decision] = getState(cwd).planningDecisions;
-    registry.remove.mockRejectedValue(new Error("locked"));
+    store.remove.mockRejectedValue(new Error("locked"));
 
     const result = await restorePlanningDecision({ cwd, key: decision.key });
 
@@ -232,10 +232,10 @@ describe("undoing a decision", () => {
     expect(state.hiddenDraftPages).toEqual({});
   });
 
-  it("keeps the decisions when the registry clear fails", async () => {
+  it("keeps the decisions when the store clear fails", async () => {
     inReview();
     await hidePlanningProposal({ cwd, pageId: "p1", reason: "defer" });
-    registry.clear.mockRejectedValue(new Error("locked"));
+    store.clear.mockRejectedValue(new Error("locked"));
 
     const result = await clearAllPlanningDecisions({ cwd });
 

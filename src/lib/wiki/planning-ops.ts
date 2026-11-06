@@ -76,7 +76,7 @@ import {
 import { recordPlanningThroughput } from "./planning-throughput-service";
 import { runOutlinePipeline, type RunPipelineOptions } from "./outline-run";
 import type { WikiTarget } from "./target";
-import { getPlanningDecisions } from "@/lib/projects/registry";
+import { getPlanningDecisions } from "./planning-decision-store";
 import { prunePlanningDecisions } from "./planning-decisions";
 import { readyBacklogDrafts, refreshProposalBacklog } from "./proposal-backlog";
 import {

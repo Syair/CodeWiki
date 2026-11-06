@@ -201,19 +201,11 @@ export async function resolveAgentWikiTarget(
 }
 
 /**
- * Materialize an immutable request snapshot.  Registry records contain a few
- * array-valued fields; copy and freeze those too so callers cannot mutate the
- * identity/metadata they are using for the remainder of a request.
+ * Materialize an immutable request snapshot, so callers cannot mutate the
+ * identity they are using for the remainder of a request.
  */
 function freezeWikiTarget(target: WikiTarget): WikiTarget {
-  const project = target.project
-    ? Object.freeze({
-        ...target.project,
-        ...(target.project.planningDecisions
-          ? { planningDecisions: Object.freeze([...target.project.planningDecisions]) }
-          : {}),
-      })
-    : undefined;
+  const project = target.project ? Object.freeze({ ...target.project }) : undefined;
   // Keep the historical enumerable `{ cwd, wikiDir }` shape for callers that
   // serialize/log a target, while still exposing the request snapshot through
   // normal property access and destructuring.

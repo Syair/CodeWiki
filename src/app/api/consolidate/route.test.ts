@@ -6,6 +6,7 @@ import { scratchDir } from "@/test/scratch-dir";
 
 const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const registry = vi.hoisted(() => ({ getCurrentProject: vi.fn() }));
+const markers = vi.hoisted(() => new Map<string, { pageCount: number; at: string }>());
 
 vi.mock("@/lib/wiki/target", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
@@ -15,6 +16,11 @@ vi.mock("@/lib/wiki/target", async (importOriginal) => ({
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
   getCurrentProject: registry.getCurrentProject,
+}));
+
+vi.mock("@/lib/wiki/consolidation-marker", () => ({
+  readConsolidationMarker: async (path: string) => markers.get(path) ?? null,
+  markConsolidated: vi.fn(),
 }));
 
 const { GET } = await import("./route");
@@ -42,6 +48,7 @@ let otherWikiDir: string;
 
 beforeEach(async () => {
   vi.clearAllMocks();
+  markers.clear();
   root = await scratchDir("codewiki-consolidate-");
   wikiDir = join(root, ".codewiki");
   otherRoot = await scratchDir("codewiki-consolidate-other-");
@@ -86,14 +93,14 @@ describe("GET /api/consolidate", () => {
       path: root,
       name: "A",
       addedAt: "2026-01-01T00:00:00.000Z",
-      lastConsolidatedPageCount: 7,
     };
     const projectB = {
       path: otherRoot,
       name: "B",
       addedAt: "2026-01-01T00:00:00.000Z",
-      lastConsolidatedPageCount: 0,
     };
+    markers.set(root, { pageCount: 7, at: "2026-01-01T00:00:00.000Z" });
+    markers.set(otherRoot, { pageCount: 0, at: "2026-01-01T00:00:00.000Z" });
     target.resolveAppWikiTarget.mockImplementation(async () => {
       // Simulate the global switch completing while target resolution yields.
       registry.getCurrentProject.mockResolvedValue(projectB);

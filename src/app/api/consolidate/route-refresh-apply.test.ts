@@ -18,6 +18,9 @@ const op = vi.hoisted(() => ({ commitAreaRefresh: vi.fn() }));
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
   getCurrentProject: registry.getCurrentProject,
+}));
+vi.mock("@/lib/wiki/consolidation-marker", () => ({
+  readConsolidationMarker: vi.fn(),
   markConsolidated: registry.markConsolidated,
 }));
 vi.mock("@/lib/wiki/refresh-areas-apply", () => ({
@@ -48,13 +51,11 @@ describe("POST /api/consolidate {op:refresh-areas-apply}", () => {
       path: root,
       name: "Refresh test",
       addedAt: "2026-01-01T00:00:00.000Z",
-      lastConsolidatedPageCount: 0,
     };
     registry.getCurrentProject.mockResolvedValue(project);
     registry.markConsolidated.mockResolvedValue({
-      ...project,
-      lastConsolidatedPageCount: 4,
-      lastConsolidatedAt: "2026-01-01T00:00:00.000Z",
+      pageCount: 4,
+      at: "2026-01-01T00:00:00.000Z",
     });
     op.commitAreaRefresh.mockResolvedValue({
       ok: true,
