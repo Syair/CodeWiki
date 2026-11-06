@@ -158,10 +158,23 @@ describe("selection", () => {
     const result = await sweepDrift({
       target: { cwd, wikiDir },
       selection: { kind: "dirty" },
-      git: { ...createFakeGit({}), dirtyFiles: async () => null },
+      git: createFakeGit({}),
     });
 
     expect(result).toMatchObject({ ok: false, code: "no-git" });
+    expect(!result.ok && result.message).toContain("is not a git repository");
+  });
+
+  it("words a dirty listing that timed out as a timeout, not as a missing repository", async () => {
+    const result = await sweepDrift({
+      target: { cwd, wikiDir },
+      selection: { kind: "dirty" },
+      git: { ...createFakeGit({}), dirtyFiles: async () => ({ ok: false, cause: "git-timed-out" }) },
+    });
+
+    expect(result).toMatchObject({ ok: false, code: "no-git" });
+    expect(!result.ok && result.message).toContain("did not answer in time");
+    expect(!result.ok && result.message).not.toContain("is not a git repository");
   });
 
   it("narrows a corpus the caller already read instead of reading again", async () => {

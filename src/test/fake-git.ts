@@ -14,6 +14,7 @@ import {
   fetchHeadUrl,
   indexFirstParentLine,
   parseGitVersion,
+  type FileChange,
   type GitPort,
   type TrackingRefComparison,
   type TrunkCommit,
@@ -25,6 +26,8 @@ import {
   isBranchName,
   isFullRefname,
   isFullSha,
+  isRevisionName,
+  isSha,
   pinsAreFull,
   recordsTrackedFetch,
   refsDigestOf,
@@ -41,13 +44,22 @@ import { toPosixPath } from "@/lib/util/path";
  */
 export type FakeGitFixture = {
   headSha?: string;
+  /**
+   * Revision name → the full sha `resolveCommit` answers, null for a name
+   * that resolves to no commit. A name not listed resolves to none when the
+   * fixture lists any (or holds a {@link graph}, whose HEAD, refs and held
+   * shas resolve too); with neither, git cannot answer.
+   */
+  revisions?: Record<string, string | null>;
+  /** `"<before>..<after>"` → what `changesBetween` lists. Omit ⇒ `git-failed`. */
+  changesBetween?: Record<string, FileChange[]>;
   /** Paths changed since any sha. Omit ⇒ no baseline (`git-failed`). */
   changedFiles?: string[];
-  /** Paths dirty against HEAD. Omit ⇒ no usable git (null). */
+  /** Paths dirty against HEAD. Omit ⇒ no usable git (`git-failed`). */
   dirtyFiles?: string[];
-  /** old-path → new-path renames. */
+  /** old-path → new-path renames. Omit ⇒ `git-failed`. */
   renames?: Record<string, string>;
-  /** `"<sha>:<path>"` → file contents for showFileAtSha. */
+  /** `"<sha>:<path>"` → file contents for showFileAtSha; any other read is `git-failed`. */
   filesAtSha?: Record<string, string>;
   /** Tracked file listing; also returned for `untracked` listings. */
   files?: string[];
@@ -234,7 +246,12 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "refsDigest",
   "firstParentHistory",
   "fetchedSince",
+  "resolveCommit",
+  "changesBetween",
   "changedFilesSince",
+  "dirtyFiles",
+  "renamedFilesSince",
+  "showFileAtSha",
 ]);
 
 function timedOutAnswer(method: keyof GitPort): unknown {
@@ -490,17 +507,49 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     async gitVersion() {
       return graphFixture?.gitVersion ? parseGitVersion(graphFixture.gitVersion) : null;
     },
+    async resolveCommit(_cwd, revision) {
+      if (!isRevisionName(revision)) return GIT_FAILED;
+      const listed = fixture.revisions;
+      if (listed && Object.hasOwn(listed, revision)) return answered(listed[revision]);
+      if (!graph) return listed ? answered(null) : GIT_FAILED;
+      if (revision === "HEAD") return answered(graph.head());
+      const refs = graph.refs();
+      for (const ref of [revision, `refs/heads/${revision}`, `refs/remotes/${revision}`]) {
+        const sha = refs.get(ref);
+        if (sha) return answered(sha);
+      }
+      if (!isSha(revision)) return answered(null);
+      const needle = revision.toLowerCase();
+      const matches = [...graph.held().keys()].filter((sha) => sha.startsWith(needle));
+      return answered(matches.length === 1 ? matches[0] : null);
+    },
+    async changesBetween(_cwd, before, after) {
+      if (!isSha(before) || !isSha(after)) return GIT_FAILED;
+      const listed = fixture.changesBetween?.[`${before}..${after}`];
+      return listed
+        ? answered(
+            listed.map((change) => ({
+              ...change,
+              path: toPosixPath(change.path),
+              ...(change.oldPath ? { oldPath: toPosixPath(change.oldPath) } : {}),
+            })),
+          )
+        : GIT_FAILED;
+    },
     async changedFilesSince() {
       return fixture.changedFiles ? answered(new Set(fixture.changedFiles.map(toPosixPath))) : GIT_FAILED;
     },
     async dirtyFiles() {
-      return fixture.dirtyFiles ? fixture.dirtyFiles.map(toPosixPath) : null;
+      return fixture.dirtyFiles ? answered(fixture.dirtyFiles.map(toPosixPath)) : GIT_FAILED;
     },
     async renamedFilesSince() {
-      return fixture.renames ? new Map(Object.entries(fixture.renames)) : null;
+      return fixture.renames ? answered(new Map(Object.entries(fixture.renames))) : GIT_FAILED;
     },
     async showFileAtSha(_cwd, sha, path) {
-      return fixture.filesAtSha?.[`${sha}:${toPosixPath(path)}`] ?? null;
+      const key = `${sha}:${toPosixPath(path)}`;
+      return fixture.filesAtSha && Object.hasOwn(fixture.filesAtSha, key)
+        ? answered(fixture.filesAtSha[key])
+        : GIT_FAILED;
     },
     async listFiles(_cwd, opts) {
       if (!fixture.files) return null;

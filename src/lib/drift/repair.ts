@@ -255,7 +255,8 @@ async function proposeForSymbol(
   let sigHash = ref.signature_hash ?? null;
   if (!bodyHash) {
     const lang = langForPath(ref.path);
-    const original = lang && sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+    const blob = lang && sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+    const original = blob?.ok ? blob.value : null;
     if (original && lang) {
       const resolved = await defaultSymbolResolver(original, lang, ref.symbol).catch(
         () => null,
@@ -361,7 +362,8 @@ async function proposeForLines(
   git: GitPort,
   corpus: CandidateCorpus,
 ): Promise<RepairCandidate[]> {
-  const original = sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+  const blob = sha ? await git.showFileAtSha(cwd, sha, ref.path) : null;
+  const original = blob?.ok ? blob.value : null;
   if (!original) return [];
   const cited = sliceLines(original, ref.lines);
   if (cited === null) return [];
@@ -448,7 +450,7 @@ export async function proposeRepairsForPage(
   // just don't apply, and the file listing falls back to nothing.
   const [renames, projectFiles] = await Promise.all([
     sha
-      ? git.renamedFilesSince(cwd, sha).then((m) => m ?? new Map<string, string>())
+      ? git.renamedFilesSince(cwd, sha).then((m) => (m.ok ? m.value : new Map<string, string>()))
       : Promise.resolve(new Map<string, string>()),
     git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
   ]);

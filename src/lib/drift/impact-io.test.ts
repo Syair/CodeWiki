@@ -18,6 +18,7 @@ import {
   resolveRevision,
   withoutComments,
 } from "./impact-io";
+import { createFakeGit } from "@/test/fake-git";
 import { scratchDir } from "@/test/scratch-dir";
 
 // Spies over the real drift sweep and graph build, so the ceiling test can see
@@ -363,7 +364,7 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
 
   it("reads no symbol, drift verdict or import edge past the changed-file ceiling, and plans the same fallback", async () => {
     const wikiDir = join(dir, ".codewiki");
-    const listed = await changedFiles(dir, before, after, ".codewiki", 2);
+    const listed = await changedFiles(dir, before, after, { wiki: ".codewiki", limit: 2 });
     expect(listed.map((c) => c.path).sort()).toEqual(["gone.ts", "moved.ts", "named.ts", "pool.test.ts", "pool.ts", "settings.json"]);
     expect(listed.every((c) => c.symbols === null)).toBe(true);
 
@@ -393,6 +394,38 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
  * A source root below the repository's top level: References are relative to
  * it, so the diff must be too, and a change outside it is no change of its.
  */
+describe("changedFiles when git cannot answer", () => {
+  const before = "aaaa000";
+  const after = "bbbb000";
+  const AFTER = "export function kept(): number {\n  return 1;\n}\n";
+
+  it("reads a side git could not produce as unknown, never as an empty file", async () => {
+    // Read as empty, the missing `before` would count `kept` as added, and an
+    // added name seeds no dependent: a transient failure would stop expansion.
+    const git = createFakeGit({
+      changesBetween: { [`${before}..${after}`]: [{ status: "modified", path: "lib.ts" }] },
+      filesAtSha: { [`${after}:lib.ts`]: AFTER },
+    });
+
+    expect(await changedFiles("/repo", before, after, { git })).toEqual([
+      { path: "lib.ts", status: "modified", symbols: null },
+    ]);
+  });
+
+  it("refuses to plan from a listing git could not give", async () => {
+    await expect(changedFiles("/repo", before, after, { git: createFakeGit({}) })).rejects.toThrow(
+      "git could not list the changes",
+    );
+  });
+
+  it("tells a name that resolves to no commit apart from git failing", async () => {
+    await expect(resolveRevision("/repo", "main", createFakeGit({ revisions: {} }))).rejects.toThrow(
+      "names no commit",
+    );
+    await expect(resolveRevision("/repo", "main", createFakeGit({}))).rejects.toThrow("git could not resolve");
+  });
+});
+
 describe("changedFiles under a nested source root", { timeout: 30_000 }, () => {
   let dir: string;
   let before: string;

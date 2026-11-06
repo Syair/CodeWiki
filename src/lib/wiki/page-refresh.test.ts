@@ -1875,7 +1875,7 @@ describe("fast batch refresh", () => {
       });
       const dirtyFiles = vi.fn<GitPort["dirtyFiles"]>(async () => {
         await writeFile(join(cwd, "src", "admin.ts"), FAST_FORWARDED_SOURCE, "utf8");
-        return [];
+        return { ok: true, value: [] };
       });
       const slugs = [slug, "admin-flow"];
 

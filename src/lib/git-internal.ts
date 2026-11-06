@@ -30,6 +30,15 @@ export function isSha(sha: string): boolean {
 }
 
 /**
+ * A revision name a person typed (`origin/main`, `HEAD~3`, a sha), allowed
+ * onto argv only behind `--end-of-options`. Anything shaped like an option,
+ * or holding whitespace or NUL, is refused before git sees it.
+ */
+export function isRevisionName(revision: string): boolean {
+  return revision !== "" && !revision.startsWith("-") && !/[\s\0]/.test(revision);
+}
+
+/**
  * A full object name: 40 hex digits (SHA-1) or 64 (SHA-256). The placement
  * primitives take nothing shorter. A stored abbreviation is a value placement
  * has not resolved yet, and git would resolve it against every object in the

@@ -144,7 +144,10 @@ export async function sweepCommand(
     let commit: string;
     let head: string;
     try {
-      [commit, head] = await Promise.all([resolveRevision(target.cwd, since), resolveRevision(target.cwd, "HEAD")]);
+      [commit, head] = await Promise.all([
+        resolveRevision(target.cwd, since, deps.git),
+        resolveRevision(target.cwd, "HEAD", deps.git),
+      ]);
     } catch (err) {
       throw new CliError(`--since: ${err instanceof Error ? err.message : String(err)}`, EXIT.usage);
     }

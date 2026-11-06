@@ -248,15 +248,35 @@ describe("systemGit", () => {
   });
 
   it("renamedFilesSince maps old → new path", async () => {
-    const renames = await systemGit.renamedFilesSince(dir, baseSha);
-    expect(renames?.get("src/util.ts")).toBe("src/helpers.ts");
+    const renames = valueOf(await systemGit.renamedFilesSince(dir, baseSha));
+    expect(renames.get("src/util.ts")).toBe("src/helpers.ts");
   });
 
-  it("showFileAtSha recovers historical contents, null when absent", async () => {
-    expect(await systemGit.showFileAtSha(dir, baseSha, "src/login.ts")).toBe(
-      "export const login = 1;\n",
-    );
-    expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toBeNull();
+  it("showFileAtSha recovers historical contents, and cannot answer for an absent file", async () => {
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/login.ts")).toEqual({
+      ok: true,
+      value: "export const login = 1;\n",
+    });
+    expect(await systemGit.showFileAtSha(dir, baseSha, "src/helpers.ts")).toEqual(FAILED);
+  });
+
+  it("resolveCommit names a commit, tells an unknown name apart, and refuses an option", async () => {
+    expect(await systemGit.resolveCommit(dir, "HEAD")).toEqual({
+      ok: true,
+      value: await git(dir, "rev-parse HEAD"),
+    });
+    expect(await systemGit.resolveCommit(dir, baseSha)).toEqual({ ok: true, value: baseFullSha });
+    expect(await systemGit.resolveCommit(dir, "no-such-branch")).toEqual({ ok: true, value: null });
+    expect(await systemGit.resolveCommit(dir, "--output=x")).toEqual(FAILED);
+    expect(await systemGit.resolveCommit(plainDir, "HEAD")).toEqual(FAILED);
+  });
+
+  it("changesBetween lists each file by status, renames paired", async () => {
+    const head = await git(dir, "rev-parse HEAD");
+    const changes = valueOf(await systemGit.changesBetween(dir, baseSha, head));
+    expect(changes).toContainEqual({ status: "renamed", path: "src/helpers.ts", oldPath: "src/util.ts" });
+    expect(changes).toContainEqual({ status: "modified", path: "src/login.ts" });
+    expect(await systemGit.changesBetween(dir, "HEAD~1", head)).toEqual(FAILED);
   });
 
   it("accepts a full-length sha, not just the abbreviation", async () => {
@@ -276,8 +296,9 @@ describe("systemGit", () => {
     const payload = `--output=${victim}`;
 
     expect(await systemGit.changedFilesSince(dir, payload)).toEqual({ ok: false, cause: "git-failed" });
-    expect(await systemGit.renamedFilesSince(dir, payload)).toBeNull();
-    expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toBeNull();
+    expect(await systemGit.renamedFilesSince(dir, payload)).toEqual(FAILED);
+    expect(await systemGit.showFileAtSha(dir, payload, "src/login.ts")).toEqual(FAILED);
+    expect(await systemGit.changesBetween(dir, payload, baseSha)).toEqual(FAILED);
     expect(existsSync(victim)).toBe(false);
 
     // Neighbouring shapes: an upstream-ref, a pathspec, and an empty value.
@@ -321,7 +342,7 @@ describe("systemGit", () => {
       await git(repo, "mv src/old.ts src/new.ts");
       for (const renames of ["true", "false", "copies"]) {
         await git(repo, `config diff.renames ${renames}`);
-        expect((await systemGit.dirtyFiles(repo))?.sort(), renames).toEqual(["src/new.ts", "src/old.ts"]);
+        expect(valueOf(await systemGit.dirtyFiles(repo)).sort(), renames).toEqual(["src/new.ts", "src/old.ts"]);
       }
     } finally {
       await rm(repo, { recursive: true, force: true });
@@ -2181,12 +2202,12 @@ describe("systemGit path fidelity", () => {
     // path added, both raw.
     const changed = await systemGit.changedFilesSince(repo, baseSha);
     expect(changed).toEqual({ ok: true, value: new Set([cjk, cjkRenamed, spaced]) });
-    expect(await systemGit.dirtyFiles(repo)).toEqual([cjkRenamed]);
+    expect(await systemGit.dirtyFiles(repo)).toEqual({ ok: true, value: [cjkRenamed] });
   });
 
   it("renamedFilesSince maps raw old → new paths", async () => {
     const renames = await systemGit.renamedFilesSince(repo, baseSha);
-    expect(renames?.get(cjk)).toBe(cjkRenamed);
+    expect(renames.ok && renames.value.get(cjk)).toBe(cjkRenamed);
   });
 
   it("listFilesWithShas keys by the raw path and still sees divergence", async () => {

@@ -6,29 +6,23 @@
  * the wiki those sources actually had. Maintaining a separate wiki fixture
  * would reintroduce exactly the skew this avoids.
  *
- * This does not extend {@link GitPort}. That port is deliberately read-only and
- * degrades every failure to `null`; worktree creation mutates the repository
- * and must fail loudly, so it stays here, bounded to the two subcommands it
- * needs, behind the same argv discipline the port uses: `execFile` (no shell),
- * a shape-checked sha, and a timeout.
+ * This does not extend {@link GitPort}. That port is deliberately read-only;
+ * worktree creation mutates the repository and must fail loudly, so it stays
+ * here. It still spawns through the port's one runner ({@link runGit}), so it
+ * gets the same timeout, `GIT_NO_LAZY_FETCH` (ADR-0059) and argv discipline,
+ * and its shas pass the port's shape check ({@link isSha}).
  */
 
-import { execFile as execFileCb } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
 
+import { isSha, runGit } from "@/lib/git";
 import { WIKI_DIR } from "@/lib/wiki/read";
 
-const execFile = promisify(execFileCb);
-
+/** A worktree checkout writes the whole tree, which outlasts a probe's deadline. */
 const TIMEOUT_MS = 60_000;
-const MAX_BUFFER = 16 * 1024 * 1024;
-
-/** Same guard the GitPort applies: hex-only admits no option token. */
-const SHA_PATTERN = /^[0-9a-f]{4,64}$/i;
 
 export class AnchorError extends Error {}
 
@@ -45,20 +39,16 @@ export type Anchor = {
 };
 
 async function git(cwd: string, args: string[]): Promise<string> {
-  try {
-    const { stdout } = await execFile("git", args, {
-      cwd,
-      timeout: TIMEOUT_MS,
-      maxBuffer: MAX_BUFFER,
-      windowsHide: true,
-    });
-    return stdout;
-  } catch (err) {
-    const e = err as { stderr?: string; message?: string };
-    throw new AnchorError(
-      `git ${args[0]} failed: ${(e.stderr || e.message || "unknown error").trim()}`,
-    );
-  }
+  const result = await runGit(cwd, args, { timeoutMs: TIMEOUT_MS });
+  if (result.ok) return result.stdout;
+  const subcommand = args.find((arg, i) => !arg.startsWith("-") && args[i - 1] !== "-c") ?? args[0];
+  const why =
+    result.kind === "timeout"
+      ? `timed out after ${TIMEOUT_MS / 1000}s`
+      : result.kind === "spawn"
+        ? `could not start (${result.code})`
+        : result.stderr.trim() || `exited ${result.code ?? "on a signal"}`;
+  throw new AnchorError(`git ${subcommand} failed: ${why}`);
 }
 
 /**
@@ -69,7 +59,7 @@ async function git(cwd: string, args: string[]): Promise<string> {
  * outlive the process.
  */
 export async function acquireAnchor(repoRoot: string, sha: string): Promise<Anchor> {
-  if (!SHA_PATTERN.test(sha)) {
+  if (!isSha(sha)) {
     throw new AnchorError(
       `anchor "${sha}" is not a hex git object name — refusing to pass it to git`,
     );
@@ -178,7 +168,7 @@ export async function acquireDiffAnchor(
   shaBefore: string,
   shaAfter: string,
 ): Promise<DiffAnchor> {
-  if (!SHA_PATTERN.test(shaBefore)) {
+  if (!isSha(shaBefore)) {
     throw new AnchorError(
       `diff base "${shaBefore}" is not a hex git object name — refusing to pass it to git`,
     );

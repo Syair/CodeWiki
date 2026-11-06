@@ -178,16 +178,18 @@ async function resolveTargets(
 ): Promise<{ ok: true; paths: string[] } | Extract<DriftSweepResult, { ok: false }>> {
   if (input.selection.kind === "dirty") {
     const dirty = await git.dirtyFiles(input.target.cwd);
-    if (dirty === null) {
+    if (!dirty.ok) {
+      const why =
+        dirty.cause === "git-timed-out"
+          ? "git did not answer in time"
+          : `${input.target.cwd} is not a git repository (or git is unavailable)`;
       return {
         ok: false,
         code: "no-git",
-        message:
-          `Cannot determine dirty files: ${input.target.cwd} is not a git repository (or git is unavailable). ` +
-          `Pass explicit paths instead.`,
+        message: `Cannot determine dirty files: ${why}. Pass explicit paths instead.`,
       };
     }
-    return { ok: true, paths: [...new Set(dirty.map(toPosixPath))] };
+    return { ok: true, paths: [...new Set(dirty.value)] };
   }
   if (input.selection.kind !== "citing" || input.selection.paths.length === 0) {
     return { ok: true, paths: [] };

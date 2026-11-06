@@ -926,8 +926,8 @@ function clearVerified(data: Record<string, unknown>): void {
  *   repository's to leave out, so whatever the diff lists is source; an
  *   undecided shape proves nothing.
  *
- * Taken from the shape, never from `relative(cwd, wikiDir)`: `dirtyFiles`
- * prints paths against the top level, which the source root may sit below,
+ * Taken from the shape, never from `relative(cwd, wikiDir)`: the Revalidation
+ * lists dirty paths at the top level, which the source root may sit below,
  * and only the shape says whether the wiki dir belongs to that diff at all.
  */
 function wikiOwnedRoots(shape: DeploymentShape | undefined): string[] {
@@ -1363,7 +1363,10 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     // origin commit are unchanged. The Freshness anchor becomes this one
     // (CONTEXT.md), which is why the Trunk rule still applies.
     const intent = input.intent as Extract<PublicationIntent, { kind: "revalidate" }>;
-    const dirty = await git.dirtyFiles(input.cwd);
+    // Asked at the top level: the attestation speaks for the whole work tree,
+    // and the shape's roots below are relative to it.
+    const top = await git.showToplevel(input.cwd);
+    const dirty = top.ok ? await git.dirtyFiles(top.value) : top;
     // The wiki's own files are not source. Which paths are its own is this
     // write's shape to say: every Revalidation has a placement by now, from
     // its anchor or from Monotone capture over its prior, and without one
@@ -1371,9 +1374,9 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
     // renames (`dirtyFiles`), so a source file moved into the wiki dir still
     // leaves its old path here, and the source reads unclean.
     const wikiRoots = wikiOwnedRoots(anchorPlacement?.facts.shape);
-    const dirtySource = dirty?.filter(
-      (path) => !belowRoot(path, wikiRoots, { foldCase: CASE_INSENSITIVE_FS }),
-    );
+    const dirtySource = dirty.ok
+      ? dirty.value.filter((path) => !belowRoot(path, wikiRoots, { foldCase: CASE_INSENSITIVE_FS }))
+      : undefined;
     split.data.verified_at_sha = anchor!.sha;
     split.data.verified_at = anchor!.at;
     split.data.verified_by = intent.authority;

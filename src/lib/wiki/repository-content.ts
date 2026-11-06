@@ -4,8 +4,9 @@
  * Two identities live here, with deliberately different scopes:
  *
  *   - {@link repositoryContentKey} — *whole-repo* identity. HEAD identifies
- *     every clean tracked file; dirty and untracked files add content digests
- *     so an edit beneath an unchanged commit moves the key. Outline-run
+ *     every clean tracked file; dirty and untracked files below the source
+ *     root (the GitPort's vocabulary) add content digests so an edit beneath
+ *     an unchanged commit moves the key. Outline-run
  *     staleness checks depend on exactly this breadth: any commit anywhere
  *     must move it.
  *   - {@link importGraphContentIdentity} — identity of the import-graph's
@@ -54,14 +55,14 @@ export async function repositoryContentKey(
     git.listFiles(cwd, { untracked: true }),
   ]);
   if (head === null) return null;
-  if (dirty === null) return null;
+  if (!dirty.ok) return null;
   if (tracked === null || visible === null) return null;
   // Matched case-exactly on every platform: a root that misses a path spelled
   // in other case only moves the key, a cache miss, and never hides an edit.
   const excluded = normalizedRoots(options.excludeRoots ?? []);
   const trackedSet = new Set(tracked);
   const changed = new Set([
-    ...dirty,
+    ...dirty.value,
     ...visible.filter((path) => !trackedSet.has(path)),
   ].filter((path) => !belowRoot(path, excluded)));
   const stamps = await Promise.all(

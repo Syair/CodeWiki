@@ -12,11 +12,12 @@
  * provides.
  */
 
-import { execFile as execFileCb } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative } from "node:path";
-import { promisify } from "node:util";
+import { isRevisionName, isSha, systemGit, type GitPort } from "@/lib/git";
+import { toPosixPath } from "@/lib/util/path";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
+import { WIKI_DIR } from "@/lib/wiki/page-location";
 import { IMPORT_GRAPH_LANGS } from "@/lib/wiki/code-graph/imports";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { checkDriftForPaths } from "./affected";
@@ -34,38 +35,28 @@ import {
   type Importer,
 } from "./impact";
 
-const execFile = promisify(execFileCb);
-const SHA = /^[0-9a-f]{4,64}$/i;
-const WIKI_DIR = ".codewiki";
-
-async function git(cwd: string, args: string[]): Promise<string> {
-  const { stdout } = await execFile("git", args, { cwd, maxBuffer: 64 * 1024 * 1024, windowsHide: true });
-  return stdout;
-}
-
-/** A file at a commit; `./` resolves the path from `root`, which may sit below the repository's top level. */
-async function showAt(root: string, sha: string, path: string): Promise<string | null> {
-  try {
-    return await git(root, ["show", `${sha}:./${path}`]);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * A revision name (`origin/main`, `HEAD~3`, a sha) resolved to the full sha
  * of the commit it names. Anything shaped like an option is refused before
- * git sees it.
+ * git sees it, and a name that resolves to no commit is told apart from git
+ * failing to answer.
  */
-export async function resolveRevision(root: string, revision: string): Promise<string> {
-  if (!revision || revision.startsWith("-") || /[\s\0]/.test(revision)) {
-    throw new Error(`"${revision}" is not a revision`);
+export async function resolveRevision(
+  root: string,
+  revision: string,
+  git: GitPort = systemGit,
+): Promise<string> {
+  if (!isRevisionName(revision)) throw new Error(`"${revision}" is not a revision`);
+  const resolved = await git.resolveCommit(root, revision);
+  if (!resolved.ok) {
+    throw new Error(
+      resolved.cause === "git-timed-out"
+        ? `git did not answer in time while resolving "${revision}"`
+        : `git could not resolve "${revision}" (is ${root} in a git repository?)`,
+    );
   }
-  try {
-    return (await git(root, ["rev-parse", "--verify", "--quiet", "--end-of-options", `${revision}^{commit}`])).trim();
-  } catch {
-    throw new Error(`"${revision}" names no commit in this repository`);
-  }
+  if (resolved.value === null) throw new Error(`"${revision}" names no commit in this repository`);
+  return resolved.value;
 }
 
 type Declaration = { hash: string; containers: Set<string> };
@@ -96,7 +87,12 @@ export function withoutComments(text: string, lang: string): string {
   return text.replace(lang === "python" ? PYTHON_LEXEME : C_LIKE_LEXEME, (_match, literal?: string) => literal ?? "");
 }
 
-/** Every declaration's text hash under its name, joined where a name repeats, and what encloses it. */
+/**
+ * Every declaration's text hash under its name, joined where a name repeats,
+ * and what encloses it. `source` is null for a side the file does not exist
+ * on, which declares nothing; null comes back when the file cannot be read
+ * as symbols at all.
+ */
 async function declarations(source: string | null, path: string): Promise<Map<string, Declaration> | null> {
   const lang = langForPath(path);
   if (!lang) return null;
@@ -142,49 +138,52 @@ export function mostSpecific(
 }
 
 /**
- * `git diff --name-status -M` between two revisions, under `root` and with
- * paths relative to it (`--relative`), as References name them, outside the
- * wiki dir `wiki` (relative to `root`). Past `limit` files no file is read:
- * each costs two `git show` calls and two parses, and a plan past
- * `maxChangedFiles` reads no symbol, so every entry comes back with `symbols:
- * null`.
+ * The files that differ between two revisions, under `root` and relative to
+ * it, as References name them ({@link GitPort.changesBetween}), outside the
+ * wiki dir `wiki` (relative to `root`; null when the wiki lies outside it and
+ * so cannot appear in the diff). Past `limit` files no file is read: each
+ * costs two blob reads and two parses, and a plan past `maxChangedFiles`
+ * reads no symbol, so every entry comes back with `symbols: null`.
  */
 export async function changedFiles(
   root: string,
   before: string,
   after: string,
-  wiki: string = WIKI_DIR,
-  limit = Infinity,
+  opts: { wiki?: string | null; limit?: number; git?: GitPort } = {},
 ): Promise<ChangedFile[]> {
-  if (!SHA.test(before) || !SHA.test(after)) throw new Error("impact analysis needs two hex revisions");
-  const fields = (await git(root, ["diff", "--name-status", "-z", "-M", "--relative", before, after])).split("\0");
+  const { wiki = WIKI_DIR, limit = Infinity, git = systemGit } = opts;
+  if (!isSha(before) || !isSha(after)) throw new Error("impact analysis needs two hex revisions");
+  const diff = await git.changesBetween(root, before, after);
+  if (!diff.ok) {
+    throw new Error(
+      diff.cause === "git-timed-out"
+        ? `git did not list the changes between ${before} and ${after} in time`
+        : `git could not list the changes between ${before} and ${after}`,
+    );
+  }
   const listed: Omit<ChangedFile, "symbols">[] = [];
-  for (let i = 0; i < fields.length; ) {
-    const code = fields[i];
-    if (!code) {
-      i += 1;
-      continue;
-    }
-    const renamed = code.startsWith("R") || code.startsWith("C");
-    const oldPath = renamed ? fields[i + 1] : undefined;
-    const path = renamed ? fields[i + 2] : fields[i + 1];
-    i += renamed ? 3 : 2;
-    if (!path || path === wiki || path.startsWith(`${wiki}/`)) continue;
-    const status: ChangedFile["status"] = renamed
-      ? "renamed"
-      : code === "A"
-        ? "added"
-        : code === "D"
-          ? "deleted"
-          : "modified";
+  for (const change of diff.value) {
+    const { path, oldPath } = change;
+    if (wiki !== null && (path === wiki || path.startsWith(`${wiki}/`))) continue;
+    // A copy leaves its source in place, but its content came from there, as a rename's did.
+    const status: ChangedFile["status"] = change.status === "copied" ? "renamed" : change.status;
     listed.push({ path, status, ...(oldPath ? { oldPath } : {}) });
   }
   if (listed.length > limit) return listed.map((entry) => ({ ...entry, symbols: null }));
+  // One side of the change, as symbols. A side the file is absent from
+  // declares nothing; a read git could not answer is not an empty file, since
+  // every declaration would then count as added or removed and a transient
+  // failure would read as a code change.
+  const side = async (absent: boolean, sha: string, path: string) => {
+    if (absent) return declarations(null, path);
+    const blob = await git.showFileAtSha(root, sha, path);
+    return blob.ok ? declarations(blob.value, path) : null;
+  };
   const out: ChangedFile[] = [];
   for (const { path, status, oldPath } of listed) {
     const [then, now] = await Promise.all([
-      declarations(status === "added" ? null : await showAt(root, before, oldPath ?? path), oldPath ?? path),
-      declarations(status === "deleted" ? null : await showAt(root, after, path), path),
+      side(status === "added", before, oldPath ?? path),
+      side(status === "deleted", after, path),
     ]);
     let symbols: ChangedFile["symbols"] = null;
     if (then && now) {
@@ -273,18 +272,17 @@ export async function gatherImpactInput(input: {
   before: string;
   after: string;
   maxChangedFiles?: number;
+  git?: GitPort;
 }): Promise<ImpactInput> {
-  const { root, wikiDir } = input;
+  const { root, wikiDir, git = systemGit } = input;
   // The wiki dir, as a path under root; outside root it cannot appear in the diff.
-  const wiki = relative(root, wikiDir).split("\\").join("/");
+  const wiki = toPosixPath(relative(root, wikiDir));
   const limit = input.maxChangedFiles ?? Infinity;
-  const changes = await changedFiles(
-    root,
-    input.before,
-    input.after,
-    wiki && !wiki.startsWith("..") && !isAbsolute(wiki) ? wiki : WIKI_DIR,
+  const changes = await changedFiles(root, input.before, input.after, {
+    wiki: wiki && !wiki.startsWith("..") && !isAbsolute(wiki) ? wiki : null,
     limit,
-  );
+    git,
+  });
   const changedPaths = [...new Set(changes.flatMap((c) => (c.oldPath ? [c.path, c.oldPath] : [c.path])))];
 
   const loaded = await loadWikiPages(wikiDir);
@@ -302,7 +300,7 @@ export async function gatherImpactInput(input: {
       outsideGraph: [],
     };
   }
-  const drift = changedPaths.length ? await checkDriftForPaths({ cwd: root, wikiDir }, changedPaths) : null;
+  const drift = changedPaths.length ? await checkDriftForPaths({ cwd: root, wikiDir }, changedPaths, { git }) : null;
   const directBySlug = new Map<string, DirectState>(
     drift?.ok ? drift.pages.map((page) => [page.slug, page.state]) : [],
   );
@@ -353,7 +351,7 @@ export async function gatherImpactInput(input: {
   let importers: Map<string, Importer[]> | null;
   let outsideGraph: string[] = [];
   try {
-    const graph = await loadImportGraph({ cwd: root, wikiDir: null });
+    const graph = await loadImportGraph({ cwd: root, wikiDir: null, git });
     // Edges come only from files in a language whose imports the graph
     // resolves, and point only at its nodes: anything else has no importer
     // the graph could name.
@@ -450,8 +448,9 @@ export async function planBetween(
   before: string,
   after: string,
   policy?: Partial<ImpactPolicy>,
+  git: GitPort = systemGit,
 ): Promise<ImpactPlan> {
   const { maxChangedFiles } = resolveImpactPolicy(policy);
-  const input = await gatherImpactInput({ root: target.cwd, wikiDir: target.wikiDir, before, after, maxChangedFiles });
+  const input = await gatherImpactInput({ root: target.cwd, wikiDir: target.wikiDir, before, after, maxChangedFiles, git });
   return planImpact({ revision: { before, after }, ...input, ...(policy ? { policy } : {}) });
 }

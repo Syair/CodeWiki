@@ -95,7 +95,7 @@ describe("clean cited paths from a source root below the top level", { timeout: 
     await writeFile(join(cwd, "src", "auth.ts"), EDITED, "utf8");
     // The premise: git's own diff names it against the top level.
     expect((await scratchGit(cwd, "diff", "--name-only", "HEAD")).trim()).toBe("pkg/src/auth.ts");
-    expect(await systemGit.dirtyFiles(cwd)).toEqual(["pkg/src/auth.ts"]);
+    expect(await systemGit.dirtyFiles(cwd)).toEqual({ ok: true, value: ["src/auth.ts"] });
 
     const reading = await readSourceCleanliness(systemGit, cwd);
     expect(reading && [...reading.dirty]).toEqual(["src/auth.ts"]);

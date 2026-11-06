@@ -17,12 +17,12 @@
  *     on git 2.45 and later a partial clone's missing object is an error
  *     rather than a network read. Older git ignores the variable, which is why
  *     callers gate historical reads on the clone's filter and version as well;
- *   - a failure reads one of two ways. The long-standing calls degrade to
+ *   - a failure reads one of two ways. A few long-standing calls degrade to
  *     `null` on any git failure (not a repo, unknown sha, timeout), and
- *     callers map `null` to their own domain default. The placement primitives
- *     answer a {@link GitAnswer} instead, because a walk that ran out of time
- *     and one git refused lead to different verdicts: a repository too large
- *     to answer in bounds must never read as "absent";
+ *     callers map `null` to their own domain default. Every other call
+ *     answers a {@link GitAnswer}, because a walk that ran out of time and one
+ *     git refused lead to different verdicts, and neither is an empty answer:
+ *     a repository too large to answer in bounds must never read as "absent";
  *   - a hung git (network FS, lock contention) must never pin a request:
  *     every call carries a timeout;
  *   - args pass as discrete argv elements (`execFile`, no shell), so shas and
@@ -31,8 +31,16 @@
  *     is shape-checked here before it can become argv (see {@link isSha}), and
  *     the placement primitives take only full shas git itself printed
  *     ({@link isFullSha});
- *   - returned paths are repo-relative posix, matching how frontmatter
- *     References and the routing map store them.
+ *   - one path vocabulary: every path the port takes or answers is relative
+ *     to `cwd`, the source root, in posix spelling, which is how `ls-files`
+ *     prints paths and how frontmatter References and the routing map store
+ *     them. Diffs run under `--relative` and blob reads name `<sha>:./<path>`,
+ *     so a source root below the repository's top level (a monorepo's
+ *     package) compares like with like, and what lies outside it is not
+ *     listed. A caller that needs the whole work tree asks at its top level
+ *     ({@link GitPort.showToplevel}). The one exception is
+ *     {@link TrunkCommit.files}, which the Lag walk reads against the top
+ *     level.
  */
 
 import { execFile as execFileCb } from "node:child_process";
@@ -50,6 +58,7 @@ import {
   isBranchName,
   isFullRefname,
   isFullSha,
+  isRevisionName,
   isSha,
   pinsAreFull,
   recordsTrackedFetch,
@@ -69,6 +78,8 @@ import {
 export {
   isBranchName,
   isFullSha,
+  isRevisionName,
+  isSha,
   TRUNK_REMOTE_ENV,
   type GitAnswer,
   type GitCause,
@@ -157,6 +168,7 @@ export async function runGit(
       timeout: opts.timeoutMs ?? TIMEOUT_MS,
       maxBuffer: opts.maxBuffer ?? MAX_BUFFER,
       env: spawnEnv(),
+      windowsHide: true,
     });
     return { ok: true, stdout };
   } catch (err) {
@@ -567,9 +579,22 @@ export interface GitPort {
   /** The git binary's version, read once per process; null when unreadable. */
   gitVersion(): Promise<GitVersion | null>;
   /**
-   * Repo-relative posix paths changed between `sha` and the working tree
-   * (committed + staged + unstaged all count). Unanswered when git refused
-   * the baseline or ran out of time, which Drift words apart (design P7).
+   * The commit a revision name (`origin/main`, `HEAD~3`, a sha) names, as a
+   * full sha; null when it names none in this repository. Unanswered when
+   * git could not say, or the name is shaped like an option
+   * ({@link isRevisionName}).
+   */
+  resolveCommit(cwd: string, revision: string): Promise<GitAnswer<string | null>>;
+  /**
+   * Every file that differs between two commits, with renames paired
+   * (`--name-status -M`). Rename detection compares blob contents, and a
+   * clone missing a blob fails rather than fetching it (ADR-0059).
+   */
+  changesBetween(cwd: string, before: string, after: string): Promise<GitAnswer<FileChange[]>>;
+  /**
+   * Paths changed between `sha` and the working tree (committed + staged +
+   * unstaged all count). Unanswered when git refused the baseline or ran out
+   * of time, which Drift words apart (design P7).
    *
    * `--no-renames`: rename detection compares blob contents, which a blobless
    * clone would have to fetch, and a rename then lists its old path as well
@@ -578,8 +603,9 @@ export interface GitPort {
    */
   changedFilesSince(cwd: string, sha: string): Promise<GitAnswer<Set<string>>>;
   /**
-   * Repo-relative posix paths dirty against HEAD (staged + unstaged, the
-   * "what did I just touch" set for drift repair); null on any git failure.
+   * Paths dirty against HEAD (staged + unstaged, the "what did I just touch"
+   * set for drift repair). Asked at the top level, this is the whole work
+   * tree's.
    *
    * `--no-renames`, as {@link changedFilesSince}: git's default rename
    * detection prints a staged rename as its new path alone, which hides the
@@ -588,27 +614,23 @@ export interface GitPort {
    * dir would vanish from the Revalidation's clean check once that check
    * leaves the wiki's own paths out (ADR-0039, `verified_source_clean`). Both
    * sides are listed, whatever the user's `diff.renames`.
-   *
-   * Paths are against the repository's top level, from wherever `cwd` sits
-   * in it. With `relative`, git's `--relative` instead lists only the paths
-   * below `cwd`, against `cwd`: the vocabulary `ls-files` ({@link listFiles})
-   * and every cited path share, so a source root below the top level
-   * compares like with like (ADR-0059, clean cited paths).
    */
-  dirtyFiles(cwd: string, opts?: { relative?: boolean }): Promise<string[] | null>;
+  dirtyFiles(cwd: string): Promise<GitAnswer<string[]>>;
   /**
-   * old-path → new-path renames between `sha` and the working tree; null on
-   * failure. Rename detection reads historical blobs, so callers pass only a
-   * placed sha (`placedSha`), and only where the clone may read blobs without
-   * a lazy fetch (`facts.history.blobs`).
+   * old-path → new-path renames between `sha` and the working tree. Rename
+   * detection reads historical blobs, so callers pass only a placed sha
+   * (`placedSha`), and only where the clone may read blobs without a lazy
+   * fetch (`facts.history.blobs`).
    */
-  renamedFilesSince(cwd: string, sha: string): Promise<Map<string, string> | null>;
+  renamedFilesSince(cwd: string, sha: string): Promise<GitAnswer<Map<string, string>>>;
   /**
-   * File contents as of `sha`; null when git can't produce them. A historical
-   * blob read: callers pass only a placed sha (`placedSha`), and only where
+   * File contents as of `sha`. Unanswered when git cannot produce them,
+   * including when `sha` holds no such file: git exits alike for that and for
+   * an object it lacks. A historical blob read: callers pass only a placed
+   * sha (`placedSha`) or one git itself printed, and only where
    * `facts.history.blobs` allows it.
    */
-  showFileAtSha(cwd: string, sha: string, path: string): Promise<string | null>;
+  showFileAtSha(cwd: string, sha: string, path: string): Promise<GitAnswer<string>>;
   /**
    * Repo file listing (posix): tracked files, plus untracked-but-not-ignored
    * ones when `untracked` is set. As `ls-files` prints them, only the files
@@ -789,9 +811,56 @@ export type TrunkCommit = {
   sha: string;
   /** Commit timestamp, epoch milliseconds. */
   committedAt: number;
-  /** Repo-relative posix paths this commit touched. */
+  /** Posix paths this commit touched, relative to the repository's top level. */
   files: string[];
 };
+
+/** One file two commits disagree about ({@link GitPort.changesBetween}). */
+export type FileChange = {
+  /** Git's status letter, named; a type change or anything rarer reads as `modified`. */
+  status: "added" | "deleted" | "modified" | "renamed" | "copied";
+  /** The file's path after the change. */
+  path: string;
+  /** For a rename or a copy, the path it came from. */
+  oldPath?: string;
+};
+
+const NAME_STATUS: Record<string, FileChange["status"]> = {
+  A: "added",
+  D: "deleted",
+  R: "renamed",
+  C: "copied",
+};
+
+/**
+ * A `diff --name-status -z` listing. The status and each path are separate
+ * NUL-terminated records: `M\0path\0` for one-path statuses, `R<score>\0old\0
+ * new\0` for renames and copies, so the stream is walked by status rather
+ * than by line.
+ */
+function parseNameStatus(stdout: string): FileChange[] {
+  const records = splitNul(stdout);
+  const changes: FileChange[] = [];
+  for (let i = 0; i < records.length; ) {
+    const code = records[i];
+    const twoPaths = /^[RC]\d*$/.test(code);
+    const first = records[i + 1];
+    const second = records[i + 2];
+    i += twoPaths ? 3 : 2;
+    if (twoPaths) {
+      if (first && second) {
+        changes.push({
+          status: NAME_STATUS[code[0]],
+          path: toPosixPath(second),
+          oldPath: toPosixPath(first),
+        });
+      }
+    } else if (first) {
+      changes.push({ status: NAME_STATUS[code[0]] ?? "modified", path: toPosixPath(first) });
+    }
+  }
+  return changes;
+}
 
 /**
  * Newline-separated paths. Only for output produced under
@@ -1141,56 +1210,89 @@ export const systemGit: GitPort = {
     return readGitVersion();
   },
 
+  async resolveCommit(cwd, revision) {
+    if (!isRevisionName(revision)) return GIT_FAILED;
+    const result = await runGit(cwd, [
+      "rev-parse",
+      "--verify",
+      "--quiet",
+      "--end-of-options",
+      `${revision}^{commit}`,
+    ]);
+    // `--verify --quiet` exits 1, silently, for a name that resolves to no
+    // commit; 128 (no repository) and a timeout are git failing.
+    if (!result.ok) {
+      return result.kind === "exit" && result.code === 1 ? answered(null) : unanswered(result);
+    }
+    const sha = result.stdout.trim().toLowerCase();
+    return isFullSha(sha) ? answered(sha) : GIT_FAILED;
+  },
+
+  async changesBetween(cwd, before, after) {
+    if (!isSha(before) || !isSha(after)) return GIT_FAILED;
+    const result = await runHistoryGit(cwd, [
+      "diff",
+      "--relative",
+      "--name-status",
+      "-z",
+      "-M",
+      before,
+      after,
+    ]);
+    if (!result.ok) return unanswered(result);
+    return answered(parseNameStatus(result.stdout));
+  },
+
   async changedFilesSince(cwd, sha) {
     if (!isSha(sha)) return GIT_FAILED;
-    const result = await runHistoryGit(cwd, ["diff", "--name-only", "-z", "--no-renames", sha]);
+    const result = await runHistoryGit(cwd, [
+      "diff",
+      "--relative",
+      "--name-only",
+      "-z",
+      "--no-renames",
+      sha,
+    ]);
     if (!result.ok) return unanswered(result);
     return answered(new Set(splitNul(result.stdout).map(toPosixPath)));
   },
 
-  async dirtyFiles(cwd, opts) {
-    const out = await run(cwd, [
+  async dirtyFiles(cwd) {
+    const result = await runGit(cwd, [
       "diff",
-      ...(opts?.relative ? ["--relative"] : []),
+      "--relative",
       "--name-only",
       "-z",
       "--no-renames",
       "HEAD",
     ]);
-    return out === null ? null : splitNul(out).map(toPosixPath);
+    if (!result.ok) return unanswered(result);
+    return answered(splitNul(result.stdout).map(toPosixPath));
   },
 
   async renamedFilesSince(cwd, sha) {
-    if (!isSha(sha)) return null;
-    const renamed = await runHistoryGit(cwd, [
+    if (!isSha(sha)) return GIT_FAILED;
+    const result = await runHistoryGit(cwd, [
       "diff",
+      "--relative",
       "--name-status",
       "-z",
       "--find-renames",
       sha,
     ]);
-    if (!renamed.ok) return null;
-    const out = renamed.stdout;
-    // Under `-z` the status and each path are separate NUL-terminated records:
-    // `M\0path\0` for one-path statuses, `R<score>\0old\0new\0` for renames
-    // (and `C` copies), so the stream is walked by status rather than by line.
-    const map = new Map<string, string>();
-    const records = splitNul(out);
-    for (let i = 0; i < records.length; ) {
-      const status = records[i];
-      const twoPaths = /^[RC]\d*$/.test(status);
-      if (/^R\d*$/.test(status) && records[i + 1] && records[i + 2]) {
-        map.set(toPosixPath(records[i + 1]), toPosixPath(records[i + 2]));
-      }
-      i += twoPaths ? 3 : 2;
+    if (!result.ok) return unanswered(result);
+    const renames = new Map<string, string>();
+    for (const change of parseNameStatus(result.stdout)) {
+      if (change.status === "renamed" && change.oldPath) renames.set(change.oldPath, change.path);
     }
-    return map;
+    return answered(renames);
   },
 
   async showFileAtSha(cwd, sha, path) {
-    if (!isSha(sha)) return null;
-    const blob = await runHistoryGit(cwd, ["show", `${sha}:${toPosixPath(path)}`]);
-    return blob.ok ? blob.stdout : null;
+    if (!isSha(sha)) return GIT_FAILED;
+    // `./` resolves the path from `cwd`, not from the top level.
+    const result = await runHistoryGit(cwd, ["show", `${sha}:./${toPosixPath(path)}`]);
+    return result.ok ? answered(result.stdout) : unanswered(result);
   },
 
   async listFiles(cwd, opts) {
