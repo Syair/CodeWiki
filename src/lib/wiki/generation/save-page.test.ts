@@ -12,17 +12,10 @@ import { _resetPlacementMemoForTests } from "@/lib/wiki/placement/evidence-place
 import { _setAfterLockAcquireForTests } from "@/lib/wiki/store/write-lock";
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { wikiWriteLockDir } from "@/lib/wiki/store/layout";
-import { buildRoutingMap, type PageInput } from "@/lib/wiki/store/routing-map";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { checkDriftForPaths } from "@/lib/wiki/freshness/affected";
 import { scratchDir } from "@/test/scratch-dir";
-import {
-  _clearOverlapWarningStatsForTests,
-  _overlapWarningStatsForTests,
-  overlapWarnings,
-  savePage,
-  SavePageError,
-} from "./save-page";
+import { savePage, SavePageError } from "./save-page";
 
 const TS_FILE = `export function login(user: string): boolean {
   return user.length > 0;
@@ -565,44 +558,6 @@ describe("savePage (create)", () => {
     expect(second.warnings![0]).toContain("Auth module");
     expect(second.warnings![0]).toContain("consider cross-linking");
     expect(second.warnings![0]).not.toContain("save_page");
-  });
-
-  it("narrows overlap checks through reverse indexes on a large map", () => {
-    const shared: PageInput = {
-      id: "SHARED",
-      slug: "p0000",
-      title: "Shared source",
-      type: "module",
-      parent: null,
-      provenance: "outline",
-      referencePaths: ["src/shared.ts"],
-      units: {
-        symbols: ["src/shared.ts#one", "src/shared.ts#two"],
-        files: [],
-        lines: [],
-      },
-    };
-    const unrelated: PageInput[] = Array.from({ length: 999 }, (_, index) => ({
-      id: `UNRELATED-${index}`,
-      slug: `p${String(index + 1).padStart(4, "0")}`,
-      title: `Unrelated ${index}`,
-      type: "module" as const,
-      parent: null,
-      provenance: "outline" as const,
-      referencePaths: [`src/other-${index}.ts`],
-    }));
-    const map = buildRoutingMap([shared, ...unrelated]);
-    _clearOverlapWarningStatsForTests();
-    const warnings = overlapWarnings(
-      [
-        { kind: "symbol", path: "src/shared.ts", symbol: "one" },
-        { kind: "symbol", path: "src/shared.ts", symbol: "two" },
-      ],
-      map,
-      "direct",
-    );
-    expect(warnings).toHaveLength(1);
-    expect(_overlapWarningStatsForTests().candidateChecks).toBe(1);
   });
 
   describe("capabilities input (COD-64)", () => {

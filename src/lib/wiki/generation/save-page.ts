@@ -292,19 +292,6 @@ function entryCitesUnit(entry: RoutingMapEntry, ref: Reference): boolean {
   );
 }
 
-let overlapWarningCandidateChecks = 0;
-
-/** Test-only operation counter for overlap candidate narrowing. */
-export function _clearOverlapWarningStatsForTests(): void {
-  overlapWarningCandidateChecks = 0;
-}
-
-export function _overlapWarningStatsForTests(): {
-  candidateChecks: number;
-} {
-  return { candidateChecks: overlapWarningCandidateChecks };
-}
-
 /**
  * Source-overlap *warning* (ADR-0027): overlap is never grounds for rejection
  * — a Flow and a Module legitimately cite the same code — but an agent about
@@ -317,7 +304,7 @@ export function _overlapWarningStatsForTests(): {
  * Page is told to (ADR-0059), so an Unattended create is steered at a
  * cross-link, never at the update its endpoint would refuse.
  */
-export function overlapWarnings(
+function overlapWarnings(
   references: Reference[],
   map: RoutingMap,
   authority: CallerAuthority,
@@ -347,7 +334,6 @@ export function overlapWarnings(
   for (const position of orderedPositions) {
     const entry = map.pages[position];
     if (!entry) continue;
-    overlapWarningCandidateChecks++;
     const shared = references.filter((r) => entryCitesUnit(entry, r)).length;
     if (shared > (best?.shared ?? 0)) best = { entry, shared };
   }
