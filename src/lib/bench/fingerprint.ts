@@ -74,12 +74,21 @@ export function digestValue(value: unknown): string {
   return createHash("sha256").update(json).digest("hex").slice(0, DIGEST_CHARS);
 }
 
+/** A qa case's annotation, which describes the question rather than changing it. */
+const ANNOTATION_FIELDS = ["kind", "difficulty", "reason"] as const;
+
 /**
  * The environment-side identity of a manifest: anchor sha, every case's gold,
- * and each diff case's sha pair, in one field.
+ * and each diff case's sha pair, in one field. A case's annotation is left
+ * out, so labelling a question's kind does not sever its result history.
  */
 export function digestManifest(manifest: BenchManifest): string {
-  return digestValue(manifest);
+  const cases = manifest.cases.map((c) => {
+    const copy: Record<string, unknown> = { ...c };
+    for (const field of ANNOTATION_FIELDS) delete copy[field];
+    return copy;
+  });
+  return digestValue({ ...manifest, cases });
 }
 
 /**

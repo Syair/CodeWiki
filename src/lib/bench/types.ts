@@ -61,9 +61,25 @@ type CaseBase = {
   sets: BenchCaseSet[];
 };
 
+/**
+ * What a question asks for (COD-208): where something lives, what a named
+ * symbol does, or how a behaviour plays out. Routing never reads it; it
+ * classifies the question text on its own. Analyses slice by it.
+ */
+export const QA_KINDS = ["locate", "symbol", "behavior"] as const;
+export type QaKind = (typeof QA_KINDS)[number];
+
 export type QaCase = CaseBase & {
   workflow: "qa";
   question: string;
+  /**
+   * The annotation: the question's kind and difficulty, and the
+   * adjudicator's reason for its gold. Not part of the run's identity
+   * (`digestManifest` leaves them out); no run or scorer reads them.
+   */
+  kind?: QaKind;
+  difficulty?: string;
+  reason?: string;
   gold: {
     /**
      * Ask is wiki-scoped (ADR-0052): its five tools read Pages and nothing

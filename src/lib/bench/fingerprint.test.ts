@@ -117,6 +117,26 @@ describe("digestManifest", () => {
     expect(digestManifest(manifest)).not.toBe(digestManifest(edited));
   });
 
+  it("leaves out a qa case's annotation, which describes the question without changing it", () => {
+    const qa: BenchManifest = {
+      ...manifest,
+      cases: [
+        {
+          id: "qa-example",
+          workflow: "qa",
+          sets: ["blessed"],
+          question: "Where?",
+          gold: { pages: { required: ["PAGE_A"], acceptable: [] } },
+        },
+      ],
+    };
+    const annotated: BenchManifest = {
+      ...qa,
+      cases: [{ ...qa.cases[0], kind: "locate", difficulty: "single-page", reason: "Only Page." } as BenchManifest["cases"][number]],
+    };
+    expect(digestManifest(annotated)).toBe(digestManifest(qa));
+  });
+
   it("is stable for the same manifest", () => {
     expect(digestManifest(manifest)).toBe(digestManifest({ ...manifest }));
   });
