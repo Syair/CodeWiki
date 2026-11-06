@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { writePage } from "@/test/page-file";
 import { resolveSlug } from "./write";
-import { slugify } from "@/lib/wiki/page/slug";
+import { MAX_SLUG_LENGTH, slugify } from "@/lib/wiki/page/slug";
 import { WIKI_DIR } from "./layout";
 import { isValidSlug } from "./read";
 import { scratchDir } from "@/test/scratch-dir";
@@ -20,6 +20,16 @@ describe("slugify", () => {
 
   it("falls back to 'page' when nothing survives", () => {
     expect(slugify("???")).toBe("page");
+  });
+
+  it("keeps a long title's slug short enough to stage as a file", () => {
+    // The claim stages `<slug>.mdx.<uuid>.tmp` and atomicReplace adds another
+    // `.<uuid>.tmp`: ~86 bytes on top of the slug, under a 255-byte name limit.
+    const slug = slugify(`${"Evidence placement and Monotone capture ".repeat(8)}end`);
+    expect(slug.length).toBeLessThanOrEqual(MAX_SLUG_LENGTH);
+    expect(slug.length + 86).toBeLessThan(255);
+    expect(slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    expect(slug.startsWith("evidence-placement-and-monotone-capture-")).toBe(true);
   });
 });
 
