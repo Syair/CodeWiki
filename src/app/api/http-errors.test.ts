@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { z } from "zod";
-import { handle, HttpError, jsonError, toResponse } from "@/app/api/http-errors";
+import { handle, HttpError, jsonError } from "@/app/api/http-errors";
 import { CONFIRM_FROM_THE_PAGE_THEN_RERUN } from "@/lib/wiki/placement/checkout-refusal";
 import { PageRevisionConflict, StructuralRefusal } from "@/lib/wiki/publication/publication-errors";
 
@@ -12,9 +12,15 @@ const Action = z.discriminatedUnion("op", [
   }),
 ]);
 
-describe("toResponse", () => {
+/** What a route answers when its body throws `err`. */
+const answerFor = (err: unknown): Promise<Response> =>
+  handle(async () => {
+    throw err;
+  });
+
+describe("handle's answer to a thrown error", () => {
   it("keeps an HttpError's status and message", async () => {
-    const res = toResponse(new HttpError(409, "No current project"));
+    const res = await answerFor(new HttpError(409, "No current project"));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({ error: "No current project" });
   });
@@ -26,7 +32,7 @@ describe("toResponse", () => {
     const err = Action.safeParse({ op: "hide", pageId: "p1", reason: "stale" }).error;
     expect(err).toBeDefined();
 
-    const res = toResponse(err);
+    const res = await answerFor(err);
     expect(res.status).toBe(400);
     const body = (await res.json()) as { error: string; issues: string[] };
     expect(body.error).toBe("Invalid request body");
@@ -41,7 +47,7 @@ describe("toResponse", () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const secret = "ENOENT: open 'C:\\Users\\someone\\secret-repo\\.env'";
 
-    const res = toResponse(new Error(secret));
+    const res = await answerFor(new Error(secret));
 
     expect(res.status).toBe(500);
     const body = (await res.json()) as { error: string; ref: string };
@@ -64,7 +70,7 @@ describe("toResponse", () => {
       code: "evidence-missing",
       errors: ["keep: This Page holds evidence the code repository's clone does not have."],
     });
-    const res = toResponse(refused);
+    const res = await answerFor(refused);
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       error:
@@ -72,7 +78,7 @@ describe("toResponse", () => {
         CONFIRM_FROM_THE_PAGE_THEN_RERUN,
     });
 
-    const moved = toResponse(new PageRevisionConflict("keep"));
+    const moved = await answerFor(new PageRevisionConflict("keep"));
     expect(moved.status).toBe(409);
     expect(((await moved.json()) as { error: string }).error).toContain(
       'Page "keep" changed on disk after this write read it',
@@ -82,7 +88,7 @@ describe("toResponse", () => {
   it("still returns an authored HttpError message verbatim", async () => {
     // The redaction above must not swallow the messages routes deliberately
     // write for the caller — that is what HttpError is for.
-    const res = toResponse(new HttpError(409, "A wiki generation is in progress"));
+    const res = await answerFor(new HttpError(409, "A wiki generation is in progress"));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
       error: "A wiki generation is in progress",

@@ -1,29 +1,45 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { BodyHit } from "@/lib/wiki/search/body-search";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mkdir, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { scratchDir } from "@/test/scratch-dir";
+import { writePage } from "@/test/page-file";
 
-const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
-const search = vi.hoisted(() => ({ pageBodyHits: vi.fn() }));
+/**
+ * The route over a real wiki dir. Only the project lookup is stubbed (it
+ * reads the machine-local registry); an empty `wikiDir` stands for "no
+ * project registered", which the real lookup answers with a 409.
+ */
+const state = vi.hoisted(() => ({ cwd: "", wikiDir: "" }));
 
-vi.mock("@/app/api/preamble", () => ({
-  requireProjectTarget: target.requireProjectTarget,
-}));
-
-vi.mock("@/lib/wiki/search/body-search", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/search/body-search")>()),
-  pageBodyHits: search.pageBodyHits,
-}));
+vi.mock("@/app/api/preamble", async () => {
+  const { HttpError } = await import("@/app/api/http-errors");
+  return {
+    requireProjectTarget: async () => {
+      if (!state.wikiDir) throw new HttpError(409, "No current project");
+      return { cwd: state.cwd, wikiDir: state.wikiDir };
+    },
+  };
+});
 
 const { GET, MAX_BODY_RESULTS } = await import("./route");
 const { MAX_BODY_QUERY_CHARS } = await import("@/lib/wiki/search/body-search");
 
-const hit = (slug: string): BodyHit => ({
-  id: slug.toUpperCase(),
-  slug,
-  pageTitle: slug,
-  heading: "Section",
-  passage: "…a matching passage…",
-  missing: [],
-});
+function page(slug: string, prose: string): string {
+  return [
+    "---",
+    `id: ${slug.toUpperCase().replace(/-/g, "_")}`,
+    `title: ${slug}`,
+    "type: module",
+    "generated_at_sha: abc1234",
+    "references: []",
+    "---",
+    "",
+    "## Section",
+    "",
+    prose,
+    "",
+  ].join("\n");
+}
 
 const get = (query: string, headers: Record<string, string> = {}) =>
   new Request(
@@ -31,58 +47,85 @@ const get = (query: string, headers: Record<string, string> = {}) =>
     { headers },
   );
 
-beforeEach(() => {
-  vi.clearAllMocks();
-  target.requireProjectTarget.mockResolvedValue({
-    cwd: "/repo",
-    wikiDir: "/repo/.codewiki",
+async function hitsFor(query: string): Promise<{ slug: string; heading: string | null }[]> {
+  const res = await GET(get(query));
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { hits: { slug: string; heading: string | null }[] }).hits;
+}
+
+beforeEach(async () => {
+  state.cwd = await scratchDir("search-body-route-");
+  state.wikiDir = join(state.cwd, ".codewiki");
+  await mkdir(state.wikiDir, { recursive: true });
+  await writePage("repair-flow", page("repair-flow", "A drift repair rewrites the stale anchor."), {
+    wikiDir: state.wikiDir,
   });
-  search.pageBodyHits.mockResolvedValue([hit("drift"), hit("lag")]);
+  await writePage("lag-accounting", page("lag-accounting", "Lag counts trunk commits since the anchor."), {
+    wikiDir: state.wikiDir,
+  });
+});
+
+afterEach(async () => {
+  await rm(state.cwd, { recursive: true, force: true });
+  state.cwd = "";
+  state.wikiDir = "";
 });
 
 describe("GET /api/search-body", () => {
-  it("returns ranked hits for a query", async () => {
-    const res = await GET(get("drift repair"));
-    expect(res.status).toBe(200);
-    await expect(res.json()).resolves.toEqual({ hits: [hit("drift"), hit("lag")] });
-    expect(search.pageBodyHits).toHaveBeenCalledWith(
-      "/repo/.codewiki",
-      "drift repair",
-      { limit: MAX_BODY_RESULTS },
-    );
+  it("answers a query with the Pages whose prose matches it", async () => {
+    expect(await hitsFor("drift repair")).toEqual([
+      expect.objectContaining({ slug: "repair-flow", heading: "Section" }),
+    ]);
   });
 
-  it("answers a blank query without touching the wiki", async () => {
+  it("answers a blank query without resolving a project", async () => {
+    state.wikiDir = "";
+
     const res = await GET(get("   "));
+
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ hits: [] });
-    expect(target.requireProjectTarget).not.toHaveBeenCalled();
-    expect(search.pageBodyHits).not.toHaveBeenCalled();
+    // The same lookup a real query needs is a 409 here.
+    expect((await GET(get("drift"))).status).toBe(409);
   });
 
-  it("truncates an over-long query before it reaches the matcher", async () => {
-    await GET(get("x".repeat(MAX_BODY_QUERY_CHARS + 50)));
-    expect(search.pageBodyHits).toHaveBeenCalledWith(
-      "/repo/.codewiki",
-      "x".repeat(MAX_BODY_QUERY_CHARS),
-      { limit: MAX_BODY_RESULTS },
-    );
+  it("caps the hits one query answers with", async () => {
+    for (let i = 0; i < MAX_BODY_RESULTS + 2; i++) {
+      await writePage(`anchor-${i}`, page(`anchor-${i}`, "Every one of these names the anchor."), {
+        wikiDir: state.wikiDir,
+      });
+    }
+
+    expect(await hitsFor("anchor")).toHaveLength(MAX_BODY_RESULTS);
+  });
+
+  it("matches an over-long query on its first MAX_BODY_QUERY_CHARS characters", async () => {
+    // Every token must match, so a token past the cap that matched nothing
+    // would empty the result if it still counted.
+    const query = `drift${" ".repeat(MAX_BODY_QUERY_CHARS)}nowhere-in-the-wiki`;
+
+    expect((await hitsFor(query)).map((hit) => hit.slug)).toEqual(["repair-flow"]);
   });
 
   it("revalidates an unchanged result as 304", async () => {
     const first = await GET(get("drift"));
     const etag = first.headers.get("ETag");
-    expect(etag).toBeTruthy();
+    expect(etag).toMatch(/^".+"$/);
 
     const second = await GET(get("drift", { "if-none-match": etag! }));
     expect(second.status).toBe(304);
     expect(second.headers.get("ETag")).toBe(etag);
   });
 
-  it("gives a different result a different ETag", async () => {
-    const first = await GET(get("drift"));
-    search.pageBodyHits.mockResolvedValue([hit("coverage")]);
-    const second = await GET(get("coverage"));
-    expect(second.headers.get("ETag")).not.toBe(first.headers.get("ETag"));
+  it("re-ships a query once a Page written since changes its answer", async () => {
+    const etag = (await GET(get("anchor"))).headers.get("ETag")!;
+    await writePage("anchor-new", page("anchor-new", "A new anchor page."), {
+      wikiDir: state.wikiDir,
+    });
+
+    const res = await GET(get("anchor", { "if-none-match": etag }));
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get("ETag")).not.toBe(etag);
   });
 });

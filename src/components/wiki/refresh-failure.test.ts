@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_REFUSAL_CODES,
-  CONFIRM_FROM_THE_PAGE,
   type CheckoutRefusalCode,
   type CheckoutRemedyRefusal,
 } from "@/lib/wiki/placement/checkout-refusal";
@@ -39,52 +38,47 @@ function refusalFor(code: CheckoutRefusalCode): CheckoutRemedyRefusal {
   };
 }
 
-/** The reader's words for a Checkout refusal: its own message, plus where to confirm. */
-function readerWords(refusal: CheckoutRemedyRefusal): string {
-  return refusal.code === "evidence-missing"
-    ? `${refusal.message} ${CONFIRM_FROM_THE_PAGE}`
-    : refusal.message;
-}
+/** Both reader wordings, so each rule below is held by refresh and Revalidation alike. */
+const WORDINGS = [
+  ["refresh", refreshFailureMessage],
+  ["Revalidation", revalidationFailureMessage],
+] as const;
 
-describe("Checkout refusal wording", () => {
+describe.each(WORDINGS)("the reader's %s failure wording", (_name, words) => {
   it.each(CHECKOUT_REFUSAL_CODES)(
-    "words %s in the refusal's own message, never as a missing Page",
+    "words a %s refusal in its own message, never as a missing Page",
     (code) => {
       const refusal = refusalFor(code);
-      const words = revalidationFailureMessage({
-        status: "needs-checkout-remedy",
-        slug: "auth",
-        ...refusal,
-      });
+      const worded = words({ status: "needs-checkout-remedy", slug: "auth", ...refusal });
 
-      expect(words.startsWith(refusal.message)).toBe(true);
-      expect(words).not.toMatch(/not found/i);
+      expect(worded.startsWith(refusal.message)).toBe(true);
+      expect(worded).not.toMatch(/not found/i);
     },
   );
 
-  it("says where missing evidence is confirmed, and only for evidence-missing", () => {
+  it("points missing evidence at the Page's freshness dialog, and nothing else there", () => {
     // A batch or a dashboard row sends no confirmation (ADR-0059); the Page's
-    // freshness dialog does, so the words point there.
-    const words = (code: CheckoutRefusalCode) =>
-      refreshFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusalFor(code) });
-    expect(words("evidence-missing")).toBe(
-      `${refusalFor("evidence-missing").message} ${CONFIRM_FROM_THE_PAGE}`,
+    // freshness dialog does, so the reader's words point there.
+    const worded = (code: CheckoutRefusalCode) =>
+      words({ status: "needs-checkout-remedy", slug: "auth", ...refusalFor(code) });
+
+    expect(worded("evidence-missing")).toBe(
+      `${refusalFor("evidence-missing").message} Open the Page to confirm: its freshness dialog takes the confirmation.`,
     );
-    expect(words("checkout-behind")).toBe(refusalFor("checkout-behind").message);
-    expect(words("shallow-history")).toBe(refusalFor("shallow-history").message);
+    expect(worded("checkout-behind")).toBe(refusalFor("checkout-behind").message);
+    expect(worded("shallow-history")).toBe(refusalFor("shallow-history").message);
+  });
+
+  it("shows a request that never got an answer in the transport's own words", () => {
+    expect(words({ status: "transport-error", message: "The server could not be reached." })).toBe(
+      "The server could not be reached.",
+    );
   });
 });
 
 describe("revalidationFailureMessage", () => {
   it("shows a Monotone capture refusal in its own words, never as a missing Page (ADR-0059)", () => {
     expect(revalidationFailureMessage(behind)).toBe(behind.message);
-  });
-
-  it.each(CHECKOUT_REFUSAL_CODES)("words a %s Revalidation refusal per code", (code) => {
-    const refusal = refusalFor(code);
-    expect(
-      revalidationFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusal }),
-    ).toBe(readerWords(refusal));
   });
 
   it("words a forbidden Revalidation as the caller's authority, not as a missing Page", () => {
@@ -99,18 +93,5 @@ describe("revalidationFailureMessage", () => {
     expect(revalidationFailureMessage({ status: "not-found", slug: "gone" })).toBe(
       'Page "gone" was not found.',
     );
-  });
-});
-
-describe("refreshFailureMessage", () => {
-  it("shows a Checkout remedy refusal in its own words", () => {
-    expect(refreshFailureMessage(behind)).toBe(behind.message);
-  });
-
-  it.each(CHECKOUT_REFUSAL_CODES)("words a %s refresh refusal per code", (code) => {
-    const refusal = refusalFor(code);
-    const words = refreshFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusal });
-    expect(words).toBe(readerWords(refusal));
-    expect(words).not.toMatch(/not found/i);
   });
 });

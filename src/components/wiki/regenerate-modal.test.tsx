@@ -1,8 +1,9 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
-import { INITIAL_GEN_PROGRESS, type GenProgress } from "@/lib/wiki/generation/gen-events";
+import { INITIAL_GEN_PROGRESS } from "@/lib/wiki/generation/gen-events";
+import type { GenRunSnapshot } from "@/lib/wiki/generation/gen-run-snapshot";
 import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
@@ -13,17 +14,50 @@ const refreshClient = vi.hoisted(() => ({
   runPageRevalidation: vi.fn(),
 }));
 /**
- * The generation hook's state, set per case: a rebuild's refusal reaches the
- * dialog as the run's progress, and a confirmation leaves as a new run.
+ * The generation run route, at the network boundary: the dialog drives the
+ * real generation hook, so a rebuild's refusal reaches it as the run's
+ * progress and a confirmation leaves as a new run's request body. Each POST
+ * answers with the next snapshot queued; a read finds no run in flight.
  */
-const generation = vi.hoisted(() => ({
-  progress: { phase: "idle" } as unknown,
-  run: vi.fn<(request: unknown) => Promise<unknown>>(async () => ({
-    ok: false,
-    cancelled: true,
-    message: "",
-  })),
+const generationRoute = vi.hoisted(() => ({
+  answers: [] as unknown[],
+  starts: [] as Record<string, unknown>[],
 }));
+
+function stubGenerationRoute() {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (!url.startsWith("/api/generate/run")) throw new Error(`unexpected fetch: ${url}`);
+      if (init?.method === "POST") {
+        generationRoute.starts.push(JSON.parse(String(init.body)) as Record<string, unknown>);
+        const answer = generationRoute.answers.shift();
+        if (!answer) throw new Error("no generation run answer queued");
+        return Response.json(answer, { status: 202 });
+      }
+      return Response.json({ run: null });
+    }),
+  );
+}
+
+/** A rebuild of this dialog's Page that ended refused, as the run store reports it. */
+function refusedRebuild(refusal: CheckoutRemedyRefusal): GenRunSnapshot {
+  const at = "2026-09-22T00:00:00.000Z";
+  return {
+    id: `run-${generationRoute.starts.length}`,
+    projectPath: "/repo",
+    phase: "error",
+    agent: { id: "codex", model: null, effort: null },
+    startedAt: at,
+    updatedAt: at,
+    lastActivityAt: at,
+    heartbeatAt: at,
+    error: refusal.message,
+    target: { topic: "Auth", type: null, overwriteSlug: "auth", reformat: false, provenance: null },
+    progress: { ...INITIAL_GEN_PROGRESS, phase: "error", errorMessage: refusal.message, refusal },
+  };
+}
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({
@@ -45,17 +79,6 @@ vi.mock("./use-agents", async (importOriginal) => ({
     loadError: null,
   }),
 }));
-vi.mock("./use-generation", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./use-generation")>()),
-  useGeneration: () => ({
-    progress: generation.progress,
-    running: false,
-    target: null,
-    run: generation.run,
-    cancel: () => {},
-    reset: () => {},
-  }),
-}));
 vi.mock("./agent-model-control", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./agent-model-control")>()),
   AgentModelField: () => <p>Agent picker</p>,
@@ -64,10 +87,16 @@ vi.mock("./agent-model-control", async (importOriginal) => ({
 import { RegenerateModal } from "./regenerate-modal";
 import { stubVerdict } from "@/test/stub-verdict";
 
+beforeEach(() => {
+  generationRoute.answers.length = 0;
+  generationRoute.starts.length = 0;
+  stubGenerationRoute();
+});
+
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
-  generation.progress = { phase: "idle" };
+  vi.unstubAllGlobals();
 });
 
 /** Every action: what a caller with no verdict permits. */
@@ -621,34 +650,28 @@ describe("RegenerateModal under fetch then confirm", () => {
   });
 
   it("confirms a rebuild by starting a regeneration that carries the refusal's values and readAt", async () => {
-    const refused = (answer: CheckoutRemedyRefusal): GenProgress => ({
-      ...INITIAL_GEN_PROGRESS,
-      phase: "error",
-      errorMessage: answer.message,
-      refusal: answer,
-    });
-    generation.progress = refused(first);
-    const view = renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
+    generationRoute.answers.push(refusedRebuild(first), refusedRebuild(second), refusedRebuild(second));
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
     const user = userEvent.setup();
 
-    expect(within(step()).getByText(first.message)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "Rebuild…" }));
+    expect(within(await screen.findByRole("region", { name: "Missing-evidence confirmation" })).getByText(first.message)).toBeVisible();
     // The refusal is the step, not a failed run to try again.
     expect(screen.queryByRole("button", { name: "Try rebuild again" })).toBeNull();
-    await user.click(screen.getByRole("button", { name: confirmLabel }));
-    expect(generation.run).toHaveBeenCalledTimes(1);
-    expect(generation.run.mock.calls[0]).toStrictEqual([
-      {
-        agent: { agentId: "codex", model: "", effort: "" },
-        overwriteSlug: "auth",
-        confirmation: { shas: values, readAt: first.readAt },
-      },
-    ]);
+    expect(generationRoute.starts[0]).toMatchObject({ agentId: "codex", overwriteSlug: "auth" });
+    expect(generationRoute.starts[0]).not.toHaveProperty("confirmation");
 
-    generation.progress = refused(second);
-    view.rerender();
-    expect(within(step()).getByText(second.message)).toBeVisible();
     await user.click(screen.getByRole("button", { name: confirmLabel }));
-    expect(generation.run.mock.calls[1][0]).toMatchObject({
+    expect(generationRoute.starts[1]).toMatchObject({
+      agentId: "codex",
+      overwriteSlug: "auth",
+      confirmation: { shas: values, readAt: first.readAt },
+    });
+
+    // A second refusal replaces the first, read time and all.
+    expect(await within(step()).findByText(second.message)).toBeVisible();
+    await user.click(screen.getByRole("button", { name: confirmLabel }));
+    expect(generationRoute.starts[2]).toMatchObject({
       overwriteSlug: "auth",
       confirmation: { shas: values, readAt: second.readAt },
     });
@@ -701,17 +724,16 @@ describe("RegenerateModal under fetch then confirm", () => {
     expect(screen.queryByText(/was not found/)).toBeNull();
   });
 
-  it("offers no retry for a rebuild refused for the checkout's sake", () => {
+  it("offers no retry for a rebuild refused for the checkout's sake", async () => {
     const message = "This Page holds evidence newer than 0123456789ab. Pull main. Nothing was written.";
-    generation.progress = {
-      ...INITIAL_GEN_PROGRESS,
-      phase: "error",
-      errorMessage: message,
-      refusal: { code: "checkout-behind", remedy: "pull", values: ["c0ffee1"], readAt: null, message },
-    } satisfies GenProgress;
+    generationRoute.answers.push(
+      refusedRebuild({ code: "checkout-behind", remedy: "pull", values: ["c0ffee1"], readAt: null, message }),
+    );
     renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
 
-    expect(screen.getByText(message)).toBeVisible();
+    await userEvent.setup().click(screen.getByRole("button", { name: "Rebuild…" }));
+
+    expect(await screen.findByText(message)).toBeVisible();
     expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
     expect(screen.queryByRole("button", { name: "Try rebuild again" })).toBeNull();
   });

@@ -82,8 +82,8 @@ describe("GET /api/consolidate", () => {
     const res = await GET();
     const body = (await res.json()) as { status: unknown; proposal: unknown };
 
-    expect(body.status).toBeDefined();
-    expect(body.proposal).toBeDefined();
+    expect(body.status).toMatchObject({ currentCount: 0, baseline: null });
+    expect(body.proposal).toMatchObject({ merges: [], reparents: [] });
   });
 
   it("keeps content and project metadata on the resolved target after a switch", async () => {

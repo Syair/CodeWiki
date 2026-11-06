@@ -5,14 +5,17 @@ import {
   unpackSearchIndex,
 } from "@/lib/wiki/search/search-payload";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
 const index = vi.hoisted(() => ({ buildSearchIndex: vi.fn() }));
 
-vi.mock("@/lib/wiki/store/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/store/target")>()),
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+// The route resolves its project through the machine-local registry; stubbed
+// so these cases never read or bootstrap the registry in the user's home.
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: async () => ({ cwd: "/repo", wikiDir: "/repo/.codewiki" }),
 }));
 
+// The corpus is stubbed: what is under test is the route's bounding of
+// whatever corpus it is handed, which a real wiki of 30,000 rows would only
+// make slow.
 vi.mock("@/lib/wiki/search/search-index", () => ({
   buildSearchIndex: index.buildSearchIndex,
 }));
@@ -40,7 +43,6 @@ const get = (headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  target.resolveAppWikiTarget.mockResolvedValue({ cwd: "/repo", wikiDir: "/repo/.codewiki" });
   index.buildSearchIndex.mockResolvedValue([page(1), page(2), reference(1)]);
 });
 
