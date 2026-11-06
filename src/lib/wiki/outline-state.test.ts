@@ -27,7 +27,6 @@ import {
   updatePlanningProgress,
   heartbeatPlanningProgress,
   startPlanningHeartbeat,
-  stopPlanningHeartbeat,
   type BatchPageState,
 } from "./outline-state";
 
@@ -48,7 +47,6 @@ describe("outline-state store", () => {
   afterEach(() => {
     clearOutlineStates();
     resetOutlineStateRetention();
-    stopPlanningHeartbeat(P);
     vi.useRealTimers();
   });
 

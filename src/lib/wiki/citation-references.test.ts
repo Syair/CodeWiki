@@ -3,7 +3,11 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
-import { canonicalizePageReferences, codeWrappedCitationErrors } from "./citation-references";
+import {
+  canonicalizePageReferences,
+  codeWrappedCitationErrors,
+  deriveReferences,
+} from "./citation-references";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("codeWrappedCitationErrors", () => {
@@ -167,5 +171,63 @@ describe("canonicalizePageReferences", () => {
     expect(result.source).toContain('<Citation path="src/Auth.ts" />');
     expect(result.source).toContain('<Citation path="SRC/auth.ts" />');
     expect(result.source).toContain('<Citation path="src\\\\AUTH.ts" />');
+  });
+});
+
+describe("deriveReferences", () => {
+  it("derives symbol, lines, and file kinds from Citation tags", () => {
+    const body = [
+      'Start at <Citation path="src/auth.ts" symbol="login" />, config at',
+      '<Citation path="src/config.ts" lines={[3, 9]} />, docs in',
+      '<Citation path="README.md" />.',
+    ].join("\n");
+    const { references, errors } = deriveReferences(body);
+    expect(errors).toEqual([]);
+    expect(references).toEqual([
+      { kind: "symbol", path: "src/auth.ts", symbol: "login" },
+      { kind: "lines", path: "src/config.ts", lines: [3, 9] },
+      { kind: "file", path: "README.md" },
+    ]);
+  });
+
+  it("dedupes identical citation units", () => {
+    const body =
+      '<Citation path="src/auth.ts" symbol="login" /> and again ' +
+      '<Citation path="src/auth.ts" symbol="login" />';
+    const { references } = deriveReferences(body);
+    expect(references).toHaveLength(1);
+  });
+
+  it("ignores citations inside code fences and inline code", () => {
+    const body = [
+      "```tsx",
+      '<Citation path="example/fake.ts" symbol="nope" />',
+      "```",
+      'Inline `<Citation path="also/fake.ts" />` too.',
+      '<Citation path="src/auth.ts" symbol="login" />',
+    ].join("\n");
+    const { references, errors } = deriveReferences(body);
+    expect(errors).toEqual([]);
+    expect(references).toEqual([
+      { kind: "symbol", path: "src/auth.ts", symbol: "login" },
+    ]);
+  });
+
+  it("rejects a missing or expression-valued path", () => {
+    expect(deriveReferences("<Citation symbol=\"x\" />").errors[0]).toContain(
+      'missing required "path"',
+    );
+    expect(deriveReferences("<Citation path={p} />").errors[0]).toContain(
+      "string literal",
+    );
+  });
+
+  it("rejects symbol+lines together and malformed lines", () => {
+    const both = deriveReferences(
+      '<Citation path="a.ts" symbol="x" lines={[1, 2]} />',
+    );
+    expect(both.errors[0]).toContain("not both");
+    const bad = deriveReferences('<Citation path="a.ts" lines="1-2" />');
+    expect(bad.errors[0]).toContain("two-number array");
   });
 });

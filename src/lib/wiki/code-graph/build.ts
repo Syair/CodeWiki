@@ -36,9 +36,6 @@ export type ClusterArtifact = {
   areas: Area[];
 };
 
-export { CLUSTERS_FILE } from "@/lib/wiki/layout";
-// The File universe walk moved to the canonical acquisition Module (COD-197).
-
 export type CodeGraphBuildOptions = PartitionOptions &
   ModuleResolutionOptions & {
     /** Maximum concurrent bounded source read/extraction tasks for the cold graph. */

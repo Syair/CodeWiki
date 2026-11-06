@@ -20,8 +20,6 @@ import { cache } from "react";
 import { loadWikiPages } from "@/lib/wiki/wiki-pages";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 
-export type { LoadedPage } from "@/lib/wiki/wiki-pages";
-
 /** Request-scoped `loadWikiPages` — one disk read per render (app/RSC only). */
 export const loadWikiPagesCached = cache(loadWikiPages);
 

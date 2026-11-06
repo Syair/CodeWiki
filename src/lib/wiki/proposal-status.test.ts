@@ -10,7 +10,6 @@ import {
   applyTransition,
   BACKLOG_STATUSES,
   canApply,
-  mayInvokeAgent,
   TRANSITIONS,
   type ProposalBacklogStatus,
   type ProposalTransition,
@@ -83,7 +82,6 @@ describe("what the illegal cells protect", () => {
   it("lets nothing reach an Agent that was not approved first", () => {
     const reachesAgent = BACKLOG_STATUSES.filter((status) => canApply(status, "start"));
     expect(reachesAgent).toEqual(["approved"]);
-    expect(BACKLOG_STATUSES.filter(mayInvokeAgent)).toEqual(["approved", "generating"]);
   });
 
   it("lets a runner report only on an entry it claimed", () => {

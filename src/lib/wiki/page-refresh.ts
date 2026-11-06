@@ -99,12 +99,6 @@ import {
   type RefreshTiming,
 } from "./refresh-timing";
 
-// Re-exported: these are part of this seam's published surface, and callers
-// (route handlers, the MCP adapter, tests) should not have to know which
-// collaborator holds them.
-export type { AnchoredEdit } from "./refresh-proposal";
-export { extractGroupedRefreshProposals } from "./refresh-proposal";
-export { MAX_GROUPED_REFRESH_PAGES } from "./refresh-prompt";
 
 /**
  * The **Run anchor**: the one Trunk commit a refresh run resolved before its

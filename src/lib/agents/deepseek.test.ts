@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentTraceEvent } from "./agent";
-import { createDeepSeekAgent, MAX_TOOL_ROUNDS } from "./deepseek";
+import { createDeepSeekAgent } from "./deepseek";
+import { DEFAULT_RUNTIME_POLICY } from "./runtime/policy";
 import { AGENTS } from "@/lib/agents/catalog";
 import { repositoryToolSet } from "./repository-tools";
+
+const MAX_TOOL_ROUNDS = DEFAULT_RUNTIME_POLICY.maxToolRounds;
 
 /** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
 const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;

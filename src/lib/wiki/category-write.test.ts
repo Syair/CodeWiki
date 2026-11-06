@@ -12,7 +12,7 @@ import { loadPageDocs } from "./wiki-pages";
 import { pageInputsFromDisk, buildRoutingMap } from "./routing-map";
 import { roleOf } from "./schema";
 import { validateForest, type ForestNode } from "./categories";
-import { applyCategoryPlan, applyRebalance } from "./category-write";
+import { applyRebalance } from "./category-write";
 import { scratchDir } from "@/test/scratch-dir";
 import { holdWikiLock, pastPlainWriteWait } from "@/test/hold-wiki-lock";
 
@@ -63,7 +63,14 @@ const areaPage = (id: string, title: string, refs: string[]) =>
  */
 let testGit: GitPort;
 
-describe("applyCategoryPlan (structural write, ADR-0032)", () => {
+/** A fresh seed: a rebalance with no existing Category to reuse or dissolve. */
+function seedCategories(
+  input: Omit<Parameters<typeof applyRebalance>[0], "matches" | "dissolved">,
+) {
+  return applyRebalance({ ...input, matches: input.plan.categories.map(() => null), dissolved: [] });
+}
+
+describe("Category seed (structural write, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -80,7 +87,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   });
 
   it("mints a reference-less category page and re-parents its areas", async () => {
-    const { created } = await applyCategoryPlan({
+    const { created } = await seedCategories({
       wikiDir,
       cwd: root,
       authority: "human",
@@ -118,7 +125,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     // corpus that writer is changing.
     const release = await holdWikiLock(wikiDir);
     let settled = false;
-    const applying = applyCategoryPlan({
+    const applying = seedCategories({
       wikiDir,
       cwd: root,
       authority: "human",
@@ -136,7 +143,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
   });
 
   it("produces a forest that passes the invariants", async () => {
-    await applyCategoryPlan({
+    await seedCategories({
       wikiDir,
       cwd: root,
       authority: "human",
@@ -165,10 +172,10 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     const plan = {
       categories: [{ title: "Coverage", purpose: "Coverage.", pageIds: ["ID_A", "ID_B"] }],
     };
-    await applyCategoryPlan({ wikiDir, cwd: root, authority: "unattended", git: testGit, plan });
+    await seedCategories({ wikiDir, cwd: root, authority: "unattended", git: testGit, plan });
     await expect(access(join(wikiDir, "policy.json"))).rejects.toMatchObject({ code: "ENOENT" });
 
-    await applyCategoryPlan({
+    await seedCategories({
       wikiDir,
       cwd: root,
       authority: "human",
@@ -200,7 +207,7 @@ describe("applyCategoryPlan (structural write, ADR-0032)", () => {
     await writeFile(join(wikiDir, "security.mdx"), handWritten, "utf8");
     expect((await loadPageDocs(wikiDir)).some((doc) => doc.slug === "security")).toBe(false);
 
-    const { created } = await applyCategoryPlan({
+    const { created } = await seedCategories({
       wikiDir,
       cwd: root,
       authority: "human",

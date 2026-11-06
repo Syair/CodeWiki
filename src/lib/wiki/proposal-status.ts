@@ -123,12 +123,3 @@ export function applyTransition(
 ): ProposalBacklogStatus | null {
   return canApply(from, transition) ? TRANSITIONS[transition].to : null;
 }
-
-/**
- * Whether an entry in this status may hold Agent capacity (ADR-0038's "may
- * invoke an Agent?" column). `approved` is the only status a run may pick up,
- * and `generating` the only one that is already holding capacity.
- */
-export function mayInvokeAgent(status: ProposalBacklogStatus): boolean {
-  return status === "approved" || status === "generating";
-}

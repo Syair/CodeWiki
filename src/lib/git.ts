@@ -84,7 +84,6 @@ export {
   type GitAnswer,
   type GitCause,
   type GitRun,
-  type TrackingRefResolution,
 } from "./git-internal";
 
 const execFile = promisify(execFileCb);

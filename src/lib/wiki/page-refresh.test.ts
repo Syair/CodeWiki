@@ -9,7 +9,6 @@ import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
   DEFAULT_REFRESH_GROUP_CONCURRENCY,
-  extractGroupedRefreshProposals,
   refreshGroupConcurrency,
   refreshPage,
   refreshPages,
@@ -17,6 +16,7 @@ import {
   type RefreshPageResult,
   type RefreshPagesOptions,
 } from "./page-refresh";
+import { extractGroupedRefreshProposals } from "./refresh-proposal";
 import { stampingGit, type StampingGitOptions } from "@/test/stamping-git";
 import { commitWikiBatch, type CommitWikiBatch } from "./batch-commit";
 import { REFRESH_FORBIDDEN } from "./caller-authority";

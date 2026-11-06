@@ -50,11 +50,6 @@ export function emptyUsage(): TokenUsage {
   return { planning: emptyBucket(), generation: emptyBucket() };
 }
 
-/** Prompt + output: the headline number for a bucket. */
-export function bucketTotal(b: TokenBucket): number {
-  return b.promptTokens + b.outputTokens;
-}
-
 /** Fold one Agent call's exact or estimated usage into a bucket, in place. */
 export function recordCall(
   bucket: TokenBucket,

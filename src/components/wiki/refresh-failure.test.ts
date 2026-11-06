@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_REFUSAL_CODES,
+  CONFIRM_FROM_THE_PAGE,
   type CheckoutRefusalCode,
   type CheckoutRemedyRefusal,
 } from "@/lib/wiki/checkout-refusal";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import type { CheckoutRemedy } from "@/lib/wiki/placement-summary";
 import {
-  CONFIRM_FROM_THE_PAGE,
-  checkoutRefusalMessage,
   refreshFailureMessage,
   revalidationFailureMessage,
 } from "./refresh-failure";
@@ -40,12 +39,23 @@ function refusalFor(code: CheckoutRefusalCode): CheckoutRemedyRefusal {
   };
 }
 
-describe("checkoutRefusalMessage", () => {
+/** The reader's words for a Checkout refusal: its own message, plus where to confirm. */
+function readerWords(refusal: CheckoutRemedyRefusal): string {
+  return refusal.code === "evidence-missing"
+    ? `${refusal.message} ${CONFIRM_FROM_THE_PAGE}`
+    : refusal.message;
+}
+
+describe("Checkout refusal wording", () => {
   it.each(CHECKOUT_REFUSAL_CODES)(
     "words %s in the refusal's own message, never as a missing Page",
     (code) => {
       const refusal = refusalFor(code);
-      const words = checkoutRefusalMessage(refusal);
+      const words = revalidationFailureMessage({
+        status: "needs-checkout-remedy",
+        slug: "auth",
+        ...refusal,
+      });
 
       expect(words.startsWith(refusal.message)).toBe(true);
       expect(words).not.toMatch(/not found/i);
@@ -55,15 +65,13 @@ describe("checkoutRefusalMessage", () => {
   it("says where missing evidence is confirmed, and only for evidence-missing", () => {
     // A batch or a dashboard row sends no confirmation (ADR-0059); the Page's
     // freshness dialog does, so the words point there.
-    expect(checkoutRefusalMessage(refusalFor("evidence-missing"))).toBe(
+    const words = (code: CheckoutRefusalCode) =>
+      refreshFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusalFor(code) });
+    expect(words("evidence-missing")).toBe(
       `${refusalFor("evidence-missing").message} ${CONFIRM_FROM_THE_PAGE}`,
     );
-    expect(checkoutRefusalMessage(refusalFor("checkout-behind"))).toBe(
-      refusalFor("checkout-behind").message,
-    );
-    expect(checkoutRefusalMessage(refusalFor("shallow-history"))).toBe(
-      refusalFor("shallow-history").message,
-    );
+    expect(words("checkout-behind")).toBe(refusalFor("checkout-behind").message);
+    expect(words("shallow-history")).toBe(refusalFor("shallow-history").message);
   });
 });
 
@@ -76,7 +84,7 @@ describe("revalidationFailureMessage", () => {
     const refusal = refusalFor(code);
     expect(
       revalidationFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusal }),
-    ).toBe(checkoutRefusalMessage(refusal));
+    ).toBe(readerWords(refusal));
   });
 
   it("words a forbidden Revalidation as the caller's authority, not as a missing Page", () => {
@@ -102,7 +110,7 @@ describe("refreshFailureMessage", () => {
   it.each(CHECKOUT_REFUSAL_CODES)("words a %s refresh refusal per code", (code) => {
     const refusal = refusalFor(code);
     const words = refreshFailureMessage({ status: "needs-checkout-remedy", slug: "auth", ...refusal });
-    expect(words).toBe(checkoutRefusalMessage(refusal));
+    expect(words).toBe(readerWords(refusal));
     expect(words).not.toMatch(/not found/i);
   });
 });

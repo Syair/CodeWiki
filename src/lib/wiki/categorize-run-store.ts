@@ -24,9 +24,7 @@ import type { RebalanceResult } from "./category-service";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import { createRunStore, type RunContext } from "./run-store";
-import type { RunPhase, RunSnapshot } from "./run-model";
-
-export type CategorizeRunPhase = RunPhase;
+import type { RunSnapshot } from "./run-model";
 
 /** The rebalance as the UI consumes it: only the successful shapes. */
 export type CategorizeRunResult = Extract<RebalanceResult, { ok: true }>;

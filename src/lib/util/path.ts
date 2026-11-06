@@ -27,7 +27,6 @@ export {
   pathIdentity,
   samePath,
 } from "../../../bin/path-identity.mjs";
-export type { PathCaseOptions } from "../../../bin/path-identity.mjs";
 
 /**
  * Repository-relative roots in posix spelling, without a leading `./` or a

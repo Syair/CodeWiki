@@ -6,13 +6,13 @@ import { createFakeGit } from "@/test/fake-git";
 import { buildRoutingMap, type PageInput } from "./routing-map";
 import {
   _clearCoverageGraphSnapshots,
-  _clearCoverageGraphCache,
   buildCoverageGraph,
   createCoverageGraphSnapshot,
   computeCoverage,
   getCoverageGraphSnapshot,
 } from "./coverage";
 import { readImportGraphArtifact } from "./import-graph-cache";
+import { _clearImportGraphCache } from "./code-graph/graph-source";
 import { buildImportEdges, type ImportEdge } from "./code-graph/imports";
 import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
@@ -356,7 +356,7 @@ describe("buildCoverageGraph import-graph memo", () => {
     );
 
   beforeEach(async () => {
-    _clearCoverageGraphCache();
+    _clearImportGraphCache();
     dir = await scratchDir("codewiki-coverage-memo-");
     await mkdir(join(dir, "src"), { recursive: true });
     await mkdir(join(dir, WIKI_DIR), { recursive: true });
@@ -365,7 +365,7 @@ describe("buildCoverageGraph import-graph memo", () => {
     target = { cwd: dir, wikiDir: join(dir, WIKI_DIR) };
   });
   afterEach(async () => {
-    _clearCoverageGraphCache();
+    _clearImportGraphCache();
     await rm(dir, { recursive: true, force: true });
   });
 
@@ -375,7 +375,7 @@ describe("buildCoverageGraph import-graph memo", () => {
     // Rewrite the source behind git's back. Git still reports the same HEAD and
     // an empty dirty set, i.e. "nothing changed". Clearing process state proves
     // the persisted cache avoids a new repository walk after a server restart.
-    _clearCoverageGraphCache();
+    _clearImportGraphCache();
     await writeSource(false);
     expect((await buildCoverageGraph(target, { git: git() })).edges).toHaveLength(1);
   });
@@ -386,7 +386,7 @@ describe("buildCoverageGraph import-graph memo", () => {
     // The dogfooding loop: commit `.codewiki/**`, HEAD rotates, no node
     // changed. Rewrite the source behind git's back and clear process state so
     // a rebuild would betray itself with zero edges.
-    _clearCoverageGraphCache();
+    _clearImportGraphCache();
     await writeSource(false);
     const after = await buildCoverageGraph(target, { git: git({ headSha: "sha2" }) });
     expect(after.edges).toHaveLength(1);

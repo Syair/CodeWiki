@@ -38,8 +38,6 @@ import {
 } from "@/lib/fs/cross-process-lock";
 import { wikiWriteLockDir } from "./layout";
 
-export type { LockResult };
-
 /**
  * Today's holders are Publication transactions and structural commits: they
  * read, recapture evidence, write and rebuild the Routing map, which takes

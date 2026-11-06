@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdir, writeFile, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
-import { newPageId, isValidPageId } from "./id";
+import { newPageId } from "./id";
+import { isValidPageId } from "./id-format";
 import { scratchDir } from "@/test/scratch-dir";
 
 /**

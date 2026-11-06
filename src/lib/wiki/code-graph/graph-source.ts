@@ -33,7 +33,6 @@ import {
   buildImportEdges,
   loadModuleResolutionConfig,
   readImportSourceFile,
-  type ImportEdge,
   type ModuleResolutionOptions,
 } from "./imports";
 import {
@@ -276,5 +275,3 @@ export async function loadImportGraph(
 
   return pending;
 }
-
-export type { ImportEdge };

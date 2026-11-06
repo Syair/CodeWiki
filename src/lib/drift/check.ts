@@ -80,7 +80,7 @@ import {
 // has exactly one entry point, `checkPageDrift`, which derives the coarse policy
 // from the Page's Role. A surface that rolled its own refs up separately could
 // disagree with it again.
-export type { NotCompared, RefDrift, RefStatus };
+export type { RefDrift, RefStatus };
 
 export type DriftReport = {
   state: RefStatus;

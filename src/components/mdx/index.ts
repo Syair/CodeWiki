@@ -21,17 +21,8 @@ import { Tab, Tabs } from "./Tabs";
 import { WorkedExample } from "./WorkedExample";
 import type { MdxProps } from "./props";
 
-export { AtAGlance } from "./AtAGlance";
-export { Citation, type CitationRef, CitationProvider } from "./Citation";
-export { CodeEmbed } from "./CodeEmbed";
-export { CrossLink, CrossLinkProvider } from "./CrossLink";
-export { DataShape } from "./DataShape";
-export { Mermaid } from "./Mermaid";
-export { Note } from "./Note";
-export { Screenshot, ScreenshotAnnotation, type Annotation } from "./Screenshot";
-export { Step, StepList } from "./Step";
-export { Tab, Tabs } from "./Tabs";
-export { WorkedExample } from "./WorkedExample";
+export { type CitationRef, CitationProvider } from "./Citation";
+export { CrossLinkProvider } from "./CrossLink";
 
 type VocabularyRenderers = {
   readonly [N in VocabularyComponentName]: ComponentType<MdxProps<N>>;

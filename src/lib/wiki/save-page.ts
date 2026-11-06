@@ -129,9 +129,6 @@ export type SavePageOutcome =
    */
   | ({ status: "needs-checkout-remedy" } & CheckoutRemedyRefusal);
 
-/** Re-exported: Direct authoring's public derivation, now shared with generation. */
-export { deriveReferences };
-
 export type SavePageOptions = {
   /** Source root: where references are resolved and hashed. */
   cwd: string;

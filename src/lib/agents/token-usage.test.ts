@@ -3,7 +3,6 @@ import {
   estimateTokens,
   emptyBucket,
   emptyUsage,
-  bucketTotal,
   recordCall,
 } from "./token-usage";
 
@@ -34,10 +33,6 @@ describe("buckets", () => {
     });
   });
 
-  it("bucketTotal sums prompt + output", () => {
-    expect(bucketTotal({ calls: 2, promptTokens: 30, outputTokens: 12 })).toBe(42);
-  });
-
   it("recordCall folds one call's estimates in place and counts the call", () => {
     const b = emptyBucket();
     recordCall(b, { prompt: "a".repeat(40), output: "b".repeat(20) });
@@ -64,7 +59,7 @@ describe("buckets", () => {
   it("keeps planning and generation independent", () => {
     const u = emptyUsage();
     recordCall(u.planning, { prompt: "a".repeat(40), output: "" });
-    expect(bucketTotal(u.planning)).toBe(10);
-    expect(bucketTotal(u.generation)).toBe(0);
+    expect(u.planning).toEqual({ calls: 1, promptTokens: 10, outputTokens: 0 });
+    expect(u.generation).toEqual(emptyBucket());
   });
 });

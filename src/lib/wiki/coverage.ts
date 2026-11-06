@@ -38,10 +38,7 @@ import { resolve } from "node:path";
 import { LruMap } from "@/lib/util/memo";
 import { systemGit, type GitPort } from "@/lib/git";
 import type { ImportEdge } from "@/lib/wiki/code-graph/imports";
-import {
-  loadImportGraph,
-  _clearImportGraphCache,
-} from "@/lib/wiki/code-graph/graph-source";
+import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { rankLoadBearing } from "@/lib/wiki/code-graph/god-nodes";
 import {
   loadOrBuildRoutingMap,
@@ -238,9 +235,6 @@ export function loadBearingDegreeFor(
  * repository and the Coverage that accounts for it resolve specifiers the same
  * way and observe the same edges.
  */
-
-/** Test/diagnostic hook; the cache itself is the canonical Module's. */
-export const _clearCoverageGraphCache = _clearImportGraphCache;
 
 /**
  * A Coverage Map page builds one exact graph snapshot on its initial render.

@@ -11,8 +11,6 @@ import { isValidSlug } from "./read";
 import { slugify } from "./slug";
 import { pagePath } from "./layout";
 
-export { slugify } from "./slug";
-
 async function exists(path: string): Promise<boolean> {
   try {
     await access(path, constants.F_OK);

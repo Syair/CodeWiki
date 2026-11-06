@@ -14,14 +14,8 @@ import type {
   RuntimeToolCall,
 } from "./runtime/contract";
 import { createNativeAgent, type NativeAgent } from "./runtime/native-agent";
-import { DEFAULT_RUNTIME_POLICY, type NativeRuntimePolicy } from "./runtime/policy";
+import type { NativeRuntimePolicy } from "./runtime/policy";
 
-/**
- * The frozen baseline's tool-round budget, kept as an export for tests that
- * exercise the exhaustion path (ADR-0042/0043). The runtime reads it from
- * {@link DEFAULT_RUNTIME_POLICY}, which is where to change it.
- */
-export const MAX_TOOL_ROUNDS = DEFAULT_RUNTIME_POLICY.maxToolRounds;
 const TRANSIENT_STATUSES = new Set([429, 500, 503]);
 
 type DeepSeekToolCall = {

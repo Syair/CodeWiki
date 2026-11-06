@@ -68,13 +68,6 @@ export type RunContext<TDetail> = {
   markError(message: string): void;
 };
 
-export type { RunRetentionOptions };
-export {
-  DEFAULT_RETENTION_GRACE_MS,
-  DEFAULT_RETENTION_TTL_MS,
-  DEFAULT_MAX_TERMINAL_RUNS,
-} from "./run-ownership";
-
 /** What ownership holds for one project: the snapshot plus deferred failure. */
 type RunEntry<TDetail> = {
   snapshot: RunSnapshot<TDetail>;

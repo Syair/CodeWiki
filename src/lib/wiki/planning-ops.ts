@@ -1445,7 +1445,6 @@ export {
 } from "./planning-decision-ops";
 
 export type {
-  PlanningError,
   PlanningErrorCode,
   PlanningResult,
 } from "./planning-result";

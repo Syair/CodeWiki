@@ -209,7 +209,7 @@ function applyMergeToPages(
   assertMergeableRole(dissolvePage, "dissolve");
   // Dissolving a *deeper* ancestor of the survivor cannot be repaired by
   // inheritance: the ancestor's child that still sits above the survivor would
-  // be re-parented onto it, closing a cycle. Refuse, as applyReparent does.
+  // be re-parented onto it, closing a cycle. Refuse, as a re-parent does.
   if (isAncestor(pages, dissolve, keep) && keepPage.data.parent !== dissolve) {
     throw new Error("Merge would create a cycle");
   }
@@ -271,26 +271,6 @@ function applyMergeToPages(
 }
 
 /**
- * Merge `dissolve` into `keep`: fold its references into keep, repoint every
- * inbound cross-link and child page to keep, then delete it. Throws if either
- * id is missing, if they're the same page, or if the merge would close a
- * parent cycle.
- */
-export async function applyMerge(
-  wikiDir: string,
-  op: MergeOp,
-  opts: ApplyOptions,
-): Promise<PageMergeResult> {
-  const cwd = opts.cwd ?? wikiDir;
-  const { result } = await withStructuralChange(wikiDir, async (docs) => {
-    const change = pendingChange();
-    const result = applyMergeToPages(identified(docs), op, change);
-    return { change: await prepareChange(change, wikiDir, cwd, opts.authority), result };
-  });
-  return result;
-}
-
-/**
  * Apply one re-parent to a mutable corpus. Validation precedes the parent
  * mutation so an invalid op leaves the shared working snapshot untouched.
  */
@@ -314,25 +294,6 @@ function applyReparentToPages(
   setParent(target, newParent);
   recordWrite(change, target, { kind: "structural-move" });
   return { slug: target.slug };
-}
-
-/**
- * Re-parent `page` under `newParent`. Throws if either is missing, if they're
- * the same, or if the move would create a cycle (newParent is `page` or a
- * descendant of it).
- */
-export async function applyReparent(
-  wikiDir: string,
-  op: ReparentOp,
-  opts: ApplyOptions,
-): Promise<{ slug: string }> {
-  const cwd = opts.cwd ?? wikiDir;
-  const { result } = await withStructuralChange(wikiDir, async (docs) => {
-    const change = pendingChange();
-    const result = applyReparentToPages(identified(docs), op, change);
-    return { change: await prepareChange(change, wikiDir, cwd, opts.authority), result };
-  });
-  return result;
 }
 
 /**

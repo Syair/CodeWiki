@@ -13,8 +13,6 @@
 
 import { randomBytes } from "node:crypto";
 
-export { isValidPageId } from "./id-format";
-
 // Crockford base32 — excludes I, L, O, U to avoid transcription ambiguity.
 const ENCODING = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const ENCODING_LEN = ENCODING.length;

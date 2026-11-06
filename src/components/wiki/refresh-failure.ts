@@ -1,7 +1,6 @@
-import { CONFIRM_FROM_THE_PAGE, type CheckoutRemedyRefusal } from "@/lib/wiki/checkout-refusal";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/checkout-refusal";
 import type { RefreshTransportError } from "@/lib/wiki/page-refresh-client";
 import {
-  checkoutRefusalMessage as refusalWords,
   refreshFailureMessage as refreshWords,
   revalidationFailureMessage as revalidationWords,
   type RefreshFailure as RefreshResultFailure,
@@ -17,18 +16,6 @@ import {
 
 /** A Page refresh result that wrote nothing, or the request that never got one. */
 export type RefreshFailure = RefreshResultFailure | RefreshTransportError;
-
-// Worded once, beside the refusal it answers, so the structural passes'
-// variant cannot drift from it.
-export { CONFIRM_FROM_THE_PAGE };
-
-/**
- * A Checkout refusal (ADR-0059) as the reader prints it. A surface that can
- * confirm (the reader's dialog) shows its confirm step instead of this text.
- */
-export function checkoutRefusalMessage(refusal: CheckoutRemedyRefusal): string {
-  return refusalWords(refusal, CONFIRM_FROM_THE_PAGE);
-}
 
 /** Why a refresh wrote nothing, as the drift dashboard's row and the refresh dialog show it. */
 export function refreshFailureMessage(outcome: RefreshFailure): string {

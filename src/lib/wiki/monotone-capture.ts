@@ -43,8 +43,6 @@ import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./check
 import { LABEL_SHA_LENGTH, type CloneFacts, type EvidencePlacement } from "./evidence-placement";
 import { remedyInstruction, type Placement } from "./placement-summary";
 
-export type { MissingEvidenceConfirmation };
-
 /**
  * Why I6 refused. A Checkout remedy when the checkout has to move; otherwise
  * git could not place a value (`anchor-unavailable`, retried), a

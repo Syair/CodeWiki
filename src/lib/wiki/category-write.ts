@@ -231,70 +231,6 @@ function fileUnder(
   }
 }
 
-/**
- * Create the Category pages and re-parent their Pages. Publication stamps each
- * new page's identity and Freshness anchor; `now` is injected for determinism.
- * Returns the created Categories. Idempotency and rebalancing of
- * an *existing* tier are Consolidation's concern (next slice); this is the
- * primitive both the bootstrap seed and a rebalance apply.
- */
-export async function applyCategoryPlan(input: {
-  wikiDir: string;
-  plan: CategoryPlan;
-  /** Source root: the WikiTarget half Publication anchors against. */
-  cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
-  authority: CallerAuthority;
-  git?: GitPort;
-  now?: Date;
-  docs?: PageDoc[];
-  corpusFingerprint?: string;
-}): Promise<{ created: CreatedCategory[] }> {
-  // One critical section for the whole tier: this reads the corpus, then writes
-  // a Category page per proposal and re-parents every selected Page. A writer
-  // interleaving anywhere in that sequence leaves a half-built tier, and the
-  // `taken` slug set below is read-modify-write against the same directory.
-  return withWikiWrite(input.wikiDir, () => applyCategoryPlanUnlocked(input));
-}
-
-/** The raw apply, without the wiki lock. Private: see {@link applyCategoryPlan}. */
-async function applyCategoryPlanUnlocked(input: {
-  wikiDir: string;
-  plan: CategoryPlan;
-  /** Source root: the WikiTarget half Publication anchors against. */
-  cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
-  authority: CallerAuthority;
-  git?: GitPort;
-  now?: Date;
-  docs?: PageDoc[];
-  corpusFingerprint?: string;
-}): Promise<{ created: CreatedCategory[] }> {
-  const { wikiDir, plan, cwd } = input;
-  const now = input.now ?? new Date();
-  const docs = await loadApplyCorpus(wikiDir, input);
-  const docById = new Map(docs.map((d) => [d.id, d] as const));
-  const taken = await takenSlugs(wikiDir, docs);
-
-  const writes: PassWrites = new Map();
-  const created: CreatedCategory[] = [];
-  for (const cat of plan.categories) {
-    const id = newPageId(now.getTime());
-    const slug = uniqueSlug(cat.title, taken);
-    writes.set(
-      newCategoryDoc({ wikiDir, id, slug, title: cat.title, purpose: cat.purpose }),
-      categoryIntent(id, cat.purpose),
-    );
-    created.push({ id, slug, title: cat.title });
-    fileUnder(writes, docById, cat.pageIds, id);
-  }
-
-  const transaction = openWikiTransaction(wikiDir, { context: "category write" });
-  await stagePass(writes, { cwd, wikiDir, authority: input.authority, git: input.git, now }, transaction);
-  await transaction.commit();
-  return { created };
-}
-
 export type RebalanceOutcome = {
   created: CreatedCategory[];
   /** Ids of existing Category pages whose title/intro/membership was refreshed in place. */
@@ -304,11 +240,11 @@ export type RebalanceOutcome = {
 };
 
 /**
- * Apply a rebalanced plan (ADR-0032, slice 2c): unlike {@link applyCategoryPlan}
- * (create-only, for the fresh seed) this reconciles against an *existing* tier —
- * a matched Category keeps its id and slug (title + intro refreshed in place), an
- * unmatched proposal is created, and an existing Category nothing claimed is
- * dissolved. Every selected Page is re-parented under its Category. `matches[i]` is the
+ * Apply a rebalanced plan (ADR-0032, slice 2c), reconciling against the
+ * existing tier — a matched Category keeps its id and slug (title + intro
+ * refreshed in place), an unmatched proposal is created, and an existing
+ * Category nothing claimed is dissolved. With no existing tier every proposal
+ * is created, which is the fresh seed. Every selected Page is re-parented under its Category. `matches[i]` is the
  * existing Category id proposal `i` reuses (or null ⇒ new), from `matchCategories`.
  */
 export async function applyRebalance(input: {
@@ -325,8 +261,9 @@ export async function applyRebalance(input: {
   docs?: PageDoc[];
   corpusFingerprint?: string;
 }): Promise<RebalanceOutcome> {
-  // As in {@link applyCategoryPlan}: reconciling an existing tier is a read of
-  // the whole corpus followed by many writes, and must not interleave.
+  // One critical section for the whole tier: reconciling it is a read of the
+  // whole corpus followed by many writes, and the `taken` slug set is
+  // read-modify-write against the same directory, so nothing may interleave.
   return withWikiWrite(input.wikiDir, () => applyRebalanceUnlocked(input));
 }
 

@@ -26,8 +26,8 @@
  *
  * Static imports are Node built-ins plus `@/lib/drift/treesitter` (itself
  * Next- and React-free, wasm lazily loaded inside) and `@/lib/repository-path`
- * (which owns the shared containment gate), per the expand-service discipline,
- * so the Live endpoint's bundle can consume this module.
+ * (which owns the shared containment gate), so the Live endpoint's bundle can
+ * consume this module.
  */
 
 import { createReadStream } from "node:fs";

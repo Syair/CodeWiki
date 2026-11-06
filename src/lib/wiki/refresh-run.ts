@@ -23,14 +23,9 @@ import {
 import {
   createRunStore,
   type RunContext,
-  type RunRetentionOptions,
-  DEFAULT_MAX_TERMINAL_RUNS,
-  DEFAULT_RETENTION_GRACE_MS,
-  DEFAULT_RETENTION_TTL_MS,
 } from "./run-store";
-import type { RunPhase, RunSnapshot } from "./run-model";
-
-export type RefreshRunPhase = RunPhase;
+import type { RunRetentionOptions } from "./run-ownership";
+import type { RunSnapshot } from "./run-model";
 
 export type RefreshRunPage = {
   slug: string;
@@ -50,21 +45,14 @@ type RefreshRunDetail = {
 
 export type RefreshRunSnapshot = RunSnapshot<RefreshRunDetail>;
 
-export type RefreshRunRetentionOptions = RunRetentionOptions;
-
 /**
- * Terminal refresh snapshots remain available for this grace period so a
- * client polling just after completion can render the final result. After the
- * grace period, lazy cleanup removes snapshots older than the TTL and then
- * applies LRU capacity cleanup. `getRefreshRun` returns `null` after eviction;
- * callers may start a new run normally.
- *
- * These now alias the shared policy — the values were already identical, and
- * one policy across every process-owned run is the point of the extraction.
+ * Terminal refresh snapshots remain available for a grace period so a client
+ * polling just after completion can render the final result. After the grace
+ * period, lazy cleanup removes snapshots older than the TTL and then applies
+ * LRU capacity cleanup. `getRefreshRun` returns `null` after eviction; callers
+ * may start a new run normally.
  */
-export const REFRESH_RUN_RETENTION_GRACE_MS = DEFAULT_RETENTION_GRACE_MS;
-export const REFRESH_RUN_RETENTION_TTL_MS = DEFAULT_RETENTION_TTL_MS;
-export const REFRESH_RUN_MAX_TERMINAL_RUNS = DEFAULT_MAX_TERMINAL_RUNS;
+export type RefreshRunRetentionOptions = RunRetentionOptions;
 
 export type StartRefreshRunInput = {
   cwd: string;

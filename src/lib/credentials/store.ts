@@ -18,8 +18,6 @@ import {
   type CredentialProvider,
 } from "./providers";
 
-export type { CredentialProvider } from "./providers";
-
 const secretsPath = () => join(userStateDir(), "secrets.json");
 /** Where keys were stored before they moved under the CodeWiki home. */
 const legacySecretsPath = () => join(homedir(), "secrets.json");

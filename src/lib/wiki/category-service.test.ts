@@ -12,7 +12,7 @@ import { loadPageDocs } from "./wiki-pages";
 import * as wikiPages from "./wiki-pages";
 import { roleOf } from "./schema";
 import { readCommittedRoutingMap } from "@/test/routing-map-file";
-import { categorizeTopLevelPages, rebalanceCategories } from "./category-service";
+import { rebalanceCategories } from "./category-service";
 import { scratchDir } from "@/test/scratch-dir";
 import { createFakeAgent } from "@/test/agents";
 
@@ -41,7 +41,7 @@ async function writePageArgs(id: string, title: string, path: string) {
  */
 let testGit: GitPort;
 
-describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
+describe("rebalanceCategories with no Category tier yet (the seed pass, ADR-0032)", () => {
   let root: string;
   let wikiDir: string;
   beforeEach(async () => {
@@ -64,7 +64,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
   it("skips categorization below the size gate", async () => {
     await seedAreas(3);
     const agent = createFakeAgent({ respond: "unused" });
-    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 7 });
+    const r = await rebalanceCategories({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 7 });
     expect(r).toEqual({ ok: true, status: "skipped-small", pageCount: 3 });
     expect(agent.calls).toHaveLength(0); // never spends an agent call
   });
@@ -78,7 +78,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
       ],
     };
     const agent = createFakeAgent({ respond: fence(JSON.stringify(plan)) });
-    const r = await categorizeTopLevelPages({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
+    const r = await rebalanceCategories({ wikiDir, agent, cwd: root, authority: "human", git: testGit, targetRootCount: 3 });
     expect(r.ok).toBe(true);
     if (r.ok && r.status === "applied") {
       expect(r.created).toHaveLength(2);
@@ -103,7 +103,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
     };
     const load = vi.spyOn(wikiPages, "loadPageDocs");
     try {
-      const result = await categorizeTopLevelPages({
+      const result = await rebalanceCategories({
         wikiDir,
         agent: createFakeAgent({ respond: fence(JSON.stringify(plan)) }),
         cwd: root,
@@ -148,7 +148,7 @@ describe("categorizeTopLevelPages (orchestration seam, ADR-0032)", () => {
     };
     const load = vi.spyOn(wikiPages, "loadPageDocs");
     try {
-      const result = await categorizeTopLevelPages({
+      const result = await rebalanceCategories({
         wikiDir,
         agent,
         cwd: root,

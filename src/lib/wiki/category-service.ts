@@ -1,10 +1,9 @@
 /**
  * The Category tier orchestration seam (ADR-0032): read the current top-level Pages,
  * decide whether to categorize, roll them up with an Agent, and write the tier.
- * One entry point so both callers share it — the post-approval bootstrap hook
- * (seed the tier once Round-1 Area overviews exist on disk) and Consolidation
- * (rebalance). Owned by Consolidation, gated at approval like every structural
- * change.
+ * One entry point, {@link rebalanceCategories}: on a wiki with no Category
+ * tier yet it is the seed pass. Owned by Consolidation, gated at approval like
+ * every structural change.
  */
 
 import type { Agent } from "@/lib/agents/agent";
@@ -16,19 +15,10 @@ import {
   type CategorizationPageSummary,
 } from "@/lib/wiki/categories";
 import { rollUpCategories } from "@/lib/wiki/category-rollup";
-import {
-  applyCategoryPlan,
-  applyRebalance,
-  type CreatedCategory,
-} from "@/lib/wiki/category-write";
+import { applyRebalance, type CreatedCategory } from "@/lib/wiki/category-write";
 import { matchCategories } from "@/lib/wiki/categories-rebalance";
 import type { GitPort } from "@/lib/git";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
-
-export type CategorizeResult =
-  | { ok: true; status: "skipped-small"; pageCount: number }
-  | { ok: true; status: "applied"; created: CreatedCategory[] }
-  | { ok: false; error: string };
 
 /** First non-empty prose line of a body, stripped of heading/quote marks and
  *  capped — the one-line purpose the rollup groups on when frontmatter has none. */
@@ -90,65 +80,6 @@ function categorizationPages(docs: LoadedDoc[]): CategorizationPageSummary[] {
       purpose: firstLine(doc.body),
       role: docRole(doc) as Exclude<Role, "category">,
     }));
-}
-
-/**
- * Seed or extend the Category tier over the current top-level Pages. Below the size
- * gate it is a no-op (a small root list reads fine flat). Otherwise an Agent groups the Pages
- * by meaning and the plan is written. Publication stamps each new page's
- * Freshness anchor; `now` is injected for deterministic ids in tests.
- *
- * This targets every unfiled root plus existing direct Category children. Rebalancing an
- * *existing* tier (splits/merges, id-preserving re-match) is Consolidation's
- * follow-on and layers on top of this same rollup+apply.
- */
-export async function categorizeTopLevelPages(input: {
-  wikiDir: string;
-  agent: Agent;
-  /** Source root: the WikiTarget half Publication anchors against. */
-  cwd: string;
-  /** Who the pass acts for: whether its writes may persist detected policy (ADR-0059). */
-  authority: CallerAuthority;
-  git?: GitPort;
-  targetRootCount?: number;
-  band?: { min: number; max: number };
-  maxAttempts?: number;
-  signal?: AbortSignal;
-  onChunk?: (chunk: string) => void;
-  now?: Date;
-}): Promise<CategorizeResult> {
-  const target = input.targetRootCount ?? DEFAULT_TARGET_ROOT_COUNT;
-  const corpus = await loadPlanningCorpus(input.wikiDir);
-  const docs = corpus.docs;
-  const pages = categorizationPages(docs);
-
-  if (!shouldCategorize(pages.length, target)) {
-    return { ok: true, status: "skipped-small", pageCount: pages.length };
-  }
-
-  const rolled = await rollUpCategories({
-    pages,
-    agent: input.agent,
-    band: input.band,
-    maxAttempts: input.maxAttempts,
-    cwd: input.cwd,
-    signal: input.signal,
-    onChunk: input.onChunk,
-  });
-  if (!rolled.ok) return { ok: false, error: rolled.error };
-
-  // The pass commits its tier as one transaction, Routing map rebuild included.
-  const { created } = await applyCategoryPlan({
-    wikiDir: input.wikiDir,
-    plan: rolled.plan,
-    cwd: input.cwd,
-    authority: input.authority,
-    git: input.git,
-    now: input.now,
-    docs,
-    corpusFingerprint: corpus.corpusFingerprint,
-  });
-  return { ok: true, status: "applied", created };
 }
 
 export type RebalanceResult =

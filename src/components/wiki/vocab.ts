@@ -152,9 +152,6 @@ export const LAG_UNKNOWN_CAUSE_NAME: Record<LagUnknownCause, string> = {
 export const MALFORMED_BADGE =
   "bg-fuchsia-100 text-fuchsia-900 dark:bg-fuchsia-950 dark:text-fuchsia-100";
 
-export const MALFORMED_LABEL =
-  "Malformed — the file no longer parses as wiki MDX";
-
 /** Display label per page type. */
 export const PAGE_TYPE_LABEL: Record<PageType, string> = {
   flow: "Flow",

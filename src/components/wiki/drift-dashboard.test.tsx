@@ -11,7 +11,7 @@ import { notComparedReason } from "@/lib/drift/classify";
 import { mayRefresh } from "@/lib/wiki/freshness-verdict";
 import { selectSweep } from "@/lib/wiki/sweep-selection";
 import { DriftDashboard } from "./drift-dashboard";
-import { CONFIRM_FROM_THE_PAGE } from "./refresh-failure";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/checkout-refusal";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 const refreshApi = vi.hoisted(() => ({

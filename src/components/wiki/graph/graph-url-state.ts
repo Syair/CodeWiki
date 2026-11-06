@@ -25,16 +25,6 @@ export type GraphViewState = {
   hulls: boolean;
 };
 
-export const EMPTY_GRAPH_STATE: GraphViewState = {
-  focus: null,
-  file: null,
-  query: "",
-  types: null,
-  drift: false,
-  overlap: false,
-  hulls: false,
-};
-
 function flag(params: URLSearchParams, name: string): boolean {
   return params.get(name) === "1";
 }

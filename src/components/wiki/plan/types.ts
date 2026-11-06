@@ -18,22 +18,18 @@ import type {
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
-  PlanningScope,
   OutlineStateSnapshot,
 } from "@/lib/wiki/outline-state";
-import type { CandidateReference } from "@/lib/wiki/outline-schema";
 import type { PlanningIntent } from "@/lib/wiki/planning-contract";
 import type { TokenUsage, TokenBucket } from "@/lib/agents/token-usage";
 
 export type {
-  CandidateReference,
   OutlinePhase,
   DraftPage,
   BatchPageStatus,
   BatchPageState,
   CoverageScope,
   PlanningIntent,
-  PlanningScope,
   OutlineStateSnapshot,
   TokenUsage,
   TokenBucket,

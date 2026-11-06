@@ -24,8 +24,6 @@ import type { PageType } from "./schema";
 import { canTransition, isTerminal, type OutlinePhase } from "./outline-phase";
 import {
   createRunOwnership,
-  DEFAULT_RETENTION_GRACE_MS,
-  DEFAULT_RETENTION_TTL_MS,
   type RunRetentionOptions,
 } from "./run-ownership";
 import { RUN_HEARTBEAT_MS, type RunAgentRef } from "./run-model";
@@ -419,15 +417,12 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
  */
 
 /**
- * Terminal outline snapshots remain pollable for this grace period. Once the
+ * Terminal outline snapshots remain pollable for a grace period. Once the
  * grace period has elapsed, lazy cleanup removes snapshots older than the TTL
  * and then applies LRU capacity cleanup. A poll after eviction recreates the
  * project's ordinary idle state (with empty draft/output), so callers never
  * observe a stale terminal run as a new one.
  */
-export const OUTLINE_STATE_RETENTION_GRACE_MS = DEFAULT_RETENTION_GRACE_MS;
-export const OUTLINE_STATE_RETENTION_TTL_MS = DEFAULT_RETENTION_TTL_MS;
-
 export type OutlineStateRetentionOptions = RunRetentionOptions;
 
 const owner = createRunOwnership<OutlineState>({
@@ -592,11 +587,6 @@ export function heartbeatPlanningProgress(projectPath: string): boolean {
   state.progress.heartbeatAt = nowIso();
   state.updatedAt = state.progress.heartbeatAt;
   return true;
-}
-
-/** Stop the project's heartbeat timer, if one is active. */
-export function stopPlanningHeartbeat(projectPath: string): void {
-  owner.stopHeartbeat(projectPath);
 }
 
 /**

@@ -43,7 +43,6 @@ import {
   type CrossLinkRepairResult,
 } from "./crosslink-repair";
 import { findDuplicates } from "./expand";
-import { pageRef, type PageRef } from "./expand-service";
 import { findRelatedHits, type RelatedHit } from "./find-related";
 import type { MissingEvidenceConfirmation } from "./checkout-refusal";
 import { revalidatePage, type RevalidatePageResult } from "./page-refresh";
@@ -54,11 +53,20 @@ import {
   loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
   slimRoutingMap,
+  type RoutingMapEntry,
   type SlimRoutingMap,
 } from "./routing-map";
+import { canonicalPageUrl } from "./page-url";
 import { savePage, type SavePageInput, type SavePageOutcome } from "./save-page";
 import type { Frontmatter, PageType } from "./schema";
 import type { WikiTarget } from "./target";
+
+/** A Page as search results name it (ADR-0020): identity, title and its canonical URL. */
+export type PageRef = { id: string; slug: string; title: string; url: string };
+
+function pageRef(entry: RoutingMapEntry): PageRef {
+  return { id: entry.id, slug: entry.slug, title: entry.title, url: canonicalPageUrl(entry) };
+}
 
 /**
  * The bounds every query takes, whichever door it came through: a tool's

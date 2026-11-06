@@ -14,7 +14,7 @@ import {
 } from "./gen-run";
 import { genOutcomeFromSnapshot } from "./gen-run-snapshot";
 import { STDOUT_TRUNCATION_MARKER } from "./bounded-stdout";
-import { DEFAULT_RETENTION_TTL_MS } from "./run-store";
+import { DEFAULT_RETENTION_TTL_MS } from "./run-ownership";
 
 /**
  * The generation pipeline the default runner calls. Every other test injects

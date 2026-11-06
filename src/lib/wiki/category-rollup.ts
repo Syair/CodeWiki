@@ -31,7 +31,6 @@ export const CategoryProposalSchema = z.object({
 export const CategoryPlanRawSchema = z.object({
   categories: z.array(CategoryProposalSchema).min(1),
 });
-export type CategoryProposalRaw = z.infer<typeof CategoryProposalSchema>;
 
 /** A resolved Category proposal — Page ids, not handles. */
 export type CategoryProposal = { title: string; purpose: string; pageIds: string[] };

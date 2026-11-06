@@ -88,10 +88,6 @@ function existingReferences(source: string): Reference[] {
   });
 }
 
-// The event contract lives in gen-events.ts with the stream consumers;
-// re-exported so the server pipeline's importers are unaffected.
-export type { GenEvent, GenPhase } from "@/lib/wiki/gen-events";
-
 export type GenerateResult =
   | { ok: true; slug: string; path: string; url: string; attempts: number }
   | {
@@ -220,19 +216,6 @@ export type RegenTarget = {
   purpose: string | undefined;
   /** `undefined` ⇒ nothing to re-stamp; `null` ⇒ no explicit role persisted. */
   role: Role | null | undefined;
-};
-
-/** Options the regeneration operation hands the shared engine. */
-export type RegenExecutionOptions = GenerateExecutionOptions & {
-  target: RegenTarget;
-  /**
-   * Format repair for a malformed Page. Instead of researching the topic
-   * afresh, the prompt feeds the claimed source back with its validation
-   * errors and asks for a format-only repair that preserves the content. The
-   * title gate (ADR-0022) is skipped — a repair must not force a retitle on a
-   * Page that predates the rule.
-   */
-  reformat?: boolean;
 };
 
 /**
