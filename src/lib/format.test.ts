@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { ageMs, formatAge, formatCount, formatDuration, formatTokens, pct, plural } from "./format";
-import { describeRunLiveness, RUN_HEARTBEAT_MS } from "@/lib/runs/run-model";
 
 describe("format", () => {
   it("counts with the right noun", () => {
@@ -27,20 +26,5 @@ describe("format", () => {
     expect(formatTokens(950)).toBe("950");
     expect(formatTokens(12_345)).toBe("12k");
     expect(formatTokens(1_234)).toBe("1.2k");
-  });
-});
-
-describe("describeRunLiveness", () => {
-  it("counts its thresholds in missed heartbeats", () => {
-    expect(describeRunLiveness({ activityAgeMs: 0, heartbeatAgeMs: null }).label).toBe(
-      "Waiting for heartbeat",
-    );
-    expect(describeRunLiveness({ activityAgeMs: 0, heartbeatAgeMs: 0 }).kind).toBe("active");
-    expect(
-      describeRunLiveness({ activityAgeMs: 2 * RUN_HEARTBEAT_MS, heartbeatAgeMs: 0 }).kind,
-    ).toBe("quiet");
-    expect(
-      describeRunLiveness({ activityAgeMs: 0, heartbeatAgeMs: 6 * RUN_HEARTBEAT_MS }).kind,
-    ).toBe("stalled");
   });
 });

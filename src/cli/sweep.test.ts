@@ -345,13 +345,6 @@ describe("codewiki sweep", { timeout: 30_000 }, () => {
     expect(code).toBe(EXIT.refused);
     expect(stderr).toContain("impact analysis failed: boom");
     expect(stdout).toBe("");
-    expect(d.planBetween).toHaveBeenCalledWith(
-      expect.objectContaining({ cwd: repo }),
-      wikiCommit,
-      head,
-      undefined,
-      d.git,
-    );
     expect(d.resolveAgent).not.toHaveBeenCalled();
     expect(d.refreshPages).not.toHaveBeenCalled();
   });

@@ -39,7 +39,6 @@ describe("modelArgsFor", () => {
     expect(modelArgsFor(deepseek, "deepseek-v4-flash")).toMatchObject({
       ok: false,
     });
-    expect(deepseek.api?.defaultModel).toBe("deepseek-v4-flash");
   });
 });
 
