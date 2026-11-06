@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveAgent } from "./resolve";
+import { agentResolutionOutcome, resolveAgent } from "./resolve";
 
 /** Every resolution needs a pool; these tests are about the choice, not the cap. */
 const POLICY = { capacityKey: "resolve-test" };
@@ -7,9 +7,9 @@ import type { AgentStatus } from "./detect";
 
 const credential = vi.hoisted(() => ({ get: vi.fn() }));
 
-vi.mock("./credentials", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("./credentials")>()),
-  getDeepSeekCredential: credential.get,
+vi.mock("@/lib/credentials/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/credentials/store")>()),
+  getProviderCredential: credential.get,
 }));
 
 const status = (
@@ -61,6 +61,7 @@ const DEEPSEEK: AgentStatus = {
   invokeArgs: [],
   api: {
     provider: "deepseek",
+    providerName: "DeepSeek",
     baseUrl: "https://api.deepseek.com",
     credentialEnv: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-v4-flash",
@@ -214,5 +215,20 @@ describe("resolveAgent", () => {
     for (const omitted of [await declared(), await declared("baseline")]) {
       expect(omitted).toEqual(["list_files", "search_text", "read_file"]);
     }
+  });
+});
+
+describe("agentResolutionOutcome", () => {
+  // One class per refusal, so a bad model choice is the caller's bad request
+  // on every route (outline and refresh alike), and an Agent that cannot run
+  // here is a conflict, not a missing thing.
+  it.each([
+    ["unknown", "not-found"],
+    ["unknown-model", "bad-request"],
+    ["unknown-effort", "bad-request"],
+    ["unavailable", "conflict"],
+    ["none-available", "conflict"],
+  ] as const)("classifies %s as %s", (reason, outcome) => {
+    expect(agentResolutionOutcome(reason)).toBe(outcome);
   });
 });

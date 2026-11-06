@@ -30,19 +30,40 @@ export type AskConfiguration = {
   effort: string | null;
 };
 
-/** The frozen benchmark configuration: the only one routing replaces, and the fallback. */
-export const FROZEN_ASK_CONFIGURATION: Readonly<AskConfiguration> = Object.freeze({
+/**
+ * The frozen benchmark configuration: the only one routing replaces, and the
+ * fallback. Its one declaration: the bench's baseline treatment and the Agent
+ * excluded from seeding gold are this tuple too.
+ */
+export const FROZEN_ASK_CONFIGURATION = Object.freeze({
   agentId: "deepseek",
   model: "deepseek-v4-flash",
   effort: "high",
-});
+}) satisfies Readonly<AskConfiguration>;
 
 /** The routed configuration: the same model with thinking off (`none`). */
 export const ROUTED_ASK_CONFIGURATION: Readonly<AskConfiguration> = Object.freeze({
-  agentId: "deepseek",
-  model: "deepseek-v4-flash",
+  ...FROZEN_ASK_CONFIGURATION,
   effort: "none",
 });
+
+/**
+ * Whether a requested Agent configuration is the frozen one. An effort left
+ * unset is the provider default (thinking on, at high), so the same request;
+ * a model left unset is not, since it is whatever the Agent defaults to.
+ */
+export function isFrozenAskConfiguration(requested: {
+  agentId: string;
+  model?: string | null;
+  effort?: string | null;
+}): boolean {
+  const frozen = FROZEN_ASK_CONFIGURATION;
+  return (
+    requested.agentId === frozen.agentId &&
+    requested.model === frozen.model &&
+    (requested.effort ?? frozen.effort) === frozen.effort
+  );
+}
 
 /**
  * What a question asks for, read from its own words:
@@ -184,9 +205,6 @@ export function classifyQuestion(question: string): { kinds: QuestionKind[]; ide
   return { kinds, identifiers };
 }
 
-const sameConfiguration = (a: AskConfiguration, b: AskConfiguration) =>
-  a.agentId === b.agentId && a.model === b.model && a.effort === b.effort;
-
 /**
  * Decide the first attempt's configuration. Routed only when every rule
  * holds; each rule that fails is a reason, and any reason means fallback.
@@ -210,10 +228,7 @@ export function decideAskRoute(
 
   const reasons: AskRouteReason[] = [];
   if (!input.enabled) reasons.push("routing-off");
-  // The frozen configuration with its effort left to the provider default
-  // (thinking on, at high) is the same request.
-  const asked = { ...input.agent, effort: input.agent.effort ?? FROZEN_ASK_CONFIGURATION.effort };
-  if (!sameConfiguration(asked, FROZEN_ASK_CONFIGURATION)) reasons.push("agent-not-frozen");
+  if (!isFrozenAskConfiguration(input.agent)) reasons.push("agent-not-frozen");
   if (input.transcriptTurns > policy.maxTranscriptTurns) reasons.push("follow-up");
   if (input.question.length > policy.maxQuestionChars) reasons.push("long-question");
   if (kinds.length === 0) reasons.push("no-kind");

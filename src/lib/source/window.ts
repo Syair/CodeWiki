@@ -37,6 +37,7 @@ import { resolveContainedPath } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
 import { StringDecoder } from "node:string_decoder";
 import { locateSymbolLine } from "@/lib/drift/fallback-locate";
+import type { FailureOutcome } from "@/lib/outcome";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */
 export const MAX_BYTES = 200_000;
@@ -141,6 +142,27 @@ export type SourceWindowErrorCode =
   // Absolute path, NUL byte, or a path resolving outside cwd — "resolving"
   // counting symlinks/junctions, not only the lexical form.
   | "escapes-root";
+
+/**
+ * Each refusal's outcome class (`@/lib/outcome`), which a transport reports
+ * it by. Exhaustive, so a new code fails the build here.
+ */
+export function sourceWindowOutcome(code: SourceWindowErrorCode): FailureOutcome {
+  switch (code) {
+    case "not-found":
+      return "not-found";
+    case "not-readable":
+      return "forbidden";
+    case "is-directory":
+    case "extension-not-allowed":
+    case "escapes-root":
+      return "bad-request";
+    default: {
+      const unhandled: never = code;
+      throw new Error(`Unclassified Source window refusal: ${String(unhandled)}`);
+    }
+  }
+}
 
 export type OpenSourceWindowResult =
   | { ok: true; window: SourceWindow }

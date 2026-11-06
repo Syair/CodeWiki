@@ -20,6 +20,11 @@ import {
   transitionPlanningThroughput,
   type PlanningInvocationRecord,
 } from "./planning-throughput";
+import { AGENTS } from "@/lib/agents/catalog";
+
+/** The catalog's DeepSeek facts, as resolution hands them to the adapter. */
+const DEEPSEEK_API = AGENTS.find((entry) => entry.id === "deepseek")!.api!;
+const DEEPSEEK = { api: DEEPSEEK_API, model: DEEPSEEK_API.defaultModel };
 
 const call = (over: Partial<AgentCall> = {}): AgentCall => ({
   prompt: "p".repeat(40),
@@ -339,7 +344,7 @@ describe("invocation cost attribution (COD-106)", () => {
         headers: { "Content-Type": "application/json" },
       });
     }) as typeof fetch;
-    const base = createDeepSeekAgent({
+    const base = createDeepSeekAgent({ ...DEEPSEEK,
       apiKey: "key",
       fetchImpl,
       createTools: () => ({ execute: async () => '{"ok":true}' }),

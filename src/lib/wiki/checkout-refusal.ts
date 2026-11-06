@@ -11,7 +11,9 @@
  * remedy), never here.
  */
 
+import type { z } from "zod";
 import { CHECKOUT_REMEDIES, type CheckoutRemedy } from "./placement-summary";
+import type { MissingEvidenceConfirmationSchema } from "./wire-schemas";
 
 /**
  * Why the checkout keeps the write from landing. One per remedy, so a surface
@@ -61,9 +63,10 @@ export type CheckoutRemedyRefusal = {
  * CheckoutRemedyRefusal.readAt}), which the confirmation answers: a fetch
  * recorded after it shows the values were looked for. Per-call authority data,
  * never a policy flag (ADR-0047:10, :52), and never persisted.
- * `monotone-capture.ts` checks it; it lives here so a client can send one.
+ * `monotone-capture.ts` checks it; its wire rules are
+ * `MissingEvidenceConfirmationSchema`'s, which every surface reads it by.
  */
-export type MissingEvidenceConfirmation = { shas: string[]; readAt: number };
+export type MissingEvidenceConfirmation = z.output<typeof MissingEvidenceConfirmationSchema>;
 
 export function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
   return (CHECKOUT_REFUSAL_CODES as readonly string[]).includes(code);

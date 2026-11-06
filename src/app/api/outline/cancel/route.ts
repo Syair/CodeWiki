@@ -1,4 +1,5 @@
-import { resolveAppWikiTarget } from "@/lib/wiki/target";
+import { handle } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { cancelOutlineWithThroughput } from "@/lib/wiki/planning-ops";
 import { opResponse } from "../respond";
 
@@ -13,7 +14,11 @@ export const dynamic = "force-dynamic";
  * the draft → idle; batching aborts in-flight + drops queued → summary;
  * summary/error clear the finished run → idle. Never errors.
  */
-export async function POST() {
-  const { cwd, wikiDir } = await resolveAppWikiTarget();
-  return opResponse(await cancelOutlineWithThroughput({ cwd, wikiDir }));
+export async function POST(req: Request) {
+  return handle(async () => {
+    const { cwd, wikiDir } = await requireProjectTarget({
+      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
+    });
+    return opResponse(await cancelOutlineWithThroughput({ cwd, wikiDir }));
+  });
 }

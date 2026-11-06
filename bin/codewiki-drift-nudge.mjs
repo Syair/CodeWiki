@@ -23,48 +23,28 @@
  *   wiki dir:    CODEWIKI_WIKI_DIR ?? <source-root>/.codewiki
  *
  * CODEWIKI_WIKI_DIR is an absolute process-level binding and must be paired
- * with an absolute CODEWIKI_TARGET. A conflicting repo-root argument is
- * diagnosed and ignored rather than mixing two projects. Configuration
- * failures print to stderr but preserve the nudge's always-exit-0 contract.
+ * with an absolute CODEWIKI_TARGET, under the agent adapter's own rules
+ * (bin/wiki-target-rules.mjs). A conflicting repo-root argument is diagnosed
+ * rather than mixing two projects. Configuration failures print to stderr but
+ * preserve the nudge's always-exit-0 contract.
  */
 
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { join } from "node:path";
+import { ROUTING_MAP_FILE } from "./wiki-dir.mjs";
+import { pairWikiTarget } from "./wiki-target-rules.mjs";
 
-const callRoot = process.argv[2];
-const configuredRoot = process.env.CODEWIKI_TARGET;
 const configuredWikiDir = process.env.CODEWIKI_WIKI_DIR;
-
-let root;
-let wikiDir;
-
-if (configuredWikiDir !== undefined) {
-  if (!configuredWikiDir.trim()) {
-    configurationError("CODEWIKI_WIKI_DIR is empty.");
-  }
-  if (!configuredRoot?.trim()) {
-    configurationError(
-      "CODEWIKI_WIKI_DIR must be paired with CODEWIKI_TARGET.",
-    );
-  }
-  if (!isAbsolute(configuredRoot) || !isAbsolute(configuredWikiDir)) {
-    configurationError(
-      "CODEWIKI_TARGET and CODEWIKI_WIKI_DIR must both be absolute paths.",
-    );
-  }
-  if (callRoot && !samePath(callRoot, configuredRoot)) {
-    configurationError(
-      `repo-root ${callRoot} does not match CODEWIKI_TARGET ${configuredRoot}; ` +
-        "the external wiki directory is bound to that source root.",
-    );
-  }
-  root = configuredRoot;
-  wikiDir = configuredWikiDir;
-} else {
-  root = callRoot ?? configuredRoot ?? process.cwd();
-  wikiDir = join(root, ".codewiki");
-}
+const pairing = pairWikiTarget({
+  callCwd: process.argv[2],
+  target: process.env.CODEWIKI_TARGET,
+  wikiDir: configuredWikiDir,
+  processCwd: process.cwd(),
+  names: { call: "repo-root" },
+});
+if (!pairing.ok) configurationError(pairing.problem);
+const { cwd: root, wikiDir } = pairing;
 
 function dirtyFiles() {
   try {
@@ -85,13 +65,13 @@ function dirtyFiles() {
 
 function routingMap() {
   try {
-    return JSON.parse(readFileSync(join(wikiDir, "index.json"), "utf8"));
+    return JSON.parse(readFileSync(join(wikiDir, ROUTING_MAP_FILE), "utf8"));
   } catch (err) {
     if (configuredWikiDir !== undefined) {
       const detail = err instanceof Error ? `: ${err.message}` : "";
       console.error(
         `codewiki: cannot read the configured wiki routing map at ` +
-          `${join(wikiDir, "index.json")}${detail}`,
+          `${join(wikiDir, ROUTING_MAP_FILE)}${detail}`,
       );
     }
     return null; // no wiki here — nothing to nudge about
@@ -128,10 +108,3 @@ function configurationError(message) {
   process.exit(0);
 }
 
-function samePath(a, b) {
-  const left = resolve(a);
-  const right = resolve(b);
-  return process.platform === "win32"
-    ? left.toLowerCase() === right.toLowerCase()
-    : left === right;
-}

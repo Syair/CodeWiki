@@ -1,12 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BodyHit } from "@/lib/wiki/body-search";
 
-const target = vi.hoisted(() => ({ resolveAppWikiTarget: vi.fn() }));
+const target = vi.hoisted(() => ({ requireProjectTarget: vi.fn() }));
 const search = vi.hoisted(() => ({ pageBodyHits: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/lib/wiki/target")>()),
-  resolveAppWikiTarget: target.resolveAppWikiTarget,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: target.requireProjectTarget,
 }));
 
 vi.mock("@/lib/wiki/body-search", async (importOriginal) => ({
@@ -34,7 +33,7 @@ const get = (query: string, headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  target.resolveAppWikiTarget.mockResolvedValue({
+  target.requireProjectTarget.mockResolvedValue({
     cwd: "/repo",
     wikiDir: "/repo/.codewiki",
   });
@@ -57,7 +56,7 @@ describe("GET /api/search-body", () => {
     const res = await GET(get("   "));
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ hits: [] });
-    expect(target.resolveAppWikiTarget).not.toHaveBeenCalled();
+    expect(target.requireProjectTarget).not.toHaveBeenCalled();
     expect(search.pageBodyHits).not.toHaveBeenCalled();
   });
 

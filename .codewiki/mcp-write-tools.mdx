@@ -16,17 +16,17 @@ references:
     body_hash: bd97a52cb272f8d0
     signature_hash: c59b6219fb3a493c
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: savePageOp
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: revalidatePageOp
     body_hash: 1482df76b12041e6
     signature_hash: e6630d5cd319c377
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: McpUserError
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
@@ -77,13 +77,13 @@ capabilities:
     status: exported
     body_hash: bd97a52cb272f8d0
     signature_hash: c59b6219fb3a493c
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: savePageOp
     purpose: save a directly authored wiki page through the MCP operation boundary
     status: exported
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: revalidatePageOp
     purpose: revalidate an existing wiki page by slug or immutable id
     status: exported
@@ -119,7 +119,7 @@ capabilities:
     status: exported
     body_hash: b5727940db25101b
     signature_hash: 86ed264191fefea0
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: McpUserError
     purpose: surface a caller-facing MCP failure as an error result
     status: exported
@@ -177,7 +177,7 @@ The tool accepts an existing Page reference and an optional target directory.
 | `ref` | `z.string().min(1)` | Existing Page slug or immutable Page id |
 | `cwd` | `z.string().optional()` | Source and wiki target for this call |
 
-The handler calls `revalidatePageOp(ref, cwd)`. <Citation path="src/lib/mcp/operations.ts" symbol="revalidatePageOp" /> The adapter accepts a slug directly, resolves an id through the routing map when necessary, and delegates with `authority: "direct"` to `revalidatePage`. <Citation path="src/lib/wiki/page-refresh.ts" symbol="revalidatePage" /> Page prose is retained while verification evidence and freshness metadata are recaptured.
+The handler calls `revalidatePageOp(ref, cwd)`. <Citation path="src/lib/wiki/operations.ts" symbol="revalidatePageOp" /> The adapter accepts a slug directly, resolves an id through the routing map when necessary, and delegates with `authority: "direct"` to `revalidatePage`. <Citation path="src/lib/wiki/page-refresh.ts" symbol="revalidatePage" /> Page prose is retained while verification evidence and freshness metadata are recaptured.
 
 <DataShape name="revalidate_page result" description="The structured response for a completed revalidation decision.">
 | Field | Shape | Meaning |
@@ -212,7 +212,7 @@ The tool accepts the content fields for direct authoring, with an optional immut
 
 Each capability object requires `path`, `symbol`, and `purpose` strings with at least one character, plus `status` set to `exported` or `internal`. References are not a separate input field: the direct authoring path derives them from the body.
 
-The handler forwards the content fields to `savePageOp` together with `cwd`. <Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" /> That adapter resolves `{ cwd, wikiDir }` and delegates to `savePage(input, { cwd, wikiDir })`. <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> The <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> explains the validation, stamping, citation derivation, deduplication, locking, and publication semantics owned by that domain path.
+The handler forwards the content fields to `savePageOp` together with `cwd`. <Citation path="src/lib/wiki/operations.ts" symbol="savePageOp" /> That adapter resolves `{ cwd, wikiDir }` and delegates to `savePage(input, { cwd, wikiDir })`. <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> The <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> explains the validation, stamping, citation derivation, deduplication, locking, and publication semantics owned by that domain path.
 
 <DataShape name="save_page result" description="The structured response for a completed direct-authoring decision.">
 | Field | Shape | Meaning |
@@ -228,7 +228,7 @@ The handler forwards the content fields to `savePageOp` together with `cwd`. <Ci
 
 ## Branching versus caller errors
 
-The callbacks are wrapped in `guard`. <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" /> It maps recognized `McpUserError` and `WikiNotGeneratedError` exceptions to text results with `isError: true`, and maps any other thrown value to an `Unexpected error: ...` result. <Citation path="src/lib/mcp/operations.ts" symbol="McpUserError" /> <Citation path="src/lib/wiki/target.ts" symbol="WikiNotGeneratedError" />
+The callbacks are wrapped in `guard`. <Citation path="src/lib/mcp/tool-registration.ts" symbol="guard" /> It maps recognized `McpUserError` and `WikiNotGeneratedError` exceptions to text results with `isError: true`, and maps any other thrown value to an `Unexpected error: ...` result. <Citation path="src/lib/wiki/operations.ts" symbol="McpUserError" /> <Citation path="src/lib/wiki/target.ts" symbol="WikiNotGeneratedError" />
 
 Malformed arguments fail Zod validation before the callback runs. Target-resolution failures and an unknown Page reference are caller errors. For `save_page`, unknown update ids, unparseable stored Pages, and publication environment refusals become `SavePageError`, which `savePageOp` translates into the recognized caller error. <Citation path="src/lib/wiki/save-page.ts" symbol="SavePageError" /> Normal status unions remain the caller's branching surface; `isError` means the requested operation could not complete.
 

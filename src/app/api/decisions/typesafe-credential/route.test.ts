@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const deps = vi.hoisted(() => ({ status: vi.fn(), save: vi.fn(), remove: vi.fn() }));
-vi.mock("@/lib/agents/credentials", async (original) => ({ ...await original<typeof import("@/lib/agents/credentials")>(), getProviderCredentialStatus: deps.status, saveProviderCredential: deps.save, removeStoredProviderCredential: deps.remove }));
+vi.mock("@/lib/credentials/store", async (original) => ({ ...await original<typeof import("@/lib/credentials/store")>(), getProviderCredentialStatus: deps.status, saveProviderCredential: deps.save, removeStoredProviderCredential: deps.remove }));
 import { PUT, DELETE } from "./route";
 beforeEach(() => { vi.clearAllMocks(); deps.status.mockResolvedValue({ configured: false, source: null }); });
 const put = (body: unknown) => PUT(new Request("http://localhost/api/decisions/typesafe-credential", { method: "PUT", body: JSON.stringify(body) }));

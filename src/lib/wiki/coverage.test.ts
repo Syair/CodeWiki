@@ -14,7 +14,7 @@ import {
 } from "./coverage";
 import { readImportGraphArtifact } from "./import-graph-cache";
 import { buildImportEdges, type ImportEdge } from "./code-graph/imports";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const page = (

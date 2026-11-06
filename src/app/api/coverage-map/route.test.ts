@@ -7,8 +7,8 @@ import type { CoverageGraph } from "@/lib/wiki/coverage";
 const target = vi.hoisted(() => ({ cwd: "/coverage-repo", wikiDir: "/coverage-repo/.codewiki" }));
 const build = vi.hoisted(() => ({ buildCoverageGraph: vi.fn() }));
 
-vi.mock("@/lib/wiki/target", () => ({
-  resolveAppWikiTarget: async () => target,
+vi.mock("@/app/api/preamble", () => ({
+  requireProjectTarget: async () => target,
 }));
 vi.mock("@/lib/wiki/coverage", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/wiki/coverage")>()),
@@ -65,7 +65,9 @@ describe("GET /api/coverage-map snapshot handoff", () => {
           "http://localhost/api/coverage-map?node=outside:all&snapshot=missing-token",
         ),
       );
-    await expect(request()).rejects.toThrow("transient graph failure");
+    const failed = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await request()).status).toBe(500);
+    failed.mockRestore();
     expect(build.buildCoverageGraph).toHaveBeenCalledTimes(1);
 
     const response = await request();

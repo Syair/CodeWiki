@@ -6,14 +6,13 @@
  * name; it never runs from source under tsx, for the reason scripts/
  * mcp-dev.mjs gives.
  *
- * `serve` is the web launcher itself and stays in bin/codewiki.mjs. The
- * other names are reserved now, so a directory that shares one is caught by
- * the launcher's collision error today rather than silently changing meaning
- * when its command ships.
+ * `serve` is the web launcher itself and stays in bin/codewiki.mjs.
  */
 
+import { RESERVED_COMMAND_NAMES } from "../../bin/command-names.mjs";
 import { indexCommand, INDEX_USAGE } from "./index-command";
-import { CliError, EXIT, processIo, type CliIo, type ExitCode } from "./io";
+import { classifyError } from "@/lib/outcome";
+import { CliError, EXIT, EXIT_FOR_OUTCOME, processIo, type CliIo, type ExitCode } from "./io";
 import { prCommand, PR_USAGE } from "./pr";
 import { prBodyCommand, PR_BODY_USAGE } from "./pr-body";
 import { revalidateCommand, REVALIDATE_USAGE } from "./revalidate";
@@ -26,10 +25,11 @@ type Command = {
   usage: string;
 };
 
+export type ReservedCommand = (typeof RESERVED_COMMAND_NAMES)[number];
+
 /**
- * Every reserved name, in ADR-0059:102's order, with its command once it
- * ships. bin/cli-commands.mjs lists the same names for the launcher, which
- * must recognize them before this bundle loads; a test holds the two equal.
+ * Every reserved name (bin/command-names.mjs, which the launcher reads too)
+ * with its command once it ships, null until then.
  */
 export const RESERVED_COMMANDS = {
   status: {
@@ -67,18 +67,17 @@ export const RESERVED_COMMANDS = {
   acknowledge: null,
   normalize: null,
   serve: null,
-} satisfies Record<string, Command | null>;
-
-export type ReservedCommand = keyof typeof RESERVED_COMMANDS;
+} satisfies Record<ReservedCommand, Command | null>;
 
 export function isReservedCommand(name: string): name is ReservedCommand {
   return Object.hasOwn(RESERVED_COMMANDS, name);
 }
 
 export function cliUsage(): string {
-  const shipped = Object.entries(RESERVED_COMMANDS).filter(
-    (entry): entry is [string, Command] => entry[1] !== null,
-  );
+  const shipped = RESERVED_COMMAND_NAMES.flatMap((name) => {
+    const command: Command | null = RESERVED_COMMANDS[name];
+    return command ? [[name, command] as const] : [];
+  });
   return [
     "Usage: codewiki <command> [options]",
     "       codewiki [serve] [path] [--port N] [--no-open]",
@@ -118,6 +117,12 @@ export async function run(argv: readonly string[], io: CliIo = processIo()): Pro
     if (err instanceof CliError) {
       io.stderr(`codewiki ${name}: ${err.message}\n`);
       return err.exitCode;
+    }
+    const refusal = classifyError(err);
+    if (refusal) {
+      const issues = refusal.issues ? `: ${refusal.issues.join("; ")}` : "";
+      io.stderr(`codewiki ${name}: ${refusal.message}${issues}\n`);
+      return EXIT_FOR_OUTCOME[refusal.outcome];
     }
     io.stderr(`codewiki ${name}: ${err instanceof Error ? (err.stack ?? err.message) : String(err)}\n`);
     return EXIT.failure;

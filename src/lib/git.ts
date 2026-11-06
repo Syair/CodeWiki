@@ -65,6 +65,7 @@ import {
   REMOTE_PATTERN,
   resolveTrackingRef,
   SHA_PATTERN,
+  trunkRemoteFromEnv,
   shallowKeyOf,
   unanswered,
   type GitAnswer,
@@ -705,6 +706,14 @@ export interface GitPort {
    */
   trackingRef(cwd: string, trunk: string): Promise<TrackingRefResolution>;
   /**
+   * The remote this port measures the trunk against ahead of the upstream →
+   * origin order (ADR-0059), or undefined for that order. The system port
+   * reads `CODEWIKI_TRUNK_REMOTE` unless {@link createSystemGit} pinned one,
+   * so a caller with its own remote (the bench's private anchor) needs no
+   * process-wide variable.
+   */
+  trunkRemote(): string | undefined;
+  /**
    * When this clone last fetched `trackingRef` (`<remote>/<branch>`), epoch
    * ms: the newest `FETCH_HEAD`, in the git common dir or any linked
    * worktree's git dir, that records `branch '<branch>' of <remote's URL>` at
@@ -1072,8 +1081,8 @@ export function mainCheckoutOf(commonDir: string): string | null {
   return parent === trimmed || parent === "." ? null : parent;
 }
 
-/** The real adapter: spawns `git` in the target codebase. */
-export const systemGit: GitPort = {
+/** The real adapter's methods but the two that depend on its trunk remote. */
+const SYSTEM_GIT: Omit<GitPort, "trackingRef" | "trunkRemote"> = {
   async headSha(cwd) {
     const result = await runGit(cwd, ["rev-parse", "--short", "HEAD"]);
     if (!result.ok) return unanswered(result);
@@ -1396,40 +1405,6 @@ export const systemGit: GitPort = {
     return answered(commits);
   },
 
-  async trackingRef(cwd, trunk) {
-    return resolveTrackingRef(trunk, {
-      async upstream() {
-        // `%(upstream)` prints the configured ref even before its first fetch,
-        // and a local branch (`refs/heads/…`) when the upstream remote is `.`;
-        // only a remote-tracking ref is a Tracking ref, and `exists` checks
-        // the rest. A trunk with no local branch prints nothing and exits 0.
-        const result = await runGit(cwd, [
-          "for-each-ref",
-          "--format=%(upstream)",
-          `refs/heads/${trunk}`,
-        ]);
-        if (!result.ok) return unanswered(result);
-        const ref = result.stdout.trim();
-        return answered(
-          ref.startsWith("refs/remotes/") ? ref.slice("refs/remotes/".length) : null,
-        );
-      },
-      async exists(ref) {
-        // `--verify --quiet` exits 1, silently, for a ref that is not there;
-        // 128 (no repository, dubious ownership) and a timeout are git failing.
-        const result = await runGit(cwd, [
-          "rev-parse",
-          "--verify",
-          "--quiet",
-          `refs/remotes/${ref}`,
-        ]);
-        if (result.ok) return answered(result.stdout.trim() !== "");
-        if (result.kind === "exit" && result.code === 1) return answered(false);
-        return unanswered(result);
-      },
-    });
-  },
-
   async lastFetchAt(cwd, trackingRef) {
     if (!trackingRef || !isBranchName(trackingRef)) return null;
     // A ref this cannot split, a remote git does not know, or git failing
@@ -1488,7 +1463,8 @@ export const systemGit: GitPort = {
     if (!isBranchName(branch)) return null;
     const { localSha, trackingSha } = opts ?? {};
     if (!pinsAreFull(localSha, trackingSha)) return null;
-    const port: GitPort = this ?? systemGit;
+    // Called on the whole port these methods were spread into (createSystemGit).
+    const port = (this as GitPort | undefined) ?? systemGit;
     const resolution = await port.trackingRef(cwd, branch);
     const tracking = resolution.ok ? resolution.ref : null;
     if (!tracking) return null;
@@ -1534,3 +1510,56 @@ export const systemGit: GitPort = {
     return answered(null);
   },
 };
+
+/** How the real adapter probes a clone for its Tracking ref candidates. */
+function trackingRefProbes(cwd: string, trunk: string): Parameters<typeof resolveTrackingRef>[1] {
+  return {
+    async upstream() {
+      // `%(upstream)` prints the configured ref even before its first fetch,
+      // and a local branch (`refs/heads/…`) when the upstream remote is `.`;
+      // only a remote-tracking ref is a Tracking ref, and `exists` checks
+      // the rest. A trunk with no local branch prints nothing and exits 0.
+      const result = await runGit(cwd, [
+        "for-each-ref",
+        "--format=%(upstream)",
+        `refs/heads/${trunk}`,
+      ]);
+      if (!result.ok) return unanswered(result);
+      const ref = result.stdout.trim();
+      return answered(
+        ref.startsWith("refs/remotes/") ? ref.slice("refs/remotes/".length) : null,
+      );
+    },
+    async exists(ref) {
+      // `--verify --quiet` exits 1, silently, for a ref that is not there;
+      // 128 (no repository, dubious ownership) and a timeout are git failing.
+      const result = await runGit(cwd, [
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/remotes/${ref}`,
+      ]);
+      if (result.ok) return answered(result.stdout.trim() !== "");
+      if (result.kind === "exit" && result.code === 1) return answered(false);
+      return unanswered(result);
+    },
+  };
+}
+
+/**
+ * The real adapter: spawns `git` in the target codebase. `trunkRemote` pins
+ * the remote that holds the trunk's Tracking ref; without it the port reads
+ * `CODEWIKI_TRUNK_REMOTE` on each resolution.
+ */
+export function createSystemGit(options: { trunkRemote?: string } = {}): GitPort {
+  const trunkRemote = () => options.trunkRemote ?? trunkRemoteFromEnv();
+  return {
+    ...SYSTEM_GIT,
+    trunkRemote,
+    trackingRef: (cwd, trunk) =>
+      resolveTrackingRef(trunk, trackingRefProbes(cwd, trunk), trunkRemote()),
+  };
+}
+
+/** The real adapter, under `CODEWIKI_TRUNK_REMOTE`. */
+export const systemGit: GitPort = createSystemGit();

@@ -11,7 +11,9 @@
 import { NextResponse } from "next/server";
 import { runAskTurn, type AskTurn } from "@/lib/wiki/ask";
 import { askRoutingEnabled } from "@/lib/wiki/ask-routing";
-import { handle, HttpError, parseJson, requireAgent, requireProjectTarget } from "@/app/api/http";
+import { OperationError } from "@/lib/outcome";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
+import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -70,15 +72,16 @@ export async function POST(req: Request) {
         : "";
     if (!question) throw new HttpError(400, "Missing question");
 
-    const { cwd, wikiDir } = await requireProjectTarget({
+    const target = await requireProjectTarget({
       cwd: typeof body.cwd === "string" ? body.cwd : undefined,
     });
+    const { cwd, wikiDir } = target;
 
-    const agent = await requireAgent(
-      typeof body.agentId === "string" ? body.agentId : undefined,
-      typeof body.model === "string" ? body.model : undefined,
-      typeof body.effort === "string" ? body.effort : undefined,
-    );
+    const agent = await requireAgent(target, {
+      agentId: typeof body.agentId === "string" ? body.agentId : undefined,
+      model: typeof body.model === "string" ? body.model : undefined,
+      effort: typeof body.effort === "string" ? body.effort : undefined,
+    });
 
     // Cancel on disconnect or ceiling — an abandoned chat must not leave an
     // agent running (same discipline as /api/generate).
@@ -99,12 +102,20 @@ export async function POST(req: Request) {
       routing: {
         enabled: askRoutingEnabled(),
         async createAgent(configuration, runtimePolicy) {
+          // Only a resolution refusal means "no routed Agent, run as
+          // chosen"; anything else is a fault the turn reports.
           return requireAgent(
-            configuration.agentId,
-            configuration.model ?? undefined,
-            configuration.effort ?? undefined,
+            target,
+            {
+              agentId: configuration.agentId,
+              model: configuration.model ?? undefined,
+              effort: configuration.effort ?? undefined,
+            },
             { runtimePolicy },
-          ).catch(() => null);
+          ).catch((err: unknown) => {
+            if (err instanceof OperationError) return null;
+            throw err;
+          });
         },
       },
     });

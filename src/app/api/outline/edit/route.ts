@@ -1,9 +1,8 @@
-import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTargetCwd } from "@/lib/wiki/target";
 import { editOutline } from "@/lib/wiki/planning-ops";
 import { PAGE_TYPES } from "@/lib/wiki/schema";
-import { handle, parseJson } from "@/app/api/http";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
@@ -43,23 +42,10 @@ const EditAction = z.discriminatedUnion("op", [
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<unknown>(req);
-    const parsed = EditAction.safeParse(body);
-    if (!parsed.success) {
-      // A structured 400 carrying per-field issues — richer than the bare
-      // `{ error }` shape, and preserved by the client's readActionResponse.
-      return NextResponse.json(
-        {
-          error: "Invalid edit",
-          issues: parsed.error.issues.map(
-            (i) => `${i.path.join(".") || "<root>"}: ${i.message}`,
-          ),
-        },
-        { status: 400 },
-      );
-    }
-
-    const cwd = await getTargetCwd();
-    return opResponse(editOutline({ cwd, action: parsed.data }));
+    const action = await parseBody(req, EditAction);
+    const { cwd } = await requireProjectTarget({
+      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
+    });
+    return opResponse(editOutline({ cwd, action }));
   });
 }

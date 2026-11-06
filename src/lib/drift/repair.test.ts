@@ -16,7 +16,7 @@ import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
-import { WIKI_DIR } from "@/lib/wiki/read";
+import { WIKI_DIR } from "@/lib/wiki/layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 const exec = promisify(execCb);

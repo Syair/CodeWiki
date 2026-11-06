@@ -132,7 +132,7 @@ It then layers on the citation graph: it computes `linkedPairs` from those autho
 ## The naming trap: `find-related.ts` is *not* this
 
 <Note type="warning" title="Two different features both called 'find related'">
-<Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> serves the **query→page text-match** retrieval — Button-A, "this selection is already covered, jump there." It wraps `findRelated` from `expand.ts`, which scores **text-token overlap against page titles**, and is the one shared copy behind both the GUI route <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP tool <Citation path="src/lib/mcp/operations.ts" symbol="findRelatedOp" />.
+<Citation path="src/lib/wiki/find-related.ts" symbol="findRelatedHits" /> serves the **query→page text-match** retrieval — Button-A, "this selection is already covered, jump there." It wraps `findRelated` from `expand.ts`, which scores **text-token overlap against page titles**, and is the one shared copy behind both the GUI route <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP tool <Citation path="src/lib/wiki/operations.ts" symbol="findRelatedOp" />.
 
 This is a *different signal* from citation-derived relatedness. A free-text selection has no source page, so it can carry none of the link/citation signals this page describes. ADR-0018 keeps the two deliberately separate: page→page relatedness (`relatedPages`/`overlapEdges`) vs query→page find-related (`findRelated`). The citation-derived score reaches the reader through `relatedPagesForReader`, **not** through `find-related.ts`.
 </Note>

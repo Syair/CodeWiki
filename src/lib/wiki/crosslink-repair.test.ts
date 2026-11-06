@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { createFakeGit } from "@/test/fake-git";
 import { withWikiWrite } from "./write-lock";
 import * as publication from "./publication";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { writeRoutingMap } from "./routing-map";
 import { repairCrossLink } from "./crosslink-repair";
 import { scratchDir } from "@/test/scratch-dir";

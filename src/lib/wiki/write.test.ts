@@ -2,7 +2,7 @@ import { access, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { deletePage, PageExistsError, resolveSlug, slugify, writePage } from "./write";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("slugify", () => {

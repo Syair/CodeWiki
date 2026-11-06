@@ -1,8 +1,9 @@
-import { revalidationFailureMessage } from "@/components/wiki/refresh-failure";
 import { systemGit, type GitPort } from "@/lib/git";
-import { confirmationFor } from "@/lib/wiki/checkout-refusal";
+import { confirmationFor, type MissingEvidenceConfirmation } from "@/lib/wiki/checkout-refusal";
 import { revalidatePage } from "@/lib/wiki/page-refresh";
 import { isValidSlug } from "@/lib/wiki/read";
+import { revalidationFailureMessage } from "@/lib/wiki/refresh-failure";
+import { readMissingEvidenceConfirmation } from "@/lib/wiki/wire-schemas";
 import { booleanFlag, parseArgs, stringFlag } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, type CliIo, type ExitCode } from "./io";
@@ -77,37 +78,45 @@ export async function revalidateCommand(
     );
     return EXIT.ok;
   }
-  io.stderr(`codewiki revalidate: ${revalidationFailureMessage(result)}\n`);
-  if (result.status === "needs-checkout-remedy") {
-    const next = confirmationFor(result);
-    // The refusal names the fetch; the confirmation answers this read, so the
-    // command to run after it carries the refusal's own values and read time.
-    if (next) {
-      io.stderr(
-        "After that fetch, if the commits are still missing, confirm with:\n" +
-          `  codewiki revalidate ${slug} --confirm-missing ${next.shas.join(",")} --read-at ${next.readAt}\n`,
-      );
-    }
-    return EXIT.refused;
-  }
+  // The refusal names the fetch; the confirmation answers this read, so the
+  // command to run after it carries the refusal's own values and read time.
+  const next = result.status === "needs-checkout-remedy" ? confirmationFor(result) : null;
+  const confirmHint = next
+    ? "After that fetch, if the commits are still missing, confirm with:\n" +
+      `  codewiki revalidate ${slug} --confirm-missing ${next.shas.join(",")} --read-at ${next.readAt}`
+    : undefined;
+  io.stderr(`codewiki revalidate: ${revalidationFailureMessage(result, confirmHint)}\n`);
+  if (result.status === "needs-checkout-remedy") return EXIT.refused;
   return result.status === "not-found" || result.status === "invalid" ? EXIT.failure : EXIT.refused;
 }
 
+/**
+ * The flags as a Missing-evidence confirmation, read by the rules the web
+ * app reads one by (`MissingEvidenceConfirmationSchema`); this only splits
+ * the two flags into its shape.
+ */
 function parseConfirmation(
   shas: string | undefined,
   readAt: string | undefined,
-): { shas: string[]; readAt: number } | null {
+): MissingEvidenceConfirmation | null {
   if (shas === undefined && readAt === undefined) return null;
   if (shas === undefined || readAt === undefined) {
     throw new CliError("--confirm-missing and --read-at go together", EXIT.usage);
   }
-  const list = shas.split(",").map((sha) => sha.trim()).filter(Boolean);
-  if (list.length === 0 || list.some((sha) => !/^[0-9a-f]{4,64}$/i.test(sha))) {
-    throw new CliError("--confirm-missing expects commit shas, comma-separated", EXIT.usage);
-  }
-  const at = Number(readAt);
-  if (!/^\d+$/.test(readAt) || !Number.isSafeInteger(at)) {
+  if (!/^\d+$/.test(readAt)) {
     throw new CliError("--read-at expects the refusal's read time, in epoch ms", EXIT.usage);
   }
-  return { shas: list, readAt: at };
+  const read = readMissingEvidenceConfirmation({
+    shas: shas.split(",").map((sha) => sha.trim()).filter(Boolean),
+    readAt: Number(readAt),
+  });
+  if (!read.ok) {
+    throw new CliError(
+      read.field === "readAt"
+        ? `--read-at expects the refusal's read time, in epoch ms: ${read.why}`
+        : `--confirm-missing expects commit shas, comma-separated: ${read.why}`,
+      EXIT.usage,
+    );
+  }
+  return read.confirmation;
 }

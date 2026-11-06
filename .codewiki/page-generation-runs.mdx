@@ -26,7 +26,7 @@ capabilities:
     status: exported
     body_hash: 36033097fe1e0689
     signature_hash: bb35a555708f6c65
-  - path: src/app/api/http.ts
+  - path: src/app/api/preamble.ts
     symbol: requireProjectTarget
     purpose: resolve a registered project and its effective wiki directory
     status: exported
@@ -119,7 +119,7 @@ references:
     body_hash: 3fe0ee160c5d93cd
     signature_hash: 3f3cc1475a383d4a
   - kind: symbol
-    path: src/app/api/http.ts
+    path: src/app/api/preamble.ts
     symbol: requireProjectTarget
     body_hash: 926bb85aac56becb
     signature_hash: fb335ce7f13e3b3f
@@ -220,7 +220,7 @@ A **page generation run** belongs to the server process, so leaving or reloading
 
 `POST` passes its JSON body to `resolveGenerationTarget`, which validates the agent, optional model and effort, project, topic, type, provenance, parent, and regeneration fields. An `overwriteSlug` must name an existing Page; ordinary regeneration reads its compiled title and type when omitted, while `reformat` can salvage those values from malformed frontmatter. The resolved target preserves the difference between an absent `parent` and explicit `null`, because only absence enables automatic filing. <Citation path="src/app/api/generate/run/route.ts" symbol="POST" /> <Citation path="src/app/api/generate/target.ts" symbol="resolveGenerationTarget" />
 
-`GET` and `DELETE` accept an optional `cwd` query parameter. Both use `requireProjectTarget` to resolve a registered project, or the current project when `cwd` is absent, then address the store by its resolved project path. `GET` returns `{ run: snapshot | null }`; `DELETE` returns the same shape after requesting cancellation. <Citation path="src/app/api/generate/run/route.ts" symbol="GET" /> <Citation path="src/app/api/generate/run/route.ts" symbol="DELETE" /> <Citation path="src/app/api/http.ts" symbol="requireProjectTarget" />
+`GET` and `DELETE` accept an optional `cwd` query parameter. Both use `requireProjectTarget` to resolve a registered project, or the current project when `cwd` is absent, then address the store by its resolved project path. `GET` returns `{ run: snapshot | null }`; `DELETE` returns the same shape after requesting cancellation. <Citation path="src/app/api/generate/run/route.ts" symbol="GET" /> <Citation path="src/app/api/generate/run/route.ts" symbol="DELETE" /> <Citation path="src/app/api/preamble.ts" symbol="requireProjectTarget" />
 
 ## Ownership, conflict, and cancellation
 

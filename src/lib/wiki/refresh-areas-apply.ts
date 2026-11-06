@@ -1,4 +1,3 @@
-import { join } from "node:path";
 import type { PageDoc } from "./wiki-pages";
 import { withStructuralChange, type StructuralOutcome } from "./commit";
 import { prepareStructural, type PublicationIntent } from "./publication";
@@ -23,6 +22,7 @@ import { buildCoverageGraph, computeCoverage, type CoverageReport } from "./cove
 import { validateAreaNames } from "./code-graph/area-naming";
 import { loadOrBuildRoutingMapReadOnly, type RoutingMap } from "./routing-map";
 import { fileReferences } from "./file-references";
+import { pagePath } from "./layout";
 
 export type ApplyAreaRefreshResult = {
   map: RoutingMap;
@@ -113,7 +113,7 @@ function newAreaDoc(input: {
   return {
     id: input.id,
     slug: input.slug,
-    path: join(input.wikiDir, `${input.slug}.mdx`),
+    path: pagePath(input.wikiDir, input.slug),
     data: {
       title: input.area.title,
       type: "overview",

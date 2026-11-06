@@ -8,17 +8,17 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: checkDriftOp
     body_hash: 9b960d63205b2406
     signature_hash: b5b23faf5d07bed5
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: getPageOp
     body_hash: ee59a21e30e952fe
     signature_hash: dd892fcdb9ae4837
   - kind: symbol
-    path: src/lib/mcp/operations.ts
+    path: src/lib/wiki/operations.ts
     symbol: savePageOp
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
@@ -52,7 +52,7 @@ capabilities:
     status: exported
     body_hash: dfffb17f00846098
     signature_hash: b244743a5aa25903
-  - path: src/lib/mcp/operations.ts
+  - path: src/lib/wiki/operations.ts
     symbol: checkDriftOp
     purpose: MCP operation that answers "what did my edits break?" for the dirty or given source paths
     status: exported
@@ -92,16 +92,16 @@ The whole workflow composes from existing MCP tools plus **one new read primitiv
 
 <StepList>
 <Step number={1} title="check_drift — what did my edits affect?">
-Called with no arguments, `check_drift` defaults to the files dirty against `HEAD`; pass `paths` to scope it. It returns every page whose References cite a changed file, each with a per-reference verdict: **fresh** (nothing to do), **stale** (cited content changed — the prose may now be wrong), or **broken** (a cited symbol or line range no longer resolves). Backed by <Citation path="src/lib/mcp/operations.ts" symbol="checkDriftOp" />.
+Called with no arguments, `check_drift` defaults to the files dirty against `HEAD`; pass `paths` to scope it. It returns every page whose References cite a changed file, each with a per-reference verdict: **fresh** (nothing to do), **stale** (cited content changed — the prose may now be wrong), or **broken** (a cited symbol or line range no longer resolves). Backed by <Citation path="src/lib/wiki/operations.ts" symbol="checkDriftOp" />.
 </Step>
 <Step number={2} title="get_page — read each affected page">
-For each affected page, <Citation path="src/lib/mcp/operations.ts" symbol="getPageOp" /> fetches it by slug or by resolving an id through the routing map, returning its `slug`, `id`, `title`, `type`, `body`, and parsed `frontmatter` so the agent can read the prose against the change it just made.
+For each affected page, <Citation path="src/lib/wiki/operations.ts" symbol="getPageOp" /> fetches it by slug or by resolving an id through the routing map, returning its `slug`, `id`, `title`, `type`, `body`, and parsed `frontmatter` so the agent can read the prose against the change it just made.
 </Step>
 <Step number={3} title="Rewrite the prose">
 Keep the page's voice and structure; update only what the change invalidated, and fix citations to symbols that exist *now*. Even a no-op resubmit is valid — it just restamps the page Fresh.
 </Step>
 <Step number={4} title="save_page — re-author in the same session">
-<Citation path="src/lib/mcp/operations.ts" symbol="savePageOp" /> validates strictly, stamps identity/provenance/drift hashes, and integrates the page. A successful save means every citation resolved, so the page is **Fresh by construction** (ADR-0027). See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> for the write path.
+<Citation path="src/lib/wiki/operations.ts" symbol="savePageOp" /> validates strictly, stamps identity/provenance/drift hashes, and integrates the page. A successful save means every citation resolved, so the page is **Fresh by construction** (ADR-0027). See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> for the write path.
 </Step>
 <Step number={5} title="Re-run check_drift to confirm">
 Run `check_drift` on the same paths and confirm the repaired pages now report `fresh`.

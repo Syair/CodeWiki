@@ -8,8 +8,8 @@ const mocks = vi.hoisted(() => ({
 
 // The real handle/parseJson, so a refused body reaches the client as the
 // route's own status; only the project lookup is stubbed.
-vi.mock("@/app/api/http", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/app/api/http")>()),
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireProjectTarget: mocks.requireProjectTarget,
 }));
 vi.mock("@/lib/wiki/page-refresh", () => ({ revalidatePage: mocks.revalidatePage }));

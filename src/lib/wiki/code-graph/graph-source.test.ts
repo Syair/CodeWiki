@@ -7,7 +7,7 @@ import { buildCoverageGraph } from "@/lib/wiki/coverage";
 import { readImportGraphArtifact } from "@/lib/wiki/import-graph-cache";
 import { buildPlanningEdgeIndex } from "@/lib/wiki/planning-slices";
 import { buildAreaRefreshPlan } from "@/lib/wiki/refresh-areas";
-import { WIKI_DIR } from "../read";
+import { WIKI_DIR } from "../layout";
 import { buildCodeGraphAreas } from "./build";
 import { scratchDir } from "@/test/scratch-dir";
 import {

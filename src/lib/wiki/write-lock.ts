@@ -44,8 +44,13 @@ export type { LockResult };
  * that cannot be probed (another host, a reused PID) ever ages out.
  */
 const TTL_MS = 10 * 60_000;
-/** How long a transaction waits for the lock before it is busy. */
-const TRANSACTION_WAIT_MS = 8_000;
+/**
+ * How long a transaction waits for the lock before it is busy. Also the wait
+ * for a write whose content is decided from what it read under the lock (an
+ * identity stamp): degrading that one after a plain write's short wait would
+ * let two stampers each mint a different immutable id for the same Page.
+ */
+export const TRANSACTION_WAIT_MS = 8_000;
 /**
  * How long a *write* waits before degrading to unlocked. Paid per top-level
  * write, not per operation (re-entrancy makes nested writes free), so a batch

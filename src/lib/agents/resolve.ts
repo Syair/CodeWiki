@@ -4,15 +4,16 @@
  */
 
 import { createCliAgent, type Agent } from "./agent";
-import { effortArgsFor, modelArgsFor } from "./catalog";
-import { getDeepSeekCredential } from "./credentials";
-import { createDeepSeekAgent } from "./deepseek";
-import type { RepositoryToolSet } from "./repository-tools";
+import { effortArgsFor, modelArgsFor, validateSelection } from "./catalog";
+import { getProviderCredential } from "@/lib/credentials/store";
+import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
+import { repositoryToolSet, type RepositoryToolSetId } from "./repository-tools";
 import type { NativeRuntimePolicy } from "./runtime/policy";
 import { detectAgents } from "./detect-cache";
 import type { AgentStatus } from "./detect";
 import { capacityLimitedAgent, configuredAgentCapacity } from "./capacity";
 import { meteredAgent, type AgentCall } from "./metered";
+import type { FailureOutcome } from "@/lib/outcome";
 
 /**
  * Resolve a catalog id — or, with no id, the first available agent — to an
@@ -20,9 +21,9 @@ import { meteredAgent, type AgentCall } from "./metered";
  * `unavailable` (found but not configured), or `none-available` (no id given
  * and no configured Agent). This centralizes transport-specific construction,
  * including the "requested Agent, else first available" default used by routes.
- * Callers map the neutral `reason` to their own error surface (unknown →
- * not-found, the rest → conflict, per `outline-ops`), so this stays decoupled
- * from any one transport's status codes. `agents` is injectable for tests.
+ * Every caller classifies the neutral `reason` by
+ * {@link agentResolutionOutcome}, so this stays decoupled from any one
+ * transport's status codes. `agents` is injectable for tests.
  *
  * Optional model and effort selections are validated against the catalog here,
  * so invalid caller input never reaches spawn.
@@ -93,7 +94,7 @@ export type ResolveAgentInput = {
    * The repository tools a native API Agent declares (COD-211). Omitted, the
    * frozen baseline set. Ignored by CLI Agents, whose tools are their own.
    */
-  repositoryTools?: RepositoryToolSet;
+  repositoryTools?: RepositoryToolSetId;
   /**
    * Overrides of the native runtime's limits for this Agent, such as Ask
    * routing's one request per round (ADR-0069). Omitted, the frozen
@@ -139,38 +140,38 @@ export async function resolveAgent(
   return wrap(await bind(status, model, effort, input.repositoryTools, input.runtimePolicy));
 }
 
+/** The native-runtime Agent each API provider's model adapter drives (ADR-0066). */
+const API_AGENTS: Record<
+  NonNullable<AgentStatus["api"]>["provider"],
+  (spec: DeepSeekAgentSpec) => Agent
+> = {
+  deepseek: createDeepSeekAgent,
+};
+
 /** Validate the requested model and effort against the allowlist, then wrap it. */
 async function bind(
   status: AgentStatus,
   model?: string,
   effort?: string,
-  repositoryTools?: RepositoryToolSet,
+  repositoryTools?: RepositoryToolSetId,
   runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
+    // An API Agent always runs a model: an unpinned one is the catalog's default.
     const selectedModel = model || status.api?.defaultModel;
-    const choice = status.model?.options.find((option) => option.id === selectedModel);
-    if (!selectedModel || !choice) {
+    if (!selectedModel) {
       return {
         ok: false,
         reason: "unknown-model",
-        message: `Unknown model "${selectedModel ?? ""}" for agent "${status.id}"`,
+        message: `Unknown model "" for agent "${status.id}"`,
       };
     }
-    if (
-      effort &&
-      !choice.efforts?.includes(effort as NonNullable<typeof choice.efforts>[number])
-    ) {
-      return {
-        ok: false,
-        reason: "unknown-effort",
-        message: `Effort "${effort}" is not supported by model "${selectedModel}"`,
-      };
-    }
-    if (!status.api || status.api.provider !== "deepseek") {
+    const check = validateSelection(status, selectedModel, effort);
+    if (!check.ok) return check;
+    if (!status.api) {
       return { ok: false, reason: "unavailable", message: "API agent is not configured" };
     }
-    const credential = await getDeepSeekCredential();
+    const credential = await getProviderCredential(status.api.provider);
     if (!credential) {
       return {
         ok: false,
@@ -180,12 +181,12 @@ async function bind(
     }
     return {
       ok: true,
-      agent: createDeepSeekAgent({
+      agent: API_AGENTS[status.api.provider]({
         apiKey: credential.apiKey,
-        baseUrl: status.api.baseUrl,
+        api: status.api,
         model: selectedModel,
         effort,
-        ...(repositoryTools ? { repositoryTools } : {}),
+        ...(repositoryTools ? { repositoryTools: repositoryToolSet(repositoryTools) } : {}),
         ...(runtimePolicy ? { policy: runtimePolicy } : {}),
       }),
     };
@@ -198,4 +199,30 @@ async function bind(
     return { ok: false, reason: "unknown-effort", message: effortCheck.message };
   }
   return { ok: true, agent: createCliAgent(status, model, effort) };
+}
+
+/**
+ * The outcome class of each resolution refusal, which every surface reports
+ * it by (`@/lib/outcome`): an id no Agent has is `not-found`, a model or
+ * effort the named Agent lacks is the caller's `bad-request`, and an Agent
+ * that exists but cannot run here is a `conflict`. Exhaustive, so a new
+ * reason fails the build here instead of falling into some surface's `else`.
+ */
+export function agentResolutionOutcome(
+  reason: Extract<ResolveAgentResult, { ok: false }>["reason"],
+): Extract<FailureOutcome, "not-found" | "bad-request" | "conflict"> {
+  switch (reason) {
+    case "unknown":
+      return "not-found";
+    case "unknown-model":
+    case "unknown-effort":
+      return "bad-request";
+    case "unavailable":
+    case "none-available":
+      return "conflict";
+    default: {
+      const unhandled: never = reason;
+      throw new Error(`Unclassified Agent resolution refusal: ${String(unhandled)}`);
+    }
+  }
 }

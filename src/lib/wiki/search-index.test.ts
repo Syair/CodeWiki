@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { _clearSearchIndexCache, buildSearchIndex } from "./search-index";
 import { loadWikiPages } from "./wiki-pages";
-import { WIKI_DIR } from "./read";
+import { WIKI_DIR } from "./layout";
 import { scratchDir } from "@/test/scratch-dir";
 
 describe("buildSearchIndex", () => {

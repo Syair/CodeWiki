@@ -8,7 +8,7 @@ import {
   setOutputPath,
 } from "@/lib/projects/registry";
 import { migrateOutput } from "@/lib/wiki/wiki-dir-migration";
-import { handle, jsonError, parseJson } from "@/app/api/http";
+import { handle, jsonError, parseJson } from "@/app/api/http-errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

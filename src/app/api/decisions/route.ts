@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson } from "@/app/api/http";
+import { handle, HttpError, parseJson } from "@/app/api/http-errors";
 import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
 import { DecisionSettingsSchema, decisionsEnabled, DECISION_TASKS } from "@/lib/decisions/settings";
 import { readDecisionSettings, saveDecisionSettings, readDecisionHistory } from "@/lib/decisions/store";
-import { getProviderCredentialStatus } from "@/lib/agents/credentials";
+import { getProviderCredentialStatus } from "@/lib/credentials/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

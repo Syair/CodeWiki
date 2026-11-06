@@ -7,8 +7,10 @@
  * windows, related/body/capability search, the import graph), health reads
  * (dedup precheck, coverage, drift), and the writes (`save_page`,
  * `revalidate_page`, `repair_crosslink`) that `CODEWIKI_MCP_READONLY`
- * withholds — over the domain operations in `operations.ts`, then maps their
- * results onto MCP content. There is no `expand` here (ADR-0027): the caller
+ * withholds — over the transport-neutral operations in `lib/wiki/operations.ts`
+ * (the shared read tools declared in `lib/wiki/wiki-read-tools.ts`), resolving
+ * each call's WikiTarget through the agent adapter and mapping results onto
+ * MCP content. There is no `expand` here (ADR-0027): the caller
  * is itself an agent, so CodeWiki never spawns a nested Agent on its behalf —
  * the write operation is Direct authoring via `save_page`, and no
  * `CODEWIKI_AGENT` is required.
@@ -36,20 +38,25 @@ import {
   ResourceTemplate,
 } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { buildAuthoringGuide } from "@/lib/wiki/authoring-guide";
+import { OperationError } from "@/lib/outcome";
+import { readFailClosedEnv } from "@/lib/util/fail-closed-env";
 import {
   getPageOp,
   getRoutingMapOp,
   listPageSlugs,
-  MCP_QUERY_OFFSET_MAX,
-  McpUserError,
-} from "@/lib/mcp/operations";
+  QUERY_BOUNDS,
+} from "@/lib/wiki/operations";
+import { callTarget } from "@/lib/mcp/tool-registration";
 import { registerReadTools } from "@/lib/mcp/tools/read-tools";
 import { registerHealthTools } from "@/lib/mcp/tools/health-tools";
 import { registerWriteTools } from "@/lib/mcp/tools/write-tools";
 import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
+// A named import, so the bundlers inline this one field of package.json, not
+// the whole manifest: the handshake reports the version that was published.
+import { version as packageVersion } from "../../../package.json";
 
 export const SERVER_NAME = "codewiki";
-export const SERVER_VERSION = "0.1.0";
+export const SERVER_VERSION: string = packageVersion;
 
 async function readRoutingMapResource(uri: URL) {
   const query = uri.searchParams;
@@ -61,21 +68,24 @@ async function readRoutingMapResource(uri: URL) {
     const raw = query.get(name);
     if (raw === null) return undefined;
     if (!/^\d+$/.test(raw)) {
-      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
+      throw new OperationError("bad-request", `${name} must be an integer between ${min} and ${max}`);
     }
     const value = Number(raw);
     if (!Number.isSafeInteger(value) || value < min || value > max) {
-      throw new McpUserError(`${name} must be an integer between ${min} and ${max}`);
+      throw new OperationError("bad-request", `${name} must be an integer between ${min} and ${max}`);
     }
     return value;
   };
-  const limit = parseIntParam("limit", 1, 50);
-  const offset = parseIntParam("offset", 0, MCP_QUERY_OFFSET_MAX);
+  const limit = parseIntParam("limit", 1, QUERY_BOUNDS.limit);
+  const offset = parseIntParam("offset", 0, QUERY_BOUNDS.offset);
   const filter = query.get("filter") ?? undefined;
-  if (filter !== undefined && filter.length > 200) {
-    throw new McpUserError("filter must be at most 200 characters");
+  if (filter !== undefined && filter.length > QUERY_BOUNDS.filter) {
+    throw new OperationError(
+      "bad-request",
+      `filter must be at most ${QUERY_BOUNDS.filter} characters`,
+    );
   }
-  const map = await getRoutingMapOp(undefined, { limit, offset, filter });
+  const map = await getRoutingMapOp(await callTarget(undefined), { limit, offset, filter });
   return {
     contents: [
       {
@@ -93,24 +103,23 @@ async function readRoutingMapResource(uri: URL) {
  * `Boolean(env)` was wrong in the one direction that matters: `=0`, `=false`
  * and `=off` are the shapes a user writes to *disable* a flag, and every one
  * of them is a non-empty string. So the affirmative and negative spellings are
- * both enumerated, and anything unrecognized **enables** read-only with a
- * warning on stderr — a value we cannot read is a user who meant to say
- * something about the flag, and the safe reading of an ambiguous instruction
- * about a write gate is to keep the gate closed.
+ * both enumerated, and anything unrecognized **enables** read-only, failing
+ * closed like every gate read from the environment (`readFailClosedEnv`).
  */
 export function parseReadOnlyEnv(
   raw: string | undefined,
   warn: (message: string) => void = (message) => console.warn(message),
 ): boolean {
-  const value = raw?.trim().toLowerCase() ?? "";
-  if (value === "") return false;
-  if (["1", "true", "yes", "on"].includes(value)) return true;
-  if (["0", "false", "no", "off"].includes(value)) return false;
-  warn(
-    `codewiki: CODEWIKI_MCP_READONLY="${raw}" is not a recognized boolean ` +
-      `(1/true/yes/on, 0/false/no/off); treating it as read-only.`,
+  return readFailClosedEnv(
+    "CODEWIKI_MCP_READONLY",
+    raw,
+    {
+      accepts: { "1": true, true: true, yes: true, on: true, "0": false, false: false, no: false, off: false },
+      unset: false,
+      closed: { value: true, means: "treating it as read-only" },
+    },
+    warn,
   );
-  return true;
 }
 
 export function createCodewikiMcpServer(
@@ -227,7 +236,7 @@ export function createCodewikiMcpServer(
     "page",
     new ResourceTemplate("codewiki://page/{slug}", {
       list: async () => {
-        const slugs = await listPageSlugs();
+        const slugs = await listPageSlugs(await callTarget(undefined));
         return {
           resources: slugs.map((slug) => ({
             name: slug,
@@ -244,8 +253,8 @@ export function createCodewikiMcpServer(
     },
     async (uri, variables) => {
       const slug = String(variables.slug);
-      const page = await getPageOp(slug);
-      if (!page) throw new McpUserError(`No page with slug "${slug}".`);
+      const page = await getPageOp(await callTarget(undefined), slug);
+      if (!page) throw new OperationError("not-found", `No page with slug "${slug}".`);
       return {
         contents: [
           { uri: uri.href, mimeType: "text/markdown", text: page.body },

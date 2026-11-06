@@ -19,25 +19,10 @@ import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoAsync } from "@/lib/util/memo";
+import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM } from "./grammars.mjs";
 
-export type LangId =
-  | "typescript"
-  | "tsx"
-  | "javascript"
-  | "python"
-  | "go"
-  | "rust"
-  | "java";
-
-const GRAMMAR_WASM: Record<LangId, string> = {
-  typescript: "tree-sitter-typescript/tree-sitter-typescript.wasm",
-  tsx: "tree-sitter-typescript/tree-sitter-tsx.wasm",
-  javascript: "tree-sitter-javascript/tree-sitter-javascript.wasm",
-  python: "tree-sitter-python/tree-sitter-python.wasm",
-  go: "tree-sitter-go/tree-sitter-go.wasm",
-  rust: "tree-sitter-rust/tree-sitter-rust.wasm",
-  java: "tree-sitter-java/tree-sitter-java.wasm",
-};
+/** A language CodeWiki parses: one key of the grammar manifest. */
+export type LangId = keyof typeof GRAMMAR_WASM;
 
 /** Map a file path to the grammar that parses it, or null if unsupported. */
 export function langForPath(path: string): LangId | null {
@@ -140,7 +125,7 @@ function initRuntime(): Promise<void> {
   if (runtimeInit) return runtimeInit;
   const adapter = runtime;
   const candidate = Promise.resolve().then(() =>
-    adapter.init(() => appNodeModules("web-tree-sitter/web-tree-sitter.wasm")),
+    adapter.init(() => appNodeModules(TREE_SITTER_RUNTIME_WASM)),
   );
   runtimeInit = candidate;
   void candidate.catch(() => {
