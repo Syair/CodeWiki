@@ -7,6 +7,7 @@ import {
   useResidentDriftSummary,
   useResidentPlanningPhase,
 } from "./sidebar-residents";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
 
 /**
  * COD-203 — the Sidebar's resident reads, without a rail around them. Their
@@ -32,6 +33,8 @@ const json = (body: unknown, init: ResponseInit = {}) =>
   });
 
 beforeEach(() => {
+  // The state feed is a module singleton: start each case with no answer.
+  resetOutlineStateFeed();
   requests = [];
   driftBody = { pages: [{ slug: "alpha", state: "stale" }] };
   phaseBody = { phase: "idle" };

@@ -13,6 +13,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 import { WikiSidebar } from "./sidebar";
+import { resetOutlineStateFeed } from "@/lib/wiki/planning-client";
 
 const PAGES: PageSummary[] = [
   {
@@ -50,6 +51,8 @@ const PAGES: PageSummary[] = [
 ];
 
 beforeEach(() => {
+  // The state feed is a module singleton: start each case with no answer.
+  resetOutlineStateFeed();
   pathname.current = "/wiki/auth-flow";
   vi.stubGlobal(
     "fetch",

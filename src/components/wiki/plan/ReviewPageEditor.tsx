@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { PageType } from "@/lib/wiki/schema";
 import type { DraftPage, OutlineStateSnapshot } from "./types";
+import type { PlanningEditAction } from "@/lib/wiki/planning-client";
 import { formatReference, PAGE_TYPE_ORDER } from "./types";
 import { PAGE_TYPE_LABEL } from "../vocab";
 import { SurveyView } from "./SurveyView";
@@ -33,7 +34,7 @@ const TYPE_BADGE: Record<PageType, string> = {
 
 export type ReviewEditorActions = {
   dispatch: Dispatch<ReviewAction>;
-  editApi: (body: object) => Promise<void>;
+  editApi: (action: PlanningEditAction) => Promise<boolean>;
   deletePage: (id: string) => Promise<void>;
   rememberDecision: (
     page: DraftPage,

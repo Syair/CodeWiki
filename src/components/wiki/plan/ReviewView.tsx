@@ -9,7 +9,10 @@ import {
   proposalTargetHits,
 } from "@/lib/wiki/coverage-estimate";
 import type { Agent } from "../use-agents";
-import { readActionResponse } from "@/lib/http/action-result";
+import type {
+  PlanningDecisionAction,
+  PlanningEditAction,
+} from "@/lib/wiki/planning-client";
 import { INITIAL_REVIEW_STATE, reviewReducer } from "./review-state";
 import { ReviewTree } from "./ReviewTree";
 import { ReviewActionBar } from "./ReviewActionBar";
@@ -18,7 +21,8 @@ import { ReviewPageEditor } from "./ReviewPageEditor";
 type Props = {
   state: OutlineStateSnapshot;
   agent: Agent | null;
-  onMutated: () => void;
+  onEdit: (action: PlanningEditAction) => Promise<boolean>;
+  onDecide: (action: PlanningDecisionAction) => Promise<boolean>;
   onApprove: (pageIds: string[]) => Promise<void>;
   onRepropose: () => Promise<void>;
   onCancel: () => Promise<void>;
@@ -27,7 +31,8 @@ type Props = {
 export function ReviewView({
   state,
   agent,
-  onMutated,
+  onEdit,
+  onDecide,
   onApprove,
   onRepropose,
   onCancel,
@@ -146,101 +151,60 @@ export function ReviewView({
     dispatch({ type: "toggle-page", id });
   };
 
-  const editApi = async (body: object) => {
-    const res = await fetch("/api/outline/edit", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const result = await readActionResponse(res);
-    if (!result.ok) throw new Error(result.error);
-    onMutated();
-  };
-
-  const decisionApi = async (body: object) => {
-    const res = await fetch("/api/outline/decision", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    const result = await readActionResponse(res);
-    if (!result.ok) throw new Error(result.error);
-    onMutated();
-  };
+  // Every edit and decision goes through the session, which applies the
+  // snapshot the route answers with and shows a refusal in the shell's banner.
+  const editApi = onEdit;
+  const decisionApi = onDecide;
 
   const rememberDecision = async (
     page: DraftPage,
     reason: "duplicate" | "defer" | "not-useful",
     existingPageId?: string,
   ) => {
-    try {
-      await decisionApi({
-        op: "hide",
-        pageId: page.id,
-        reason,
-        matchedPageId: existingPageId,
-      });
-      dispatch({ type: "change-match", value: "" });
-    } catch (error) {
-      console.error(error);
-    }
+    const saved = await decisionApi({
+      op: "hide",
+      pageId: page.id,
+      reason,
+      ...(existingPageId ? { matchedPageId: existingPageId } : {}),
+    });
+    if (saved) dispatch({ type: "change-match", value: "" });
   };
 
   const commitTitleEdit = async () => {
     if (!selected) return;
     dispatch({ type: "finish-edit" });
     if (!editDraft.trim() || editDraft.trim() === selected.title) return;
-    try {
-      await editApi({ op: "rename", id: selected.id, title: editDraft.trim() });
-    } catch (err) {
-      console.error(err);
-    }
+    await editApi({ op: "rename", id: selected.id, title: editDraft.trim() });
   };
 
   const commitPurposeEdit = async () => {
     if (!selected) return;
     dispatch({ type: "finish-edit" });
     if (editDraft === selected.purpose) return;
-    try {
-      await editApi({ op: "update", id: selected.id, purpose: editDraft });
-    } catch (err) {
-      console.error(err);
-    }
+    await editApi({ op: "update", id: selected.id, purpose: editDraft });
   };
 
   const commitTopicEdit = async () => {
     if (!selected) return;
     dispatch({ type: "finish-edit" });
     if (editDraft === selected.topic) return;
-    try {
-      await editApi({ op: "update", id: selected.id, topic: editDraft });
-    } catch (err) {
-      console.error(err);
-    }
+    await editApi({ op: "update", id: selected.id, topic: editDraft });
   };
 
   const deletePage = async (id: string) => {
-    try {
-      await editApi({ op: "delete", id });
-    } catch (err) {
-      console.error(err);
-    }
+    await editApi({ op: "delete", id });
   };
 
   const addPage = async () => {
     if (!newConcept.trim()) return;
-    try {
-      await editApi({
-        op: "add",
-        title: newConcept.trim(),
-        type: "flow",
-        topic: newConcept.trim(),
-        purpose: "(User-requested concept — the agent will discover this page's references during generation.)",
-      });
-      dispatch({ type: "change-new-concept", value: "" });
-    } catch (err) {
-      console.error(err);
-    }
+    const added = await editApi({
+      op: "add",
+      title: newConcept.trim(),
+      type: "flow",
+      topic: newConcept.trim(),
+      purpose: "(User-requested concept — the agent will discover this page's references during generation.)",
+    });
+    if (added) dispatch({ type: "change-new-concept", value: "" });
   };
 
   const handleApprove = async () => {

@@ -10,6 +10,7 @@ import {
 import type { PlanImpactEstimate } from "@/lib/wiki/coverage-estimate";
 import type { Agent } from "../use-agents";
 import type { OutlineStateSnapshot } from "./types";
+import type { PlanningDecisionAction } from "@/lib/wiki/planning-client";
 
 type BatchSummary = {
   gapsConsidered: number;
@@ -30,7 +31,7 @@ type Props = {
   onRepropose: () => void;
   onCancel: () => void;
   onApprove: () => void;
-  onDecision: (body: object) => void;
+  onDecision: (action: PlanningDecisionAction) => void;
 };
 
 /**
