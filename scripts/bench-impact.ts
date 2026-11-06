@@ -8,8 +8,8 @@
  *
  * Each case checks out `after` with the wiki as it stood at `before`, which is
  * the benchmark's diff anchor. It then plans the refresh under every policy in
- * VARIANTS (`file`, `symbol`, `symbol+revalidate`, `expanded`,
- * `expanded-closure`, `expanded-closure-2`, `closure-review`,
+ * IMPACT_PRESETS but `default` (`file`, `symbol`, `symbol-revalidate`,
+ * `expanded`, `expanded-closure`, `expanded-closure-2`, `closure-review`,
  * `closure-2-review`) and scores the selection against the case's gold, which
  * an Agent panel annotated (provenance in bench/impact-cases.yaml): Pages that
  * must be refreshed, and Pages that cite a changed file but stay true. A gold
@@ -26,27 +26,16 @@ import { parse as parseYaml } from "yaml";
 import { z } from "zod";
 
 import { withDiffAnchor } from "@/lib/bench/anchor";
-import { missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
-import { impactPlanSummary, planImpact, type ImpactMode, type ImpactPlan, type ImpactPolicy } from "@/lib/drift/impact";
+import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
+import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
 
 const execFile = promisify(execFileCb);
-/**
- * The policies compared: the three modes; `symbol` revalidating noise;
- * `expanded` with closure propagation at one and two hops; and those two
- * listing their dependency Pages for review instead of refreshing them.
- */
-const VARIANTS: { label: string; policy: Partial<ImpactPolicy> & { mode: ImpactMode } }[] = [
-  { label: "file", policy: { mode: "file" } },
-  { label: "symbol", policy: { mode: "symbol" } },
-  { label: "symbol+revalidate", policy: { mode: "symbol", revalidateNoise: true } },
-  { label: "expanded", policy: { mode: "expanded", propagation: "direct", depth: 1, dependencies: "refresh" } },
-  { label: "expanded-closure", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "refresh" } },
-  { label: "expanded-closure-2", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "refresh" } },
-  { label: "closure-review", policy: { mode: "expanded", propagation: "closure", depth: 1, dependencies: "review" } },
-  { label: "closure-2-review", policy: { mode: "expanded", propagation: "closure", depth: 2, dependencies: "review" } },
-];
+/** Every preset but `default`, which plans the same as `closure-review`. */
+const VARIANTS = Object.entries(IMPACT_PRESETS)
+  .filter(([label]) => label !== "default")
+  .map(([label, policy]) => ({ label, policy }));
 const CASES_FILE = join("bench", "impact-cases.yaml");
 
 const caseSchema = z.object({

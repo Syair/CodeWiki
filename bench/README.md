@@ -165,8 +165,8 @@ baseline's.
   study. It derives known-answer queries from the anchored wiki and reports
   Recall@K, MRR, pack recall, evidence precision and latency per strategy and
   query type, with no Agent call. See `bench/experiments/cod-207-retrieval.md`.
-- `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure`
-  (COD-210) makes each `diff` case refresh the Pages an impact plan selects
+- `--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure|expanded-closure-2|closure-review|closure-2-review`
+  (COD-210, the presets in `src/lib/bench/impact-eval.ts`) makes each `diff` case refresh the Pages an impact plan selects
   (ADR-0068), not those the drift check calls stale. It also flags the Pages
   the plan lists for review, as a `needs-full-repair` refusal is flagged. The
   treatment records the resolved policy. Each trace records the plan as an

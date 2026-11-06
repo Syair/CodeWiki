@@ -55,15 +55,11 @@ import {
   FROZEN_ASK_CONFIGURATION,
   ROUTED_ASK_CONFIGURATION,
 } from "@/lib/wiki/ask-routing";
-import {
-  IMPACT_POLICY_VERSION,
-  impactTraceSummary,
-  resolveImpactPolicy,
-  type ImpactPolicy,
-} from "@/lib/drift/impact";
+import { IMPACT_POLICY_VERSION, impactTraceSummary, resolveImpactPolicy } from "@/lib/drift/impact";
 
 import { withAnchor } from "@/lib/bench/anchor";
 import { aggregateRun } from "@/lib/bench/aggregate";
+import { IMPACT_PRESETS, isImpactPreset, type ImpactPreset } from "@/lib/bench/impact-eval";
 import {
   digestManifest,
   digestPromptTemplates,
@@ -156,22 +152,6 @@ export type Args = {
 };
 
 class UsageError extends Error {}
-
-/**
- * The impact policies a diff treatment can name (COD-210): the production
- * default and the policies the replay study compared it with
- * (`scripts/bench-impact.ts`).
- */
-const IMPACT_PRESETS = {
-  default: {},
-  file: { mode: "file" },
-  symbol: { mode: "symbol" },
-  "symbol-revalidate": { mode: "symbol", revalidateNoise: true },
-  expanded: { mode: "expanded", propagation: "direct", dependencies: "refresh" },
-  "expanded-closure": { mode: "expanded", propagation: "closure", dependencies: "refresh" },
-} as const satisfies Record<string, Partial<ImpactPolicy>>;
-type ImpactPreset = keyof typeof IMPACT_PRESETS;
-const isImpactPreset = (value: string): value is ImpactPreset => Object.hasOwn(IMPACT_PRESETS, value);
 
 /** The EvidencePack configuration as a treatment records it (COD-204). */
 function evidenceTreatment(
@@ -322,7 +302,7 @@ codewiki bench — measure a frozen Agent configuration against gold evidence
              [--model M] [--effort E] [--manifest PATH] [--transcripts]
              [--case ID]... [--tools baseline|symbols] [--evidence TOKENS]
              [--retrieval lexical|expanded|hybrid|reranked]
-             [--impact default|file|symbol|symbol-revalidate|expanded|expanded-closure]
+             [--impact ${Object.keys(IMPACT_PRESETS).join("|")}]
              [--routing]
 
 Defaults reproduce the COD-205 baseline treatment:
