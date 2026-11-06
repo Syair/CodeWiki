@@ -27,6 +27,7 @@ import { z } from "zod";
 
 import { withDiffAnchor } from "@/lib/bench/anchor";
 import { IMPACT_PRESETS, missingGold, poolScores, scorePlan, type ImpactScore } from "@/lib/bench/impact-eval";
+import { percentile } from "@/lib/bench/stats";
 import { impactPlanSummary, planImpact, type ImpactPlan } from "@/lib/drift/impact";
 import { gatherImpactInput } from "@/lib/drift/impact-io";
 import { TRUNK_REMOTE_ENV } from "@/lib/git";
@@ -225,11 +226,6 @@ async function explore(repoRoot: string, count: number): Promise<void> {
  */
 const MEASURED_PER_PAGE = { inputTokens: 47_400, cachedInputTokens: 43_853, outputTokens: 8_142, ms: 33_743 };
 
-function quantile(values: readonly number[], q: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] : 0;
-}
-
 /**
  * Score every case under every policy. With `repeat` above 1 each case is
  * planned that many times from a fresh anchor: the plans must come out
@@ -260,7 +256,7 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
     results.push({ id: benchCase.id, covers: benchCase.covers, ms, scored, plans: out });
     console.log(
       `\n${benchCase.id}  [${benchCase.covers.join(", ")}]  ${benchCase.before}..${benchCase.after}  ` +
-        `analysis ${quantile(ms, 0.5).toFixed(0)} ms (max ${Math.max(...ms).toFixed(0)}, n=${ms.length})`,
+        `analysis ${percentile(ms, 0.5).toFixed(0)} ms (max ${Math.max(...ms).toFixed(0)}, n=${ms.length})`,
     );
     console.log(`  gold affected: ${benchCase.gold.affected.join(", ") || "—"}`);
     console.log(`  gold unaffected: ${benchCase.gold.unaffected.join(", ") || "—"}`);
@@ -302,8 +298,8 @@ async function evaluate(repoRoot: string, only: string[], repeat: number): Promi
   }
   const latencies = results.flatMap((r) => r.ms);
   console.log(
-    `\nanalysis latency over ${latencies.length} plans: p50 ${quantile(latencies, 0.5).toFixed(0)} ms · ` +
-      `p95 ${quantile(latencies, 0.95).toFixed(0)} ms · max ${Math.max(...latencies).toFixed(0)} ms`,
+    `\nanalysis latency over ${latencies.length} plans: p50 ${percentile(latencies, 0.5).toFixed(0)} ms · ` +
+      `p95 ${percentile(latencies, 0.95).toFixed(0)} ms · max ${Math.max(...latencies).toFixed(0)} ms`,
   );
 
   const outDir = join(repoRoot, "bench", "local");

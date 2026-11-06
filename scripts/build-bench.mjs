@@ -24,7 +24,8 @@
  * Unlike the published MCP bundle (ADR-0020) this artifact never ships, so
  * depending on the repository's own `node_modules` at runtime is free.
  *
- * Run via: pnpm bench / pnpm bench:seed / pnpm bench:trace / pnpm categorize
+ * Run via pnpm bench, bench:seed, bench:trace, bench:retrieval, bench:impact,
+ * bench:analyze-routing, bench:analyze-ask-default and categorize.
  */
 
 import { build } from "esbuild";
@@ -40,6 +41,8 @@ await build({
     join(root, "scripts", "bench-trace.ts"),
     join(root, "scripts", "bench-retrieval.ts"),
     join(root, "scripts", "bench-impact.ts"),
+    join(root, "scripts", "analyze-routing.ts"),
+    join(root, "scripts", "analyze-ask-default.ts"),
     join(root, "scripts", "categorize-wiki.ts"),
   ],
   outdir: join(root, ".bench"),

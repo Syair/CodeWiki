@@ -24,7 +24,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
-import type { EvidencePack } from "@/lib/evidence/pack";
+import { rankedPages, type EvidencePack } from "@/lib/evidence/pack";
 import { loadPageBodyCorpus, pageBodyHits, proseSections } from "./body-search";
 import { capabilitySearchHits } from "./capability-search";
 import { extractJson } from "./extract";
@@ -711,16 +711,6 @@ function failureCause(failure: AttemptFailure): AskFallbackCause {
   }
   if (failure.transientCause === "rate-limit" || failure.transientCause === "capacity") return "capacity";
   return "provider-error";
-}
-
-/** The EvidencePack's Pages, best first, each at its best item's score. */
-function rankedPages(pack: EvidencePack): { page: string; score: number }[] {
-  const best = new Map<string, number>();
-  for (const item of pack.items) {
-    const page = item.location.slug ?? item.id;
-    if (!best.has(page)) best.set(page, item.score);
-  }
-  return [...best].map(([page, score]) => ({ page, score })).sort((a, b) => b.score - a.score);
 }
 
 /**

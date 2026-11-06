@@ -5,7 +5,6 @@ import {
   evaluateCompositeGates,
   evaluatePrimaryGates,
   fisherTwoSided,
-  median,
   pairedSuccessDifference,
   sharedPrefixTokens,
   summarizeArm,
@@ -56,13 +55,15 @@ describe("summarizeArm", () => {
     expect(s.strictPrecision).toBe(0.5);
     expect(s.unverified).toBe(0.25);
     expect(s.failed).toBe(1);
+    // A trial that never produced scores counts as recalling nothing.
+    expect(s.recall).toBe(0.75);
     // The trial with no usage is left out of the cost, not counted as free.
     expect(s.totalCost).toBeCloseTo(3 * trialCost(trial("x", 0, true))!, 12);
   });
 
-  it("reports the upper of the two middle values for an even n, as COD-208 did", () => {
-    expect(median([4, 1, 3, 2])).toBe(3);
-    expect(median([])).toBeNaN();
+  it("reports the upper of the two middle latencies for an even n, as COD-208 did", () => {
+    const latencies = [4, 1, 3, 2].map((s, i) => trial("a", i, true, { durationMs: s * 1000 }));
+    expect(summarizeArm(latencies).p50Ms).toBe(3000);
   });
 });
 
