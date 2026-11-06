@@ -34,13 +34,12 @@
  *   - one path vocabulary: every path the port takes or answers is relative
  *     to `cwd`, the source root, in posix spelling, which is how `ls-files`
  *     prints paths and how frontmatter References and the routing map store
- *     them. Diffs run under `--relative` and blob reads name `<sha>:./<path>`,
- *     so a source root below the repository's top level (a monorepo's
- *     package) compares like with like, and what lies outside it is not
- *     listed. A caller that needs the whole work tree asks at its top level
- *     ({@link GitPort.showToplevel}). The one exception is
- *     {@link TrunkCommit.files}, which the Lag walk reads against the top
- *     level.
+ *     them. Diffs and the Lag walk run under `--relative` and blob reads name
+ *     `<sha>:./<path>`, so a source root below the repository's top level (a
+ *     monorepo's package) compares like with like, and what lies outside it
+ *     is not listed. A caller that needs the whole work tree asks at its top
+ *     level ({@link GitPort.showToplevel}), and a caller that memoizes an
+ *     answer per clone keys it on `cwd` as well.
  */
 
 import { execFile as execFileCb } from "node:child_process";
@@ -811,7 +810,11 @@ export type TrunkCommit = {
   sha: string;
   /** Commit timestamp, epoch milliseconds. */
   committedAt: number;
-  /** Posix paths this commit touched, relative to the repository's top level. */
+  /**
+   * Posix paths this commit touched below `cwd`, relative to it. A commit
+   * that touched nothing there is still listed, with none: it still holds its
+   * position in the order.
+   */
   files: string[];
 };
 
@@ -1359,6 +1362,7 @@ export const systemGit: GitPort = {
       "--first-parent",
       "--diff-merges=first-parent",
       "--name-only",
+      "--relative",
       "--no-renames",
       "--format=%x00%H%x1f%ct",
       ...(opts.limit ? [`--max-count=${Math.max(1, Math.floor(opts.limit))}`] : []),
