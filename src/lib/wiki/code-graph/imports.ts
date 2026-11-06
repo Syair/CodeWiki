@@ -22,6 +22,7 @@ import { open, readFile } from "node:fs/promises";
 import { dirname, relative, resolve as resolveFs } from "node:path";
 import { withTree, langForPath, type LangId } from "@/lib/drift/treesitter";
 import type { Node } from "web-tree-sitter";
+import { toPosixPath } from "@/lib/util/path";
 
 /** A directed, weighted import edge between two repo-relative file paths. */
 export type ImportEdge = { from: string; to: string; weight: number };
@@ -225,7 +226,7 @@ function safeRepoPath(value: string): string | null {
     return null;
   }
   const out: string[] = [];
-  for (const part of value.replaceAll("\\", "/").split("/")) {
+  for (const part of toPosixPath(value).split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
       if (out.length === 0) return null;

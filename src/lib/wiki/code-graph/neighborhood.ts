@@ -25,6 +25,7 @@ import { isGraphNodePath, type ImportEdge } from "./imports";
 import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
 import { citingPages, type RoutingMap } from "@/lib/wiki/routing-map";
+import { toPosixPath } from "@/lib/util/path";
 
 /** The File universe plus its import edges, as every consumer receives it. */
 export type GraphSnapshot = {
@@ -91,7 +92,7 @@ const CYCLE_POOL = 200;
 
 /** Graph nodes are project-relative POSIX; meet a caller's spelling halfway. */
 export function normalizeGraphPath(input: string): string {
-  let path = input.trim().replace(/\\/g, "/");
+  let path = toPosixPath(input.trim());
   while (path.startsWith("./")) path = path.slice(2);
   return path;
 }

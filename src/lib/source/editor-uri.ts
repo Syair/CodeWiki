@@ -1,3 +1,5 @@
+import { toPosixPath } from "@/lib/util/path";
+
 /**
  * Build a VS Code deep link from an already-resolved absolute file path.
  * The HTTP adapter owns resolution/containment; this helper only normalizes
@@ -7,7 +9,7 @@ export function vscodeFileUri(
   absolutePath: string,
   line?: number | null,
 ): string {
-  const normalized = absolutePath.replace(/\\/g, "/");
+  const normalized = toPosixPath(absolutePath);
   const encoded = normalized
     .split("/")
     .map((segment, index) =>

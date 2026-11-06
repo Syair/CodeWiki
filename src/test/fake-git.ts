@@ -9,7 +9,7 @@
  * reads from too.
  */
 
-import { resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import {
   fetchHeadUrl,
   indexFirstParentLine,
@@ -33,7 +33,7 @@ import {
   shallowKeyOf,
   type TrackingRefResolution,
 } from "@/lib/git-internal";
-import { toPosixPath } from "@/lib/util/path";
+import { containsPath, toPosixPath } from "@/lib/util/path";
 
 /**
  * Fixture for {@link createFakeGit}. Every field defaults to the "no usable
@@ -206,15 +206,6 @@ export type FakeWorkTree = {
   /** Paths relative to the top level that the index holds as gitlinks. */
   gitlinks?: string[];
 };
-
-/** Is `dir` the directory `root` or inside it, folding case where the filesystem does? */
-function withinDir(root: string, dir: string): boolean {
-  const fold = (path: string) =>
-    process.platform === "win32" || process.platform === "darwin" ? path.toLowerCase() : path;
-  const top = fold(resolve(root));
-  const at = fold(resolve(dir));
-  return at === top || at.startsWith(top.endsWith(sep) ? top : top + sep);
-}
 
 /** The methods that answer a {@link GitAnswer}, and so can report a timeout. */
 const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
@@ -422,14 +413,14 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
       return answered({
         commonDir: resolve(cwd, ".git"),
         toplevel:
-          tree && withinDir(tree.toplevel, cwd) ? toPosixPath(resolve(tree.toplevel)) : resolve(cwd),
+          tree && containsPath(tree.toplevel, cwd) ? toPosixPath(resolve(tree.toplevel)) : resolve(cwd),
         shallow: cut.length > 0,
         shallowKey: cut.length > 0 ? shallowKeyOf(cut.map((sha) => `${sha}\n`).join("")) : "full",
       });
     },
     async showToplevel(dir) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, dir)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, dir)) return GIT_FAILED;
       return answered(toPosixPath(resolve(tree.toplevel)));
     },
     async partialCloneFilters() {
@@ -438,12 +429,12 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
     async isIgnored(cwd, path) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, cwd)) return GIT_FAILED;
       return answered((tree.ignored ?? []).includes(path));
     },
     async gitlinksAmong(cwd, paths) {
       const tree = graphFixture?.workTree;
-      if (!tree || !withinDir(tree.toplevel, cwd)) return GIT_FAILED;
+      if (!tree || !containsPath(tree.toplevel, cwd)) return GIT_FAILED;
       const gitlinks = new Set(tree.gitlinks ?? []);
       return answered([...new Set(paths.filter((path) => gitlinks.has(path)))].sort());
     },

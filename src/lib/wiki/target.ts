@@ -1,12 +1,12 @@
 import { stat } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join } from "node:path";
 import {
-  containsPath,
   effectiveWikiDir,
   getCurrentProject,
   getProjectByPath,
   type Project,
 } from "@/lib/projects/registry";
+import { containsPath, samePath } from "@/lib/util/path";
 import { WIKI_DIR } from "@/lib/wiki/layout";
 
 /**
@@ -227,12 +227,4 @@ function freezeWikiTarget(target: WikiTarget): WikiTarget {
     });
   }
   return Object.freeze(result);
-}
-
-function samePath(a: string, b: string): boolean {
-  const left = resolve(a);
-  const right = resolve(b);
-  return process.platform === "win32"
-    ? left.toLowerCase() === right.toLowerCase()
-    : left === right;
 }

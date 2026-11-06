@@ -34,6 +34,7 @@ import { createReadStream } from "node:fs";
 import { open, readFile, realpath, type FileHandle } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resolveContainedPath } from "@/lib/repository-path";
+import { toPosixPath } from "@/lib/util/path";
 import { StringDecoder } from "node:string_decoder";
 import { locateSymbolLine } from "@/lib/drift/fallback-locate";
 
@@ -433,7 +434,7 @@ export async function openSourceWindow(
   return {
     ok: true,
     window: {
-      path: req.path.replace(/\\/g, "/"),
+      path: toPosixPath(req.path),
       ext,
       symbol: req.symbol ?? null,
       symbolLine,

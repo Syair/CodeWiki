@@ -15,9 +15,9 @@
  */
 
 import { realpath, stat } from "node:fs/promises";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
-import { CASE_INSENSITIVE_FS, toPosixPath } from "@/lib/util/path";
+import { containsPath, samePath, toPosixPath } from "@/lib/util/path";
 import type { WikiTarget } from "./target";
 
 export type DeploymentShape =
@@ -52,24 +52,6 @@ export type DeploymentShape =
    *   refused as a configuration error quoting `why`.
    */
   | { kind: "unknown"; why: string; cause: "git" | "layout" };
-
-/**
- * Paths are compared case-folded where the volume folds case
- * ({@link CASE_INSENSITIVE_FS}, the one platform rule the clean check and the
- * registry read too, so a shape and the Revalidation it feeds cannot disagree
- * about which spellings name one directory). The folded path is compared,
- * never opened.
- */
-function fold(path: string): string {
-  return CASE_INSENSITIVE_FS ? path.toLowerCase() : path;
-}
-
-/** Is `path` the directory `root` or beneath it? Both must already be real paths. */
-function within(root: string, path: string): boolean {
-  const top = fold(root);
-  const at = fold(path);
-  return at === top || at.startsWith(top.endsWith(sep) ? top : top + sep);
-}
 
 /**
  * The wiki dir's nearest existing directory, and the segments below it that do
@@ -170,7 +152,10 @@ export async function deriveDeploymentShape(
   } catch (err) {
     return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`, "layout");
   }
-  if (!within(realTop, realWiki)) return { kind: "wiki-repository", why: "outside-work-tree" };
+  // Real paths are compared under the host's case rule, the one the clean
+  // check and the registry read too, so a shape and the Revalidation it feeds
+  // cannot disagree about which spellings name one directory.
+  if (!containsPath(realTop, realWiki)) return { kind: "wiki-repository", why: "outside-work-tree" };
 
   const wikiTop = await git.showToplevel(realWiki);
   if (!wikiTop.ok) {
@@ -182,7 +167,7 @@ export async function deriveDeploymentShape(
   } catch (err) {
     return unknown(`A path could not be resolved: ${err instanceof Error ? err.message : String(err)}`, "layout");
   }
-  if (fold(realWikiTop) !== fold(realTop)) {
+  if (!samePath(realWikiTop, realTop)) {
     return { kind: "wiki-repository", why: "own-repository", ...(await submoduleAt(git, realTop, realWikiTop)) };
   }
 
