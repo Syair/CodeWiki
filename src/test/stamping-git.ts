@@ -60,7 +60,7 @@ export type StampingGitOptions = Omit<FakeGitFixture, "headSha" | "graph" | "tru
   timeouts?: (keyof GitPort)[];
 };
 
-export type StampingGit = {
+type StampingGit = {
   git: GitPort;
   /** HEAD's full sha. */
   head: string;

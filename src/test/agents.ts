@@ -15,9 +15,9 @@ import type {
 } from "@/lib/agents/runtime/contract";
 
 /** A scripted response: a full result, or a bare string (⇒ `{ stdout, code 0 }`). */
-export type FakeResponse = string | Partial<AgentResult>;
+type FakeResponse = string | Partial<AgentResult>;
 
-export type FakeAgentSpec = {
+type FakeAgentSpec = {
   id?: string;
   version?: string | null;
   /** Tool-channel capability to report; defaults to "api" so toolset callers
@@ -35,10 +35,10 @@ export type FakeAgentSpec = {
     | ((prompt: string, index: number) => FakeResponse);
 };
 
-export type FakeAgentCall = { prompt: string; opts: AgentInvokeOptions };
+type FakeAgentCall = { prompt: string; opts: AgentInvokeOptions };
 
 /** Test adapter: an {@link Agent} that records every call it received. */
-export type FakeAgent = Agent & { readonly calls: FakeAgentCall[] };
+type FakeAgent = Agent & { readonly calls: FakeAgentCall[] };
 
 function normalizeResponse(r: FakeResponse): AgentResult {
   if (typeof r === "string") return { stdout: r, stderr: "", code: 0 };
@@ -106,7 +106,7 @@ export type ScriptedTurn =
 
 type ModelResponse = Extract<ModelTurnOutcome, { kind: "response" }>;
 
-export type ScriptedModel = ModelAdapter & {
+type ScriptedModel = ModelAdapter & {
   /** Every request the runtime made, in order. */
   readonly requests: ModelTurnRequest[];
 };

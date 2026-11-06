@@ -116,7 +116,7 @@ export type FakeGitFixture = {
   graph?: FakeCommitGraph;
 };
 
-export type FakeTrunkFixture = {
+type FakeTrunkFixture = {
   /** Trunk branch name. Default `"main"`. */
   name?: string;
   /** Local branches that exist. Default: just the trunk. */

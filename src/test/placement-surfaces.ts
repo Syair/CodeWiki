@@ -21,7 +21,7 @@ import { remedyInstruction } from "@/lib/wiki/placement-summary";
 import { resolveFreshnessThresholds } from "@/lib/wiki/policy";
 import type { WikiTarget } from "@/lib/wiki/target";
 
-export type SymbolRef = {
+type SymbolRef = {
   kind: "symbol";
   path: string;
   symbol: string;
@@ -29,8 +29,8 @@ export type SymbolRef = {
   /** The source whose `symbol` the Reference's hashes are taken from; none when absent. */
   hashed?: string;
 };
-export type FileRef = { kind: "file"; path: string };
-export type Cap = { path: string; symbol: string; purpose: string; hashed: string };
+type FileRef = { kind: "file"; path: string };
+type Cap = { path: string; symbol: string; purpose: string; hashed: string };
 
 type Swept = Extract<Awaited<ReturnType<typeof sweepDrift>>, { ok: true }>;
 

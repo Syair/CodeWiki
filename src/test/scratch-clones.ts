@@ -236,7 +236,7 @@ export async function packCount(repo: string): Promise<number> {
  * Remove a scratch tree. Retries because Windows refuses to delete a file some
  * process (an antivirus scan, a git that just exited) still holds open.
  */
-export async function rmScratch(dir: string): Promise<void> {
+async function rmScratch(dir: string): Promise<void> {
   await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 

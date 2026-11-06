@@ -8,7 +8,7 @@ import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross
 import { wikiWriteLockDir } from "@/lib/wiki/layout";
 
 /** Longer than a plain write's wait, far shorter than a transaction's. */
-export const PAST_PLAIN_WRITE_WAIT_MS = 800;
+const PAST_PLAIN_WRITE_WAIT_MS = 800;
 
 export async function holdWikiLock(wikiDir: string): Promise<() => Promise<void>> {
   const token = await acquireCrossProcessLock(wikiWriteLockDir(wikiDir));
