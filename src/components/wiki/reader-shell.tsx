@@ -112,7 +112,7 @@ export function ReaderShell({
     [pages],
   );
 
-  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLink,
+  // Id-first with a title fallback (ADR-0013) — same rule as resolveCrossLinkFromIndex,
   // so a bound link survives its target being retitled on regen. Null for an
   // unresolvable target, and for a link back to the page you are already on:
   // CrossLink renders those as text rather than as a link that does nothing.
