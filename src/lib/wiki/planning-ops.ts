@@ -626,6 +626,9 @@ export async function resolvePlanningIntent(
         focusAreaIds: reusedSlices.flatMap((slice) => slice.areaIds),
       }),
       map: graph.map,
+      // The frontier was aged under this id above; a replan that runs the
+      // pipeline over this scope completes under it too (COD-168).
+      frontierRunId,
     },
     planningDecisions,
     reusableDrafts,

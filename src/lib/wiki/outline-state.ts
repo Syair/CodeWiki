@@ -174,9 +174,10 @@ export type PreparedPlanningRun =
       map: RoutingMap;
       /**
        * The Handoff-frontier run identity minted when this batch was prepared,
-       * reused at completion so one batch is one observation (COD-168). Absent
-       * for an Area-scoped plan, which deliberately runs no flow lane
-       * (ADR-0046), and for runs whose state predates COD-168.
+       * reused at completion so one batch is one observation (COD-168). An
+       * Area-scoped plan carries one too: it prepares no flow lane (ADR-0046),
+       * but the Handoffs its scouts emit still fold in at the end. Absent only
+       * for runs whose state predates COD-168.
        */
       frontierRunId?: BatchRunId;
     };
