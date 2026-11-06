@@ -31,16 +31,16 @@ import {
   type AreaName,
 } from "./area-naming";
 
-export type NameAreasResult =
+type NameAreasResult =
   | { ok: true; pages: BootstrapProposedPage[]; names: AreaName[] }
   | { ok: false; error: string };
 
-export type AreaOutlineResult =
+type AreaOutlineResult =
   | { ok: true; pages: BootstrapProposedPage[]; names: AreaName[]; areas: Area[]; fileCount: number }
   | { ok: false; error: string };
 
 /** Progress emitted by the bootstrap's graph, naming, and persistence stages. */
-export type AreaOutlineProgress = CodeGraphProgress | {
+type AreaOutlineProgress = CodeGraphProgress | {
   stage: "proposing" | "validating" | "saving";
   completed?: number;
   total?: number;

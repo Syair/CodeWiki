@@ -28,12 +28,12 @@
 import { decorateAgent, type Agent } from "@/lib/agents/agent";
 import { persistTimingReport, timingReportId } from "./generation-timing";
 
-export type RefreshPhase = "prepare" | "agent" | "validate" | "publish";
+type RefreshPhase = "prepare" | "agent" | "validate" | "publish";
 
 type PhaseTotals = Record<RefreshPhase, number>;
 
 /** Folder under the wiki cache dir; a sibling of `generation-runs`. */
-export const REFRESH_TIMING_FOLDER = "refresh-runs";
+const REFRESH_TIMING_FOLDER = "refresh-runs";
 
 /** Groups kept per report. The route caps a run at 500 Pages, i.e. 167 groups. */
 const MAX_GROUP_REPORTS = 200;
@@ -46,7 +46,7 @@ export type RefreshRunStatus =
   /** Publication would refuse the anchor (ADR-0040), so no Agent was called. */
   | "refused";
 
-export type RefreshGroupReport = {
+type RefreshGroupReport = {
   index: number;
   slugs: string[];
   /** Offset of the group's start from the run's start. */
@@ -84,7 +84,7 @@ export type RefreshRunReport = {
 };
 
 /** Where a phase's time is charged. */
-export type RefreshPhaseClock = {
+type RefreshPhaseClock = {
   measure<T>(phase: RefreshPhase, work: () => Promise<T>): Promise<T>;
 };
 

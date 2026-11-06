@@ -66,7 +66,7 @@ export type AskPageRef = {
   url: string;
 };
 
-export type AskQuote = {
+type AskQuote = {
   /** Whitespace-normalized quote text as the Agent returned it. */
   quote: string;
   /** The Page the quote is attributed to (always a validated ref). */
@@ -95,7 +95,7 @@ export type AskAnswer = {
   configuration?: AskConfiguration;
 };
 
-export type AskFailure = { status: "failed"; message: string };
+type AskFailure = { status: "failed"; message: string };
 export type AskResult = AskAnswer | AskFailure;
 
 /* ------------------------------------------------------------------ */
@@ -108,7 +108,7 @@ const MCP_SERVER_KEY = "codewiki";
  * those — `save_page`/`revalidate_page`/`get_source` are excluded by
  * omission, which is what makes Ask structurally read-only and wiki-only
  * (ADR-0052). */
-export const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
+const ASK_TOOL_NAMES = WIKI_READ_TOOLS.map((tool) => tool.name);
 
 export const ASK_ALLOWED_MCP_TOOLS = ASK_TOOL_NAMES.map(
   (name) => `mcp__${MCP_SERVER_KEY}__${name}`,
@@ -525,7 +525,7 @@ export type AskRoutingOptions = {
  * is not going to be the cheap answer, and the deadline leaves the fallback
  * at least about two of `/api/ask`'s three minutes.
  */
-export const ROUTED_ATTEMPT_TIMEOUT_MS = 60_000;
+const ROUTED_ATTEMPT_TIMEOUT_MS = 60_000;
 
 /**
  * The native runtime's limits for the routed Agent: one request per provider

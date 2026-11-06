@@ -46,7 +46,7 @@ export const MAX_LINES = 600;
 /** Total extent of a symbol-anchored window: 5 above, ⌊60/2⌋ = 30 below. */
 export const SYMBOL_WINDOW = 60;
 /** Symbols longer than this are declined (degrade to whole-file), not errors. */
-export const MAX_SYMBOL_LENGTH = 256;
+const MAX_SYMBOL_LENGTH = 256;
 /** Characters {@link scanSourceFile} keeps of each matching line; the rest is never retained. */
 export const SCAN_LINE_CHARS = 500;
 
@@ -102,7 +102,7 @@ export type SourceWindowRequest = {
   lines?: readonly [number, number];
 };
 
-export type SourceWindowOptions = {
+type SourceWindowOptions = {
   /**
    * The WikiTarget's source root — the containment boundary. Required: the
    * module never guesses the root it is guarding.
@@ -196,7 +196,7 @@ export type ReadCappedSourceFileResult =
   | { ok: true; file: CappedSourceFile }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
-export type ReadCappedSourceFileOptions = {
+type ReadCappedSourceFileOptions = {
   /** The WikiTarget's source root — the containment boundary. */
   cwd: string;
   /**
@@ -208,9 +208,9 @@ export type ReadCappedSourceFileOptions = {
   realRoot?: string;
 };
 
-export type SourceScanMatch = { line: number; text: string };
+type SourceScanMatch = { line: number; text: string };
 
-export type SourceScanOptions = ReadCappedSourceFileOptions & {
+type SourceScanOptions = ReadCappedSourceFileOptions & {
   /** Literal query. Newline-containing queries never match a line. */
   query: string;
   caseSensitive?: boolean;
@@ -218,7 +218,7 @@ export type SourceScanOptions = ReadCappedSourceFileOptions & {
   maxMatches: number;
 };
 
-export type SourceScanResult =
+type SourceScanResult =
   | { ok: true; matches: SourceScanMatch[]; found: number }
   | { ok: false; code: SourceWindowErrorCode; message: string };
 
@@ -323,7 +323,7 @@ export async function readCappedSourceFile(
   return { ok: true, file: { ext: resolved.ext, raw, lines, byteCapped } };
 }
 
-export type ReadSourceTextResult =
+type ReadSourceTextResult =
   | { ok: true; text: string }
   /** Larger than `maxBytes`, so never loaded: stream it with {@link scanSourceFile}. */
   | { ok: true; text: null; bytes: number }

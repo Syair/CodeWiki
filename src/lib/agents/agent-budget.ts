@@ -3,7 +3,7 @@ import { cancelledResult } from "./cancellation";
 import { estimateTokens } from "./token-usage";
 
 /** What a budgeted run may spend; an absent field is no limit. */
-export type AgentBudget = {
+type AgentBudget = {
   maxCalls?: number;
   /** Estimated prompt plus response tokens, provider counts when reported. */
   maxEstTokens?: number;
@@ -11,7 +11,7 @@ export type AgentBudget = {
 
 export type BudgetExhausted = "max-agent-calls" | "max-est-tokens";
 
-export type BudgetedAgent = {
+type BudgetedAgent = {
   agent: Agent;
   /** Which limit stopped the run, or null while none has. */
   exhausted(): BudgetExhausted | null;

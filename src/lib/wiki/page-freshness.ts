@@ -47,7 +47,7 @@ type FreshnessTarget = { cwd: string; wikiDir: string };
  * Revalidation resets it, on the Trunk basis of the placement the caller's
  * drift check read (ADR-0059).
  */
-export async function pageLag(
+async function pageLag(
   placement: EvidencePlacement,
   key: string,
   frontmatter: Pick<PageDriftInput, "generated_at_sha" | "verified_at_sha" | "references">,
@@ -131,7 +131,7 @@ export type FlaggedReference = {
 };
 
 /** A cited Reference whose evidence no longer matches the source. */
-export type ChangedReference = FlaggedReference & { status: "stale" | "broken" };
+type ChangedReference = FlaggedReference & { status: "stale" | "broken" };
 
 export type PageFreshness = {
   /** The Page's rolled-up Drift state; "unknown" when it could not be checked. */

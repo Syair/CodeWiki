@@ -45,7 +45,7 @@ import { defaultSymbolResolver } from "./symbol-index";
 import type { ResolvedSymbol } from "./symbol";
 import { readProjectFile, sliceLines, type ProjectFile } from "./read-source";
 
-export type RepairConfidence = "exact" | "signature" | "rename" | "name";
+type RepairConfidence = "exact" | "signature" | "rename" | "name";
 
 export type RepairCandidate = {
   /** Proposed replacement anchor; hashes retain original evidence for ranking. */
@@ -78,7 +78,7 @@ export const REPAIR_READ_CONCURRENCY = 16;
 
 type RepairReadFile = (cwd: string, path: string) => Promise<ProjectFile>;
 
-export type RepairProposalOptions = {
+type RepairProposalOptions = {
   git?: GitPort;
   /** Test-only lower bound; never raises the production MAX_PARSED_FILES cap. */
   maxParsedFiles?: number;

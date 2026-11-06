@@ -298,7 +298,7 @@ function print(io: CliIo, args: ParsedArgs, report: SweepReport): void {
   io.stdout(booleanFlag(args, "json") ? `${JSON.stringify(report, null, 2)}\n` : sweepText(report));
 }
 
-export function sweepText(report: SweepReport): string {
+function sweepText(report: SweepReport): string {
   const lines: string[] = [];
   const { selection } = report;
   const count = (n: number) => `${n} Page${n === 1 ? "" : "s"}`;

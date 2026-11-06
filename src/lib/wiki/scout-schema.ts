@@ -13,7 +13,7 @@ import {
 } from "./planning-contract";
 
 /** A semantic Handoff a scout reports — the non-import crossing merge joins. */
-export const ScoutHandoffSchema = z.object({
+const ScoutHandoffSchema = z.object({
   direction: z.enum(HANDOFF_DIRECTIONS),
   kind: z.enum(HANDOFF_KINDS),
   key: z.string().min(1).max(1_024),
@@ -21,7 +21,7 @@ export const ScoutHandoffSchema = z.object({
 export type ScoutHandoff = z.infer<typeof ScoutHandoffSchema>;
 
 /** One candidate page a scout proposes, plus the seed gaps it expects to close. */
-export const ScoutCandidateSchema = ProposedPageSchema.extend({
+const ScoutCandidateSchema = ProposedPageSchema.extend({
   seed_gaps_addressed: z
     .array(z.string().min(1).max(1_024))
     .max(MAX_SCOUT_FILES)

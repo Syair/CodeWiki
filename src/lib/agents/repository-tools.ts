@@ -84,7 +84,7 @@ const OUTCOME_OF_ERROR = new Map<string, AgentToolOutcome>([
 export type RepositoryToolSetId = "baseline" | "symbols";
 
 /** The native runtime's baseline tools (ADR-0042/0066), whichever provider drives them. */
-export const BASELINE_REPOSITORY_TOOLS = [
+const BASELINE_REPOSITORY_TOOLS = [
   {
     type: "function",
     function: {
@@ -145,7 +145,7 @@ export const BASELINE_REPOSITORY_TOOLS = [
 ] as const;
 
 /** The baseline tools plus the symbol-aware ones (COD-211). */
-export const SYMBOL_REPOSITORY_TOOLS: readonly AgentToolDefinition[] = [
+const SYMBOL_REPOSITORY_TOOLS: readonly AgentToolDefinition[] = [
   ...BASELINE_REPOSITORY_TOOLS,
   ...SYMBOL_TOOL_DEFINITIONS,
 ];

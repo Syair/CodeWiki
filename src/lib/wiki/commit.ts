@@ -23,7 +23,7 @@ import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { forestNodes, type RoutingMap } from "@/lib/wiki/routing-map";
 import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
 
-export type StructuralChange = {
+type StructuralChange = {
   /**
    * Pages to persist. Only **Publication** can mint one of these (ADR-0047), so
    * a structural op cannot hand-stamp a Page on its way to disk: whatever

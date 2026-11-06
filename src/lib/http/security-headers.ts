@@ -61,7 +61,7 @@ export function contentSecurityPolicy(dev: boolean): string {
     .join("; ");
 }
 
-export type SecurityHeader = { key: string; value: string };
+type SecurityHeader = { key: string; value: string };
 
 /**
  * Every security header, CSP included. Returned as Next's `{ key, value }`

@@ -29,14 +29,14 @@ type SecretFile = {
   providers: Partial<Record<CredentialProvider, { apiKey: string }>>;
 };
 
-export type CredentialSource = "environment" | "stored";
+type CredentialSource = "environment" | "stored";
 
-export type CredentialStatus = {
+type CredentialStatus = {
   configured: boolean;
   source: CredentialSource | null;
 };
 
-export type ProviderCredential = {
+type ProviderCredential = {
   apiKey: string;
   source: CredentialSource;
 };

@@ -20,15 +20,7 @@ import { ZodError } from "zod";
  * - `forbidden`: the caller's authority may not do this (ADR-0059);
  * - `busy`: another write holds the lock; the same request may succeed later.
  */
-export const FAILURE_OUTCOMES = [
-  "bad-request",
-  "not-found",
-  "conflict",
-  "forbidden",
-  "busy",
-] as const;
-
-export type FailureOutcome = (typeof FAILURE_OUTCOMES)[number];
+export type FailureOutcome = "bad-request" | "not-found" | "conflict" | "forbidden" | "busy";
 
 /** An operation result's class: it did what was asked, or one of the refusals. */
 export type Outcome = "ok" | FailureOutcome;

@@ -16,8 +16,8 @@ import type {
 import type { CandidateVerdict } from "@/lib/wiki/consolidate-judge";
 import type { ConsolidationView } from "@/lib/wiki/consolidate-client";
 
-export type Merge = EnrichedMerge;
-export type Reparent = EnrichedReparent;
+type Merge = EnrichedMerge;
+type Reparent = EnrichedReparent;
 /** What GET /api/consolidate returns — the lib types are the contract. */
 export type Data = ConsolidationView;
 

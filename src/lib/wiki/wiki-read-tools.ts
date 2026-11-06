@@ -58,7 +58,7 @@ const relatedHitSchema = z.object({
  * `revalidate_page` and refuses every `save_page` update, so there the
  * rewriting repairs map to no tool and the Agent reports them instead.
  */
-export function getPageDescription(authority: AgentAuthority): string {
+function getPageDescription(authority: AgentAuthority): string {
   const repairs =
     authority === "direct"
       ? "recommended uses the reader's repair names: on this endpoint refresh " +

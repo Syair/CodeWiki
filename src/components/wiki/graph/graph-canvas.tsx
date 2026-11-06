@@ -140,7 +140,7 @@ function startLayout(graph: Graph): () => void {
   };
 }
 
-export type GraphCanvasProps = {
+type GraphCanvasProps = {
   data: GraphRenderData;
   /** Currently focused node id (selection drives the peek card + centering). */
   selectedId: string | null;

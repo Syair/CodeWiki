@@ -49,7 +49,7 @@ import { remedyInstruction, type Placement } from "./placement-summary";
  * confirmation was given where none applies (`invalid`), or the caller may
  * not confirm (`forbidden`).
  */
-export type MonotoneRefusal =
+type MonotoneRefusal =
   | CheckoutRemedyRefusal
   | { code: "anchor-unavailable"; values: string[]; message: string }
   | { code: "invalid"; message: string }

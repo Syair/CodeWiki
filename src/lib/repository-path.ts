@@ -32,7 +32,7 @@ export function normalizeRepositoryPath(path: string): string | null {
   return segments.join("/");
 }
 
-export type RepositoryPathResult =
+type RepositoryPathResult =
   | { ok: true; path: string }
   | { ok: false; error: string };
 
@@ -217,9 +217,9 @@ export async function createRepositoryPathResolver(
  *   admitted. The Source window seam has always accepted those, and the
  *   containment check below is what makes that safe.
  */
-export type ContainedLexicalPolicy = "repository" | "relative";
+type ContainedLexicalPolicy = "repository" | "relative";
 
-export type ContainedPathOptions = {
+type ContainedPathOptions = {
   lexical: ContainedLexicalPolicy;
   /** When present, an extension outside the set fails before any I/O. */
   allowedExtensions?: ReadonlySet<string>;
@@ -227,7 +227,7 @@ export type ContainedPathOptions = {
   realRoot?: string;
 };
 
-export type ContainedPathResult =
+type ContainedPathResult =
   | { ok: true; path: string; real: string; ext: string }
   /** Failed the lexical rule before any path resolution or I/O. */
   | { ok: false; reason: "not-relative" }

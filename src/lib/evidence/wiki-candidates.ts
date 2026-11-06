@@ -206,7 +206,7 @@ export function scoreLexical(sections: readonly WikiSection[], question: string)
 }
 
 /** What every candidate built for one question shares. */
-export type CandidateContext = {
+type CandidateContext = {
   identifiers: readonly string[];
   /** The cited files proximity is measured against. */
   anchorPaths: readonly string[];

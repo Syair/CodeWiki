@@ -23,7 +23,7 @@ import { TITLE_RULE_PROMPT, flagRunbookTitle } from "./title-rule";
 
 /** One proposed Category as the agent emits it — a title, a one-line purpose,
  *  and the Page *handles* (`P0`, `P1`, …) it groups. */
-export const CategoryProposalSchema = z.object({
+const CategoryProposalSchema = z.object({
   title: z.string().min(1).max(80),
   purpose: z.string().min(1),
   pages: z.array(z.string().min(1)).min(1),
@@ -33,7 +33,7 @@ export const CategoryPlanRawSchema = z.object({
 });
 
 /** A resolved Category proposal — Page ids, not handles. */
-export type CategoryProposal = { title: string; purpose: string; pageIds: string[] };
+type CategoryProposal = { title: string; purpose: string; pageIds: string[] };
 /** The finished plan the write step applies. */
 export type CategoryPlan = { categories: CategoryProposal[] };
 
@@ -121,7 +121,7 @@ ${jsonOutputDiscipline(`{
 }`)}${retryBlock(input.validationErrors)}`;
 }
 
-export type RollUpResult =
+type RollUpResult =
   | { ok: true; plan: CategoryPlan }
   | { ok: false; error: string };
 

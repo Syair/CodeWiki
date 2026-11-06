@@ -60,7 +60,7 @@ export const SURVEY_MARKDOWN_BYTES = 64 * 1024;
 // retained agent output exactly the way Planning does.
 
 /** Deterministically cap a complete Survey value using the shared tail rule. */
-export function capSurveyMarkdown(value: string): string {
+function capSurveyMarkdown(value: string): string {
   return appendBoundedStdout("", value, SURVEY_MARKDOWN_BYTES);
 }
 
@@ -204,7 +204,7 @@ export type BatchPageStatus = "queued" | "running" | "done" | "failed";
  * bounded waves — so the machine gains no new phase; this sub-state carries the
  * per-slice progress, mirroring {@link BatchPageState}'s status shape.
  */
-export type ScoutState = {
+type ScoutState = {
   sliceId: string;
   kind: "area" | "boundary";
   /** Area titles the slice spans — one for an area slice, two for a boundary. */
@@ -231,7 +231,7 @@ export type PlanningProgressStage =
   | "validating"
   | "saving";
 
-export type PlanningProgress = {
+type PlanningProgress = {
   stage: PlanningProgressStage;
   completed?: number;
   total?: number;
@@ -421,7 +421,7 @@ export type OutlineStateSnapshot = Omit<OutlineState, "preparedRun" | "runId">;
  * project's ordinary idle state (with empty draft/output), so callers never
  * observe a stale terminal run as a new one.
  */
-export type OutlineStateRetentionOptions = RunRetentionOptions;
+type OutlineStateRetentionOptions = RunRetentionOptions;
 
 const owner = createRunOwnership<OutlineState>({
   kind: "outline",
@@ -893,7 +893,7 @@ export function getAbortController(
 /* Helpers used by the UI / API routes                                       */
 /* ------------------------------------------------------------------------ */
 
-export function nextDraftId(prefix = "dp"): string {
+function nextDraftId(prefix = "dp"): string {
   return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 

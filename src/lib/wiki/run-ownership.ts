@@ -45,9 +45,9 @@ export type RunRetentionOptions = {
   now?: () => number;
 };
 
-export const DEFAULT_RETENTION_GRACE_MS = 5 * 60_000;
+const DEFAULT_RETENTION_GRACE_MS = 5 * 60_000;
 export const DEFAULT_RETENTION_TTL_MS = 30 * 60_000;
-export const DEFAULT_MAX_TERMINAL_RUNS = 128;
+const DEFAULT_MAX_TERMINAL_RUNS = 128;
 
 type Retention = {
   graceMs: number;
@@ -90,7 +90,7 @@ function normalizeRetention(
 }
 
 /** One project's owned run: the consumer's entry plus the shared mechanics. */
-export type OwnedRun<TEntry> = {
+type OwnedRun<TEntry> = {
   /** Monotonic identity; a replacement always mints a higher one. */
   runId: number;
   entry: TEntry;

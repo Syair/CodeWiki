@@ -26,7 +26,7 @@ function sourceOverlapMatches(
     .sort((a, b) => b.score - a.score || a.pageId.localeCompare(b.pageId));
 }
 
-export function noveltyMatches(input: {
+function noveltyMatches(input: {
   title: string;
   candidateReferences: readonly CandidateReference[];
   map: RoutingMap;

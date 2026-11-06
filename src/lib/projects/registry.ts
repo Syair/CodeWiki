@@ -199,7 +199,7 @@ const writes = new Map<string, Promise<unknown>>();
  * Wraps the mutation callback and registry write, inside the registry lock:
  * how a caller holds its own leases over a whole cycle.
  */
-export type HoldDirs = <T>(dirs: readonly string[], work: () => Promise<T>) => Promise<T>;
+type HoldDirs = <T>(dirs: readonly string[], work: () => Promise<T>) => Promise<T>;
 
 type MutateRegistryOptions = {
   /** Directories `hold` leases across the mutation callback and registry write. */
@@ -208,7 +208,7 @@ type MutateRegistryOptions = {
 };
 
 /** How to undo, or to complete, the side effect a mutation made beside the registry. */
-export type MutationJournal = {
+type MutationJournal = {
   /** Undo it; runs when the registry write (or `finalize`) fails. */
   rollback?: () => Promise<void>;
   /** Complete deferred cleanup once the registry write has succeeded. */
@@ -527,7 +527,7 @@ export async function setOutputPath(
 }
 
 /** The wiki move a {@link repointOutput} relocation is asked to make. */
-export type OutputRelocation = { from: string; to: string };
+type OutputRelocation = { from: string; to: string };
 
 /**
  * Repoint a project's `outputPath` as one registry transaction. With

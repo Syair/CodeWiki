@@ -1,7 +1,7 @@
 import type { PageType } from "./schema";
 import type { PageGraphData } from "./page-graph";
 
-export type GraphPayloadNode = {
+type GraphPayloadNode = {
   id: string;
   slug: string;
   title: string;
@@ -10,7 +10,7 @@ export type GraphPayloadNode = {
 };
 
 /** Index pairs replace repeated 26-character Page ids on every edge. */
-export type GraphPayloadEdge = [sourceIndex: number, targetIndex: number];
+type GraphPayloadEdge = [sourceIndex: number, targetIndex: number];
 
 export type GraphPayload = {
   nodes: GraphPayloadNode[];

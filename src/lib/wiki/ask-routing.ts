@@ -71,7 +71,7 @@ export function isFrozenAskConfiguration(requested: {
  * - `symbol`: what a named piece of code does or returns;
  * - `behavior`: how or why the system acts ("what happens", "how does").
  */
-export type QuestionKind = "locate" | "symbol" | "behavior";
+type QuestionKind = "locate" | "symbol" | "behavior";
 
 export type AskRoutingPolicy = {
   /** The kinds the evidence showed the routed configuration answers at the floor. */
@@ -137,7 +137,7 @@ export type AskRoutingInput = {
   enabled: boolean;
 };
 
-export type AskRoutingFeatures = {
+type AskRoutingFeatures = {
   questionChars: number;
   transcriptTurns: number;
   kinds: QuestionKind[];
@@ -146,7 +146,7 @@ export type AskRoutingFeatures = {
   margin: number | null;
 };
 
-export type AskRouteReason =
+type AskRouteReason =
   | "routing-off"
   | "agent-not-frozen"
   | "follow-up"
@@ -159,7 +159,7 @@ export type AskRouteReason =
   | "low-confidence"
   | "eligible";
 
-export type AskRouteDecision = {
+type AskRouteDecision = {
   version: typeof ASK_ROUTING_VERSION;
   route: "routed" | "fallback";
   /** The configuration the first attempt runs. */

@@ -27,7 +27,7 @@ export type GodNode = {
   degree: number;
 };
 
-export type GodNodeOptions = {
+type GodNodeOptions = {
   /** How many top files to return. Default 10. */
   limit?: number;
   /** Extra patterns (beyond barrels) whose files are excluded as mechanical hubs. */
@@ -40,7 +40,7 @@ export type GodNodeOptions = {
  * without being real abstractions, so they are excluded from the ranking *and*
  * never contribute to another file's degree.
  */
-export const BARREL_RE = /(^|\/)(index\.[cm]?[jt]sx?|__init__\.py)$/;
+const BARREL_RE = /(^|\/)(index\.[cm]?[jt]sx?|__init__\.py)$/;
 
 export function isBarrel(path: string): boolean {
   return BARREL_RE.test(path);

@@ -65,7 +65,7 @@ export type AskExchange = {
   error: string | null;
 };
 
-export type AskConversation = {
+type AskConversation = {
   exchanges: readonly AskExchange[];
   pending: boolean;
 };
@@ -106,7 +106,7 @@ function patchExchange(key: number, patch: Partial<AskExchange>): void {
   });
 }
 
-export type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
+type AskSubmitOutcome = { ok: true } | { ok: false; question: string };
 
 /**
  * Send one question. Resolves once the turn settles; on failure the outcome

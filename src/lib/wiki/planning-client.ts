@@ -115,11 +115,11 @@ export function readCoveragePlanResult(): Promise<ActionResult<CoveragePlanResul
 /* ------------------------------------------------------------------------ */
 
 /** What one read of the feed carries: a full snapshot, or only its phase. */
-export type OutlineStateUpdate =
+type OutlineStateUpdate =
   | { representation: "full"; snapshot: OutlineStateSnapshot }
   | { representation: "phase"; phase: OutlinePhase };
 
-export type OutlineStateSubscriber = {
+type OutlineStateSubscriber = {
   /** Whether this subscriber needs the full snapshot, or the phase alone. */
   representation: "full" | "phase";
   /**

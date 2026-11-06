@@ -31,7 +31,7 @@ export type RunPhase =
   | "error";
 
 /** Lifecycle fields every run snapshot carries, whatever the operation. */
-export type RunCore = {
+type RunCore = {
   id: string;
   projectPath: string;
   phase: RunPhase;
@@ -71,7 +71,7 @@ const HEARTBEAT_STALE_MS = 6 * RUN_HEARTBEAT_MS;
 /** Two beats with no output: still running, just quiet. */
 const QUIET_ACTIVITY_MS = 2 * RUN_HEARTBEAT_MS;
 
-export type RunLiveness = {
+type RunLiveness = {
   kind: "active" | "quiet" | "stalled";
   label: string;
   message: string;

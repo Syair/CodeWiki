@@ -56,7 +56,7 @@ export function readAgentSelection(
   return resolveAgentSelection(agents, readAgentPreferences(), profile);
 }
 
-export type AgentProfileSelections = Record<AgentFeatureProfile, AgentSelection>;
+type AgentProfileSelections = Record<AgentFeatureProfile, AgentSelection>;
 
 export function useAgentSettings(enabled = true): {
   agents: Agent[] | null;

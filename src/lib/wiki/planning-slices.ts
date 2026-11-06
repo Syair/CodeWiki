@@ -50,9 +50,9 @@ import {
 } from "./planning-contract";
 
 
-export type PlanningSliceKind = "area" | "boundary";
+type PlanningSliceKind = "area" | "boundary";
 
-export type PlanningEdgeIndex = {
+type PlanningEdgeIndex = {
   edges: ImportEdge[];
   out: Map<string, Set<string>>;
   inc: Map<string, Set<string>>;
@@ -61,7 +61,7 @@ export type PlanningEdgeIndex = {
   observer?: PlanningEdgeIndexObserver;
 };
 
-export type PlanningEdgeIndexObserver = {
+type PlanningEdgeIndexObserver = {
   onIndexEdge?: () => void;
   onCandidateEdge?: () => void;
   onGlobalSort?: () => void;

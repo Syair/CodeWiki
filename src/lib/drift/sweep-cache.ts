@@ -193,7 +193,7 @@ export function _clearSweepCache(): void {
 }
 
 /** What one uncached sweep produced, and whether every input answered honestly. */
-export type SweepOutcome<Row> = { rows: Row[]; deterministic: boolean };
+type SweepOutcome<Row> = { rows: Row[]; deterministic: boolean };
 
 /**
  * Run `sweep` behind the cache and the in-flight dedup described above.

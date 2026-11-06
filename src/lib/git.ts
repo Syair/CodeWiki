@@ -207,7 +207,7 @@ function splitLines(stdout: string): string[] {
 
 export type GitVersion = { major: number; minor: number; patch: number; text: string };
 
-export type GitVersionFloor = readonly [major: number, minor: number, patch: number];
+type GitVersionFloor = readonly [major: number, minor: number, patch: number];
 
 /**
  * The oldest git whose `log` takes `--diff-merges=first-parent`, which every
@@ -298,7 +298,7 @@ export function _resetGitVersionMemoForTests(): void {
 /* ------------------------------------------------------------------------- */
 
 /** What one `rev-parse` says about a clone, plus the digest its memos key on. */
-export type RepoFacts = {
+type RepoFacts = {
   /** The absolute git common dir: the one `.git` every worktree shares. */
   commonDir: string;
   /** The work tree's top level, exactly as git prints it (forward slashes on Windows). */
@@ -364,7 +364,7 @@ async function readRepoFacts(cwd: string): Promise<GitAnswer<RepoFacts>> {
 }
 
 /** Where a value sits on one first-parent line. */
-export type LineLookup =
+type LineLookup =
   | { kind: "member"; full: string; index: number }
   | { kind: "non-member" }
   | { kind: "ambiguous" };

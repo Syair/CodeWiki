@@ -15,7 +15,7 @@ import {
  */
 
 /** A Page refresh result that wrote nothing, or the request that never got one. */
-export type RefreshFailure = RefreshResultFailure | RefreshTransportError;
+type RefreshFailure = RefreshResultFailure | RefreshTransportError;
 
 /** Why a refresh wrote nothing, as the drift dashboard's row and the refresh dialog show it. */
 export function refreshFailureMessage(outcome: RefreshFailure): string {

@@ -86,7 +86,7 @@ function sharedRefs(a: Set<string>, b: Set<string>): string[] {
   return [...a].filter((x) => b.has(x)).sort();
 }
 
-export type MergeCandidate = {
+type MergeCandidate = {
   /** Page id that survives the merge (the more comprehensive one). */
   keep: string;
   /** Page id dissolved into `keep`. */
@@ -95,7 +95,7 @@ export type MergeCandidate = {
   sharedRefs: string[];
 };
 
-export type ReparentCandidate = {
+type ReparentCandidate = {
   /** Content page id to file under a better parent. */
   page: string;
   /** Existing parent page id, or null when the page is currently a root. */
@@ -116,12 +116,12 @@ export type ReparentCandidate = {
   confident: boolean;
 };
 
-export type ConsolidationProposal = {
+type ConsolidationProposal = {
   merges: MergeCandidate[];
   reparents: ReparentCandidate[];
 };
 
-export type ParentSuggestion = { parent: string; score: number };
+type ParentSuggestion = { parent: string; score: number };
 
 /**
  * Pick the best forest parent for a page whose cited code files are `refs`,
@@ -150,7 +150,7 @@ export function pickParentByReferences(
   return best && best.score >= threshold ? { parent: best.id, score: best.score } : null;
 }
 
-export type ConsolidateOptions = {
+type ConsolidateOptions = {
   /** Min reference Jaccard for a merge candidate. */
   mergeThreshold?: number;
   /** Min subset score to *pre-select* (mark confident) a re-parent. */

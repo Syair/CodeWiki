@@ -53,7 +53,7 @@ export type ReparentOp = { page: string; newParent: string };
  * {@link ScoutMergeResult} in `merge-run.ts`, which merges scout *proposals*
  * before any Page exists.
  */
-export type PageMergeResult = {
+type PageMergeResult = {
   keepSlug: string;
   dissolvedSlug: string;
   inboundRewritten: number;
@@ -78,7 +78,7 @@ export type ApplyResults = {
  * chose, so it passes `human`; a lane that applied them unattended would say
  * so here, and Publication would judge it as one.
  */
-export type ApplyOptions = { cwd?: string; authority: CallerAuthority };
+type ApplyOptions = { cwd?: string; authority: CallerAuthority };
 
 type PendingChange = {
   /** Each changed doc with the intent that explains its edit (ADR-0047). */

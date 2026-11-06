@@ -24,7 +24,7 @@
 export type CallerAuthority = "human" | "direct" | "unattended";
 
 /** The authorities that may take a decision an Unattended run may not. */
-export type AttendedAuthority = Exclude<CallerAuthority, "unattended">;
+type AttendedAuthority = Exclude<CallerAuthority, "unattended">;
 
 /** The authorities an Agent caller may hold: never a human's (ADR-0059). */
 export type AgentAuthority = Exclude<CallerAuthority, "human">;

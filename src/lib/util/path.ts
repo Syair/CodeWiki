@@ -48,7 +48,7 @@ export function normalizedRoots(roots: readonly string[]): string[] {
     );
 }
 
-export type BelowRootOptions = {
+type BelowRootOptions = {
   /**
    * Compare case-insensitively. Opt in with {@link CASE_INSENSITIVE_FS} where
    * the two sides can spell one directory in different case: a path git

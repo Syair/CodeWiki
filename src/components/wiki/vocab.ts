@@ -161,7 +161,7 @@ export const PAGE_TYPE_LABEL: Record<PageType, string> = {
 };
 
 /** One page type's hue in every shape a surface draws it. */
-export type PageTypeStyle = {
+type PageTypeStyle = {
   /** The sidebar's 3px left-rail tick. */
   tick: string;
   /** A small dot, as Plan review groups its proposals. */
@@ -218,7 +218,7 @@ export const PAGE_TYPE_STYLE: Record<PageType, PageTypeStyle> = {
 };
 
 /** One Coverage tier (ADR-0029's Documented / Mapped / Unmapped) in every shape it is drawn. */
-export type TierStyle = {
+type TierStyle = {
   label: string;
   /** Solid tier colour as a background (legend dots, stat swatches). */
   dotBg: string;

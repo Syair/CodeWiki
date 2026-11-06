@@ -5,7 +5,7 @@
  * wrong is how a pool silently exceeds its cap, so there is exactly one.
  */
 
-export type MapBoundedOptions = {
+type MapBoundedOptions = {
   /**
    * Stop *launching* work when aborted. Calls already in flight are awaited —
    * this bounds new work, it does not cancel running work, and it never

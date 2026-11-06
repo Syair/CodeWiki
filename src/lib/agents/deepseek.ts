@@ -204,7 +204,7 @@ function wireMessages(messages: readonly RuntimeMessage[]): unknown[] {
  * effort parameter live here; the tool loop, budgets and retries live in the
  * native runtime.
  */
-export function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
+function createDeepSeekModel(spec: DeepSeekAgentSpec): ModelAdapter {
   if (!spec.apiKey.trim()) throw new Error(`${spec.api.credentialEnv} is not configured`);
   const { model } = spec;
   const fetchImpl = spec.fetchImpl ?? fetch;

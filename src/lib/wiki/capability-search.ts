@@ -62,7 +62,7 @@ import { overlapCoefficient } from "./text-match";
 import { tokenize } from "./title-match";
 
 /** A capability scored against the query, with its owning page. */
-export type ScoredCapability = {
+type ScoredCapability = {
   entry: RoutingMapEntry;
   capability: Capability;
   score: number;

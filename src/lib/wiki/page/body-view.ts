@@ -27,7 +27,7 @@
 
 import { bodyAfterFrontmatter } from "./frontmatter";
 
-export type CodeRegion = {
+type CodeRegion = {
   /** `[start, end)` in the scanned text, delimiters included. */
   start: number;
   end: number;

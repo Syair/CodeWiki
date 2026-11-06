@@ -62,7 +62,7 @@ import type { Frontmatter, PageType } from "./schema";
 import type { WikiTarget } from "./target";
 
 /** A Page as search results name it (ADR-0020): identity, title and its canonical URL. */
-export type PageRef = { id: string; slug: string; title: string; url: string };
+type PageRef = { id: string; slug: string; title: string; url: string };
 
 function pageRef(entry: RoutingMapEntry): PageRef {
   return { id: entry.id, slug: entry.slug, title: entry.title, url: canonicalPageUrl(entry) };
@@ -93,7 +93,7 @@ function cacheDir(wikiDir: string, policy: OpsPolicy | undefined): string | null
   return policy?.persistCache === false ? null : wikiDir;
 }
 
-export function boundedLimit(value: number | undefined, fallback: number): number {
+function boundedLimit(value: number | undefined, fallback: number): number {
   return Math.max(1, Math.min(QUERY_BOUNDS.limit, value ?? fallback));
 }
 
@@ -143,7 +143,7 @@ export async function findRelatedOp(
   return findRelatedHits(target.wikiDir, query, { limit: boundedLimit(opts.limit, 8) });
 }
 
-export type PageView = {
+type PageView = {
   slug: string;
   id: string | null;
   title: string;
@@ -162,7 +162,7 @@ export type PageView = {
  * `index.json` is a rebuildable cache, not the source of truth, so its
  * absence must not make a Page unreachable by id.
  */
-export async function resolvePageRef(
+async function resolvePageRef(
   wikiDir: string,
   ref: string,
 ): Promise<{ slug: string; source: string } | null> {
@@ -210,7 +210,7 @@ export async function getPageOp(
   };
 }
 
-export type GetSourceResult =
+type GetSourceResult =
   | {
       ok: true;
       window: SourceWindow;
@@ -247,13 +247,13 @@ export async function getSourceOp(
  * {@link slimRoutingMap}). The committed `index.json` still carries every field
  * for offline drift; this trims only what an agent reads.
  */
-export type RoutingMapQueryOptions = {
+type RoutingMapQueryOptions = {
   limit?: number;
   offset?: number;
   filter?: string;
 };
 
-export type PaginatedSlimRoutingMap = SlimRoutingMap & {
+type PaginatedSlimRoutingMap = SlimRoutingMap & {
   pagination: {
     limit: number;
     offset: number;
@@ -307,7 +307,7 @@ export async function listPageSlugs(target: WikiTarget): Promise<string[]> {
   return listSlugs(target.wikiDir);
 }
 
-export type DedupResult =
+type DedupResult =
   | {
       duplicate: true;
       page: PageRef;

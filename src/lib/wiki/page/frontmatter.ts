@@ -19,7 +19,7 @@ import { FrontmatterSchema, type Frontmatter } from "@/lib/wiki/schema";
  * when nothing follows). Null when the source opens with no `---`, or never
  * closes it.
  */
-export type FrontmatterBounds = {
+type FrontmatterBounds = {
   yamlStart: number;
   yamlEnd: number;
   fenceEnd: number;

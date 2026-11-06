@@ -21,7 +21,7 @@ import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
 import { referenceUnitKey, symbolUnit } from "@/lib/wiki/schema";
 import { readProjectFile, sliceLines } from "./read-source";
 
-export type StrictCaptureResult =
+type StrictCaptureResult =
   | { ok: true; source: string }
   | { ok: false; errors: string[] };
 

@@ -46,7 +46,7 @@ import {
 export const RETRIEVAL_QUERY_TYPES = ["manifest", "purpose", "capability", "symbol"] as const;
 export type RetrievalQueryType = (typeof RETRIEVAL_QUERY_TYPES)[number];
 
-export type RetrievalQuery = {
+type RetrievalQuery = {
   type: RetrievalQueryType;
   /** Stable within a study: the type and the source it was derived from. */
   id: string;
@@ -56,7 +56,7 @@ export type RetrievalQuery = {
 };
 
 /** What query derivation reads from a Page. */
-export type QuerySourcePage = {
+type QuerySourcePage = {
   slug: string;
   purpose: string | null;
   capabilities: { symbol: string; purpose: string }[];
@@ -64,7 +64,7 @@ export type QuerySourcePage = {
 };
 
 /** Most queries one derived type contributes, so no type outweighs the rest by volume. */
-export const MAX_QUERIES_PER_TYPE = 150;
+const MAX_QUERIES_PER_TYPE = 150;
 /** A symbol cited by more Pages than this is too generic to have an answer. */
 const MAX_SYMBOL_GOLD = 3;
 
@@ -231,7 +231,7 @@ export function runRetrievalStudy(
   return { results, indexBuildMs };
 }
 
-export type RetrievalMetrics = {
+type RetrievalMetrics = {
   n: number;
   recallAt1: number;
   recallAt3: number;

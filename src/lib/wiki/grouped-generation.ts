@@ -15,7 +15,7 @@ import { createGenerationTiming } from "./generation-timing";
 
 export const MAX_GROUPED_PAGES = 3;
 
-export type GenerationGroup = {
+type GenerationGroup = {
   key: string;
   pages: BatchPageState[];
 };
@@ -56,7 +56,7 @@ export function planGenerationGroups(pages: readonly BatchPageState[]): {
   return { groups, singles };
 }
 
-export type GroupedPageOutput = {
+type GroupedPageOutput = {
   pageId: string;
   source: string | null;
   complete: boolean;
@@ -71,7 +71,7 @@ export type GroupedGenerationResult = {
 };
 
 /** The grouped generation response shape, prompt and parser alike. */
-export const GROUPED_PAGES = groupedOutput("CODEWIKI_PAGE", "id");
+const GROUPED_PAGES = groupedOutput("CODEWIKI_PAGE", "id");
 
 export function extractGroupedPageOutputs(
   stdout: string,
@@ -87,7 +87,7 @@ export function extractGroupedPageOutputs(
 }
 
 /** One member of a grouped generation call: its Page id, title, and own prompt. */
-export type GroupedPagePrompt = {
+type GroupedPagePrompt = {
   id: string;
   title: string;
   prompt: string;

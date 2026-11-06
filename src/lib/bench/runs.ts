@@ -52,7 +52,7 @@ export async function loadTrials(repoRoot: string, runId: string): Promise<Bench
   throw new Error(`no trials for run "${runId}" under ${homes.join(", ")}`);
 }
 
-export type RunTraces = {
+type RunTraces = {
   /** One event list per readable trial file, in file-name order. */
   trials: TraceEvent[][];
   /** Why lines or files were skipped, each prefixed with its file. */

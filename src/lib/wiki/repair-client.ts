@@ -36,7 +36,7 @@ export function proposeRepairs(slug: string): Promise<ActionResult<PageRepairs>>
  *   (409: off-trunk, configuration, or a retry), a forbidden authority
  *   (403), a plain failure, or a request that never reached the server.
  */
-export type RepairApplyOutcome =
+type RepairApplyOutcome =
   | { kind: "applied"; locatedAt: string | null }
   | { kind: "confirm"; refusal: CheckoutRemedyRefusal }
   | { kind: "refused"; message: string };

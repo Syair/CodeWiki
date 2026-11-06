@@ -126,7 +126,7 @@ export function linesUnit(path: string, lines: readonly [number, number]): strin
 }
 
 /** A Reference with no evidence: the citation it names and nothing else. */
-export type ReferenceAnchor =
+type ReferenceAnchor =
   | { kind: "symbol"; path: string; symbol: string }
   | { kind: "lines"; path: string; lines: [number, number] }
   | { kind: "file"; path: string };

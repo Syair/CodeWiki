@@ -44,7 +44,7 @@ export type RegenerateOptions = Omit<GenerateOptions, "autoFileParent"> & {
   reformat?: boolean;
 };
 
-export type RegenerateExecutionOptions = RegenerateOptions & {
+type RegenerateExecutionOptions = RegenerateOptions & {
   /** Leave the write tail to an outer batch publisher. */
   deferPublish?: boolean;
 };

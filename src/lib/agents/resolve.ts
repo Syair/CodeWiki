@@ -55,7 +55,7 @@ export type ResolveAgentResult =
  * Repository access stays *off* this policy on purpose: ADR-0043 scopes it per
  * invocation, not per Agent, so it remains an explicit `invoke` argument.
  */
-export type AgentPolicy = {
+type AgentPolicy = {
   /**
    * The capacity pool this Agent draws from. Every pipeline working on one
    * project passes the same key — that is what makes the configured cap global

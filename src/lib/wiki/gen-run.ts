@@ -54,7 +54,7 @@ export const GEN_RUN_STDOUT_BYTES = 64 * 1024;
  * whatever the reducer appended. Only an append is clamped: `cancelled` resets
  * progress wholesale, and clamping a reset would resurrect the log it cleared.
  */
-export function foldGenEvent(current: GenProgress, ev: GenEvent): GenProgress {
+function foldGenEvent(current: GenProgress, ev: GenEvent): GenProgress {
   const next = reduceGenEvent(current, ev);
   if (
     next.stdout.length <= current.stdout.length ||
@@ -89,7 +89,7 @@ export type StartGenRunInput = {
 };
 
 /** The generation pipeline, injectable so tests drive events by hand. */
-export type GenRunner = (
+type GenRunner = (
   input: StartGenRunInput,
   hooks: { abortSignal: AbortSignal; onEvent: (event: GenEvent) => void },
 ) => Promise<unknown>;
@@ -170,7 +170,7 @@ const store = createRunStore<GenRunDetail, StartGenRunInput>({
   },
 });
 
-export type StartGenRunResult =
+type StartGenRunResult =
   | { ok: true; snapshot: GenRunSnapshot }
   /** A run is already in flight for this project; attach to it instead. */
   | { ok: false; snapshot: GenRunSnapshot };

@@ -23,7 +23,7 @@ import type {
   ReviewEditField,
 } from "./review-state";
 
-export type ReviewEditorActions = {
+type ReviewEditorActions = {
   dispatch: Dispatch<ReviewAction>;
   editApi: (action: PlanningEditAction) => Promise<boolean>;
   deletePage: (id: string) => Promise<void>;

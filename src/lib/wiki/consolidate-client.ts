@@ -62,21 +62,21 @@ export type ConsolidationApplyResult = {
 };
 
 /** What `{op:"judge"}` answers — verdicts keyed by the *move* they judged. */
-export type ConsolidationJudgeResult = {
+type ConsolidationJudgeResult = {
   ok: true;
   verdicts: CandidateVerdict[];
   decision?: DecisionReviewReport;
 };
 
 /** What `{op:"mark-consolidated"}` answers. */
-export type MarkConsolidatedResult = {
+type MarkConsolidatedResult = {
   ok: true;
   baseline: number | null;
   lastConsolidatedAt?: string | null;
 };
 
 /** What `{op:"refresh-areas-preview"}` answers. */
-export type AreaRefreshPreviewResult = {
+type AreaRefreshPreviewResult = {
   ok: true;
   preview: AreaRefreshPreview;
 };
@@ -94,7 +94,7 @@ export type AreaRefreshResult = Omit<ApplyAreaRefreshResult, "map"> & {
 };
 
 /** What `{op:"refresh-areas-apply"}` answers. */
-export type AreaRefreshApplyResult = {
+type AreaRefreshApplyResult = {
   ok: true;
   result: AreaRefreshResult;
   baseline?: number | null;

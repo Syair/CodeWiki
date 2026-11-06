@@ -51,21 +51,21 @@ import type { ScoutResult } from "./scout-schema";
 /** Hard cap on stored entries; stale/exhausted entries are pruned first. */
 export const MAX_FRONTIER_ENTRIES = 500;
 /** Cited paths kept per entry (COD-107 bounds targets at 12 already). */
-export const MAX_CITED_PATHS = 16;
+const MAX_CITED_PATHS = 16;
 /** An entry unmatched after this many observed planning runs is exhausted. */
 export const MAX_UNMATCHED_OBSERVATIONS = 12;
 /** Alias pairs offered to one bounded semantic comparison per run. */
 export const MAX_ALIAS_PAIRS_PER_RUN = 8;
 /** Flow-lane share of the scout budget (floor; at least 1 when work exists). */
-export const FLOW_LANE_FRACTION = 0.25;
+const FLOW_LANE_FRACTION = 0.25;
 
 /* ------------------------------------------------------------------------ */
 /* Types                                                                     */
 /* ------------------------------------------------------------------------ */
 
 /** A Handoff kind, or a mechanical import edge a slice bound cut off. */
-export type FrontierKind = HandoffKind | "import";
-export type FrontierDirection = HandoffDirection;
+type FrontierKind = HandoffKind | "import";
+type FrontierDirection = HandoffDirection;
 export type FrontierState =
   | "unmatched"
   | "matched"
@@ -477,7 +477,7 @@ function pruneFrontier(frontier: HandoffFrontier): void {
 /* Flow lane                                                                 */
 /* ------------------------------------------------------------------------ */
 
-export type FlowLanePlan = {
+type FlowLanePlan = {
   /** Boundary slices to schedule this batch (stable ids, at most budget). */
   flowSlices: PlanningSlice[];
   /** Flow work that met the budget and pauses, still eligible next run. */
@@ -707,7 +707,7 @@ export function newBatchRunId(now = Date.now()): BatchRunId {
 
 /** How the operations read cited source to fingerprint it. Injected so the
  *  ordering tests can drive evidence changes without a real repository. */
-export type ReadSource = (path: string) => Promise<string>;
+type ReadSource = (path: string) => Promise<string>;
 
 function sourceReader(cwd: string, override?: ReadSource): ReadSource {
   return override ?? repoFileReader(cwd);

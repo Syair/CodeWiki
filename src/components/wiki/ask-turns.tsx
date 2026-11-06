@@ -54,7 +54,7 @@ export function AskExchangeView({
   );
 }
 
-export function AskAnswerView({
+function AskAnswerView({
   answer,
   quotesDefaultOpen = false,
 }: {

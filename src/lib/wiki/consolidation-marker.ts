@@ -13,7 +13,7 @@ import {
   type ProjectStateSlot,
 } from "@/lib/projects/project-state";
 
-export type ConsolidationMarker = {
+type ConsolidationMarker = {
   pageCount: number;
   /** ISO-8601 timestamp of the last consolidation. */
   at: string;

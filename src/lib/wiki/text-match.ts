@@ -51,7 +51,7 @@ export function textTerms(text: string, policy: TermPolicy): string[] {
 }
 
 /** A deliberately small plural/verb stemmer: enough to join "invocation(s)". */
-export function stem(word: string): string {
+function stem(word: string): string {
   if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
   if (word.length > 4 && word.endsWith("es") && /(?:ss|x|ch|sh)es$/.test(word)) return word.slice(0, -2);
   if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
@@ -62,7 +62,7 @@ export function stem(word: string): string {
  * Words too generic to carry meaning in a Page *title* match — dropping them
  * stops "...flow" / "...module" suffixes from inflating the overlap score.
  */
-export const TITLE_STOPWORDS: ReadonlySet<string> = new Set([
+const TITLE_STOPWORDS: ReadonlySet<string> = new Set([
   "the", "a", "an", "of", "to", "and", "or", "for", "in", "on", "is", "how",
   "what", "with", "by", "page", "flow", "module", "overview", "via",
 ]);
@@ -113,7 +113,7 @@ export function overlapCoefficient(a: Set<string>, b: Set<string>): number {
 }
 
 /** A group that already exists, with the members it holds. */
-export type ExistingGroup = { readonly id: string; readonly members: Members };
+type ExistingGroup = { readonly id: string; readonly members: Members };
 
 /**
  * Match proposed groups to existing ones by membership overlap (Jaccard),

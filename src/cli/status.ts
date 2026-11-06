@@ -34,7 +34,7 @@ export async function statusCommand(argv: readonly string[], io: CliIo): Promise
 }
 
 /** The reading, as data: every field `codewiki status --json` prints. */
-export async function statusReport(
+async function statusReport(
   target: WikiTarget,
   opts: { git?: GitPort } = {},
 ): Promise<StatusReport> {
@@ -122,7 +122,7 @@ export async function basisBlock(
 }
 
 /** The same report for a terminal: the strip's figures, then each Page that needs a hand. */
-export function statusText(report: StatusReport): string {
+function statusText(report: StatusReport): string {
   const lines: string[] = [];
   const { basis, summary } = report;
   lines.push(`CodeWiki status: ${report.target.wiki}`);

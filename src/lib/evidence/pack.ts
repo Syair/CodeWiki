@@ -32,7 +32,7 @@ import { CHARS_PER_TOKEN } from "@/lib/agents/token-usage";
 export const EVIDENCE_PACK_VERSION = 3;
 
 /** The signals a candidate may carry. Absent means 0. */
-export const EVIDENCE_SIGNALS = [
+const EVIDENCE_SIGNALS = [
   "query",
   "page",
   "title",
@@ -43,19 +43,19 @@ export const EVIDENCE_SIGNALS = [
   "test",
   "change",
 ] as const;
-export type EvidenceSignal = (typeof EVIDENCE_SIGNALS)[number];
+type EvidenceSignal = (typeof EVIDENCE_SIGNALS)[number];
 export type EvidenceSignals = Partial<Record<EvidenceSignal, number>>;
-export type EvidenceWeights = Record<EvidenceSignal, number>;
+type EvidenceWeights = Record<EvidenceSignal, number>;
 
 /**
  * Kinds in tie-break order: when two candidates score the same, the more
  * specific evidence wins, then the id decides.
  */
-export const EVIDENCE_KINDS = ["symbol-window", "file-window", "page-section", "page"] as const;
-export type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
+const EVIDENCE_KINDS = ["symbol-window", "file-window", "page-section", "page"] as const;
+type EvidenceKind = (typeof EVIDENCE_KINDS)[number];
 
 /** Where a candidate's text lives. Identifiers only, never content. */
-export type EvidenceLocation = {
+type EvidenceLocation = {
   slug?: string;
   /** Display only: a Page title or heading is prose, so a trace leaves it out. */
   title?: string;
@@ -85,7 +85,7 @@ export type EvidenceCandidate = {
  * What to do with a candidate that does not fit the remaining budget whole:
  * keep a verbatim prefix, swap in its summary, or drop it.
  */
-export type EvidenceOverflow = "truncate" | "summary" | "drop";
+type EvidenceOverflow = "truncate" | "summary" | "drop";
 
 export type EvidenceSelectionConfig = {
   /** The evidence budget. Selected text never estimates above it. */
@@ -101,13 +101,13 @@ export type EvidenceSelectionConfig = {
   charsPerToken: number;
 };
 
-export type EvidenceTask = {
+type EvidenceTask = {
   workflow: string;
   /** The question, topic or change the evidence serves. */
   query: string;
 };
 
-export type EvidenceRevision = {
+type EvidenceRevision = {
   /** The source commit, or null outside a repository. */
   sha: string | null;
   /** A digest of the wiki content the candidates came from, when they did. */
@@ -137,9 +137,9 @@ export type EvidenceRetrieval = {
   fallback?: string;
 };
 
-export type EvidenceForm = "full" | "truncated" | "summary";
+type EvidenceForm = "full" | "truncated" | "summary";
 
-export type EvidenceItem = {
+type EvidenceItem = {
   /** 1-based position in the pack. */
   rank: number;
   id: string;
@@ -159,14 +159,14 @@ export type EvidenceItem = {
   text: string;
 };
 
-export type EvidenceDropReason =
+type EvidenceDropReason =
   | "duplicate"
   | "empty"
   | "below-min-score"
   | "max-items"
   | "over-budget";
 
-export type DroppedEvidence = {
+type DroppedEvidence = {
   id: string;
   kind: EvidenceKind;
   provenance: string;
@@ -191,7 +191,7 @@ export type EvidencePack = {
 };
 
 /** Query relevance first; the rest refine. The weights are part of the pack. */
-export const DEFAULT_EVIDENCE_WEIGHTS: Readonly<EvidenceWeights> = Object.freeze({
+const DEFAULT_EVIDENCE_WEIGHTS: Readonly<EvidenceWeights> = Object.freeze({
   query: 0.35,
   page: 0.2,
   title: 0.2,

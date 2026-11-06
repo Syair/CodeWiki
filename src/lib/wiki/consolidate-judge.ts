@@ -54,7 +54,7 @@ const JudgementSchema = z.object({
 export const JudgePlanRawSchema = z.object({
   judgements: z.array(JudgementSchema).min(1),
 });
-export type JudgePlanRaw = z.infer<typeof JudgePlanRawSchema>;
+type JudgePlanRaw = z.infer<typeof JudgePlanRawSchema>;
 
 /** Stable `C{index}` handle so the agent references short tokens, not page ids. */
 function handleFor(index: number): string {

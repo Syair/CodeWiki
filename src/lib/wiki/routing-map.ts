@@ -271,7 +271,7 @@ export function _routingMapIndexStatsForTests(): {
  * lists (rather than one tagged list) so consumers can match hierarchically —
  * a whole-`file` unit subsumes that path's symbol/line units.
  */
-export type CitationUnits = {
+type CitationUnits = {
   /** `path#symbol` for every `kind:"symbol"` reference. */
   symbols: string[];
   /** `path` for every whole-file (`kind:"file"`) reference. */
@@ -497,11 +497,11 @@ function isCoherentRoutingMap(map: RoutingMap): boolean {
 
 /** A Capability as it crosses the wire to an agent: the intent surface without
  *  the drift hashes (those are drift-internal — see {@link slimRoutingMap}). */
-export type SlimCapability = Omit<Capability, "body_hash" | "signature_hash">;
+type SlimCapability = Omit<Capability, "body_hash" | "signature_hash">;
 
 /** One page in the slimmed map — identity, forest position, cited files, and
  *  reuse surface; the derived citation units are dropped. */
-export type SlimRoutingMapEntry = {
+type SlimRoutingMapEntry = {
   id: string;
   slug: string;
   path: string;
@@ -1003,7 +1003,7 @@ async function loadTrustedOrBuild(wikiDir: string, persist: boolean): Promise<Ro
   return persist ? writeRoutingMap(wikiDir) : readOnlyRoutingMap(wikiDir, fingerprint);
 }
 
-export type StampedId = { slug: string; id: string };
+type StampedId = { slug: string; id: string };
 
 /**
  * Migration (ADR-0013): stamp an immutable `id` on every page that lacks one,

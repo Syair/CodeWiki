@@ -5,9 +5,9 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { ensureWikiCacheDir } from "./wiki-dir-hygiene";
 import type { Agent } from "@/lib/agents/agent";
 
-export type GenerationTimingStage = "anchor" | "source-evidence" | "model" | "queue" | "agent-execution" | "references" | "validation" | "evidence-check" | "prepare-publication" | "publish" | "batch-commit" | "categorize";
+type GenerationTimingStage = "anchor" | "source-evidence" | "model" | "queue" | "agent-execution" | "references" | "validation" | "evidence-check" | "prepare-publication" | "publish" | "batch-commit" | "categorize";
 export type GenerationTiming = { stage: GenerationTimingStage; durationMs: number; attempt?: number };
-export const GENERATION_TIMING_HISTORY_LIMIT = 100;
+const GENERATION_TIMING_HISTORY_LIMIT = 100;
 
 /** A report id whose lexical order is its chronological order — pruning sorts on it. */
 export function timingReportId(): string {

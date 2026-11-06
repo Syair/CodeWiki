@@ -316,7 +316,7 @@ export function proseBlocks(body: string): ProseBlock[] {
 }
 
 /** Consecutive prose blocks under one H2: one Page section. */
-export type ProseSection = {
+type ProseSection = {
   heading: string | null;
   blocks: ProseBlock[];
 };

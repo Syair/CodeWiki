@@ -11,7 +11,7 @@
 import type { PageDriftSummary, RefStatus } from "@/lib/drift/check";
 import { fetchJson, sharedRead, type ActionResult } from "@/lib/http/action-result";
 
-export type DriftRollup = Record<string, RefStatus>;
+type DriftRollup = Record<string, RefStatus>;
 
 const readRollup = sharedRead(
   async (): Promise<ActionResult<DriftRollup>> => {

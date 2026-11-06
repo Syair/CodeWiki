@@ -14,7 +14,7 @@ export type CredentialProvider =
   | NonNullable<(typeof AGENTS)[number]["api"]>["provider"]
   | (typeof DECISION_PROVIDERS)[number]["id"];
 
-export type CredentialProviderInfo = {
+type CredentialProviderInfo = {
   id: CredentialProvider;
   /** How messages name the provider: "DeepSeek API key is required". */
   name: string;

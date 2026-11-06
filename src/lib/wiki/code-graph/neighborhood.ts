@@ -28,15 +28,15 @@ import { citingPages, type RoutingMap } from "@/lib/wiki/routing-map";
 import { toPosixPath } from "@/lib/util/path";
 
 /** The File universe plus its import edges, as every consumer receives it. */
-export type GraphSnapshot = {
+type GraphSnapshot = {
   nodes: readonly string[];
   edges: readonly ImportEdge[];
 };
 
-export type CitingPage = { id: string; slug: string; title: string };
+type CitingPage = { id: string; slug: string; title: string };
 
 /** One edge endpoint, with the pages that document it. */
-export type FileNeighbor = {
+type FileNeighbor = {
   path: string;
   /** Import count along this edge — how many statements bind the two files. */
   weight: number;

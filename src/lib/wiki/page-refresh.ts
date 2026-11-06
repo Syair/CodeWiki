@@ -256,7 +256,7 @@ export type RefreshPagesResult = {
   anchor: RunAnchor | null;
 };
 
-export type RefreshPageProgress =
+type RefreshPageProgress =
   | { slug: string; status: "queued" | "running" }
   | { slug: string; status: "done"; result: RefreshPageResult };
 

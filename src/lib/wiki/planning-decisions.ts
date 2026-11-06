@@ -10,7 +10,7 @@ import type {
   ProposalEvidence,
 } from "./planning-contract";
 
-export type DecisionProposal = {
+type DecisionProposal = {
   title: string;
   type: PageType;
   evidence?: ProposalEvidence;

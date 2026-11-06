@@ -32,7 +32,7 @@ import type {
 } from "./types";
 
 /** The shared set judgement, with the strict verdict and its component scores. */
-export type SetComparison = BenchScores & {
+type SetComparison = BenchScores & {
   hits: number;
   extras: number;
   /** Every `required` hit and nothing outside `required ∪ acceptable`. */

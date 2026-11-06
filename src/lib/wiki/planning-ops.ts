@@ -119,7 +119,7 @@ import {
 
 export const MAX_AREA_PLAN_TARGETS = 40;
 
-export type AreaOverviewInfo = {
+type AreaOverviewInfo = {
   id: string | null;
   title: string;
   files: string[];
@@ -284,7 +284,7 @@ function spawnPipeline(input: {
  * backlog — maintenance those structures owe regardless of who asked — and
  * returns the decision.
  */
-export type ResolvedPlanningIntent =
+type ResolvedPlanningIntent =
   | { ok: false; result: PlanningResult }
   | {
       ok: true;
@@ -1370,7 +1370,7 @@ export async function cancelOutlineWithThroughput(input: {
   return result;
 }
 
-export type CoverageResultOp =
+type CoverageResultOp =
   | { ok: true; result: CoveragePlanResult }
   | { ok: false; error: PlanningError };
 

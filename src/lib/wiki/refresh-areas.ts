@@ -27,7 +27,7 @@ export type AreaAssignment = {
   weight: number;
 };
 
-export type NewAreaDelta = {
+type NewAreaDelta = {
   key: string;
   files: string[];
 };
@@ -74,7 +74,7 @@ export type AreaRefreshPlan = {
 };
 
 /** Test/telemetry seam for proving assignment traversal stays near-linear. */
-export type AreaAssignmentObserver = {
+type AreaAssignmentObserver = {
   onNeighbourVisit?: () => void;
   onFrontierItem?: () => void;
 };

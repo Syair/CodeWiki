@@ -25,7 +25,7 @@ import type { WikiTarget } from "@/lib/wiki/target";
 import { sweepDrift } from "./sweep";
 import type { RefStatus, RefDrift } from "./check";
 
-export type AffectedPage = {
+type AffectedPage = {
   /** Immutable page id — the handle a repair passes to save_page. */
   id: string | null;
   slug: string;

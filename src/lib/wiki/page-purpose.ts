@@ -9,7 +9,7 @@
 
 import { replaceCode } from "./page/body-view";
 
-export const MAX_PAGE_PURPOSE_LENGTH = 280;
+const MAX_PAGE_PURPOSE_LENGTH = 280;
 
 export function normalizePagePurpose(value: string): string {
   const oneLine = value.replace(/\s+/g, " ").trim();

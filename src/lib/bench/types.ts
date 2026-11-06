@@ -67,7 +67,7 @@ type CaseBase = {
  * classifies the question text on its own. Analyses slice by it.
  */
 export const QA_KINDS = ["locate", "symbol", "behavior"] as const;
-export type QaKind = (typeof QA_KINDS)[number];
+type QaKind = (typeof QA_KINDS)[number];
 
 export type QaCase = CaseBase & {
   workflow: "qa";
@@ -134,7 +134,7 @@ export type BenchManifest = {
  * `manifestDigest` covers the anchor sha, every case's gold, and each diff
  * case's sha pair in one field — the manifest already holds all of it.
  */
-export type BenchEnvironment = {
+type BenchEnvironment = {
   manifestDigest: string;
   caseSet: BenchCaseSet;
   scorerVersion: number;
@@ -195,7 +195,7 @@ export type BenchTreatment = {
 };
 
 /** Ask routing, as a treatment records it (COD-208). */
-export type BenchRoutingTreatment = {
+type BenchRoutingTreatment = {
   version: number;
   policy: AskRoutingPolicy;
   routed: AskConfiguration;
@@ -215,7 +215,7 @@ export type BenchRoutingTreatment = {
 };
 
 /** An impact policy, as a treatment records it (COD-210). */
-export type BenchImpactTreatment = {
+type BenchImpactTreatment = {
   version: number;
   /** The preset the run named, such as `default` or `symbol`. */
   preset: string;
@@ -284,7 +284,7 @@ export type ToolRetrieval = {
  * Observations recorded alongside a verdict but never folded into `success`.
  * Each answers a question the aggregate scores cannot.
  */
-export type BenchTrialNotes = {
+type BenchTrialNotes = {
   /** qa: no tool channel, so the Agent answered over pre-retrieved passages. */
   degraded?: boolean;
   /** qa: cited quotes the verifier could not find verbatim in the Page. */

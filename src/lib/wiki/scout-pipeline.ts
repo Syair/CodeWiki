@@ -100,7 +100,7 @@ export type FoldScoutsInput = {
   onMerged?: (proposals: readonly EvidenceProposedPage[]) => void;
 };
 
-export type FoldScoutsResult =
+type FoldScoutsResult =
   | { ok: false; error: string }
   | {
       ok: true;

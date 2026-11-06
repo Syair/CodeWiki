@@ -12,9 +12,9 @@ export type DecisionAnswer =
   | { kind: "choice"; value: string; probabilities?: Record<string, number>; confidence?: number }
   | { kind: "boolean"; probability: number }
   | { kind: "score"; value: number; probabilities?: Record<string, number>; confidence?: number };
-export type DecisionFailure = "cancelled" | "timeout" | "unavailable" | "authentication" |
+type DecisionFailure = "cancelled" | "timeout" | "unavailable" | "authentication" |
   "rate-limit" | "provider-error" | "network-error" | "invalid-response" | "input-limit";
-export type DecisionUsage = { inputTokens: number; outputTokens: number };
+type DecisionUsage = { inputTokens: number; outputTokens: number };
 export type DecisionResult = {
   durationMs: number;
   requests: number;

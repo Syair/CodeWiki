@@ -27,7 +27,7 @@ import {
 import type { RunRetentionOptions } from "./run-ownership";
 import type { RunSnapshot } from "./run-model";
 
-export type RefreshRunPage = {
+type RefreshRunPage = {
   slug: string;
   status: "queued" | "running" | "done";
   result?: RefreshPageResult;
@@ -52,7 +52,7 @@ export type RefreshRunSnapshot = RunSnapshot<RefreshRunDetail>;
  * LRU capacity cleanup. `getRefreshRun` returns `null` after eviction; callers
  * may start a new run normally.
  */
-export type RefreshRunRetentionOptions = RunRetentionOptions;
+type RefreshRunRetentionOptions = RunRetentionOptions;
 
 export type StartRefreshRunInput = {
   cwd: string;
@@ -63,7 +63,7 @@ export type StartRefreshRunInput = {
   authority: CallerAuthority;
 };
 
-export type StartRefreshRunResult =
+type StartRefreshRunResult =
   | { ok: true; snapshot: RefreshRunSnapshot }
   | { ok: false; snapshot: RefreshRunSnapshot };
 

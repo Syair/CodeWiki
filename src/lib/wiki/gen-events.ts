@@ -139,7 +139,7 @@ export type GenOutcome =
 /** The run phases plus the UI's resting states. */
 export type GenUiPhase = "idle" | GenPhase | "done" | "error";
 
-export type GenResultSummary = {
+type GenResultSummary = {
   slug: string;
   url: string;
   attempts: number;

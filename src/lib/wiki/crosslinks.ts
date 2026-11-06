@@ -202,7 +202,7 @@ export function extractCrossLinkIds(body: string): string[] {
   return [...out];
 }
 
-export type ResolvedTarget = { id: string; slug: string; title: string };
+type ResolvedTarget = { id: string; slug: string; title: string };
 
 /** O(1) id/title lookup tables for one immutable routing-map snapshot. */
 export type CrossLinkResolverIndex = {
@@ -211,7 +211,7 @@ export type CrossLinkResolverIndex = {
 };
 
 /** Deterministic operation counters used by the large-corpus performance tests. */
-export type CrossLinkResolverStats = {
+type CrossLinkResolverStats = {
   indexBuilds: number;
   indexPageVisits: number;
   idLookups: number;

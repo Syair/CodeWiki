@@ -73,7 +73,7 @@ ${notes ? `${notes} ` : ""}Make sure the JSON parses, with no trailing commas.`;
  * {@link GroupedOutput.close}, and {@link GroupedOutput.parse} reads exactly
  * that shape back, so delimiter and parser cannot drift apart.
  */
-export type GroupedOutput = {
+type GroupedOutput = {
   /** The manifest the response must start with, as one JSON line. */
   manifest(entries: readonly ({ id: string } & Record<string, unknown>)[]): string;
   /** The opening delimiter of one member's section. */

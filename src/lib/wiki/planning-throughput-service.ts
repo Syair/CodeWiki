@@ -31,14 +31,14 @@ import {
 import { upsertPlanningRunHistory } from "./planning-throughput-history";
 
 /** How many previous runs the Summary's recent-runs list shows. */
-export const RECENT_PLANNING_RUNS = 5;
+const RECENT_PLANNING_RUNS = 5;
 
 /**
  * Everything a planning run can report about its own throughput. Closed on
  * purpose: a new measurement is a new variant here plus one arm below, not
  * another forwarder somewhere else.
  */
-export type PlanningThroughputEvent =
+type PlanningThroughputEvent =
   | { kind: "preparation"; durationMs: number }
   | { kind: "coverage-recompute"; durationMs: number }
   | { kind: "scout-cache"; result: "hit" | "miss" }

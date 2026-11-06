@@ -62,7 +62,7 @@ import type { OutlineStateSnapshot, PlanningIntent } from "./types";
 
 const POLL_INTERVAL_MS = 1000;
 
-export type PlanningSession = {
+type PlanningSession = {
   /** The authoritative server snapshot, or null before the first read. */
   state: OutlineStateSnapshot | null;
   /** The last action failure, for the shell's banner. */

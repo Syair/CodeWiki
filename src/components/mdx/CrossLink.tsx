@@ -8,7 +8,7 @@ import type { AuthoredProps } from "@/lib/wiki/component-vocabulary";
 /** The props off the authored tag: the bound target id (ADR-0013) when the
  * link has been bound, and the visible title. Navigation resolves id-first
  * so a link survives its target being retitled on regen. */
-export type CrossLinkTarget = AuthoredProps<"CrossLink">;
+type CrossLinkTarget = AuthoredProps<"CrossLink">;
 
 type CrossLinkContextValue = {
   /**

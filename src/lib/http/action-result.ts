@@ -97,7 +97,7 @@ export function deleteJson<T>(
 }
 
 /** A conditional read's answer: unchanged since the validator sent, or the new body. */
-export type ConditionalRead<T> =
+type ConditionalRead<T> =
   | { changed: false }
   | { changed: true; data: T; etag: string | null };
 

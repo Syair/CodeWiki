@@ -22,7 +22,7 @@ import { createProjectAgentTelemetry } from "./agent-telemetry";
 import type { WikiTarget } from "./target";
 
 /** Which Agent to run, as a caller names it; omitted, the first available. */
-export type AgentSelection = Pick<ResolveAgentInput, "agentId" | "model" | "effort">;
+type AgentSelection = Pick<ResolveAgentInput, "agentId" | "model" | "effort">;
 
 export function resolveProjectAgent(
   target: Pick<WikiTarget, "cwd">,

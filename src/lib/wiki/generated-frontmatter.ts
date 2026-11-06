@@ -11,7 +11,7 @@ import { joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { deriveReferences } from "./citation-references";
 import { referenceAnchor, referenceUnitKey, type Reference } from "./schema";
 
-export type CodeOwnedStamps = {
+type CodeOwnedStamps = {
   generatedAtSha: string;
   generatedAt: string;
   agentId: string;

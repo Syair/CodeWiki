@@ -244,7 +244,7 @@ export async function readStableSnapshot<T>(
  * identity (the bytes of a corpus it loaded); `versionOf` names the one a
  * build actually read, when it re-read a newer corpus.
  */
-export type CorpusCache<T> = {
+type CorpusCache<T> = {
   load(
     wikiDir: string,
     build: (wikiDir: string) => Promise<T>,

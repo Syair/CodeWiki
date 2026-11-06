@@ -43,7 +43,7 @@ function carryPersistedEvidence(anchor: Reference, persisted: Reference): Refere
   return anchor;
 }
 
-export type ApplyRepairResult =
+type ApplyRepairResult =
   | {
       kind: "ok";
       /**

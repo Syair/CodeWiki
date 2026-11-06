@@ -158,7 +158,7 @@ export type AreaRefreshAreaSummary = {
   total: number;
 };
 
-export type CommitAreaRefreshResult =
+type CommitAreaRefreshResult =
   | { ok: false; reason: "invalid-names"; issues: string[] }
   | { ok: false; reason: "stale-proposal"; message: string }
   /**

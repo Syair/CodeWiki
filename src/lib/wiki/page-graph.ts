@@ -40,7 +40,7 @@ import {
   type OverlapEdge,
 } from "@/lib/wiki/relevance";
 
-export type GraphNode = {
+type GraphNode = {
   /** Immutable page id (ADR-0013) — the node key edges resolve against. */
   id: string;
   slug: string;
@@ -55,7 +55,7 @@ export type GraphNode = {
   isOrphan: boolean;
 };
 
-export type GraphEdge = {
+type GraphEdge = {
   /** Page id of the linking page. */
   source: string;
   /** Page id of the linked page. */
@@ -87,7 +87,7 @@ export type PageGraphData = {
 };
 
 /** A cross-link neither its bound id nor its title could resolve. */
-export type UnresolvedLink = {
+type UnresolvedLink = {
   fromId: string | null;
   fromSlug: string;
   fromTitle: string;
@@ -96,7 +96,7 @@ export type UnresolvedLink = {
   target: string;
 };
 
-export type CrossLinkScan = {
+type CrossLinkScan = {
   /** Resolved, id-keyed, directed, deduped; self-links dropped. */
   edges: GraphEdge[];
   /** Dangling links, in page order — the reader's click goes nowhere. */
@@ -104,7 +104,7 @@ export type CrossLinkScan = {
 };
 
 /** Process-local LRU for exact page-source + routing-map cross-link scans. */
-export const CROSS_LINK_SCAN_CACHE_MAX = 32;
+const CROSS_LINK_SCAN_CACHE_MAX = 32;
 const crossLinkScanCache = new LruMap<string, Promise<CrossLinkScan>>(CROSS_LINK_SCAN_CACHE_MAX);
 let crossLinkScanComputeCount = 0;
 
@@ -332,7 +332,7 @@ export type RepointSuggestion = {
   confident: boolean;
 };
 
-export type DanglingLink = {
+type DanglingLink = {
   fromId: string | null;
   fromSlug: string;
   fromTitle: string;
@@ -342,7 +342,7 @@ export type DanglingLink = {
   suggestion: RepointSuggestion | null;
 };
 
-export type OrphanPage = {
+type OrphanPage = {
   id: string;
   slug: string;
   title: string;

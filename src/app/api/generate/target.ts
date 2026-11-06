@@ -15,7 +15,7 @@ import type { GenRunTarget } from "@/lib/wiki/gen-run-snapshot";
 import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/read";
 import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/schema";
 
-export type GenerateBody = {
+type GenerateBody = {
   agentId: string;
   /** Optional `--model` selection for the agent CLI (validated server-side). */
   model?: string;
@@ -52,7 +52,7 @@ export type GenerateBody = {
   confirmation?: unknown;
 };
 
-export type ResolvedGeneration = {
+type ResolvedGeneration = {
   agent: Agent;
   cwd: string;
   wikiDir: string;

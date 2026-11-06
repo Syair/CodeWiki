@@ -1,6 +1,6 @@
 import type { AgentCatalogEntry } from "./catalog";
 
-export type AgentSelectionDisplay = {
+type AgentSelectionDisplay = {
   agentName: string;
   modelLabel: string;
   effortLabel: string | null;

@@ -129,7 +129,7 @@ export type PageLag =
   | UnknownLag;
 
 /** What each cause's wording names. */
-export type LagUnknownContext = {
+type LagUnknownContext = {
   "no-anchor": Record<string, never>;
   /** `trunk` is the order's trunk name, never the basis ref: today's wording. */
   "off-line": { anchor: string; trunk: string; truncated: boolean };
@@ -251,7 +251,7 @@ export function indexTrunkOrder(
 }
 
 /** Position of a (possibly short) anchor sha in the order, or null. */
-export function positionOf(order: TrunkOrder, anchor: string): number | null {
+function positionOf(order: TrunkOrder, anchor: string): number | null {
   const wanted = anchor.trim().toLowerCase();
   if (!wanted) return null;
   const exact = order.position.get(wanted);

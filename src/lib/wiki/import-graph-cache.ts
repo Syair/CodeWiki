@@ -45,7 +45,7 @@ export type CachedImportGraph = {
 };
 
 /** The persisted artifact: the finished graph plus the memo that outlives it. */
-export type ImportGraphArtifact = CachedImportGraph & {
+type ImportGraphArtifact = CachedImportGraph & {
   repositoryKey: string;
   extraction: ReadonlyMap<string, SpecifierExtraction>;
 };

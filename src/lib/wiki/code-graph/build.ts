@@ -28,7 +28,7 @@ import { rankLoadBearing, type GodNode } from "./god-nodes";
 import { findImportCycles, type ImportCycle } from "./cycles";
 
 /** Persisted artifact: the authoritative file→Area partition for this repo. */
-export type ClusterArtifact = {
+type ClusterArtifact = {
   version: 1;
   generatedAt: string;
   /** Number of source files that became graph nodes. */
@@ -43,7 +43,7 @@ export type CodeGraphBuildOptions = PartitionOptions &
   };
 
 /** The Areas plus the two architectural signals mined from the same graph. */
-export type CodeGraphPartition = {
+type CodeGraphPartition = {
   areas: Area[];
   fileCount: number;
   godNodes: GodNode[];

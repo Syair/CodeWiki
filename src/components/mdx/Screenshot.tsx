@@ -11,7 +11,7 @@ import type { MdxProps } from "./props";
 
 /** Positions and box sizes are percentages (0-100) of the image; `marker` is
  * the numbered badge ("1", "A") and `label` its hover/click explanation. */
-export type Annotation = AuthoredProps<"ScreenshotAnnotation">;
+type Annotation = AuthoredProps<"ScreenshotAnnotation">;
 
 /** Marker child component. Read directly by <Screenshot>, never rendered. */
 export function ScreenshotAnnotation(props: Annotation): null {

@@ -66,7 +66,7 @@ export function _resetTrunkOrderCacheForTests(): void {
 }
 
 /** A built order with the placement of every anchor it was built for, or why none was. */
-export type TrunkOrderResult =
+type TrunkOrderResult =
   | { ok: true; order: TrunkOrder; anchors: ReadonlyMap<string, Placement> }
   | { ok: false; failure: UnknownLag };
 
@@ -249,7 +249,7 @@ type LagInput<T> = {
 type LagPage = { key: string; anchor: string | null | undefined; files: readonly string[] };
 
 /** A whole-corpus Lag projection together with the order it was counted on. */
-export type WikiLagMeasurement = {
+type WikiLagMeasurement = {
   /**
    * The exact Trunk order every Lag in `lag` was projected against; null when
    * there is none. Returned rather than re-derived, because a second read

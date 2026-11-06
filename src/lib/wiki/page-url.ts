@@ -4,24 +4,24 @@ import { slugify } from "./slug";
 
 const WIKI_BASE = "/wiki";
 
-export type IdentifiedPage = {
+type IdentifiedPage = {
   id: string;
   title: string;
 };
 
-export type PageUrlInput = {
+type PageUrlInput = {
   id: string | null | undefined;
   title: string;
   /** Stable on-disk key, used only for pre-id compatibility. */
   slug: string;
 };
 
-export type ParsedCanonicalPageSegment = {
+type ParsedCanonicalPageSegment = {
   id: string;
   titleSlug: string;
 };
 
-export type ResolvedPageSegment<T extends PageUrlInput> = {
+type ResolvedPageSegment<T extends PageUrlInput> = {
   page: T;
   canonicalUrl: string;
   isCanonical: boolean;

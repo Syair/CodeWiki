@@ -46,7 +46,7 @@ export function isRevisionName(revision: string): boolean {
  * or the reachable set first and hands git only the full name git printed
  * (ADR-0059: no stored sha reaches argv unplaced).
  */
-export const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
+const FULL_SHA_PATTERN = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i;
 
 export function isFullSha(sha: string): boolean {
   return FULL_SHA_PATTERN.test(sha);
@@ -61,7 +61,7 @@ export function isFullSha(sha: string): boolean {
  * option token in any case; this guard is what turns a nonsense policy value
  * into a clean caller-facing error instead of an opaque git failure.
  */
-export const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
+const BRANCH_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,254}$/;
 
 export function isBranchName(name: string): boolean {
   return (
@@ -125,7 +125,7 @@ export type GitAnswer<T> =
   | { ok: true; value: T }
   | { ok: false; cause: "git-timed-out" | "git-failed" };
 
-export type GitUnanswered = Extract<GitAnswer<never>, { ok: false }>;
+type GitUnanswered = Extract<GitAnswer<never>, { ok: false }>;
 
 export const GIT_FAILED: GitUnanswered = { ok: false, cause: "git-failed" };
 export const GIT_TIMED_OUT: GitUnanswered = { ok: false, cause: "git-timed-out" };

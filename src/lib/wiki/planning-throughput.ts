@@ -23,7 +23,7 @@ const MAX_TOOL_NAMES = 8;
 /** The Agent stages Planning cost is attributed to, in pipeline order. `other`
  * catches the rest (an Ask invocation, a label from an older record) — never
  * dropped, never invented. */
-export const PLANNING_STAGES = [
+const PLANNING_STAGES = [
   "survey",
   "outline",
   "scout",
@@ -33,7 +33,7 @@ export const PLANNING_STAGES = [
   "categorize",
   "other",
 ] as const satisfies readonly AgentStage[];
-export type PlanningStage = (typeof PLANNING_STAGES)[number];
+type PlanningStage = (typeof PLANNING_STAGES)[number];
 
 /**
  * Token counts with explicit provenance (COD-106 AC): `provider` = exact
@@ -42,7 +42,7 @@ export type PlanningStage = (typeof PLANNING_STAGES)[number];
  * Optional fields (cached/reasoning) are absent when the source cannot
  * observe them — absence means unavailable, never zero.
  */
-export type PlanningTokenAttribution = {
+type PlanningTokenAttribution = {
   source: "provider" | "estimated" | "unavailable";
   promptTokens: number;
   outputTokens: number;

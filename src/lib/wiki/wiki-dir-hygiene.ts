@@ -61,7 +61,7 @@ export const WIKI_GITATTRIBUTES_RULES: readonly string[] = [
   `/${ROUTING_MAP_FILE} linguist-generated`,
 ];
 
-export type WikiDirHygieneResult = {
+type WikiDirHygieneResult = {
   /** Whether `.gitignore` was created or extended by this call. */
   gitignore: boolean;
   /** Whether `.gitattributes` was created or extended by this call. */

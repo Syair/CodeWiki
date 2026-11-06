@@ -324,7 +324,7 @@ export async function proposeSliceScout(input: {
 /* ------------------------------------------------------------------------ */
 
 /** A drop-in for {@link proposeSliceScout} — the seam `runScouts` invokes. */
-export type ProposeSliceScout = typeof proposeSliceScout;
+type ProposeSliceScout = typeof proposeSliceScout;
 
 /**
  * A cached result written before the reference-scope gate existed may cite
@@ -442,7 +442,7 @@ export function withScoutCache(
 /* Bounded-parallel runner                                                   */
 /* ------------------------------------------------------------------------ */
 
-export type ScoutProgress =
+type ScoutProgress =
   | { sliceId: string; status: "running" }
   | { sliceId: string; status: "done"; candidates: number }
   | { sliceId: string; status: "failed"; error: string };

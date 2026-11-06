@@ -11,7 +11,7 @@ import { TITLE_RULE_PROMPT } from "./title-rule";
 /** A page that already exists in the wiki, for cross-link/dedup context. */
 export type ExistingPage = { title: string; type: PageType; purpose?: string };
 
-export type PagePromptInput = {
+type PagePromptInput = {
   /** Natural-language description of what the page should document. */
   topic: string;
   /** Optional page type hint; the Agent picks if omitted. */
@@ -125,7 +125,7 @@ The marker is not part of the MDX page. CodeWiki strips it before validation and
 // The component rules and reference table live in authoring-guide.ts (COD-65)
 // — one contract text shared with the live endpoint's authoring guide.
 
-export type GroupedResponseContractInput = {
+type GroupedResponseContractInput = {
   /** Opening line: what the Agent is asked to do for the whole group. */
   lead: string;
   /** The exact manifest the response must open with, already serialized. */
@@ -238,7 +238,7 @@ You are in the codebase directory. ${input.sourceEvidence ? "Inspect the supplie
 Respond now with the fenced MDX block followed by the exact completion marker.`;
 }
 
-export type PageRetryPromptInput = {
+type PageRetryPromptInput = {
   /** The complete first-attempt contract, retained as the repair constraints. */
   firstPrompt: string;
   /** Validation failures the repair must resolve. */
@@ -302,7 +302,7 @@ Before responding, inspect the final substantive line while ignoring closing com
 Respond with only the fenced MDX block followed by the exact ${CODEWIKI_PAGE_COMPLETE} marker.`;
 }
 
-export type ReformatPromptInput = {
+type ReformatPromptInput = {
   /** The page's current on-disk MDX, in whatever broken state it is. */
   brokenSource: string;
   /** Validation errors from the format check, verbatim. */

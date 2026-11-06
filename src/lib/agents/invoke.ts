@@ -84,7 +84,7 @@ function buildInvokeArgs(
 }
 
 /** Process handle with piped stdio. stdin is already written and closed. */
-export type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
+type AgentProcess = ChildProcessByStdio<Writable, Readable, Readable>;
 
 /* ------------------------------------------------------------------------ */
 /* Process-exit cleanup                                                      */

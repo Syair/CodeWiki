@@ -52,7 +52,7 @@ export const OVERLAP_EDGE_COLOR = "#5eead4"; // teal-300
  * channel — ADR-0017 Q8). Communities beyond the palette wrap around; the fill
  * is faint enough that collisions read as "same cluster-ish", not a miscolor.
  */
-export const COMMUNITY_COLORS = [
+const COMMUNITY_COLORS = [
   "#6366f1", // indigo
   "#f59e0b", // amber
   "#10b981", // emerald

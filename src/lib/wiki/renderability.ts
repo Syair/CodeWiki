@@ -29,7 +29,7 @@ type CapturedMermaid = {
   title: unknown;
 };
 
-export type PageRenderabilityCheck =
+type PageRenderabilityCheck =
   | {
       ok: true;
       frontmatter: Frontmatter;

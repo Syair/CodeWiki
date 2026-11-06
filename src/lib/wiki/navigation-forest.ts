@@ -28,13 +28,13 @@
  */
 
 /** The only shape traversal needs: an identity and a parent pointer. */
-export type ForestPointer = {
+type ForestPointer = {
   id?: string | null;
   parent?: string | null;
 };
 
 /** id → parent id, the index every walk here reads. */
-export type ParentIndex = ReadonlyMap<string, string | null>;
+type ParentIndex = ReadonlyMap<string, string | null>;
 
 /**
  * Index the parent pointers of a node set. Nodes without an id contribute

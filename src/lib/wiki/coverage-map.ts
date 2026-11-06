@@ -42,9 +42,9 @@ export function _coverageMapMembershipPassesForTests(reset = false): number {
   return membershipPassesForTests ?? 0;
 }
 
-export type CoverageMapCounts = Record<CoverageTier, number>;
+type CoverageMapCounts = Record<CoverageTier, number>;
 export type CoverageMapTier = CoverageTier;
-export type CoverageMapNodeKind =
+type CoverageMapNodeKind =
   | "category"
   | "area"
   | "outside"
@@ -75,7 +75,7 @@ export type CoverageMapEdge = {
   weight: number;
 };
 
-export type CoverageMapLevel =
+type CoverageMapLevel =
   | "repository"
   | "category"
   | "area"

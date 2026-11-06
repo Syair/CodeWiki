@@ -52,7 +52,7 @@ export type DriftSelection =
   /** Pages citing anything dirty against HEAD (ADR-0028's default). */
   | { kind: "dirty" };
 
-export type DriftSweepResult =
+type DriftSweepResult =
   | {
       ok: true;
       /** The source paths the selection resolved to; empty for Page-shaped modes. */
@@ -66,7 +66,7 @@ export type DriftSweepResult =
     }
   | { ok: false; code: "no-git"; message: string };
 
-export type DriftSweepInput = {
+type DriftSweepInput = {
   /** Which codebase, which wiki dir — resolved once at the request boundary. */
   target: WikiTarget;
   selection: DriftSelection;

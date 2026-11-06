@@ -44,7 +44,7 @@ type LockMeta = { pid: number; host?: string; startedAt: number; token?: string 
 
 export type LockResult<T> = { ok: true; value: T } | { ok: false; reason: "busy" };
 
-export type CrossProcessLockOptions = {
+type CrossProcessLockOptions = {
   /** How long a contender polls for a held lock before it is busy. */
   waitMs?: number;
   /** Age past which a holder that cannot be probed is presumed dead. */
@@ -61,7 +61,7 @@ export type CrossProcessLockOptions = {
  *     so the wait is paid once), after calling `onProceed`. Only for a lease
  *     whose caller judges an unguarded interleaving cheaper than failing.
  */
-export type OnBusy = "throw" | "busy" | { proceed: () => void };
+type OnBusy = "throw" | "busy" | { proceed: () => void };
 
 function metaPath(lockDir: string): string {
   return join(lockDir, META_FILE);

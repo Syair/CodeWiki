@@ -17,7 +17,7 @@ import {
   resolvePageSegment,
 } from "./page-url";
 
-export type ResolvedPageRequest = {
+type ResolvedPageRequest = {
   page: Pick<RawPage, "slug" | "source">;
   id: string | null;
   title: string;

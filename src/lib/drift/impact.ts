@@ -32,9 +32,9 @@ import { createHash } from "node:crypto";
 
 export const IMPACT_POLICY_VERSION = 1;
 
-export type ImpactMode = "file" | "symbol" | "expanded";
-export type ImpactEdgeKind = "import";
-export type ImpactPropagation = "direct" | "closure";
+type ImpactMode = "file" | "symbol" | "expanded";
+type ImpactEdgeKind = "import";
+type ImpactPropagation = "direct" | "closure";
 
 /** The dependency edges the expansion knows how to follow. */
 const EDGE_KINDS: ReadonlySet<string> = new Set<ImpactEdgeKind>(["import"]);
@@ -186,7 +186,7 @@ export type ImpactPage = {
  * Who imports a file, at the post-change revision, and which names each
  * importer's text mentions. `null` means the graph is unavailable.
  */
-export type ImporterMap = ReadonlyMap<string, readonly Importer[]> | null;
+type ImporterMap = ReadonlyMap<string, readonly Importer[]> | null;
 export type Importer = {
   path: string;
   /** Names from the imported file's changed or removed symbols that this importer mentions. */
@@ -205,7 +205,7 @@ export type Importer = {
   affected?: string[];
 };
 
-export type ImpactReason =
+type ImpactReason =
   | "direct-file"
   | "direct-stale"
   | "direct-broken"
@@ -215,7 +215,7 @@ export type ImpactReason =
   | "fallback-broad"
   | "noise-revalidate";
 
-export type ImpactEvidence = {
+type ImpactEvidence = {
   /** The changed file the chain starts from. */
   changedPath: string;
   /** The changed or removed symbols the chain carries, when known. */
@@ -235,7 +235,7 @@ export type SelectedPage = {
   noise?: true;
 };
 
-export type ExcludedPage = {
+type ExcludedPage = {
   slug: string;
   id: string | null;
   reason: "direct-fresh" | "below-confidence" | "imports-only-unchanged";
@@ -243,7 +243,7 @@ export type ExcludedPage = {
   evidence: ImpactEvidence[];
 };
 
-export type ImpactFallback =
+type ImpactFallback =
   | "too-many-changes"
   | "graph-unavailable"
   | "over-expansion-ceiling";

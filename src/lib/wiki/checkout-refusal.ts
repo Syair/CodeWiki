@@ -72,7 +72,7 @@ export type MissingEvidenceConfirmation = z.output<typeof MissingEvidenceConfirm
 export const SHA_PATTERN = /^[0-9a-f]{4,64}$/;
 
 /** More values than any Page holds evidence for; a bound, not a policy. */
-export const MAX_CONFIRMED_SHAS = 64;
+const MAX_CONFIRMED_SHAS = 64;
 const SHA_RULE = "each sha must be 4 to 64 hex characters";
 const SHAS_RULE = `shas must list 1 to ${MAX_CONFIRMED_SHAS} values`;
 const READ_AT_RULE = "readAt must be a whole number of epoch milliseconds at or above 0";
@@ -85,7 +85,7 @@ const READ_AT_RULE = "readAt must be a whole number of epoch milliseconds at or 
  * malformed data out: the shas are compared with the Page's stored values as
  * strings and never reach a git argv, and Monotone capture judges the rest.
  */
-export const MissingEvidenceConfirmationSchema = z.object(
+const MissingEvidenceConfirmationSchema = z.object(
   {
     shas: z
       .array(
@@ -131,7 +131,7 @@ export function readMissingEvidenceConfirmation(
   };
 }
 
-export function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
+function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
   return (CHECKOUT_REFUSAL_CODES as readonly string[]).includes(code);
 }
 

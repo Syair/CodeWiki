@@ -73,7 +73,7 @@ export function isRetrievalStrategy(value: string): value is RetrievalStrategy {
 /** The sections of one wiki and the digest that names its content. */
 export type WikiCorpus = { sections: readonly WikiSection[]; digest: string };
 
-export type RetrievalOutcome = {
+type RetrievalOutcome = {
   candidates: EvidenceCandidate[];
   retrieval: EvidenceRetrieval;
   /**
@@ -129,9 +129,9 @@ function identity(strategy: RetrievalStrategy, corpus: WikiCorpus, cap: number):
 /* ------------------------------------------------------------------ */
 
 /** Pages whose best section seeds the expansion. */
-export const EXPANSION_SEED_PAGES = 5;
+const EXPANSION_SEED_PAGES = 5;
 /** The least cited-file overlap that makes two Pages neighbors. */
-export const EXPANSION_MIN_OVERLAP = 0.2;
+const EXPANSION_MIN_OVERLAP = 0.2;
 /** How much proximity lifts a candidate in the retriever's own cut. */
 const EXPANSION_ORDER_WEIGHT = 0.5;
 
@@ -230,7 +230,7 @@ export type Embedder = {
   fit(texts: readonly string[]): { vectors: Float64Array[]; embed(text: string): Float64Array };
 };
 
-export type SemanticIndex = {
+type SemanticIndex = {
   model: string;
   modelVersion: number;
   digest: string;
@@ -250,7 +250,7 @@ export const INDEX_CACHE_MAX = 4;
 const defaultIndexCache: SemanticIndexCache = new LruMap(INDEX_CACHE_MAX);
 
 /** The reciprocal-rank-fusion constant (Cormack et al.), damping the head. */
-export const RRF_K = 60;
+const RRF_K = 60;
 /** The least similarity at which a section with no lexical match may join the pool. */
 export const SEMANTIC_FLOOR = 0.1;
 
@@ -425,7 +425,7 @@ function hybridCandidates(corpus: WikiCorpus, question: string, options: Retriev
 /* ------------------------------------------------------------------ */
 
 /** How many lexical candidates the reranker re-scores, as a multiple of the cap. */
-export const RERANK_DEPTH = 2;
+const RERANK_DEPTH = 2;
 const BM25_K1 = 1.2;
 const BM25_B = 0.75;
 /** BM25's share of the rerank score; adjacent query-term pairs take the rest. */

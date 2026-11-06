@@ -56,7 +56,7 @@ import type { ScoutResult } from "./scout-schema";
  * persistent frontier for a later bounded batch. */
 export const MAX_SEMANTIC_COMPONENTS = 16;
 /** Serialized component evidence admitted to one merge prompt. */
-export const MAX_SEMANTIC_COMPONENT_CHARS = 40_000;
+const MAX_SEMANTIC_COMPONENT_CHARS = 40_000;
 const MAX_MERGE_CONTEXT_CHARS = 8_000;
 
 const MergedProposalSchema = ProposedPageSchema.extend({
@@ -255,7 +255,7 @@ ${jsonOutputDiscipline(
  * on purpose: {@link PageMergeResult} in `consolidate-apply.ts` is the other,
  * unrelated merge — two published Pages folded into one.
  */
-export type ScoutMergeResult =
+type ScoutMergeResult =
   | { ok: true; pages: EvidenceProposedPage[]; hiddenByDecisions: number }
   | { ok: false; error: string };
 

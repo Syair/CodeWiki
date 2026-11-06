@@ -33,7 +33,7 @@ export type CategorizeRunResult = Extract<RebalanceResult, { ok: true }>;
  * Agent log ceiling. Matches Planning's `CATEGORY_STDOUT_BYTES` — the same
  * rollup Agent, read the same way.
  */
-export const CATEGORIZE_RUN_STDOUT_BYTES = 32 * 1024;
+const CATEGORIZE_RUN_STDOUT_BYTES = 32 * 1024;
 
 type CategorizeRunDetail = {
   stdout: string;
@@ -42,7 +42,7 @@ type CategorizeRunDetail = {
 
 export type CategorizeRunSnapshot = RunSnapshot<CategorizeRunDetail>;
 
-export type StartCategorizeRunInput = {
+type StartCategorizeRunInput = {
   cwd: string;
   wikiDir: string;
   agent: Agent;
@@ -51,7 +51,7 @@ export type StartCategorizeRunInput = {
   git?: GitPort;
 };
 
-export type StartCategorizeRunResult =
+type StartCategorizeRunResult =
   | { ok: true; snapshot: CategorizeRunSnapshot }
   /** A run is already in flight for this project; attach to it instead. */
   | { ok: false; snapshot: CategorizeRunSnapshot };

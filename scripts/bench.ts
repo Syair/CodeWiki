@@ -135,7 +135,7 @@ function credentialHint(agentId: string): string {
 }
 const DEFAULT_TRIALS = 5;
 
-export type Args = {
+type Args = {
   set: BenchCaseSet;
   trials: number;
   agentId: string;

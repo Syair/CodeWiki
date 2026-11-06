@@ -55,7 +55,7 @@ const TTL_MS = 10 * 60_000;
  * two stampers each minting a different immutable id for one Page, or a
  * change landing over bytes it never saw.
  */
-export const TRANSACTION_WAIT_MS = 8_000;
+const TRANSACTION_WAIT_MS = 8_000;
 /**
  * How long a Routing map rebuild waits before degrading to unlocked. Short,
  * because a persisting reader pays it: the rebuild decides nothing a later

@@ -121,7 +121,7 @@ export const MAX_SCOUT_FILES = MAX_SLICE_TARGETS;
  * scope or prepared run of either kind is asked about through
  * {@link isScoutPlan}, never by naming both kinds.
  */
-export const SCOUT_PLAN_KINDS = ["batch", "area"] as const;
+const SCOUT_PLAN_KINDS = ["batch", "area"] as const;
 export type ScoutPlanKind = (typeof SCOUT_PLAN_KINDS)[number];
 
 export function isScoutPlan<T extends { kind: string }>(

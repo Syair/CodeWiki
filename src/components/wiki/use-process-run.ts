@@ -46,10 +46,10 @@ export const RUN_POLL_MS = 1_000;
 export const MAX_RUN_POLL_FAILURES = 5;
 
 /** The lifecycle fields this Module reads; every `RunCore` snapshot has them. */
-export type ProcessRunSnapshot = { id: string; phase: RunPhase };
+type ProcessRunSnapshot = { id: string; phase: RunPhase };
 
 /** Why a client stopped following a run it was watching. */
-export type RunLostReason =
+type RunLostReason =
   /** {@link MAX_RUN_POLL_FAILURES} consecutive transport failures. */
   | "transport"
   /** The server had no snapshot to return — retention evicted it. */
@@ -57,7 +57,7 @@ export type RunLostReason =
 
 export type ProcessRunLoss = { message: string; reason: RunLostReason };
 
-export type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> = {
+type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> = {
   client: RunClient<TSnapshot, TStart>;
   /**
    * How this run is named in a lost-run message — "generation run",
@@ -77,7 +77,7 @@ export type UseProcessRunOptions<TSnapshot extends ProcessRunSnapshot, TStart> =
   onLost?: (loss: ProcessRunLoss) => void;
 };
 
-export type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
+type ProcessRunHandle<TSnapshot extends ProcessRunSnapshot, TStart> = {
   /** The server's snapshot, or null when this client is idle or detached. */
   snapshot: TSnapshot | null;
   /** In flight per the snapshot, or a start still in the air. */

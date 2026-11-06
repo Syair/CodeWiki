@@ -55,8 +55,8 @@ import { parseMcpAuthorityEnv, type McpAuthority } from "@/lib/mcp/authority";
 // the whole manifest: the handshake reports the version that was published.
 import { version as packageVersion } from "../../../package.json";
 
-export const SERVER_NAME = "codewiki";
-export const SERVER_VERSION: string = packageVersion;
+const SERVER_NAME = "codewiki";
+const SERVER_VERSION: string = packageVersion;
 
 async function readRoutingMapResource(uri: URL) {
   const query = uri.searchParams;

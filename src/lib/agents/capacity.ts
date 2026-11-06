@@ -7,7 +7,7 @@ import { AgentCancelledError } from "./cancellation";
  * scales with this bound; provider capacity refusals are retried once rather
  * than lowering it for everyone. `CODEWIKI_AGENT_CONCURRENCY` overrides.
  */
-export const DEFAULT_GLOBAL_AGENT_CAPACITY = 5;
+const DEFAULT_GLOBAL_AGENT_CAPACITY = 5;
 
 type Waiter = {
   resolve: (release: () => void) => void;

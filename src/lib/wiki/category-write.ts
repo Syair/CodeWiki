@@ -231,7 +231,7 @@ function fileUnder(
   }
 }
 
-export type RebalanceOutcome = {
+type RebalanceOutcome = {
   created: CreatedCategory[];
   /** Ids of existing Category pages whose title/intro/membership was refreshed in place. */
   reused: string[];

@@ -35,7 +35,7 @@ export type ProposalBacklogEntry = DraftPage & {
   forcedParent: string | null;
 };
 
-export type ProposalBacklogSourceReader = (path: string) => Promise<string>;
+type ProposalBacklogSourceReader = (path: string) => Promise<string>;
 
 function stable(value: unknown): string {
   return sha256Hex(JSON.stringify(value));
@@ -380,7 +380,7 @@ export async function refreshProposalBacklog(input: {
 }
 
 /** One named move against one entry. */
-export type ProposalBacklogMove = {
+type ProposalBacklogMove = {
   id: string;
   transition: ProposalTransition;
   /**
@@ -391,7 +391,7 @@ export type ProposalBacklogMove = {
   expect?: ProposalBacklogStatus;
 };
 
-export type ProposalMoveRefusal = {
+type ProposalMoveRefusal = {
   id: string;
   transition: ProposalTransition;
   /** Live status at the time of the refusal; absent when the id is unknown. */
@@ -399,7 +399,7 @@ export type ProposalMoveRefusal = {
   reason: "illegal" | "superseded" | "unknown";
 };
 
-export type ProposalTransitionResult = {
+type ProposalTransitionResult = {
   applied: string[];
   refused: ProposalMoveRefusal[];
 };

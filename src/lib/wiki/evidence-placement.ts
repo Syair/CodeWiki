@@ -223,7 +223,7 @@ export type CloneFacts = {
  *   but there is no basis or the tips failed, a walk failed, or `policy.json`
  *   could not be read). Never cached, and a stamp is refused as retryable.
  */
-export type CodeRootState =
+type CodeRootState =
   | { state: "n/a" }
   | { state: "not-recorded"; candidate: string | null }
   | { state: "unverifiable-shallow"; value: string | null }
@@ -242,7 +242,7 @@ export type CodeRootState =
  * walk, merge base or containment check served from the process-wide memo is
  * not counted.
  */
-export type PlacementCost = {
+type PlacementCost = {
   gitCalls: number;
   lineWalks: number;
   /** `merge-base --all X <tip>`: at most one per line X is not on. */

@@ -20,7 +20,7 @@ import { ROLES } from "./schema";
 /** True only when `A` and `B` are the same type, both ways. */
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-export const REF_STATUSES = ["fresh", "stale", "broken", "unknown"] as const;
+const REF_STATUSES = ["fresh", "stale", "broken", "unknown"] as const;
 true satisfies Same<(typeof REF_STATUSES)[number], RefStatus>;
 
 const FRESHNESS_TONES = ["none", "note", "warning", "alert"] as const;

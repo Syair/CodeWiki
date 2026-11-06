@@ -89,7 +89,7 @@ function seeded(seed: number): () => number {
   };
 }
 
-export type PairedDifference = {
+type PairedDifference = {
   /** Questions both arms ran, the unit the interval resamples. */
   questions: number;
   /** Treatment success minus base success, pooled over trials. */

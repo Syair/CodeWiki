@@ -31,7 +31,7 @@ export type PageSummary = {
 };
 
 /** An `.mdx` file in the wiki directory that cannot be read as a page. */
-export type SkippedPageFile = {
+type SkippedPageFile = {
   /** Filename as it sits on disk, e.g. `auth_flow.mdx`. */
   name: string;
   /** Why `readPage` would refuse it — see {@link isValidSlug}. */

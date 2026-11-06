@@ -225,7 +225,7 @@ export function renderReport(run: RunAggregate): string {
 /* Writing                                                             */
 /* ------------------------------------------------------------------ */
 
-export type WrittenRun = {
+type WrittenRun = {
   dir: string;
   trialsPath: string;
   aggregatePath: string;

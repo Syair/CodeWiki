@@ -15,7 +15,7 @@ const responseSchema = z.object({
 });
 
 /** Translate only at the adapter boundary; business rules never speak Noul. */
-export function typeSafePayload(request: DecisionRequest, model: string) {
+function typeSafePayload(request: DecisionRequest, model: string) {
   return {
     model, state: request.state,
     questions: Object.fromEntries(Object.entries(request.questions).map(([id, question]) => [id,

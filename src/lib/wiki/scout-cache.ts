@@ -69,7 +69,7 @@ function entryArtifact(dir: string, key: string) {
   });
 }
 
-export type ScoutCachePruneOptions = {
+type ScoutCachePruneOptions = {
   /** Test/caller override for the deterministic count budget. */
   maxEntries?: number;
   /** Test/caller override for the age budget. */
@@ -189,7 +189,7 @@ const DEFAULT_HASH_CONCURRENCY = 8;
 /** Hard upper bound on file reads, even when a caller requests a larger pool. */
 const MAX_HASH_CONCURRENCY = 32;
 
-export type HashSliceFileFailure = {
+type HashSliceFileFailure = {
   path: string;
   error: unknown;
   code?: string;
@@ -232,7 +232,7 @@ function boundedHashConcurrency(options: HashSliceFilesOptions | undefined): num
   return Math.max(1, Math.min(MAX_HASH_CONCURRENCY, Math.floor(requested!)));
 }
 
-export type HashSliceFilesOptions = {
+type HashSliceFilesOptions = {
   /** Override the pool width in tests or a caller with a tighter descriptor budget. */
   concurrency?: number;
 };

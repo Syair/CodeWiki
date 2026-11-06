@@ -27,7 +27,7 @@ import type {
 } from "./types";
 
 /** The observed half of a trial: what the transport was able to report. */
-export type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
+type TrialObservation = Pick<BenchTrial, "usage" | "telemetry">;
 
 /**
  * A call's terminal reason, falling back to its exit code.
@@ -171,7 +171,7 @@ export function classifyFailure(input: {
   return null;
 }
 
-export type BuildTrialInput = {
+type BuildTrialInput = {
   runId: string;
   caseId: string;
   workflow: BenchWorkflow;

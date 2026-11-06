@@ -17,7 +17,7 @@ import type { WikiTarget } from "@/lib/wiki/target";
 import { HttpError } from "./http-errors";
 
 /** A WikiTarget resolved against a *known* project. */
-export type ProjectTarget = WikiTarget & { project: Project };
+type ProjectTarget = WikiTarget & { project: Project };
 
 /**
  * The one way an app route resolves the project it acts on: `opts.cwd`'s

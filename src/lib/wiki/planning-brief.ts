@@ -15,7 +15,7 @@ import { nearbyPageOf, type NearbyPage } from "./nearby-page";
 const DEFAULT_PLANNING_BRIEF_BUDGET = 32_000;
 
 /** The brief and a Planning slice describe the same wiki in the same shape. */
-export type PlanningBriefPage = NearbyPage;
+type PlanningBriefPage = NearbyPage;
 
 export type PlanningBrief = {
   pages: PlanningBriefPage[];

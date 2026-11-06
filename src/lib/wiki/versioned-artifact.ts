@@ -38,7 +38,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { processGlobal } from "@/lib/util/process-global";
 
-export type VersionedArtifactConfig<T> = {
+type VersionedArtifactConfig<T> = {
   /** Absolute path of the artifact file. */
   path: string;
   /** Literal stamped into the file; anything else reads as a miss. */
@@ -58,7 +58,7 @@ export type VersionedArtifactConfig<T> = {
   ensureDir?: () => Promise<unknown>;
 };
 
-export type VersionedArtifact<T> = {
+type VersionedArtifact<T> = {
   /**
    * The stored payload, or `null` on every kind of miss: absent, unreadable,
    * malformed or truncated JSON, wrong version, wrong shape, or a `matches`
@@ -133,7 +133,7 @@ export function versionedArtifact<T extends object>(
   };
 }
 
-export type PersistedStateConfig<T> = VersionedArtifactConfig<T> & {
+type PersistedStateConfig<T> = VersionedArtifactConfig<T> & {
   /** The state a missing or corrupt file stands for. */
   empty: () => T;
   /** The cross-process lock every {@link PersistedState.update} holds. */
@@ -145,7 +145,7 @@ export type PersistedStateConfig<T> = VersionedArtifactConfig<T> & {
   legacy?: ZodType<T>;
 };
 
-export type PersistedState<T> = {
+type PersistedState<T> = {
   /** A snapshot. Missing or corrupt ⇒ empty; an unreadable file throws. */
   read(): Promise<T>;
   /**

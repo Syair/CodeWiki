@@ -11,12 +11,12 @@
 import { matchByOverlap } from "./text-match";
 
 /** An existing Category page and the Page ids currently filed under it. */
-export type ExistingCategory = { id: string; pageIds: readonly string[] };
+type ExistingCategory = { id: string; pageIds: readonly string[] };
 
 /** A freshly proposed Category (Page ids it should group). */
-export type ProposedGrouping = { pageIds: readonly string[] };
+type ProposedGrouping = { pageIds: readonly string[] };
 
-export type CategoryMatch = {
+type CategoryMatch = {
   /** For each proposed grouping (by index): the existing Category id it should
    *  reuse, or null when it is genuinely new. */
   matches: (string | null)[];

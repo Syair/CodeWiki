@@ -53,7 +53,7 @@ export type AgentEffortOption = {
   args: readonly string[];
 };
 
-export type AgentEffortConfig = {
+type AgentEffortConfig = {
   /** Index in invokeArgs where the fixed effort fragment is inserted. */
   spliceAt: number;
   options: readonly AgentEffortOption[];
@@ -85,7 +85,7 @@ export type AgentModelDiscovery = {
  * validated in invoke.ts before they reach argv. Absent when the CLI has no
  * stable restriction surface (codex today, per ADR-0043's deferral).
  */
-export type AgentMcpConfig = {
+type AgentMcpConfig = {
   /** Index in `invokeArgs` to splice the whole attachment fragment at. */
   spliceAt: number;
   /** e.g. `["--mcp-config"]`; the config path follows as its value. */
@@ -261,7 +261,7 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
  * and always allowed; an effort needs a pinned model, because efforts are per
  * model.
  */
-export type SelectionCheck =
+type SelectionCheck =
   | { ok: true }
   | { ok: false; reason: "unknown-model" | "unknown-effort"; message: string };
 
@@ -312,7 +312,7 @@ export function validateSelection(
  * command line. `spliceAt` is returned alongside so callers splice at the
  * agent's chosen site.
  */
-export type ModelArgsResult =
+type ModelArgsResult =
   | { ok: true; args: readonly string[]; spliceAt: number }
   | { ok: false; message: string };
 
@@ -336,7 +336,7 @@ export function modelArgsFor(
   };
 }
 
-export type EffortArgsResult =
+type EffortArgsResult =
   | { ok: true; args: readonly string[]; spliceAt: number }
   | { ok: false; message: string };
 

@@ -11,7 +11,7 @@
  */
 
 /** One opening (or self-closing) tag: `[start, end)` and its attribute text. */
-export type JsxTag = {
+type JsxTag = {
   start: number;
   end: number;
   /** The text between the name and the closing `>` / `/>`. */
@@ -40,7 +40,7 @@ export function jsxTags(text: string, name: string): JsxTag[] {
  * expression (`name={"…"}`). `value` spans `[start, end)` of the attribute
  * text, and the whole `name=…` spans `[attrStart, attrEnd)`.
  */
-export type TagAttr = {
+type TagAttr = {
   value: string;
   literal: boolean;
   start: number;

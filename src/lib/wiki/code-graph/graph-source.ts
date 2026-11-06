@@ -43,9 +43,9 @@ import {
 import { importGraphContentIdentity } from "@/lib/wiki/repository-content";
 
 /** The File universe plus its import edges — the repo-only half of any build. */
-export type ImportGraphSnapshot = CachedImportGraph;
+type ImportGraphSnapshot = CachedImportGraph;
 
-export type ImportGraphRequest = {
+type ImportGraphRequest = {
   /** Source root of the target repository. */
   cwd: string;
   /** Wiki dir holding the persisted artifact; null skips disk caching only. */
@@ -67,7 +67,7 @@ export type ImportGraphRequest = {
  * change would sit outside a graph that seemed to have been read, and impact
  * would never take its `graph-unavailable` fallback (ADR-0068).
  */
-export async function listTrackedFiles(
+async function listTrackedFiles(
   cwd: string,
   git: GitPort = systemGit,
 ): Promise<string[]> {

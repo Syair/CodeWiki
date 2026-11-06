@@ -17,7 +17,7 @@ import type { BootstrapProposedPage } from "../outline-schema";
 import { TITLE_RULE_PROMPT, flagRunbookTitle } from "../title-rule";
 import { jsonOutputDiscipline, retryBlock } from "@/lib/agents/output-contract";
 
-export const AreaNameSchema = z.object({
+const AreaNameSchema = z.object({
   id: z.number().int().nonnegative(),
   title: z.string().min(1).max(80),
   purpose: z.string().min(1),

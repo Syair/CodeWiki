@@ -32,13 +32,13 @@ export type WikiBatchDecision<T> = WikiBatchWrite<T> | { page: null; value: T };
  * writes nothing itself: the Page it hands back lands through the batch's
  * transaction (ADR-0047).
  */
-export type WikiBatchMember<T> = () => Promise<WikiBatchDecision<T>>;
+type WikiBatchMember<T> = () => Promise<WikiBatchDecision<T>>;
 
 export type WikiBatchMemberResult<T> =
   | { ok: true; value: T; changed: boolean }
   | { ok: false; error: unknown };
 
-export type WikiBatchAfterMembers<T> = (context: {
+type WikiBatchAfterMembers<T> = (context: {
   wikiDir: string;
   results: readonly WikiBatchMemberResult<T>[];
   /**
@@ -49,7 +49,7 @@ export type WikiBatchAfterMembers<T> = (context: {
   transaction: WikiTransaction;
 }) => Promise<void>;
 
-export type WikiBatchCommitResult<T> =
+type WikiBatchCommitResult<T> =
   | { ok: false; reason: "busy" }
   | { ok: false; reason: "hook-error"; error: unknown }
   | { ok: true; results: WikiBatchMemberResult<T>[] };

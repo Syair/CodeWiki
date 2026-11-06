@@ -25,7 +25,7 @@ import type { EvidencePlacement } from "./evidence-placement";
 import { referenceUnitKey, type Frontmatter } from "./schema";
 
 /** The referenced source files as they were read, plus their joint revision. */
-export type SourceSnapshot = {
+type SourceSnapshot = {
   revision: string;
   files: Map<string, string>;
 };
@@ -97,7 +97,7 @@ export function revision(value: string): string {
 }
 
 /** Every source path a Page depends on — references and capabilities, deduped. */
-export function referencedPaths(frontmatter: Frontmatter): string[] {
+function referencedPaths(frontmatter: Frontmatter): string[] {
   return [
     ...new Set([
       ...frontmatter.references.map((ref) => ref.path),

@@ -16,7 +16,7 @@ import type { PageType } from "@/lib/wiki/schema";
 import type { CitedFile } from "@/lib/wiki/page-graph";
 import { OVERLAP_EDGE_COLOR, TYPE_COLOR } from "./graph-theme";
 
-export type GraphNodeMatch = { id: string; title: string; type: PageType };
+type GraphNodeMatch = { id: string; title: string; type: PageType };
 
 export function GraphControls({
   query,

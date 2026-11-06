@@ -72,7 +72,7 @@ export async function repositoryContentKey(
   return [cwd, head.value, ...stamps].join("\0");
 }
 
-export type ImportGraphIdentityOptions = {
+type ImportGraphIdentityOptions = {
   /**
    * Stable fold of the effective tsconfig/jsconfig module resolution the graph
    * will be built with (`moduleResolutionKey`). Part of the identity because
@@ -83,7 +83,7 @@ export type ImportGraphIdentityOptions = {
   resolutionKey?: string;
 };
 
-export type ImportGraphContentIdentity = {
+type ImportGraphContentIdentity = {
   /** Cache key over exactly the graph's build inputs, plus the policy version. */
   key: string;
   /**

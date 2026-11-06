@@ -42,7 +42,7 @@ export function driftBaselineSha(
 }
 
 /** Which stored commit a Reference's evidence value is. */
-export type EvidenceValue = {
+type EvidenceValue = {
   /**
    * `evidence`: the Page anchor, every Reference's Evidence commit until P8
    * records one per Reference. `location`: the Reference's own `located_at`.
@@ -137,7 +137,7 @@ export type ChangedCache = Map<string, Set<string> | null | typeof DIFF_TIMED_OU
  * Drift words it as a timeout rather than as a missing baseline, since raising
  * the history timeout is what fixes it.
  */
-export const DIFF_TIMED_OUT = "git-timed-out";
+const DIFF_TIMED_OUT = "git-timed-out";
 
 /** A listing slot's entry: only diffs are ever cached as timed out. */
 function listingEntry(entry: Set<string> | null | typeof DIFF_TIMED_OUT | undefined): Set<string> | null {
@@ -150,7 +150,7 @@ export function changedEntry(answer: GitAnswer<Set<string>>): Set<string> | null
   return answer.cause === "git-timed-out" ? DIFF_TIMED_OUT : null;
 }
 
-export type GitFileListings = {
+type GitFileListings = {
   untracked: Set<string>;
   known: Set<string>;
 };
@@ -176,7 +176,7 @@ export async function gitFileListings(
   };
 }
 
-export type BaselineResult = {
+type BaselineResult = {
   changed: Set<string> | null;
   /** null means Git could not establish tracked/visible membership. */
   known: Set<string> | null;

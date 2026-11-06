@@ -60,7 +60,7 @@ async function looksLikeWiki(dir: string): Promise<boolean> {
   return entries.some((name) => name.endsWith(PAGE_FILE_EXTENSION)) && entries.every(isWikiArtifact);
 }
 
-export type MigrationFs = {
+type MigrationFs = {
   mkdir: typeof mkdir;
   rename: typeof rename;
   cp: typeof cp;

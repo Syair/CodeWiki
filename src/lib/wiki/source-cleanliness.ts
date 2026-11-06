@@ -50,7 +50,7 @@ export function subject(paths: readonly string[], singular: string, plural: stri
  * - `unclean`: the dirty paths and the untracked ones, with `why` naming both
  *   as a clause ("a has uncommitted changes, and b is not committed at all").
  */
-export type UncleanSource =
+type UncleanSource =
   | { kind: "unknown"; paths: string[] }
   | { kind: "unclean"; paths: string[]; why: string };
 

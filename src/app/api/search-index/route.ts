@@ -24,7 +24,7 @@ export const dynamic = "force-dynamic";
  * index in memory and scores every entry per keystroke, so an unbounded wiki
  * must degrade the index rather than the interaction.
  */
-export const MAX_SEARCH_INDEX_ENTRIES = 20_000;
+const MAX_SEARCH_INDEX_ENTRIES = 20_000;
 /** Hard ceiling for the complete JSON response, including wrapper metadata. */
 export const MAX_SEARCH_INDEX_PAYLOAD_BYTES = 512 * 1024;
 

@@ -43,7 +43,7 @@ export function wikiPolicyPath(wikiDir: string): string {
 }
 
 /** The committed Survey artifact (ADR-0011), overwritten on each outline run. */
-export const SURVEY_FILE = ".survey.md";
+const SURVEY_FILE = ".survey.md";
 export function surveyPath(wikiDir: string): string {
   return join(wikiDir, SURVEY_FILE);
 }
@@ -77,7 +77,7 @@ const CACHE_DIR = ".cache";
  * The suffix of an `atomicReplace` staging sibling, which a kill mid-write can
  * orphan beside the file it was replacing.
  */
-export const STAGING_FILE_SUFFIX = ".tmp";
+const STAGING_FILE_SUFFIX = ".tmp";
 
 /**
  * One top-level name in a wiki dir that CodeWiki writes.
@@ -90,7 +90,7 @@ export const STAGING_FILE_SUFFIX = ".tmp";
  * `committed` artifacts are wiki truth, shared by everyone on the wiki; the
  * rest are machine-local and never committed.
  */
-export type WikiArtifact =
+type WikiArtifact =
   | { kind: "file"; name: string; committed: boolean }
   | { kind: "dir"; name: string; committed: boolean }
   | { kind: "suffix"; suffix: string; committed: boolean };
@@ -141,7 +141,7 @@ export function wikiArtifactPattern(artifact: WikiArtifact): string {
 }
 
 /** Runtime-state directory: lock + budget live here, never committed. */
-export function locksDir(wikiDir: string): string {
+function locksDir(wikiDir: string): string {
   return join(wikiDir, LOCKS_DIR);
 }
 

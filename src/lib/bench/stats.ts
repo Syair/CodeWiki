@@ -24,7 +24,7 @@ export function mean(values: readonly number[]): number {
 }
 
 /** Provider list prices, USD per million tokens. */
-export type TokenPrice = { cacheHit: number; cacheMiss: number; output: number };
+type TokenPrice = { cacheHit: number; cacheMiss: number; output: number };
 
 /**
  * List prices by model. `deepseek-v4-flash` is DeepSeek's peak price
@@ -36,7 +36,7 @@ export const TOKEN_PRICES: Readonly<Record<string, Readonly<TokenPrice>>> = Obje
   "deepseek-v4-flash": Object.freeze({ cacheHit: 0.006, cacheMiss: 0.3, output: 1.2 }),
 });
 
-export type PricedUsage = { inputTokens: number; outputTokens: number; cachedInputTokens?: number };
+type PricedUsage = { inputTokens: number; outputTokens: number; cachedInputTokens?: number };
 
 /** What one usage record cost, in USD: cached input at the hit price, the rest at the miss price. */
 export function costOf(usage: PricedUsage, price: TokenPrice): number {

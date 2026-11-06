@@ -103,7 +103,7 @@ export type SavePageInput = {
   capabilities?: SaveCapabilityInput[];
 };
 
-export type SaveCapabilityInput = {
+type SaveCapabilityInput = {
   path: string;
   symbol: string;
   /** Intent-prose: what this does, in the words a searcher would type. */
@@ -111,7 +111,7 @@ export type SaveCapabilityInput = {
   status: CapabilityStatus;
 };
 
-export type SavedPageRef = { id: string; slug: string; title: string; url: string };
+type SavedPageRef = { id: string; slug: string; title: string; url: string };
 
 export type SavePageOutcome =
   | { status: "created"; page: SavedPageRef; warnings?: string[] }
@@ -129,7 +129,7 @@ export type SavePageOutcome =
    */
   | ({ status: "needs-checkout-remedy" } & CheckoutRemedyRefusal);
 
-export type SavePageOptions = {
+type SavePageOptions = {
   /** Source root: where references are resolved and hashed. */
   cwd: string;
   /** Wiki output dir: lock, routing map, and the page write. */
@@ -151,7 +151,7 @@ export type SavePageOptions = {
  * (ADR-0027): a Capability is symbol-anchored by construction (ADR-0025), so
  * a non-resolving anchor rejects the save through the same channel.
  */
-export async function resolveCapabilityAnchors(
+async function resolveCapabilityAnchors(
   capabilities: SaveCapabilityInput[],
   cwd: string,
 ): Promise<string[]> {
@@ -212,7 +212,7 @@ export async function resolveCapabilityAnchors(
  * typo'd symbol instantly, where a page born Broken would banner on first
  * render.
  */
-export async function resolveReferencesStrictly(
+async function resolveReferencesStrictly(
   references: Reference[],
   cwd: string,
 ): Promise<string[]> {

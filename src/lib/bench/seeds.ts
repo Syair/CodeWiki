@@ -36,7 +36,7 @@ export type Seeder = {
  * by seeder removes the shared mutable state instead of guarding it, and leaves
  * each Agent's contribution independently inspectable.
  */
-export type Seed = {
+type Seed = {
   caseId: string;
   workflow: string;
   seeder: Seeder;

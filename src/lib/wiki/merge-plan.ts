@@ -98,7 +98,7 @@ export type MergedDraft = {
 };
 
 /** A candidate tagged with the slice it came from, for prompt labeling. */
-export type CandidateEntry = {
+type CandidateEntry = {
   sliceId: string;
   areaTitles: string[];
   candidate: ScoutCandidate;
@@ -129,7 +129,7 @@ export type MergePlan = {
   joins: HandoffEvidence[];
 };
 
-export type PlanMergeOutcome =
+type PlanMergeOutcome =
   | { ok: true; plan: MergePlan }
   | { ok: false; errors: string[] };
 

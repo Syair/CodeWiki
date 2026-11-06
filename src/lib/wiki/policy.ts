@@ -23,7 +23,7 @@ import {
 import { atomicReplace } from "@/lib/fs/atomic-file";
 import { WIKI_POLICY_FILE, wikiPolicyPath as policyPath } from "./layout";
 
-export type WikiPolicy = {
+type WikiPolicy = {
   /** The one branch Freshness anchors may be captured on (ADR-0040). */
   trunk: string;
   /** When a Page is too far gone to patch (ADR-0041). */
@@ -117,7 +117,7 @@ export const DEFAULT_FRESHNESS_THRESHOLDS: FreshnessThresholds = {
  * with `unanswered`. Reads may degrade past either; a stamp may not, because
  * the Tracking ref it must lie on may exist (I2).
  */
-export type TrunkResolution =
+type TrunkResolution =
   | {
       ok: true;
       trunk: string;

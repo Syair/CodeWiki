@@ -11,7 +11,7 @@
 
 import { foldCase } from "@/lib/wiki/text-fold";
 
-export type HighlightPart = { text: string; match: boolean };
+type HighlightPart = { text: string; match: boolean };
 
 type Range = { start: number; end: number };
 

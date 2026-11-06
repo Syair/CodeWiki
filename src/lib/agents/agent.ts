@@ -412,7 +412,7 @@ export function decorateAgent(
 }
 
 /** Everything about an Agent but its `invoke`, for a wrapper to copy whole. */
-export function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
+function agentIdentity(agent: Agent): Omit<Agent, "invoke"> {
   return {
     id: agent.id,
     version: agent.version,

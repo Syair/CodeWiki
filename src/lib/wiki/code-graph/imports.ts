@@ -53,7 +53,7 @@ export const IMPORT_GRAPH_LANGS: ReadonlySet<LangId> = SUPPORTED;
  * exclude set is a quality guard the bootstrap owns; it is exported only so it
  * can be unit-tested (COD-46).
  */
-export const DEFAULT_EXCLUDE: readonly RegExp[] = [
+const DEFAULT_EXCLUDE: readonly RegExp[] = [
   /(^|\/)node_modules\//,
   // Cross-language vendored trees and generated/build roots.  These are
   // complete path segments so names such as `vendorized/` or `outcome/` stay
@@ -123,7 +123,7 @@ export const IMPORT_GRAPH_POLICY_VERSION = "6";
 /** Maximum source bytes admitted to the tree-sitter import extractor. */
 export const MAX_IMPORT_SOURCE_BYTES = 2_000_000;
 /** Default and safe upper bound for concurrent source reads/parses. */
-export const DEFAULT_IMPORT_CONCURRENCY = 8;
+const DEFAULT_IMPORT_CONCURRENCY = 8;
 export const MAX_IMPORT_CONCURRENCY = 32;
 const IMPORT_READ_CHUNK_BYTES = 64 * 1024;
 
@@ -255,7 +255,7 @@ export type ModuleResolutionOptions = {
 };
 
 /** A safe, repo-relative module-resolution config loaded from tsconfig/jsconfig. */
-export type ModuleResolutionConfig = {
+type ModuleResolutionConfig = {
   baseUrl?: string;
   paths?: Record<string, string[]>;
 };

@@ -63,7 +63,7 @@ function defineVocabulary<
   return contracts;
 }
 
-export type VocabularyComponentProps = Readonly<Record<string, unknown>>;
+type VocabularyComponentProps = Readonly<Record<string, unknown>>;
 
 const text = { kind: "text", required: true } as const;
 const optionalText = { kind: "text", required: false } as const;

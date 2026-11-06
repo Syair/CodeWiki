@@ -115,14 +115,14 @@ export type PublicationIntentKind =
   | "structural-move";
 
 /** How a Reference's evidence is (re)captured for an intent. */
-export type CapturePolicy = "strict" | "lenient" | "none";
+type CapturePolicy = "strict" | "lenient" | "none";
 
 /**
  * What an intent does to the Revalidation attestation. `clear` on a create is a
  * no-op by construction — a new Page carries no attestation — which is why the
  * table needs no fourth "not applicable" state.
  */
-export type VerifiedPolicy = "clear" | "preserve" | "stamp";
+type VerifiedPolicy = "clear" | "preserve" | "stamp";
 
 /**
  * Whether a failed **Routing map** rebuild fails the write. `best-effort` is
@@ -132,7 +132,7 @@ export type VerifiedPolicy = "clear" | "preserve" | "stamp";
  * reached `byFile`/`bySymbol` has not been repaired in any sense the caller
  * asked for.
  */
-export type RebuildPolicy = "best-effort" | "awaited";
+type RebuildPolicy = "best-effort" | "awaited";
 
 /**
  * The authoring rules a Page is accepted under, beyond the renderability gate
@@ -164,7 +164,7 @@ export type AcceptanceRules = {
   errors: "first" | "accumulate";
 };
 
-export type PublicationPolicy = {
+type PublicationPolicy = {
   /**
    * Mints or advances the **Freshness anchor**, and is therefore subject to
    * ADR-0040's Trunk rule. False for intents that only rewrite an existing
@@ -430,7 +430,7 @@ function assertPrepared(page: PreparedPage, context: string): void {
  * clone cannot verify `code.root` (ADR-0059:27), so it carries the Checkout
  * remedy (fetch full history) in `refusal`, with no values of any Page.
  */
-export type AnchorRefusal =
+type AnchorRefusal =
   | { code: "anchor-unavailable" | "off-trunk" | "configuration"; errors: string[] }
   | { code: "shallow-history"; errors: string[]; refusal: CheckoutRemedyRefusal };
 
@@ -452,7 +452,7 @@ export type PrepareResult =
 /* -------------------------------------------------------------------------- */
 
 /** What a verified HEAD is stamped as: a Page's anchor, or a repair's Location commit. */
-export type StampKind = "anchor" | "location";
+type StampKind = "anchor" | "location";
 
 type StampWords = {
   /** How a refusal opens. */
@@ -1114,7 +1114,7 @@ async function uncleanCitedPaths(
 /* -------------------------------------------------------------------------- */
 
 /** What an intent row's rules judge a Page against, beyond its own bytes. */
-export type AcceptanceContext = {
+type AcceptanceContext = {
   /** Source root: where a backticked Citation's path is looked for. */
   cwd: string;
   git?: GitPort;
@@ -1131,12 +1131,12 @@ export type AcceptanceContext = {
  * them against the map the write read under its lock; an update may not read
  * the map before it holds the lock.
  */
-export type DraftAcceptanceContext = Omit<AcceptanceContext, "map"> & {
+type DraftAcceptanceContext = Omit<AcceptanceContext, "map"> & {
   title: string;
   map?: RoutingMap;
 };
 
-export type AcceptanceResult =
+type AcceptanceResult =
   | { ok: true; title: string | null }
   | { ok: false; errors: string[] };
 
@@ -1255,7 +1255,7 @@ function rawTitleOf(source: string): string | null {
 /* prepare                                                                     */
 /* -------------------------------------------------------------------------- */
 
-export type PrepareInput = {
+type PrepareInput = {
   intent: PublicationIntent;
   /** The complete candidate MDX — frontmatter and body — to be accepted. */
   source: string;
@@ -1617,7 +1617,7 @@ export async function prepare(input: PrepareInput): Promise<PrepareResult> {
 }
 
 /** One Page of a structural change, with the intent that explains its edit. */
-export type StructuralDraft = {
+type StructuralDraft = {
   slug: string;
   source: string;
   intent: PublicationIntent;
@@ -1695,13 +1695,13 @@ export async function prepareStructural(
 export type WrittenPage = { slug: string; path: string };
 
 /** What one flush landed, in the order it was staged. */
-export type Landed = {
+type Landed = {
   written: WrittenPage[];
   /** Per staged removal: whether a file was there to remove. */
   removed: boolean[];
 };
 
-export type TransactionOptions = {
+type TransactionOptions = {
   /** Names the transaction in a refusal and in a rebuild-failure report. */
   context: string;
   /** Surfaces a best-effort rebuild failure through a caller's own telemetry. */
@@ -1822,7 +1822,7 @@ export function openWikiTransaction(wikiDir: string, opts: TransactionOptions): 
   };
 }
 
-export type PublishOptions = TransactionOptions & { wikiDir: string };
+type PublishOptions = TransactionOptions & { wikiDir: string };
 
 /**
  * Land one accepted Page: a transaction of one write. A Page prepared against

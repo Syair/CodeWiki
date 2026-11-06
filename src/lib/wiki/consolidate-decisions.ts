@@ -21,7 +21,7 @@ const criteria = {
   insufficient_evidence: "The descriptions do not establish whether this destination is appropriate.",
 };
 
-export type ConsolidationReviewOutcome = JudgeOutcome & { decision?: DecisionReviewReport };
+type ConsolidationReviewOutcome = JudgeOutcome & { decision?: DecisionReviewReport };
 
 /** The pilot only annotates the existing proposal. It has no structural write port. */
 export async function reviewConsolidation(input: {

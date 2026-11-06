@@ -60,7 +60,7 @@ export type ForestNode = {
   referenceCount: number;
 };
 
-export type ForestViolation = {
+type ForestViolation = {
   id: string;
   label: string;
   /** kebab-case rule slug, stable for tests and UI grouping. */

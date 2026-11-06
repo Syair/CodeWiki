@@ -10,7 +10,7 @@ import { bulkRefreshable, type RepairAction } from "./freshness-verdict";
  * so none is refreshed by a sweep, however it is named. The verdict is the
  * one answer every surface gives (ADR-0041); a sweep never second-guesses it.
  */
-export type SweepSelection = {
+type SweepSelection = {
   /** The Pages to refresh, in the order a capped run spends its budget on them. */
   selected: SweepCandidate[];
   /** Named with `pages` but not refreshed, each with why. */
@@ -26,7 +26,7 @@ export type SweepCandidate = {
   lagCommits: number | null;
 };
 
-export type SkipReason =
+type SkipReason =
   | { kind: "not-found" }
   | { kind: "recommends"; action: RepairAction | null; headline: string };
 

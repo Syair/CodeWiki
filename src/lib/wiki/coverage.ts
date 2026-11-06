@@ -51,7 +51,7 @@ import type { WikiTarget } from "@/lib/wiki/target";
 export type CoverageTier = "unmapped" | "mapped" | "documented";
 
 /** A page as coverage points at it — enough to render a link. */
-export type CoveragePageStub = {
+type CoveragePageStub = {
   id: string;
   slug: string;
   title: string;
@@ -313,7 +313,7 @@ export function _clearCoverageGraphSnapshots(): void {
  * `graphCacheDir` is where the import graph may keep its on-disk cache (the
  * wiki dir by default; null for none, as the endpoint's read-only mode asks).
  */
-export type CoverageReadOptions = {
+type CoverageReadOptions = {
   git?: GitPort;
   persist?: boolean;
   graphCacheDir?: string | null;

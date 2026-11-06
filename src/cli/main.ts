@@ -25,13 +25,13 @@ type Command = {
   usage: string;
 };
 
-export type ReservedCommand = (typeof RESERVED_COMMAND_NAMES)[number];
+type ReservedCommand = (typeof RESERVED_COMMAND_NAMES)[number];
 
 /**
  * Every reserved name (bin/command-names.mjs, which the launcher reads too)
  * with its command once it ships, null until then.
  */
-export const RESERVED_COMMANDS = {
+const RESERVED_COMMANDS = {
   status: {
     run: statusCommand,
     summary: "report the wiki's freshness, as /wiki/drift shows it",
@@ -69,11 +69,11 @@ export const RESERVED_COMMANDS = {
   serve: null,
 } satisfies Record<ReservedCommand, Command | null>;
 
-export function isReservedCommand(name: string): name is ReservedCommand {
+function isReservedCommand(name: string): name is ReservedCommand {
   return Object.hasOwn(RESERVED_COMMANDS, name);
 }
 
-export function cliUsage(): string {
+function cliUsage(): string {
   const shipped = RESERVED_COMMAND_NAMES.flatMap((name) => {
     const command: Command | null = RESERVED_COMMANDS[name];
     return command ? [[name, command] as const] : [];

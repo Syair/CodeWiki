@@ -75,12 +75,12 @@ type RunEntry<TDetail> = {
   pendingError?: string;
 };
 
-export type StartRunResult<TDetail> =
+type StartRunResult<TDetail> =
   | { ok: true; snapshot: RunSnapshot<TDetail> }
   /** A run is already in flight for this project; attach to it instead. */
   | { ok: false; snapshot: RunSnapshot<TDetail> };
 
-export type RunStore<TDetail, TInput> = {
+type RunStore<TDetail, TInput> = {
   start(
     input: TInput,
     deps?: {

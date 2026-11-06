@@ -3,7 +3,7 @@ import {
   validateSelection,
 } from "./catalog";
 
-export const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
+const AGENT_PREFERENCES_STORAGE_KEY = "codewiki-agent-preferences";
 const AGENT_PREFERENCES_CHANGE_EVENT = "codewiki-agent-preferences-change";
 const PREFERENCES_VERSION = 3;
 
@@ -48,7 +48,7 @@ export const AGENT_FEATURE_PROFILES = [
 
 export type AgentFeatureProfile = (typeof AGENT_FEATURE_PROFILES)[number]["id"];
 
-export type AgentProfilePreferences = {
+type AgentProfilePreferences = {
   agentId: string;
   /** Models are keyed by Agent because provider ids are not interchangeable. */
   models: Record<string, string>;
@@ -56,12 +56,12 @@ export type AgentProfilePreferences = {
   efforts: Record<string, Record<string, string>>;
 };
 
-export type AgentPreferences = {
+type AgentPreferences = {
   version: typeof PREFERENCES_VERSION;
   profiles: Record<AgentFeatureProfile, AgentProfilePreferences>;
 };
 
-export type SelectableAgent = {
+type SelectableAgent = {
   id: string;
   available: boolean;
   model?: AgentModelConfig;
@@ -76,7 +76,7 @@ export type AgentSelection = { agentId: string; model: string; effort: string };
  * every value still passes the runtime allowlist, so a CLI that does not offer
  * the model degrades to its own default instead of failing the run.
  */
-export const PROFILE_DEFAULTS: Partial<
+const PROFILE_DEFAULTS: Partial<
   Record<AgentFeatureProfile, AgentSelection>
 > = {
   generation: { agentId: "codex", model: "gpt-6-sol", effort: "low" },

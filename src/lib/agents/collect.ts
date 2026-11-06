@@ -11,9 +11,9 @@
 import type { ChildProcess } from "node:child_process";
 
 /** stdout is the product; past this size the run cannot succeed anyway. */
-export const MAX_STDOUT_CHARS = 10 * 1024 * 1024;
+const MAX_STDOUT_CHARS = 10 * 1024 * 1024;
 /** stderr is diagnostics only — keep the head, drop the rest. */
-export const MAX_STDERR_CHARS = 1024 * 1024;
+const MAX_STDERR_CHARS = 1024 * 1024;
 
 export class AgentOutputLimitError extends Error {
   constructor(limit: number) {
@@ -30,7 +30,7 @@ export type CollectResult = {
   code: number | null;
 };
 
-export type CollectOptions = {
+type CollectOptions = {
   /** SIGTERMs the child when this fires; the run resolves via its exit code. */
   signal?: AbortSignal;
   /** Called with each stdout chunk as it arrives (live progress UIs). */

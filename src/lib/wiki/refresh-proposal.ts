@@ -20,14 +20,14 @@ export type AnchoredEdit = {
   replaceWith: string;
 };
 
-export type RefreshProposal =
+type RefreshProposal =
   | { disposition: "patch"; edits: AnchoredEdit[]; summary?: string }
   | { disposition: "unchanged"; summary?: string };
 
 /** Most edits one proposal may carry. A localized refresh is not a rewrite. */
 export const MAX_EDITS = 16;
 /** Total `find`+`replaceWith` characters across a patch, for the same reason. */
-export const MAX_EDIT_TEXT_CHARS = 32_000;
+const MAX_EDIT_TEXT_CHARS = 32_000;
 
 /**
  * Parse an Agent's stdout into a proposal, or the reasons it is unusable.

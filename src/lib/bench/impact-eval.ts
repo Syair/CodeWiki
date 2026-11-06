@@ -33,7 +33,7 @@ export type ImpactPreset = keyof typeof IMPACT_PRESETS;
 
 export const isImpactPreset = (value: string): value is ImpactPreset => Object.hasOwn(IMPACT_PRESETS, value);
 
-export type ImpactGold = { affected: readonly string[]; unaffected: readonly string[] };
+type ImpactGold = { affected: readonly string[]; unaffected: readonly string[] };
 
 export type ImpactScore = {
   policy: string;
@@ -90,7 +90,7 @@ export function scorePlan(label: string, plan: ImpactPlan, gold: ImpactGold): Im
   };
 }
 
-export type PooledScore = {
+type PooledScore = {
   affected: number;
   truePositives: number;
   falseNegatives: number;

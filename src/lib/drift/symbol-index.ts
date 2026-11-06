@@ -65,7 +65,7 @@ export class OversizedSourceError extends Error {
  * Sized above the distinct-cited-file count of a large wiki (~330 here) so the
  * steady-state sweep never thrashes.
  */
-export const MAX_SYMBOL_INDEX_ENTRIES = 512;
+const MAX_SYMBOL_INDEX_ENTRIES = 512;
 const indexCache = new LruMap<string, Promise<Map<string, ResolvedSymbol[]>>>(
   MAX_SYMBOL_INDEX_ENTRIES,
 );

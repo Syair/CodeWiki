@@ -11,9 +11,9 @@ import {
  * never be an existing file, link included), and with `mode` from the start
  * when given, so restricted bytes are never staged readable even briefly.
  */
-export type StagingWrite = { encoding: "utf8"; flag: "wx"; mode?: number };
+type StagingWrite = { encoding: "utf8"; flag: "wx"; mode?: number };
 
-export type AtomicReplaceOps = {
+type AtomicReplaceOps = {
   writeFile(path: string, contents: string, options: StagingWrite): Promise<unknown>;
   /** Flush a staged file's bytes to stable storage. See {@link atomicReplace}. */
   sync(path: string): Promise<unknown>;

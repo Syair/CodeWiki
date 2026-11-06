@@ -15,7 +15,7 @@ import { describeRunLiveness } from "@/lib/wiki/run-model";
 
 /** Presentation aliases derived from the server contract's single source of truth. */
 export type OutlineProgress = NonNullable<OutlineStateSnapshot["progress"]>;
-export type OutlineProgressStage = OutlineProgress["stage"];
+type OutlineProgressStage = OutlineProgress["stage"];
 
 type ScoutState = NonNullable<OutlineStateSnapshot["scouts"]>[number];
 
@@ -255,7 +255,7 @@ function ScoutRow({ scout }: { scout: ScoutState }) {
   );
 }
 
-export function fallbackStage(phase: OutlineStateSnapshot["phase"]): OutlineProgressStage {
+function fallbackStage(phase: OutlineStateSnapshot["phase"]): OutlineProgressStage {
   return phase === "surveying" ? "indexing" : "proposing";
 }
 

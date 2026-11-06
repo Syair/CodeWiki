@@ -24,7 +24,7 @@ import { percent as pct } from "@/lib/format";
 import { mergeKey, reparentKey, type Data } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";
 
-export function StatusBar({ status }: { status: ConsolidationStatus }) {
+function StatusBar({ status }: { status: ConsolidationStatus }) {
   return (
     <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border bg-muted/20 px-4 py-2.5 text-xs">
       <span>

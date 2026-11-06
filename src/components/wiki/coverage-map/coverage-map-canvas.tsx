@@ -17,7 +17,7 @@ import { TIER_STYLE as TIER } from "../vocab";
 
 type PositionedNode = CoverageMapNode & { x: number; y: number };
 
-export function positionNodes(
+function positionNodes(
   nodes: readonly CoverageMapNode[],
 ): PositionedNode[] {
   if (nodes.length === 0) return [];

@@ -59,7 +59,7 @@ export type Invocation = { prompt: string; result: AgentResult };
  * the seeder harvests candidates — and computing the verdict here is what keeps
  * the case's narrowed type in scope, so neither caller needs a cast back to it.
  */
-export type DriveResult =
+type DriveResult =
   | { workflow: "qa"; output: QaOutput | null; verdict: ScorerVerdict | null }
   | { workflow: "flow"; output: FlowOutput; verdict: ScorerVerdict }
   | { workflow: "diff"; output: DiffOutput; verdict: ScorerVerdict };
@@ -394,7 +394,7 @@ async function refreshAffected(
 }
 
 /** What a treatment changes about how a workflow is driven. */
-export type DriveOptions = {
+type DriveOptions = {
   /** Pre-select an EvidencePack into the qa prompt (COD-204). */
   evidence?: AskEvidenceOptions;
   onEvidencePack?: (pack: EvidencePack) => void;

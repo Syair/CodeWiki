@@ -24,7 +24,7 @@ import { loadWikiPages, type LoadedPage } from "./wiki-pages";
 import { listPageFiles, parseFrontmatterScalars } from "./read";
 import { PROVENANCE, type Provenance } from "./schema";
 
-export type FormatCheck = { ok: true } | { ok: false; errors: string[] };
+type FormatCheck = { ok: true } | { ok: false; errors: string[] };
 
 /**
  * Process-level, content-keyed memo for the format verdict (COD-perf), in the
@@ -142,7 +142,7 @@ export async function checkAllPagesFormat(
 }
 
 /** Identity scalars pulled leniently from a page whose YAML may be corrupt. */
-export type SalvagedIdentity = {
+type SalvagedIdentity = {
   id: string | null;
   parent: string | null;
   provenance: Provenance | null;

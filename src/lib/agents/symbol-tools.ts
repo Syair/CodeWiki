@@ -51,7 +51,7 @@ export const MAX_SYMBOL_READ_FILES = 5_000;
  * before the scan reached any code.
  */
 export const MAX_SYMBOL_PARSE_FILES = 400;
-export const MAX_SYMBOL_RESULTS = 50;
+const MAX_SYMBOL_RESULTS = 50;
 export const MAX_REFERENCE_RESULTS = 100;
 /** Unsupported-language line matches reported alongside, at most. */
 const MAX_LEXICAL_MATCHES = 20;
@@ -142,10 +142,10 @@ export const SYMBOL_TOOL_NAMES: ReadonlySet<string> = new Set(
 );
 
 /** A file larger than the read allowed, left unread. */
-export type OversizedSource = { oversized: true };
+type OversizedSource = { oversized: true };
 
 /** Lines of one file containing a literal, as a streamed scan keeps them. */
-export type StreamedLines = {
+type StreamedLines = {
   /** At most the requested number, each cut to its first SCAN_LINE_CHARS characters. */
   matches: { line: number; text: string }[];
   /** Matching lines, counted to one past the requested number. */

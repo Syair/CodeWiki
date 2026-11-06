@@ -54,15 +54,15 @@ export type AgentJsonOutcome<T> =
       errors?: string[];
     };
 
-export type AgentJsonFailureCause = "cancelled" | "transient" | "exit" | "invalid";
+type AgentJsonFailureCause = "cancelled" | "transient" | "exit" | "invalid";
 
 /**
  * Domain step over schema-valid data: return the finished value, or a list of
  * validation errors to feed back into the next prompt attempt.
  */
-export type Transform<S, T> = (data: S) => { value: T } | { errors: string[] };
+type Transform<S, T> = (data: S) => { value: T } | { errors: string[] };
 
-export type GenerateValidatedJsonInput<S, T> = {
+type GenerateValidatedJsonInput<S, T> = {
   agent: Agent;
   /** Human label for error messages, e.g. "Naming" → "Naming agent exited…". */
   label: string;

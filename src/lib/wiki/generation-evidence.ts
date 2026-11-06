@@ -6,7 +6,7 @@ import { sha256Hex } from "@/lib/util/hash";
 import { toPosixPath } from "@/lib/util/path";
 import type { CandidateReference } from "./outline-schema";
 
-export const MAX_GENERATION_EVIDENCE_FILES = 12;
+const MAX_GENERATION_EVIDENCE_FILES = 12;
 export const MAX_GENERATION_EVIDENCE_CHARS = 24_000;
 /** A whole file this small is cheaper to supply than to fragment into ranges. */
 const WHOLE_FILE_CHARS = 8_000;

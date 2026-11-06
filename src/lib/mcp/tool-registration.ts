@@ -5,7 +5,7 @@ import { resolveAgentWikiTarget, type WikiTarget } from "@/lib/wiki/target";
 import type { McpToolName } from "@/lib/mcp/tool-names";
 
 /** Minimal view of the tool-callback extra we rely on (progress + cancel). */
-export type ToolExtra = {
+type ToolExtra = {
   _meta?: { progressToken?: string | number };
   sendNotification?: (notification: {
     method: string;
@@ -37,7 +37,7 @@ export function callTarget(cwd: string | undefined): Promise<WikiTarget> {
 }
 
 /** A classified refusal as the text an Agent reads. */
-export function refusalText(refusal: ClassifiedError): string {
+function refusalText(refusal: ClassifiedError): string {
   return refusal.issues ? `${refusal.message}: ${refusal.issues.join("; ")}` : refusal.message;
 }
 

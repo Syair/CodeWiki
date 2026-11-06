@@ -56,7 +56,7 @@ function promptHash(input: {
   );
 }
 
-export type DiscoveryCacheIdentity = {
+type DiscoveryCacheIdentity = {
   repositoryKey: string;
   survey: string;
   existingPages: readonly PageSummary[];

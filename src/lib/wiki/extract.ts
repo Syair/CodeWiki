@@ -111,7 +111,7 @@ const ANY_CLOSE = "\\n?```";
 /** Only a fence alone on its own line closes. */
 const LINE_START_CLOSE = "\\r?\\n[ \\t]*```[ \\t]*(?=\\r?\\n|$)";
 
-export type ExtractedMdx = {
+type ExtractedMdx = {
   /** Best-effort payload, retained even when the completion marker is absent. */
   source: string | null;
   /** True only when the exact marker is the final non-whitespace output line. */

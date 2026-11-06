@@ -27,7 +27,7 @@ import type { ImportEdge } from "./imports";
  */
 export type ImportCycle = string[];
 
-export type CycleOptions = {
+type CycleOptions = {
   /**
    * Longest cycle (in files) to enumerate. graphify caps at 5 to avoid the
    * exponential blow-up of unbounded simple-cycle enumeration. Default 5.

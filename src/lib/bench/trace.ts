@@ -235,7 +235,7 @@ export function traceToJsonl(events: readonly TraceEvent[]): string {
 /* Reading a trace back                                                */
 /* ------------------------------------------------------------------ */
 
-export type ParsedTrace = {
+type ParsedTrace = {
   events: TraceEvent[];
   /** Why lines were skipped, or why the whole file was refused. Never fatal. */
   problems: string[];
@@ -415,7 +415,7 @@ function impactOf(events: readonly TraceEvent[]): TrialTraceSummary["impact"] {
  * the crash did, so its counts are not a measurement. They are null when no
  * trial completed.
  */
-export type CaseTraceStats = {
+type CaseTraceStats = {
   n: number;
   /** Trials whose trace reached trial-end. */
   complete: number;
@@ -460,7 +460,7 @@ export function caseStats(trials: readonly TrialTraceSummary[]): CaseTraceStats 
   };
 }
 
-export type CaseComparison = {
+type CaseComparison = {
   caseId: string;
   a: CaseTraceStats | null;
   b: CaseTraceStats | null;
