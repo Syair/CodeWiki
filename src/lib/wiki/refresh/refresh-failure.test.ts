@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CHECKOUT_REFUSAL_CODES,
+  CONFIRM_FROM_THE_PAGE,
   type CheckoutRefusalCode,
   type CheckoutRemedyRefusal,
 } from "@/lib/wiki/placement/checkout-refusal";
@@ -8,7 +9,11 @@ import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority"
 import type { CheckoutRemedy } from "@/lib/wiki/placement/placement-summary";
 import {
   refreshFailureMessage,
+  refreshOutcome,
   revalidationFailureMessage,
+  revalidationOutcome,
+  type RefreshFailure,
+  type RevalidationFailure,
 } from "./refresh-failure";
 
 const behind = {
@@ -38,10 +43,14 @@ function refusalFor(code: CheckoutRefusalCode): CheckoutRemedyRefusal {
   };
 }
 
-/** Both reader wordings, so each rule below is held by refresh and Revalidation alike. */
+/**
+ * Both wordings as the reader asks for them, pointing missing evidence at the
+ * Page's freshness dialog, so each rule below is held by refresh and
+ * Revalidation alike.
+ */
 const WORDINGS = [
-  ["refresh", refreshFailureMessage],
-  ["Revalidation", revalidationFailureMessage],
+  ["refresh", (outcome: RefreshFailure) => refreshFailureMessage(outcome, CONFIRM_FROM_THE_PAGE)],
+  ["Revalidation", (outcome: RevalidationFailure) => revalidationFailureMessage(outcome, CONFIRM_FROM_THE_PAGE)],
 ] as const;
 
 describe.each(WORDINGS)("the reader's %s failure wording", (_name, words) => {
@@ -68,11 +77,25 @@ describe.each(WORDINGS)("the reader's %s failure wording", (_name, words) => {
     expect(worded("checkout-behind")).toBe(refusalFor("checkout-behind").message);
     expect(worded("shallow-history")).toBe(refusalFor("shallow-history").message);
   });
+});
 
-  it("shows a request that never got an answer in the transport's own words", () => {
-    expect(words({ status: "transport-error", message: "The server could not be reached." })).toBe(
-      "The server could not be reached.",
-    );
+describe.each([
+  ["refreshOutcome", refreshOutcome],
+  ["revalidationOutcome", revalidationOutcome],
+] as const)("%s of a Checkout refusal", (_name, outcomeOf) => {
+  it.each(CHECKOUT_REFUSAL_CODES)("carries a %s refusal's own fields beside its words", (code) => {
+    const refusal = refusalFor(code);
+    const outcome = outcomeOf({ status: "needs-checkout-remedy", slug: "auth", ...refusal });
+
+    expect(outcome.outcome).toBe("conflict");
+    expect(outcome.message.startsWith(refusal.message)).toBe(true);
+    // Only the refusal's own fields, not the result's status and slug.
+    expect(outcome.refusal).toStrictEqual(refusal);
+  });
+
+  it("carries no refusal for any other answer", () => {
+    expect(outcomeOf({ status: "busy" })).not.toHaveProperty("refusal");
+    expect(outcomeOf({ status: "not-found", slug: "gone" })).not.toHaveProperty("refusal");
   });
 });
 

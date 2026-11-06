@@ -11,6 +11,7 @@ import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import type { GenOutcome, GenProgress } from "./gen-events";
 import { isRunInFlight, type RunSnapshot } from "@/lib/runs/run-model";
 import type { PageType, Provenance } from "@/lib/wiki/page/schema";
+import { checkoutRefusalIn } from "@/lib/wiki/placement/checkout-refusal";
 
 /**
  * What a run is producing. Enough for a reattaching client to decide whether
@@ -64,7 +65,9 @@ export function genOutcomeFromSnapshot(
       autoFiledUnder: result.autoFiledUnder,
     };
   }
-  const refusal = snapshot.progress.refusal;
+  // The snapshot is wire data on the browser's side, so its refusal is read
+  // by the one decoder every surface reads a refusal off the wire with.
+  const refusal = checkoutRefusalIn(snapshot.progress);
   return {
     ok: false,
     cancelled: false,

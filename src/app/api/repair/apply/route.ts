@@ -6,15 +6,15 @@
  *
  * In a wiki repository the repair also stamps a Location commit, so it can be
  * refused for the checkout's sake (ADR-0059:94). Those refusals answer 409
- * with their structured fields beside `error`, the one message every surface
- * prints, so a client can offer the remedy without parsing words; a forbidden
+ * with the refusal under `refusal` beside `error`, the one message every
+ * surface prints, so a client can offer the remedy without parsing words; a forbidden
  * authority answers 403.
  */
 
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { ReferenceSchema } from "@/lib/wiki/page/schema";
-import { applyRepair, repairApplyOutcome } from "@/lib/wiki/refresh/repair-apply";
+import { applyRepair, repairApplyOutcome, type RepairApplied } from "@/lib/wiki/refresh/repair-apply";
 import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
 import { requireProjectTarget } from "@/app/api/preamble";
 
@@ -56,9 +56,9 @@ export async function POST(req: Request) {
     return outcomeResponse(
       result,
       repairApplyOutcome(result),
-      result.kind === "ok" && result.locatedAt !== undefined
+      (result.kind === "ok" && result.locatedAt !== undefined
         ? { ok: true, locatedAt: result.locatedAt }
-        : { ok: true },
+        : { ok: true }) satisfies RepairApplied,
     );
   }, "api/repair/apply");
 }

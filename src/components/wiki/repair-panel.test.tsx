@@ -6,8 +6,7 @@ import type { PageRepairs } from "@/lib/drift/repair";
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
-import { readActionResponse } from "@/lib/http/action-result";
-import { readRepairApply } from "@/lib/wiki/refresh/repair-client";
+import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
 import { RepairPanel } from "./repair-panel";
 
 const proposals: PageRepairs = {
@@ -66,20 +65,20 @@ async function acceptFirst() {
 const values = ["F00DFEED0000", "c0ffee1"];
 const confirmLabel = "I ran the fetch above: confirm these were never on main";
 
-/** A 409 the route answers an `evidence-missing` refusal with. */
-function missing(readAt: number, message: string): Answer {
+/**
+ * The 409 the route answers a Checkout refusal with: the result beside
+ * `error`, and the refusal under `refusal`.
+ */
+function refusedBy(refusal: CheckoutRemedyRefusal): Answer {
   return {
     status: 409,
-    body: {
-      error: message,
-      kind: "needs-checkout-remedy",
-      code: "evidence-missing",
-      remedy: "fetch-then-confirm",
-      values,
-      readAt,
-      message,
-    },
+    body: { ...refusal, kind: "needs-checkout-remedy", error: refusal.message, refusal },
   };
+}
+
+/** The 409 the route answers an `evidence-missing` refusal with. */
+function missing(readAt: number | null, message: string): Answer {
+  return refusedBy({ code: "evidence-missing", remedy: "fetch-then-confirm", values, readAt, message });
 }
 
 /**
@@ -155,33 +154,29 @@ describe("RepairPanel", () => {
   const refusals: Array<[string, Answer]> = [
     [
       "a checkout-behind refusal",
-      {
-        status: 409,
-        body: {
-          error: "Behind: pull main in the code repository. Nothing was written.",
-          kind: "needs-checkout-remedy",
-          code: "checkout-behind",
-          remedy: "pull",
-          values: ["c0ffee1"],
-          readAt: null,
-          message: "Behind: pull main in the code repository. Nothing was written.",
-        },
-      },
+      refusedBy({
+        code: "checkout-behind",
+        remedy: "pull",
+        values: ["c0ffee1"],
+        readAt: null,
+        message: "Behind: pull main in the code repository. Nothing was written.",
+      }),
     ],
     [
       "a shallow-history refusal",
-      {
-        status: 409,
-        body: {
-          error: "Shallow: fetch full history (git fetch --unshallow). Nothing was written.",
-          kind: "needs-checkout-remedy",
-          code: "shallow-history",
-          remedy: "fetch-full-history",
-          values: ["c0ffee1"],
-          readAt: null,
-          message: "Shallow: fetch full history (git fetch --unshallow). Nothing was written.",
-        },
-      },
+      refusedBy({
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        values: ["c0ffee1"],
+        readAt: null,
+        message: "Shallow: fetch full history (git fetch --unshallow). Nothing was written.",
+      }),
+    ],
+    // A confirmation answers readAt, so without one there is nothing to send.
+    ["an evidence-missing refusal without a read time", missing(null, "Missing, but no read time. Nothing was written.")],
+    [
+      "a failure with no structured body",
+      { status: 409, body: { error: "Page changed since the proposal." } },
     ],
     ...(["off-trunk", "configuration", "anchor-unavailable"] as const).map(
       (code): [string, Answer] => [
@@ -211,44 +206,12 @@ describe("RepairPanel", () => {
 
     await acceptFirst();
 
-    const message = (answer.body as { message: string }).message;
+    const message = (answer.body as { error: string }).error;
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.queryByRole("button", { name: confirmLabel })).toBeNull();
     expect(screen.queryByText(/not found/i)).toBeNull();
     expect(router.refresh).not.toHaveBeenCalled();
     // The proposal stays on offer: nothing was written.
     expect(screen.getByRole("button", { name: "Accept repair" })).toBeEnabled();
-  });
-});
-
-describe("readRepairApply", () => {
-  it("reads an evidence-missing refusal without a read time as a refusal, never as a step", async () => {
-    // A confirmation answers readAt, so without one there is nothing to send.
-    const message = "Missing, but no read time. Nothing was written.";
-    const outcome = readRepairApply(
-      await readActionResponse(
-        new Response(
-          JSON.stringify({
-          error: message,
-          kind: "needs-checkout-remedy",
-          code: "evidence-missing",
-          remedy: "fetch-then-confirm",
-          values,
-          message,
-          }),
-          { status: 409 },
-        ),
-      ),
-    );
-    expect(outcome).toEqual({ kind: "refused", message });
-  });
-
-  it("reads a failure with no structured body by its error, never as a success", async () => {
-    const outcome = readRepairApply(
-      await readActionResponse(
-        new Response(JSON.stringify({ error: "Page changed since the proposal." }), { status: 409 }),
-      ),
-    );
-    expect(outcome).toEqual({ kind: "refused", message: "Page changed since the proposal." });
   });
 });

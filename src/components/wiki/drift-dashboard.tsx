@@ -55,7 +55,8 @@ import { FreshnessSummaryStrip } from "./freshness-summary-strip";
 import { pageUrl } from "@/lib/wiki/page/page-url";
 import { AgentModelBadge } from "./agent-model-control";
 import { useProcessRun } from "./use-process-run";
-import { refreshFailureMessage } from "./refresh-failure";
+import { refreshFailureMessage } from "@/lib/wiki/refresh/refresh-failure";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import { actionButtonVariants } from "@/components/ui/button";
 
 /** Bulk-run lifecycle of one row. `idle` rows aren't part of the run. */
@@ -396,7 +397,7 @@ function classifyRunResult(
         "Agent proposed unchanged. Open the Page to confirm Revalidation.",
     };
   }
-  return { status: "failed", message: refreshFailureMessage(outcome) };
+  return { status: "failed", message: refreshFailureMessage(outcome, CONFIRM_FROM_THE_PAGE) };
 }
 
 function displayStateForRun(run: RefreshRunSnapshot | null): {

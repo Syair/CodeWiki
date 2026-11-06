@@ -97,27 +97,20 @@ export function RepairPanel({ slug, trunk = null }: { slug: string; trunk?: stri
         replacement: candidate.ref,
         ...(confirmation ? { confirmation } : {}),
       });
-      switch (outcome.kind) {
-        case "applied":
-          confirmable.settle(repair.refIndex, null);
-          settle(repair.refIndex, outcome);
-          startTransition(() => {
-            router.refresh();
-          });
-          return;
-        case "confirm":
-          settle(
-            repair.refIndex,
-            confirmable.settle(repair.refIndex, outcome.refusal)
-              ? { kind: "confirm", candidate }
-              : { kind: "refused", message: outcome.refusal.message },
-          );
-          return;
-        case "refused":
-          confirmable.settle(repair.refIndex, null);
-          settle(repair.refIndex, outcome);
-          return;
+      if (outcome.ok) {
+        confirmable.settle(repair.refIndex, null);
+        settle(repair.refIndex, { kind: "applied", locatedAt: outcome.data.locatedAt ?? null });
+        startTransition(() => {
+          router.refresh();
+        });
+        return;
       }
+      settle(
+        repair.refIndex,
+        confirmable.settle(repair.refIndex, outcome.refusal)
+          ? { kind: "confirm", candidate }
+          : { kind: "refused", message: outcome.error },
+      );
     } finally {
       setApplying(null);
     }

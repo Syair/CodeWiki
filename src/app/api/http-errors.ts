@@ -19,6 +19,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { classifyError, type FailureOutcome, type Outcome } from "@/lib/outcome";
+import type { CheckoutRemedyRefusal, RefusalCarrier } from "@/lib/wiki/placement/checkout-refusal";
 
 /**
  * A semantic failure the route seam maps to an HTTP status + JSON `{ error }`
@@ -57,16 +58,20 @@ export const HTTP_STATUS: Record<FailureOutcome, number> = {
  * table of which result means which status. `ok` answers 200 with `okBody`
  * (the result itself unless named); a refusal answers {@link HTTP_STATUS}'s
  * status with the operation's wording as `error` and the result's own fields
- * beside it, so a client can act on them (a Checkout refusal's values,
- * ADR-0059) without parsing words.
+ * beside it. A Checkout refusal (ADR-0059) also travels under `refusal`, the
+ * one key every answer carries one by (`RefusalCarrier`), so whichever write
+ * the checkout refused, one client decoder reads it without parsing words.
  */
 export function outcomeResponse(
   result: object,
-  { outcome, message }: { outcome: Outcome; message: string },
+  { outcome, message, refusal }: { outcome: Outcome; message: string; refusal?: CheckoutRemedyRefusal },
   okBody: unknown = result,
 ): Response {
   if (outcome === "ok") return NextResponse.json(okBody);
-  return NextResponse.json({ ...result, error: message }, { status: HTTP_STATUS[outcome] });
+  return NextResponse.json(
+    { ...result, error: message, ...(refusal ? { refusal } satisfies RefusalCarrier : {}) },
+    { status: HTTP_STATUS[outcome] },
+  );
 }
 
 /** The single failure shape: `{ error: string }` with a status. */

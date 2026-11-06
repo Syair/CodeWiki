@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import {
   AgentSelectionFields,
   PageSlugSchema,
@@ -40,6 +41,8 @@ export async function POST(req: Request) {
       ...(confirmation ? { confirmation } : {}),
       abortSignal: req.signal,
     });
-    return outcomeResponse(result, refreshOutcome(result));
+    // The web app's human confirms missing evidence in the Page's freshness
+    // dialog, the one surface that calls this route (ADR-0059).
+    return outcomeResponse(result, refreshOutcome(result, CONFIRM_FROM_THE_PAGE));
   });
 }

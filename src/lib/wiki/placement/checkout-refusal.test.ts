@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { confirmationFor, readCheckoutRefusal, type CheckoutRemedyRefusal } from "./checkout-refusal";
+import {
+  checkoutRefusalIn,
+  confirmationFor,
+  withCheckoutRefusal,
+  type CheckoutRemedyRefusal,
+} from "./checkout-refusal";
 
 const missing: CheckoutRemedyRefusal = {
   code: "evidence-missing",
@@ -31,11 +36,15 @@ describe("confirmationFor", () => {
   });
 });
 
-describe("readCheckoutRefusal", () => {
-  it("carries a refusal of the declared shape, and only its fields", () => {
-    expect(readCheckoutRefusal({ ...missing, kind: "needs-checkout-remedy", error: "x" })).toStrictEqual(
-      missing,
-    );
+describe("checkoutRefusalIn", () => {
+  it("carries the refusal under `refusal`, of the declared shape, and only its fields", () => {
+    expect(
+      checkoutRefusalIn({ error: "x", status: "needs-checkout-remedy", refusal: { ...missing, kind: "x" } }),
+    ).toStrictEqual(missing);
+  });
+
+  it("reads no refusal off a carrier's flat fields", () => {
+    expect(checkoutRefusalIn({ ...missing, error: "x" })).toBeNull();
   });
 
   it.each([
@@ -47,6 +56,16 @@ describe("readCheckoutRefusal", () => {
     ["no message", { ...missing, message: undefined }],
     ["no object", "evidence-missing"],
   ])("drops %s", (_, raw) => {
-    expect(readCheckoutRefusal(raw)).toBeNull();
+    expect(checkoutRefusalIn({ refusal: raw })).toBeNull();
+  });
+});
+
+describe("withCheckoutRefusal", () => {
+  it("reads a refused write's refusal off its body, and none off any other failure", () => {
+    expect(
+      withCheckoutRefusal({ ok: false, error: missing.message, status: 409, body: { refusal: missing } }),
+    ).toMatchObject({ ok: false, error: missing.message, status: 409, refusal: missing });
+    expect(withCheckoutRefusal({ ok: false, error: "Failed to fetch" })).toMatchObject({ refusal: null });
+    expect(withCheckoutRefusal({ ok: true, data: 1 })).toStrictEqual({ ok: true, data: 1 });
   });
 });

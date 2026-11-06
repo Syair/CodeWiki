@@ -22,7 +22,7 @@ import type { PageType, Provenance } from "@/lib/wiki/page/schema";
 import type { RunAgentRef } from "@/lib/runs/run-model";
 
 import {
-  readCheckoutRefusal,
+  checkoutRefusalIn,
   type CheckoutRemedyRefusal,
   type MissingEvidenceConfirmation,
 } from "@/lib/wiki/placement/checkout-refusal";
@@ -75,17 +75,6 @@ export function genErrorMessage(ev: Extract<GenEvent, { kind: "error" }>): strin
       ? ev.errors.join("; ")
       : `Failed in phase ${ev.phase}`)
   );
-}
-
-/**
- * An error event's Checkout refusal, or null. Wire data is untrusted (JSON
- * off a stream), so it is read by the one validator every surface reading a
- * refusal off the wire shares ({@link readCheckoutRefusal}).
- */
-export function genEventRefusal(
-  ev: Extract<GenEvent, { kind: "error" }>,
-): CheckoutRemedyRefusal | null {
-  return readCheckoutRefusal(ev.refusal);
 }
 
 /** The /api/generate/run POST body. */
@@ -235,7 +224,9 @@ export function reduceGenEvent(p: GenProgress, ev: GenEvent): GenProgress {
         phase: "error",
         errorMessage: genErrorMessage(ev),
         validationErrors: ev.errors ?? p.validationErrors,
-        refusal: genEventRefusal(ev),
+        // Wire data is untrusted (JSON off a stream), so the refusal is read
+        // by the one decoder every surface reads one off the wire with.
+        refusal: checkoutRefusalIn(ev),
       };
     default:
       return p;

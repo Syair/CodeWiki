@@ -12,6 +12,7 @@
  */
 
 import { z } from "zod";
+import type { ActionFailure, ActionResult } from "@/lib/http/action-result";
 import { CHECKOUT_REMEDIES, type CheckoutRemedy } from "./placement-summary";
 
 /**
@@ -136,14 +137,35 @@ function isCheckoutRefusalCode(code: string): code is CheckoutRefusalCode {
 }
 
 /**
- * A Checkout refusal read off the wire (a generation event, a repair's 409
- * body), or null. Wire data is untrusted JSON, so only a refusal whose every
- * field has its declared shape is carried, and only those fields: a surface
- * that branches on the code or the remedy must never see one it cannot name,
- * and a Missing-evidence confirmation answers `readAt`, so a missing or
+ * The refusal's own fields, carved out of a result that holds them beside
+ * its own (a refresh's `status` and `slug`, a repair's `kind`), to travel
+ * under the one key every answer carries a refusal by ({@link RefusalCarrier}).
+ */
+export function checkoutRefusalFields(result: CheckoutRemedyRefusal): CheckoutRemedyRefusal {
+  const { code, remedy, values, readAt, message } = result;
+  return { code, remedy, values: [...values], readAt, message };
+}
+
+/**
+ * How every answer a Checkout refusal ended carries it to the browser
+ * (ADR-0059): under `refusal`, beside whatever else it says. A refused
+ * refresh's, Revalidation's and repair's body (`outcomeResponse`) and a
+ * generation run's error event and progress all do, so one decoder,
+ * {@link checkoutRefusalIn}, reads it off any of them.
+ */
+export type RefusalCarrier = { refusal?: CheckoutRemedyRefusal | null };
+
+/**
+ * The Checkout refusal an answer carries ({@link RefusalCarrier}), or null.
+ * Wire data is untrusted JSON, so only a refusal whose every field has its
+ * declared shape is carried, and only those fields: a surface that branches
+ * on the code or the remedy must never see one it cannot name, and a
+ * Missing-evidence confirmation answers `readAt`, so a missing or
  * non-numeric one drops the whole refusal rather than reading as no read time.
  */
-export function readCheckoutRefusal(raw: unknown): CheckoutRemedyRefusal | null {
+export function checkoutRefusalIn(carrier: unknown): CheckoutRemedyRefusal | null {
+  if (typeof carrier !== "object" || carrier === null) return null;
+  const raw = (carrier as { refusal?: unknown }).refusal;
   if (typeof raw !== "object" || raw === null) return null;
   const { code, remedy, values, readAt, message } = raw as Record<string, unknown>;
   if (typeof code !== "string" || !isCheckoutRefusalCode(code)) return null;
@@ -163,8 +185,25 @@ export function readCheckoutRefusal(raw: unknown): CheckoutRemedyRefusal | null 
 }
 
 /**
+ * A write client's answer: the shared {@link ActionResult}, with a refused
+ * write's Checkout refusal read off its body once ({@link checkoutRefusalIn}),
+ * so no surface parses a failure body itself. `refusal` is null for every
+ * other failure, a request that never reached the server included.
+ */
+export type RefusableResult<T> =
+  | { ok: true; data: T }
+  | (ActionFailure & { refusal: CheckoutRemedyRefusal | null });
+
+/** `result` with its Checkout refusal read off ({@link RefusableResult}). */
+export function withCheckoutRefusal<T>(result: ActionResult<T>): RefusableResult<T> {
+  return result.ok ? result : { ...result, refusal: checkoutRefusalIn(result.body) };
+}
+
+/**
  * Where a Missing-evidence confirmation is taken, for a surface that cannot
- * take one itself: the drift dashboard's batch results. A refresh's is sent
+ * take one itself: the drift dashboard's batch results, and the web app's
+ * refresh and Revalidation routes for a refusal the dialog cannot answer in
+ * place. A refresh's is sent
  * from the Page's freshness dialog (ADR-0059), which is what the dashboard's
  * fetch-then-confirm chip says too; the repair panel and the malformed-Page
  * reformat surfaces answer their own writes' refusals in place.

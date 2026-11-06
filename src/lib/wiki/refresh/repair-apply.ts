@@ -10,7 +10,6 @@
  */
 
 import type { GitPort } from "@/lib/git";
-import type { Outcome } from "@/lib/outcome";
 import {
   ReferenceSchema,
   referenceAnchor,
@@ -20,11 +19,16 @@ import {
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { joinPage, splitPage } from "@/lib/wiki/page/frontmatter";
 import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
-import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
+import {
+  checkoutRefusalFields,
+  type CheckoutRemedyRefusal,
+  type MissingEvidenceConfirmation,
+} from "@/lib/wiki/placement/checkout-refusal";
 import { readPage } from "@/lib/wiki/store/read";
 import { withWikiWriteOrBusy } from "@/lib/wiki/store/write-lock";
 import { prepare, publish } from "@/lib/wiki/publication/publication";
 import { PageRevisionConflict, type PublicationRefusal } from "@/lib/wiki/publication/publication-errors";
+import type { WriteOutcome } from "./refresh-failure";
 
 /** Carry only evidence already persisted on the matched original anchor. */
 function carryPersistedEvidence(anchor: Reference, persisted: Reference): Reference {
@@ -43,6 +47,12 @@ function carryPersistedEvidence(anchor: Reference, persisted: Reference): Refere
   }
   return anchor;
 }
+
+/**
+ * What `/api/repair/apply` answers for an applied repair: `locatedAt` as
+ * {@link ApplyRepairResult}'s `ok` gives it.
+ */
+export type RepairApplied = { ok: true; locatedAt?: string };
 
 export type ApplyRepairResult =
   | {
@@ -85,7 +95,7 @@ export type ApplyRepairResult =
  * caller's to fix; a stale proposal, a Checkout refusal and an unstampable
  * Location commit are the Page or checkout refusing a well-formed request.
  */
-export function repairApplyOutcome(result: ApplyRepairResult): { outcome: Outcome; message: string } {
+export function repairApplyOutcome(result: ApplyRepairResult): WriteOutcome {
   switch (result.kind) {
     case "ok":
       return {
@@ -103,8 +113,13 @@ export function repairApplyOutcome(result: ApplyRepairResult): { outcome: Outcom
       return { outcome: "bad-request", message: result.message };
     case "forbidden":
       return { outcome: "forbidden", message: result.message };
-    case "mismatch":
     case "needs-checkout-remedy":
+      return {
+        outcome: "conflict",
+        message: result.message,
+        refusal: checkoutRefusalFields(result),
+      };
+    case "mismatch":
     case "refused":
       return { outcome: "conflict", message: result.message };
     default: {

@@ -4,10 +4,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RepairAction } from "@/lib/wiki/freshness/freshness-verdict";
 import { INITIAL_GEN_PROGRESS } from "@/lib/wiki/generation/gen-events";
 import type { GenRunSnapshot } from "@/lib/wiki/generation/gen-run-snapshot";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
+import {
+  withCheckoutRefusal,
+  type CheckoutRemedyRefusal,
+  type RefusableResult,
+} from "@/lib/wiki/placement/checkout-refusal";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
-import type { RevalidationFailure } from "./refresh-failure";
 
 const refreshClient = vi.hoisted(() => ({
   runPageRefresh: vi.fn(),
@@ -17,10 +20,12 @@ const refreshClient = vi.hoisted(() => ({
  * The generation run route, at the network boundary: the dialog drives the
  * real generation hook, so a rebuild's refusal reaches it as the run's
  * progress and a confirmation leaves as a new run's request body. Each POST
- * answers with the next snapshot queued; a read finds no run in flight.
+ * answers with the next snapshot queued, and each read with the next run
+ * queued, else no run at all.
  */
 const generationRoute = vi.hoisted(() => ({
   answers: [] as unknown[],
+  reads: [] as unknown[],
   starts: [] as Record<string, unknown>[],
 }));
 
@@ -36,16 +41,22 @@ function stubGenerationRoute() {
         if (!answer) throw new Error("no generation run answer queued");
         return Response.json(answer, { status: 202 });
       }
-      return Response.json({ run: null });
+      return Response.json({ run: generationRoute.reads.shift() ?? null });
     }),
   );
 }
 
-/** A rebuild of this dialog's Page that ended refused, as the run store reports it. */
+let runs = 0;
+
+/**
+ * A rebuild of this dialog's Page that ended refused, as the run store
+ * reports it: each a run of its own, as every start is.
+ */
 function refusedRebuild(refusal: CheckoutRemedyRefusal): GenRunSnapshot {
   const at = "2026-09-22T00:00:00.000Z";
+  runs += 1;
   return {
-    id: `run-${generationRoute.starts.length}`,
+    id: `run-${runs}`,
     projectPath: "/repo",
     phase: "error",
     agent: { id: "codex", model: null, effort: null },
@@ -60,10 +71,35 @@ function refusedRebuild(refusal: CheckoutRemedyRefusal): GenRunSnapshot {
 }
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-vi.mock("@/lib/wiki/refresh/page-refresh-client", () => ({
+vi.mock("@/lib/wiki/refresh/page-refresh-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/refresh/page-refresh-client")>()),
   runPageRefresh: refreshClient.runPageRefresh,
   runPageRevalidation: refreshClient.runPageRevalidation,
 }));
+
+/**
+ * The refresh client's answer to a body its route sends with `status`, read
+ * through the real decoder: a refusal answers its result beside `error`, a
+ * Checkout refusal under `refusal` too.
+ */
+function answer(status: number, body: Record<string, unknown>): RefusableResult<unknown> {
+  return withCheckoutRefusal(
+    status === 200 ? { ok: true, data: body } : { ok: false, error: String(body.error), status, body },
+  );
+}
+
+const ok = (body: Record<string, unknown>) => answer(200, body);
+
+/** A refresh's or Revalidation's Checkout refusal, as its route answers it. */
+function refusedBy(refusal: CheckoutRemedyRefusal): RefusableResult<unknown> {
+  return answer(409, {
+    status: "needs-checkout-remedy",
+    slug: "auth",
+    ...refusal,
+    error: refusal.message,
+    refusal,
+  });
+}
 // The dialog's Agent and generation hooks talk to API routes; these cases only
 // read what its Code freshness panel says about the Freshness anchor.
 vi.mock("./use-agents", async (importOriginal) => {
@@ -83,6 +119,7 @@ import { stubVerdict } from "@/test/stub-verdict";
 
 beforeEach(() => {
   generationRoute.answers.length = 0;
+  generationRoute.reads.length = 0;
   generationRoute.starts.length = 0;
   stubGenerationRoute();
 });
@@ -286,12 +323,15 @@ describe("RegenerateModal actions", () => {
     const message =
       "src/auth.ts has uncommitted changes under a stale citation, so a refresh would " +
       "describe code the anchor commit does not contain (ADR-0039).";
-    refreshClient.runPageRefresh.mockResolvedValue({
-      status: "needs-clean-source",
-      slug: "auth",
-      paths: ["src/auth.ts"],
-      message,
-    });
+    refreshClient.runPageRefresh.mockResolvedValue(
+      answer(409, {
+        status: "needs-clean-source",
+        slug: "auth",
+        paths: ["src/auth.ts"],
+        message,
+        error: message,
+      }),
+    );
     renderModal({ ...changed, recommended: "refresh" });
 
     await userEvent
@@ -407,40 +447,36 @@ describe("RegenerateModal under a Checkout remedy", () => {
 });
 
 /**
- * Every Revalidation failure reads as itself. The chain this replaced ended in
- * "was not found", so any status it did not name told the reader their Page
- * was missing.
+ * Every Revalidation failure reads in the server's one wording
+ * (`revalidationOutcome`), whatever its status, and a request that never
+ * reached the server in the transport's: never as a missing Page.
  */
 describe("RegenerateModal Revalidation failures", () => {
-  const cases: Array<[RevalidationFailure, string]> = [
-    [{ status: "forbidden" }, REVALIDATION_FORBIDDEN],
-    [{ status: "busy" }, "Another wiki write is in progress. Try again shortly."],
+  const cases: Array<[string, RefusableResult<unknown>, string]> = [
+    ["a forbidden authority", answer(403, { status: "forbidden", error: REVALIDATION_FORBIDDEN }), REVALIDATION_FORBIDDEN],
     [
-      { status: "conflict", target: "source", message: "src/auth.ts changed while reading." },
-      "src/auth.ts changed while reading.",
+      "a held lock",
+      answer(409, { status: "busy", error: "Another wiki write is in progress. Try again shortly." }),
+      "Another wiki write is in progress. Try again shortly.",
     ],
-    [{ status: "invalid", errors: ["bad id", "bad hash"] }, "bad id; bad hash"],
-    [{ status: "not-found", slug: "auth" }, 'Page "auth" was not found.'],
-    [{ status: "transport-error", message: "Request failed (502)" }, "Request failed (502)"],
+    ["a status this client does not know", answer(429, { status: "rate-limited", error: "Slow down." }), "Slow down."],
+    [
+      "a request that never reached the server",
+      { ok: false, error: "Failed to fetch", refusal: null },
+      "Failed to fetch",
+    ],
   ];
 
-  it.each(cases)("words %j in its own terms", async (result, message) => {
+  it.each(cases)("shows %s in its own words", async (_, result, message) => {
     refreshClient.runPageRevalidation.mockResolvedValue(result);
     renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
 
     expect(await screen.findByText(message)).toBeVisible();
-  });
-
-  it("never reads a status it does not know as a missing Page", async () => {
-    refreshClient.runPageRevalidation.mockResolvedValue({ status: "rate-limited" });
-    renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
-
-    await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
-
-    expect(await screen.findByText("Revalidation did not complete (rate-limited).")).toBeVisible();
     expect(screen.queryByText(/was not found/)).toBeNull();
+    // Not a Checkout refusal, so another action may still be tried.
+    expect(screen.getByRole("button", { name: "Try another action" })).toBeEnabled();
   });
 });
 
@@ -503,15 +539,17 @@ describe("RegenerateModal under fetch then confirm", () => {
 
   it("confirms a Revalidation with the refusal's values and readAt exactly, and answers a second refusal with its new readAt", async () => {
     refreshClient.runPageRevalidation
-      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
-      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...second })
-      .mockResolvedValueOnce({
-        status: "revalidated",
-        slug: "auth",
-        url: "/wiki/auth",
-        verifiedAtSha: "784ade4f0a1b",
-        sourceClean: true,
-      });
+      .mockResolvedValueOnce(refusedBy(first))
+      .mockResolvedValueOnce(refusedBy(second))
+      .mockResolvedValueOnce(
+        ok({
+          status: "revalidated",
+          slug: "auth",
+          url: "/wiki/auth",
+          verifiedAtSha: "784ade4f0a1b",
+          sourceClean: true,
+        }),
+      );
     renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
     const user = userEvent.setup();
 
@@ -540,8 +578,8 @@ describe("RegenerateModal under fetch then confirm", () => {
 
   it("confirms a refresh through the refresh route with the refusal's values and readAt", async () => {
     refreshClient.runPageRefresh
-      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
-      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...second });
+      .mockResolvedValueOnce(refusedBy(first))
+      .mockResolvedValueOnce(refusedBy(second));
     renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"] });
     const user = userEvent.setup();
 
@@ -568,20 +606,24 @@ describe("RegenerateModal under fetch then confirm", () => {
     // for; sent without it, it would be refused on the same values with a new
     // read time, asking the human to fetch a second time for one attestation.
     refreshClient.runPageRefresh
-      .mockResolvedValueOnce({ status: "needs-checkout-remedy", slug: "auth", ...first })
-      .mockResolvedValueOnce({
-        status: "revalidation-required",
+      .mockResolvedValueOnce(refusedBy(first))
+      .mockResolvedValueOnce(
+        ok({
+          status: "revalidation-required",
+          slug: "auth",
+          attempts: 1,
+          summary: "The Page still explains the changed code.",
+        }),
+      );
+    refreshClient.runPageRevalidation.mockResolvedValue(
+      ok({
+        status: "revalidated",
         slug: "auth",
-        attempts: 1,
-        summary: "The Page still explains the changed code.",
-      });
-    refreshClient.runPageRevalidation.mockResolvedValue({
-      status: "revalidated",
-      slug: "auth",
-      url: "/wiki/auth",
-      verifiedAtSha: "784ade4f0a1b",
-      sourceClean: true,
-    });
+        url: "/wiki/auth",
+        verifiedAtSha: "784ade4f0a1b",
+        sourceClean: true,
+      }),
+    );
     renderModal({ ...open, humanOnly: ["refresh", "regenerate", "revalidate"] });
     const user = userEvent.setup();
 
@@ -600,18 +642,22 @@ describe("RegenerateModal under fetch then confirm", () => {
   });
 
   it("sends no confirmation with the Revalidation confirming an unconfirmed refresh's review", async () => {
-    refreshClient.runPageRefresh.mockResolvedValueOnce({
-      status: "revalidation-required",
-      slug: "auth",
-      attempts: 1,
-    });
-    refreshClient.runPageRevalidation.mockResolvedValue({
-      status: "revalidated",
-      slug: "auth",
-      url: "/wiki/auth",
-      verifiedAtSha: "784ade4f0a1b",
-      sourceClean: true,
-    });
+    refreshClient.runPageRefresh.mockResolvedValueOnce(
+      ok({
+        status: "revalidation-required",
+        slug: "auth",
+        attempts: 1,
+      }),
+    );
+    refreshClient.runPageRevalidation.mockResolvedValue(
+      ok({
+        status: "revalidated",
+        slug: "auth",
+        url: "/wiki/auth",
+        verifiedAtSha: "784ade4f0a1b",
+        sourceClean: true,
+      }),
+    );
     renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "cccc333", recommended: "refresh" });
     const user = userEvent.setup();
 
@@ -625,11 +671,7 @@ describe("RegenerateModal under fetch then confirm", () => {
 
   it("words a confirmation for one missing value in the singular", async () => {
     const one: CheckoutRemedyRefusal = { ...first, values: ["F00DFEED0000"] };
-    refreshClient.runPageRevalidation.mockResolvedValueOnce({
-      status: "needs-checkout-remedy",
-      slug: "auth",
-      ...one,
-    });
+    refreshClient.runPageRevalidation.mockResolvedValueOnce(refusedBy(one));
     renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
@@ -671,19 +713,44 @@ describe("RegenerateModal under fetch then confirm", () => {
     });
   });
 
+  it("asks for the confirmation when a rebuild it reattached to ends refused", async () => {
+    // The rebuild was started before the reader last left this Page; the
+    // dialog follows it, and answers its refusal as it answers its own.
+    const refused = refusedRebuild(first);
+    generationRoute.reads.push(
+      { ...refused, phase: "running", error: null, progress: { ...INITIAL_GEN_PROGRESS, phase: "agent-running" } },
+      refused,
+    );
+    generationRoute.answers.push(refusedRebuild(second));
+    renderModal({ ...open, humanOnly: ["regenerate", "revalidate"] });
+
+    const region = await screen.findByRole(
+      "region",
+      { name: "Missing-evidence confirmation" },
+      { timeout: 3_000 },
+    );
+    expect(within(region).getByText(first.message)).toBeVisible();
+
+    await userEvent.setup().click(screen.getByRole("button", { name: confirmLabel }));
+    expect(generationRoute.starts[0]).toMatchObject({
+      overwriteSlug: "auth",
+      confirmation: { shas: values, readAt: first.readAt },
+    });
+  });
+
   it("offers no confirmation for a checkout-behind refusal, only its instruction", async () => {
     const message =
       "This Page holds evidence newer than 0123456789ab, the commit this write would stamp " +
       "(c0ffee1). Pull main in the code repository before any write on this Page. Nothing was written.";
-    refreshClient.runPageRevalidation.mockResolvedValue({
-      status: "needs-checkout-remedy",
-      slug: "auth",
-      code: "checkout-behind",
-      remedy: "pull",
-      values: ["c0ffee1"],
-      readAt: null,
-      message,
-    });
+    refreshClient.runPageRevalidation.mockResolvedValue(
+      refusedBy({
+        code: "checkout-behind",
+        remedy: "pull",
+        values: ["c0ffee1"],
+        readAt: null,
+        message,
+      }),
+    );
     renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "aaaa111" });
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Content is still accurate" }));
@@ -700,15 +767,15 @@ describe("RegenerateModal under fetch then confirm", () => {
       "This clone is shallow, so CodeWiki cannot tell whether evidence this Page holds " +
       "(c0ffee1) is older than 0123456789ab. Fetch full history (git fetch --unshallow) in the " +
       "code repository before any write on this Page. Nothing was written.";
-    refreshClient.runPageRefresh.mockResolvedValue({
-      status: "needs-checkout-remedy",
-      slug: "auth",
-      code: "shallow-history",
-      remedy: "fetch-full-history",
-      values: ["c0ffee1"],
-      readAt: null,
-      message,
-    });
+    refreshClient.runPageRefresh.mockResolvedValue(
+      refusedBy({
+        code: "shallow-history",
+        remedy: "fetch-full-history",
+        values: ["c0ffee1"],
+        readAt: null,
+        message,
+      }),
+    );
     renderModal({ anchorSha: "aaaa111", revalidated: false, headSha: "cccc333", recommended: "refresh" });
 
     await userEvent.setup().click(screen.getByRole("button", { name: "Refresh affected content" }));

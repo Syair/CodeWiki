@@ -3,7 +3,6 @@ import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusa
 import {
   INITIAL_GEN_PROGRESS,
   genErrorMessage,
-  genEventRefusal,
   reduceGenEvent,
   type GenEvent,
 } from "./gen-events";
@@ -82,12 +81,12 @@ describe("reduceGenEvent", () => {
       },
     ]);
     expect(unknown).toMatchObject({ phase: "error", errorMessage: "m", refusal: null });
-    expect(genEventRefusal({ kind: "error", phase: "checkout", refusal: "pull" as never })).toBeNull();
+    expect(run([{ kind: "error", phase: "checkout", refusal: "pull" as never }]).refusal).toBeNull();
   });
 
   it("carries a wire refusal only when every field has its declared shape", () => {
     const refusalOf = (refusal: unknown) =>
-      genEventRefusal({ kind: "error", phase: "checkout", refusal: refusal as never });
+      run([{ kind: "error", phase: "checkout", refusal: refusal as never }]).refusal;
     const missing: CheckoutRemedyRefusal = {
       code: "evidence-missing",
       remedy: "fetch-then-confirm",

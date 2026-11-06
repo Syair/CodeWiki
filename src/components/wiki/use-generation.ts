@@ -44,6 +44,13 @@ export function useGeneration(options?: {
    * does not adopt a run started elsewhere.
    */
   attach?: (snapshot: GenRunSnapshot) => boolean;
+  /**
+   * Called with how every run this hook follows ended, whether this surface
+   * started it or reattached to it in flight, so a surface that answers an
+   * ending (a Checkout refusal's confirm step, ADR-0059) answers a reattached
+   * run's as it does its own.
+   */
+  onOutcome?: (outcome: GenOutcome) => void;
 }): {
   progress: GenProgress;
   running: boolean;
@@ -57,12 +64,25 @@ export function useGeneration(options?: {
   const [fallback, setFallback] = useState<GenProgress>(INITIAL_GEN_PROGRESS);
   /** Resolves the promise `run` handed out, once the run reaches terminal. */
   const settleRef = useRef<((outcome: GenOutcome) => void) | null>(null);
+  const onOutcomeRef = useRef(options?.onOutcome);
+  useEffect(() => {
+    onOutcomeRef.current = options?.onOutcome;
+  });
 
   const settle = useCallback((outcome: GenOutcome) => {
     const resolve = settleRef.current;
     settleRef.current = null;
     resolve?.(outcome);
   }, []);
+
+  /** A run ended: resolve the promise `run` handed out and tell the surface. */
+  const end = useCallback(
+    (outcome: GenOutcome) => {
+      settle(outcome);
+      onOutcomeRef.current?.(outcome);
+    },
+    [settle],
+  );
 
   const process = useProcessRun<GenRunSnapshot, GenRequest>({
     client: genRunClient,
@@ -71,11 +91,11 @@ export function useGeneration(options?: {
     // The snapshot→outcome fold is the whole feature-specific mapping.
     onTerminal: (snapshot) => {
       const outcome = genOutcomeFromSnapshot(snapshot);
-      if (outcome) settle(outcome);
+      if (outcome) end(outcome);
     },
     onLost: ({ message }) => {
       setFallback((p) => ({ ...p, phase: "error", errorMessage: message }));
-      settle({ ok: false, cancelled: false, message });
+      end({ ok: false, cancelled: false, message });
     },
   });
 
@@ -94,7 +114,9 @@ export function useGeneration(options?: {
           phase: "error",
           errorMessage: started.error,
         });
-        return { ok: false, cancelled: false, message: started.error };
+        const outcome: GenOutcome = { ok: false, cancelled: false, message: started.error };
+        onOutcomeRef.current?.(outcome);
+        return outcome;
       }
       setFallback(INITIAL_GEN_PROGRESS);
       const terminal = genOutcomeFromSnapshot(started.data);

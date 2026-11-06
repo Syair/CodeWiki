@@ -13,6 +13,7 @@ import {
 import type { GenProgress } from "@/lib/wiki/generation/gen-events";
 import { GEN_PHASE_LABEL } from "./vocab";
 import {
+  needsFullRepair,
   runPageRefresh,
   runPageRevalidation,
 } from "@/lib/wiki/refresh/page-refresh-client";
@@ -29,12 +30,10 @@ import {
 } from "@/lib/wiki/freshness/freshness-verdict";
 import { sameCommit } from "@/lib/wiki/freshness/freshness-summary";
 import { remedyNotice, type CheckoutRemedyNotice } from "@/lib/wiki/placement/placement-summary";
-import {
-  confirmationFor,
-  type CheckoutRemedyRefusal,
-  type MissingEvidenceConfirmation,
+import type {
+  CheckoutRemedyRefusal,
+  MissingEvidenceConfirmation,
 } from "@/lib/wiki/placement/checkout-refusal";
-import { refreshFailureMessage, revalidationFailureMessage } from "./refresh-failure";
 import { MissingEvidenceConfirmButton, MissingEvidenceStep } from "./missing-evidence-step";
 import { REPAIR_ACTION_LABEL } from "./vocab";
 import { useConfirmableAction } from "./use-confirmable-action";
@@ -92,6 +91,9 @@ type Props = {
 
 type LocalAction = "refresh" | "revalidate";
 
+/** Every action whose `evidence-missing` refusal a human may confirm here. */
+type ConfirmableAction = LocalAction | "regenerate";
+
 type LocalState =
   | { phase: "idle" }
   | { phase: "running"; action: LocalAction }
@@ -108,12 +110,6 @@ type LocalState =
    * which every other action here would meet too until the checkout moves.
    */
   | { phase: "error"; message: string; needsFullRepair: boolean; retryable: boolean };
-
-/** A refusal's own fields, without the result status and slug around them. */
-function refusalOf(result: CheckoutRemedyRefusal): CheckoutRemedyRefusal {
-  const { code, remedy, values, readAt, message } = result;
-  return { code, remedy, values, readAt, message };
-}
 
 /**
  * Per-Page freshness modal (ADR-0039). Localized Page refresh is the default
@@ -157,6 +153,10 @@ export function RegenerateModal({
   const [, startTransition] = useTransition();
   const choice = useAgents({ profile: "maintenance", enabled: open });
   const { selection, canRun: canRunAgent } = choice;
+  // The `evidence-missing` refusal a human answers next (ADR-0059), whichever
+  // action met it: a refresh's or Revalidation's from its answer, a rebuild's
+  // from how its generation run ended, reattached or not.
+  const confirmable = useConfirmableAction<ConfirmableAction>();
   const {
     progress,
     running: generationRunning,
@@ -170,11 +170,12 @@ export function RegenerateModal({
     attach: (snapshot) =>
       snapshot.target.overwriteSlug === slug &&
       (snapshot.phase === "running" || snapshot.phase === "cancelling"),
+    onOutcome: (outcome) => {
+      if (!outcome.ok && outcome.cancelled) return;
+      confirmable.settle("regenerate", outcome.ok ? null : outcome.refusal);
+    },
   });
   const [local, setLocal] = useState<LocalState>({ phase: "idle" });
-  // The `evidence-missing` refusal of a refresh or Revalidation a human
-  // answers next (ADR-0059); a rebuild's is read off the generation run.
-  const confirmable = useConfirmableAction<LocalAction>();
   const abortRef = useRef<AbortController | null>(null);
 
   const localRunning = local.phase === "running";
@@ -216,27 +217,33 @@ export function RegenerateModal({
       abort.signal,
     );
     abortRef.current = null;
-    if (confirmable.settle("refresh", result.status === "needs-checkout-remedy" ? refusalOf(result) : null)) {
-      setLocal({ phase: "idle" });
-    } else if (result.status === "updated") {
+    if (!result.ok) {
+      if (confirmable.settle("refresh", result.refusal)) {
+        setLocal({ phase: "idle" });
+      } else {
+        setLocal({
+          phase: "error",
+          message: result.error,
+          needsFullRepair: needsFullRepair(result),
+          retryable: result.refusal === null,
+        });
+      }
+      return;
+    }
+    confirmable.settle("refresh", null);
+    const answer = result.data;
+    if (answer.status === "updated") {
       setLocal({
         phase: "done",
-        message: `Refreshed ${result.editsApplied} localized edit${result.editsApplied === 1 ? "" : "s"} in ${result.attempts} attempt${result.attempts === 1 ? "" : "s"}.`,
-      });
-    } else if (result.status === "revalidation-required") {
-      setLocal({
-        phase: "review",
-        summary:
-          result.summary ||
-          "The refresh Agent believes the existing Page remains accurate.",
-        confirmation: confirmation ?? null,
+        message: `Refreshed ${answer.editsApplied} localized edit${answer.editsApplied === 1 ? "" : "s"} in ${answer.attempts} attempt${answer.attempts === 1 ? "" : "s"}.`,
       });
     } else {
       setLocal({
-        phase: "error",
-        message: refreshFailureMessage(result),
-        needsFullRepair: result.status === "needs-full-repair",
-        retryable: result.status !== "needs-checkout-remedy",
+        phase: "review",
+        summary:
+          answer.summary ||
+          "The refresh Agent believes the existing Page remains accurate.",
+        confirmation: confirmation ?? null,
       });
     }
   };
@@ -248,28 +255,33 @@ export function RegenerateModal({
     setLocal({ phase: "running", action: "revalidate" });
     const result = await runPageRevalidation(slug, abort.signal, confirmation);
     abortRef.current = null;
-    if (
-      confirmable.settle("revalidate", result.status === "needs-checkout-remedy" ? refusalOf(result) : null)
-    ) {
-      setLocal({ phase: "idle" });
-    } else if (result.status === "revalidated") {
-      setLocal({
-        phase: "done",
-        message: `Revalidated at ${result.verifiedAtSha}${result.sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
-      });
-    } else {
-      setLocal({
-        phase: "error",
-        message: revalidationFailureMessage(result),
-        needsFullRepair: false,
-        retryable: result.status !== "needs-checkout-remedy",
-      });
+    if (!result.ok) {
+      if (confirmable.settle("revalidate", result.refusal)) {
+        setLocal({ phase: "idle" });
+      } else {
+        setLocal({
+          phase: "error",
+          message: result.error,
+          needsFullRepair: false,
+          retryable: result.refusal === null,
+        });
+      }
+      return;
     }
+    confirmable.settle("revalidate", null);
+    const { verifiedAtSha, sourceClean } = result.data;
+    setLocal({
+      phase: "done",
+      message: `Revalidated at ${verifiedAtSha}${sourceClean ? " from a committed-clean source snapshot" : " using current source hashes"}.`,
+    });
   };
 
   const rebuild = (confirmation?: MissingEvidenceConfirmation) => {
     if (running || !canRunAgent) return;
     setLocal({ phase: "idle" });
+    // The run that answers a rebuild's step replaces it on screen with its
+    // progress; how that run ends settles the step again.
+    confirmable.settle("regenerate", null);
     void runGeneration({
       agent: selection,
       overwriteSlug: slug,
@@ -292,20 +304,13 @@ export function RegenerateModal({
     progress.phase !== "error";
   const generationDone = progress.phase === "done";
   const generationError = progress.phase === "error";
-  // The refusal a human answers next, whichever action met it: a local one's
-  // from its result, a rebuild's from the generation run's progress. A second
-  // refusal replaces the first, read time and all.
-  const rebuildRefusal =
-    generationError && progress.refusal && confirmationFor(progress.refusal)
-      ? progress.refusal
-      : null;
-  const [localPending] = [...confirmable.pending];
-  const pending: { action: LocalAction | "regenerate"; refusal: CheckoutRemedyRefusal } | null =
-    rebuildRefusal
-      ? { action: "regenerate", refusal: rebuildRefusal }
-      : localPending
-        ? { action: localPending[0], refusal: localPending[1] }
-        : null;
+  // The refusal a human answers next. Every action here waits while one is
+  // pending, so at most one is; a second refusal replaces the first, read
+  // time and all.
+  const [waiting] = [...confirmable.pending];
+  const pending: { action: ConfirmableAction; refusal: CheckoutRemedyRefusal } | null = waiting
+    ? { action: waiting[0], refusal: waiting[1] }
+    : null;
   const showingConfirm = local.phase === "idle" && !generationActive && pending === null;
   // One commit however each side abbreviates it: HEAD arrives at the basis
   // label's length, an anchor at whatever length it was stamped.
@@ -332,14 +337,12 @@ export function RegenerateModal({
 
   const confirm = () => {
     if (!pending) return;
-    if (pending.action === "regenerate") {
-      const confirmation = confirmationFor(pending.refusal);
-      if (confirmation) rebuild(confirmation);
-      return;
-    }
-    confirmable.confirm(pending.action, (confirmation) =>
-      void (pending.action === "refresh" ? refresh(confirmation) : revalidate(confirmation)),
-    );
+    const send: Record<ConfirmableAction, (confirmation: MissingEvidenceConfirmation) => void> = {
+      refresh: (confirmation) => void refresh(confirmation),
+      revalidate: (confirmation) => void revalidate(confirmation),
+      regenerate: rebuild,
+    };
+    confirmable.confirm(pending.action, send[pending.action]);
   };
 
   const footerStatus = footerStatusFor({

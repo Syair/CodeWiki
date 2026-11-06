@@ -17,7 +17,10 @@
 import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import type { Outcome } from "@/lib/outcome";
 import { REVALIDATION_FORBIDDEN } from "@/lib/wiki/publication/caller-authority";
-import type { CheckoutRemedyRefusal } from "@/lib/wiki/placement/checkout-refusal";
+import {
+  checkoutRefusalFields,
+  type CheckoutRemedyRefusal,
+} from "@/lib/wiki/placement/checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
 
 /** The one wording of a write refused for another holding the wiki's lock. */
@@ -123,8 +126,17 @@ export function revalidationFailureMessage(
   }
 }
 
-/** What a write's result means for whoever asked: its class and its one wording. */
-export type WriteOutcome = { outcome: Outcome; message: string };
+/**
+ * What a write's result means for whoever asked: its class, its one wording,
+ * and, when the checkout refused it (ADR-0059), the refusal itself, which a
+ * transport carries under its one key (`RefusalCarrier`) so a surface acts on
+ * it without parsing words.
+ */
+export type WriteOutcome = {
+  outcome: Outcome;
+  message: string;
+  refusal?: CheckoutRemedyRefusal;
+};
 
 /**
  * A refresh result's outcome class and wording. Both answers that wrote or
@@ -151,9 +163,14 @@ export function refreshOutcome(result: RefreshPageResult, confirmHint?: string):
       return { outcome: "not-found", message: refreshFailureMessage(result) };
     case "busy":
       return { outcome: "busy", message: refreshFailureMessage(result) };
+    case "needs-checkout-remedy":
+      return {
+        outcome: "conflict",
+        message: refreshFailureMessage(result, confirmHint),
+        refusal: checkoutRefusalFields(result),
+      };
     case "conflict":
     case "needs-clean-source":
-    case "needs-checkout-remedy":
     case "needs-full-repair":
     case "invalid":
     case "cancelled":
@@ -191,9 +208,14 @@ export function revalidationOutcome(
       return { outcome: "not-found", message: revalidationFailureMessage(result) };
     case "busy":
       return { outcome: "busy", message: revalidationFailureMessage(result) };
+    case "needs-checkout-remedy":
+      return {
+        outcome: "conflict",
+        message: revalidationFailureMessage(result, confirmHint),
+        refusal: checkoutRefusalFields(result),
+      };
     case "conflict":
     case "invalid":
-    case "needs-checkout-remedy":
       return { outcome: "conflict", message: revalidationFailureMessage(result, confirmHint) };
     default: {
       const unhandled: never = result;

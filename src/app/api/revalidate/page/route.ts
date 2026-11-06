@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { handle, outcomeResponse, parseBody } from "@/app/api/http-errors";
+import { CONFIRM_FROM_THE_PAGE } from "@/lib/wiki/placement/checkout-refusal";
 import { requireProjectTarget } from "@/app/api/preamble";
 import { revalidatePageOp } from "@/lib/wiki/operations/operations";
 import { revalidationOutcome } from "@/lib/wiki/refresh/refresh-failure";
@@ -29,6 +30,8 @@ export async function POST(req: Request) {
       authority: "human",
       ...(confirmation ? { confirmation } : {}),
     });
-    return outcomeResponse(result, revalidationOutcome(result));
+    // The web app's human confirms missing evidence in the Page's freshness
+    // dialog, the one surface that calls this route (ADR-0059).
+    return outcomeResponse(result, revalidationOutcome(result, CONFIRM_FROM_THE_PAGE));
   });
 }

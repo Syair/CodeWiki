@@ -145,8 +145,6 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
     const values = ["F00DFEED0000", "c0ffee1"];
     const readAt = 1_790_000_000_000;
     const refusal = {
-      status: "needs-checkout-remedy",
-      slug: "auth",
       code: "evidence-missing",
       remedy: "fetch-then-confirm",
       values,
@@ -161,18 +159,32 @@ describe("RegenerateModal confirming missing evidence through the Revalidation r
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
         posts.push({ url, body: String(init?.body) });
-        const answer =
+        // A refusal answers 409, the result beside `error` and the refusal
+        // under `refusal`, as the route's `outcomeResponse` sends it.
+        const [status, answer] =
           posts.length === 1
-            ? refusal
-            : {
-                status: "revalidated",
-                slug: "auth",
-                url: "/wiki/auth",
-                verifiedAtSha: "784ade4f0a1b",
-                sourceClean: true,
-              };
+            ? [
+                409,
+                {
+                  status: "needs-checkout-remedy",
+                  slug: "auth",
+                  ...refusal,
+                  error: refusal.message,
+                  refusal,
+                },
+              ]
+            : [
+                200,
+                {
+                  status: "revalidated",
+                  slug: "auth",
+                  url: "/wiki/auth",
+                  verifiedAtSha: "784ade4f0a1b",
+                  sourceClean: true,
+                },
+              ];
         return new Response(JSON.stringify(answer), {
-          status: 200,
+          status,
           headers: { "Content-Type": "application/json" },
         });
       }),
