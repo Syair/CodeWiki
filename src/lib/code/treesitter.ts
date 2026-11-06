@@ -20,10 +20,9 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoAsync } from "@/lib/util/memo";
 import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM } from "./grammars.mjs";
-import { sourceExtension } from "./extensions";
+import { sourceExtension, type LangId } from "./extensions";
 
-/** A language CodeWiki parses: one key of the grammar manifest. */
-export type LangId = keyof typeof GRAMMAR_WASM;
+export type { LangId };
 
 /** Map a file path to the grammar that parses it, or null if unsupported. */
 export function langForPath(path: string): LangId | null {

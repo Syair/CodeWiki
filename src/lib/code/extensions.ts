@@ -11,7 +11,10 @@
  * extensions in the order listed (TypeScript's own target order for JS).
  */
 
-import type { LangId } from "./treesitter";
+import type { GRAMMAR_WASM } from "./grammars.mjs";
+
+/** A language CodeWiki parses: one key of the grammar manifest. */
+export type LangId = keyof typeof GRAMMAR_WASM;
 
 export type SourceExtension = {
   /** The grammar that parses it; absent = openable and citable by line, never parsed. */
