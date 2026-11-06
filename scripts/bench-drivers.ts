@@ -38,7 +38,7 @@ import { checkDriftForPaths } from "@/lib/drift/affected";
 import type { ImpactPlan, ImpactPolicy } from "@/lib/drift/impact";
 import { planBetween } from "@/lib/drift/impact-io";
 import { createSystemGit, type GitPort } from "@/lib/git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { runAskTurn, type AskRoutingOptions } from "@/lib/wiki/ask";
 import { FROZEN_ASK_CONFIGURATION, isFrozenAskConfiguration } from "@/lib/wiki/ask-routing";
 import type { AskEvidenceOptions } from "@/lib/evidence/ask-evidence";

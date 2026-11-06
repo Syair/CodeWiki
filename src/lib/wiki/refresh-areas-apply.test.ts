@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { stampingGit } from "@/test/stamping-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import * as publication from "./publication";
 import { readPage } from "./read";
 import { WIKI_DIR } from "./layout";

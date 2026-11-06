@@ -12,7 +12,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { CODEWIKI_PAGE_COMPLETE } from "./page-completeness";
 import { generatePage, type GenEvent } from "./generate-page";
 import { regeneratePage } from "./regenerate-page";

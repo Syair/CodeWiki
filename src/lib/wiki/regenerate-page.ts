@@ -16,7 +16,7 @@
  * Re-parenting belongs to Consolidation, not to a content rewrite.
  */
 
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { salvageIdentity } from "@/lib/wiki/format-health";
 import { withWikiWrite } from "@/lib/wiki/write-lock";
 import { isValidSlug, readPage } from "@/lib/wiki/read";

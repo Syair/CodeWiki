@@ -1,3 +1,4 @@
+import { shapeView } from "./page/body-view";
 import type { ValidationResult } from "./validate";
 
 /**
@@ -29,25 +30,6 @@ export const MAX_PARAGRAPH_CHARS = 700;
  * "no sectioning whatsoever" case without a separate rule.
  */
 export const MAX_UNSECTIONED_CHARS = 1600;
-
-function stripFrontmatter(source: string): string {
-  if (!source.startsWith("---")) return source;
-  const end = source.indexOf("\n---", 3);
-  if (end === -1) return source;
-  const after = source.indexOf("\n", end + 4);
-  return after === -1 ? "" : source.slice(after + 1);
-}
-
-/**
- * The prose-only view. Code fences and inline spans collapse to placeholders
- * (a long code sample is not a wall of text), and headings survive because
- * they are the delimiters the second rule counts between.
- */
-function structureView(source: string): string {
-  return stripFrontmatter(source)
-    .replace(/```[\s\S]*?```/g, "\n[code block]\n")
-    .replace(/`[^`\n]*`/g, "inline code");
-}
 
 /**
  * Split a block into paragraphs of running prose, dropping everything a
@@ -84,7 +66,10 @@ function firstWords(text: string, count = 8): string {
  * error it can't act on.
  */
 export function validatePageStructure(source: string): ValidationResult {
-  const body = structureView(source);
+  // Code fences and inline spans collapse to placeholders (a long code sample
+  // is not a wall of text), and headings survive as the delimiters the second
+  // rule counts between.
+  const body = shapeView(source);
   const errors: string[] = [];
 
   for (const paragraph of proseParagraphs(body)) {

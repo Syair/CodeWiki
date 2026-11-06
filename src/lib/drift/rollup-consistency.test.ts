@@ -22,7 +22,7 @@ import { readPage } from "@/lib/wiki/read";
 import { driftDashboardPages } from "@/lib/wiki/drift-payload";
 import { summarizeWikiFreshness } from "@/lib/wiki/freshness-summary";
 import { DEFAULT_FRESHNESS_THRESHOLDS } from "@/lib/wiki/policy";
-import { splitPage } from "./frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { captureReferenceHashes } from "./capture";
 import { checkDriftForPaths } from "./affected";
 import { checkAllPagesDetailed, checkPageDrift } from "./check";

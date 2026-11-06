@@ -36,7 +36,7 @@ import { systemGit, type GitAnswer, type GitPort } from "@/lib/git";
 // `repair`, which imports this module — a runtime cycle that only held because
 // nothing on it is called at module evaluation (found by get_code_graph).
 import { captureReferenceHashes, captureReferenceHashesStrict } from "@/lib/drift/capture";
-import { joinPage, splitPageRaw } from "@/lib/drift/frontmatter";
+import { joinPage, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { belowRoot, CASE_INSENSITIVE_FS, normalizedRoots, toPosixPath } from "@/lib/util/path";
 import {
   mayFoldUpdateExisting,

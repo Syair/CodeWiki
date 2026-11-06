@@ -5,7 +5,7 @@
  */
 
 import { parseConfirmation } from "@/app/api/confirmation";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { HttpError, parseJson } from "@/app/api/http-errors";
 import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
 import type { Agent } from "@/lib/agents/agent";

@@ -8,8 +8,9 @@ import * as wikiPages from "./wiki-pages";
 import * as routingMap from "./routing-map";
 import { readPage } from "./read";
 import { WIKI_DIR } from "./layout";
-import { splitPage } from "@/lib/drift/frontmatter";
-import { forestNodes, loadRoutingMap, referencePaths } from "./routing-map";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { forestNodes, referencePaths } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { validateForest } from "./categories";
 import { _setAfterLockAcquireForTests } from "./write-lock";
 import { scratchDir } from "@/test/scratch-dir";
@@ -124,7 +125,7 @@ describe("applyMerge", () => {
     ]);
 
     // map rebuilt without the dissolved page
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_C", "ID_K", "ID_O"]);
     expect(map!.byFile["src/auth/session.ts"]).toEqual(["ID_K"]);
   });
@@ -187,7 +188,7 @@ describe("applyMerge — dissolving the survivor's own ancestor", () => {
     expect(child.frontmatter.parent).toBe("ID_G");
 
     // The forest still has a root, and the survivor's subtree is reachable.
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.filter((p) => p.parent === null).map((p) => p.id)).toEqual(["ID_G"]);
     expect(validateForest(forestNodes(map!))).toEqual([]);
   });
@@ -368,7 +369,7 @@ describe("applyReparent", () => {
     await applyReparent(join(dir, WIKI_DIR), { page: "ID_R", newParent: "ID_P" });
     const r = splitPage((await readPage("r", join(dir, WIKI_DIR)))!.source)!;
     expect(r.frontmatter.parent).toBe("ID_P");
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
   });
 
@@ -376,7 +377,7 @@ describe("applyReparent", () => {
     await applyReparent(join(dir, WIKI_DIR), { page: "ID_Q", newParent: "ID_R" });
     const q = splitPage((await readPage("q", join(dir, WIKI_DIR)))!.source)!;
     expect(q.frontmatter.parent).toBe("ID_R");
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.find((p) => p.id === "ID_Q")!.parent).toBe("ID_R");
   });
 
@@ -429,7 +430,7 @@ describe("applyConsolidation", () => {
     expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
     expect(res.failed).toEqual([]);
 
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.map((p) => p.id).sort()).toEqual(["ID_K", "ID_P", "ID_R"]);
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
   });
@@ -477,7 +478,7 @@ describe("applyConsolidation", () => {
     expect(res.failed[0].op).toBe("merge ID_K→ID_K");
     expect(res.reparented).toEqual([{ page: "ID_R", newParent: "ID_P" }]);
 
-    const map = await loadRoutingMap(join(dir, WIKI_DIR));
+    const map = await readCommittedRoutingMap(join(dir, WIKI_DIR));
     expect(map!.pages.find((p) => p.id === "ID_R")!.parent).toBe("ID_P");
   });
 

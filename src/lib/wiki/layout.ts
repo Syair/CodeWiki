@@ -21,8 +21,14 @@ export { ROUTING_MAP_FILE, WIKI_DIR };
 
 /** A Page's file extension: Pages are flat `<slug>.mdx` files (ADR-0004). */
 export const PAGE_FILE_EXTENSION = ".mdx";
+
+/** A Page's file name inside the wiki dir, as the Routing map records it. */
+export function pageFileName(slug: string): string {
+  return `${slug}${PAGE_FILE_EXTENSION}`;
+}
+
 export function pagePath(wikiDir: string, slug: string): string {
-  return join(wikiDir, `${slug}${PAGE_FILE_EXTENSION}`);
+  return join(wikiDir, pageFileName(slug));
 }
 
 /** The committed routing map (ADR-0013) — the derived index of the whole wiki. */

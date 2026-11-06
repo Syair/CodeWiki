@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Agent } from "@/lib/agents/agent";
+import type { GitPort } from "@/lib/git";
 import { surveyPath } from "./layout";
 import { buildCoverageGraph } from "./coverage";
 import {
@@ -46,8 +47,10 @@ export async function previewAreaRefresh(input: {
   target: WikiTarget;
   strategy: AreaRefreshStrategy;
   agent?: Agent;
+  /** The git port the graph is read through; commit must be given the same one. */
+  git?: GitPort;
 }): Promise<AreaRefreshPreview> {
-  const graph = await buildCoverageGraph(input.target);
+  const graph = await buildCoverageGraph(input.target, { git: input.git });
   const plan = buildAreaRefreshPlan(graph, input.strategy);
   let namedNewAreas: NamedNewArea[] = [];
 

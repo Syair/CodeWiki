@@ -43,7 +43,7 @@ import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
 import { categorizationOutcome, runCategorization } from "@/lib/wiki/categorize-run";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { deletePage } from "@/lib/wiki/write";
 import {
   buildRoutingMap,

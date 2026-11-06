@@ -14,9 +14,9 @@ import * as commit from "./commit";
 import { withStructuralChange } from "./commit";
 import { prepareStructural } from "./publication";
 import { PageRevisionConflict } from "./publication-errors";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { _setAfterLockAcquireForTests, withWikiWrite } from "./write-lock";
-import { loadRoutingMap } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { readPage } from "./read";
 import type { PageDoc } from "./wiki-pages";
 import { scratchDir } from "@/test/scratch-dir";
@@ -102,7 +102,7 @@ describe("withStructuralChange", () => {
     expect(map?.pages.map((entry) => entry.slug)).toEqual(["alpha"]);
     expect(await readPage("beta", wikiDir)).toBeNull();
     expect((await readFile(join(wikiDir, "alpha.mdx"), "utf8")).trim()).toContain("Rewritten.");
-    expect((await loadRoutingMap(wikiDir))?.pages).toHaveLength(1);
+    expect((await readCommittedRoutingMap(wikiDir))?.pages).toHaveLength(1);
     // A structural commit is a Publication write, so it keeps the git hygiene.
     expect(await readFile(join(wikiDir, ".gitignore"), "utf8")).toContain("/.cache/\n");
     expect(await readFile(join(wikiDir, ".gitattributes"), "utf8")).toContain("*.mdx text eol=lf\n");
@@ -118,7 +118,7 @@ describe("withStructuralChange", () => {
     expect(map).toBeNull();
     // No map was republished, so the derived cache stays absent rather than
     // being rewritten by an operation that changed nothing.
-    expect(await loadRoutingMap(wikiDir)).toBeNull();
+    expect(await readCommittedRoutingMap(wikiDir)).toBeNull();
   });
 
   it("leaves the corpus untouched when the body throws", async () => {

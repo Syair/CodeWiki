@@ -11,9 +11,8 @@
  * time — never authored here, so it cannot rot (ADR-0032).
  */
 
-import { joinPage } from "@/lib/drift/frontmatter";
-import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
-import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
+import { loadPageDocs, pageCorpusFingerprint, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { newPageId } from "@/lib/wiki/id";
 import { slugify } from "@/lib/wiki/slug";
 import { isValidSlug, listSlugs } from "@/lib/wiki/read";

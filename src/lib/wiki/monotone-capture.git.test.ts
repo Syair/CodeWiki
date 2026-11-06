@@ -28,7 +28,7 @@ import { mkdir, readdir, readFile, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { checkDriftForPaths } from "@/lib/drift/affected";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { proposeRepairsForPage } from "@/lib/drift/repair";
 import { sweepDrift } from "@/lib/drift/sweep";
 import { _clearSweepCache } from "@/lib/drift/sweep-cache";

@@ -4,7 +4,7 @@ import { join, relative } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { WIKI_DIR } from "./layout";
 import { writePage } from "./write";
 import * as writeModule from "./write";

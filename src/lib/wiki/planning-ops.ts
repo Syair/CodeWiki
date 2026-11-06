@@ -36,7 +36,7 @@
 
 import { resolveAgent as resolveAgentImpl, type ResolveAgentResult } from "@/lib/agents/resolve";
 import { processGlobal } from "@/lib/util/process-global";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { roleOf } from "./schema";
 import { readPage } from "./read";
 import { listPagesWithFrontmatter } from "./wiki-pages";

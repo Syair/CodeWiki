@@ -15,7 +15,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { GitPort } from "@/lib/git";
 import { stampingGit } from "@/test/stamping-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { buildRoutingMap } from "./routing-map";
 import type { CoverageGraph } from "./coverage";
 import { scratchDir } from "@/test/scratch-dir";
@@ -142,6 +142,29 @@ describe("committing a reviewed proposal", () => {
     });
 
     expect(coverage.buildCoverageGraph).toHaveBeenCalledTimes(1);
+  });
+
+  it("reads the token's graph through the git port the write is given", async () => {
+    const proposal = await previewAreaRefresh({
+      target: { cwd, wikiDir },
+      strategy: "assign",
+      git,
+    });
+    await commitAreaRefresh({
+      cwd,
+      wikiDir,
+      strategy: "assign",
+      token: proposal.token,
+      names: proposal.namedNewAreas,
+      git,
+    });
+
+    // Preview and commit both: a token judged under another port's view of
+    // the repository would not vouch for the write.
+    expect(coverage.buildCoverageGraph.mock.calls.map((call) => call[1])).toEqual([
+      { git },
+      { git },
+    ]);
   });
 });
 

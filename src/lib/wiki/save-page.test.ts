@@ -5,14 +5,15 @@ import { join, relative } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit } from "@/test/fake-git";
 import { stampingGit } from "@/test/stamping-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { capabilitySearchHits } from "./capability-search";
 import { computeCoverage } from "./coverage";
 import { _resetPlacementMemoForTests } from "./evidence-placement";
 import { _setAfterLockAcquireForTests } from "./write-lock";
 import { acquireCrossProcessLock, releaseCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { wikiWriteLockDir } from "./layout";
-import { buildRoutingMap, loadRoutingMap, type PageInput } from "./routing-map";
+import { buildRoutingMap, type PageInput } from "./routing-map";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
 import { checkDriftForPaths } from "@/lib/drift/affected";
 import { scratchDir } from "@/test/scratch-dir";
 import {
@@ -177,7 +178,7 @@ describe("savePage (create)", () => {
     expect(ref.kind === "symbol" && ref.body_hash).toMatch(/^[0-9a-f]{16}$/);
 
     // Routing map rebuilt with the new page.
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.pages.some((p) => p.id === outcome.page.id)).toBe(true);
   });
 
@@ -204,7 +205,7 @@ describe("savePage (create)", () => {
     const source = await readFile(join(wikiDir, "login-handling.mdx"), "utf8");
     expect(source).toContain('<Citation path="src/Session.ts" symbol="login" />');
     expect(splitPage(source)!.frontmatter.references[0].path).toBe("src/Session.ts");
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.byFile["src/Session.ts"]).toEqual([outcome.page.id]);
     const coverage = computeCoverage({ universe: ["src/Session.ts"], edges: [], map: map! });
     expect(coverage.totals.documented).toBe(1);
@@ -234,7 +235,7 @@ describe("savePage (create)", () => {
     const fm = splitPage(source)!.frontmatter;
     expect(fm.role).toBe("content");
 
-    const map = await loadRoutingMap(wikiDir);
+    const map = await readCommittedRoutingMap(wikiDir);
     expect(map?.pages[0]).toMatchObject({ role: "content", type: "overview" });
     const coverage = computeCoverage({
       universe: ["src/auth.ts"],

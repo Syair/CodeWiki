@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { type Agent, type AgentResult } from "@/lib/agents/agent";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
   DEFAULT_REFRESH_GROUP_CONCURRENCY,

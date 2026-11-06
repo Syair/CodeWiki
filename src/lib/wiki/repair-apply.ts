@@ -10,38 +10,20 @@
  */
 
 import type { GitPort } from "@/lib/git";
-import { toPosixPath } from "@/lib/util/path";
-import { ReferenceSchema, type Reference } from "@/lib/wiki/schema";
+import {
+  ReferenceSchema,
+  referenceAnchor,
+  sameReference,
+  type Reference,
+} from "@/lib/wiki/schema";
 import type { WikiTarget } from "@/lib/wiki/target";
-import { joinPage, splitPage } from "@/lib/drift/frontmatter";
+import { joinPage, splitPage } from "@/lib/wiki/page/frontmatter";
 import type { CallerAuthority } from "./caller-authority";
 import type { CheckoutRemedyRefusal, MissingEvidenceConfirmation } from "./checkout-refusal";
 import { readPage } from "./read";
 import { withWikiWriteOrBusy } from "./write-lock";
 import { prepare, publish } from "./publication";
 import { PageRevisionConflict, type PublicationRefusal } from "./publication-errors";
-
-/** Anchor-identity comparison — hashes deliberately excluded. */
-function sameAnchor(a: Reference, b: Reference): boolean {
-  if (a.kind !== b.kind || toPosixPath(a.path) !== toPosixPath(b.path)) return false;
-  if (a.kind === "symbol" && b.kind === "symbol") return a.symbol === b.symbol;
-  if (a.kind === "lines" && b.kind === "lines") {
-    return a.lines[0] === b.lines[0] && a.lines[1] === b.lines[1];
-  }
-  return true;
-}
-
-/** Drop all proposal/wire evidence before resolving the replacement. */
-function anchorOnly(ref: Reference): Reference {
-  switch (ref.kind) {
-    case "symbol":
-      return { kind: "symbol", path: ref.path, symbol: ref.symbol };
-    case "lines":
-      return { kind: "lines", path: ref.path, lines: ref.lines };
-    case "file":
-      return { kind: "file", path: ref.path };
-  }
-}
 
 /** Carry only evidence already persisted on the matched original anchor. */
 function carryPersistedEvidence(anchor: Reference, persisted: Reference): Reference {
@@ -199,7 +181,7 @@ export async function applyRepair(
       if (refIndex < 0 || refIndex >= refs.length) {
         return { kind: "mismatch", message: "Reference index is out of range." };
       }
-      if (!sameAnchor(refs[refIndex], original)) {
+      if (!sameReference(refs[refIndex], original)) {
         return {
           kind: "mismatch",
           message: "The page changed since this repair was proposed — re-check drift.",
@@ -219,7 +201,8 @@ export async function applyRepair(
         delete anchor[key];
       }
       const trustedReplacement = carryPersistedEvidence(
-        anchorOnly(parsed.data),
+        // Drop all proposal/wire evidence before resolving the replacement.
+        referenceAnchor(parsed.data),
         refs[refIndex],
       );
       Object.assign(anchor, trustedReplacement);

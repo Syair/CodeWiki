@@ -7,6 +7,8 @@
  * description.
  */
 
+import { replaceCode } from "./page/body-view";
+
 export const MAX_PAGE_PURPOSE_LENGTH = 280;
 
 export function normalizePagePurpose(value: string): string {
@@ -21,8 +23,9 @@ function atAGlancePurpose(body: string): string | null {
 }
 
 function firstProseSentence(body: string): string | null {
-  const cleaned = body
-    .replace(/```[\s\S]*?```/g, " ")
+  // Fences and JSX template literals are code; an inline span stays, and its
+  // backticks are stripped below so its words read as prose.
+  const cleaned = replaceCode(body, (region) => (region.kind === "inline" ? null : " "))
     .replace(/<[^>]+>/g, " ")
     .split(/\r?\n/)
     .filter((line) => !/^\s{0,3}#{1,6}\s+/.test(line))

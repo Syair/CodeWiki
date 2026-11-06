@@ -19,15 +19,21 @@
  * The key-touching mutations live here too (`setParent`, `setIdentity`,
  * `unionReferences`), so callers say what they mean instead of naming YAML keys
  * and re-learning the "mutate `data`, not `frontmatter`" rule at every site.
+ * So does the corpus's identity (`pageCorpusFingerprint`) and what is built on
+ * it — a fingerprint-bracketed snapshot and a per-corpus cache — so every
+ * derived index agrees on when a Page changed.
  *
  * React-free on purpose: the MCP server bundles modules that reach here, so the
  * `cache()`-wrapped variant lives in `wiki-index.ts`, not here.
  */
 
 import { createHash } from "node:crypto";
-import { splitPage } from "@/lib/drift/frontmatter";
+import { stat } from "node:fs/promises";
+import { resolve } from "node:path";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { mapBounded } from "@/lib/util/async";
-import { LruMap } from "@/lib/util/memo";
+import { LruMap, VersionedCache } from "@/lib/util/memo";
+import { pagePath } from "@/lib/wiki/layout";
 import {
   PAGE_TYPES,
   ReferenceSchema,
@@ -162,20 +168,101 @@ export function _clearPageParseCache(): void {
  */
 export async function loadWikiPages(wikiDir: string): Promise<LoadedPage[]> {
   const slugs = await listSlugs(wikiDir);
-  const raws = await mapBounded(slugs, READ_CONCURRENCY, (slug) => readPage(slug, wikiDir));
-  const out: LoadedPage[] = [];
-  for (const raw of raws) {
-    if (!raw) continue;
-    const split = parseRead(raw.source);
-    out.push({
-      slug: raw.slug,
-      source: raw.source,
-      frontmatter: split?.frontmatter ?? null,
-      body: split?.body ?? null,
-      id: split?.frontmatter.id ?? null,
-    });
-  }
-  return out;
+  const pages = await mapBounded(slugs, READ_CONCURRENCY, (slug) => loadWikiPage(slug, wikiDir));
+  return pages.filter((page): page is LoadedPage => page !== null);
+}
+
+/**
+ * One Page in the read view, or null when no readable file holds it: the
+ * single-Page form of {@link loadWikiPages}, sharing its parse memo and its
+ * "unparseable frontmatter reads as null" rule.
+ */
+export async function loadWikiPage(slug: string, wikiDir: string): Promise<LoadedPage | null> {
+  const raw = await readPage(slug, wikiDir);
+  if (!raw) return null;
+  const split = parseRead(raw.source);
+  return {
+    slug: raw.slug,
+    source: raw.source,
+    frontmatter: split?.frontmatter ?? null,
+    body: split?.body ?? null,
+    id: split?.frontmatter.id ?? null,
+  };
+}
+
+/** Bump when {@link pageCorpusFingerprint} would hash the same corpus differently. */
+const PAGE_CORPUS_FINGERPRINT_VERSION = 1;
+const FINGERPRINT_CONCURRENCY = 32;
+
+/**
+ * The corpus's identity from directory names and file metadata alone, without
+ * parsing a Page. A changed filename (create/remove/move), byte length, or
+ * nanosecond mtime moves it; `ctimeNs` closes the common same-size rewrite on
+ * filesystems whose mtime precision is coarser than a request interval. Every
+ * derived index (the Routing map's trust key, the search index, the body
+ * corpus, a planning snapshot) keys on it, so they agree on when a Page on
+ * disk changed.
+ */
+export async function pageCorpusFingerprint(wikiDir: string): Promise<string> {
+  const slugs = await listSlugs(wikiDir);
+  const stamps = await mapBounded(slugs, FINGERPRINT_CONCURRENCY, async (slug) => {
+    try {
+      const info = await stat(pagePath(wikiDir, slug), { bigint: true });
+      return `${slug}\0${info.size}\0${info.mtimeNs}\0${info.ctimeNs}`;
+    } catch {
+      // A file can disappear between readdir and stat. Keep the name in the
+      // identity; the next request's directory walk will remove it and move
+      // the key again, so no stale entry can be served indefinitely.
+      return `${slug}\0gone`;
+    }
+  });
+  const hash = createHash("sha1");
+  hash.update(String(PAGE_CORPUS_FINGERPRINT_VERSION)).update("\0").update(wikiDir);
+  for (const stamp of stamps) hash.update("\0").update(stamp);
+  return hash.digest("hex");
+}
+
+/**
+ * `load` bracketed by the corpus fingerprint: the fingerprint it read under
+ * when the corpus held still across the whole read, or null when a writer
+ * moved it meanwhile — a value that must not be vouched for under either.
+ */
+export async function readStableSnapshot<T>(
+  wikiDir: string,
+  load: () => Promise<T>,
+): Promise<{ value: T; fingerprint: string | null }> {
+  const before = await pageCorpusFingerprint(wikiDir);
+  const value = await load();
+  const after = await pageCorpusFingerprint(wikiDir);
+  return { value, fingerprint: before === after ? after : null };
+}
+
+/**
+ * A value derived from a wiki dir's Pages, kept per wiki dir for one corpus
+ * fingerprint and rebuilt when the Pages move (see {@link VersionedCache}).
+ * `version` replaces the fingerprint when the caller already holds a better
+ * identity (the bytes of a corpus it loaded); `versionOf` names the one a
+ * build actually read, when it re-read a newer corpus.
+ */
+export type CorpusCache<T> = {
+  load(
+    wikiDir: string,
+    build: (wikiDir: string) => Promise<T>,
+    opts?: { version?: string; versionOf?: (value: T) => string },
+  ): Promise<T>;
+  clear(): void;
+};
+
+export function createCorpusCache<T>(maxTargets: number): CorpusCache<T> {
+  const cache = new VersionedCache<T>(maxTargets);
+  return {
+    async load(wikiDir, build, opts) {
+      const target = resolve(wikiDir);
+      const version = opts?.version ?? (await pageCorpusFingerprint(target));
+      return cache.load(target, version, () => build(target), opts?.versionOf);
+    },
+    clear: () => cache.clear(),
+  };
 }
 
 /**

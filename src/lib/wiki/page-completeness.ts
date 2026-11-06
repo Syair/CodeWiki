@@ -1,22 +1,8 @@
+import { shapeView } from "./page/body-view";
 import type { ValidationResult } from "./validate";
 
 /** Transport-only proof that a spawned Agent reached its intended page end. */
 export const CODEWIKI_PAGE_COMPLETE = "CODEWIKI_PAGE_COMPLETE";
-
-function stripFrontmatter(source: string): string {
-  if (!source.startsWith("---")) return source;
-  const end = source.indexOf("\n---", 3);
-  if (end === -1) return source;
-  const after = source.indexOf("\n", end + 4);
-  return after === -1 ? "" : source.slice(after + 1);
-}
-
-/** Preserve structural artifacts while removing content that can imitate them. */
-function completionView(source: string): string {
-  return stripFrontmatter(source)
-    .replace(/```[\s\S]*?```/g, "\n[code block]\n")
-    .replace(/`[^`\n]*`/g, "inline code");
-}
 
 function heading(line: string): string | null {
   const match = /^(#{1,6})\s+(.+?)\s*$/.exec(line.trim());
@@ -29,7 +15,8 @@ function heading(line: string): string | null {
  * choice remains prompt guidance rather than a hard page-type schema.
  */
 export function validatePageCompleteness(source: string): ValidationResult {
-  const lines = completionView(source).split(/\r?\n/);
+  // Code is collapsed so it cannot imitate a heading or an ending.
+  const lines = shapeView(source).split(/\r?\n/);
   const errors: string[] = [];
 
   for (let i = 0; i < lines.length; i++) {

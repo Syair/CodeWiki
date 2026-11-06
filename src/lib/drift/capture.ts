@@ -17,7 +17,8 @@ import { langForPath } from "./treesitter";
 import { defaultSymbolResolver } from "./symbol-index";
 import { symbolAmbiguityGuidance } from "./symbol";
 import { contentHash } from "./hash";
-import { splitPage, joinPage } from "./frontmatter";
+import { splitPage, joinPage } from "@/lib/wiki/page/frontmatter";
+import { referenceUnitKey, symbolUnit } from "@/lib/wiki/schema";
 import { readProjectFile, sliceLines } from "./read-source";
 
 export type StrictCaptureResult =
@@ -114,12 +115,7 @@ async function capture(
     const raw = rawRefs[i] as RawEntry;
     // A Reference labels its failures by path alone for a whole-file Reference
     // and by anchor otherwise; a Capability is always symbol-anchored.
-    const label =
-      ref.kind === "symbol"
-        ? `${ref.path}#${ref.symbol}`
-        : ref.kind === "lines"
-          ? `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`
-          : ref.path;
+    const label = referenceUnitKey(ref);
     try {
       const text = await captureSource(cwd, ref.path, ref.path, errors);
       if (text === null) continue;
@@ -146,7 +142,7 @@ async function capture(
   for (let i = 0; i < caps.length; i++) {
     const cap = caps[i];
     const raw = rawCaps[i] as RawEntry;
-    const label = `${cap.path}#${cap.symbol}`;
+    const label = symbolUnit(cap.path, cap.symbol);
     try {
       const text = await captureSource(cwd, cap.path, label, errors);
       if (text === null) continue;

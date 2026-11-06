@@ -35,7 +35,7 @@
 
 import { join } from "node:path";
 import { pageEvidenceValues } from "@/lib/drift/baseline";
-import { splitPageRaw } from "@/lib/drift/frontmatter";
+import { frontmatterBlock, splitPageRaw } from "@/lib/wiki/page/frontmatter";
 import { mainCheckoutOf, systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { toPosixPath } from "@/lib/util/path";
 import { mayConfirmMissingEvidence, type CallerAuthority } from "./caller-authority";
@@ -161,14 +161,6 @@ function salvagedValues(block: string): string[] {
     }
   }
   return pageEvidenceValues({ generated_at_sha: generated, verified_at_sha: verified, references });
-}
-
-/** The frontmatter block between the fences, or null when the bytes have none. */
-function frontmatterBlock(source: string): string | null {
-  if (!source.startsWith("---")) return null;
-  const close = source.indexOf("\n---", 3);
-  if (close === -1) return null;
-  return source.slice(source.indexOf("\n") + 1, close);
 }
 
 /**

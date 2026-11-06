@@ -1,6 +1,13 @@
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { joinPage, requoteFrontmatter, splitPage } from "./frontmatter";
+import {
+  bodyAfterFrontmatter,
+  frontmatterBlock,
+  frontmatterBounds,
+  joinPage,
+  requoteFrontmatter,
+  splitPage,
+} from "./frontmatter";
 
 const VALID = `---
 title: Login flow
@@ -107,6 +114,33 @@ describe("coercible-scalar recovery (sci-notation shas)", () => {
     const out = joinPage(split.data, split.body);
     expect(out).toMatch(/generated_at_sha: ["']9e55896["']/);
     expect(splitPage(out)!.frontmatter.generated_at_sha).toBe("9e55896");
+  });
+
+  it("protects every string key the schema declares, not a hand-kept list", () => {
+    // `purpose` was missing from the old list: a numeric-looking one dropped the Page.
+    const split = splitPage(
+      "---\ntitle: T\ntype: flow\npurpose: 2024\ngenerated_at_sha: abc1234\n---\n\nBody.\n",
+    );
+    expect(split?.frontmatter.purpose).toBe("2024");
+  });
+});
+
+describe("frontmatterBounds", () => {
+  it("locates the YAML, the closing fence and the next line", () => {
+    const source = "---\ntitle: T\n---\n\nBody.\n";
+    const bounds = frontmatterBounds(source)!;
+    expect(source.slice(bounds.yamlStart, bounds.yamlEnd)).toBe("title: T");
+    expect(source.slice(bounds.fenceEnd)).toBe("\n\nBody.\n");
+    expect(source.slice(bounds.bodyStart)).toBe("\nBody.\n");
+    expect(frontmatterBlock(source)).toBe("title: T");
+    expect(bodyAfterFrontmatter(source)).toBe("\nBody.\n");
+  });
+
+  it("reads a source with no block, or an unclosed one, as all body", () => {
+    expect(frontmatterBounds("# Title\n")).toBeNull();
+    expect(frontmatterBounds("---\ntitle: T\n")).toBeNull();
+    expect(bodyAfterFrontmatter("# Title\n")).toBe("# Title\n");
+    expect(bodyAfterFrontmatter("---\ntitle: T\n---")).toBe("");
   });
 });
 

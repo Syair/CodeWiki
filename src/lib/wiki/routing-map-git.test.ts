@@ -23,12 +23,12 @@ import {
   citingPagesFor,
   loadOrBuildRoutingMap,
   loadOrBuildRoutingMapReadOnly,
-  loadRoutingMap,
   pageInputsFromDisk,
   serializeRoutingMap,
   writeRoutingMap,
 } from "./routing-map";
-import { pageCorpusFingerprint } from "./search-index";
+import { readCommittedRoutingMap } from "@/test/routing-map-file";
+import { pageCorpusFingerprint } from "./wiki-pages";
 import { CACHE_DIR_GITIGNORE, ensureWikiDirHygiene } from "./wiki-dir-hygiene";
 import { writePage } from "./write";
 
@@ -216,7 +216,7 @@ describe("two wiki PRs that cite the same file", () => {
 
     // The conflict rule: never hand-merge index.json. The Pages merged, so
     // rebuild from them — what the next write does until a CLI exists.
-    expect(await loadRoutingMap(repo)).toBeNull();
+    expect(await readCommittedRoutingMap(repo)).toBeNull();
     const rebuilt = await writeRoutingMap(repo);
     expect(rebuilt.byFile["src/schema.ts"]).toEqual(["ALPHA", "BETA"]);
     await gitOk(repo, "add", "index.json");
@@ -247,7 +247,7 @@ describe("two wiki PRs that each add a new Page", () => {
     expect(conflicted).toEqual(["index.json"]);
 
     // Resolved the same way: the Pages merged cleanly, so rebuild from them.
-    expect(await loadRoutingMap(repo)).toBeNull();
+    expect(await readCommittedRoutingMap(repo)).toBeNull();
     const rebuilt = await writeRoutingMap(repo);
     expect(rebuilt.pages.map((entry) => entry.slug)).toEqual(["alpha", "beta", "delta", "gamma"]);
     const bytes = await readFile(join(repo, "index.json"), "utf8");
@@ -274,7 +274,7 @@ describe("two wiki PRs that each add a new Page", () => {
     // The textual merge of two sorted maps is the map of the merged Pages.
     const committed = await readFile(join(repo, "index.json"), "utf8");
     expect(serializeRoutingMap(buildRoutingMap(await pageInputsFromDisk(repo)))).toBe(committed);
-    expect((await loadRoutingMap(repo))?.pages.map((entry) => entry.slug)).toEqual([
+    expect((await readCommittedRoutingMap(repo))?.pages.map((entry) => entry.slug)).toEqual([
       "alpha",
       "beta",
       "mu",

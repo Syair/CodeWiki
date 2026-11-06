@@ -24,12 +24,10 @@ import { systemGit, type GitPort } from "@/lib/git";
 import { createRepositoryPathResolver } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
-import { readPage } from "@/lib/wiki/read";
 import {
   loadOrBuildRoutingMapReadOnly,
   routingMapPageById,
 } from "@/lib/wiki/routing-map";
-import { splitPage } from "./frontmatter";
 import {
   checkAllPagesDetailed,
   checkAllPagesDetailedCached,
@@ -37,7 +35,7 @@ import {
 } from "./check";
 import type { SymbolResolver } from "./symbol-index";
 import type { WikiTarget } from "@/lib/wiki/target";
-import type { LoadedPage } from "@/lib/wiki/wiki-pages";
+import { loadWikiPage, type LoadedPage } from "@/lib/wiki/wiki-pages";
 
 /**
  * Which Pages a sweep covers. Closed on purpose: a fifth way to pick Pages is
@@ -249,24 +247,11 @@ async function readSelected(
       .filter((page): page is LoadedPage => page?.frontmatter != null);
   }
   const loaded = await Promise.all(
-    ordered.map(async (slug) => {
-      const raw = await readPage(slug, input.target.wikiDir);
-      if (!raw) return null;
-      const split = splitPage(raw.source);
-      // A Page whose fence doesn't parse cites nothing; the format-health sweep
-      // owns that failure mode, not drift.
-      if (!split) return null;
-      const page: LoadedPage = {
-        slug,
-        source: raw.source,
-        frontmatter: split.frontmatter,
-        body: split.body,
-        id: split.frontmatter.id ?? null,
-      };
-      return page;
-    }),
+    ordered.map((slug) => loadWikiPage(slug, input.target.wikiDir)),
   );
-  return loaded.filter((page): page is LoadedPage => page !== null);
+  // A Page whose fence doesn't parse cites nothing; the format-health sweep
+  // owns that failure mode, not drift.
+  return loaded.filter((page): page is LoadedPage => page?.frontmatter != null);
 }
 
 /**

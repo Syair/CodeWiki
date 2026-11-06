@@ -8,8 +8,7 @@
  */
 
 import type { Agent } from "@/lib/agents/agent";
-import { loadPageDocs, type PageDoc } from "@/lib/wiki/wiki-pages";
-import { pageCorpusFingerprint } from "@/lib/wiki/search-index";
+import { loadPageDocs, readStableSnapshot, type PageDoc } from "@/lib/wiki/wiki-pages";
 import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import {
   shouldCategorize,
@@ -60,13 +59,10 @@ async function loadPlanningCorpus(wikiDir: string): Promise<{
   docs: PageDoc[];
   corpusFingerprint?: string;
 }> {
-  const before = await pageCorpusFingerprint(wikiDir);
-  const docs = await loadPageDocs(wikiDir);
-  const after = await pageCorpusFingerprint(wikiDir);
-  return {
-    docs,
-    ...(before === after ? { corpusFingerprint: after } : {}),
-  };
+  const { value: docs, fingerprint } = await readStableSnapshot(wikiDir, () =>
+    loadPageDocs(wikiDir),
+  );
+  return { docs, ...(fingerprint ? { corpusFingerprint: fingerprint } : {}) };
 }
 
 function docRole(doc: LoadedDoc): Role {

@@ -2,7 +2,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { captureReferenceHashes, captureReferenceHashesStrict } from "./capture";
-import { splitPage } from "./frontmatter";
+import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
 import { scratchDir } from "@/test/scratch-dir";

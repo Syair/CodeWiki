@@ -16,22 +16,11 @@
  */
 
 import type { PageDriftDetail } from "@/lib/drift/check";
-import type { Reference } from "@/lib/wiki/schema";
+import { referenceAnchor } from "@/lib/wiki/schema";
 import { lagUnknown, type PageLag } from "./lag";
 import type { FreshnessThresholds } from "./policy";
 import { freshnessVerdict, type FreshnessVerdict } from "./freshness-verdict";
 import { UNPLACED } from "./placement-summary";
-
-/** Just the fields `refLabel` renders — drift evidence is not display data. */
-function displayRef(ref: Reference): Reference {
-  if (ref.kind === "symbol") {
-    return { kind: "symbol", path: ref.path, symbol: ref.symbol };
-  }
-  if (ref.kind === "lines") {
-    return { kind: "lines", path: ref.path, lines: ref.lines };
-  }
-  return { kind: "file", path: ref.path };
-}
 
 /**
  * One dashboard row: the narrowed drift detail plus the shared freshness
@@ -84,7 +73,8 @@ export function driftDashboardPages(
       .map((r) => ({
         status: r.status,
         reason: r.reason,
-        ref: displayRef(r.ref),
+        // Drift evidence is not display data.
+        ref: referenceAnchor(r.ref),
         ...(r.notCompared ? { notCompared: r.notCompared } : {}),
       })),
   }));

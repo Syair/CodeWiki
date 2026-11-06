@@ -36,9 +36,8 @@ import { toPosixPath } from "@/lib/util/path";
 import { openEvidencePlacement, type EvidencePlacement } from "@/lib/wiki/evidence-placement";
 import { placedSha } from "@/lib/wiki/placement-summary";
 import type { Reference } from "@/lib/wiki/schema";
-import { readPage } from "@/lib/wiki/read";
 import type { WikiTarget } from "@/lib/wiki/target";
-import { splitPage } from "./frontmatter";
+import { loadWikiPage } from "@/lib/wiki/wiki-pages";
 import { checkPageDrift } from "./check";
 import { contentHash } from "./hash";
 import { langForPath, type LangId } from "./treesitter";
@@ -427,9 +426,8 @@ export async function proposeRepairsForPage(
 ): Promise<PageRepairs | null> {
   const { cwd, wikiDir } = target;
   const git = opts?.git ?? systemGit;
-  const raw = await readPage(slug, wikiDir);
-  const page = raw ? splitPage(raw.source) : null;
-  if (!page) return null;
+  const page = await loadWikiPage(slug, wikiDir);
+  if (!page?.frontmatter) return null;
 
   const placement = opts?.placement ?? (await openEvidencePlacement(target, { git }));
   const report = await checkPageDrift(page.frontmatter, { cwd, placement }, { git });

@@ -37,11 +37,8 @@
  * paragraphs is one answer to "where is this written", not six.
  */
 
-import { resolve } from "node:path";
-import { VersionedCache } from "@/lib/util/memo";
-import { pageCorpusFingerprint } from "./search-index";
 import { foldCase } from "./text-fold";
-import { loadWikiPages, type LoadedPage } from "./wiki-pages";
+import { createCorpusCache, loadWikiPages, type LoadedPage } from "./wiki-pages";
 
 /** Default characters of context returned around a match. */
 const DEFAULT_PASSAGE_CHARS = 180;
@@ -140,8 +137,8 @@ const TAG_OPENING = /^<\/?[A-Za-z][A-Za-z0-9.]*(?:[\s/>]|$)/;
  * across lines deliberately, and released at the next blank line so a
  * malformed one cannot eat the rest of the Page.
  *
- * This is why `scannableBodyLines` (validate.ts) is not reused here: it strips
- * inline-code *content*, which is precisely what prose search must keep.
+ * This is why `scannableBodyLines` (page/body-view.ts) is not reused here: it
+ * blanks inline-code *content*, which is precisely what prose search must keep.
  */
 function stripMarkupOutsideCode(body: string): string {
   const out: string[] = [];
@@ -680,7 +677,7 @@ export function searchPageBodies(
   return scored.slice(0, limit).map((entry) => entry.hit);
 }
 
-const corpusCache = new VersionedCache<PageBodyDocument[]>(CORPUS_CACHE_MAX_TARGETS);
+const corpusCache = createCorpusCache<PageBodyDocument[]>(CORPUS_CACHE_MAX_TARGETS);
 
 /** Test/diagnostic hook. */
 export function _clearPageBodyCorpusCache(): void {
@@ -689,8 +686,8 @@ export function _clearPageBodyCorpusCache(): void {
 
 /**
  * The parsed corpus for one wiki dir, rebuilt only when the Pages on disk move.
- * Keyed by the same metadata fingerprint the search index uses, so both derived
- * indexes agree on when a Page changed without either parsing to find out.
+ * Keyed by the corpus fingerprint every derived index uses, so they agree on
+ * when a Page changed without parsing to find out.
  *
  * Parsing is cached because this is a per-keystroke path: re-reading and
  * re-normalizing every Page body for each character typed is the one thing that
@@ -700,10 +697,8 @@ export async function loadPageBodyCorpus(
   wikiDir: string,
   options?: { loadPages?: typeof loadWikiPages },
 ): Promise<PageBodyDocument[]> {
-  const target = resolve(wikiDir);
-  const key = await pageCorpusFingerprint(target);
   const loadPages = options?.loadPages ?? loadWikiPages;
-  return corpusCache.load(target, key, () =>
+  return corpusCache.load(wikiDir, (target) =>
     loadPages(target).then((pages) =>
       pages
         .map(pageBodyDocument)

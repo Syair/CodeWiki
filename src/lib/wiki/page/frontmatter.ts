@@ -1,12 +1,62 @@
 /**
- * Real-YAML frontmatter access for drift work. The reader's sidebar helper
- * (`parseFrontmatterScalars` in read.ts) deliberately only handles top-level
- * scalars; drift needs the full `references:` list, so this module round-trips
- * the complete block via the `yaml` package.
+ * The Page file codec: where a Page's frontmatter block sits in its bytes, and
+ * the round-trip between those bytes and a frontmatter object plus body. Every
+ * reader and writer of a Page goes through it, the drift engine included, so
+ * no module locates the `---` fences by hand. The reader's sidebar salvager
+ * (`parseFrontmatterScalars` in read.ts) only reads top-level scalars; this
+ * module round-trips the complete block via the `yaml` package.
  */
 
 import { parse, stringify } from "yaml";
+import type { z } from "zod";
 import { FrontmatterSchema, type Frontmatter } from "@/lib/wiki/schema";
+
+/**
+ * Where a source's frontmatter block sits, as offsets into it: the YAML runs
+ * from `yamlStart` (the line after the opening `---`) to `yamlEnd` (the
+ * newline before the closing `---`); `fenceEnd` is just past the closing
+ * `---`; `bodyStart` is the start of the line after it (the source's length
+ * when nothing follows). Null when the source opens with no `---`, or never
+ * closes it.
+ */
+export type FrontmatterBounds = {
+  yamlStart: number;
+  yamlEnd: number;
+  fenceEnd: number;
+  bodyStart: number;
+};
+
+export function frontmatterBounds(source: string): FrontmatterBounds | null {
+  if (!source.startsWith("---")) return null;
+  const close = source.indexOf("\n---", 3);
+  if (close === -1) return null;
+  const fenceEnd = close + 4;
+  const nextLine = source.indexOf("\n", fenceEnd);
+  return {
+    yamlStart: source.indexOf("\n") + 1,
+    yamlEnd: close,
+    fenceEnd,
+    bodyStart: nextLine === -1 ? source.length : nextLine + 1,
+  };
+}
+
+/** The raw YAML between the fences, or null when the source has no block. */
+export function frontmatterBlock(source: string): string | null {
+  const bounds = frontmatterBounds(source);
+  return bounds ? source.slice(bounds.yamlStart, bounds.yamlEnd) : null;
+}
+
+/**
+ * Everything after the closing fence's line, line structure kept (leading
+ * blank lines included), or the whole source when it has no frontmatter: the
+ * text the body validators scan, so a line they report is a line of the body.
+ * {@link splitPage}'s `body` instead drops the blank lines {@link joinPage}
+ * inserts.
+ */
+export function bodyAfterFrontmatter(source: string): string {
+  const bounds = frontmatterBounds(source);
+  return bounds ? source.slice(bounds.bodyStart) : source;
+}
 
 export type SplitPage = {
   /** Schema-validated view of the frontmatter. */
@@ -20,24 +70,41 @@ export type SplitPage = {
   body: string;
 };
 
+type AnySchema = z.ZodType;
+
+/** The schema under any optional/nullable/default wrapper. */
+function unwrapped(schema: AnySchema): AnySchema {
+  let current = schema;
+  for (;;) {
+    const def = current.def as { type: string; innerType?: AnySchema };
+    if (!def.innerType || !["optional", "nullable", "default"].includes(def.type)) {
+      return current;
+    }
+    current = def.innerType;
+  }
+}
+
+function isStringTyped(schema: AnySchema): boolean {
+  const type = (unwrapped(schema).def as { type: string }).type;
+  return type === "string" || type === "enum";
+}
+
+/** The string-typed keys of an object schema's shape. */
+function stringKeys(shape: Record<string, AnySchema>): string[] {
+  return Object.entries(shape)
+    .filter(([, schema]) => isStringTyped(schema))
+    .map(([key]) => key);
+}
+
 /**
- * Frontmatter keys that are always strings in our schema. A git short-sha like
- * `9e55896` is valid YAML *scientific notation*, so an unquoted value gets
- * coerced to a number (here, Infinity) and fails `z.string()` — silently
- * dropping the page from every sweep (drift, sidebar, routing map).
+ * Frontmatter keys that are always strings, read off {@link FrontmatterSchema}
+ * so a string key the schema gains is protected the day it lands. A git
+ * short-sha like `9e55896` is valid YAML *scientific notation*, so an unquoted
+ * value gets coerced to a number (here, Infinity) and fails `z.string()` —
+ * silently dropping the page from every sweep (drift, sidebar, routing map).
  * Same hazard for all-digit shas and numeric-looking titles.
  */
-const STRING_SCALAR_KEYS = new Set([
-  "id",
-  "title",
-  "type",
-  "parent",
-  "provenance",
-  "generated_at_sha",
-  "generated_at",
-  "verified_at_sha",
-  "verified_at",
-]);
+const STRING_SCALAR_KEYS = new Set(stringKeys(FrontmatterSchema.shape));
 
 /** Values YAML would coerce away from string (numbers, sci-notation, bools, null). */
 const YAML_COERCIBLE =
@@ -47,7 +114,8 @@ const YAML_COERCIBLE =
  * Nested keys that are always strings: a Reference's Location commit
  * (ADR-0059). A 12-character all-digit sha turns up in about 1 of 280 stamps,
  * and `1234e5678901` parses as a float, so an unquoted one would read as a
- * number, fail the schema and drop the Page.
+ * number, fail the schema and drop the Page. Every other nested value keeps
+ * YAML's reading, so a numeric `symbol` still fails the schema as written.
  */
 const NESTED_STRING_SCALAR_KEYS = new Set(["located_at"]);
 
@@ -106,13 +174,13 @@ function requoteLine(line: string): string {
  * get_page and every sweep read without complaint.
  */
 export function requoteFrontmatter(source: string): string {
-  if (!source.startsWith("---")) return source;
-  const close = source.indexOf("\n---", 3);
-  if (close === -1) return source;
-  const open = source.indexOf("\n", 0) + 1;
-  const rawYaml = source.slice(open, close);
+  const bounds = frontmatterBounds(source);
+  if (!bounds) return source;
+  const rawYaml = source.slice(bounds.yamlStart, bounds.yamlEnd);
   const requoted = requoteStringScalars(rawYaml);
-  return requoted === rawYaml ? source : source.slice(0, open) + requoted + source.slice(close);
+  return requoted === rawYaml
+    ? source
+    : source.slice(0, bounds.yamlStart) + requoted + source.slice(bounds.yamlEnd);
 }
 
 /**
@@ -128,14 +196,13 @@ export function requoteFrontmatter(source: string): string {
 export function splitPageRaw(
   source: string,
 ): { data: Record<string, unknown>; body: string } | null {
-  if (!source.startsWith("---")) return null;
-  const close = source.indexOf("\n---", 3);
-  if (close === -1) return null;
-  const rawYaml = source.slice(source.indexOf("\n", 0) + 1, close);
+  const bounds = frontmatterBounds(source);
+  if (!bounds) return null;
+  const rawYaml = source.slice(bounds.yamlStart, bounds.yamlEnd);
   // Strip all leading blank lines, not just one — joinPage always inserts a
   // blank line after the fence, so stripping a single newline would grow the
   // body by one blank line per split/join round-trip.
-  const body = source.slice(close + 4).replace(/^(?:\r?\n)+/, "");
+  const body = source.slice(bounds.fenceEnd).replace(/^(?:\r?\n)+/, "");
 
   let data: unknown;
   try {

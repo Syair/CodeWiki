@@ -13,7 +13,7 @@ import { createHash } from "node:crypto";
 import { createSweepResolver, type FileCache, type RefDrift } from "@/lib/drift/check";
 import { defaultSymbolResolver, type SymbolResolver } from "@/lib/drift/symbol-index";
 import { langForPath } from "@/lib/drift/treesitter";
-import type { SplitPage } from "@/lib/drift/frontmatter";
+import type { SplitPage } from "@/lib/wiki/page/frontmatter";
 import {
   createFileCache,
   readProjectFile,
@@ -22,7 +22,7 @@ import {
   type ProjectFile,
 } from "@/lib/drift/read-source";
 import type { EvidencePlacement } from "./evidence-placement";
-import type { Frontmatter } from "./schema";
+import { referenceUnitKey, type Frontmatter } from "./schema";
 
 /** The referenced source files as they were read, plus their joint revision. */
 export type SourceSnapshot = {
@@ -183,12 +183,7 @@ export async function evidenceFor(
         : null;
       current = resolved?.text ?? text;
     }
-    const label =
-      ref.kind === "symbol"
-        ? `${ref.path}#${ref.symbol}`
-        : ref.kind === "lines"
-          ? `${ref.path}#L${ref.lines[0]}-${ref.lines[1]}`
-          : ref.path;
+    const label = referenceUnitKey(ref);
     const block = [
       `### ${label}`,
       `Drift verdict: ${item.status} — ${item.reason}`,

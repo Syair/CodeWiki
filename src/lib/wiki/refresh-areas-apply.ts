@@ -2,7 +2,7 @@ import type { PageDoc } from "./wiki-pages";
 import { withStructuralChange, type StructuralOutcome } from "./commit";
 import { prepareStructural, type PublicationIntent } from "./publication";
 import { StructuralRefusal } from "./publication-errors";
-import { joinPage } from "@/lib/drift/frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import type { GitPort } from "@/lib/git";
 import { newPageId } from "./id";
 import { slugify } from "./slug";
@@ -212,7 +212,12 @@ export async function commitAreaRefresh(input: {
   );
   if (issues.length > 0) return { ok: false, reason: "invalid-names", issues };
 
-  const graph = await buildCoverageGraph({ cwd: input.cwd, wikiDir: input.wikiDir });
+  // The token is checked against a graph read through the same git port the
+  // write uses, so a proposal is judged by the repository it will change.
+  const graph = await buildCoverageGraph(
+    { cwd: input.cwd, wikiDir: input.wikiDir },
+    { git: input.git },
+  );
   const plan = buildAreaRefreshPlan(graph, input.strategy);
   if (areaRefreshToken(plan) !== input.token) {
     return {

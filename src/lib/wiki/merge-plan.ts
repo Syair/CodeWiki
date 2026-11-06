@@ -13,7 +13,7 @@
 
 import { typedTitleKey } from "@/lib/util/title-key";
 import type { CandidateReference } from "./outline-schema";
-import type { PageType } from "./schema";
+import { referenceAnchor, type PageType } from "./schema";
 import type { PlanningSlice } from "./planning-slices";
 import type { RoutingMap } from "./routing-map";
 import { findDuplicate } from "./expand";
@@ -35,14 +35,7 @@ import type { ScoutCandidate, ScoutResult } from "./scout-schema";
 /** Canonical serialization of one reference — the equality key the semantic
  * step is validated against (it may reuse these, never mint new ones). */
 export function canonicalReference(ref: CandidateReference): string {
-  switch (ref.kind) {
-    case "file":
-      return JSON.stringify({ kind: "file", path: ref.path });
-    case "symbol":
-      return JSON.stringify({ kind: "symbol", path: ref.path, symbol: ref.symbol });
-    case "lines":
-      return JSON.stringify({ kind: "lines", path: ref.path, lines: ref.lines });
-  }
+  return JSON.stringify(referenceAnchor(ref));
 }
 
 /* ------------------------------------------------------------------------ */

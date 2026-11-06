@@ -11,7 +11,7 @@ import {
   proposeRepairsForPage,
   REPAIR_READ_CONCURRENCY,
 } from "./repair";
-import { joinPage } from "./frontmatter";
+import { joinPage } from "@/lib/wiki/page/frontmatter";
 import { contentHash } from "./hash";
 import { resolveSymbol } from "./symbol-index";
 import type { Reference } from "@/lib/wiki/schema";
