@@ -238,11 +238,11 @@
         "src/lib/agents/agent-json.ts"
       ],
       "symbols": [
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/agents/failure.test.ts#isTransientAgentFailure",
         "src/lib/agents/failure.ts#AGENT_FAILURE_DETAIL_CHARS",
         "src/lib/agents/failure.ts#agentFailureDetail",
-        "src/lib/agents/failure.ts#isTransientAgentFailure",
-        "src/lib/agents/agent-json.ts#generateValidatedJson"
+        "src/lib/agents/failure.ts#isTransientAgentFailure"
       ],
       "files": [],
       "lines": [],
@@ -2003,8 +2003,8 @@
         "src/app/api/http.ts#parseJson",
         "src/app/api/http.ts#requireAgent",
         "src/app/api/http.ts#requireProjectTarget",
-        "src/lib/git.ts#systemGit",
         "src/lib/agents/agent-json.ts#generateValidatedJson",
+        "src/lib/git.ts#systemGit",
         "src/lib/wiki/categories-rebalance.ts#matchCategories",
         "src/lib/wiki/category-rollup.ts#rollUpCategories",
         "src/lib/wiki/category-service.ts#RebalanceResult",
@@ -3111,6 +3111,7 @@
       "symbols": [],
       "files": [
         "src/lib/agents/capacity.ts",
+        "src/lib/agents/token-usage.ts",
         "src/lib/wiki/agent-telemetry.ts",
         "src/lib/wiki/bounded-stdout.ts",
         "src/lib/wiki/coverage-result.ts",
@@ -3125,8 +3126,7 @@
         "src/lib/wiki/planning-throughput-service.ts",
         "src/lib/wiki/planning-throughput.ts",
         "src/lib/wiki/run-ownership.ts",
-        "src/lib/wiki/scout-ahead.ts",
-        "src/lib/agents/token-usage.ts"
+        "src/lib/wiki/scout-ahead.ts"
       ],
       "lines": [],
       "capabilities": []
@@ -4714,12 +4714,12 @@
       "symbols": [],
       "files": [
         "scripts/planning-decision-fixture.ts",
+        "src/lib/agents/agent-json.ts",
         "src/lib/decisions/choices.ts",
         "src/lib/decisions/provider.ts",
         "src/lib/util/hash.ts",
         "src/lib/util/repo-file.ts",
         "src/lib/util/title-key.ts",
-        "src/lib/agents/agent-json.ts",
         "src/lib/wiki/consolidate-judge.ts",
         "src/lib/wiki/expand.ts",
         "src/lib/wiki/extract.ts",
@@ -4929,9 +4929,9 @@
       ],
       "symbols": [
         "scripts/validate-area-bootstrap.ts#snapshot",
+        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/agents/agent.ts#createCliAgent",
         "src/lib/agents/index.ts#detectAgents",
-        "src/lib/agents/agent-json.ts#generateValidatedJson",
         "src/lib/wiki/code-graph/area-naming.ts#areasToProposedPages",
         "src/lib/wiki/code-graph/area-naming.ts#buildAreaNamingPrompt",
         "src/lib/wiki/code-graph/area-naming.ts#validateAreaNames",
@@ -9077,6 +9077,8 @@
         "src/app/api/refresh/pages/route.ts#POST",
         "src/app/api/revalidate/page/route.ts#POST",
         "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/drift/capture.ts#captureReferenceHashesStrict",
         "src/lib/drift/check.ts#checkPageDrift",
         "src/lib/http/action-result.ts#readActionResponse",
@@ -9105,8 +9107,6 @@
         "src/lib/wiki/refresh-proposal.ts#applyAnchoredEdits",
         "src/lib/wiki/refresh-proposal.ts#extractGroupedRefreshProposals",
         "src/lib/wiki/refresh-proposal.ts#parseProposal",
-        "src/lib/agents/token-usage.ts#estimateTokens",
-        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/write.ts#writePage"
       ],
       "files": [],
@@ -10422,6 +10422,7 @@
       ],
       "symbols": [
         "src/components/wiki/plan/ThroughputSummary.tsx#ThroughputSummary",
+        "src/lib/agents/token-usage.ts#TokenUsage",
         "src/lib/wiki/outline-phase.ts#OutlinePhase",
         "src/lib/wiki/outline-state.ts#resumePlanningRun",
         "src/lib/wiki/outline-state.ts#terminalPlanningThroughput",
@@ -10443,8 +10444,7 @@
         "src/lib/wiki/planning-throughput.ts#recordValidationRetry",
         "src/lib/wiki/planning-throughput.ts#resumePlanningThroughput",
         "src/lib/wiki/planning-throughput.ts#summarizePlanningThroughput",
-        "src/lib/wiki/planning-throughput.ts#transitionPlanningThroughput",
-        "src/lib/agents/token-usage.ts#TokenUsage"
+        "src/lib/wiki/planning-throughput.ts#transitionPlanningThroughput"
       ],
       "files": [],
       "lines": [],
@@ -10703,6 +10703,7 @@
       ],
       "symbols": [
         "src/lib/agents/agent.ts#AgentAttribution",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/agent-telemetry.ts#ProjectAgentTelemetry",
         "src/lib/wiki/agent-telemetry.ts#createProjectAgentTelemetry",
         "src/lib/wiki/outline-batch.ts#runBatch",
@@ -10712,8 +10713,7 @@
         "src/lib/wiki/planning-lifecycle.ts#retryOutlinePage",
         "src/lib/wiki/planning-ops.ts#reproposePlanning",
         "src/lib/wiki/planning-ops.ts#startPlanning",
-        "src/lib/wiki/planning-throughput.ts#invocationRecordFromCall",
-        "src/lib/agents/token-usage.ts#recordCall"
+        "src/lib/wiki/planning-throughput.ts#invocationRecordFromCall"
       ],
       "files": [
         "src/lib/wiki/agent-telemetry.test.ts",
@@ -13752,15 +13752,15 @@
       "symbols": [
         "src/components/wiki/plan/TokenUsageBadge.tsx#TokenUsageBadge",
         "src/lib/agents/metered.ts#meteredAgent",
+        "src/lib/agents/token-usage.ts#bucketTotal",
+        "src/lib/agents/token-usage.ts#emptyUsage",
+        "src/lib/agents/token-usage.ts#estimateTokens",
+        "src/lib/agents/token-usage.ts#recordCall",
         "src/lib/wiki/outline-batch.ts#runBatch",
         "src/lib/wiki/outline-run.ts#runOutlinePipeline",
         "src/lib/wiki/outline-state.ts#OutlineState",
         "src/lib/wiki/planning-ops.ts#startPlanning",
-        "src/lib/wiki/planning-slices.ts#selectPlanningSlices",
-        "src/lib/agents/token-usage.ts#bucketTotal",
-        "src/lib/agents/token-usage.ts#emptyUsage",
-        "src/lib/agents/token-usage.ts#estimateTokens",
-        "src/lib/agents/token-usage.ts#recordCall"
+        "src/lib/wiki/planning-slices.ts#selectPlanningSlices"
       ],
       "files": [],
       "lines": [],
@@ -15526,6 +15526,16 @@
       "01KYHDQD38HCSYJZ6RQSWFJ75Z",
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
+    "src/lib/agents/agent-json.ts": [
+      "01M35YN9QEY1VWNC4XNQ2SCX6J",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "01M06QZPTZ3A5XDTPFZQC1PRG5",
+      "01M0KP6P3WM20TEH6VNBHE8C8J",
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
     "src/lib/agents/agent.ts": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KYY74C0H768G42C9Z747NKJN",
@@ -15623,6 +15633,13 @@
     "src/lib/agents/selection-display.ts": [
       "01KY3W7ERDJ41J7TE05HR656M9",
       "01KVVYE87WH82JZ5H6F9FZ3025"
+    ],
+    "src/lib/agents/token-usage.ts": [
+      "01KXG6CNV8A4C5QAS6A7W25KF9",
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KY3X4EXD1Z5GGSQEPPZQJQKD",
+      "01M0S2JHY80D2C0H7CDECD81F6",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/bench/aggregate.ts": [
       "01KYY74C0H768G42C9Z747NKJN"
@@ -15916,16 +15933,6 @@
       "01KYYENHN70DK8332RWY0PQ4RC",
       "01KVVYYSC41TEX86QZZ2GVZ17Z",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
-    ],
-    "src/lib/agents/agent-json.ts": [
-      "01M35YN9QEY1VWNC4XNQ2SCX6J",
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
-      "01M06QZPTZ3A5XDTPFZQC1PRG5",
-      "01M0KP6P3WM20TEH6VNBHE8C8J",
-      "01KYY5WHAFC336XR84EZMW2ACE",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
     "src/lib/wiki/agent-telemetry.test.ts": [
       "01M0S2JHY80D2C0H7CDECD81F6"
@@ -16830,13 +16837,6 @@
       "01KXKQG9NYZMYFR8BXY97PVZBV",
       "01KY3W41KH92AEXSG11KV8DYRK",
       "01KYY74C0H285XNN6S33D60XH1"
-    ],
-    "src/lib/agents/token-usage.ts": [
-      "01KXG6CNV8A4C5QAS6A7W25KF9",
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KY3X4EXD1Z5GGSQEPPZQJQKD",
-      "01M0S2JHY80D2C0H7CDECD81F6",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/validate.ts": [
       "01KVVYDKKCYH7BVQH2V7XA6S04",
@@ -17896,6 +17896,18 @@
     "src/components/wiki/vocab.ts#refLabel": [
       "01KY53WBJW354DVRKYPXT4HJ1J"
     ],
+    "src/lib/agents/agent-json.ts#Transform": [
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
+    "src/lib/agents/agent-json.ts#generateValidatedJson": [
+      "01M35YN9QEY1VWNC4XNQ2SCX6J",
+      "01M35YN56APBKZPDH29FSPEM7M",
+      "01KYYE93TFRK779Z21AE6E1PJV",
+      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
+      "01M0KP6P3WM20TEH6VNBHE8C8J",
+      "01KYY5WHAFC336XR84EZMW2ACE",
+      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
+    ],
     "src/lib/agents/agent.ts#Agent": [
       "01KY3X2XCHH178DZBVGFABW9BJ",
       "01KYY74C0H768G42C9Z747NKJN",
@@ -18207,6 +18219,24 @@
     ],
     "src/lib/agents/selection-display.ts#describeAgentSelection": [
       "01KY3W7ERDJ41J7TE05HR656M9"
+    ],
+    "src/lib/agents/token-usage.ts#TokenUsage": [
+      "01KY3X4EXD1Z5GGSQEPPZQJQKD"
+    ],
+    "src/lib/agents/token-usage.ts#bucketTotal": [
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#emptyUsage": [
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#estimateTokens": [
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
+    ],
+    "src/lib/agents/token-usage.ts#recordCall": [
+      "01KYHB003TTJ4GDXGDAACGH3GS",
+      "01M0S2JHY80D2C0H7CDECD81F6",
+      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/catchup/load.ts#loadReviewQueue": [
       "01KY3VZ26G019TWVT4033J14W7"
@@ -18643,18 +18673,6 @@
       "01KYYE9641FKMXNPC7KG50772C",
       "01KYYENHN70DK8332RWY0PQ4RC",
       "01KYHDC0CTHN6GQHQRZXWA086Q"
-    ],
-    "src/lib/agents/agent-json.ts#Transform": [
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
-    ],
-    "src/lib/agents/agent-json.ts#generateValidatedJson": [
-      "01M35YN9QEY1VWNC4XNQ2SCX6J",
-      "01M35YN56APBKZPDH29FSPEM7M",
-      "01KYYE93TFRK779Z21AE6E1PJV",
-      "01M0RVW3Q110HJ2ZXTZKR0DWFE",
-      "01M0KP6P3WM20TEH6VNBHE8C8J",
-      "01KYY5WHAFC336XR84EZMW2ACE",
-      "01KX7PBETBKQ0ZNWTTBDRGR2XP"
     ],
     "src/lib/wiki/agent-telemetry.ts#ProjectAgentTelemetry": [
       "01M0S2JHY80D2C0H7CDECD81F6"
@@ -20841,24 +20859,6 @@
     ],
     "src/lib/wiki/title-rule.ts#validateTitle": [
       "01KXKQG9NYZMYFR8BXY97PVZBV"
-    ],
-    "src/lib/agents/token-usage.ts#TokenUsage": [
-      "01KY3X4EXD1Z5GGSQEPPZQJQKD"
-    ],
-    "src/lib/agents/token-usage.ts#bucketTotal": [
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#emptyUsage": [
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#estimateTokens": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
-    ],
-    "src/lib/agents/token-usage.ts#recordCall": [
-      "01KYHB003TTJ4GDXGDAACGH3GS",
-      "01M0S2JHY80D2C0H7CDECD81F6",
-      "01KXG5Z8MXKP5C73ZDP4061BE7"
     ],
     "src/lib/wiki/validate.ts#ValidationResult": [
       "01KY5427MA5HQ3DYVV3QVJAVBJ"
