@@ -34,7 +34,7 @@ import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
 import { nodeFloorFailure } from "./node-floor.mjs";
 import { bundleMissingMessage, DIST_DIR, distBundle } from "./dist-layout.mjs";
 import { LOCAL_TOKEN_ENV } from "./local-auth.mjs";
-import { shouldOpenBrowser } from "./launch-environment.mjs";
+import { insideGitWorkTree, shouldOpenBrowser } from "./launch-environment.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -108,7 +108,7 @@ const target = resolve(targetArg ?? process.cwd());
 if (!existsSync(target) || !statSync(target).isDirectory()) {
   fail(`target is not a directory: ${target}`);
 }
-if (!existsSync(join(target, ".git"))) {
+if (!insideGitWorkTree(target)) {
   // Git is a v1 hard requirement (ADR-0002) — drift detection and
   // generated_at_sha stamps need it. Warn loudly but let the reader run.
   console.warn(
@@ -219,9 +219,12 @@ function openBrowser() {
   opener.unref();
 }
 
-// Advertise the live server so an agent skill can discover the expand
-// endpoint (ADR-0014). One global file; the expand endpoint resolves the
-// project per request, so a single server.json suffices for the common case.
+// Advertise the live server so an Agent skill can find the running instance
+// and its local token (README, "~/.codewiki/server.json"). ADR-0014 added the
+// record for the expand endpoint, since retired; nothing in this repository
+// reads it now, but it is a documented record of the published CLI, so it
+// stays until that contract is withdrawn. One global file: the server
+// resolves the project per request.
 const serverInfoPath = join(userStateDir(), "server.json");
 async function writeServerInfo() {
   try {

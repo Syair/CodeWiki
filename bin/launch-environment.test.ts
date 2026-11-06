@@ -1,6 +1,25 @@
 import { describe, expect, it } from "vitest";
 
-import { shouldOpenBrowser } from "./launch-environment.mjs";
+import { join, resolve } from "node:path";
+
+import { insideGitWorkTree, shouldOpenBrowser } from "./launch-environment.mjs";
+
+describe("insideGitWorkTree", () => {
+  const root = resolve("/repo");
+  const only =
+    (...repositories: string[]) =>
+    (path: string) =>
+      repositories.some((dir) => path === join(dir, ".git"));
+
+  it("finds the repository from a package below its top level", () => {
+    expect(insideGitWorkTree(join(root, "packages", "app"), only(root))).toBe(true);
+    expect(insideGitWorkTree(root, only(root))).toBe(true);
+  });
+
+  it("is false when no ancestor holds a .git", () => {
+    expect(insideGitWorkTree(join(root, "packages", "app"), only())).toBe(false);
+  });
+});
 
 describe("shouldOpenBrowser", () => {
   const desktop = { noOpenFlag: false, platform: "darwin" };
