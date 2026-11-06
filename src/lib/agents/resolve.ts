@@ -5,7 +5,7 @@
 
 import type { Agent } from "./agent";
 import { createCliAgent } from "./cli-agent";
-import { effortArgsFor, modelArgsFor, validateSelection } from "./catalog";
+import { effectiveModel, effortArgsFor, missingCredentialMessage, modelArgsFor, validateSelection } from "./catalog";
 import { getProviderCredential } from "@/lib/credentials/store";
 import { createDeepSeekAgent, type DeepSeekAgentSpec } from "./deepseek";
 import { repositoryToolSet, type RepositoryToolSetId } from "./repository-tools";
@@ -133,7 +133,7 @@ export async function resolveAgent(
       reason: "unavailable",
       message:
         status.transport === "api" && status.api
-          ? `Configure ${status.name} in Model Setup or set ${status.api.credentialEnv}`
+          ? missingCredentialMessage({ name: status.name, api: status.api })
           : `Agent "${status.id}" not on PATH`,
     };
   }
@@ -157,8 +157,7 @@ async function bind(
   runtimePolicy?: Partial<NativeRuntimePolicy>,
 ): Promise<ResolveAgentResult> {
   if (status.transport === "api") {
-    // An API Agent always runs a model: an unpinned one is the catalog's default.
-    const selectedModel = model || status.api?.defaultModel;
+    const selectedModel = effectiveModel(status, model).model;
     if (!selectedModel) {
       return {
         ok: false,
@@ -176,7 +175,7 @@ async function bind(
       return {
         ok: false,
         reason: "unavailable",
-        message: `Configure ${status.name} in Model Setup or set ${status.api.credentialEnv}`,
+        message: missingCredentialMessage({ name: status.name, api: status.api }),
       };
     }
     return {

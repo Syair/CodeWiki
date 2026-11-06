@@ -1,7 +1,8 @@
 /**
  * The EvidencePack for one Ask question (COD-204): wiki sections retrieved
- * lexically, then selected under the configured budget at the source
- * revision the question is asked against.
+ * under the configured strategy (`hybrid` by default, `retrieval.ts`), then
+ * selected under the configured budget at the source revision the question
+ * is asked against.
  */
 
 import { systemGit, type GitPort } from "@/lib/git";

@@ -8,7 +8,7 @@ import {
   getJson,
   type ActionResult,
 } from "@/lib/http/action-result";
-import { credentialClient, type CredentialClient } from "@/lib/agents/agents-client";
+import { credentialClient, type CredentialClient } from "@/lib/credentials/credentials-client";
 import type { DecisionReviewReport } from "./report";
 import type { DecisionSettings } from "./settings";
 

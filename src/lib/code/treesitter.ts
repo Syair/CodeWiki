@@ -20,37 +20,14 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { memoAsync } from "@/lib/util/memo";
 import { GRAMMAR_WASM, TREE_SITTER_RUNTIME_WASM } from "./grammars.mjs";
+import { sourceExtension } from "./extensions";
 
 /** A language CodeWiki parses: one key of the grammar manifest. */
 export type LangId = keyof typeof GRAMMAR_WASM;
 
 /** Map a file path to the grammar that parses it, or null if unsupported. */
 export function langForPath(path: string): LangId | null {
-  const dot = path.lastIndexOf(".");
-  const ext = dot === -1 ? "" : path.slice(dot).toLowerCase();
-  switch (ext) {
-    case ".ts":
-    case ".mts":
-    case ".cts":
-      return "typescript";
-    case ".tsx":
-      return "tsx";
-    case ".js":
-    case ".mjs":
-    case ".cjs":
-    case ".jsx":
-      return "javascript";
-    case ".py":
-      return "python";
-    case ".go":
-      return "go";
-    case ".rs":
-      return "rust";
-    case ".java":
-      return "java";
-    default:
-      return null;
-  }
+  return sourceExtension(path)?.grammar ?? null;
 }
 
 /**

@@ -6,9 +6,10 @@
  * describe something other than what is scored, and nothing downstream would
  * ever say so.
  *
- * Everything here does IO — Agent invocations, worktrees, disk reads — which is
- * why it sits in `scripts/` rather than `src/lib/bench/`, where the pure and
- * testable half lives.
+ * Everything here drives the product's workflows end to end — Agent
+ * invocations, Page generation and refresh, disk writes — which is why it
+ * sits in `scripts/` rather than `src/lib/bench/`, which holds the harness's
+ * own parts (scoring, fingerprints, traces, and the anchor checkout).
  */
 
 import { mkdir, readdir, rm, stat, writeFile } from "node:fs/promises";
@@ -29,6 +30,7 @@ import { renderTranscript, runsToPrune } from "@/lib/bench/transcript";
 import { terminalReasonOf } from "@/lib/bench/trial";
 import type {
   BenchCase,
+  BenchWorkflow,
   DiffOutput,
   FlowOutput,
   QaOutput,
@@ -392,6 +394,17 @@ async function refreshAffected(
   }
   return output;
 }
+
+/**
+ * The prompt modules each workflow's Agent reads, declared beside the driver
+ * that runs it: the treatment's `promptTemplateDigest` is their union, so a
+ * workflow cannot be measured under wording the digest does not cover.
+ */
+export const WORKFLOW_PROMPT_SOURCES: Readonly<Record<BenchWorkflow, readonly string[]>> = {
+  qa: ["src/lib/wiki/ask/ask.ts", "src/lib/evidence/ask-evidence.ts"],
+  flow: ["src/lib/wiki/generation/prompts.ts", "src/lib/wiki/generation/authoring-guide.ts"],
+  diff: ["src/lib/wiki/refresh/refresh-prompt.ts", "src/lib/wiki/generation/prompts.ts"],
+};
 
 /** What a treatment changes about how a workflow is driven. */
 type DriveOptions = {

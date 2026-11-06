@@ -254,6 +254,33 @@ export const AGENTS: readonly AgentCatalogEntry[] = [
 ] as const;
 
 /**
+ * The model a selection runs — the one "no model chosen" rule, which Agent
+ * resolution binds and the selection badge describes. A chosen model runs
+ * as-is; with none, an API Agent runs its catalog default (CodeWiki always
+ * names the model on the wire), while a CLI runs its own configured default,
+ * which CodeWiki cannot see (`model` undefined).
+ */
+export function effectiveModel(
+  entry: Pick<AgentCatalogEntry, "transport" | "api">,
+  model: string | null | undefined,
+):
+  | { model: string; source: "selected" | "catalog-default" }
+  | { model: undefined; source: "cli-default" } {
+  if (model) return { model, source: "selected" };
+  if (entry.transport === "api" && entry.api) {
+    return { model: entry.api.defaultModel, source: "catalog-default" };
+  }
+  return { model: undefined, source: "cli-default" };
+}
+
+/** What to tell a person whose API Agent has no credential. */
+export function missingCredentialMessage(
+  entry: Pick<AgentCatalogEntry, "name"> & { api: Pick<NonNullable<AgentCatalogEntry["api"]>, "credentialEnv"> },
+): string {
+  return `Configure ${entry.name} in Model Setup or set ${entry.api.credentialEnv}`;
+}
+
+/**
  * Whether the catalog allows `model`, and `effort` on that model, for `entry`,
  * whatever its transport. The one allowlist check: argv building
  * ({@link modelArgsFor}, {@link effortArgsFor}), Agent resolution and the

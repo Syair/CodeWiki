@@ -48,7 +48,10 @@ const { cwd: root, wikiDir } = pairing;
 
 function dirtyFiles() {
   try {
-    const out = execFileSync("git", ["diff", "--name-only", "HEAD"], {
+    // `--relative`: Routing-map references are relative to the source root,
+    // which can sit below the repository top level (a monorepo package); git
+    // would otherwise print top-level paths that never match one.
+    const out = execFileSync("git", ["diff", "--name-only", "--relative", "HEAD"], {
       cwd: root,
       timeout: 15_000,
       encoding: "utf8",

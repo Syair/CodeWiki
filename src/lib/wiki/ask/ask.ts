@@ -22,6 +22,7 @@ import { existsSync } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { distBundle } from "../../../../bin/dist-layout.mjs";
 import { z } from "zod";
 import type { Agent, AgentToolObservation, AgentToolset } from "@/lib/agents/agent";
 import { askEvidencePack, renderAskEvidence, type AskEvidenceOptions } from "@/lib/evidence/ask-evidence";
@@ -236,7 +237,7 @@ async function writeAskMcpConfig(target: {
   appRoot?: string;
 }): Promise<{ configPath: string; cleanup: () => Promise<void> }> {
   const appRoot = target.appRoot ?? process.cwd();
-  const bundled = join(appRoot, "dist", "mcp", "server.mjs");
+  const bundled = distBundle(appRoot, "mcp");
   // Dev fallback: the sanctioned launcher builds the ESM bundle then runs it
   // (the server cannot run from source under tsx — see scripts/mcp-dev.mjs).
   const entry = existsSync(bundled) ? bundled : join(appRoot, "scripts", "mcp-dev.mjs");

@@ -6,13 +6,10 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import process from "node:process";
-import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
-
-/** @type {readonly string[]} */
-export const RESERVED_COMMANDS = RESERVED_COMMAND_NAMES;
+import { bundleMissingMessage, distBundle } from "./dist-layout.mjs";
 
 /**
  * A reserved name that is also a directory here is ambiguous only when the
@@ -45,14 +42,8 @@ export function collisionMessage(argv, cwd = process.cwd()) {
  */
 export async function runHeadless(argv, fail) {
   const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-  const bundle = join(pkgRoot, "dist", "cli", "cli.mjs");
-  if (!existsSync(bundle)) {
-    fail(
-      `CLI bundle missing at ${bundle}.\n` +
-        "If you are running from a source checkout, build it first:\n" +
-        "  pnpm build:dist",
-    );
-  }
+  const bundle = distBundle(pkgRoot, "cli");
+  if (!existsSync(bundle)) fail(bundleMissingMessage("cli", bundle));
   const { run } = await import(pathToFileURL(bundle).href);
   return run(argv);
 }

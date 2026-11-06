@@ -1,13 +1,16 @@
 /**
  * The **Agent** port — the single seam through which every generation pipeline
- * invokes a coding-agent CLI (ADR-0006).
+ * invokes an Agent (ADR-0006/0042).
  *
- * A pipeline that reached `invokeAgent` + `collectAgentOutput` directly could
- * be tested only with a real `claude`/`codex` on PATH; the port makes the
- * Agent one injected dependency with two adapters:
+ * A pipeline that reached a CLI or a provider API directly could be tested
+ * only against the real thing; the port makes the Agent one injected
+ * dependency with these adapters:
  *
- *   - {@link createCliAgent}  — production: spawns the selected CLI and collects
- *     its output (with the runaway-output caps).
+ *   - {@link createCliAgent}  — a local coding-agent CLI (`claude`, `codex`):
+ *     spawns it and collects its output (with the runaway-output caps).
+ *   - the native runtime (`runtime/native-agent.ts`, ADR-0066) — an API Agent
+ *     such as DeepSeek (`createDeepSeekAgent`): CodeWiki owns the tool loop,
+ *     budgets and trace, and a model adapter translates the wire format.
  *   - `createFakeAgent` (`src/test/agents.ts`) — tests: scripted responses, no
  *     process, records every call so a pipeline's retries / validation loops /
  *     streaming / cancellation can be driven with no CLI on PATH.
@@ -345,8 +348,6 @@ export function repositoryAccessPreamble(
   ].join("\n");
 }
 
-/** stdout/stderr/exit code of one invocation. `code` is null if the process
- * was killed by a signal before exiting cleanly. */
 /** Exact provider-reported usage when an adapter can expose it. CLI adapters
  * remain text-only and omit this field. Counts are cumulative for the complete
  * invocation, including any internal repository-tool rounds. */

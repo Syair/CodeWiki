@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
-import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
-import { DecisionSettingsSchema, decisionsEnabled, DECISION_TASKS } from "@/lib/decisions/settings";
+import { DECISION_PROVIDERS, DECISION_TASKS } from "@/lib/decisions/catalog";
+import { DecisionSettingsSchema, decisionsEnabled } from "@/lib/decisions/settings";
 import {
   decisionProviderStatus,
   readDecisionSettings,

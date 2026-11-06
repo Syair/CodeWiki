@@ -29,8 +29,11 @@ import { userStateDir } from "./user-state.mjs";
 import { fileURLToPath } from "node:url";
 import process from "node:process";
 import { clearOwnedServerInfoFile, writeServerInfoFile } from "./server-info.mjs";
-import { collisionMessage, RESERVED_COMMANDS, runHeadless } from "./cli-commands.mjs";
+import { collisionMessage, runHeadless } from "./cli-commands.mjs";
+import { RESERVED_COMMAND_NAMES } from "./command-names.mjs";
 import { nodeFloorFailure } from "./node-floor.mjs";
+import { bundleMissingMessage, DIST_DIR, distBundle } from "./dist-layout.mjs";
+import { LOCAL_TOKEN_ENV } from "./local-auth.mjs";
 
 const pkgRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -54,7 +57,7 @@ if (belowFloor) fail(belowFloor);
 // names are checked before any launcher flag is parsed, so `codewiki status
 // --json` never reads as an unknown launcher flag.
 let argv = process.argv.slice(2);
-if (argv.length > 0 && RESERVED_COMMANDS.includes(argv[0])) {
+if (argv.length > 0 && RESERVED_COMMAND_NAMES.includes(argv[0])) {
   const collision = collisionMessage(argv);
   if (collision) fail(collision);
   if (argv[0] === "serve") {
@@ -85,7 +88,7 @@ for (let i = 0; i < argv.length; i++) {
     console.log(
       "Usage: codewiki [serve] [path] [--port N] [--no-open]\n" +
         "       codewiki <command> [options]\n\n" +
-        `Commands: ${RESERVED_COMMANDS.filter((name) => name !== "serve").join(", ")}\n` +
+        `Commands: ${RESERVED_COMMAND_NAMES.filter((name) => name !== "serve").join(", ")}\n` +
         "Run `codewiki help` for what each one does.",
     );
     process.exit(0);
@@ -112,14 +115,8 @@ if (!existsSync(join(target, ".git"))) {
   );
 }
 
-const serverJs = join(pkgRoot, "dist", "server.js");
-if (!existsSync(serverJs)) {
-  fail(
-    `server bundle missing at ${serverJs}.\n` +
-      "If you are running from a source checkout, build it first:\n" +
-      "  pnpm build:dist",
-  );
-}
+const serverJs = distBundle(pkgRoot, "server");
+if (!existsSync(serverJs)) fail(bundleMissingMessage("server", serverJs));
 
 // ---- free port -------------------------------------------------------
 
@@ -149,14 +146,14 @@ const localToken = randomBytes(32).toString("base64url");
 const serverInfoOwner = randomBytes(16).toString("base64url");
 
 const child = spawn(process.execPath, [serverJs], {
-  cwd: join(pkgRoot, "dist"),
+  cwd: join(pkgRoot, DIST_DIR),
   env: {
     ...process.env,
     NODE_ENV: "production",
     PORT: String(port),
     HOSTNAME: "127.0.0.1",
     CODEWIKI_TARGET: target,
-    CODEWIKI_LOCAL_TOKEN: localToken,
+    [LOCAL_TOKEN_ENV]: localToken,
   },
   stdio: "inherit",
 });

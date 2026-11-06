@@ -146,6 +146,14 @@ describe("openSourceWindow", () => {
       expect(r).toMatchObject({ ok: false, code: "extension-not-allowed" });
     });
 
+    it("opens the module-format TypeScript files drift parses and a Page can cite", async () => {
+      for (const name of ["esm.mts", "cjs.cts"]) {
+        await writeFile(join(dir, name), `export const ${name.slice(0, 3)} = 1;`, "utf8");
+        const w = win(await openSourceWindow({ path: name }, { cwd: dir }));
+        expect(w.body).toContain("export const");
+      }
+    });
+
     it("maps ENOENT to not-found", async () => {
       const r = await openSourceWindow({ path: "nope.ts" }, { cwd: dir });
       expect(r).toMatchObject({ ok: false, code: "not-found" });

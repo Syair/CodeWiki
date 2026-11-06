@@ -37,6 +37,7 @@ import { resolveContainedPath } from "@/lib/repository-path";
 import { toPosixPath } from "@/lib/util/path";
 import { StringDecoder } from "node:string_decoder";
 import { locateSymbolLine } from "@/lib/code/fallback-locate";
+import { SOURCE_EXTENSIONS } from "@/lib/code/extensions";
 import type { FailureOutcome } from "@/lib/outcome";
 
 /** Byte cap applied to the raw text before line-splitting. Not configurable. */
@@ -51,42 +52,9 @@ const MAX_SYMBOL_LENGTH = 256;
 export const SCAN_LINE_CHARS = 500;
 
 /**
- * The extensions a Source window may open, each with the highlighter language
- * the reader renders it in (a Shiki id; absent renders plain text). One table,
- * so an extension the window opens cannot silently lose its highlighting.
- * Informational export — not config.
+ * Extensions a Source window may open: the keys of the one extension table, so
+ * every file a grammar parses — and a Page can therefore cite — opens.
  */
-export const SOURCE_EXTENSIONS: Readonly<Record<string, { highlight?: string }>> = {
-  ".ts": { highlight: "typescript" },
-  ".tsx": { highlight: "tsx" },
-  ".js": { highlight: "javascript" },
-  ".jsx": { highlight: "jsx" },
-  ".mjs": { highlight: "javascript" },
-  ".cjs": { highlight: "javascript" },
-  ".py": { highlight: "python" },
-  ".rs": { highlight: "rust" },
-  ".go": { highlight: "go" },
-  ".java": { highlight: "java" },
-  ".kt": { highlight: "kotlin" },
-  ".rb": { highlight: "ruby" },
-  ".php": { highlight: "php" },
-  ".cs": { highlight: "csharp" },
-  ".swift": { highlight: "swift" },
-  ".md": { highlight: "markdown" },
-  ".mdx": { highlight: "mdx" },
-  ".json": { highlight: "json" },
-  ".yaml": { highlight: "yaml" },
-  ".yml": { highlight: "yaml" },
-  ".toml": { highlight: "toml" },
-  ".prisma": { highlight: "prisma" },
-  ".sql": { highlight: "sql" },
-  ".css": { highlight: "css" },
-  ".scss": { highlight: "scss" },
-  ".html": { highlight: "html" },
-  ".sh": { highlight: "shellscript" },
-};
-
-/** Extensions a Source window may open: the keys of {@link SOURCE_EXTENSIONS}. */
 export const ALLOWED_SOURCE_EXTENSIONS: ReadonlySet<string> = new Set(Object.keys(SOURCE_EXTENSIONS));
 
 /**

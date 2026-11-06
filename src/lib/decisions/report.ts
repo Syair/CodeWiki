@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { DECISION_TASKS } from "./catalog";
+import { DECISION_FAILURES } from "./provider";
 
 const count = z.number().int().nonnegative();
 export const DecisionReviewReportSchema = z.object({
   at: z.string(),
-  task: z.enum(["consolidation", "frontierAlias", "scoutContext"]),
+  task: z.enum(DECISION_TASKS),
   policyVersion: z.string().max(64).optional(),
   baselineAgent: z.string().max(64).optional(),
   baselineModel: z.string().max(128).optional(),
@@ -18,8 +20,8 @@ export const DecisionReviewReportSchema = z.object({
   provider: z.string().max(64),
   model: z.string().max(128),
   outcome: z.enum(["shadow", "accelerated", "filtered", "fallback", "cancelled"]),
-  reason: z.enum(["cancelled", "timeout", "unavailable", "authentication", "rate-limit",
-    "provider-error", "network-error", "invalid-response", "input-limit", "uncertain"]).optional(),
+  // A pass's own failures, plus a completed pass that abstained on some candidates.
+  reason: z.enum([...DECISION_FAILURES, "uncertain"]).optional(),
   candidates: count,
   accepted: count,
   abstained: count,

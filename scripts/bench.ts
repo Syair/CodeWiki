@@ -20,7 +20,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import type { Agent } from "@/lib/agents/agent";
-import { AGENTS } from "@/lib/agents/catalog";
+import { AGENTS, missingCredentialMessage } from "@/lib/agents/catalog";
 import { resolveAgent } from "@/lib/agents/resolve";
 import type { RepositoryToolSetId } from "@/lib/agents/repository-tools";
 import {
@@ -96,6 +96,7 @@ import {
   withCaseAnchor,
   writeTrace,
   writeTranscript,
+  WORKFLOW_PROMPT_SOURCES,
 } from "./bench-drivers";
 import type {
   BenchCase,
@@ -108,11 +109,7 @@ import type {
 } from "@/lib/bench/types";
 
 /** Prompt templates whose wording silently redefines what a baseline measured. */
-const PROMPT_TEMPLATE_SOURCES = [
-  "src/lib/wiki/generation/prompts.ts",
-  "src/lib/wiki/generation/authoring-guide.ts",
-  "src/lib/wiki/refresh/refresh-prompt.ts",
-];
+const PROMPT_TEMPLATE_SOURCES = [...new Set(Object.values(WORKFLOW_PROMPT_SOURCES).flat())];
 
 const DEFAULT_MANIFEST = join("bench", "manifest.yaml");
 
@@ -127,7 +124,7 @@ const {
 function credentialHint(agentId: string): string {
   const entry = AGENTS.find((candidate) => candidate.id === agentId);
   if (entry?.api) {
-    return `Set ${entry.api.credentialEnv}, or configure the credential in Model Setup, then re-run.`;
+    return `${missingCredentialMessage({ name: entry.name, api: entry.api })}, then re-run.`;
   }
   return entry?.binary
     ? `Install ${entry.binary} on PATH, then re-run.`

@@ -11,9 +11,9 @@ import { resolve } from "node:path";
 import { getSourceOp } from "@/lib/wiki/operations/operations";
 import {
   parseLineRange,
-  SOURCE_EXTENSIONS,
   sourceWindowOutcome,
 } from "@/lib/source/window";
+import { SOURCE_EXTENSIONS } from "@/lib/code/extensions";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { vscodeFileUri } from "@/lib/source/editor-uri";
 import { handle, HTTP_STATUS, jsonError } from "@/app/api/http-errors";

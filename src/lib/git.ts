@@ -568,10 +568,20 @@ export interface GitPort {
   /**
    * A digest of every ref and the sha it names (`for-each-ref`), so a cache
    * whose rows depended on {@link reachableCommits} can tell, for one cheap
-   * spawn, whether any ref has moved since. Reflog entries are not in it; the
-   * sweep cache stamps the HEAD reflogs itself, with fs.
+   * spawn, whether any ref has moved since. Reflog entries are not in it:
+   * {@link headReflogsStamp} covers the HEAD reflogs.
    */
   refsDigest(cwd: string): Promise<GitAnswer<string>>;
+  /**
+   * The size and mtime of the HEAD reflog of the main worktree and of each
+   * linked one, under the clone's `commonDir` (from {@link repoFacts}). Every
+   * move of a HEAD appends to its reflog, so a checkout that leaves a commit
+   * named only there moves this stamp while no ref moves. A missing log (none
+   * written yet, or the reftable backend, which keeps reflogs in its tables)
+   * stamps as absent: the check is inert there, never wrong. Read from disk,
+   * no spawn, so it never fails.
+   */
+  headReflogsStamp(commonDir: string): Promise<string>;
   /** The git binary's version, read once per process; null when unreadable. */
   gitVersion(): Promise<GitVersion | null>;
   /**
@@ -970,6 +980,17 @@ export function fetchHeadUrl(url: string): string {
 
 
 /**
+ * One per-worktree git file, for every worktree of a clone: the main
+ * worktree's at `<commonDir>/<rel>`, then each linked one's at
+ * `<commonDir>/worktrees/<id>/<rel>` in id order. The one reader of git's
+ * on-disk worktree layout.
+ */
+async function worktreeGitFiles(commonDir: string, rel: string): Promise<string[]> {
+  const linked = await readdir(join(commonDir, "worktrees")).catch(() => [] as string[]);
+  return [join(commonDir, rel), ...[...linked].sort().map((id) => join(commonDir, "worktrees", id, rel))];
+}
+
+/**
  * The newest FETCH_HEAD across a clone that records a fetch of the Tracking
  * ref ({@link recordsTrackedFetch}): the main checkout's in the common dir,
  * and each linked worktree's under `worktrees/<name>/`. Git writes the file
@@ -991,13 +1012,8 @@ async function newestTrackedFetch(
   commonDir: string,
   want: TrackedFetch,
 ): Promise<number | null> {
-  const linked = await readdir(join(commonDir, "worktrees")).catch(() => [] as string[]);
-  const candidates = [
-    join(commonDir, "FETCH_HEAD"),
-    ...linked.map((name) => join(commonDir, "worktrees", name, "FETCH_HEAD")),
-  ];
   const times = await Promise.all(
-    candidates.map(async (path) => {
+    (await worktreeGitFiles(commonDir, "FETCH_HEAD")).map(async (path) => {
       try {
         const [info, content] = await Promise.all([stat(path), readFile(path, "utf8")]);
         return info.isFile() && recordsTrackedFetch(content, want) ? info.mtimeMs : null;
@@ -1217,6 +1233,21 @@ const SYSTEM_GIT: Omit<GitPort, "trackingRef" | "trunkRemote"> = {
     const result = await runGit(cwd, ["for-each-ref", "--format=%(objectname) %(refname)"]);
     if (!result.ok) return unanswered(result);
     return answered(refsDigestOf(splitLines(result.stdout)));
+  },
+
+  async headReflogsStamp(commonDir) {
+    const logs = await worktreeGitFiles(commonDir, join("logs", "HEAD"));
+    const stamps = await Promise.all(
+      logs.map(async (log) => {
+        try {
+          const s = await stat(log);
+          return `${log}\0${s.size}:${s.mtimeMs}`;
+        } catch {
+          return `${log}\0absent`;
+        }
+      }),
+    );
+    return stamps.join("\0");
   },
 
   async gitVersion() {

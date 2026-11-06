@@ -6,13 +6,8 @@
 
 import type { DetectedAgent } from "./detect";
 import type { AgentSelection } from "./preferences";
-import {
-  deleteJson,
-  fetchJson,
-  getJson,
-  sharedRead,
-  type ActionResult,
-} from "@/lib/http/action-result";
+import { getJson, sharedRead, type ActionResult } from "@/lib/http/action-result";
+import { credentialClient, type CredentialClient } from "@/lib/credentials/credentials-client";
 
 /**
  * The Agent fields of a request body. Absent means "the Agent's own default":
@@ -58,19 +53,6 @@ export function readAgents(
   return options.rescan
     ? getJson<{ agents: DetectedAgent[] }>(`${AGENTS}?rescan=1`)
     : readCachedAgents();
-}
-
-/** Saving or removing one provider's stored API key. */
-export type CredentialClient = {
-  save(apiKey: string): Promise<ActionResult<unknown>>;
-  remove(): Promise<ActionResult<unknown>>;
-};
-
-export function credentialClient(endpoint: string): CredentialClient {
-  return {
-    save: (apiKey) => fetchJson(endpoint, { method: "PUT", body: { apiKey } }),
-    remove: () => deleteJson(endpoint),
-  };
 }
 
 /** The stored key of an API Agent's provider (ADR-0042). */

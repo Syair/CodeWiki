@@ -79,9 +79,10 @@ export type Registry = {
   currentPath: string | null;
 };
 
-const CONFIG_DIR = userStateDir();
-const CONFIG_PATH = join(CONFIG_DIR, "config.json");
-const REGISTRY_LOCK_DIR = join(CONFIG_DIR, ".locks", "registry");
+// Resolved per call, like every store under the user-state dir, so a moved
+// HOME moves the registry with it.
+const configPath = () => join(userStateDir(), "config.json");
+const registryLockDir = () => join(userStateDir(), ".locks", "registry");
 
 const EMPTY: Registry = { projects: [], currentPath: null };
 
@@ -103,7 +104,7 @@ type ReadRegistryResult = {
 async function readRaw(): Promise<ReadRegistryResult> {
   let text: string;
   try {
-    text = await readFile(CONFIG_PATH, "utf8");
+    text = await readFile(configPath(), "utf8");
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") {
       return { registry: { ...EMPTY }, needsWrite: false };
@@ -150,17 +151,17 @@ async function readRaw(): Promise<ReadRegistryResult> {
     // API route (`resolveAppWikiTarget` → `loadRegistry`) until the user deletes the
     // file by hand, so keep the bad bytes for forensics and carry on empty —
     // the bootstrap below re-registers the current project immediately.
-    await rename(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`).catch(() => {});
+    await rename(configPath(), `${configPath()}.corrupt-${Date.now()}`).catch(() => {});
     console.warn(
-      `codewiki: ${CONFIG_PATH} was not valid JSON; backed it up and started a fresh registry`,
+      `codewiki: ${configPath()} was not valid JSON; backed it up and started a fresh registry`,
     );
     return { registry: { ...EMPTY }, needsWrite: false };
   }
 }
 
 async function writeRaw(registry: Registry): Promise<void> {
-  await mkdir(CONFIG_DIR, { recursive: true });
-  await atomicReplace(CONFIG_PATH, JSON.stringify(registry, null, 2));
+  await mkdir(userStateDir(), { recursive: true });
+  await atomicReplace(configPath(), JSON.stringify(registry, null, 2));
 }
 
 /**
@@ -232,9 +233,10 @@ async function mutateRegistry<T>(
   mutate: (reg: Registry, journal: MutationJournal) => T | Promise<T>,
   options: MutateRegistryOptions = {},
 ): Promise<T> {
-  const prior: Promise<unknown> = writes.get(CONFIG_PATH) ?? Promise.resolve();
+  const queue = configPath();
+  const prior: Promise<unknown> = writes.get(queue) ?? Promise.resolve();
   const next = prior.catch(() => {}).then(() =>
-    withCrossProcessLock(REGISTRY_LOCK_DIR, async () => {
+    withCrossProcessLock(registryLockDir(), async () => {
       const { registry } = await readBootstrapped();
       const before = JSON.parse(JSON.stringify(registry)) as Registry;
       const journal: MutationJournal = {};
@@ -278,11 +280,11 @@ async function mutateRegistry<T>(
       return options.holdDirs.hold(options.holdDirs.dirs(registry), work);
     }),
   );
-  writes.set(CONFIG_PATH, next);
+  writes.set(queue, next);
   try {
     return await next;
   } finally {
-    if (writes.get(CONFIG_PATH) === next) writes.delete(CONFIG_PATH);
+    if (writes.get(queue) === next) writes.delete(queue);
   }
 }
 

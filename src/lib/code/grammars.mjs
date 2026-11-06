@@ -7,7 +7,8 @@
  * (`scripts/node-bundle.mjs`), and `next.config.ts` forces their `.wasm` into
  * the standalone output, since `fs` reads are invisible to file tracing.
  * Adding a language is one entry here, plus its node knowledge in
- * `languages.ts`, which the `LangId` type makes the compiler ask for.
+ * `languages.ts`, which the `LangId` type makes the compiler ask for, and its
+ * extensions in `extensions.ts`.
  *
  * Each path is `<package>/<file>.wasm`, relative to a `node_modules`.
  */

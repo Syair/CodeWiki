@@ -555,6 +555,20 @@ describe("systemGit placement primitives", () => {
     expect(await systemGit.refsDigest(plainDir)).toEqual(FAILED);
   });
 
+  it("headReflogsStamp moves when HEAD moves, though no ref does, and is stable otherwise", async () => {
+    const { commonDir } = valueOf(await systemGit.repoFacts(repo));
+    const before = await systemGit.headReflogsStamp(commonDir);
+    expect(await systemGit.headReflogsStamp(commonDir)).toBe(before);
+    const refs = valueOf(await systemGit.refsDigest(repo));
+    await git(repo, `checkout -q --detach ${base}`);
+    try {
+      expect(valueOf(await systemGit.refsDigest(repo))).toBe(refs);
+      expect(await systemGit.headReflogsStamp(commonDir)).not.toBe(before);
+    } finally {
+      await git(repo, "checkout -q -");
+    }
+  });
+
   it("repoFacts resolves the common dir from a subdirectory and reads a full clone as full", async () => {
     const facts = valueOf(await systemGit.repoFacts(join(repo, "sub")));
 

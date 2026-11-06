@@ -5,9 +5,11 @@ import nextTs from "eslint-config-next/typescript";
 // Folder layering of src/lib (X20), lowest first. A folder imports only from
 // rows above it; folders on one row are peers and may not import each other
 // unless `peers: true`. A declaration two layers share moves down to the
-// lower one. Tests are exempt: integration tests reach upward to stage a
-// scenario. A file placed directly in src/lib/wiki/ sits in no zone, so new
-// modules go into the folder that owns them.
+// lower one; `reads` names the few higher files a row may still import, each
+// one an import-free declaration it reads by design. Tests are exempt:
+// integration tests reach upward to stage a scenario. A file placed directly
+// in src/lib/wiki/ sits in no zone, so new modules go into the folder that
+// owns them.
 const LAYERS = [
   {
     peers: true,
@@ -27,8 +29,10 @@ const LAYERS = [
   },
   { dirs: ["src/lib/code"] },
   { dirs: ["src/lib/source"] },
-  // Peers: agents, credentials and decisions import each other today.
-  { peers: true, dirs: ["src/lib/agents", "src/lib/credentials", "src/lib/decisions"] },
+  // The secret store reads each provider where its consumer declares it
+  // (ADR-0054): the two catalogs, which import nothing.
+  { dirs: ["src/lib/credentials"], reads: ["src/lib/agents/catalog.ts", "src/lib/decisions/catalog.ts"] },
+  { dirs: ["src/lib/agents", "src/lib/decisions"] },
   { dirs: ["src/lib/runs"] },
   { dirs: ["src/lib/wiki/page"] },
   { dirs: ["src/lib/wiki/store"] },
@@ -62,17 +66,34 @@ const ENTRY = [
   "bench",
   "e2e",
 ];
-const layerZones = LAYERS.flatMap(({ dirs, peers }, i) =>
-  dirs.map((target) => ({
-    target: `./${target}`,
-    from: [
+const LAYER_MESSAGE =
+  "src/lib layering (eslint.config.mjs LAYERS): import only from lower rows; move the shared declaration down instead.";
+const layerZones = LAYERS.flatMap(({ dirs, peers, reads = [] }, i) =>
+  dirs.flatMap((target) => {
+    const forbidden = [
       ...LAYERS.slice(i + 1).flatMap((l) => l.dirs),
       ...(peers ? [] : dirs.filter((d) => d !== target)),
       ...ENTRY,
-    ].map((d) => `./${d}`),
-    message:
-      "src/lib layering (eslint.config.mjs LAYERS): import only from lower rows; move the shared declaration down instead.",
-  })),
+    ];
+    // A dir holding a `reads` file gets a zone of its own, since an exception
+    // is relative to the one `from` it carves out of.
+    const exceptIn = (dir) =>
+      reads.filter((file) => file.startsWith(`${dir}/`)).map((file) => `./${file.slice(dir.length + 1)}`);
+    const carved = forbidden.filter((dir) => exceptIn(dir).length > 0);
+    return [
+      {
+        target: `./${target}`,
+        from: forbidden.filter((dir) => !carved.includes(dir)).map((d) => `./${d}`),
+        message: LAYER_MESSAGE,
+      },
+      ...carved.map((dir) => ({
+        target: `./${target}`,
+        from: `./${dir}`,
+        except: exceptIn(dir),
+        message: LAYER_MESSAGE,
+      })),
+    ];
+  }),
 );
 
 const eslintConfig = defineConfig([

@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
+import { AGENTS } from "./catalog";
 import { describeAgentSelection } from "./selection-display";
 
 const agents = [
   {
     id: "claude",
     name: "Claude Code",
+    transport: "cli",
     model: {
       flag: ["--model"],
       spliceAt: 0,
@@ -52,5 +54,22 @@ describe("describeAgentSelection", () => {
       title:
         "CodeWiki will not pin a model or effort; Claude Code will use its own configured defaults.",
     });
+  });
+
+  it("names the catalog default an API Agent runs when no model is chosen", () => {
+    // resolveAgent binds an unpinned API Agent to its catalog default, so the
+    // badge must say which model runs, not that the provider picks one.
+    const deepseek = AGENTS.find((agent) => agent.id === "deepseek")!;
+    const defaultModel = deepseek.api!.defaultModel;
+    const label = deepseek.model!.options.find((option) => option.id === defaultModel)!.label;
+    const display = describeAgentSelection(AGENTS, "deepseek", "", "high");
+    expect(display).toMatchObject({
+      modelLabel: label,
+      effortLabel: "High",
+      summary: `DeepSeek API · ${label} · High effort`,
+      pinned: true,
+    });
+    expect(display.title).toContain(defaultModel);
+    expect(display.title).not.toMatch(/its own configured defaults/);
   });
 });
