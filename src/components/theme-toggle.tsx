@@ -2,10 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Sun, Moon, Monitor, Check, type LucideIcon } from "lucide-react";
+import { resolvesDark, THEME_STORAGE_KEY as STORAGE_KEY, type Theme } from "@/lib/theme";
 
-type Theme = "light" | "dark" | "system";
-
-const STORAGE_KEY = "theme";
 const THEME_CHANGE_EVENT = "codewiki-theme-change";
 
 const OPTIONS: { value: Theme; label: string; icon: LucideIcon }[] = [
@@ -14,14 +12,10 @@ const OPTIONS: { value: Theme; label: string; icon: LucideIcon }[] = [
   { value: "system", label: "System", icon: Monitor },
 ];
 
-/** Resolve a theme choice to the concrete class on <html>. The no-flash
- *  script in the root layout applies the same logic on first paint; this keeps
- *  it in sync on every change. */
+/** Resolve a theme choice to the concrete class on <html>, as the boot
+ *  script does on first paint; this keeps it in sync on every change. */
 function apply(theme: Theme) {
-  const dark =
-    theme === "dark" ||
-    (theme === "system" &&
-      window.matchMedia("(prefers-color-scheme: dark)").matches);
+  const dark = resolvesDark(theme, window.matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
 }
 
