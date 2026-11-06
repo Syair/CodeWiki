@@ -16,9 +16,9 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { systemGit, TRUNK_REMOTE_ENV } from "@/lib/git";
 import {
   _resetPlacementMemoForTests,
-  fixedPlacement,
   openEvidencePlacement,
 } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import { _resetTrunkOrderCacheForTests, measureWikiLag } from "./lag-trunk";
 import { commit, hermeticScratch, scratchGit, type HermeticScratch } from "@/test/scratch-clones";
 import { checkPageDrift } from "@/lib/drift/check";

@@ -68,6 +68,7 @@ import { canonicalizePageReferences } from "@/lib/wiki/page/citation-references"
 import { applyCodeOwnedFrontmatter } from "@/lib/wiki/page/generated-frontmatter";
 import {
   buildGenerationEvidence,
+  generationEvidenceEnabled,
   generationEvidenceIsCurrent,
   type CandidateReference,
   type GenerationEvidence,
@@ -586,7 +587,7 @@ async function runGenerationEngine(
     };
   }
 
-  const reuse = opts.reuseSourceEvidence ?? process.env.CODEWIKI_GENERATION_EVIDENCE !== "0";
+  const reuse = opts.reuseSourceEvidence ?? generationEvidenceEnabled();
   const evidence = opts.initialEvidence ?? await timing.measure("source-evidence", () => buildGenerationEvidence({
     cwd, signal: abortSignal,
     references: reuse && !target ? opts.candidateReferences : undefined,

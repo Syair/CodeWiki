@@ -1,6 +1,6 @@
 import { isAbsolute, relative, sep } from "node:path";
 import { toPosixPath } from "@/lib/util/path";
-import { WIKI_DIR } from "./page-location";
+import { WIKI_DIR } from "./layout";
 
 /** Portable UI prefix for an effective wiki directory. */
 export function effectiveWikiLabelBase(cwd: string, wikiDir: string): string {

@@ -11,11 +11,11 @@ import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { GIT_FAILED } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
 import {
-  fixedPlacement,
   openEvidencePlacement,
   type CloneFacts,
   type EvidencePlacement,
 } from "@/lib/wiki/placement/evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import type { Placement } from "@/lib/wiki/placement/placement-summary";
 import { scratchDir } from "@/test/scratch-dir";
 

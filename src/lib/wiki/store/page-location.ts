@@ -2,8 +2,9 @@
  * The client-safe home of the `.codewiki` name and of how a page's on-disk
  * location reads in the UI. Deliberately free of `node:*` imports so client components can
  * render a page's path through one interface instead of baking the `.codewiki`
- * directory name and `.mdx` extension into each surface. `layout.ts` re-exports {@link WIKI_DIR} from here
- * for the node-side path builders, so the string lives in exactly one place.
+ * directory name and `.mdx` extension into each surface. It is the client
+ * door to {@link WIKI_DIR}; node-side modules take it from `layout.ts`, beside
+ * the path builders, and both re-export the one declaration in the bins.
  */
 
 import { WIKI_DIR } from "../../../../bin/wiki-dir.mjs";

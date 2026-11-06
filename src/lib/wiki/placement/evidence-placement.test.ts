@@ -5,12 +5,12 @@ import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
 import { createFakeGit, type FakeCommitGraph, type FakeGraphCommit } from "@/test/fake-git";
 import {
   _resetPlacementMemoForTests,
-  fixedPlacement,
   openEvidencePlacement,
   sweepCacheBasisKey,
   UNREADABLE_FILTERS,
   type EvidencePlacement,
 } from "./evidence-placement";
+import { fixedPlacement } from "@/test/fixed-placement";
 import type { Placement } from "./placement-summary";
 import type { WikiTarget } from "@/lib/wiki/store/target";
 import { scratchDir } from "@/test/scratch-dir";
