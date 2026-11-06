@@ -119,7 +119,8 @@ export async function POST(req: Request) {
       const results = await applyConsolidation(
         wikiDir,
         { merges: body.merges ?? [], reparents: body.reparents ?? [] },
-        { cwd: project.path },
+        // The person who reviewed and chose these ops (ADR-0059).
+        { cwd: project.path, authority: "human" },
       );
       const map = await loadOrBuildRoutingMap(wikiDir);
       const updated = await markConsolidated(project.path, map.pages.length);

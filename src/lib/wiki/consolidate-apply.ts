@@ -24,6 +24,7 @@ import {
   unionReferences,
   type PageDoc,
 } from "@/lib/wiki/wiki-pages";
+import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import { roleOf, type PageType, type Role } from "@/lib/wiki/schema";
 import { withStructuralChange } from "@/lib/wiki/commit";
 import {
@@ -71,6 +72,14 @@ export type ApplyResults = {
   failed: { op: string; error: string }[];
 };
 
+/**
+ * How an apply runs. `authority` is who the writes act for (ADR-0059), named
+ * by the transport that took the decision: the web app applies ops a person
+ * chose, so it passes `human`; a lane that applied them unattended would say
+ * so here, and Publication would judge it as one.
+ */
+export type ApplyOptions = { cwd?: string; authority: CallerAuthority };
+
 type PendingChange = {
   /** Each changed doc with the intent that explains its edit (ADR-0047). */
   write: Map<PageDoc, PublicationIntent>;
@@ -109,6 +118,7 @@ async function prepareChange(
   change: PendingChange,
   wikiDir: string,
   cwd: string,
+  authority: CallerAuthority,
 ): Promise<{ write: PreparedPage[]; delete: string[] }> {
   const prepared = await prepareStructural(
     [...change.write].map(([doc, intent]) => ({
@@ -119,10 +129,7 @@ async function prepareChange(
       // the Page it read (ADR-0059).
       prior: doc.source,
     })),
-    // Consolidation is applied only from the web app, for the person who
-    // chose the ops (ADR-0059). P6 threads a real authority if an unattended
-    // lane ever applies it.
-    { cwd, wikiDir, authority: "human" },
+    { cwd, wikiDir, authority },
   );
   if (!prepared.ok) throw new StructuralRefusal(prepared);
   return { write: prepared.pages, delete: [...change.delete] };
@@ -272,13 +279,13 @@ function applyMergeToPages(
 export async function applyMerge(
   wikiDir: string,
   op: MergeOp,
-  opts: { cwd?: string } = {},
+  opts: ApplyOptions,
 ): Promise<PageMergeResult> {
   const cwd = opts.cwd ?? wikiDir;
   const { result } = await withStructuralChange(wikiDir, async (docs) => {
     const change = pendingChange();
     const result = applyMergeToPages(identified(docs), op, change);
-    return { change: await prepareChange(change, wikiDir, cwd), result };
+    return { change: await prepareChange(change, wikiDir, cwd, opts.authority), result };
   });
   return result;
 }
@@ -317,13 +324,13 @@ function applyReparentToPages(
 export async function applyReparent(
   wikiDir: string,
   op: ReparentOp,
-  opts: { cwd?: string } = {},
+  opts: ApplyOptions,
 ): Promise<{ slug: string }> {
   const cwd = opts.cwd ?? wikiDir;
   const { result } = await withStructuralChange(wikiDir, async (docs) => {
     const change = pendingChange();
     const result = applyReparentToPages(identified(docs), op, change);
-    return { change: await prepareChange(change, wikiDir, cwd), result };
+    return { change: await prepareChange(change, wikiDir, cwd, opts.authority), result };
   });
   return result;
 }
@@ -340,7 +347,7 @@ export async function applyReparent(
 export async function applyConsolidation(
   wikiDir: string,
   ops: { merges: MergeOp[]; reparents: ReparentOp[] },
-  opts: { cwd?: string } = {},
+  opts: ApplyOptions,
 ): Promise<ApplyResults> {
   const cwd = opts.cwd ?? wikiDir;
   const { result } = await withStructuralChange(wikiDir, async (docs) => {
@@ -375,7 +382,7 @@ export async function applyConsolidation(
     }
     let prepared: { write: PreparedPage[]; delete: string[] };
     try {
-      prepared = await prepareChange(change, wikiDir, cwd);
+      prepared = await prepareChange(change, wikiDir, cwd, opts.authority);
     } catch (err) {
       // Publication can refuse a Page this change rewrote — a legacy body
       // that no longer renders, say. That is a new way for an approved batch
