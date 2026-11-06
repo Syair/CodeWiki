@@ -298,7 +298,7 @@ function prepareConcurrency(value: number | undefined, work: number): number {
  * this leaves two slots — one for foreground generation, one for Scout-ahead —
  * however long a bulk refresh runs.
  */
-export const DEFAULT_REFRESH_GROUP_CONCURRENCY = 3;
+const DEFAULT_REFRESH_GROUP_CONCURRENCY = 3;
 
 /**
  * How many refresh groups a batch adjudicates at once: `requested`, else
@@ -316,7 +316,7 @@ export const DEFAULT_REFRESH_GROUP_CONCURRENCY = 3;
  * retries run in turn — so this bounds refresh's in-flight calls, not only its
  * groups.
  */
-export function refreshGroupConcurrency(
+function refreshGroupConcurrency(
   requested?: number,
   capacity: number = configuredAgentCapacity(),
 ): number {

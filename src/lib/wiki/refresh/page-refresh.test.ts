@@ -8,8 +8,6 @@ import { createFakeGit, type FakeCommitGraph } from "@/test/fake-git";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import {
-  DEFAULT_REFRESH_GROUP_CONCURRENCY,
-  refreshGroupConcurrency,
   refreshPage,
   refreshPages,
   revalidatePage,
@@ -1334,37 +1332,6 @@ describe("grouped incremental Page refresh", () => {
   });
 });
 
-describe("refresh group concurrency", () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
-  it("defaults below the shared Agent capacity", () => {
-    vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "");
-    expect(refreshGroupConcurrency(undefined, 5)).toBe(
-      DEFAULT_REFRESH_GROUP_CONCURRENCY,
-    );
-    expect(DEFAULT_REFRESH_GROUP_CONCURRENCY).toBeLessThan(5);
-  });
-
-  it("never lets a configured width reach the cap, and never drops below one", () => {
-    vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "");
-    expect(refreshGroupConcurrency(10, 5)).toBe(4);
-    expect(refreshGroupConcurrency(undefined, 3)).toBe(2);
-    expect(refreshGroupConcurrency(0, 5)).toBe(1);
-    // A cap of one has no room below it; the lane takes FIFO turns instead.
-    expect(refreshGroupConcurrency(undefined, 1)).toBe(1);
-  });
-
-  it("reads CODEWIKI_REFRESH_CONCURRENCY when no width is requested", () => {
-    vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "2");
-    expect(refreshGroupConcurrency(undefined, 5)).toBe(2);
-    expect(refreshGroupConcurrency(1, 5)).toBe(1);
-    vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "9");
-    expect(refreshGroupConcurrency(undefined, 5)).toBe(4);
-  });
-});
-
 const REFRESHED = "now requires at least three characters";
 
 /** A commit HEAD could fast-forward to: the cited symbol changes again. */
@@ -1949,6 +1916,97 @@ describe("fast batch refresh", () => {
       // One commit per group, not one for the run.
       expect([...commits].sort()).toEqual([1, 3, 3]);
       for (const slug of slugs) expect(await pageText(slug)).toContain(REFRESHED);
+    },
+    60_000,
+  );
+
+  /**
+   * Run a batch whose Agent holds every call until the batch stops starting
+   * new ones, and return how many it held at that point. Every Page must still
+   * land once the calls are released.
+   */
+  async function heldWidth(
+    slugs: string[],
+    expected: number,
+    groupConcurrency?: number,
+  ): Promise<number> {
+    let inFlight = 0;
+    const pending: Array<() => void> = [];
+    const agent = scriptedAgent(async (prompt) => {
+      inFlight += 1;
+      await new Promise<void>((release) => pending.push(release));
+      inFlight -= 1;
+      return { stdout: answerFor(prompt, slugs), stderr: "", code: 0 };
+    });
+    let done = false;
+    const running = refreshPages({
+      authority: "human",
+      slugs,
+      agent,
+      cwd,
+      wikiDir,
+      git: onTrunk(),
+      ...(groupConcurrency === undefined ? {} : { groupConcurrency }),
+    }).finally(() => {
+      done = true;
+    });
+
+    await until(() => pending.length >= expected);
+    // Give an over-eager pool every chance to start one more group.
+    await sleep(50);
+    const held = inFlight;
+    while (!done) {
+      await until(() => done || pending.length > 0);
+      pending.splice(0).forEach((release) => release());
+    }
+    const result = await running;
+    expect(result.pages.map(({ result: page }) => page.status)).toEqual(
+      slugs.map(() => "updated"),
+    );
+    return held;
+  }
+
+  it(
+    "defaults below the shared Agent capacity, leaving slots for the other lanes (ADR-0036)",
+    async () => {
+      // Twelve Pages are four groups; the capacity of five would admit them all.
+      expect(await heldWidth(await writePages(12), 3)).toBe(3);
+    },
+    60_000,
+  );
+
+  it(
+    "clamps a requested width strictly below the Agent capacity",
+    async () => {
+      vi.stubEnv("CODEWIKI_AGENT_CONCURRENCY", "3");
+      expect(await heldWidth(await writePages(9), 2, 10)).toBe(2);
+    },
+    60_000,
+  );
+
+  it(
+    "reads CODEWIKI_REFRESH_CONCURRENCY when no width is requested",
+    async () => {
+      vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "2");
+      expect(await heldWidth(await writePages(9), 2)).toBe(2);
+    },
+    60_000,
+  );
+
+  it(
+    "prefers a requested width over the environment, and never runs fewer than one group",
+    async () => {
+      vi.stubEnv("CODEWIKI_REFRESH_CONCURRENCY", "4");
+      expect(await heldWidth(await writePages(6), 1, 0)).toBe(1);
+    },
+    60_000,
+  );
+
+  it(
+    "takes FIFO turns on a capacity of one instead of stalling",
+    async () => {
+      vi.stubEnv("CODEWIKI_AGENT_CONCURRENCY", "1");
+      expect(await heldWidth(await writePages(6), 1)).toBe(1);
     },
     60_000,
   );
