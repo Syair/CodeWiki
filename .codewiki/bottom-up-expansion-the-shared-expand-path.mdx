@@ -13,7 +13,7 @@ references:
     body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - kind: symbol
-    path: src/lib/wiki/expand.ts
+    path: src/lib/wiki/search/expand.ts
     symbol: findDuplicate
     body_hash: 3011766fa0988c33
     signature_hash: 99c4cbddb925de93
@@ -43,22 +43,22 @@ references:
     body_hash: b18a58075d18fe34
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: checkDedupOp
     body_hash: e37941d551ea5639
     signature_hash: 4452ee1499fffc8e
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: expandLockDir
     body_hash: c30eced93973040c
     signature_hash: 73cb00c879abdfbf
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: expandBudgetPath
     body_hash: c5bcfd2dac44c3fc
     signature_hash: 95fdad27e1781bdd
@@ -69,7 +69,7 @@ capabilities:
     status: exported
     body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
-  - path: src/lib/wiki/expand.ts
+  - path: src/lib/wiki/search/expand.ts
     symbol: findDuplicate
     purpose: check whether the wiki already has a page covering a concept by fuzzy title match before generating a duplicate
     status: exported
@@ -147,7 +147,7 @@ This bottom-up, on-demand growth contrasts with the top-down passes documented i
 
 The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (lines 85-148):
 
-1. **Dedup-at-source, no lock.** `findDuplicate` (<Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" />) delegates to `findDuplicates` with the supplied threshold and a limit of one, returning its first match or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
+1. **Dedup-at-source, no lock.** `findDuplicate` (<Citation path="src/lib/wiki/search/expand.ts" symbol="findDuplicate" />) delegates to `findDuplicates` with the supplied threshold and a limit of one, returning its first match or `null`. This is the overwhelmingly common path — most expand calls hit an existing page and return in a single read.
 2. **Acquire the global expand lock.** `withExpandLock` (<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" />) serializes the rest of the critical section across *processes*, not just within one — the web server and an MCP process both write to the same `.codewiki/` directory, so an in-memory mutex wouldn't help.
 3. **Re-check dedup under the lock.** A second caller that lost the race to step 2 may have generated the same concept while this caller waited; re-running `findDuplicate` catches that instead of creating a near-duplicate.
 4. **Charge the shared generation budget.** `chargeGenerationBudget` (<Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />) enforces a sliding-window cap (default 10 generations per 10 minutes, overridable via `CODEWIKI_EXPAND_CAP` / `CODEWIKI_EXPAND_WINDOW_MS`) so one agent can't spam generations through either entry point. Dedup hits never count against this budget — only real generations do.
@@ -169,14 +169,14 @@ The five steps, all inside <Citation path="src/lib/wiki/expand-service.ts" symbo
 
 ## What `save_page` shares — and doesn't
 
-<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (the MCP `save_page` tool behind <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />) is a *different* write path: an agent authors the page's full content itself rather than asking `expandConcept` to spawn a generation. It still reuses two of the same primitives directly:
+<Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> (the MCP `save_page` tool behind <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" />) is a *different* write path: an agent authors the page's full content itself rather than asking `expandConcept` to spawn a generation. It still reuses two of the same primitives directly:
 
 - `withExpandLock` wraps its entire create/update integration (dedup re-check, slug claim, write, routing-map rebuild) — the same lock directory `expandConcept` uses, so a direct-authoring write and an `expandConcept` generation can never race each other.
 - `findDuplicate(lockedMap, input.title)`, run under that lock, is the authoritative duplicate check for direct authoring — the exact same dedup rule `expandConcept` uses in its own re-check step.
 
 It does **not** call `chargeGenerationBudget` — there is no spawned generation to cap, since the calling agent is already the one doing the writing.
 
-A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/wiki/operations.ts" symbol="checkDedupOp" />), calls `findDuplicates` with no lock and returns the best match and a bounded `matches` list — it's an advisory precheck an agent can run before bothering to author a page, distinct from the authoritative check inside `save_page`.
+A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDedupOp" />), calls `findDuplicates` with no lock and returns the best match and a bounded `matches` list — it's an advisory precheck an agent can run before bothering to author a page, distinct from the authoritative check inside `save_page`.
 
 ## Shared primitives at a glance
 
@@ -190,6 +190,6 @@ A third, read-only tool, `checkDedupOp` (<Citation path="src/lib/wiki/operations
 
 ## Runtime state, not committed pages
 
-`expandLockDir` and `expandBudgetPath` provide runtime lock and budget state — see <Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/layout.ts" symbol="expandBudgetPath" />; the lock path is derived from a hash of the wiki identity rather than directly from `<wikiDir>/.locks/`. That coordination state is gitignored and ephemeral, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
+`expandLockDir` and `expandBudgetPath` provide runtime lock and budget state — see <Citation path="src/lib/wiki/store/layout.ts" symbol="expandLockDir" /> and <Citation path="src/lib/wiki/store/layout.ts" symbol="expandBudgetPath" />; the lock path is derived from a hash of the wiki identity rather than directly from `<wikiDir>/.locks/`. That coordination state is gitignored and ephemeral, never a wiki page, and has nothing to do with the pages tracked in <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
 
 When growth through this path produces overlapping or near-duplicate pages despite the dedup checks, <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" /> is the cleanup counterpart that merges or re-parents them after the fact.

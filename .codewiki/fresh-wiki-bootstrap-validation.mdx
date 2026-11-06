@@ -26,52 +26,52 @@ references:
     body_hash: 67b0b9de7e3bdefe
     signature_hash: 2e6791aef415023d
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
+    path: src/lib/wiki/planning/area-outline.ts
     symbol: bootstrapCodeGraph
     body_hash: 8d714e0aca11aa58
     signature_hash: 02b03d6aa6aafd82
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-outline.ts
+    path: src/lib/wiki/planning/area-outline.ts
     symbol: nameAreas
     body_hash: 6cb18789ecf3f99b
     signature_hash: 0653c15e014b7e99
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: buildCodeGraphAreas
     body_hash: 474034463ed98a63
     signature_hash: e5321745bae579ec
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: computeAreas
     body_hash: 63937a4f452f0c09
     signature_hash: 68d1dc4cd621ffb3
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: writeClustersArtifact
     body_hash: 3025a335c3d13e79
     signature_hash: 701c4dc17af003b1
   - kind: symbol
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     symbol: partitionFiles
     body_hash: 51206bcd0def0cc5
     signature_hash: 28634c9f40de21ce
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
+    path: src/lib/wiki/planning/area-naming.ts
     symbol: buildAreaNamingPrompt
     body_hash: e953bbbd97983a17
     signature_hash: f9641c0bbe5c947e
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
+    path: src/lib/wiki/planning/area-naming.ts
     symbol: validateAreaNames
     body_hash: 44122a3d1b4baa7e
     signature_hash: 2c3c03740eb9b8ec
   - kind: symbol
-    path: src/lib/wiki/code-graph/area-naming.ts
+    path: src/lib/wiki/planning/area-naming.ts
     symbol: areasToProposedPages
     body_hash: 8b01ea419387879d
     signature_hash: 97242aa85c8ed67e
   - kind: symbol
-    path: src/lib/wiki/title-rule.ts
+    path: src/lib/wiki/page/title-rule.ts
     symbol: flagRunbookTitle
     body_hash: 6f04d53206e1d2a0
     signature_hash: ed2f3bf1aee3a24a
@@ -81,7 +81,7 @@ references:
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
@@ -98,61 +98,61 @@ capabilities:
     status: exported
     body_hash: 67b0b9de7e3bdefe
     signature_hash: 2e6791aef415023d
-  - path: src/lib/wiki/code-graph/area-outline.ts
+  - path: src/lib/wiki/planning/area-outline.ts
     symbol: bootstrapCodeGraph
     purpose: run the fresh-wiki graph bootstrap and return named Area overview proposals
     status: exported
     body_hash: 8d714e0aca11aa58
     signature_hash: 02b03d6aa6aafd82
-  - path: src/lib/wiki/code-graph/area-outline.ts
+  - path: src/lib/wiki/planning/area-outline.ts
     symbol: nameAreas
     purpose: ask an agent for Area titles and convert validated names into overview proposals
     status: exported
     body_hash: 6cb18789ecf3f99b
     signature_hash: 0653c15e014b7e99
-  - path: src/lib/wiki/code-graph/build.ts
+  - path: src/lib/wiki/planning/area-clusters.ts
     symbol: buildCodeGraphAreas
     purpose: build the repository import graph and return Areas plus graph insights
     status: exported
     body_hash: 474034463ed98a63
     signature_hash: e5321745bae579ec
-  - path: src/lib/wiki/code-graph/build.ts
+  - path: src/lib/wiki/planning/area-clusters.ts
     symbol: computeAreas
     purpose: partition import-graph files and mine load-bearing files and import cycles
     status: exported
     body_hash: 63937a4f452f0c09
     signature_hash: 68d1dc4cd621ffb3
-  - path: src/lib/wiki/code-graph/build.ts
+  - path: src/lib/wiki/planning/area-clusters.ts
     symbol: writeClustersArtifact
     purpose: persist the versioned file-to-Area cluster artifact
     status: exported
     body_hash: 3025a335c3d13e79
     signature_hash: 701c4dc17af003b1
-  - path: src/lib/wiki/code-graph/cluster.ts
+  - path: src/lib/code/graph/cluster.ts
     symbol: partitionFiles
     purpose: split an import graph into deterministic Areas with size and count guardrails
     status: exported
     body_hash: 51206bcd0def0cc5
     signature_hash: 28634c9f40de21ce
-  - path: src/lib/wiki/code-graph/area-naming.ts
+  - path: src/lib/wiki/planning/area-naming.ts
     symbol: buildAreaNamingPrompt
     purpose: build the Area naming prompt from Survey text, file clusters, and graph signals
     status: exported
     body_hash: e953bbbd97983a17
     signature_hash: f9641c0bbe5c947e
-  - path: src/lib/wiki/code-graph/area-naming.ts
+  - path: src/lib/wiki/planning/area-naming.ts
     symbol: validateAreaNames
     purpose: check Area titles against the topic-noun title rule
     status: exported
     body_hash: 44122a3d1b4baa7e
     signature_hash: 2c3c03740eb9b8ec
-  - path: src/lib/wiki/code-graph/area-naming.ts
+  - path: src/lib/wiki/planning/area-naming.ts
     symbol: areasToProposedPages
     purpose: turn named Areas into overview proposals with bounded file references
     status: exported
     body_hash: 8b01ea419387879d
     signature_hash: 97242aa85c8ed67e
-  - path: src/lib/wiki/title-rule.ts
+  - path: src/lib/wiki/page/title-rule.ts
     symbol: flagRunbookTitle
     purpose: detect process-style titles such as leading How or trailing flow
     status: exported
@@ -164,7 +164,7 @@ capabilities:
     status: exported
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
-  - path: src/lib/wiki/generate-page.ts
+  - path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     purpose: generate and validate one wiki page's MDX
     status: exported
@@ -228,19 +228,19 @@ The bootstrap receives the temporary directory as `cwd` and `target/.codewiki` a
 
 ## Graph partition and persistence
 
-`bootstrapCodeGraph` is the Round 1 facade. It calls `buildCodeGraphAreas`, which enumerates tracked files, resolves module configuration, reads source files, and delegates to `computeAreas`. The graph computation builds weighted import edges, partitions them, and mines load-bearing files and circular-import signals from the same graph. If no resolvable import edges exist, it returns no Areas and the bootstrap returns `ok: false` before persistence or naming. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/code-graph/build.ts" symbol="buildCodeGraphAreas" /> <Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" />
+`bootstrapCodeGraph` is the Round 1 facade. It calls `buildCodeGraphAreas`, which enumerates tracked files, resolves module configuration, reads source files, and delegates to `computeAreas`. The graph computation builds weighted import edges, partitions them, and mines load-bearing files and circular-import signals from the same graph. If no resolvable import edges exist, it returns no Areas and the bootstrap returns `ok: false` before persistence or naming. <Citation path="src/lib/wiki/planning/area-outline.ts" symbol="bootstrapCodeGraph" /> <Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="buildCodeGraphAreas" /> <Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="computeAreas" />
 
-The script passes `minClusterSize: 3` and `maxAreas: 12`. `partitionFiles` runs seeded Louvain clustering, recursively splits oversized or low-cohesion communities, merges undersized communities into stronger neighbors, caps the final count, sorts Areas largest-first, and assigns stable IDs. For algorithm detail, see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />. <Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="partitionFiles" />
+The script passes `minClusterSize: 3` and `maxAreas: 12`. `partitionFiles` runs seeded Louvain clustering, recursively splits oversized or low-cohesion communities, merges undersized communities into stronger neighbors, caps the final count, sorts Areas largest-first, and assigns stable IDs. For algorithm detail, see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />. <Citation path="src/lib/code/graph/cluster.ts" symbol="partitionFiles" />
 
-Once Areas exist, `bootstrapCodeGraph` writes the cluster artifact through `writeClustersArtifact` before it invokes `nameAreas`. The artifact is written under `target/.codewiki/.clusters.json`, so persistence is exercised inside the temporary checkout and is removed with it. <Citation path="src/lib/wiki/code-graph/build.ts" symbol="writeClustersArtifact" />
+Once Areas exist, `bootstrapCodeGraph` writes the cluster artifact through `writeClustersArtifact` before it invokes `nameAreas`. The artifact is written under `target/.codewiki/.clusters.json`, so persistence is exercised inside the temporary checkout and is removed with it. <Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="writeClustersArtifact" />
 
 ## Naming context and title validation
 
-After persistence, `nameAreas` receives the fixed Areas, the inline Survey string, the load-bearing-file and import-cycle signals, the CLI agent, and the snapshot `cwd`. `buildAreaNamingPrompt` combines those inputs: it presents the Survey, each Area's bounded file list, and advisory import-graph signals, while making clear that the agent names the partition but does not repartition it. See <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" />. <Citation path="src/lib/wiki/code-graph/area-outline.ts" symbol="nameAreas" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="buildAreaNamingPrompt" />
+After persistence, `nameAreas` receives the fixed Areas, the inline Survey string, the load-bearing-file and import-cycle signals, the CLI agent, and the snapshot `cwd`. `buildAreaNamingPrompt` combines those inputs: it presents the Survey, each Area's bounded file list, and advisory import-graph signals, while making clear that the agent names the partition but does not repartition it. See <CrossLink id="01KY2T7JP62TFCGTYB7DFK77YF" page="Area naming" />. <Citation path="src/lib/wiki/planning/area-outline.ts" symbol="nameAreas" /> <Citation path="src/lib/wiki/planning/area-naming.ts" symbol="buildAreaNamingPrompt" />
 
-The naming call uses `generateValidatedJson` to extract fenced JSON, parse it, validate its schema, and retry extraction or validation failures. `validateAreaNames` applies `flagRunbookTitle`, rejecting leading process words such as `How` or `Generating`, trailing `flow` or `works`, and parenthetical qualifiers. Those errors are fed back into a later naming prompt. <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="validateAreaNames" /> <Citation path="src/lib/wiki/title-rule.ts" symbol="flagRunbookTitle" />
+The naming call uses `generateValidatedJson` to extract fenced JSON, parse it, validate its schema, and retry extraction or validation failures. `validateAreaNames` applies `flagRunbookTitle`, rejecting leading process words such as `How` or `Generating`, trailing `flow` or `works`, and parenthetical qualifiers. Those errors are fed back into a later naming prompt. <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" /> <Citation path="src/lib/wiki/planning/area-naming.ts" symbol="validateAreaNames" /> <Citation path="src/lib/wiki/page/title-rule.ts" symbol="flagRunbookTitle" />
 
-On valid names, `areasToProposedPages` creates overview proposals with `type: "overview"`, bounded candidate file references, and the full Area file set for later publication. The naming stage therefore ends at proposal objects; it does not generate or publish page MDX. <Citation path="src/lib/wiki/code-graph/area-naming.ts" symbol="areasToProposedPages" />
+On valid names, `areasToProposedPages` creates overview proposals with `type: "overview"`, bounded candidate file references, and the full Area file set for later publication. The naming stage therefore ends at proposal objects; it does not generate or publish page MDX. <Citation path="src/lib/wiki/planning/area-naming.ts" symbol="areasToProposedPages" />
 
 ## Acceptance, cleanup, and exit
 
@@ -260,5 +260,5 @@ The current runner has no `finally` block. If agent discovery fails or `bootstra
 <Note type="warning" title="What this harness does not prove">
 The script does not read the Survey cache: it assigns a literal Survey fixture and passes it directly into `bootstrapCodeGraph`; it never loads persistent Survey results. See <CrossLink id="01KYY74C0H285XNN6S33D60XH1" page="Survey cache" /> for that separate boundary.
 
-The script also does not call `generatePage`, so it does not exercise `generatePage` MDX compilation or renderability checks. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" /> for the per-page compilation path. A PASS proves the temporary snapshot produced an acceptable Area partition, topic-noun titles, and overview proposal types, then was cleaned up. <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" />
+The script also does not call `generatePage`, so it does not exercise `generatePage` MDX compilation or renderability checks. See <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" /> for the per-page compilation path. A PASS proves the temporary snapshot produced an acceptable Area partition, topic-noun titles, and overview proposal types, then was cleaned up. <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="generatePage" />
 </Note>

@@ -8,37 +8,37 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     symbol: listTrackedFiles
     body_hash: 94b70e044c93b41e
     signature_hash: 6a8aa4801d247d33
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: buildImportEdges
     body_hash: d4a63885695a0b39
     signature_hash: aad54e880705515e
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: DEFAULT_EXCLUDE
     body_hash: dcf4e040b4d8e419
     signature_hash: d277a1b9b56b2118
   - kind: symbol
-    path: src/lib/wiki/code-graph/god-nodes.ts
+    path: src/lib/code/graph/god-nodes.ts
     symbol: rankLoadBearing
     body_hash: 396a5eca0c4ad341
     signature_hash: 4f53b4c3e97d993e
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: computeCoverage
     body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: FileCoverage
     body_hash: ef35056f3836c8da
     signature_hash: 97a0e04ff1f24128
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageReport
     body_hash: 7256adf80614e914
     signature_hash: 1c8027c51024ad14
@@ -48,7 +48,7 @@ references:
     body_hash: 73a329f609a8682e
     signature_hash: 9cdaad6ab1aa3406
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: coverageOp
     body_hash: 4aca1dea28ca69fe
     signature_hash: 60e3b37fdb84fa23
@@ -63,19 +63,19 @@ references:
     body_hash: 64bb59aa283c09b7
     signature_hash: 7d8d3ad9a3ae8533
 capabilities:
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: computeCoverage
     purpose: classify a file universe into unmapped/mapped/documented tiers against a routing map, and rank the non-documented files into a degree-weighted gap list — the pure, IO-free core for any coverage accounting
     status: exported
     body_hash: c82b283b17890788
     signature_hash: 3911ea57659df62f
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageReport
     purpose: compute the live coverage report for a wiki target on disk (walk tracked files, build import edges, load the routing map) — the on-disk adapter both the reader route and the MCP tool call
     status: exported
     body_hash: 7256adf80614e914
     signature_hash: 1c8027c51024ad14
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     purpose: compute coverage plus return the underlying import edges and routing map in one pass, so a planning pipeline and its coverage accounting share one graph build instead of drifting apart
     status: exported
@@ -116,19 +116,19 @@ Coverage is CodeWiki's answer to "what does the wiki not cover?" — a tri-state
 
 ## The File universe
 
-The denominator is deliberately mechanical, not judged. `buildCoverageReport` obtains its tracked-file snapshot through the graph adapter; when no cache identity is available, that adapter calls <Citation path="src/lib/wiki/code-graph/build.ts" symbol="listTrackedFiles" /> — the exact same `git ls-files` walk the code-graph bootstrap uses to seed clustering (`ADR-0022`) — and feeds that snapshot into <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" />, which filters it down to graph **nodes** using the fixed <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="DEFAULT_EXCLUDE" /> pattern set (tests, configs, `node_modules`, generated output, vendored code) plus a language check. Those surviving `nodes` — not the raw tracked-file list — become the coverage `universe`.
+The denominator is deliberately mechanical, not judged. `buildCoverageReport` obtains its tracked-file snapshot through the graph adapter; when no cache identity is available, that adapter calls <Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="listTrackedFiles" /> — the exact same `git ls-files` walk the code-graph bootstrap uses to seed clustering (`ADR-0022`) — and feeds that snapshot into <Citation path="src/lib/code/graph/imports.ts" symbol="buildImportEdges" />, which filters it down to graph **nodes** using the fixed <Citation path="src/lib/code/graph/imports.ts" symbol="DEFAULT_EXCLUDE" /> pattern set (tests, configs, `node_modules`, generated output, vendored code) plus a language check. Those surviving `nodes` — not the raw tracked-file list — become the coverage `universe`.
 
 Reusing the bootstrap's own walk and exclude set is the point: coverage and the code-graph partition can never disagree about what counts as "a file," because they're the same computation. See <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" /> for how that walk feeds Area clustering, and <CrossLink id="01KVX83HFS3J9AFBHYNANP0YET" page="Standalone output & file tracing config" /> for how `DEFAULT_EXCLUDE` interacts with build-output tracing.
 
 <Note type="info">
-`buildImportEdges` produces the `edges` array — every resolved intra-repo import — and, when content identities are supplied, an extraction memo for reuse. Coverage doesn't use edges for tiering; it uses them only to rank the Gap list (see below), via <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />.
+`buildImportEdges` produces the `edges` array — every resolved intra-repo import — and, when content identities are supplied, an extraction memo for reuse. Coverage doesn't use edges for tiering; it uses them only to rank the Gap list (see below), via <Citation path="src/lib/code/graph/god-nodes.ts" symbol="rankLoadBearing" />.
 </Note>
 
 ## Classifying a file at read time
 
-<Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" /> is the pure core. It takes `{ universe, edges, map }` and, for each **overview** page in the routing map, walks that page's `references:` list and stamps every referenced path (that's also in the universe) into an `areaByFile` map — the first overview to claim a path wins, in the map's slug-sorted page order, so the per-file `area` and the per-Area rollups can never disagree.
+<Citation path="src/lib/wiki/coverage/coverage.ts" symbol="computeCoverage" /> is the pure core. It takes `{ universe, edges, map }` and, for each **overview** page in the routing map, walks that page's `references:` list and stamps every referenced path (that's also in the universe) into an `areaByFile` map — the first overview to claim a path wins, in the map's slug-sorted page order, so the per-file `area` and the per-Area rollups can never disagree.
 
-For every **non-overview** page, the same walk instead appends the page as a citer in a `documentedBy` map, keyed by path. This is the entire tier decision, per <Citation path="src/lib/wiki/coverage.ts" symbol="FileCoverage" />:
+For every **non-overview** page, the same walk instead appends the page as a citer in a `documentedBy` map, keyed by path. This is the entire tier decision, per <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="FileCoverage" />:
 
 - **documented** — the file has at least one entry in `documentedBy` (a non-overview page chose to cite it).
 - **mapped** — `documentedBy` is empty, but some overview's stamped set claims it (`area` is non-null).
@@ -148,20 +148,20 @@ So the tier line isn't "is this file cited," it's "was this specific citation *c
 
 ## The Gap list
 
-Everything short of `documented` — `unmapped` and `mapped` files — becomes a candidate row in the **Gap list** (`CoverageReport.gaps`). Each row is ranked by <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" />'s `degree` (in-degree + out-degree over the import graph), computed once across the whole universe, then sorted degree-descending with path as the tiebreak. Files with no import edges — or that `rankLoadBearing` filters as barrels — fall back to degree `0` and sort last.
+Everything short of `documented` — `unmapped` and `mapped` files — becomes a candidate row in the **Gap list** (`CoverageReport.gaps`). Each row is ranked by <Citation path="src/lib/code/graph/god-nodes.ts" symbol="rankLoadBearing" />'s `degree` (in-degree + out-degree over the import graph), computed once across the whole universe, then sorted degree-descending with path as the tiebreak. Files with no import edges — or that `rankLoadBearing` filters as barrels — fall back to degree `0` and sort last.
 
 This is the one place the metric is weighted rather than flat. `ADR-0029` calls the split out explicitly: the **headline totals** (`CoverageReport.totals`) stay flat, auditable counts, because "why did coverage drop 4% when nobody deleted a page?" is a question a degree-weighted headline can't answer honestly. The Gap list, by contrast, exists purely as a worklist — its whole job is telling an author or agent where to write next, and import-graph centrality is a reasonable proxy for "which undocumented file matters most."
 
 ## Two consumers, one core
 
-Both callers go through <Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageReport" /> and nothing else, so they cannot disagree:
+Both callers go through <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="buildCoverageReport" /> and nothing else, so they cannot disagree:
 
 <StepList>
 <Step number={1} title="The /wiki/coverage reader route">
 <Citation path="src/app/(app)/wiki/coverage/page.tsx" symbol="CoveragePage" /> resolves the app's `WikiTarget`, calls `buildCoverageReport`, and renders the result through `CoverageDashboard` — tier stat tiles, per-Area rollup bars, and a folded Gap-list table. The route is marked `export const dynamic = "force-dynamic"`, so Next.js never statically caches the page: the comment in the source is explicit that the denominator moves with every code commit.
 </Step>
 <Step number={2} title="The MCP get_coverage tool">
-<Citation path="src/lib/wiki/operations.ts" symbol="coverageOp" /> resolves the agent-side `WikiTarget` and calls the identical `buildCoverageReport`. The `get_coverage` tool is registered by <Citation path="src/lib/mcp/tools/health-tools.ts" symbol="registerHealthTools" /> and wired through <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" />. Its handler wraps the report with a `limit`-truncated `gaps` array and a text summary, but drops the full per-file `files` inventory from the wire — an agent acts on the ranked gaps, not a raw file list. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how tool registration and the `guard`/result-envelope convention work.
+<Citation path="src/lib/wiki/operations/operations.ts" symbol="coverageOp" /> resolves the agent-side `WikiTarget` and calls the identical `buildCoverageReport`. The `get_coverage` tool is registered by <Citation path="src/lib/mcp/tools/health-tools.ts" symbol="registerHealthTools" /> and wired through <Citation path="src/lib/mcp/tool-registration.ts" symbol="addTool" />. Its handler wraps the report with a `limit`-truncated `gaps` array and a text summary, but drops the full per-file `files` inventory from the wire — an agent acts on the ranked gaps, not a raw file list. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="The MCP live endpoint" /> and <CrossLink id="01KX0CSNGJXK8F14YMVJGJ1WHW" page="MCP server request handling" /> for how tool registration and the `guard`/result-envelope convention work.
 </Step>
 </StepList>
 

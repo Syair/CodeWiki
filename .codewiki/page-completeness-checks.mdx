@@ -8,93 +8,93 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/page-completeness.ts
+    path: src/lib/wiki/page/page-completeness.ts
     symbol: CODEWIKI_PAGE_COMPLETE
     body_hash: 20402240734922b2
     signature_hash: 1d3a288c03b110ce
   - kind: symbol
-    path: src/lib/wiki/page-completeness.ts
+    path: src/lib/wiki/page/page-completeness.ts
     symbol: validatePageCompleteness
     body_hash: e2c5a927a52d22be
     signature_hash: 28982dbd42f22c73
   - kind: symbol
-    path: src/lib/wiki/page-completeness.ts
+    path: src/lib/wiki/page/page-completeness.ts
     symbol: completionView
     body_hash: 157b3bf15e54e0ef
     signature_hash: c6d912d89b06aafe
   - kind: symbol
-    path: src/lib/wiki/extract.ts
+    path: src/lib/wiki/page/extract.ts
     symbol: extractMdx
     body_hash: 46b0edc2261e5689
     signature_hash: 385d8fcc67502a14
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/wiki/validate.ts
+    path: src/lib/wiki/page/validate.ts
     symbol: ValidationResult
     body_hash: 1da46b2f8fd37557
     signature_hash: 12704926c159d2c1
   - kind: symbol
-    path: src/lib/wiki/prompts.ts
+    path: src/lib/wiki/generation/prompts.ts
     symbol: buildPageRetryPrompt
     body_hash: 95158834f0edf164
     signature_hash: cd875dfaa6aace50
   - kind: symbol
-    path: src/lib/wiki/page-structure.ts
+    path: src/lib/wiki/page/page-structure.ts
     symbol: validatePageStructure
     body_hash: 6859c7718ecabff8
     signature_hash: 28a46e5af55158b4
   - kind: symbol
-    path: src/lib/wiki/page-structure.ts
+    path: src/lib/wiki/page/page-structure.ts
     symbol: proseParagraphs
     body_hash: 076d0643afaab988
     signature_hash: faa93ed964436028
   - kind: symbol
-    path: src/lib/wiki/page-structure.ts
+    path: src/lib/wiki/page/page-structure.ts
     symbol: MAX_PARAGRAPH_CHARS
     body_hash: 96e8c44126de9cb8
     signature_hash: 31f135c25e54b77b
   - kind: symbol
-    path: src/lib/wiki/page-structure.ts
+    path: src/lib/wiki/page/page-structure.ts
     symbol: MAX_UNSECTIONED_CHARS
     body_hash: 1a893866f333c04c
     signature_hash: 00f0e674e75c0d95
   - kind: symbol
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     symbol: generatePage
     body_hash: d52bb9a9c114a2b1
     signature_hash: 8bf3884825300414
   - kind: symbol
-    path: src/lib/wiki/prompts.ts
+    path: src/lib/wiki/generation/prompts.ts
     symbol: buildReformatPrompt
     body_hash: ea65bd458c59da15
     signature_hash: efd8c9eca1b957ae
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     symbol: CONTENT_GUIDANCE
     body_hash: 1e9073a09ed30096
     signature_hash: e0f57a061159bfe8
 capabilities:
-  - path: src/lib/wiki/page-completeness.ts
+  - path: src/lib/wiki/page/page-completeness.ts
     symbol: validatePageCompleteness
     purpose: check whether a candidate MDX page body ends mid-thought — an empty heading section, a page that trails off on a heading, or a sentence broken off after a colon — before it is written to disk
     status: exported
     body_hash: e2c5a927a52d22be
     signature_hash: 28982dbd42f22c73
-  - path: src/lib/wiki/extract.ts
+  - path: src/lib/wiki/page/extract.ts
     symbol: extractMdx
     purpose: pull the MDX page body and the completion marker out of a spawned coding agent's raw stdout
     status: exported
@@ -106,7 +106,7 @@ purpose: "Documents the shared completeness checks in page-completeness.ts: the 
 parent: 01KXKQG9NYZMYFR8BXY97PVZBV
 ---
 
-`src/lib/wiki/page-completeness.ts` holds two things that both write paths for a page lean on before anything is saved: the `CODEWIKI_PAGE_COMPLETE` transport marker, and `validatePageCompleteness`, a structural scan for the tell-tale shapes of a truncated draft.
+`src/lib/wiki/page/page-completeness.ts` holds two things that both write paths for a page lean on before anything is saved: the `CODEWIKI_PAGE_COMPLETE` transport marker, and `validatePageCompleteness`, a structural scan for the tell-tale shapes of a truncated draft.
 
 ## The transport marker
 
@@ -116,7 +116,7 @@ parent: 01KXKQG9NYZMYFR8BXY97PVZBV
 That distinction matters because content is cheap to fake and position is not. An agent could write a confident closing sentence, a tidy final paragraph, or even the literal words "this page is complete" as prose — none of that proves the stream wasn't cut off a token later. The marker instead has to land in one exact spot: the final non-whitespace line of the whole raw output, checked positionally rather than by reading what it says.
 </Note>
 
-That positional check lives in `extractMdx` (`src/lib/wiki/extract.ts`), not in `page-completeness.ts` itself — see below. `page-completeness.ts` only defines the constant; the transport check and the content check are deliberately two separate gates.
+That positional check lives in `extractMdx` (`src/lib/wiki/page/extract.ts`), not in `page-completeness.ts` itself — see below. `page-completeness.ts` only defines the constant; the transport check and the content check are deliberately two separate gates.
 
 ## completionView: what gets scanned
 
@@ -130,7 +130,7 @@ The comment on `completionView` calls this out directly: it *preserves structura
 
 ## The three structural checks
 
-`validatePageCompleteness` runs three checks over the scrubbed lines and collects every failure into one `ValidationResult`, reusing the same `{ ok: true } | { ok: false; errors: string[] }` shape defined in `src/lib/wiki/validate.ts`.
+`validatePageCompleteness` runs three checks over the scrubbed lines and collects every failure into one `ValidationResult`, reusing the same `{ ok: true } | { ok: false; errors: string[] }` shape defined in `src/lib/wiki/page/validate.ts`.
 
 ### Empty heading sections
 
@@ -174,7 +174,7 @@ These three checks only catch endings that clearly promise missing content. They
 
 `extractMdx` is the first thing to touch a spawned agent's raw stdout. It runs a regex for `CODEWIKI_PAGE_COMPLETE` anchored to the end of the trimmed output, and only *then* extracts the fenced MDX body — from whatever text sits before the marker, not from the whole stdout:
 
-<CodeEmbed path="src/lib/wiki/extract.ts" symbol="extractMdx">{`export function extractMdx(stdout: string): ExtractedMdx {
+<CodeEmbed path="src/lib/wiki/page/extract.ts" symbol="extractMdx">{`export function extractMdx(stdout: string): ExtractedMdx {
   const trimmed = stdout.trimEnd();
   const marker = new RegExp(\`(?:^|\\\\r?\\\\n)\${CODEWIKI_PAGE_COMPLETE}$\`);
   const match = marker.exec(trimmed);
@@ -202,9 +202,9 @@ The returned `ExtractedMdx` carries `source` (the best-effort extracted body, ke
 
 Both places a page can be written call `validatePageCompleteness` before accepting a body, and both feed its `errors` through the same `ValidationResult` shape used by component, title, and page-structure validation — there's no special-cased error channel for completeness failures.
 
-**`generatePage`** (`src/lib/wiki/generate-page.ts`) drives a spawned agent through the interactive per-page generator. Its `tryValidate` closure first calls `checkPageRenderability`, whose shared gate covers component names, MDX/frontmatter compilation, and Mermaid grammar; after that passes, it applies the title rule (skipped for reformat), calls `validatePageCompleteness`, and then applies the page-structure and cross-link gates — each failure uses the same result shape and lands in the shared `errors` array. On the first failure, `generatePage` builds a retry prompt via `buildPageRetryPrompt` with the validation errors and rejected extracted source. When source was extracted, that prompt is repair-only: it asks for the smallest edits that preserve valid content rather than re-researching or broadly regenerating the page, with an extra trailing-colon instruction when relevant; if extraction failed, it falls back to the original generation contract, and the agent is retried once. This is the same one-retry discipline the JSON-payload agent loop uses for schema errors — see <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
+**`generatePage`** (`src/lib/wiki/generation/generate-page.ts`) drives a spawned agent through the interactive per-page generator. Its `tryValidate` closure first calls `checkPageRenderability`, whose shared gate covers component names, MDX/frontmatter compilation, and Mermaid grammar; after that passes, it applies the title rule (skipped for reformat), calls `validatePageCompleteness`, and then applies the page-structure and cross-link gates — each failure uses the same result shape and lands in the shared `errors` array. On the first failure, `generatePage` builds a retry prompt via `buildPageRetryPrompt` with the validation errors and rejected extracted source. When source was extracted, that prompt is repair-only: it asks for the smallest edits that preserve valid content rather than re-researching or broadly regenerating the page, with an extra trailing-colon instruction when relevant; if extraction failed, it falls back to the original generation contract, and the agent is retried once. This is the same one-retry discipline the JSON-payload agent loop uses for schema errors — see <CrossLink id="01KX7PBETBKQ0ZNWTTBDRGR2XP" page="The shared agent JSON loop" />.
 
-**`savePage`** (`src/lib/wiki/save-page.ts`) is the direct-authoring write path: no agent is spawned here, so there's no marker or `extractMdx` step — the caller already supplied a finished body. `savePage` still calls `validatePageCompleteness(body)` and appends its errors to the same flat `errors` array as title, component, page-structure, reference, and cross-link validation. If that array is non-empty, `savePage` returns `{ status: "invalid", errors }` rather than retrying in-process — the calling agent is expected to read the errors and resubmit, per the branchable result convention this write path already documents. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> for the rest of that contract.
+**`savePage`** (`src/lib/wiki/generation/save-page.ts`) is the direct-authoring write path: no agent is spawned here, so there's no marker or `extractMdx` step — the caller already supplied a finished body. `savePage` still calls `validatePageCompleteness(body)` and appends its errors to the same flat `errors` array as title, component, page-structure, reference, and cross-link validation. If that array is non-empty, `savePage` returns `{ status: "invalid", errors }` rather than retrying in-process — the calling agent is expected to read the errors and resubmit, per the branchable result convention this write path already documents. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" /> for the rest of that contract.
 
 <Note type="tip">
 Both call sites treat completeness as one gate among several (components, title, references), not a special case — a page's `errors` list can mix a completeness message with a disallowed-component message in the same rejection.

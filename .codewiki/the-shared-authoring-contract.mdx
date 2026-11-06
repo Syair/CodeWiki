@@ -8,30 +8,30 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     symbol: buildAuthoringGuide
     body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
 capabilities:
-  - path: src/lib/wiki/authoring-guide.ts
+  - path: src/lib/wiki/generation/authoring-guide.ts
     symbol: buildAuthoringGuide
     purpose: build the markdown authoring guide / instructions text served to external wiki authors
     status: exported
     body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
-  - path: src/lib/wiki/authoring-guide.ts
+  - path: src/lib/wiki/generation/authoring-guide.ts
     symbol: componentRulesSection
     purpose: render the allowed-MDX-components rules and reference table as prompt text
     status: exported
     body_hash: cb1249cbdd1797ec
     signature_hash: 6f501446f2cfed53
-  - path: src/lib/wiki/prompts.ts
+  - path: src/lib/wiki/generation/prompts.ts
     symbol: buildPagePrompt
     purpose: build the LLM prompt that generates one wiki page from a topic
     status: exported
     body_hash: dcddbbcb34d8f2de
     signature_hash: b66e586cd4f25703
-  - path: src/lib/wiki/prompts.ts
+  - path: src/lib/wiki/generation/prompts.ts
     symbol: buildReformatPrompt
     purpose: build the LLM prompt that repairs a malformed wiki page in place
     status: exported
@@ -50,7 +50,7 @@ obey the same frozen MDX component vocabulary, the same page-type intent, the
 same citation and title conventions. **`authoring-guide.ts` is the single text
 they share** — the generation prompt and the served guide are composed from the
 same exported sections, so the two paths cannot drift apart. See
-<Citation path="src/lib/wiki/authoring-guide.ts" symbol="buildAuthoringGuide" />.
+<Citation path="src/lib/wiki/generation/authoring-guide.ts" symbol="buildAuthoringGuide" />.
 
 ## One contract, two consumers
 
@@ -85,7 +85,7 @@ The four shared pieces are the exported surface of the module:
 `prompts.ts` imports the raw sections directly and interleaves them with the
 generator-only framing:
 
-<CodeEmbed path="src/lib/wiki/prompts.ts" symbol="imports">{`import {
+<CodeEmbed path="src/lib/wiki/generation/prompts.ts" symbol="imports">{`import {
   CAPABILITY_RULES,
   CONTENT_GUIDANCE,
   componentRulesSection,

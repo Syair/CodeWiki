@@ -8,47 +8,47 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: runScoutAhead
     body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: startScoutAhead
     body_hash: 22e0b3553eb066ee
     signature_hash: 0b9c33e6b72cefe2
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: cancelScoutAhead
     body_hash: 0763d4ded64735a2
     signature_hash: fced3dd3cff8f41b
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: activeScoutAheadSliceIds
     body_hash: 75bf4cd81defd300
     signature_hash: d5c22a55611342c3
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: writeProvisionalScouts
     body_hash: 66b436acb949f0a7
     signature_hash: 81c130b5410b4bfc
   - kind: symbol
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     symbol: readProvisionalScouts
     body_hash: 39a5b2604bec57c0
     signature_hash: 9d23dccb32aada68
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: runScouts
     body_hash: 1b34f04c47f98411
     signature_hash: 00e0f027d171166f
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: scoutEvidenceHashForSlice
     body_hash: 195be8efd6e297aa
     signature_hash: bb25c19a678a34da
   - kind: symbol
-    path: src/lib/wiki/scout-run.ts
+    path: src/lib/wiki/planning/scout-run.ts
     symbol: withScoutCache
     body_hash: 0519ba8b3bd9c1c2
     signature_hash: f6d981175b239181
@@ -63,37 +63,37 @@ references:
     body_hash: 83f65f92da4c69dd
     signature_hash: 9404c5f6aad24143
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
   - kind: symbol
-    path: src/lib/wiki/planning-slices.ts
+    path: src/lib/wiki/planning/planning-slices.ts
     symbol: buildPlanningSlices
     body_hash: 50cd78299ec72b28
     signature_hash: d5ff94b1e926b49d
   - kind: symbol
-    path: src/lib/wiki/merge-run.ts
+    path: src/lib/wiki/planning/merge-run.ts
     symbol: mergeScoutProposals
     body_hash: d5abdeb4022e7174
     signature_hash: 6e532572a7b9a844
   - kind: symbol
-    path: src/lib/wiki/proposal-backlog.ts
+    path: src/lib/wiki/planning/proposal-backlog.ts
     symbol: persistMergedProposals
     body_hash: 488122c3d44a8f40
     signature_hash: 5805cbfe6bd296d0
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: recordPlanningSpeculation
     body_hash: 39cbfdf3a3cc8c32
     signature_hash: 0bd80c7443b6aba4
   - kind: symbol
-    path: src/lib/wiki/planning-throughput-service.ts
+    path: src/lib/wiki/planning/planning-throughput-service.ts
     symbol: persistPlanningThroughput
     body_hash: eb4cdeaa4f114a27
     signature_hash: 897790821b0e61ee
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: scoutAheadPath
     body_hash: 6d12dd0b43d027ff
     signature_hash: d7188c15039f46e8
@@ -103,7 +103,7 @@ references:
     body_hash: 4d2b118991de32c2
     signature_hash: d8267a42a5b15668
   - kind: symbol
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     symbol: inspectPlanningQueue
     body_hash: 5adf7a8adbddf6e7
     signature_hash: d2d5c4be1327ea90
@@ -113,31 +113,31 @@ references:
     body_hash: f4676c52ef2068a6
     signature_hash: 479121b636460c6c
 capabilities:
-  - path: src/lib/wiki/scout-ahead.ts
+  - path: src/lib/wiki/planning/scout-ahead.ts
     symbol: runScoutAhead
     purpose: speculatively re-scout and re-merge the next planning batch while the current batch's generation is still running
     status: exported
     body_hash: 1b15d10e2e224846
     signature_hash: c358eb85853423d8
-  - path: src/lib/wiki/scout-ahead.ts
+  - path: src/lib/wiki/planning/scout-ahead.ts
     symbol: startScoutAhead
     purpose: fire-and-forget wrapper for runScoutAhead used by callers that don't await the speculation
     status: exported
     body_hash: 22e0b3553eb066ee
     signature_hash: 0b9c33e6b72cefe2
-  - path: src/lib/wiki/scout-ahead.ts
+  - path: src/lib/wiki/planning/scout-ahead.ts
     symbol: cancelScoutAhead
     purpose: abort any in-flight speculative scout-ahead run for a project path
     status: exported
     body_hash: 0763d4ded64735a2
     signature_hash: fced3dd3cff8f41b
-  - path: src/lib/wiki/scout-ahead.ts
+  - path: src/lib/wiki/planning/scout-ahead.ts
     symbol: activeScoutAheadSliceIds
     purpose: list the planning slice ids currently being speculatively re-scouted for a project, for showing an "updating" state in the queue
     status: exported
     body_hash: 75bf4cd81defd300
     signature_hash: d5c22a55611342c3
-  - path: src/lib/wiki/scout-ahead.ts
+  - path: src/lib/wiki/planning/scout-ahead.ts
     symbol: readProvisionalScouts
     purpose: read back the temp-persisted speculative scout results for a wiki directory
     status: exported
@@ -161,30 +161,30 @@ parent: 01M35YPN55SYZDWD6RBDGF4TAN
 
 ## Implementation anchors
 
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="runScoutAhead" />
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="startScoutAhead" />
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="cancelScoutAhead" />
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="activeScoutAheadSliceIds" />
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="writeProvisionalScouts" />
-<Citation path="src/lib/wiki/scout-ahead.ts" symbol="readProvisionalScouts" />
-<Citation path="src/lib/wiki/scout-run.ts" symbol="runScouts" />
-<Citation path="src/lib/wiki/scout-run.ts" symbol="scoutEvidenceHashForSlice" />
-<Citation path="src/lib/wiki/scout-run.ts" symbol="withScoutCache" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="runScoutAhead" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="startScoutAhead" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="cancelScoutAhead" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="activeScoutAheadSliceIds" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="writeProvisionalScouts" />
+<Citation path="src/lib/wiki/planning/scout-ahead.ts" symbol="readProvisionalScouts" />
+<Citation path="src/lib/wiki/planning/scout-run.ts" symbol="runScouts" />
+<Citation path="src/lib/wiki/planning/scout-run.ts" symbol="scoutEvidenceHashForSlice" />
+<Citation path="src/lib/wiki/planning/scout-run.ts" symbol="withScoutCache" />
 <Citation path="src/lib/agents/capacity.ts" symbol="capacityLimitedAgent" />
 <Citation path="src/lib/agents/metered.ts" symbol="meteredAgent" />
-<Citation path="src/lib/wiki/coverage.ts" symbol="buildCoverageGraph" />
-<Citation path="src/lib/wiki/planning-slices.ts" symbol="buildPlanningSlices" />
-<Citation path="src/lib/wiki/merge-run.ts" symbol="mergeScoutProposals" />
-<Citation path="src/lib/wiki/proposal-backlog.ts" symbol="persistMergedProposals" />
-<Citation path="src/lib/wiki/outline-state.ts" symbol="recordPlanningSpeculation" />
-<Citation path="src/lib/wiki/planning-throughput-service.ts" symbol="persistPlanningThroughput" />
-<Citation path="src/lib/wiki/layout.ts" symbol="scoutAheadPath" />
+<Citation path="src/lib/wiki/coverage/coverage.ts" symbol="buildCoverageGraph" />
+<Citation path="src/lib/wiki/planning/planning-slices.ts" symbol="buildPlanningSlices" />
+<Citation path="src/lib/wiki/planning/merge-run.ts" symbol="mergeScoutProposals" />
+<Citation path="src/lib/wiki/planning/proposal-backlog.ts" symbol="persistMergedProposals" />
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="recordPlanningSpeculation" />
+<Citation path="src/lib/wiki/planning/planning-throughput-service.ts" symbol="persistPlanningThroughput" />
+<Citation path="src/lib/wiki/store/layout.ts" symbol="scoutAheadPath" />
 
 ## Controller bookkeeping, keyed by project
 
 A module-level `controllers` map keys one `{ controller: AbortController, sliceIds: string[] }` per `projectPath`. `runScoutAhead` starts by aborting whatever speculation was already running for that project — at most one scout-ahead run is ever in flight per project — then registers a fresh `AbortController` and the ids of the slices it's about to speculate on.
 
-That map is the whole external control surface. `cancelScoutAhead(projectPath)` aborts the current controller (called from `cancelOutline` in <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="cancelOutline" />, so hard-cancelling a run also stops its speculation). `activeScoutAheadSliceIds(projectPath)` returns the registered slice ids only while the controller is still un-aborted, which <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" /> exposes as `updatingSliceIds` so the queue UI can mark those slices as "currently being re-checked" rather than stale.
+That map is the whole external control surface. `cancelScoutAhead(projectPath)` aborts the current controller (called from `cancelOutline` in <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="cancelOutline" />, so hard-cancelling a run also stops its speculation). `activeScoutAheadSliceIds(projectPath)` returns the registered slice ids only while the controller is still un-aborted, which <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="inspectPlanningQueue" /> exposes as `updatingSliceIds` so the queue UI can mark those slices as "currently being re-checked" rather than stale.
 
 The controller is removed from the map in `finishTelemetry`, the shared teardown every exit path calls — but only if it still owns that project's entry, so a newer speculation that has already replaced it isn't accidentally deleted.
 
@@ -307,7 +307,7 @@ Every exit path — the early scout-failure catch, the aborted-during-race branc
 
 On the normal post-revalidation path, `input.persistTelemetry` controls whether that in-memory update is also flushed to disk via `persistPlanningThroughput({ projectPath, wikiDir })`, which writes a terminal `PlanningRunSummary` into the wiki's planning-run history. The early scout-failure catch and the aborted-during-race branch call `finishTelemetry` without the persistence flag, so they record in-memory telemetry but do not flush a history entry.
 
-On the normal post-revalidation path, persistence defaults to enabled (`input.persistTelemetry !== false`), which is what <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" /> relies on for the ordinary batch-approval call site. The one caller that opts out is `inspectPlanningQueue`'s background queue-refresh path in <Citation path="src/lib/wiki/planning-ops.ts" symbol="inspectPlanningQueue" />, which calls `runScoutAhead` with `generation: Promise.resolve()` (there's no real foreground generation to hide behind — this is opportunistic re-scouting of the queue on a page-view-triggered refresh) and `persistTelemetry: false`, so those runs record throughput in memory without writing a terminal history entry for what is explicitly a "review-time queue warming" pass, not a completed planning run.
+On the normal post-revalidation path, persistence defaults to enabled (`input.persistTelemetry !== false`), which is what <Citation path="src/lib/wiki/planning-lifecycle.ts" symbol="approveOutline" /> relies on for the ordinary batch-approval call site. The one caller that opts out is `inspectPlanningQueue`'s background queue-refresh path in <Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="inspectPlanningQueue" />, which calls `runScoutAhead` with `generation: Promise.resolve()` (there's no real foreground generation to hide behind — this is opportunistic re-scouting of the queue on a page-view-triggered refresh) and `persistTelemetry: false`, so those runs record throughput in memory without writing a terminal history entry for what is explicitly a "review-time queue warming" pass, not a completed planning run.
 
 <Note type="warning">
 `runScoutAhead` never rejects on its own — every failure path (scout error, merge failure, revalidation exception) is caught and converted into discards plus a `console.error`. Callers (`approveOutline`, `inspectPlanningQueue`) treat it as fire-and-forget: `void deps.runScoutAhead(...).catch(...)`. A broken speculation degrades throughput telemetry and wastes agent calls; it never blocks or fails page generation.

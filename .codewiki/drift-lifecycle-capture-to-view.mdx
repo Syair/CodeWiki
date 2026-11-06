@@ -8,27 +8,27 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PUBLICATION_POLICY
     body_hash: 8cd953b8332c3012
     signature_hash: fc0ed259e6e63455
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: resolveAnchor
     body_hash: 26e0c9d989ac7ac6
     signature_hash: ccb2cca243763672
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PreparedPage
     body_hash: 1f6d9f4737724ff9
     signature_hash: bffcf721be0ab8f2
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: prepare
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: publish
     body_hash: 8a245a7f3db02f37
     signature_hash: 96a553581056c872
@@ -43,17 +43,17 @@ references:
     body_hash: ad29c28fa11e9a3f
     signature_hash: 0a5aee9ec97ba735
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: Frontmatter
     body_hash: 60728b7fdcc2b236
     signature_hash: 1b5fa29bb1472d50
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: Reference
     body_hash: d42f95e4a527726a
     signature_hash: 23e2a3fd95af366b
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     body_hash: ebd854270f9213d3
     signature_hash: 8c999bc5893e4064
@@ -103,7 +103,7 @@ references:
     body_hash: 9d37fced32f26172
     signature_hash: b95f24044186f721
   - kind: symbol
-    path: src/lib/wiki/drift-payload.ts
+    path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     body_hash: 02d0b97639afc529
     signature_hash: 68c46532f0d5dd5a
@@ -138,19 +138,19 @@ references:
     body_hash: cd9aedf83347fe8a
     signature_hash: a422f8e3cc2cd88c
 capabilities:
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: resolveAnchor
     purpose: resolve and verify the Git freshness anchor on the local trunk before a page write
     status: exported
     body_hash: 26e0c9d989ac7ac6
     signature_hash: ccb2cca243763672
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: prepare
     purpose: stamp page identity and drift evidence, validate the exact MDX bytes, and return an accepted page draft
     status: exported
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: publish
     purpose: write an accepted page under the wiki lock and rebuild the routing map
     status: exported
@@ -168,7 +168,7 @@ capabilities:
     status: exported
     body_hash: ad29c28fa11e9a3f
     signature_hash: 0a5aee9ec97ba735
-  - path: src/lib/wiki/schema.ts
+  - path: src/lib/wiki/page/schema.ts
     symbol: roleOf
     purpose: derive the structural Area, Category, or content role from page frontmatter
     status: exported
@@ -204,7 +204,7 @@ capabilities:
     status: exported
     body_hash: 9d37fced32f26172
     signature_hash: b95f24044186f721
-  - path: src/lib/wiki/drift-payload.ts
+  - path: src/lib/wiki/freshness/drift-payload.ts
     symbol: driftDashboardPages
     purpose: project complete drift sweep rows into compact dashboard payload rows
     status: exported
@@ -215,7 +215,7 @@ provenance: outline
 parent: 01M0KQRRBQ1SR3RGNCQAK64XPC
 ---
 
-Drift is a time-separated evidence protocol. At publication time, CodeWiki records what source a Page described; at view time, it tests that evidence against the current working tree. A Page's `Reference` list names the symbols, line ranges, and files that make this comparison possible. <Citation path="src/lib/wiki/schema.ts" symbol="Reference" />
+Drift is a time-separated evidence protocol. At publication time, CodeWiki records what source a Page described; at view time, it tests that evidence against the current working tree. A Page's `Reference` list names the symbols, line ranges, and files that make this comparison possible. <Citation path="src/lib/wiki/page/schema.ts" symbol="Reference" />
 
 <AtAGlance
   purpose="Carry citation evidence from Page publication to current-source comparison."
@@ -254,7 +254,7 @@ Drift is a time-separated evidence protocol. At publication time, CodeWiki recor
 
 ## Publication acceptance
 
-Generation, direct authoring, refresh, and Revalidation converge on the publication acceptance core. The closed `PUBLICATION_POLICY` table decides whether an intent captures an anchor, captures hashes strictly or leniently, clears or stamps verification metadata, and rebuilds the routing map. <Citation path="src/lib/wiki/publication.ts" symbol="PUBLICATION_POLICY" />
+Generation, direct authoring, refresh, and Revalidation converge on the publication acceptance core. The closed `PUBLICATION_POLICY` table decides whether an intent captures an anchor, captures hashes strictly or leniently, clears or stamps verification metadata, and rebuilds the routing map. <Citation path="src/lib/wiki/publication/publication.ts" symbol="PUBLICATION_POLICY" />
 
 | Write intent | Freshness anchor | Evidence capture | Verification metadata |
 | --- | --- | --- | --- |
@@ -263,9 +263,9 @@ Generation, direct authoring, refresh, and Revalidation converge on the publicat
 | Revalidation | Trunk-checked | Strict | Stamp `verified_at_*` without rewriting prose |
 | Link or structural writes | No new anchor | None | Preserve existing evidence |
 
-`resolveAnchor` reads the repository `HEAD`, resolves the configured trunk, and verifies first-parent membership before an anchor-capturing write can proceed. A supplied anchor may be carried across a grouped generation run, but callers cannot fabricate one. <Citation path="src/lib/wiki/publication.ts" symbol="resolveAnchor" />
+`resolveAnchor` reads the repository `HEAD`, resolves the configured trunk, and verifies first-parent membership before an anchor-capturing write can proceed. A supplied anchor may be carried across a grouped generation run, but callers cannot fabricate one. <Citation path="src/lib/wiki/publication/publication.ts" symbol="resolveAnchor" />
 
-`prepare` then stamps CodeWiki-owned identity and freshness fields, binds CrossLink ids, captures evidence, and runs the renderability gate over the final bytes. It returns a branded `PreparedPage`; `publish` accepts only that result, claims or overwrites the slug under the wiki lock, writes the page, and applies the intent's routing-map policy. <Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication.ts" symbol="PreparedPage" /> <Citation path="src/lib/wiki/publication.ts" symbol="publish" />
+`prepare` then stamps CodeWiki-owned identity and freshness fields, binds CrossLink ids, captures evidence, and runs the renderability gate over the final bytes. It returns a branded `PreparedPage`; `publish` accepts only that result, claims or overwrites the slug under the wiki lock, writes the page, and applies the intent's routing-map policy. <Citation path="src/lib/wiki/publication/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="PreparedPage" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="publish" />
 
 ## Evidence capture
 
@@ -279,7 +279,7 @@ The digest normalization and truncation rules are shared by capture and comparis
 
 ## View-time comparison
 
-`checkPageDrift` receives validated Page `Frontmatter`, the repository root, and optional Git, resolver, and file caches. It checks the current working tree reference by reference and returns a `DriftReport`. <Citation path="src/lib/wiki/schema.ts" symbol="Frontmatter" /> <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> <Citation path="src/lib/drift/check.ts" symbol="DriftReport" />
+`checkPageDrift` receives validated Page `Frontmatter`, the repository root, and optional Git, resolver, and file caches. It checks the current working tree reference by reference and returns a `DriftReport`. <Citation path="src/lib/wiki/page/schema.ts" symbol="Frontmatter" /> <Citation path="src/lib/drift/check.ts" symbol="checkPageDrift" /> <Citation path="src/lib/drift/check.ts" symbol="DriftReport" />
 
 For references without captured hashes, `driftBaselineSha` selects the clean Revalidation SHA when `verified_source_clean` is true; otherwise it selects `generated_at_sha`. The checker uses Git's changed-file and visible-untracked evidence only for these hashless references. A captured hash always forces current source resolution because it is more precise than a file-level Git answer. <Citation path="src/lib/drift/check.ts" symbol="driftBaselineSha" />
 
@@ -305,7 +305,7 @@ The exported `DriftReport` contract contains the page-level state and every per-
 | `refs` | `RefDrift[]` | Status, reason, and original Reference for each citation | `symbol changed` |
 </DataShape>
 
-`rollUpPageState` applies the fixed severity order `fresh` < `unknown` < `stale` < `broken` and keeps the worst result. The policy is derived from `roleOf`, not from the reading `type`: an `area` Page softens citation-level `stale` to `fresh`, while structural `broken` evidence remains loud. Content Pages retain the fine-grained result. <Citation path="src/lib/drift/classify.ts" symbol="rollUpPageState" /> <Citation path="src/lib/wiki/schema.ts" symbol="roleOf" />
+`rollUpPageState` applies the fixed severity order `fresh` < `unknown` < `stale` < `broken` and keeps the worst result. The policy is derived from `roleOf`, not from the reading `type`: an `area` Page softens citation-level `stale` to `fresh`, while structural `broken` evidence remains loud. Content Pages retain the fine-grained result. <Citation path="src/lib/drift/classify.ts" symbol="rollUpPageState" /> <Citation path="src/lib/wiki/page/schema.ts" symbol="roleOf" />
 
 ## Reader and dashboard surfaces
 
@@ -313,7 +313,7 @@ On navigation, `WikiPage` validates and compiles the MDX first, then runs `check
 
 The wiki-wide `DriftPage` loads one corpus and calls `checkAllPagesDetailedCached`, which shares in-flight work and reuses deterministic results by repository content, Page corpus, and cited-file stamps. This is a content-keyed computation cache, not a timer-based freshness cache: source or Page changes invalidate the result. <Citation path="src/app/(app)/wiki/drift/page.tsx" symbol="DriftPage" /> <Citation path="src/lib/drift/check.ts" symbol="checkAllPagesDetailedCached" />
 
-The cached sweep returns complete `PageDriftDetail` rows. `driftDashboardPages` removes fresh references and hash metadata only after classification, then passes compact rows to `DriftDashboard`; the dashboard can therefore reduce payload size without changing the page state or counts. The projection boundary is covered in <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/wiki/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
+The cached sweep returns complete `PageDriftDetail` rows. `driftDashboardPages` removes fresh references and hash metadata only after classification, then passes compact rows to `DriftDashboard`; the dashboard can therefore reduce payload size without changing the page state or counts. The projection boundary is covered in <CrossLink id="01M0KQRRBQ1SR3RGNCQAK64XPC" page="Drift dashboard payload rows" />. <Citation path="src/lib/drift/check.ts" symbol="PageDriftDetail" /> <Citation path="src/lib/wiki/freshness/drift-payload.ts" symbol="driftDashboardPages" /> <Citation path="src/components/wiki/drift-dashboard.tsx" symbol="DriftDashboard" />
 
 The `GET` handler exposes the same lifecycle on demand. `?slug=...` returns one current report, while `?all=1` returns compact page states for sidebar freshness dots and graph overlays, with an ETag for repeat responses. <Citation path="src/app/api/drift/route.ts" symbol="GET" />
 

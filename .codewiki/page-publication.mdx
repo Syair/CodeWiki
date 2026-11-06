@@ -8,87 +8,87 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/placement/policy.ts
     symbol: readWikiPolicy
     body_hash: 689ebe74d4cdbf17
     signature_hash: 3b448bb28126ad18
   - kind: symbol
-    path: src/lib/wiki/policy.ts
+    path: src/lib/wiki/placement/policy.ts
     symbol: resolveTrunk
     body_hash: 64c2fba689916262
     signature_hash: 103ec5450324049b
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PublicationIntentKind
     body_hash: e84fc7b5bd432d9b
     signature_hash: a3b413e3be78d2a8
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PublicationIntent
     body_hash: 377ad1ac6f5d873d
     signature_hash: 262391ef09e756e2
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PUBLICATION_POLICY
     body_hash: 8cd953b8332c3012
     signature_hash: fc0ed259e6e63455
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PageIdentity
     body_hash: b8e4988b3de892e8
     signature_hash: 410d3c1e10054c6b
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: ResolvedAnchor
     body_hash: 0a0e49842950e5dc
     signature_hash: 1d312cea596ea220
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: PreparedPage
     body_hash: 1f6d9f4737724ff9
     signature_hash: bffcf721be0ab8f2
   - kind: symbol
-    path: src/lib/wiki/publication-errors.ts
+    path: src/lib/wiki/publication/publication-errors.ts
     symbol: PublicationRefusal
     body_hash: f2fff007c88f718e
     signature_hash: f77d26dc51e76177
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: resolveAnchor
     body_hash: 26e0c9d989ac7ac6
     signature_hash: ccb2cca243763672
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: assertPrepared
     body_hash: f12d182c63cf744c
     signature_hash: 5a15237b3af1e1aa
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: prepare
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: prepareStructural
     body_hash: 018144f886503cfc
     signature_hash: 75599d3e9592a29d
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: publish
     body_hash: 8a245a7f3db02f37
     signature_hash: 96a553581056c872
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: preparedSource
     body_hash: 0852a8d17ab3bfb6
     signature_hash: 33cb45b4755d5f85
   - kind: symbol
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     symbol: preparedAttestation
     body_hash: 3cd5d97dcf7c7a72
     signature_hash: 655398b1203743a5
   - kind: symbol
-    path: src/lib/wiki/renderability.ts
+    path: src/lib/wiki/page/renderability.ts
     symbol: checkPageRenderability
     body_hash: ae23aef79dce39ac
     signature_hash: 7ad20b4ed9aa8cb6
@@ -103,39 +103,39 @@ references:
     body_hash: ad29c28fa11e9a3f
     signature_hash: 0a5aee9ec97ba735
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/store/write.ts
     symbol: resolveSlug
     body_hash: 4503cd33e0b268b2
     signature_hash: 97f4c11d01229bf3
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/store/write.ts
     symbol: PageExistsError
     body_hash: f20f07e761674970
     signature_hash: 9d53e02ecca31c2d
   - kind: symbol
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/store/write.ts
     symbol: writePage
     body_hash: 913bc2cee732569d
     signature_hash: 6a5d3686e6576ee7
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
 capabilities:
-  - path: src/lib/wiki/policy.ts
+  - path: src/lib/wiki/placement/policy.ts
     symbol: readWikiPolicy
     purpose: read policy.json and distinguish a missing policy from malformed policy
     status: exported
     body_hash: 689ebe74d4cdbf17
     signature_hash: 3b448bb28126ad18
-  - path: src/lib/wiki/policy.ts
+  - path: src/lib/wiki/placement/policy.ts
     symbol: resolveTrunk
     purpose: resolve the shared Trunk branch from policy or detected branches and optionally persist it
     status: exported
     body_hash: 64c2fba689916262
     signature_hash: 103ec5450324049b
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: resolveAnchor
     purpose: verify HEAD is on the Trunk and mint a freshness anchor
     status: exported
@@ -153,67 +153,67 @@ capabilities:
     status: exported
     body_hash: ad29c28fa11e9a3f
     signature_hash: 0a5aee9ec97ba735
-  - path: src/lib/wiki/renderability.ts
+  - path: src/lib/wiki/page/renderability.ts
     symbol: checkPageRenderability
     purpose: compile page MDX and validate components and Mermaid charts without a browser
     status: exported
     body_hash: ae23aef79dce39ac
     signature_hash: 7ad20b4ed9aa8cb6
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: prepare
     purpose: stamp, hash, validate, and brand one page before writing it
     status: exported
     body_hash: defe58c1fb97bd32
     signature_hash: d5f42439a62c549a
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: prepareStructural
     purpose: prepare a structural batch with one shared anchor and all-or-nothing acceptance
     status: exported
     body_hash: 018144f886503cfc
     signature_hash: 75599d3e9592a29d
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: preparedSource
     purpose: read the exact source bytes accepted for publication
     status: exported
     body_hash: 0852a8d17ab3bfb6
     signature_hash: 33cb45b4755d5f85
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: preparedAttestation
     purpose: read the Revalidation attestation from an accepted page
     status: exported
     body_hash: 3cd5d97dcf7c7a72
     signature_hash: 655398b1203743a5
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: assertPrepared
     purpose: reject copied or hand-built pages before a wiki write
     status: exported
     body_hash: f12d182c63cf744c
     signature_hash: 5a15237b3af1e1aa
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/store/write.ts
     symbol: resolveSlug
     purpose: find a free valid page slug from a title
     status: exported
     body_hash: 4503cd33e0b268b2
     signature_hash: 97f4c11d01229bf3
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/store/write.ts
     symbol: PageExistsError
     purpose: signal that a non-overwrite slug claim lost a race
     status: exported
     body_hash: f20f07e761674970
     signature_hash: 9d53e02ecca31c2d
-  - path: src/lib/wiki/write.ts
+  - path: src/lib/wiki/store/write.ts
     symbol: writePage
     purpose: atomically claim or overwrite a page file under the wiki write lock
     status: exported
     body_hash: 913bc2cee732569d
     signature_hash: 6a5d3686e6576ee7
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     purpose: rebuild the persisted Routing map from the page corpus
     status: exported
     body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
-  - path: src/lib/wiki/publication.ts
+  - path: src/lib/wiki/publication/publication.ts
     symbol: publish
     purpose: claim or overwrite a page slug under lock and maintain Routing
     status: exported
@@ -227,7 +227,7 @@ parent: 01M06TJKST6414H2HC8Y1BR3B1
 
 Page publication is the acceptance boundary between an authored MDX draft and an accepted Page on disk. A closed `PublicationIntent` selects the policy row; `prepare` resolves a Trunk-verified anchor when required, stamps identity and evidence, and validates the exact bytes that will be written. Only its branded `PreparedPage` reaches `publish`, which claims or overwrites a slug under the wiki lock and maintains Routing.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="PublicationIntent" /> <Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication.ts" symbol="publish" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="PublicationIntent" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="publish" />
 
 <AtAGlance
   purpose="Trace the accepted Page boundary from a closed intent through Trunk validation, identity and evidence stamping, renderability checks, branded preparation, and the locked write that maintains Routing."
@@ -262,7 +262,7 @@ Page publication is the acceptance boundary between an authored MDX draft and an
 
 `PublicationIntentKind` is deliberately closed: adding a new publication behavior means adding a named union variant and a corresponding row, rather than passing an unreviewed flag from a caller. `PUBLICATION_POLICY` is the truth table for five decisions: whether to capture an anchor, how to capture evidence, what to do with Revalidation fields, whether to run the renderability gate, and whether Routing rebuild is best-effort or awaited.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="PublicationIntentKind" /> <Citation path="src/lib/wiki/publication.ts" symbol="PUBLICATION_POLICY" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="PublicationIntentKind" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="PUBLICATION_POLICY" />
 
 | Intent | Per-call data | Anchor and evidence | Verification | Gate and Routing |
 | --- | --- | --- | --- | --- |
@@ -284,13 +284,13 @@ Page publication is the acceptance boundary between an authored MDX draft and an
 
 The shared Trunk lives in `policy.json`, not in the per-user project registry. `readWikiPolicy` treats a missing file as “no policy yet,” but does not silently treat corrupt JSON or a non-object as missing. `resolveTrunk` accepts a declared local branch only when it is a valid branch name and exists locally.
 
-<Citation path="src/lib/wiki/policy.ts" symbol="readWikiPolicy" /> <Citation path="src/lib/wiki/policy.ts" symbol="resolveTrunk" />
+<Citation path="src/lib/wiki/placement/policy.ts" symbol="readWikiPolicy" /> <Citation path="src/lib/wiki/placement/policy.ts" symbol="resolveTrunk" />
 
 When no Trunk is declared, detection checks the Git remote default branch and then probes `main` and `master`. `resolveAnchor` calls this resolution with persistence enabled: if the wiki directory already exists, a detected Trunk is written back to `policy.json` through the repository’s atomic replacement seam. A read-only path or a first generation against a not-yet-created wiki directory does not materialize a lone policy file. See <CrossLink id="01KYHDHB20VQXZ38C3VKD1NYG5" page="Atomic file replacement" /> for the storage primitive.
 
 `resolveAnchor` first reads the repository HEAD. It returns `anchor-unavailable` when no commit can be read, or when the first-parent history of the resolved Trunk cannot be inspected. Otherwise it checks whether HEAD is on the Trunk’s first-parent history; a false result is `off-trunk` and names the current branch or detached HEAD and the expected Trunk.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="resolveAnchor" /> <Citation path="src/lib/wiki/publication.ts" symbol="ResolvedAnchor" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="resolveAnchor" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="ResolvedAnchor" />
 
 A successful result is a branded `ResolvedAnchor` containing the commit SHA, an ISO timestamp, and the Trunk name. The anchor is persisted into Page frontmatter: content-rewriting intents stamp `generated_at_sha` and `generated_at`, while Revalidation stamps the corresponding `verified_at_*` fields. If a caller supplies a carried anchor, `prepare` uses it without rereading HEAD, preserving the commit the agent actually inspected during a long or grouped run.
 
@@ -298,7 +298,7 @@ A successful result is a branded `ResolvedAnchor` containing the commit SHA, an 
 
 `prepare` performs no content write. It looks up the policy row, resolves or carries the anchor, then constructs the exact source that either becomes a `PreparedPage` or is returned as a refusal.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication.ts" symbol="PageIdentity" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="prepare" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="PageIdentity" />
 
 1. It splits the candidate’s raw frontmatter. If the delimiter or YAML block cannot be parsed, preparation returns `invalid` before it attempts to stamp fields owned by CodeWiki.
 
@@ -320,7 +320,7 @@ Strict capture is used by Refresh and Revalidation because those flows assert a 
 
 When `gate` is true, `checkPageRenderability` validates the locked component vocabulary and props, compiles frontmatter and MDX, materializes the controlled component tree, and parses every captured Mermaid chart with the same Mermaid package used by the reader. Compilation alone does not invoke custom components, so materialization is part of the acceptance check. Mermaid parsing is serialized behind a shared parser promise and a private DOM adapter.
 
-<Citation path="src/lib/wiki/renderability.ts" symbol="checkPageRenderability" /> <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />
+<Citation path="src/lib/wiki/page/renderability.ts" symbol="checkPageRenderability" /> <CrossLink id="01KXKQG9NYZMYFR8BXY97PVZBV" page="Page compile pipeline" />
 
 A component-prop error, MDX or frontmatter compilation error, empty chart, or Mermaid grammar error is returned as `invalid`. Gate-disabled structural moves and anchor repairs intentionally do not repeat this check because they are expected to preserve an already accepted body; link rebinding does run it because the body changes.
 
@@ -336,7 +336,7 @@ All preparation refusals carry a bounded code and an error list. No refusal reac
 | `off-trunk` | Trunk policy resolution failed, or HEAD is not on the Trunk first-parent history | Repair policy or document after merging to Trunk |
 </DataShape>
 
-<Citation path="src/lib/wiki/publication.ts" symbol="PublicationRefusal" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="PublicationRefusal" />
 
 “Reference refusal” and “renderability refusal” are not separate public codes: both are `invalid` with specific messages. A malformed page is rejected before stamping; a strict reference failure is rejected during evidence capture; and a component or Mermaid failure is rejected after capture, against the final source.
 
@@ -344,17 +344,17 @@ All preparation refusals carry a bounded code and an error list. No refusal reac
 
 The TypeScript brand on `PreparedPage` prevents ordinary callers from constructing the expected shape, but the runtime trust boundary is a `WeakSet` of the exact objects minted by `prepare`. `assertPrepared` checks that membership before any integrator enters the write transaction, so spreading a prepared object and replacing its source does not authorize hand-stamped bytes.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="PreparedPage" /> <Citation path="src/lib/wiki/publication.ts" symbol="assertPrepared" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="PreparedPage" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="assertPrepared" />
 
 `preparedSource` exposes the exact accepted source for callers that need to inspect what will land on disk. `preparedAttestation` extracts the verification SHA and reports `sourceClean` only when the stamped value is exactly true; it returns null for intents that do not carry a Revalidation attestation.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="preparedSource" /> <Citation path="src/lib/wiki/publication.ts" symbol="preparedAttestation" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="preparedSource" /> <Citation path="src/lib/wiki/publication/publication.ts" symbol="preparedAttestation" />
 
 ## Structural preparation
 
 `prepareStructural` prepares a reviewed set of slug/source/intent drafts as one decision. If any draft’s policy captures an anchor, it resolves exactly one shared `ResolvedAnchor` before preparing the drafts and passes that same anchor into every applicable call. This keeps one structural change on one commit and one timestamp instead of allowing HEAD movement to produce mixed evidence.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="prepareStructural" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="prepareStructural" />
 
 The function is all-or-nothing at the preparation boundary. It calls `prepare` in order, prefixes a refusal with the affected slug, and returns no prepared pages when any draft fails. Because preparation performs no writes, earlier successful preparations cannot partially reach disk; the structural caller publishes only the complete returned set.
 
@@ -362,10 +362,10 @@ The function is all-or-nothing at the preparation boundary. It calls `prepare` i
 
 `publish` first calls `assertPrepared`, then enters the re-entrant wiki write lock. A carried slug is written with overwrite enabled. A null slug is resolved from the title and claimed with a non-overwriting write; if another process wins the atomic claim, `PageExistsError` causes the resolver to try again, up to five attempts.
 
-<Citation path="src/lib/wiki/publication.ts" symbol="publish" /> <Citation path="src/lib/wiki/write.ts" symbol="resolveSlug" /> <Citation path="src/lib/wiki/write.ts" symbol="PageExistsError" /> <Citation path="src/lib/wiki/write.ts" symbol="writePage" />
+<Citation path="src/lib/wiki/publication/publication.ts" symbol="publish" /> <Citation path="src/lib/wiki/store/write.ts" symbol="resolveSlug" /> <Citation path="src/lib/wiki/store/write.ts" symbol="PageExistsError" /> <Citation path="src/lib/wiki/store/write.ts" symbol="writePage" />
 
 Routing maintenance is part of the same locked section. Unless `rebuildRoutingMap` is explicitly false for an outer batch commit, `publish` calls `writeRoutingMap` after the Page file lands. An `awaited` policy propagates a rebuild failure to the caller; the page bytes have already been written, but the publication result is failed rather than silently accepting an index-only repair. A `best-effort` policy reports the failure, returns the successful page write, and relies on the next structural write to heal the derived map.
 
-<Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" />
+<Citation path="src/lib/wiki/store/routing-map.ts" symbol="writeRoutingMap" />
 
 Publication therefore has one enforceable boundary: the bytes that pass policy, stamping, evidence, and renderability are the same bytes whose accepted object claims a slug under lock and leaves Routing either rebuilt or explicitly reported stale.

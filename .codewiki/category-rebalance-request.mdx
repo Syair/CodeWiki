@@ -43,22 +43,22 @@ references:
     body_hash: 8007dad40a8d1e1a
     signature_hash: fc549f5d118910e7
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: ensureRoles
     body_hash: 59c68e167d9ef730
     signature_hash: cb66b50b8901e5ab
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: RebalanceResult
     body_hash: f918813c5f22f96b
     signature_hash: 2e4e2c9a9ad22ba8
   - kind: symbol
-    path: src/lib/wiki/category-service.ts
+    path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
   - kind: symbol
-    path: src/lib/wiki/category-rollup.ts
+    path: src/lib/wiki/categories/category-rollup.ts
     symbol: rollUpCategories
     body_hash: f0ee1a919f56e615
     signature_hash: c7160fdcad7b3332
@@ -68,12 +68,12 @@ references:
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
   - kind: symbol
-    path: src/lib/wiki/categories-rebalance.ts
+    path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: matchCategories
     body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
   - kind: symbol
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     body_hash: 016a68fd6c5a53fb
     signature_hash: 15896cb96252c925
@@ -108,19 +108,19 @@ capabilities:
     status: exported
     body_hash: 926bb85aac56becb
     signature_hash: fb335ce7f13e3b3f
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: ensureRoles
     purpose: stamp explicit area roles onto legacy overview pages before category maintenance
     status: exported
     body_hash: 59c68e167d9ef730
     signature_hash: cb66b50b8901e5ab
-  - path: src/lib/wiki/category-service.ts
+  - path: src/lib/wiki/categories/category-service.ts
     symbol: rebalanceCategories
     purpose: regroup top-level wiki pages into categories while preserving, creating, and dissolving category pages
     status: exported
     body_hash: d1ba89e2f41f03a4
     signature_hash: 8d3711601b870049
-  - path: src/lib/wiki/category-rollup.ts
+  - path: src/lib/wiki/categories/category-rollup.ts
     symbol: rollUpCategories
     purpose: ask an agent for a category partition and validate its page assignments
     status: exported
@@ -132,13 +132,13 @@ capabilities:
     status: exported
     body_hash: 48b14a1b5791185a
     signature_hash: 368f940c5715a71c
-  - path: src/lib/wiki/categories-rebalance.ts
+  - path: src/lib/wiki/categories/categories-rebalance.ts
     symbol: matchCategories
     purpose: match proposed category groupings to existing category ids by membership overlap
     status: exported
     body_hash: c4573da7773f6f58
     signature_hash: 054262b9b591ed1e
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: writeRoutingMap
     purpose: rebuild and persist the routing map from the pages currently on disk
     status: exported
@@ -223,13 +223,13 @@ The route has one explicit runtime field check: `agentId` must be a non-empty st
 
 ## Role migration and category planning
 
-Before invoking the agent, <Citation path="src/lib/wiki/routing-map.ts" symbol="ensureRoles" /> walks the wiki pages. An overview page without an explicit role is rewritten with `role: area`; pages that already have a role, or pages of other types, are left alone. This migration does not assign parents or create Categories; when it stamps one or more legacy roles, `ensureRoles` also rebuilds the routing map.
+Before invoking the agent, <Citation path="src/lib/wiki/store/routing-map.ts" symbol="ensureRoles" /> walks the wiki pages. An overview page without an explicit role is rewritten with `role: area`; pages that already have a role, or pages of other types, are left alone. This migration does not assign parents or create Categories; when it stamps one or more legacy roles, `ensureRoles` also rebuilds the routing map.
 
-<Citation path="src/lib/wiki/category-service.ts" symbol="rebalanceCategories" /> then loads every current top-level candidate: unfiled non-Category pages and pages already directly under a Category. Nested descendants stay nested. If no Category tier exists and the candidate count is at or below the size gate, it returns `skipped-small` without spending an agent call.
+<Citation path="src/lib/wiki/categories/category-service.ts" symbol="rebalanceCategories" /> then loads every current top-level candidate: unfiled non-Category pages and pages already directly under a Category. Nested descendants stay nested. If no Category tier exists and the candidate count is at or below the size gate, it returns `skipped-small` without spending an agent call.
 
-Otherwise, <Citation path="src/lib/wiki/category-rollup.ts" symbol="rollUpCategories" /> gives the agent page handles with titles, short purposes, and roles. It delegates extraction, JSON parsing, schema checking, and domain validation to <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />. Validation failures are folded into a retry prompt; an agent exit, cancellation, or exhausted validation attempts returns an error instead of a plan.
+Otherwise, <Citation path="src/lib/wiki/categories/category-rollup.ts" symbol="rollUpCategories" /> gives the agent page handles with titles, short purposes, and roles. It delegates extraction, JSON parsing, schema checking, and domain validation to <Citation path="src/lib/agents/agent-json.ts" symbol="generateValidatedJson" />. Validation failures are folded into a retry prompt; an agent exit, cancellation, or exhausted validation attempts returns an error instead of a plan.
 
-A valid plan is reconciled with existing Categories by <Citation path="src/lib/wiki/categories-rebalance.ts" symbol="matchCategories" />. Positive membership overlap preserves an existing Category id, an unmatched proposal is created, and an existing Category claimed by nothing is dissolved. The service applies those parent and Category-page changes and returns the resulting `RebalanceResult`.
+A valid plan is reconciled with existing Categories by <Citation path="src/lib/wiki/categories/categories-rebalance.ts" symbol="matchCategories" />. Positive membership overlap preserves an existing Category id, an unmatched proposal is created, and an existing Category claimed by nothing is dissolved. The service applies those parent and Category-page changes and returns the resulting `RebalanceResult`.
 
 <Note type="warning" title="Role migration is not rolled back">
 `ensureRoles` runs before the size gate and before the agent plan. A skipped or failed result therefore does not guarantee zero disk writes: legacy `role: area` stamps and an accompanying routing-map rebuild may already exist; the handler itself performs no later routing-map refresh based on the final status.
@@ -237,7 +237,7 @@ A valid plan is reconciled with existing Categories by <Citation path="src/lib/w
 
 ## Outcomes and HTTP response
 
-<Citation path="src/lib/wiki/category-service.ts" symbol="RebalanceResult" /> is the domain-level discriminated result nested inside a successful HTTP response.
+<Citation path="src/lib/wiki/categories/category-service.ts" symbol="RebalanceResult" /> is the domain-level discriminated result nested inside a successful HTTP response.
 
 <DataShape name="RebalanceResult" description="The category-service result that the route either returns or maps to an HTTP error.">
 
@@ -249,7 +249,7 @@ A valid plan is reconciled with existing Categories by <Citation path="src/lib/w
 
 </DataShape>
 
-For `skipped-small`, the route returns HTTP `200` with `{ ok: true, result }` and does not apply a Category plan; `ensureRoles` may already have rebuilt the map if it stamped legacy roles. For `applied`, the category service invokes <Citation path="src/lib/wiki/routing-map.ts" symbol="writeRoutingMap" /> only when its structural result creates, reuses, or dissolves Categories, before the same HTTP `200` response is sent.
+For `skipped-small`, the route returns HTTP `200` with `{ ok: true, result }` and does not apply a Category plan; `ensureRoles` may already have rebuilt the map if it stamped legacy roles. For `applied`, the category service invokes <Citation path="src/lib/wiki/store/routing-map.ts" symbol="writeRoutingMap" /> only when its structural result creates, reuses, or dissolves Categories, before the same HTTP `200` response is sent.
 
 When the service returns `{ ok: false, error }`, the route throws `HttpError(409, result.error)`. The shared HTTP boundary serializes that as `{ error: string }`. Any unexpected exception that escapes the route, including an unhandled write failure, is converted by `handle` into the shared redacted `500` response.
 

@@ -8,20 +8,20 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: file
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     body_hash: e2eb84ac7520d61f
   - kind: symbol
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     symbol: repositoryContentKey
     body_hash: b56f6215a2f27f2e
     signature_hash: 0632a3b4e05d984d
   - kind: symbol
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     symbol: importGraphContentIdentity
     body_hash: 416f93c672ee8d37
     signature_hash: 6b00f553d43c7792
   - kind: symbol
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     symbol: ImportGraphContentIdentity
     body_hash: 504016adbc0963fa
     signature_hash: 783d32009d8dd184
@@ -31,23 +31,23 @@ references:
     body_hash: a99401c3404e22cf
     signature_hash: bb7bbe09941965b7
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: isGraphNodePath
     body_hash: 73e443f4e8f9ebd6
     signature_hash: 5bf63cd8982bc905
   - kind: symbol
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     symbol: IMPORT_GRAPH_POLICY_VERSION
     body_hash: 64140b6c3405f795
     signature_hash: f18cc2a047ea8f00
 capabilities:
-  - path: src/lib/wiki/repository-content.ts
+  - path: src/lib/code/repository-content.ts
     symbol: repositoryContentKey
     purpose: compute a whole-repository cache key from Git state and working-tree file content
     status: exported
     body_hash: b56f6215a2f27f2e
     signature_hash: 0632a3b4e05d984d
-  - path: src/lib/wiki/repository-content.ts
+  - path: src/lib/code/repository-content.ts
     symbol: importGraphContentIdentity
     purpose: compute an import-graph cache identity from eligible source files and graph policy
     status: exported
@@ -59,7 +59,7 @@ parent: 01M074SDHBDNHSDGCM9BGBZB33
 purpose: The cache-validity contract used to decide whether repository-derived artifacts remain reusable while reflecting committed, dirty, and untracked source changes without hashing the entire repository.
 ---
 
-`repository-content.ts`` is CodeWiki’s cache-identity seam for repository bytes. It deliberately exposes two scopes: `<Citation path="src/lib/wiki/repository-content.ts" symbol="repositoryContentKey" />` represents the whole target repository, while `<Citation path="src/lib/wiki/repository-content.ts" symbol="importGraphContentIdentity" />` represents only the inputs needed to build the import graph.
+`repository-content.ts`` is CodeWiki’s cache-identity seam for repository bytes. It deliberately exposes two scopes: `<Citation path="src/lib/code/repository-content.ts" symbol="repositoryContentKey" />` represents the whole target repository, while `<Citation path="src/lib/code/repository-content.ts" symbol="importGraphContentIdentity" />` represents only the inputs needed to build the import graph.
 
 This is repository freshness identity, not the immutable identity of a wiki Page.
 
@@ -71,7 +71,7 @@ A successful key contains the working directory, the current `HEAD`, and sorted 
 
 ## Import-graph identity
 
-`importGraphContentIdentity` has a narrower boundary. It keys only the graph-node file set, each node’s content identity, and `<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="IMPORT_GRAPH_POLICY_VERSION" />`. The shared `<Citation path="src/lib/wiki/code-graph/imports.ts" symbol="isGraphNodePath" />` predicate keeps the key’s eligible files aligned with the graph builder.
+`importGraphContentIdentity` has a narrower boundary. It keys only the graph-node file set, each node’s content identity, and `<Citation path="src/lib/code/graph/imports.ts" symbol="IMPORT_GRAPH_POLICY_VERSION" />`. The shared `<Citation path="src/lib/code/graph/imports.ts" symbol="isGraphNodePath" />` predicate keeps the key’s eligible files aligned with the graph builder.
 
 Tracked files whose working tree is byte-identical to the indexed blob use `blob:<sha>`. Divergent tracked files and untracked node files are read and represented as `sha256:<hex>`; unreadable files are represented as `gone`. A documentation-only or wiki-only commit can therefore rotate `HEAD` without changing this key.
 

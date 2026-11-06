@@ -18,22 +18,22 @@ references:
     body_hash: 5e0172ce2b2c7f7a
     signature_hash: bcdc77688f16769c
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: PlanImpactEstimate
     body_hash: f7a199b272142360
     signature_hash: a4dca78545110a4a
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: estimatePlanImpact
     body_hash: bb59139ac5e98f9f
     signature_hash: 05ce69ebb40122b1
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: proposalTargetHits
     body_hash: 51d19f076355aa48
     signature_hash: 6f295837dfd528a0
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: PlanningBatchInfo
     body_hash: 4e709f0d08b47ac1
     signature_hash: 4bd37fd2f828fd32
@@ -43,13 +43,13 @@ references:
     body_hash: ce2b8bb6d1ee8a68
     signature_hash: 33b4e7726a580bb2
 capabilities:
-  - path: src/lib/wiki/coverage-estimate.ts
+  - path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: estimatePlanImpact
     purpose: estimate target-gap coverage for kept page proposals using advisory candidate references
     status: exported
     body_hash: bb59139ac5e98f9f
     signature_hash: 05ce69ebb40122b1
-  - path: src/lib/wiki/coverage-estimate.ts
+  - path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: proposalTargetHits
     purpose: find which target-gap files one proposal is likely to address
     status: exported
@@ -109,9 +109,9 @@ Re-propose, discard, and approve all use the shared `busy` guard in `ReviewView`
 
 ## Estimated Coverage impact
 
-The impact panel appears only when `impact` is non-null. `ReviewView` creates a <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="PlanImpactEstimate" /> for Coverage- or Area-scoped runs by calling <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="estimatePlanImpact" /> with the currently kept proposal ids, snapshotted target files, and the batch's target-to-Area map.
+The impact panel appears only when `impact` is non-null. `ReviewView` creates a <Citation path="src/lib/wiki/planning/coverage-estimate.ts" symbol="PlanImpactEstimate" /> for Coverage- or Area-scoped runs by calling <Citation path="src/lib/wiki/planning/coverage-estimate.ts" symbol="estimatePlanImpact" /> with the currently kept proposal ids, snapshotted target files, and the batch's target-to-Area map.
 
-For each kept proposal, <Citation path="src/lib/wiki/coverage-estimate.ts" symbol="proposalTargetHits" /> intersects target files with explicit evidence targets when available, otherwise with the paths in `candidate_references`. Hits follow the target-file order and are deduplicated. The plan estimate then unions hits across proposals, so two proposals touching the same file count as one estimated gap.
+For each kept proposal, <Citation path="src/lib/wiki/planning/coverage-estimate.ts" symbol="proposalTargetHits" /> intersects target files with explicit evidence targets when available, otherwise with the paths in `candidate_references`. Hits follow the target-file order and are deduplicated. The plan estimate then unions hits across proposals, so two proposals touching the same file count as one estimated gap.
 
 <DataShape name="Impact panel contract" description="The compact fields that ReviewActionBar reads from the estimate and optional batch metadata.">
 | Value | Meaning | Footer rendering |

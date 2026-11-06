@@ -33,7 +33,7 @@ references:
     body_hash: 37d77820aef28881
     signature_hash: 05fd6177ff23467b
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: PageType
     body_hash: 37b274f96f43c0ed
     signature_hash: 0dd13991cf858b16
@@ -93,7 +93,7 @@ Graph URL state is the canonical addressable contract for the knowledge graph. `
 | `hulls` | `boolean` | Show cluster background regions | `false` |
 </DataShape>
 
-`PageType` is the validated page-type union used by the filter state. <Citation path="src/lib/wiki/schema.ts" symbol="PageType" /> A null `types` value is meaningful: it represents the default “all types” view rather than an absent or unknown filter.
+`PageType` is the validated page-type union used by the filter state. <Citation path="src/lib/wiki/page/schema.ts" symbol="PageType" /> A null `types` value is meaningful: it represents the default “all types” view rather than an absent or unknown filter.
 
 ## Server parsing
 

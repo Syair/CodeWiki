@@ -47,10 +47,10 @@ references:
     path: src/components/mdx/index.ts
     body_hash: f3169455066b3d86
   - kind: file
-    path: src/lib/wiki/component-vocabulary.ts
+    path: src/lib/wiki/page/component-vocabulary.ts
     body_hash: a18ed77e66512d65
   - kind: file
-    path: src/lib/wiki/heading-anchor.ts
+    path: src/lib/wiki/page/heading-anchor.ts
     body_hash: f0eac354d170a6f2
 id: 01KVVYB5YCRAYNZ3NWGD795F5R
 provenance: outline
@@ -60,7 +60,7 @@ parent: 01M35YPN559R939DRW2S1JNKPK
 
 This subsystem is the **rendering vocabulary** for CodeWiki pages — the fixed set of React components that an Agent-generated `.codewiki/<slug>.mdx` file is allowed to use, plus the lower-level shadcn / base-ui primitives they're built on. The production reader compiles every Page through this vocabulary, while validation enforces the same allow-list before rendering.
 
-Pages are written in MDX and compiled with next-mdx-remote; the component map handed to that renderer is <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />. The parallel validation allow-list, <Citation path="src/lib/wiki/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, lives in its **own React-free module** so the headless MCP validator can import the component names without pulling browser-only UI libraries (Mermaid, Lucide) into its startup bundle — `index.ts` re-exports it for convenience. Adding a component to the map is deliberately an ADR-level decision (ADR-0004): every page already on disk must keep rendering against whatever vocabulary results.
+Pages are written in MDX and compiled with next-mdx-remote; the component map handed to that renderer is <Citation path="src/components/mdx/index.ts" symbol="MDX_COMPONENTS" />. The parallel validation allow-list, <Citation path="src/lib/wiki/page/component-vocabulary.ts" symbol="ALLOWED_COMPONENT_NAMES" />, lives in its **own React-free module** so the headless MCP validator can import the component names without pulling browser-only UI libraries (Mermaid, Lucide) into its startup bundle — `index.ts` re-exports it for convenience. Adding a component to the map is deliberately an ADR-level decision (ADR-0004): every page already on disk must keep rendering against whatever vocabulary results.
 
 ### The shapes of the MDX components
 

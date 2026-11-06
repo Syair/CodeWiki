@@ -13,27 +13,27 @@ references:
     body_hash: 8c02785a6c358dce
     signature_hash: a422f8e3cc2cd88c
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
   - kind: symbol
-    path: src/lib/wiki/search-index.ts
+    path: src/lib/wiki/search/search-index.ts
     symbol: buildSearchIndex
     body_hash: 7b010c90265ec053
     signature_hash: 2b7760ffdc914703
   - kind: symbol
-    path: src/lib/wiki/wiki-pages.ts
+    path: src/lib/wiki/store/wiki-pages.ts
     symbol: loadWikiPages
     body_hash: fa56916d14642dcc
     signature_hash: 09123909ed9305da
   - kind: symbol
-    path: src/lib/wiki/read.ts
+    path: src/lib/wiki/store/read.ts
     symbol: extractH2Headings
     body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
   - kind: symbol
-    path: src/lib/wiki/search-payload.ts
+    path: src/lib/wiki/search/search-payload.ts
     symbol: SearchEntry
     body_hash: 7f0b438f89422832
     signature_hash: 4b8bc081de7045eb
@@ -71,24 +71,24 @@ references:
     body_hash: 7500f858db6753c2
     signature_hash: 071f4139cec6035c
   - kind: symbol
-    path: src/lib/wiki/page-url.ts
+    path: src/lib/wiki/page/page-url.ts
     symbol: pageUrl
     body_hash: 0789323df72f3080
     signature_hash: c906396745d1e58a
 capabilities:
-  - path: src/lib/wiki/search-index.ts
+  - path: src/lib/wiki/search/search-index.ts
     symbol: buildSearchIndex
     purpose: build the flattened page/heading/reference search corpus for a wiki directory
     status: exported
     body_hash: 7b010c90265ec053
     signature_hash: 2b7760ffdc914703
-  - path: src/lib/wiki/read.ts
+  - path: src/lib/wiki/store/read.ts
     symbol: extractH2Headings
     purpose: pull the
     status: exported
     body_hash: adb255bed859ae37
     signature_hash: 454d8f9c1c2b62bb
-  - path: src/lib/wiki/page-url.ts
+  - path: src/lib/wiki/page/page-url.ts
     symbol: pageUrl
     purpose: build a page's canonical /wiki URL from its id, title, and legacy slug
     status: exported
@@ -112,13 +112,13 @@ The `/wiki` command palette (Cmd/Ctrl+K) searches the entire wiki — page title
 
 ## The route: GET /api/search-index
 
-<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> is a thin adapter. It resolves the active codebase and wiki directory with <Citation path="src/lib/wiki/target.ts" symbol="resolveAppWikiTarget" /> (the registry-aware app adapter — see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />), passes `wikiDir` straight into <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" />, and returns `{ entries }` as JSON. The handler serializes a bounded response body and computes an ETag. A matching `If-None-Match` returns `304`; otherwise the JSON body includes `ETag` and `Cache-Control: private, no-cache`, so each request can revalidate while an unchanged corpus avoids retransmitting the full payload.
+<Citation path="src/app/api/search-index/route.ts" symbol="GET" /> is a thin adapter. It resolves the active codebase and wiki directory with <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAppWikiTarget" /> (the registry-aware app adapter — see <CrossLink id="01KWBD2EFZC94VR7PJ69E4ESYG" page="WikiTarget — { cwd, wikiDir }" />), passes `wikiDir` straight into <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" />, and returns `{ entries }` as JSON. The handler serializes a bounded response body and computes an ETag. A matching `If-None-Match` returns `304`; otherwise the JSON body includes `ETag` and `Cache-Control: private, no-cache`, so each request can revalidate while an unchanged corpus avoids retransmitting the full payload.
 
 `buildSearchIndex` does the real work:
 
 <StepList>
 <Step number={1} title="Key and load pages">
-It fingerprints `wikiDir` (or derives a key from a caller-supplied page snapshot), returns a per-directory in-memory hit when the key matches, shares the same-target/key extraction Promise with concurrent requests, and on a miss calls <Citation path="src/lib/wiki/wiki-pages.ts" symbol="loadWikiPages" /> to read every MDX file and split it into frontmatter, body, and source.
+It fingerprints `wikiDir` (or derives a key from a caller-supplied page snapshot), returns a per-directory in-memory hit when the key matches, shares the same-target/key extraction Promise with concurrent requests, and on a miss calls <Citation path="src/lib/wiki/store/wiki-pages.ts" symbol="loadWikiPages" /> to read every MDX file and split it into frontmatter, body, and source.
 </Step>
 <Step number={2} title="Skip unparseable pages">
 A page whose frontmatter fence didn't parse is skipped entirely — the same rule the sidebar uses, so a malformed page silently disappears from search instead of breaking the response.
@@ -127,14 +127,14 @@ A page whose frontmatter fence didn't parse is skipped entirely — the same rul
 Each valid page becomes a `{ kind: "page", id, slug, title, type }` entry.
 </Step>
 <Step number={4} title="Emit one entry per H2 heading">
-<Citation path="src/lib/wiki/read.ts" symbol="extractH2Headings" /> strips the frontmatter fence and any fenced code blocks from the source, then regex-matches lines starting with `## `. Each surviving heading becomes a `{ kind: "heading", id, slug, pageTitle, heading }` entry.
+<Citation path="src/lib/wiki/store/read.ts" symbol="extractH2Headings" /> strips the frontmatter fence and any fenced code blocks from the source, then regex-matches lines starting with `## `. Each surviving heading becomes a `{ kind: "heading", id, slug, pageTitle, heading }` entry.
 </Step>
 <Step number={5} title="Emit one entry per cited reference">
 Every reference in the page's frontmatter becomes a `{ kind: "reference", id, slug, pageTitle, label }` entry. The label is built per reference kind: `path # symbol` for a symbol reference, `path:start-end` for a lines reference, and the bare path for a file reference.
 </Step>
 </StepList>
 
-The tagged corpus union is defined by <Citation path="src/lib/wiki/search-payload.ts" symbol="SearchEntry" />.
+The tagged corpus union is defined by <Citation path="src/lib/wiki/search/search-payload.ts" symbol="SearchEntry" />.
 
 <DataShape name="SearchEntry" description="The tagged union every corpus entry belongs to — discriminated by kind.">
 | Field | Type | Meaning | Example |
@@ -145,12 +145,12 @@ The tagged corpus union is defined by <Citation path="src/lib/wiki/search-payloa
 | title / pageTitle | `string` | Page title (page entries use `title`; heading/reference use `pageTitle`) | `"Plan page entry"` |
 | type | `PageType` | Only on `page` entries — flow/overview/module/glossary | `"flow"` |
 | heading | `string` | Only on `heading` entries — the H2 text | `"Batch progress"` |
-| label | `string` | Only on `reference` entries — the display string for a cited path/symbol | `"src/lib/wiki/read.ts # extractH2Headings"` |
+| label | `string` | Only on `reference` entries — the display string for a cited path/symbol | `"src/lib/wiki/store/read.ts # extractH2Headings"` |
 </DataShape>
 
 ## Cache and query boundaries
 
-The doc comments on both the route and <Citation path="src/lib/wiki/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
+The doc comments on both the route and <Citation path="src/lib/wiki/search/search-index.ts" symbol="buildSearchIndex" /> still point at the same design call: <Citation path="docs/adr/0005-reader-shape-is-docs-site.md" /> **ADR-0005** frames the reader as a docs site, and this endpoint remains that docs site's search box. A wiki here is tens of pages, not thousands — small enough that shipping the *whole* corpus and matching client-side remains simpler than a server-side query API or persisted inverted index. The implementation now avoids repeated extraction with a page-corpus-keyed in-memory cache and avoids retransmitting unchanged responses through ETag revalidation.
 
 <Note type="info" title="Revalidated per open, cached when unchanged">
 The route still serves the whole corpus on every open, but `buildSearchIndex` reuses a fingerprint-matched in-memory index and the client request can use ETag revalidation; an unchanged corpus may therefore return `304` instead of retransmitting the blob. A cache hit skips page loading and extraction, while a changed corpus triggers a new extraction; once the response is available, matching against the array is local and instant. Revalidation keeps a recently saved page visible without a persisted invalidation scheme.
@@ -242,7 +242,7 @@ A separate effect scrolls the selected `<li>` into view (`block: "nearest"`) whe
 
 `navigate(entry)` always closes the palette first, then branches on `entry.kind`:
 
-- **Page or reference** — resolve the destination title (`entry.title` for a page, `entry.pageTitle` for a reference) and `router.push(pageUrl({ id, title, slug }))` using <Citation path="src/lib/wiki/page-url.ts" symbol="pageUrl" />, which prefers the immutable-id canonical URL and falls back to the legacy slug only when `id` is null.
+- **Page or reference** — resolve the destination title (`entry.title` for a page, `entry.pageTitle` for a reference) and `router.push(pageUrl({ id, title, slug }))` using <Citation path="src/lib/wiki/page/page-url.ts" symbol="pageUrl" />, which prefers the immutable-id canonical URL and falls back to the legacy slug only when `id` is null.
 - **Heading** — this is the special case. It does two things, not one:
   1. `router.push` to the page URL **plus** a `?h=<heading>` query param (URL-encoded).
   2. Dispatch `SCROLL_HEADING_EVENT` (`"codewiki:scroll-heading"`) on `window` with the heading text as `detail`, in the same call.

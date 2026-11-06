@@ -8,58 +8,58 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: revision
     body_hash: dd0539e91c1cabad
     signature_hash: e643551cdeb9f214
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: referencedPaths
     body_hash: 9ac17df3632f52f3
     signature_hash: 60eb8b6631adfc2e
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: sourceSnapshot
     body_hash: a784bef91701ce30
     signature_hash: 44c45b607ac55409
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: evidenceFor
     body_hash: 4660511b01549117
     signature_hash: f43317a5c7864564
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: SourceSnapshot
     body_hash: 7ba4ef34862172f4
     signature_hash: b2bc2f888d5e966b
   - kind: symbol
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: PreparedRefresh
     body_hash: f65e573c80590fc4
     signature_hash: 2672a1d9f56b2c51
   - kind: lines
-    path: src/lib/wiki/refresh-evidence.ts
+    path: src/lib/wiki/refresh/refresh-evidence.ts
     lines:
       - 44
       - 45
     body_hash: df3982fd61017359
   - kind: symbol
-    path: src/lib/drift/read-source.ts
+    path: src/lib/code/read-source.ts
     symbol: readProjectFile
     body_hash: c8c43ceb471813db
     signature_hash: 87792ab8194fe638
   - kind: symbol
-    path: src/lib/drift/read-source.ts
+    path: src/lib/code/read-source.ts
     symbol: sliceLines
     body_hash: ee6e2acb643ed5a7
     signature_hash: 4fcfaf120ed14610
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: defaultSymbolResolver
     body_hash: 9bcf25ea6c03a038
     signature_hash: f480dce163dbc4a0
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: langForPath
     body_hash: dd7c09ad004e619c
     signature_hash: d34733ade9371c35
@@ -74,64 +74,64 @@ references:
     body_hash: 15038d69a5486e27
     signature_hash: 131c09473e6d4539
   - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
+    path: src/lib/wiki/refresh/page-refresh.ts
     symbol: prepareRefresh
     body_hash: 4c1152d86bd96d42
     signature_hash: f561a26da2eab1b7
   - kind: symbol
-    path: src/lib/wiki/page-refresh.ts
+    path: src/lib/wiki/refresh/page-refresh.ts
     symbol: refreshPage
     body_hash: 8d3eb791553d0e64
     signature_hash: 69b93c24d07532a7
   - kind: symbol
-    path: src/lib/wiki/refresh-prompt.ts
+    path: src/lib/wiki/refresh/refresh-prompt.ts
     symbol: buildRefreshPrompt
     body_hash: 48c0157464616886
     signature_hash: d50f8f78bbdaab2d
 capabilities:
-  - path: src/lib/wiki/refresh-evidence.ts
+  - path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: revision
     purpose: hash a string into a stable content revision for change detection
     status: exported
     body_hash: dd0539e91c1cabad
     signature_hash: e643551cdeb9f214
-  - path: src/lib/wiki/refresh-evidence.ts
+  - path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: referencedPaths
     purpose: list every unique source path a page's frontmatter depends on, from both references and capabilities
     status: exported
     body_hash: 9ac17df3632f52f3
     signature_hash: 60eb8b6631adfc2e
-  - path: src/lib/wiki/refresh-evidence.ts
+  - path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: sourceSnapshot
     purpose: read every file a page references into one all-or-nothing snapshot with a joint revision hash
     status: exported
     body_hash: a784bef91701ce30
     signature_hash: 44c45b607ac55409
-  - path: src/lib/wiki/refresh-evidence.ts
+  - path: src/lib/wiki/refresh/refresh-evidence.ts
     symbol: evidenceFor
     purpose: build a bounded, per-reference block of current source code to show an agent for each stale citation
     status: exported
     body_hash: 4660511b01549117
     signature_hash: f43317a5c7864564
-  - path: src/lib/drift/read-source.ts
+  - path: src/lib/code/read-source.ts
     symbol: readProjectFile
     purpose: read a project-relative file safely, refusing paths that escape the source root or point at symlinked targets outside it
     status: exported
     body_hash: c8c43ceb471813db
     signature_hash: 87792ab8194fe638
-  - path: src/lib/drift/read-source.ts
+  - path: src/lib/code/read-source.ts
     symbol: sliceLines
     purpose: slice a 1-based inclusive line range out of source text, matching how a lines Reference cites code
     status: exported
     body_hash: ee6e2acb643ed5a7
     signature_hash: 4fcfaf120ed14610
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: defaultSymbolResolver
     purpose: resolve a named symbol to its current declaration text in a source file
     status: exported
     body_hash: 9bcf25ea6c03a038
     signature_hash: f480dce163dbc4a0
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: langForPath
     purpose: infer a tree-sitter language id from a file's extension/path
     status: exported
@@ -155,7 +155,7 @@ parent: 01KYHB003TTJ4GDXGDAACGH3GS
 
 ## `revision()`: the shared content hash
 
-<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="revision" /> is a one-line `sha256` hex digest of a string. It's the single hashing primitive both revisions in this module are built from:
+<Citation path="src/lib/wiki/refresh/refresh-evidence.ts" symbol="revision" /> is a one-line `sha256` hex digest of a string. It's the single hashing primitive both revisions in this module are built from:
 
 - The **Page revision** is `revision(rawSource)` — the whole MDX file, frontmatter and body together.
 - The **source revision** inside a `SourceSnapshot` is `revision(serialized)`, where `serialized` is built from every referenced file.
@@ -164,13 +164,13 @@ Because both revisions funnel through the same function, a caller can compare "t
 
 ## `referencedPaths()`: what a Page depends on
 
-<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="referencedPaths" /> collects the `path` field off every entry in a Page's `references` array and every entry in its `capabilities` array, dedupes with a `Set`, and returns them sorted. A Page's capabilities list cites source paths the same way `references` does, so both feed the same dependency set — a refresh has to notice source changes behind a documented capability just as much as behind a `<Citation>`.
+<Citation path="src/lib/wiki/refresh/refresh-evidence.ts" symbol="referencedPaths" /> collects the `path` field off every entry in a Page's `references` array and every entry in its `capabilities` array, dedupes with a `Set`, and returns them sorted. A Page's capabilities list cites source paths the same way `references` does, so both feed the same dependency set — a refresh has to notice source changes behind a documented capability just as much as behind a `<Citation>`.
 
 The sorted, deduped output is what `sourceSnapshot` iterates, so the serialization order used for hashing is deterministic regardless of how the frontmatter lists things.
 
 ## `sourceSnapshot()`: all-or-nothing read
 
-<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="sourceSnapshot" /> reads every path from `referencedPaths()` through its cache/read context, using <Citation path="src/lib/drift/read-source.ts" symbol="readProjectFile" /> by default. The default reader enforces containment — a path must resolve inside the target codebase's root, following symlinks, or it's rejected as unsafe. For each path, one of four things happens:
+<Citation path="src/lib/wiki/refresh/refresh-evidence.ts" symbol="sourceSnapshot" /> reads every path from `referencedPaths()` through its cache/read context, using <Citation path="src/lib/code/read-source.ts" symbol="readProjectFile" /> by default. The default reader enforces containment — a path must resolve inside the target codebase's root, following symlinks, or it's rejected as unsafe. For each path, one of four things happens:
 
 - The file reads **ok** → its text goes into the `files` map.
 - The file is **missing** → an error string is pushed.
@@ -209,12 +209,12 @@ Output: the source revision changes even though `sourceSnapshot` read the exact 
 
 ## `evidenceFor()`: bounded, per-reference blocks
 
-<Citation path="src/lib/wiki/refresh-evidence.ts" symbol="evidenceFor" /> takes the `stale` <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> list from a drift check (already ordered by that check) and the `SourceSnapshot` from `sourceSnapshot`, and turns each stale reference into a Markdown block: a heading naming what's cited, the drift verdict and reason, and a fenced code excerpt of the *current* code behind it.
+<Citation path="src/lib/wiki/refresh/refresh-evidence.ts" symbol="evidenceFor" /> takes the `stale` <Citation path="src/lib/drift/classify.ts" symbol="RefDrift" /> list from a drift check (already ordered by that check) and the `SourceSnapshot` from `sourceSnapshot`, and turns each stale reference into a Markdown block: a heading naming what's cited, the drift verdict and reason, and a fenced code excerpt of the *current* code behind it.
 
 How much code goes into that excerpt depends on the reference's `kind`:
 
-- **`lines`** — <Citation path="src/lib/drift/read-source.ts" symbol="sliceLines" /> slices the file's current text to the cited 1-based inclusive range. If the range no longer fits the file, the full file text is used instead (`sliceLines` returning `null` falls back to `text`).
-- **`symbol`** — <Citation path="src/lib/drift/treesitter.ts" symbol="langForPath" /> infers the file's tree-sitter language, then <Citation path="src/lib/drift/treesitter.ts" symbol="defaultSymbolResolver" /> re-resolves the symbol's current declaration text. A resolver failure or an unrecognized language falls back to the whole file, exactly like the `lines` fallback.
+- **`lines`** — <Citation path="src/lib/code/read-source.ts" symbol="sliceLines" /> slices the file's current text to the cited 1-based inclusive range. If the range no longer fits the file, the full file text is used instead (`sliceLines` returning `null` falls back to `text`).
+- **`symbol`** — <Citation path="src/lib/code/treesitter.ts" symbol="langForPath" /> infers the file's tree-sitter language, then <Citation path="src/lib/code/treesitter.ts" symbol="defaultSymbolResolver" /> re-resolves the symbol's current declaration text. A resolver failure or an unrecognized language falls back to the whole file, exactly like the `lines` fallback.
 - **`file`** — the whole file text is used as-is.
 
 Every block is then truncated to `Math.min(MAX_ONE_EVIDENCE_CHARS, remaining)` characters via the internal `truncate` helper, which appends a `…[evidence truncated]` marker when it cuts. `remaining` starts at `MAX_EVIDENCE_CHARS` (24,000) and is decremented by each finished block's length; the loop's first line, `if (remaining <= 0) break`, stops adding new blocks once the running total is exhausted. `MAX_ONE_EVIDENCE_CHARS` (8,000) additionally caps any single block, so one large stale file can't consume the entire budget by itself and starve every other stale reference of evidence.
@@ -281,8 +281,8 @@ A stale reference whose path isn't in `snapshot.files` (should not happen, since
 
 `PreparedRefresh` has exactly two consumers, and each uses a different subset of it:
 
-- <Citation path="src/lib/wiki/refresh-prompt.ts" symbol="buildRefreshPrompt" /> reads `rawSource`, `pageRevision`, `source.revision`, and `evidence` to build the prompt text — the revisions are named in the prompt itself (`## Current Page (exact revision ...)`) because the Agent's proposal is later checked against them.
-- <Citation path="src/lib/wiki/page-refresh.ts" symbol="refreshPage" /> uses `page` (to apply anchored edits against `prepared.page.body`) and, critically, re-derives both revisions a second time inside `withExpandLock`: it re-reads the Page and compares `revision(current.source)` against `prepared.pageRevision`, and calls `sourceSnapshot` again and compares its `.revision` against `prepared.source.revision`. Either mismatch returns a `"conflict"` result and writes nothing — the proposal is only valid against the exact bytes it was shown.
+- <Citation path="src/lib/wiki/refresh/refresh-prompt.ts" symbol="buildRefreshPrompt" /> reads `rawSource`, `pageRevision`, `source.revision`, and `evidence` to build the prompt text — the revisions are named in the prompt itself (`## Current Page (exact revision ...)`) because the Agent's proposal is later checked against them.
+- <Citation path="src/lib/wiki/refresh/page-refresh.ts" symbol="refreshPage" /> uses `page` (to apply anchored edits against `prepared.page.body`) and, critically, re-derives both revisions a second time inside `withExpandLock`: it re-reads the Page and compares `revision(current.source)` against `prepared.pageRevision`, and calls `sourceSnapshot` again and compares its `.revision` against `prepared.source.revision`. Either mismatch returns a `"conflict"` result and writes nothing — the proposal is only valid against the exact bytes it was shown.
 
 This two-phase pattern — compute once to build the prompt, recompute under the lock to gate the write — is why `revision` and `sourceSnapshot` are pure and cheap to call twice: the write seam's whole safety property rests on being able to afford a second, authoritative check right before publication.
 

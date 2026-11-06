@@ -18,7 +18,7 @@ references:
     body_hash: c48b61f4ec5a8ee4
     signature_hash: ea5c2383632f0d63
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     body_hash: 350d5ebda2b1a00a
     signature_hash: 5adc49b116fbb5e2
@@ -33,17 +33,17 @@ references:
     body_hash: 511fe67284a761a5
     signature_hash: c89780a646c78ddb
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: locksDir
     body_hash: 95cd4a4db3c32feb
     signature_hash: c235c0d1f645a231
   - kind: symbol
-    path: src/lib/wiki/layout.ts
+    path: src/lib/wiki/store/layout.ts
     symbol: expandLockDir
     body_hash: c30eced93973040c
     signature_hash: 73cb00c879abdfbf
   - kind: symbol
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/consolidation/consolidate-apply.ts
     symbol: applyConsolidation
     body_hash: 4e2729f37bfcf134
     signature_hash: 1b7a0620cd95e034
@@ -67,7 +67,7 @@ parent: 01KWBCV8R9T8SS16NFYF07AHYN
 
 Two agents can want the same page at the same moment — the human's web reader and an external caller over the live endpoint. A pre-lock dedup miss can become stale before a writer integrates, allowing two files documenting one concept and silently breaking dedup-at-source unless the create path checks again under the lock. A per-page lock can't stop this, because the page doesn't exist yet to lock. For expansion creates, CodeWiki guards the *dedup → generate → write → routing-map-rebuild* sequence behind **one lock keyed to the wiki identity**, and each waiter re-checks dedup the instant it wins the lock. Direct authoring performs its cheap input and body checks before the lock; the locked snapshot, duplicate check, publication, write, and routing-map rebuild are integrated under that same lock. Direct updates resolve an existing immutable page id and skip dedup.
 
-<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> is that guard. <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (expansion) and <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> (direct authoring) both enter the critical section through it. The design is recorded in ADR-0020.
+<Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> is that guard. <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> (expansion) and <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> (direct authoring) both enter the critical section through it. The design is recorded in ADR-0020.
 
 ## The critical section
 
@@ -126,9 +126,9 @@ The PID check reclaims a crashed local holder in milliseconds. The 10-minute TTL
 
 ## Where lock state lives
 
-The expand lock is keyed by `wikiLockIdentity(wikiDir)` and placed under `wikiLockRoot()` in a hash-named directory, rather than at a fixed path inside the wiki dir. These paths are minted by <Citation path="src/lib/wiki/layout.ts" symbol="locksDir" /> and <Citation path="src/lib/wiki/layout.ts" symbol="expandLockDir" />, so no other module hard-codes the layout.
+The expand lock is keyed by `wikiLockIdentity(wikiDir)` and placed under `wikiLockRoot()` in a hash-named directory, rather than at a fixed path inside the wiki dir. These paths are minted by <Citation path="src/lib/wiki/store/layout.ts" symbol="locksDir" /> and <Citation path="src/lib/wiki/store/layout.ts" symbol="expandLockDir" />, so no other module hard-codes the layout.
 
-<CodeEmbed path="src/lib/wiki/layout.ts" symbol="expandLockDir">{`/** Runtime-state directory: lock + budget live here, never committed. */
+<CodeEmbed path="src/lib/wiki/store/layout.ts" symbol="expandLockDir">{`/** Runtime-state directory: lock + budget live here, never committed. */
 export function locksDir(wikiDir: string): string {
   return join(wikiDir, ".locks");
 }
@@ -161,10 +161,10 @@ Two write flows share this one lock; their **create** paths share the dedup rule
 <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" /> is the web reader's Selection→expand — the one caller with no agent in the loop, so it spawns a generation Agent when dedup misses. Under the lock it re-checks dedup, charges the cross-process generation budget, then generates → writes → rebuilds. The returned `ExpandOutcome` carries `exists` / `created` / `busy` / `rate-limited` / `generation-failed`. See <CrossLink id="01KWBCV8R9T8SS16NFYF07AHYN" page="The shared expand path" />.
 </Tab>
 <Tab id="author" label="Direct authoring (live endpoint)">
-<Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> is the MCP live endpoint's write path (ADR-0027): the calling agent authors the body itself, so **nothing is spawned** and the generation budget does not apply. Its cheap input and body checks happen before the lock; the locked snapshot, remaining validation, publication, write, and routing-map rebuild run under the same global lock. On create it applies the same dedup-under-lock rule; on update it resolves the immutable id and rewrites that page in place. It returns a `SavePageOutcome` of `created` / `updated` / `duplicate` / `invalid` / `busy`. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
+<Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> is the MCP live endpoint's write path (ADR-0027): the calling agent authors the body itself, so **nothing is spawned** and the generation budget does not apply. Its cheap input and body checks happen before the lock; the locked snapshot, remaining validation, publication, write, and routing-map rebuild run under the same global lock. On create it applies the same dedup-under-lock rule; on update it resolves the immutable id and rewrites that page in place. It returns a `SavePageOutcome` of `created` / `updated` / `duplicate` / `invalid` / `busy`. See <CrossLink id="01KX7P4V30NTK9VN6P590NX758" page="Direct authoring write path" />.
 </Tab>
 <Tab id="consolidate" label="Consolidation">
-Merge / re-parent / discard (<Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyConsolidation" />) mutate the forest but do **not** take the expand lock. They are structural moves on pages that already exist — there is no dedup race to lose — so they use the structural write lock and commit one writes-before-deletes batch followed by one routing-map rebuild. Publication can refuse the batch before any write; later write or rebuild failures still throw after disk state may be partial. See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
+Merge / re-parent / discard (<Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="applyConsolidation" />) mutate the forest but do **not** take the expand lock. They are structural moves on pages that already exist — there is no dedup race to lose — so they use the structural write lock and commit one writes-before-deletes batch followed by one routing-map rebuild. Publication can refuse the batch before any write; later write or rebuild failures still throw after disk state may be partial. See <CrossLink id="01KWBCRCMDE2QMZME7FGCYFB0D" page="Consolidation: merge, re-parent & discard" />.
 </Tab>
 </Tabs>
 

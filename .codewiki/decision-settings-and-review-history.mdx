@@ -108,19 +108,19 @@ references:
     body_hash: 201c85f5bdb92d6f
     signature_hash: 2f49e5cfddd81849
   - kind: lines
-    path: src/lib/wiki/consolidate-decisions.ts
+    path: src/lib/wiki/consolidation/consolidate-decisions.ts
     lines:
       - 155
       - 159
     body_hash: 9c3ace0442635d6e
   - kind: lines
-    path: src/lib/wiki/frontier-update.ts
+    path: src/lib/wiki/planning/frontier-update.ts
     lines:
       - 187
       - 191
     body_hash: bfefca9bebd6faff
   - kind: lines
-    path: src/lib/wiki/scout-context-decisions.ts
+    path: src/lib/wiki/planning/scout-context-decisions.ts
     lines:
       - 95
       - 99
@@ -194,6 +194,6 @@ The two local JSON files are shared persistence contracts under the user's `~/.c
 
 ## Review history path
 
-Decision review producers call `recordDecisionReview` after a review; the consolidation, frontier alias, and scout context paths each do so on a best-effort basis. The store takes a separate cross-process `decision-history` lock, reads existing history, validates the new report, prepends it, retains at most 50 entries, and atomically replaces `decision-history.json`. <Citation path="src/lib/wiki/consolidate-decisions.ts" lines={[155, 159]} /> <Citation path="src/lib/wiki/frontier-update.ts" lines={[187, 191]} /> <Citation path="src/lib/wiki/scout-context-decisions.ts" lines={[95, 99]} /> <Citation path="src/lib/decisions/store.ts" symbol="recordDecisionReview" />
+Decision review producers call `recordDecisionReview` after a review; the consolidation, frontier alias, and scout context paths each do so on a best-effort basis. The store takes a separate cross-process `decision-history` lock, reads existing history, validates the new report, prepends it, retains at most 50 entries, and atomically replaces `decision-history.json`. <Citation path="src/lib/wiki/consolidation/consolidate-decisions.ts" lines={[155, 159]} /> <Citation path="src/lib/wiki/planning/frontier-update.ts" lines={[187, 191]} /> <Citation path="src/lib/wiki/planning/scout-context-decisions.ts" lines={[95, 99]} /> <Citation path="src/lib/decisions/store.ts" symbol="recordDecisionReview" />
 
 `DecisionReviewReportSchema` admits task, provider, model, mode, outcome, timing, and bounded counter fields, and strips unknown properties. On read, `readDecisionHistory` returns `[]` for a missing, unreadable, malformed, or non-array file; otherwise it keeps only valid object rows, returns their parsed schema data, and caps the result at 50. This revalidation prevents arbitrary fields inserted into local JSON from reaching the `GET` response. <Citation path="src/lib/decisions/report.ts" symbol="DecisionReviewReportSchema" /> <Citation path="src/lib/decisions/store.ts" symbol="readDecisionHistory" />

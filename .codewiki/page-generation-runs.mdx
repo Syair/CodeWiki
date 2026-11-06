@@ -32,49 +32,49 @@ capabilities:
     status: exported
     body_hash: 926bb85aac56becb
     signature_hash: fb335ce7f13e3b3f
-  - path: src/lib/wiki/gen-run.ts
+  - path: src/lib/wiki/generation/gen-run.ts
     symbol: startGenRun
     purpose: start a process-owned page generation run for a project
     status: exported
     body_hash: 00d1b92388b1e97d
     signature_hash: 8fabc432d2247567
-  - path: src/lib/wiki/gen-run.ts
+  - path: src/lib/wiki/generation/gen-run.ts
     symbol: getGenRun
     purpose: retrieve the latest page generation snapshot for a project
     status: exported
     body_hash: 223746e2996b03ee
     signature_hash: f6a0acf5899772d2
-  - path: src/lib/wiki/gen-run.ts
+  - path: src/lib/wiki/generation/gen-run.ts
     symbol: cancelGenRun
     purpose: request cancellation of a project's page generation run
     status: exported
     body_hash: 31078330b6e38f24
     signature_hash: b585d7a9ec20010b
-  - path: src/lib/wiki/gen-run.ts
+  - path: src/lib/wiki/generation/gen-run.ts
     symbol: foldGenEvent
     purpose: fold a generation event into progress while bounding retained output
     status: exported
     body_hash: a322500b46978287
     signature_hash: 30eebae562278ef9
-  - path: src/lib/wiki/gen-run-snapshot.ts
+  - path: src/lib/wiki/generation/gen-run-snapshot.ts
     symbol: genOutcomeFromSnapshot
     purpose: convert a terminal generation snapshot into a success cancellation or error outcome
     status: exported
     body_hash: 9ebebcf2be48f1f2
     signature_hash: d630949a4b5a0d87
-  - path: src/lib/wiki/run-store.ts
+  - path: src/lib/runs/run-store.ts
     symbol: createRunStore
     purpose: create a process-owned run store with per-project conflicts cancellation and terminal retention
     status: exported
     body_hash: 87f87e246e07ac44
     signature_hash: 48e083149e0b3b99
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     purpose: reduce generation events into progress shown to clients
     status: exported
     body_hash: d6878e3df5309896
     signature_hash: 6179441a924d336d
-  - path: src/lib/wiki/gen-events.ts
+  - path: src/lib/wiki/generation/gen-events.ts
     symbol: genErrorMessage
     purpose: derive a readable failure message from a generation error event
     status: exported
@@ -124,54 +124,54 @@ references:
     body_hash: 926bb85aac56becb
     signature_hash: fb335ce7f13e3b3f
   - kind: symbol
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     symbol: startGenRun
     body_hash: 00d1b92388b1e97d
     signature_hash: 8fabc432d2247567
   - kind: symbol
-    path: src/lib/wiki/run-store.ts
+    path: src/lib/runs/run-store.ts
     symbol: createRunStore
     body_hash: 87f87e246e07ac44
     signature_hash: 48e083149e0b3b99
   - kind: symbol
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     symbol: cancelGenRun
     body_hash: 31078330b6e38f24
     signature_hash: b585d7a9ec20010b
   - kind: lines
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     lines:
       - 96
       - 122
     body_hash: 6e219d6f1fae3880
   - kind: symbol
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     symbol: foldGenEvent
     body_hash: a322500b46978287
     signature_hash: 30eebae562278ef9
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: reduceGenEvent
     body_hash: d6878e3df5309896
     signature_hash: 6179441a924d336d
   - kind: lines
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     lines:
       - 124
       - 163
     body_hash: 40bf3bc62b8d6116
   - kind: symbol
-    path: src/lib/wiki/gen-events.ts
+    path: src/lib/wiki/generation/gen-events.ts
     symbol: genErrorMessage
     body_hash: 9f4a0010ad54c6e3
     signature_hash: e0da7fed7f103033
   - kind: symbol
-    path: src/lib/wiki/gen-run.ts
+    path: src/lib/wiki/generation/gen-run.ts
     symbol: getGenRun
     body_hash: 223746e2996b03ee
     signature_hash: f6a0acf5899772d2
   - kind: symbol
-    path: src/lib/wiki/gen-run-snapshot.ts
+    path: src/lib/wiki/generation/gen-run-snapshot.ts
     symbol: genOutcomeFromSnapshot
     body_hash: 9ebebcf2be48f1f2
     signature_hash: d630949a4b5a0d87
@@ -224,20 +224,20 @@ A **page generation run** belongs to the server process, so leaving or reloading
 
 ## Ownership, conflict, and cancellation
 
-`startGenRun` delegates to a process-owned store keyed by project path. A second start while that project's run is `running` or `cancelling` is refused: the store returns the existing snapshot, and `POST` maps the conflict to HTTP 409. A new start can replace a terminal run. The store keeps its state on `globalThis`, gives each run an identity and heartbeat, and gates later progress writes by identity so an old runner cannot update its replacement. <Citation path="src/lib/wiki/gen-run.ts" symbol="startGenRun" /> <Citation path="src/lib/wiki/run-store.ts" symbol="createRunStore" />
+`startGenRun` delegates to a process-owned store keyed by project path. A second start while that project's run is `running` or `cancelling` is refused: the store returns the existing snapshot, and `POST` maps the conflict to HTTP 409. A new start can replace a terminal run. The store keeps its state on `globalThis`, gives each run an identity and heartbeat, and gates later progress writes by identity so an old runner cannot update its replacement. <Citation path="src/lib/wiki/generation/gen-run.ts" symbol="startGenRun" /> <Citation path="src/lib/runs/run-store.ts" symbol="createRunStore" />
 
-The store creates the run's `AbortController` and passes its signal to the pipeline. It does not use the POST request's signal, so a disconnected tab leaves the work running. `cancelGenRun` changes a running snapshot to `cancelling` and aborts that controller; a later pipeline settlement records `cancelled`. Cancelling an already cancelling or terminal run simply returns its current snapshot. <Citation path="src/lib/wiki/gen-run.ts" symbol="cancelGenRun" /> <Citation path="src/lib/wiki/run-store.ts" symbol="createRunStore" />
+The store creates the run's `AbortController` and passes its signal to the pipeline. It does not use the POST request's signal, so a disconnected tab leaves the work running. `cancelGenRun` changes a running snapshot to `cancelling` and aborts that controller; a later pipeline settlement records `cancelled`. Cancelling an already cancelling or terminal run simply returns its current snapshot. <Citation path="src/lib/wiki/generation/gen-run.ts" symbol="cancelGenRun" /> <Citation path="src/lib/runs/run-store.ts" symbol="createRunStore" />
 
 ## Work and progress
 
-The runner chooses `regeneratePage` when the target has an `overwriteSlug`; otherwise it chooses `generatePage`. Both receive the resolved project, agent, target fields, store-owned abort signal, and event callback. Fresh generation enables automatic filing only when `parent` was absent. <Citation path="src/lib/wiki/gen-run.ts" lines={[96, 122]} />
+The runner chooses `regeneratePage` when the target has an `overwriteSlug`; otherwise it chooses `generatePage`. Both receive the resolved project, agent, target fields, store-owned abort signal, and event callback. Fresh generation enables automatic filing only when `parent` was absent. <Citation path="src/lib/wiki/generation/gen-run.ts" lines={[96, 122]} />
 
-Each `GenEvent` is folded into `GenProgress` with the shared `reduceGenEvent` reducer. `foldGenEvent` then caps retained stdout at 64 KiB when the event appended output; a reset such as `cancelled` is left intact. The resulting snapshot contains the current phase, agent identity, bounded output, validation errors, attempts, result, and error message for polling clients. <Citation path="src/lib/wiki/gen-run.ts" symbol="foldGenEvent" /> <Citation path="src/lib/wiki/gen-events.ts" symbol="reduceGenEvent" />
+Each `GenEvent` is folded into `GenProgress` with the shared `reduceGenEvent` reducer. `foldGenEvent` then caps retained stdout at 64 KiB when the event appended output; a reset such as `cancelled` is left intact. The resulting snapshot contains the current phase, agent identity, bounded output, validation errors, attempts, result, and error message for polling clients. <Citation path="src/lib/wiki/generation/gen-run.ts" symbol="foldGenEvent" /> <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="reduceGenEvent" />
 
-An event-reported `error` needs special handling: the pipeline can emit it and return normally. The run records `genErrorMessage` as a pending failure so normal return settles to `error`, not `complete`. A thrown failure instead reaches the store's catch path; its terminal hook also copies the failure into `progress.errorMessage` when no error event populated progress. An aborted run settles to `cancelled` in either path. <Citation path="src/lib/wiki/gen-run.ts" lines={[124, 163]} /> <Citation path="src/lib/wiki/gen-events.ts" symbol="genErrorMessage" /> <Citation path="src/lib/wiki/run-store.ts" symbol="createRunStore" />
+An event-reported `error` needs special handling: the pipeline can emit it and return normally. The run records `genErrorMessage` as a pending failure so normal return settles to `error`, not `complete`. A thrown failure instead reaches the store's catch path; its terminal hook also copies the failure into `progress.errorMessage` when no error event populated progress. An aborted run settles to `cancelled` in either path. <Citation path="src/lib/wiki/generation/gen-run.ts" lines={[124, 163]} /> <Citation path="src/lib/wiki/generation/gen-events.ts" symbol="genErrorMessage" /> <Citation path="src/lib/runs/run-store.ts" symbol="createRunStore" />
 
 ## Terminal snapshots and reattachment
 
-`getGenRun` returns a cloned snapshot while one is retained. Terminal snapshots remain available for polling, subject to the shared store's grace window, TTL, and terminal-run capacity; a server process restart loses this in-memory state. `genOutcomeFromSnapshot` returns `null` while work is in flight, a cancelled outcome for `cancelled`, success only for `complete` **with a result**, or an error using the snapshot error, progress error, or “Run ended without a result.” <Citation path="src/lib/wiki/gen-run.ts" symbol="getGenRun" /> <Citation path="src/lib/wiki/run-store.ts" symbol="createRunStore" /> <Citation path="src/lib/wiki/gen-run-snapshot.ts" symbol="genOutcomeFromSnapshot" />
+`getGenRun` returns a cloned snapshot while one is retained. Terminal snapshots remain available for polling, subject to the shared store's grace window, TTL, and terminal-run capacity; a server process restart loses this in-memory state. `genOutcomeFromSnapshot` returns `null` while work is in flight, a cancelled outcome for `cancelled`, success only for `complete` **with a result**, or an error using the snapshot error, progress error, or “Run ended without a result.” <Citation path="src/lib/wiki/generation/gen-run.ts" symbol="getGenRun" /> <Citation path="src/lib/runs/run-store.ts" symbol="createRunStore" /> <Citation path="src/lib/wiki/generation/gen-run-snapshot.ts" symbol="genOutcomeFromSnapshot" />
 
 On mount, `useGeneration` uses `useProcessRun` to read and adopt an eligible in-flight snapshot, then polls while it remains in flight. A Page-specific caller can restrict adoption by `target.overwriteSlug`. If a start receives 409, the client reads the existing run and adopts it only when that predicate agrees. Unmounting detaches the client; explicit cancel sends `DELETE`. The shared hook tolerates four consecutive failed polls and reports loss on the fifth, while a missing retained snapshot is reported as unavailable. The controls and presentation are covered in <CrossLink id="01M06QZPTZ65XJVVZQY5K00FNF" page="Page generation controls" />. <Citation path="src/components/wiki/use-generation.ts" symbol="useGeneration" /> <Citation path="src/components/wiki/use-process-run.ts" symbol="useProcessRun" />

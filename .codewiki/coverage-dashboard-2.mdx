@@ -11,52 +11,52 @@ references:
     path: src/lib/agents/capacity.ts
     body_hash: 870bbf9122abc992
   - kind: file
-    path: src/lib/wiki/coverage-result.ts
+    path: src/lib/wiki/planning/coverage-result.ts
     body_hash: 709d9d20bd4991ed
   - kind: file
-    path: src/lib/wiki/grouped-generation.ts
+    path: src/lib/wiki/planning/grouped-generation.ts
     body_hash: bcb7d0ed69862109
   - kind: file
-    path: src/lib/wiki/outline-batch.ts
+    path: src/lib/wiki/planning/outline-batch.ts
     body_hash: 4361560a6d18cd1a
   - kind: file
-    path: src/lib/wiki/outline-phase.ts
+    path: src/lib/wiki/planning/outline-phase.ts
     body_hash: 11982d88b8ae859b
   - kind: file
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     body_hash: 158f47d42c59165b
   - kind: file
     path: src/lib/wiki/planning-lifecycle.ts
     body_hash: 16793db98bc6630d
   - kind: file
-    path: src/lib/wiki/planning-result.ts
+    path: src/lib/wiki/planning/planning-result.ts
     body_hash: 7b735e4e63bc1282
   - kind: file
-    path: src/lib/wiki/planning-throughput-service.ts
+    path: src/lib/wiki/planning/planning-throughput-service.ts
     body_hash: 01714713efe405f5
   - kind: file
-    path: src/lib/wiki/planning-throughput.ts
+    path: src/lib/wiki/planning/planning-throughput.ts
     body_hash: 545e316cf7f0d772
   - kind: file
-    path: src/lib/wiki/scout-ahead.ts
+    path: src/lib/wiki/planning/scout-ahead.ts
     body_hash: cfced164aa0638d5
   - kind: file
     path: src/lib/agents/token-usage.ts
     body_hash: d9b3ebbbfc233ec8
   - kind: file
-    path: src/lib/wiki/agent-telemetry.ts
+    path: src/lib/wiki/planning/agent-telemetry.ts
     body_hash: b3ab99e398373c39
   - kind: file
-    path: src/lib/wiki/bounded-stdout.ts
+    path: src/lib/runs/bounded-stdout.ts
     body_hash: 449872cdf277b19e
   - kind: file
-    path: src/lib/wiki/run-ownership.ts
+    path: src/lib/runs/run-ownership.ts
     body_hash: 9c846d6998d79fa5
   - kind: file
-    path: src/lib/wiki/generation-evidence.ts
+    path: src/lib/wiki/generation/generation-evidence.ts
     body_hash: 035230baf8c18e74
   - kind: file
-    path: src/lib/wiki/generation-timing.ts
+    path: src/lib/wiki/generation/generation-timing.ts
     body_hash: 0f046ec34d4ce7d4
 id: 01KXG6CNV8A4C5QAS6A7W25KF9
 provenance: outline
@@ -92,7 +92,7 @@ Below the tiles, one row per Area (`AreaRow`) shows a progress bar for `document
 
 ### The Gap list
 
-Every file short of `documented` becomes one row (`GapRow`), showing its import-graph **degree**, path, tier chip, and claiming Area (or "no area" if unmapped). The dashboard itself does no ranking — `gap.degree` and the sort order both arrive pre-computed from `computeCoverage` in <Citation path="src/lib/wiki/coverage.ts" symbol="computeCoverage" />, which sorts degree-descending with path as a tiebreak (see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `rankLoadBearing` computes that degree). The component only paginates: the first 30 rows (`GAPS_ABOVE_FOLD`) render immediately, the rest sit behind a `<details>` "Show N more" fold.
+Every file short of `documented` becomes one row (`GapRow`), showing its import-graph **degree**, path, tier chip, and claiming Area (or "no area" if unmapped). The dashboard itself does no ranking — `gap.degree` and the sort order both arrive pre-computed from `computeCoverage` in <Citation path="src/lib/wiki/coverage/coverage.ts" symbol="computeCoverage" />, which sorts degree-descending with path as a tiebreak (see <CrossLink id="01KXG5JWPMK74B78PK47CX4SM2" page="Live coverage computation" /> for how `rankLoadBearing` computes that degree). The component only paginates: the first 30 rows (`GAPS_ABOVE_FOLD`) render immediately, the rest sit behind a `<details>` "Show N more" fold.
 
 ### Plan next coverage batch
 
@@ -106,7 +106,7 @@ The link carries no file selection — the whole premise of a coverage batch is 
 `PlanShell` sees `initialScopedLaunch = { scope: "coverage" }`, POSTs to `/api/outline/start` with `intent: { kind: "coverage" }`, and strips the query string once the run has started.
 </Step>
 <Step number={3} title="The Planning Module re-derives everything live">
-<Citation path="src/lib/wiki/planning-ops.ts" symbol="startPlanning" /> rebuilds a fresh Coverage graph (not the same report object the dashboard rendered — a new one), selects a budget-bounded, Area-diverse set of Planning slices, and hands them to the outline pipeline's scout-and-merge branch.
+<Citation path="src/lib/wiki/planning/planning-ops.ts" symbol="startPlanning" /> rebuilds a fresh Coverage graph (not the same report object the dashboard rendered — a new one), selects a budget-bounded, Area-diverse set of Planning slices, and hands them to the outline pipeline's scout-and-merge branch.
 </Step>
 </StepList>
 
@@ -137,7 +137,7 @@ Once a coverage batch is running, `PlanShell` renders a `CoverageScopeBanner` (w
 
 ## The new scout/merge sub-state (COD-94, ADR-0031)
 
-A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Citation path="src/lib/wiki/outline-state.ts" symbol="ScoutState" /> is a new **sub-state** that rides the existing `outlining` phase:
+A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Citation path="src/lib/wiki/planning/outline-state.ts" symbol="ScoutState" /> is a new **sub-state** that rides the existing `outlining` phase:
 
 <DataShape name="ScoutState" description="Per-slice progress carried inside OutlineState during a coverage batch.">
 
@@ -152,7 +152,7 @@ A coverage batch doesn't add a new phase to the outline pipeline. Instead, <Cita
 
 </DataShape>
 
-<Citation path="src/lib/wiki/outline-state.ts" symbol="OutlineState" /> keeps
+<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="OutlineState" /> keeps
 `scouts?: ScoutState[]` beside `coverageScope`, `draftPages`, and the ordinary
 outline fields. It does not add `scouting` or `merging` to `OutlinePhase`.
 Coverage planning enters `outlining`, initializes one queued row per selected

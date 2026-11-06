@@ -8,7 +8,7 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/wiki/page-location-server.ts
+    path: src/lib/wiki/store/page-location-server.ts
     symbol: effectiveWikiLabelBase
     body_hash: 4b001556566035f8
     signature_hash: 415252b5f2a86f6e
@@ -18,7 +18,7 @@ references:
     body_hash: 061793fbc4ded638
     signature_hash: 2fb7a3cca5ce7ab7
   - kind: symbol
-    path: src/lib/wiki/page-location.ts
+    path: src/lib/wiki/store/page-location.ts
     symbol: pageFileLabel
     body_hash: fd745fbb5b9fc06e
     signature_hash: 8f39a7c67d2c1cae
@@ -39,13 +39,13 @@ references:
     body_hash: 3e140d01d6e77c22
     signature_hash: d9ef64df8c44efcc
 capabilities:
-  - path: src/lib/wiki/page-location-server.ts
+  - path: src/lib/wiki/store/page-location-server.ts
     symbol: effectiveWikiLabelBase
     purpose: format an effective wiki directory as a portable UI label while hiding external absolute paths
     status: exported
     body_hash: 4b001556566035f8
     signature_hash: 415252b5f2a86f6e
-  - path: src/lib/wiki/page-location.ts
+  - path: src/lib/wiki/store/page-location.ts
     symbol: pageFileLabel
     purpose: format a wiki page slug as a display path under the default or effective wiki label
     status: exported
@@ -57,11 +57,11 @@ purpose: Explains effectiveWikiLabelBase, the server-side formatter that turns t
 parent: 01M074SDHBDNHSDGCM9BGBZB33
 ---
 
-`effectiveWikiLabelBase` is the server-side formatting seam between an effective wiki target and a client-safe path label. It accepts the repository root `cwd` and resolved wiki directory `wikiDir`; it does not resolve directories, read files, or append page slugs. <Citation path="src/lib/wiki/page-location-server.ts" symbol="effectiveWikiLabelBase" />
+`effectiveWikiLabelBase` is the server-side formatting seam between an effective wiki target and a client-safe path label. It accepts the repository root `cwd` and resolved wiki directory `wikiDir`; it does not resolve directories, read files, or append page slugs. <Citation path="src/lib/wiki/store/page-location-server.ts" symbol="effectiveWikiLabelBase" />
 
 ## Normalization
 
-The formatter computes the wiki directory relative to `cwd`. The exact default name is preserved through `WIKI_DIR`, whose value is `.codewiki`, so the in-repository default remains recognizable instead of becoming an absolute path. <Citation path="src/lib/wiki/page-location.ts" symbol="WIKI_DIR" />
+The formatter computes the wiki directory relative to `cwd`. The exact default name is preserved through `WIKI_DIR`, whose value is `.codewiki`, so the in-repository default remains recognizable instead of becoming an absolute path. <Citation path="src/lib/wiki/store/page-location.ts" symbol="WIKI_DIR" />
 
 A non-empty directory beneath `cwd` becomes a portable slash-separated label. Host-specific separators are converted to `/`, so a nested directory is stable across Windows and POSIX readers.
 
@@ -71,7 +71,7 @@ A non-empty directory beneath `cwd` becomes a portable slash-separated label. Ho
 | `/projects/app/docs/wiki` | `docs/wiki` | `docs/wiki/auth.mdx` |
 | `/external/wikis/app` | `[external wiki]` | `[external wiki]/auth.mdx` |
 
-`pageFileLabel` consumes the returned base and appends `/<slug>.mdx`; the page-level convention is covered by <CrossLink id="01KY8R3278F9DVBCYAQNGC7KQA" page="Page location formatting" />. <Citation path="src/lib/wiki/page-location.ts" symbol="pageFileLabel" />
+`pageFileLabel` consumes the returned base and appends `/<slug>.mdx`; the page-level convention is covered by <CrossLink id="01KY8R3278F9DVBCYAQNGC7KQA" page="Page location formatting" />. <Citation path="src/lib/wiki/store/page-location.ts" symbol="pageFileLabel" />
 
 ## External-directory boundary
 

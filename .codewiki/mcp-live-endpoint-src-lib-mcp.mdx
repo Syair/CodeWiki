@@ -11,7 +11,7 @@ references:
     path: src/lib/mcp/main.ts
     body_hash: 79c85688867bf5ad
   - kind: file
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     body_hash: 20a4a8ce30b76ed5
   - kind: file
     path: src/lib/mcp/server.ts
@@ -32,7 +32,7 @@ references:
     path: src/lib/source/window.ts
     body_hash: c64a57a9d0821eed
   - kind: file
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     body_hash: fc7679ce932eddf5
   - kind: symbol
     path: src/lib/mcp/tool-registration.ts
@@ -70,12 +70,12 @@ references:
     body_hash: 03cb9872045522d7
     signature_hash: a8281e472febaa00
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: McpUserError
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/store/target.ts
     symbol: WikiNotGeneratedError
     body_hash: 550dfe092f598fdd
     signature_hash: b26615f7060d13e8
@@ -100,7 +100,7 @@ references:
     body_hash: 8ea557b616372cef
     signature_hash: e98514fe9c786419
   - kind: symbol
-    path: src/lib/wiki/save-page.ts
+    path: src/lib/wiki/generation/save-page.ts
     symbol: SavePageOutcome
     body_hash: 38d5829a725ea476
     signature_hash: 45fabb34bfaeb30f
@@ -110,32 +110,32 @@ references:
     body_hash: 3d0cc5748141e334
     signature_hash: 5e8c00bafe2e4063
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: findRelatedOp
     body_hash: 3a2eadb1ac7a1277
     signature_hash: aae6f0e919b01c0e
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: capabilitySearchOp
     body_hash: 43f0cad5c9f53300
     signature_hash: 11b7c1a3f5c6c31c
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: getPageOp
     body_hash: b243f30eb27fa26e
     signature_hash: dd892fcdb9ae4837
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: getRoutingMapOp
     body_hash: fb304a23a914bb72
     signature_hash: e8d73aa5b18c3bb8
   - kind: symbol
-    path: src/lib/wiki/operations.ts
+    path: src/lib/wiki/operations/operations.ts
     symbol: getSourceOp
     body_hash: e7ef90b9b3642fb5
     signature_hash: 646bdd29b720f4e0
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/store/target.ts
     symbol: resolveAgentWikiTarget
     body_hash: 9d063df0a54d2766
     signature_hash: d3cdd8265c41b809
@@ -150,7 +150,7 @@ references:
     body_hash: 7c5157eb6d371ec3
     signature_hash: 871584e0e0363b24
   - kind: symbol
-    path: src/lib/wiki/authoring-guide.ts
+    path: src/lib/wiki/generation/authoring-guide.ts
     symbol: buildAuthoringGuide
     body_hash: 9fbeae1b3f9a75bc
     signature_hash: 73ff073ecf3a590f
@@ -167,61 +167,61 @@ capabilities:
     status: exported
     body_hash: 8ea557b616372cef
     signature_hash: e98514fe9c786419
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: capabilitySearchOp
     purpose: search reusable code capabilities by intent words for the live endpoint, resolving the target repo
     status: exported
     body_hash: 43f0cad5c9f53300
     signature_hash: 11b7c1a3f5c6c31c
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: getPageOp
     purpose: fetch one wiki page by slug or immutable id, returning null on a miss
     status: exported
     body_hash: b243f30eb27fa26e
     signature_hash: dd892fcdb9ae4837
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: getSourceOp
     purpose: open a bounded window of current source with the wiki pages that cite the file
     status: exported
     body_hash: e7ef90b9b3642fb5
     signature_hash: 646bdd29b720f4e0
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: getRoutingMapOp
     purpose: load the slimmed routing map (offline navigation contract) for the target repo
     status: exported
     body_hash: fb304a23a914bb72
     signature_hash: e8d73aa5b18c3bb8
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: savePageOp
     purpose: save an agent-authored wiki page against the resolved target repository
     status: exported
     body_hash: ba2b7e3721f88a53
     signature_hash: beac1cba9a71e0eb
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: checkDedupOp
     purpose: check whether a concept is already covered by an existing wiki page before authoring a new one
     status: exported
     body_hash: e37941d551ea5639
     signature_hash: 4452ee1499fffc8e
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: checkDriftOp
     purpose: find which wiki pages changed source paths made stale or broken, with per-reference verdicts
     status: exported
     body_hash: 86bcb85fda36aa66
     signature_hash: b5b23faf5d07bed5
-  - path: src/lib/wiki/operations.ts
+  - path: src/lib/wiki/operations/operations.ts
     symbol: McpUserError
     purpose: error class for things the caller did wrong, surfaced as an isError tool result rather than a protocol fault
     status: exported
     body_hash: 1e920f881c420751
     signature_hash: 52275c5c443dabbf
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: slimRoutingMap
     purpose: strip drift hashes and reverse indexes from the routing map before sending it to an external agent
     status: exported
     body_hash: 45b917a989d2ffb9
     signature_hash: 50e4e6b96113e77c
-  - path: src/lib/wiki/save-page.ts
+  - path: src/lib/wiki/generation/save-page.ts
     symbol: savePage
     purpose: validate, stamp, and persist a directly authored CodeWiki page
     status: exported
@@ -248,21 +248,21 @@ Everything lives in **`src/lib/mcp/`**, split into three files with a deliberate
 
 **`server.ts`** is a thin protocol adapter. <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> registers the read Resources and the Tools, then maps each operation's result onto MCP content. Constructing it has **no side effects** (no stdio, no scans), so tests drive it over an in-memory transport.
 
-**`operations.ts`** holds the domain logic, kept free of any MCP types so it stays unit-testable. Each op resolves a *target codebase* via <Citation path="src/lib/wiki/target.ts" symbol="resolveAgentWikiTarget" /> — deliberately bypassing the desktop app's project registry, since a headless agent's target is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, not the GUI selection.
+**`operations.ts`** holds the domain logic, kept free of any MCP types so it stays unit-testable. Each op resolves a *target codebase* via <Citation path="src/lib/wiki/store/target.ts" symbol="resolveAgentWikiTarget" /> — deliberately bypassing the desktop app's project registry, since a headless agent's target is `cwd ?? CODEWIKI_TARGET ?? process.cwd()`, not the GUI selection.
 
 ### Resources vs. tools
 
 The endpoint offers three **Resources** — the primary read surface — mirrored by tools for agents that only speak tools:
 
-- `codewiki://routing-map` — the derived navigation index (pages, forest, cited files, capabilities), slimmed for the wire. Backed by <Citation path="src/lib/wiki/operations.ts" symbol="getRoutingMapOp" />, which projects the full map through <Citation path="src/lib/wiki/routing-map.ts" symbol="slimRoutingMap" /> to drop the drift hashes and reverse index — roughly 77% fewer tokens with no loss of navigation accuracy.
+- `codewiki://routing-map` — the derived navigation index (pages, forest, cited files, capabilities), slimmed for the wire. Backed by <Citation path="src/lib/wiki/operations/operations.ts" symbol="getRoutingMapOp" />, which projects the full map through <Citation path="src/lib/wiki/store/routing-map.ts" symbol="slimRoutingMap" /> to drop the drift hashes and reverse index — roughly 77% fewer tokens with no loss of navigation accuracy.
 - `codewiki://authoring-guide` — the Direct-authoring contract, served straight from `buildAuthoringGuide`.
-- `codewiki://page/{slug}` — one page's MDX body; the listable set comes from <Citation path="src/lib/wiki/operations.ts" symbol="listPageSlugs" />.
+- `codewiki://page/{slug}` — one page's MDX body; the listable set comes from <Citation path="src/lib/wiki/operations/operations.ts" symbol="listPageSlugs" />.
 
-The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_map`, `get_source`, `get_authoring_guide`, `check_dedup`, `get_coverage`, `check_drift`, and `save_page`. All but `save_page` are read-only. <Citation path="src/lib/wiki/operations.ts" symbol="capabilitySearchOp" /> is the reuse gate an agent calls *before* writing a new function, and <Citation path="src/lib/wiki/operations.ts" symbol="getSourceOp" /> opens a bounded window of *current* source annotated with the pages that cite it. <Citation path="src/lib/wiki/operations.ts" symbol="getPageOp" /> fetches a page by slug or immutable id.
+The **Tools** are `find_related`, `capability_search`, `get_page`, `get_routing_map`, `get_source`, `get_authoring_guide`, `check_dedup`, `get_coverage`, `check_drift`, and `save_page`. All but `save_page` are read-only. <Citation path="src/lib/wiki/operations/operations.ts" symbol="capabilitySearchOp" /> is the reuse gate an agent calls *before* writing a new function, and <Citation path="src/lib/wiki/operations/operations.ts" symbol="getSourceOp" /> opens a bounded window of *current* source annotated with the pages that cite it. <Citation path="src/lib/wiki/operations/operations.ts" symbol="getPageOp" /> fetches a page by slug or immutable id.
 
 ### `save_page` — the one mutating tool
 
-Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/wiki/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/wiki/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/wiki/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
+Writing is **Direct authoring** (ADR-0027): the caller is itself an agent, so CodeWiki never spawns a nested generation agent — there is no `expand` tool and no `CODEWIKI_AGENT` to resolve. Instead the agent authors the MDX body and submits it through `save_page`, backed by <Citation path="src/lib/wiki/operations/operations.ts" symbol="savePageOp" />, which delegates to <Citation path="src/lib/wiki/generation/save-page.ts" symbol="savePage" /> to validate, stamp identity, and integrate the page. Before authoring, an agent runs <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDedupOp" /> (a dedup precheck) and, after editing code, <Citation path="src/lib/wiki/operations/operations.ts" symbol="checkDriftOp" /> to find the pages its changes made stale or broken. See <CrossLink id="01KWBCYTBC6TSZMDKT09NVWG6F" page="Direct wiki authoring" /> for the authoring path itself.
 
 <Note type="warning" title="Read-only mode omits it entirely">
 When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), `save_page` is never registered — so it never appears in `tools/list`, not merely rejected at call time.
@@ -272,7 +272,7 @@ When `CODEWIKI_MCP_READONLY` is set (or `opts.readOnly` is passed), `save_page` 
 
 Tools return `structuredContent` validated against a declared output schema — the caller's contract — plus a short text summary. `isError` is reserved for *"could not complete"*: a missing target, a missing git HEAD, a `get_page` miss. Expected outcomes an agent should branch on — `created`, `updated`, `duplicate`, `invalid`, `busy` — are **normal results carrying a `status` field**, not errors.
 
-The `guard` wrapper enforces this: a <Citation path="src/lib/wiki/operations.ts" symbol="McpUserError" /> or a `WikiNotGeneratedError` (the agent pointed at a repo with no wiki) becomes a clean `isError` result; anything else surfaces as an `Unexpected error`.
+The `guard` wrapper enforces this: a <Citation path="src/lib/wiki/operations/operations.ts" symbol="McpUserError" /> or a `WikiNotGeneratedError` (the agent pointed at a repo with no wiki) becomes a clean `isError` result; anything else surfaces as an `Unexpected error`.
 
 ## In this section
 

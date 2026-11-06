@@ -13,37 +13,37 @@ references:
     body_hash: f989ca649c986628
     signature_hash: 472493ae790a3bc2
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapView
     body_hash: 772a1c21a12333db
     signature_hash: 96b32121ce2135e6
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapOverview
     body_hash: ad186397967a5747
     signature_hash: 9a2329b401b8d8bf
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: CoverageMapView
     body_hash: 25f5777c6c7250cc
     signature_hash: ba68034576cc8746
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: CoverageMapNode
     body_hash: a519dbae6ecd1c09
     signature_hash: a9600613018579d8
   - kind: symbol
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     symbol: DIRECT_FILE_LIMIT
     body_hash: e0934c6d505f8a71
     signature_hash: 1b73379e59d67ec5
   - kind: symbol
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
   - kind: symbol
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
     body_hash: 134ba0478e48b1e5
     signature_hash: 5bcfef47f6da87a6
@@ -73,25 +73,25 @@ references:
     body_hash: 49303fe54ca84890
     signature_hash: 9f7e3c0303be33b0
 capabilities:
-  - path: src/lib/wiki/coverage-map.ts
+  - path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapView
     purpose: compute one bounded child level of the coverage map for a clicked node id, without loading the whole file graph
     status: exported
     body_hash: 772a1c21a12333db
     signature_hash: 96b32121ce2135e6
-  - path: src/lib/wiki/coverage-map.ts
+  - path: src/lib/wiki/coverage/coverage-map.ts
     symbol: buildCoverageMapOverview
     purpose: compute the root repository-level coverage map projection (Categories/Areas plus Outside Areas)
     status: exported
     body_hash: ad186397967a5747
     signature_hash: 9a2329b401b8d8bf
-  - path: src/lib/wiki/coverage.ts
+  - path: src/lib/wiki/coverage/coverage.ts
     symbol: buildCoverageGraph
     purpose: build the live coverage report plus import edges and routing map needed for coverage and planning views
     status: exported
     body_hash: 00f8661087d5a667
     signature_hash: 4e6160698d8ec3b3
-  - path: src/lib/wiki/target.ts
+  - path: src/lib/wiki/store/target.ts
     symbol: resolveAppWikiTarget
     purpose: resolve which codebase/wiki directory the current request should read and write against
     status: exported
@@ -178,7 +178,7 @@ Every later level comes from the same **GET /api/coverage-map** route the client
 | navigable | `boolean` | `true` for every group kind; always `false` for `"file"` | `false` |
 | counts / fileCount | `CoverageMapCounts`, `number` | Tier mix used for the tri-color bar/dot | `{ documented: 4, mapped: 1, unmapped: 0 }` |
 | degree | `number` | Import-graph degree for a file, or the max file degree in a group (drives node radius) | `7` |
-| path | `string \| null` | Set only on file nodes | `"src/lib/wiki/coverage-map.ts"` |
+| path | `string \| null` | Set only on file nodes | `"src/lib/wiki/coverage/coverage-map.ts"` |
 | documentedBy | `{ title, url }[]` | Pages citing this file, shown in the inspector | `[{ title: "Live coverage computation", url: "/wiki/..." }]` |
 | planUrl / areaUrl | `string \| null` | Deep links the inspector renders as action buttons | `"/wiki/plan?scope=area&slug=..."` |
 </DataShape>

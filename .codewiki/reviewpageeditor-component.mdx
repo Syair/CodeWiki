@@ -38,32 +38,32 @@ references:
     body_hash: f3e0d54017de8a17
     signature_hash: 20627ccbf8a3eb2d
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: DraftPage
     body_hash: b366ff1a41f2e1b6
     signature_hash: 6c85fa6751e34f87
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: OutlineStateSnapshot
     body_hash: b25a1c4d480b6d50
     signature_hash: 2b09429d458996ec
   - kind: symbol
-    path: src/lib/wiki/outline-schema.ts
+    path: src/lib/wiki/planning/outline-schema.ts
     symbol: CandidateReferenceSchema
     body_hash: 587d903c0daf7a12
     signature_hash: 1f6904fefd5563ce
   - kind: symbol
-    path: src/lib/wiki/planning-contract.ts
+    path: src/lib/wiki/planning/planning-contract.ts
     symbol: ProposalEvidence
     body_hash: 10a99657e6119ba2
     signature_hash: 31a3a1972001fa44
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: proposalTargetHits
     body_hash: 51d19f076355aa48
     signature_hash: 6f295837dfd528a0
   - kind: symbol
-    path: src/lib/wiki/coverage-estimate.ts
+    path: src/lib/wiki/planning/coverage-estimate.ts
     symbol: estimatePlanImpact
     body_hash: bb59139ac5e98f9f
     signature_hash: 05ce69ebb40122b1
@@ -207,9 +207,9 @@ When `showCoverage` is true, a summary line above the list reports `selectedHits
 
 <WorkedExample title="A proposal with two candidate references, one in scope" takeaway="Only candidate references whose path is in the launch-time targetSet get the target-gap highlight and count toward selectedHits — everything else renders as an ordinary reference row.">
 Given:
-- `targetSet = {"src/lib/wiki/coverage.ts", "src/lib/wiki/gaps.ts"}` (frozen at run launch)
-- `selected.candidate_references = [{kind: "symbol", path: "src/lib/wiki/coverage.ts", symbol: "buildCoverageGraph"}, {kind: "file", path: "src/lib/wiki/write.ts"}]`
-- `selectedHits = ["src/lib/wiki/coverage.ts"]` (computed by `proposalTargetHits` in `ReviewView`)
+- `targetSet = {"src/lib/wiki/coverage/coverage.ts", "src/lib/wiki/gaps.ts"}` (frozen at run launch)
+- `selected.candidate_references = [{kind: "symbol", path: "src/lib/wiki/coverage/coverage.ts", symbol: "buildCoverageGraph"}, {kind: "file", path: "src/lib/wiki/store/write.ts"}]`
+- `selectedHits = ["src/lib/wiki/coverage/coverage.ts"]` (computed by `proposalTargetHits` in `ReviewView`)
 
 Rendering:
 1. The `coverage.ts` row: `targetSet.has(...)` is `true` → indigo border/background, "target gap" pill, `Hash` icon showing `buildCoverageGraph`.

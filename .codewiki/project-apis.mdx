@@ -86,10 +86,10 @@ references:
     path: src/lib/source/editor-uri.ts
     body_hash: d3860a4f394b7b27
   - kind: file
-    path: src/lib/wiki/planning-ops.ts
+    path: src/lib/wiki/planning/planning-ops.ts
     body_hash: a749b4edb7cd1876
   - kind: file
-    path: src/lib/wiki/target.ts
+    path: src/lib/wiki/store/target.ts
     body_hash: 90b470fea863124c
   - kind: file
     path: src/app/api/outline/categorize/route.ts
@@ -106,7 +106,7 @@ Every route follows the same two conventions: it runs on the Node runtime (`expo
 
 ## Where requests are aimed
 
-Almost no route takes an absolute path. Instead they resolve the **target codebase** through <Citation path="src/lib/wiki/target.ts" symbol="getTargetCwd" />, which falls back through an explicit `cwd` in the body, then the `CODEWIKI_TARGET` env var, then the registry's current project, then `process.cwd()`. That single helper is why the same server can document whichever repo you point it at.
+Almost no route takes an absolute path. Instead they resolve the **target codebase** through <Citation path="src/lib/wiki/store/target.ts" symbol="getTargetCwd" />, which falls back through an explicit `cwd` in the body, then the `CODEWIKI_TARGET` env var, then the registry's current project, then `process.cwd()`. That single helper is why the same server can document whichever repo you point it at.
 
 <Note type="info" title="Two response shapes">
 Most routes return plain JSON. The long-running generators — **page generation** and the **outline pipeline** — instead stream Server-Sent Events or expose a pollable state snapshot, because an agent run can take minutes.

@@ -28,19 +28,19 @@ references:
     body_hash: 0fab0299fc19fb87
     signature_hash: f6912ea49b364c6d
   - kind: file
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/store/write.ts
     body_hash: 672a7747a32add3c
   - kind: file
-    path: src/lib/wiki/routing-map.ts
+    path: src/lib/wiki/store/routing-map.ts
     body_hash: 1a69666b121810c6
   - kind: file
-    path: src/lib/wiki/proposal-backlog.ts
+    path: src/lib/wiki/planning/proposal-backlog.ts
     body_hash: 7044bc7fbbb2e985
   - kind: file
-    path: src/lib/wiki/planning-throughput-history.ts
+    path: src/lib/wiki/planning/planning-throughput-history.ts
     body_hash: d50a860c8c8858a2
   - kind: file
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     body_hash: 78250e27da3a893e
   - kind: file
     path: src/lib/projects/registry.ts
@@ -190,9 +190,9 @@ Because every step is swappable, tests can substitute fakes to reproduce failure
 
 `atomicReplace` is the sole write primitive for every place the wiki mutates a file in place. Each caller supplies its own path and serialized contents but defers entirely to `atomicReplace` for durability; none of them touch `writeFile`/`rename` directly. This page does not cover what any of these modules write, only that they route through this primitive:
 
-- **Page publishing** — <Citation path="src/lib/wiki/write.ts" /> calls `atomicReplace` to stage and publish `.mdx` page bytes, both for straight overwrites and (staged onto a throwaway sibling, then hardlinked) for non-overwrite claim publishing. See <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" />.
-- **Routing-map writes** — <Citation path="src/lib/wiki/routing-map.ts" /> uses it to publish the rebuilt `index.json` routing map and to rewrite individual page files when stamping ids or roles. See <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
-- **Proposal-backlog persistence** — <Citation path="src/lib/wiki/proposal-backlog.ts" /> uses it in `writeBacklogFile` to publish the planning backlog's JSON file.
-- **Planning-throughput history** — <Citation path="src/lib/wiki/planning-throughput-history.ts" /> uses it to publish the trimmed run-history JSON list. See <CrossLink id="01KY3WX1ANQG62XQKWNTRCKHCN" page="Planning throughput persistence" />.
-- **Outline-run survey persistence** — <Citation path="src/lib/wiki/outline-run.ts" /> uses it to publish the survey markdown produced by a planning run.
+- **Page publishing** — <Citation path="src/lib/wiki/store/write.ts" /> calls `atomicReplace` to stage and publish `.mdx` page bytes, both for straight overwrites and (staged onto a throwaway sibling, then hardlinked) for non-overwrite claim publishing. See <CrossLink id="01KY402KXATNCYQ2HZXBJW7Z5J" page="Page write primitives" />.
+- **Routing-map writes** — <Citation path="src/lib/wiki/store/routing-map.ts" /> uses it to publish the rebuilt `index.json` routing map and to rewrite individual page files when stamping ids or roles. See <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="The routing map: index.json & wiki-index" />.
+- **Proposal-backlog persistence** — <Citation path="src/lib/wiki/planning/proposal-backlog.ts" /> uses it in `writeBacklogFile` to publish the planning backlog's JSON file.
+- **Planning-throughput history** — <Citation path="src/lib/wiki/planning/planning-throughput-history.ts" /> uses it to publish the trimmed run-history JSON list. See <CrossLink id="01KY3WX1ANQG62XQKWNTRCKHCN" page="Planning throughput persistence" />.
+- **Outline-run survey persistence** — <Citation path="src/lib/wiki/planning/outline-run.ts" /> uses it to publish the survey markdown produced by a planning run.
 - **Project registry** — <Citation path="src/lib/projects/registry.ts" /> uses it in `writeRaw` to publish the registry config file, layered under its own per-process queue and cross-process lock. See <CrossLink id="01KVVYDD0YWJA7JY7GRH11WMQJ" page="Catch-up & Project Registry" />.

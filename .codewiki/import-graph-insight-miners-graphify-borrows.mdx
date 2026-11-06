@@ -23,43 +23,43 @@ references:
     path: src/components/wiki/coverage-map/coverage-map-preview.tsx
     body_hash: 157c6e34dcea2cf3
   - kind: file
-    path: src/lib/wiki/code-graph/area-naming.ts
+    path: src/lib/wiki/planning/area-naming.ts
     body_hash: c28c95a66b35b15e
   - kind: file
-    path: src/lib/wiki/code-graph/area-outline.ts
+    path: src/lib/wiki/planning/area-outline.ts
     body_hash: 2eef8e20c304295a
   - kind: file
-    path: src/lib/wiki/code-graph/build.ts
+    path: src/lib/wiki/planning/area-clusters.ts
     body_hash: 57c18d7ab1758e1b
   - kind: file
-    path: src/lib/wiki/code-graph/cluster.ts
+    path: src/lib/code/graph/cluster.ts
     body_hash: 95186cbeb791289a
   - kind: file
-    path: src/lib/wiki/code-graph/cycles.ts
+    path: src/lib/code/graph/cycles.ts
     body_hash: 8614117785d771bd
   - kind: file
-    path: src/lib/wiki/code-graph/god-nodes.ts
+    path: src/lib/code/graph/god-nodes.ts
     body_hash: 1fe77d1e08a0cc74
   - kind: file
-    path: src/lib/wiki/code-graph/imports.ts
+    path: src/lib/code/graph/imports.ts
     body_hash: 6e261f41b6c7eaa0
   - kind: file
-    path: src/lib/wiki/coverage-map.ts
+    path: src/lib/wiki/coverage/coverage-map.ts
     body_hash: 0f216c642632035d
   - kind: file
-    path: src/lib/wiki/coverage.ts
+    path: src/lib/wiki/coverage/coverage.ts
     body_hash: eb7586a93f30032a
   - kind: file
-    path: src/lib/wiki/import-graph-cache.ts
+    path: src/lib/wiki/code-graph/import-graph-cache.ts
     body_hash: 8840de7323919f61
   - kind: file
-    path: src/lib/wiki/refresh-areas-service.ts
+    path: src/lib/wiki/consolidation/refresh-areas-service.ts
     body_hash: 02c94099c1dadad8
   - kind: file
-    path: src/lib/wiki/refresh-areas.ts
+    path: src/lib/wiki/consolidation/refresh-areas.ts
     body_hash: 72e07c96cf67f250
   - kind: file
-    path: src/lib/wiki/repository-content.ts
+    path: src/lib/code/repository-content.ts
     body_hash: e84082725429c412
   - kind: file
     path: src/lib/wiki/code-graph/graph-source.ts
@@ -80,19 +80,19 @@ references:
     path: src/lib/wiki/code-graph/neighborhood.ts
     body_hash: fb569f40f534ab0f
 capabilities:
-  - path: src/lib/wiki/code-graph/god-nodes.ts
+  - path: src/lib/code/graph/god-nodes.ts
     symbol: rankLoadBearing
     purpose: rank the most-connected / load-bearing files in an import graph by degree (fan-in + fan-out), skipping barrels
     status: exported
     body_hash: 396a5eca0c4ad341
     signature_hash: 4f53b4c3e97d993e
-  - path: src/lib/wiki/code-graph/god-nodes.ts
+  - path: src/lib/code/graph/god-nodes.ts
     symbol: isBarrel
     purpose: check whether a path is a barrel / re-export index file (index.ts, __init__.py)
     status: exported
     body_hash: e9bb743f93d4cb4b
     signature_hash: 1062236b8e718ff9
-  - path: src/lib/wiki/code-graph/cycles.ts
+  - path: src/lib/code/graph/cycles.ts
     symbol: findImportCycles
     purpose: find circular import dependencies / cycles in a file import graph, shortest first, rotation-deduped
     status: exported
@@ -116,7 +116,7 @@ capabilities:
     status: exported
     body_hash: ab7185ed6e1681a9
     signature_hash: 670fc3691831e96e
-  - path: src/lib/wiki/code-graph/cluster.ts
+  - path: src/lib/code/graph/cluster.ts
     symbol: cohesion
     purpose: measure how structurally connected / tangled a set of files is (internal edge density in [0,1])
     status: exported
@@ -130,7 +130,7 @@ parent: 01M35YPN55SYZDWD6RBDGF4TAN
 
 The **insight miners** are a small family of pure functions in `src/lib/wiki/code-graph/` that squeeze extra architectural signal out of the file-level import graph the bootstrap **already builds** — without running any new extraction. Each is a native TypeScript re-implementation of an idea borrowed from [graphify](https://github.com/safishamsi/graphify), an MIT-licensed Python "code → knowledge graph" tool.
 
-They all read the same input — the `ImportEdge` set produced by <Citation path="src/lib/wiki/code-graph/imports.ts" symbol="buildImportEdges" /> (see <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" />) — and emit a **selection or authoring signal** the wiki generator can act on. None of them touch the reader-facing knowledge graph, which is page-centric and never contains code nodes.
+They all read the same input — the `ImportEdge` set produced by <Citation path="src/lib/code/graph/imports.ts" symbol="buildImportEdges" /> (see <CrossLink id="01KVVYDKKCYH7BVQH2V7XA6S04" page="Code-graph area bootstrap" />) — and emit a **selection or authoring signal** the wiki generator can act on. None of them touch the reader-facing knowledge graph, which is page-centric and never contains code nodes.
 
 <Note type="info" title="Why reimplement instead of depend">
 <Citation path="docs/adr/0024-selective-reuse-from-graphify.md" /> records the decision: graphify and CodeWiki share a real core, but the overlap is small, standard, and cross-runtime. We take a handful of its *ideas* and re-derive them on our own import graph rather than taking a Python dependency or porting code. Each borrow carries a one-line attribution comment crediting graphify + MIT.
@@ -152,13 +152,13 @@ Two miners rank the directed import graph; a third scans source comments for the
 
 ### Load-bearing files
 
-<Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="rankLoadBearing" /> degree-ranks the graph — `inDegree + outDegree` over **distinct** edges — to surface the "everything flows through these" abstractions. A file imported by ten modules outranks one imported ten times by a single module, and ties break by fan-in then path so the order is deterministic.
+<Citation path="src/lib/code/graph/god-nodes.ts" symbol="rankLoadBearing" /> degree-ranks the graph — `inDegree + outDegree` over **distinct** edges — to surface the "everything flows through these" abstractions. A file imported by ten modules outranks one imported ten times by a single module, and ties break by fan-in then path so the order is deterministic.
 
-**Barrels are noise.** `index.{ts,tsx,js,…}` and Python `__init__.py` mechanically accumulate edges without being real abstractions, so <Citation path="src/lib/wiki/code-graph/god-nodes.ts" symbol="isBarrel" /> excludes them from the ranking *and* prevents them from inflating a neighbour's degree. The result is a `GodNode[]`, offered to page selection and an Overview "core abstractions" section.
+**Barrels are noise.** `index.{ts,tsx,js,…}` and Python `__init__.py` mechanically accumulate edges without being real abstractions, so <Citation path="src/lib/code/graph/god-nodes.ts" symbol="isBarrel" /> excludes them from the ranking *and* prevents them from inflating a neighbour's degree. The result is a `GodNode[]`, offered to page selection and an Overview "core abstractions" section.
 
 ### Import cycles
 
-<Citation path="src/lib/wiki/code-graph/cycles.ts" symbol="findImportCycles" /> enumerates the directed simple cycles in the graph, shortest first. Each cycle is recorded once — the DFS only ever starts a cycle from its lexicographically smallest member, which both de-duplicates rotations and fixes the returned order. Self-loops are ignored, and enumeration is bounded by `maxLength` (default 5) and `limit` (default 20) to dodge the exponential blow-up of unbounded cycle search.
+<Citation path="src/lib/code/graph/cycles.ts" symbol="findImportCycles" /> enumerates the directed simple cycles in the graph, shortest first. Each cycle is recorded once — the DFS only ever starts a cycle from its lexicographically smallest member, which both de-duplicates rotations and fixes the returned order. Self-loops are ignored, and enumeration is bounded by `maxLength` (default 5) and `limit` (default 20) to dodge the exponential blow-up of unbounded cycle search.
 
 <Note type="warning" title="Cycles are a warning signal, not a graph edit">
 An `ImportCycle` (`["a", "b", "c"]` meaning `a → b → c → a`) flags tangled modules for the reader. It never rewrites the Area partition — that stays authoritative (see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" />).
@@ -172,11 +172,11 @@ This one is deliberately cheap — a comment scanner, not a parser. It understan
 
 ### Cohesion (shared)
 
-<Citation path="src/lib/wiki/code-graph/cluster.ts" symbol="cohesion" /> measures internal-edge density of a file set — distinct internal edges over the number possible, a value in `[0, 1]`. It lives in `cluster.ts` because its primary consumer is the clustering **split guardrail**, which re-partitions a medium-but-incoherent community. It's listed here because it is the same "mine the graph for a structural score" borrow from graphify; see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> for how the guardrail uses it.
+<Citation path="src/lib/code/graph/cluster.ts" symbol="cohesion" /> measures internal-edge density of a file set — distinct internal edges over the number possible, a value in `[0, 1]`. It lives in `cluster.ts` because its primary consumer is the clustering **split guardrail**, which re-partitions a medium-but-incoherent community. It's listed here because it is the same "mine the graph for a structural score" borrow from graphify; see <CrossLink id="01KWBCRZ4SDTJPMEAMWSX51ECK" page="Area clustering" /> for how the guardrail uses it.
 
 ## How they're consumed
 
-<Citation path="src/lib/wiki/code-graph/build.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. `collectIntentMarkers` remains implemented and tested, but the legacy Area-deepening caller was removed when ADR-0034 unified Planning; it is not currently wired into the Planning Module's scout prompts.
+<Citation path="src/lib/wiki/planning/area-clusters.ts" symbol="computeAreas" /> runs the two graph miners inline right after partitioning — one pass builds edges, then `rankLoadBearing` and `findImportCycles` read those same edges — and returns `godNodes`/`cycles` alongside the Areas. `collectIntentMarkers` remains implemented and tested, but the legacy Area-deepening caller was removed when ADR-0034 unified Planning; it is not currently wired into the Planning Module's scout prompts.
 
 ## In this section
 

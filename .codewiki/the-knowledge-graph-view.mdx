@@ -17,34 +17,34 @@ references:
     path: src/components/wiki/graph/graph-view.tsx
     body_hash: 5945f787e5eeb9bb
   - kind: file
-    path: src/lib/wiki/graph-payload.ts
+    path: src/lib/wiki/reader/graph-payload.ts
     body_hash: 440900149b3ea23d
   - kind: file
-    path: src/lib/wiki/page-graph.ts
+    path: src/lib/wiki/reader/page-graph.ts
     body_hash: 276cd8f0d2e5e338
   - kind: file
-    path: src/lib/wiki/related.ts
+    path: src/lib/wiki/reader/related.ts
     body_hash: 710e3bbb58efeb3c
   - kind: file
-    path: src/lib/wiki/relevance.ts
+    path: src/lib/wiki/reader/relevance.ts
     body_hash: 7ce59040942cb9a1
   - kind: file
     path: src/components/wiki/graph/graph-controls.tsx
     body_hash: 25dc77359f88ade2
 capabilities:
-  - path: src/lib/wiki/page-graph.ts
+  - path: src/lib/wiki/reader/page-graph.ts
     symbol: buildPageGraphData
     purpose: build the page-to-page graph (nodes, cross-link edges, cited files, shared-citation edges) for a wiki directory
     status: exported
     body_hash: 71b8ff5a3d08e80e
     signature_hash: 09e4dc069e8e4872
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/reader/relevance.ts
     symbol: overlapEdges
     purpose: find pairs of wiki pages that cite the same code but are not cross-linked (related-but-unlinked kinship)
     status: exported
     body_hash: b495f6afbce14f04
     signature_hash: 152e25af52959404
-  - path: src/lib/wiki/relevance.ts
+  - path: src/lib/wiki/reader/relevance.ts
     symbol: linkedPairsFromEdges
     purpose: collect the set of already-cross-linked page pairs from directed edges
     status: exported
@@ -82,13 +82,13 @@ Four moving parts sit behind the route, split cleanly across a **renderer bounda
   canvas --> hull["hull.ts\nconvex-hull geometry"]
   canvas --> theme["graph-theme.ts\ntype colors, hull palette"]`} />
 
-The route (**`src/app/(app)/wiki/graph/page.tsx`**) is a server component that calls <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> and hands the result to <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" />. Everything below `GraphView` is client-side — sigma needs `window`, so <Citation path="src/components/wiki/graph/graph-canvas.tsx" symbol="GraphCanvas" /> is the only sigma-coupled piece and is loaded with `dynamic(..., { ssr: false })`.
+The route (**`src/app/(app)/wiki/graph/page.tsx`**) is a server component that calls <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> and hands the result to <Citation path="src/components/wiki/graph/graph-view.tsx" symbol="GraphView" />. Everything below `GraphView` is client-side — sigma needs `window`, so <Citation path="src/components/wiki/graph/graph-canvas.tsx" symbol="GraphCanvas" /> is the only sigma-coupled piece and is loaded with `dynamic(..., { ssr: false })`.
 
 ### The graph data
 
-<Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> assembles a **`PageGraphData`** — nodes, edges, cited files, and overlap edges — computed at view time from the pages on disk. **Nodes** come from the committed routing map (`index.json`); each carries an immutable page id, slug, title, `type`, and an `isOrphan` flag (no inbound cross-link, and not the Overview root).
+<Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> assembles a **`PageGraphData`** — nodes, edges, cited files, and overlap edges — computed at view time from the pages on disk. **Nodes** come from the committed routing map (`index.json`); each carries an immutable page id, slug, title, `type`, and an `isOrphan` flag (no inbound cross-link, and not the Overview root).
 
-**Edges** are the authored `<CrossLink>`s: <Citation path="src/lib/wiki/page-graph.ts" symbol="scanCrossLinks" /> resolves every tag id-first with a title fallback, dropping self-links and duplicates. A second, separate layer — the **overlap edges** — comes from <Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" />, described below.
+**Edges** are the authored `<CrossLink>`s: <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="scanCrossLinks" /> resolves every tag id-first with a title fallback, dropping self-links and duplicates. A second, separate layer — the **overlap edges** — comes from <Citation path="src/lib/wiki/reader/relevance.ts" symbol="overlapEdges" />, described below.
 
 <Note type="info" title="Renderer boundary">
 Graph data, interaction state, and clustering all stay renderer-independent; only the draw layer sits behind the `GraphCanvas` contract. Swapping renderers later means rewriting that one file — the bet on WebGL/sigma stays reversible (ADR-0017). See <CrossLink id="01KVVYD46Z0A7WJ5WEDWNKY9S4" page="Drift Detection & the Reader Shell" /> for the surrounding reader app.
@@ -108,9 +108,9 @@ Selection, type filters, drift, and the layer toggles all flow through sigma's `
 
 ## Shared-citation overlap edges
 
-The always-on edges are authored cross-links. Toggling on the **shared-citation** layer adds edges from <Citation path="src/lib/wiki/relevance.ts" symbol="overlapEdges" /> — page pairs that **cite the same code but are not cross-linked**. Each page contributes its top-k overlaps above a threshold, symmetrized and de-duplicated.
+The always-on edges are authored cross-links. Toggling on the **shared-citation** layer adds edges from <Citation path="src/lib/wiki/reader/relevance.ts" symbol="overlapEdges" /> — page pairs that **cite the same code but are not cross-linked**. Each page contributes its top-k overlaps above a threshold, symmetrized and de-duplicated.
 
-The score is **Adamic-Adar-weighted, cosine-normalized source overlap** (ADR-0018): a rarely-cited shared unit counts far more than a hub file everything cites, then normalized for citation breadth. Already-linked pairs are excluded via <Citation path="src/lib/wiki/relevance.ts" symbol="linkedPairsFromEdges" />, so the layer surfaces only *related-but-unlinked* kinship — a consolidation or coverage hint that complements the authored edges rather than doubling them.
+The score is **Adamic-Adar-weighted, cosine-normalized source overlap** (ADR-0018): a rarely-cited shared unit counts far more than a hub file everything cites, then normalized for citation breadth. Already-linked pairs are excluded via <Citation path="src/lib/wiki/reader/relevance.ts" symbol="linkedPairsFromEdges" />, so the layer surfaces only *related-but-unlinked* kinship — a consolidation or coverage hint that complements the authored edges rather than doubling them.
 
 For the full scoring model, see <CrossLink id="01KWBCZBANEXPN4CHEKSN0NXC0" page="Page Relatedness: Citation-Derived Links" />.
 

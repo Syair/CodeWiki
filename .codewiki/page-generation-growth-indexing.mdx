@@ -11,19 +11,19 @@ references:
     path: src/lib/wiki/page/frontmatter.ts
     body_hash: facd7d849fe313f2
   - kind: file
-    path: src/lib/wiki/category-write.ts
+    path: src/lib/wiki/categories/category-write.ts
     body_hash: aaa53cb80305e281
   - kind: file
-    path: src/lib/wiki/commit.ts
+    path: src/lib/wiki/publication/commit.ts
     body_hash: 7c42bb72b5857f2c
   - kind: file
-    path: src/lib/wiki/consolidate-apply.ts
+    path: src/lib/wiki/consolidation/consolidate-apply.ts
     body_hash: a9b4bc2a00721fa1
   - kind: file
-    path: src/lib/wiki/crosslink-repair.ts
+    path: src/lib/wiki/refresh/crosslink-repair.ts
     body_hash: 456dfa9ab90db4d1
   - kind: file
-    path: src/lib/wiki/crosslinks.ts
+    path: src/lib/wiki/store/crosslinks.ts
     body_hash: ff6bc0477cb0bbc2
   - kind: file
     path: src/lib/wiki/discard.ts
@@ -32,25 +32,25 @@ references:
     path: src/lib/wiki/expand-lock.ts
     body_hash: 53451e19858c60da
   - kind: file
-    path: src/lib/wiki/page-purpose.ts
+    path: src/lib/wiki/page/page-purpose.ts
     body_hash: 574d8e947dd6848c
   - kind: file
-    path: src/lib/wiki/publication.ts
+    path: src/lib/wiki/publication/publication.ts
     body_hash: 853ba659f79bf7ac
   - kind: file
-    path: src/lib/wiki/refresh-areas-apply.ts
+    path: src/lib/wiki/consolidation/refresh-areas-apply.ts
     body_hash: 98493d7cba9bcf23
   - kind: file
-    path: src/lib/wiki/slug.ts
+    path: src/lib/wiki/page/slug.ts
     body_hash: 08328dfeaa124c98
   - kind: file
-    path: src/lib/wiki/write.ts
+    path: src/lib/wiki/store/write.ts
     body_hash: 672a7747a32add3c
   - kind: file
-    path: src/lib/wiki/regenerate-page.ts
+    path: src/lib/wiki/generation/regenerate-page.ts
     body_hash: 41c2171bc65d0f63
   - kind: file
-    path: src/lib/wiki/repair-apply.ts
+    path: src/lib/wiki/refresh/repair-apply.ts
     body_hash: d1f92f426d566d11
 id: 01KVVYBRAN5G7VRZAWZ8GA52H4
 provenance: outline
@@ -60,9 +60,9 @@ parent: 01M35YPN55960HBHAWD7WNQ5ZX
 
 This subsystem is the wiki's content engine: it turns a concept into one validated MDX page, grows the page forest *on demand* as readers and agents hit gaps, keeps that forest from sprawling, and maintains the indexes navigation depends on. Three concerns intertwine here — **generation** (make a correct page), **growth** (decide whether to make one at all, safely), and **indexing** (the routing map, id-keyed cross-links, and the knowledge graph). The unifying principle, recurring across ADR-0013/0014/0015/0020, is *dedup-at-source plus immutable identity*: never create a near-duplicate when an existing page covers the concept, and give every page a permanent id so links and structure survive renames and merges.
 
-**Generation.** <Citation path="src/lib/wiki/generate-page.ts" symbol="generatePage" /> is the reusable per-page pipeline shared by the HTTP route and the batch outline runner. It builds an agent-neutral prompt with <Citation path="src/lib/wiki/prompts.ts" symbol="buildPagePrompt" />, spawns the agent, pulls the MDX out of noisy stdout with <Citation path="src/lib/wiki/extract.ts" symbol="extractMdx" />, validates (with one retry per ADR-0007), then before the page touches disk it captures drift hashes, stamps an immutable id from <Citation path="src/lib/wiki/id.ts" symbol="newPageId" />, and binds the page's `<CrossLink>` tags to their targets' ids via <Citation path="src/lib/wiki/crosslinks.ts" symbol="bindCrossLinkIds" />. Cross-links are authored as titles but *resolved* by id (<Citation path="src/lib/wiki/crosslinks.ts" symbol="resolveCrossLink" />), and frontmatter is round-tripped through <Citation path="src/lib/wiki/page/frontmatter.ts" symbol="splitPage" /> so identity and references survive every rewrite.
+**Generation.** <Citation path="src/lib/wiki/generation/generate-page.ts" symbol="generatePage" /> is the reusable per-page pipeline shared by the HTTP route and the batch outline runner. It builds an agent-neutral prompt with <Citation path="src/lib/wiki/generation/prompts.ts" symbol="buildPagePrompt" />, spawns the agent, pulls the MDX out of noisy stdout with <Citation path="src/lib/wiki/page/extract.ts" symbol="extractMdx" />, validates (with one retry per ADR-0007), then before the page touches disk it captures drift hashes, stamps an immutable id from <Citation path="src/lib/wiki/page/id.ts" symbol="newPageId" />, and binds the page's `<CrossLink>` tags to their targets' ids via <Citation path="src/lib/wiki/store/crosslinks.ts" symbol="bindCrossLinkIds" />. Cross-links are authored as titles but *resolved* by id (<Citation path="src/lib/wiki/store/crosslinks.ts" symbol="resolveCrossLink" />), and frontmatter is round-tripped through <Citation path="src/lib/wiki/page/frontmatter.ts" symbol="splitPage" /> so identity and references survive every rewrite.
 
-**Growth.** Generating directly would let agents flood the wiki with duplicates, so the *expand* path is retrieve-or-generate, orchestrated by <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />. It checks for an existing duplicate cheaply with <Citation path="src/lib/wiki/expand.ts" symbol="findDuplicate" /> (a pure title-overlap matcher — no embeddings), and only on a miss does it serialize the critical section behind <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> (an atomic `mkdir` lock that spans processes), re-check dedup, and charge the cross-process <Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />. This one flow backs *both* the web UI and the live MCP endpoint — <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> (entry point <Citation path="src/lib/mcp/main.ts" />) — so an external agent can't sidestep the dedup race or the generation cap. The read-only sibling, <Citation path="src/lib/wiki/find-related.ts" symbol="findRelated" />, powers "find related" over both <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP <Citation path="src/lib/wiki/operations.ts" symbol="findRelatedOp" /> tool.
+**Growth.** Generating directly would let agents flood the wiki with duplicates, so the *expand* path is retrieve-or-generate, orchestrated by <Citation path="src/lib/wiki/expand-service.ts" symbol="expandConcept" />. It checks for an existing duplicate cheaply with <Citation path="src/lib/wiki/search/expand.ts" symbol="findDuplicate" /> (a pure title-overlap matcher — no embeddings), and only on a miss does it serialize the critical section behind <Citation path="src/lib/wiki/expand-lock.ts" symbol="withExpandLock" /> (an atomic `mkdir` lock that spans processes), re-check dedup, and charge the cross-process <Citation path="src/lib/wiki/expand-budget.ts" symbol="chargeGenerationBudget" />. This one flow backs *both* the web UI and the live MCP endpoint — <Citation path="src/lib/mcp/server.ts" symbol="createCodewikiMcpServer" /> (entry point <Citation path="src/lib/mcp/main.ts" />) — so an external agent can't sidestep the dedup race or the generation cap. The read-only sibling, <Citation path="src/lib/wiki/search/find-related.ts" symbol="findRelated" />, powers "find related" over both <Citation path="src/app/api/find-related/route.ts" symbol="POST" /> and the MCP <Citation path="src/lib/wiki/operations/operations.ts" symbol="findRelatedOp" /> tool.
 
 <Mermaid chart={`sequenceDiagram
   participant C as Caller (UI / MCP)
@@ -86,7 +86,7 @@ This subsystem is the wiki's content engine: it turns a concept into one validat
     end
   end`} />
 
-**Indexing & pruning.** Once pages exist, the forest must stay coherent. <Citation path="src/lib/wiki/consolidate.ts" symbol="proposeConsolidation" /> cheaply detects *merge* and *re-parent* candidates from reference overlap; the user-approved ones are applied transactionally by <Citation path="src/lib/wiki/consolidate-apply.ts" symbol="applyMerge" /> (ordered so a crash never dangles a link) through <Citation path="src/app/api/consolidate/route.ts" symbol="POST" />, while a rejected fresh page is removed by <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> (warn-on-inbound, promote-children). The reader-facing index is the knowledge graph: <Citation path="src/lib/wiki/page-graph.ts" symbol="buildPageGraphData" /> turns the routing map plus resolved cross-links into a page-centric `{ nodes, edges }` graph (code is never a node), rendered by the server component at `src/app/(app)/wiki/graph/page.tsx`.
+**Indexing & pruning.** Once pages exist, the forest must stay coherent. <Citation path="src/lib/wiki/consolidation/consolidate.ts" symbol="proposeConsolidation" /> cheaply detects *merge* and *re-parent* candidates from reference overlap; the user-approved ones are applied transactionally by <Citation path="src/lib/wiki/consolidation/consolidate-apply.ts" symbol="applyMerge" /> (ordered so a crash never dangles a link) through <Citation path="src/app/api/consolidate/route.ts" symbol="POST" />, while a rejected fresh page is removed by <Citation path="src/lib/wiki/discard.ts" symbol="applyDiscard" /> (warn-on-inbound, promote-children). The reader-facing index is the knowledge graph: <Citation path="src/lib/wiki/reader/page-graph.ts" symbol="buildPageGraphData" /> turns the routing map plus resolved cross-links into a page-centric `{ nodes, edges }` graph (code is never a node), rendered by the server component at `src/app/(app)/wiki/graph/page.tsx`.
 
 <Note type="info" title="Why immutable ids">
 Slugs and titles change; ids don't. Cross-links bind to ids so a later rename, merge, or re-parent never breaks an inbound link — the same id resolver feeds both the graph view and consolidation's link rewrites (ADR-0013).

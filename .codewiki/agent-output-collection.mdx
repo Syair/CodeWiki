@@ -54,10 +54,10 @@ references:
     body_hash: beecdba5187fd4c6
     signature_hash: 50d77c5247cc3df1
   - kind: file
-    path: src/lib/wiki/outline-run.ts
+    path: src/lib/wiki/planning/outline-run.ts
     body_hash: e670d09d30aeca93
   - kind: file
-    path: src/lib/wiki/generate-page.ts
+    path: src/lib/wiki/generation/generate-page.ts
     body_hash: 3b773ca9ec1828b2
 capabilities:
   - path: src/lib/agents/collect.ts
@@ -96,7 +96,7 @@ parent: 01KY3X2XCHH178DZBVGFABW9BJ
 
 ## Boundary and call path
 
-The collector receives a `ChildProcess` and optional `CollectOptions`. <Citation path="src/lib/agents/collect.ts" symbol="CollectOptions" /> The outline and per-page generation pipelines reach it through `createCliAgent`, which forwards the caller's `signal` and `onChunk` options to the collector. <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> The caller files are <Citation path="src/lib/wiki/outline-run.ts" /> and <Citation path="src/lib/wiki/generate-page.ts" />.
+The collector receives a `ChildProcess` and optional `CollectOptions`. <Citation path="src/lib/agents/collect.ts" symbol="CollectOptions" /> The outline and per-page generation pipelines reach it through `createCliAgent`, which forwards the caller's `signal` and `onChunk` options to the collector. <Citation path="src/lib/agents/agent.ts" symbol="createCliAgent" /> The caller files are <Citation path="src/lib/wiki/planning/outline-run.ts" /> and <Citation path="src/lib/wiki/generation/generate-page.ts" />.
 
 The collector does not schedule agents, validate MDX, interpret nonzero exit codes, or publish pages. Concurrency belongs to <CrossLink id="01KY3X2XCHH178DZBVGFABW9BJ" page="Agent capacity pool" />, while the broader planning and publication lifecycles belong to <CrossLink id="01KWBCK9ZFHGV2359MFCC73SAS" page="Outline pipeline & plan phase" /> and <CrossLink id="01M06TJKST6414H2HC8Y1BR3B1" page="Page generation & publication" />.
 

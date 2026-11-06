@@ -8,55 +8,55 @@ generated_by:
   version: 2.1.238 (Claude Code)
 references:
   - kind: file
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     body_hash: f81f881e122d3a9a
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: sweepDrift
     body_hash: d0962b6c8a7b9026
     signature_hash: c6c9d4b46b68af1d
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: DriftSelection
     body_hash: d5080563ad699897
     signature_hash: e9fcd07ea0a74af7
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: DriftSweepInput
     body_hash: ff548660f1fd3b18
     signature_hash: 8711c9c1ba797cb9
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: DriftSweepResult
     body_hash: 0f1cb6f2d6272205
     signature_hash: 2162cedcaf2e5e60
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: narrowToPaths
     body_hash: 5e69fe4cea075974
     signature_hash: 74269967ae3e68f1
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: resolveTargets
     body_hash: 94d2f2adcb8c869f
     signature_hash: 2e1f1f9efbfe9035
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: citingSlugs
     body_hash: fd6621e32e31d3dc
     signature_hash: e5e4d26908cf94d8
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: readSelected
     body_hash: 2f87b9e664c73dc6
     signature_hash: 2a3b4dc4c35b3c90
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: runSweep
     body_hash: 1e2fdb8f3c3057a7
     signature_hash: 6af0c6ae9d598cc1
   - kind: symbol
-    path: src/lib/drift/sweep.ts
+    path: src/lib/wiki/freshness/sweep.ts
     symbol: posix
     body_hash: 0d5574f19c458941
     signature_hash: 7a38bc90af1ea79c
@@ -76,7 +76,7 @@ references:
     body_hash: 067ebb69b75050fc
     signature_hash: 58beaba978a95c59
   - kind: symbol
-    path: src/lib/drift/affected.ts
+    path: src/lib/wiki/freshness/affected.ts
     symbol: checkDriftForPaths
     body_hash: 11748295beea069c
     signature_hash: d1df0a47cbffef3f
@@ -87,7 +87,7 @@ references:
       - 23
     body_hash: 74ecb5a75ec0a7cd
 capabilities:
-  - path: src/lib/drift/sweep.ts
+  - path: src/lib/wiki/freshness/sweep.ts
     symbol: sweepDrift
     purpose: run drift detection over a chosen set of wiki pages — all pages, named slugs, pages citing given source files, or pages citing uncommitted changes
     status: exported
@@ -121,7 +121,7 @@ Callers declare **which Pages**, never **which caches**. `FileCache` and `Symbol
 
 ## The closed selection union
 
-<Citation path="src/lib/drift/sweep.ts" symbol="DriftSelection" /> is closed on purpose: a fifth way to pick Pages is a variant here, reviewed against the narrowing rules, not a new caller assembling the pipeline for itself.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="DriftSelection" /> is closed on purpose: a fifth way to pick Pages is a variant here, reviewed against the narrowing rules, not a new caller assembling the pipeline for itself.
 
 <DataShape name="DriftSelection" description="The four ways a caller may name Pages.">
 | Variant | Fields | Selects | `paths` in the result |
@@ -134,7 +134,7 @@ Callers declare **which Pages**, never **which caches**. `FileCache` and `Symbol
 
 ## What each mode does
 
-<Citation path="src/lib/drift/sweep.ts" symbol="sweepDrift" /> branches once on the variant.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="sweepDrift" /> branches once on the variant.
 
 `all` delegates straight through to `checkAllPagesDetailed` — or `checkAllPagesDetailedCached` when `cached` is set — forwarding an optional pre-read corpus, and returns an empty `paths` because the mode is Page-shaped, not path-shaped.
 
@@ -161,7 +161,7 @@ Callers declare **which Pages**, never **which caches**. `FileCache` and `Symbol
 
 ## The narrowing contract
 
-<Citation path="src/lib/drift/sweep.ts" symbol="narrowToPaths" /> keeps only the References whose `path` is in the target set, and returns `null` — dropping the Page from the sweep entirely — when none match.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="narrowToPaths" /> keeps only the References whose `path` is in the target set, and returns `null` — dropping the Page from the sweep entirely — when none match.
 
 That is what makes a targeted check an answer about the *requested* paths: an unrelated broken citation elsewhere on the same Page must not make a one-file check report `broken`.
 
@@ -181,9 +181,9 @@ Output: the Page rolls up `fresh`. The `legacy.ts` breakage is real and the whol
 
 ## Resolving targets
 
-<Citation path="src/lib/drift/sweep.ts" symbol="resolveTargets" /> is where the two path-shaped modes diverge.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="resolveTargets" /> is where the two path-shaped modes diverge.
 
-`dirty` asks the injected `GitPort` for `dirtyFiles(cwd)`. A `null` answer means there is no repository (or git is unavailable), and the function returns the `no-git` failure — the *only* `ok: false` shape in <Citation path="src/lib/drift/sweep.ts" symbol="DriftSweepResult" /> — carrying a message that names the directory and tells the caller to pass explicit paths instead.
+`dirty` asks the injected `GitPort` for `dirtyFiles(cwd)`. A `null` answer means there is no repository (or git is unavailable), and the function returns the `no-git` failure — the *only* `ok: false` shape in <Citation path="src/lib/wiki/freshness/sweep.ts" symbol="DriftSweepResult" /> — carrying a message that names the directory and tells the caller to pass explicit paths instead.
 
 `citing` runs each caller path through `createRepositoryPathResolver`, since caller paths may be absolute or relative to somewhere other than the repository root. An unresolvable path is filtered out silently: it selects nothing rather than failing the whole sweep.
 
@@ -191,7 +191,7 @@ Both branches dedupe through a `Set` after posix-normalizing.
 
 ## Candidate slugs
 
-<Citation path="src/lib/drift/sweep.ts" symbol="citingSlugs" /> has two sources.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="citingSlugs" /> has two sources.
 
 When the caller supplied a pre-read corpus (COD-47's shared-read pattern), it is filtered in memory — the wiki is not read twice for one request.
 
@@ -203,7 +203,7 @@ The Routing map is a derivable cache (ADR-0013). This read never persists it, so
 
 ## Reading the selected Pages
 
-<Citation path="src/lib/drift/sweep.ts" symbol="readSelected" /> sorts slugs with `localeCompare` first, so output order is stable regardless of how the selection was assembled.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="readSelected" /> sorts slugs with `localeCompare` first, so output order is stable regardless of how the selection was assembled.
 
 If a caller corpus is present, Pages are picked out of it by slug and anything without frontmatter is dropped. Otherwise each slug is read and split via `splitPage`.
 
@@ -211,7 +211,7 @@ A Page whose frontmatter fence does not parse is skipped, not reported. It cites
 
 ## One pipeline at the bottom
 
-<Citation path="src/lib/drift/sweep.ts" symbol="runSweep" /> is the convergence point: it calls `checkAllPagesDetailed` with an explicit `pages` array (returning immediately for an empty corpus). Going through the shared entry rather than a private variant is precisely what keeps one implementation of the `FileCache`, the resolver and the concurrency limit.
+<Citation path="src/lib/wiki/freshness/sweep.ts" symbol="runSweep" /> is the convergence point: it calls `checkAllPagesDetailed` with an explicit `pages` array (returning immediately for an empty corpus). Going through the shared entry rather than a private variant is precisely what keeps one implementation of the `FileCache`, the resolver and the concurrency limit.
 
 ## The two seams
 
@@ -225,4 +225,4 @@ A Page whose frontmatter fence does not parse is skipped, not reported. It cites
 
 ## Consumers
 
-Two modules re-export or wrap this surface: `src/lib/drift/index.ts` publishes `sweepDrift` and its types as part of the drift package's public API, and <Citation path="src/lib/drift/affected.ts" symbol="checkDriftForPaths" /> is the thin path-shaped wrapper that chooses `citing` when given paths and `dirty` when not. The reader routes and the drift dashboard call `sweepDrift` directly — see <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />.
+Two modules re-export or wrap this surface: `src/lib/drift/index.ts` publishes `sweepDrift` and its types as part of the drift package's public API, and <Citation path="src/lib/wiki/freshness/affected.ts" symbol="checkDriftForPaths" /> is the thin path-shaped wrapper that chooses `citing` when given paths and `dirty` when not. The reader routes and the drift dashboard call `sweepDrift` directly — see <CrossLink id="01KXMSHZZGG5GQJE6D3QJYXHSN" page="Wiki-wide drift dashboard" />.

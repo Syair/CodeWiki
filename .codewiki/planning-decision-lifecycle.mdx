@@ -13,82 +13,82 @@ references:
     body_hash: ce2b8bb6d1ee8a68
     signature_hash: 33b4e7726a580bb2
   - kind: symbol
-    path: src/lib/wiki/planning-decision-ops.ts
+    path: src/lib/wiki/planning/planning-decision-ops.ts
     symbol: hidePlanningProposal
     body_hash: 7ea7a8be1bf129eb
     signature_hash: b5a3c34290d33833
   - kind: symbol
-    path: src/lib/wiki/outline-state.ts
+    path: src/lib/wiki/planning/outline-state.ts
     symbol: getState
     body_hash: c7419e45d91f24fd
     signature_hash: dc09d69a832aa544
   - kind: symbol
-    path: src/lib/wiki/planning-contract.ts
+    path: src/lib/wiki/planning/planning-contract.ts
     symbol: PlanningDecision
     body_hash: 32106b7069962abf
     signature_hash: 47f924ba37ba3be0
 capabilities:
-  - path: src/lib/wiki/planning-decisions.ts
+  - path: src/lib/wiki/planning/planning-decisions.ts
     symbol: planningDecisionKey
     purpose: derive a stable content hash for a proposed page (title/type/areas/targets) so the same logical proposal can be re-recognized across runs even after its ephemeral id changes
     status: exported
     body_hash: 13f27d7da8e43c59
     signature_hash: 300aeba91585031b
-  - path: src/lib/wiki/planning-decisions.ts
+  - path: src/lib/wiki/planning/planning-decisions.ts
     symbol: decisionIsActive
     purpose: decide whether a stored hide decision still applies to a proposal, given reason-specific expiry rules (duplicate match still exists, evidence hash unchanged)
     status: exported
     body_hash: bce1fead230af46f
     signature_hash: 3c2c2861cd99f530
-  - path: src/lib/wiki/planning-decisions.ts
+  - path: src/lib/wiki/planning/planning-decisions.ts
     symbol: activeDecisionFor
     purpose: find the first still-active decision in a decision list for a given proposal
     status: exported
     body_hash: f3f65b9fde792e2d
     signature_hash: 290ce3b401cde899
-  - path: src/lib/wiki/planning-decisions.ts
+  - path: src/lib/wiki/planning/planning-decisions.ts
     symbol: prunePlanningDecisions
     purpose: drop stale duplicate decisions whose matched page no longer exists in the routing map
     status: exported
     body_hash: "9724714e44189730"
     signature_hash: 3c879d604a525f4f
-  - path: src/lib/wiki/planning-decisions.ts
+  - path: src/lib/wiki/planning/planning-decisions.ts
     symbol: makePlanningDecision
     purpose: build a new PlanningDecision record (key, evidence hash, timestamp) for a proposal being hidden
     status: exported
     body_hash: e28b2fe16d58f5ce
     signature_hash: 0d578f547406fa6e
-  - path: src/lib/wiki/planning-decision-ops.ts
+  - path: src/lib/wiki/planning/planning-decision-ops.ts
     symbol: hidePlanningProposal
     purpose: persist a hide decision to the registry then remove the matching draft page from in-memory outline state
     status: exported
     body_hash: 7ea7a8be1bf129eb
     signature_hash: b5a3c34290d33833
-  - path: src/lib/wiki/planning-decision-ops.ts
+  - path: src/lib/wiki/planning/planning-decision-ops.ts
     symbol: restorePlanningDecision
     purpose: remove a persisted planning decision and put its hidden draft page back into the reviewable draft list
     status: exported
     body_hash: 3547dcf299a1bf54
     signature_hash: 722fea91264c4c7f
-  - path: src/lib/wiki/planning-decision-ops.ts
+  - path: src/lib/wiki/planning/planning-decision-ops.ts
     symbol: clearAllPlanningDecisions
     purpose: wipe all persisted planning decisions for a project and restore every hidden draft page still relevant to the current run
     status: exported
     body_hash: 83e6302cf9669ae5
     signature_hash: bfbd77c210f8c3c6
-  - path: src/lib/wiki/planning-decision-store.ts
+  - path: src/lib/wiki/planning/planning-decision-store.ts
     symbol: savePlanningDecision
     purpose: durably persist (upsert by key) one planning decision on a project's registry entry
     status: exported
     body_hash: c4e5fef0376e6fab
     signature_hash: 7843112a203d0a9f
-  - path: src/lib/wiki/planning-decision-store.ts
+  - path: src/lib/wiki/planning/planning-decision-store.ts
     symbol: removePlanningDecision
     purpose: durably delete one planning decision by key from a project's registry entry
     status: exported
     body_hash: 96bc6a23463bce33
     signature_hash: 544a79308ca26ffe
-  - path: src/lib/wiki/planning-decision-store.ts
+  - path: src/lib/wiki/planning/planning-decision-store.ts
     symbol: clearPlanningDecisions
     purpose: durably delete all planning decisions for a project
     status: exported
@@ -116,7 +116,7 @@ A reviewer looking at the outline **Review** screen can dismiss a proposed page 
 
 ## The three actions
 
-`POST /api/outline/decision` (<Citation path="src/app/api/outline/decision/route.ts" symbol="POST" />) validates its body against a Zod discriminated union keyed on `op`, then dispatches to exactly one of three ops functions in <Citation path="src/lib/wiki/planning-decision-ops.ts" symbol="hidePlanningProposal" />:
+`POST /api/outline/decision` (<Citation path="src/app/api/outline/decision/route.ts" symbol="POST" />) validates its body against a Zod discriminated union keyed on `op`, then dispatches to exactly one of three ops functions in <Citation path="src/lib/wiki/planning/planning-decision-ops.ts" symbol="hidePlanningProposal" />:
 
 - **`hide`** — `{ pageId, reason: "duplicate" | "defer" | "not-useful", matchedPageId? }` → `hidePlanningProposal`
 - **`restore`** — `{ key }` → `restorePlanningDecision`
@@ -168,7 +168,7 @@ This ordering is why the code comment in `hidePlanningProposal` reads "persist b
 
 ## Reconciling `draftPages` and `hiddenDraftPages`
 
-`OutlineState` (<Citation path="src/lib/wiki/outline-state.ts" symbol="getState" />) carries two parallel lists for a single run: `draftPages` (what's currently reviewable) and `hiddenDraftPages`, a `Record<string, DraftPage>` keyed by `planningDecisionKey` (what's been hidden, kept around so Restore doesn't need to re-derive the proposal). Each op reconciles them differently:
+`OutlineState` (<Citation path="src/lib/wiki/planning/outline-state.ts" symbol="getState" />) carries two parallel lists for a single run: `draftPages` (what's currently reviewable) and `hiddenDraftPages`, a `Record<string, DraftPage>` keyed by `planningDecisionKey` (what's been hidden, kept around so Restore doesn't need to re-derive the proposal). Each op reconciles them differently:
 
 <StepList>
 <Step number={1} title="hide">
@@ -186,7 +186,7 @@ Wipes every decision and clears `hiddenDraftPages` entirely, then appends *every
 
 ## The pure decision model
 
-<Citation path="src/lib/wiki/planning-decisions.ts" symbol="PlanningDecision" /> is a plain record — no I/O, no state — and the four functions in `planning-decisions.ts` are what let a decision made in one planning run still apply, or correctly stop applying, in a later one.
+<Citation path="src/lib/wiki/planning/planning-decisions.ts" symbol="PlanningDecision" /> is a plain record — no I/O, no state — and the four functions in `planning-decisions.ts` are what let a decision made in one planning run still apply, or correctly stop applying, in a later one.
 
 ### Content-derived keys
 

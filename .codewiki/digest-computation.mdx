@@ -8,28 +8,28 @@ generated_by:
   version: codex-cli 0.146.0
 references:
   - kind: symbol
-    path: src/lib/drift/hash.ts
+    path: src/lib/code/hash.ts
     symbol: contentHash
     body_hash: e5c668de1d691b5f
     signature_hash: c0b8948945494537
   - kind: lines
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     lines:
       - 61
       - 79
     body_hash: 9c95bc47f73bbd43
   - kind: symbol
-    path: src/lib/wiki/schema.ts
+    path: src/lib/wiki/page/schema.ts
     symbol: capabilityReference
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: resolveSymbol
     body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
   - kind: symbol
-    path: src/lib/drift/treesitter.ts
+    path: src/lib/code/treesitter.ts
     symbol: hashTarget
     body_hash: 9ed384b7f5ea42ff
     signature_hash: 753e1c9b72689eac
@@ -39,13 +39,13 @@ references:
     body_hash: 21313f4758b493b2
     signature_hash: 2f659752488160f9
 capabilities:
-  - path: src/lib/drift/hash.ts
+  - path: src/lib/code/hash.ts
     symbol: contentHash
     purpose: hash a string of code/text into a short, whitespace-invariant digest for comparing content over time
     status: exported
     body_hash: e5c668de1d691b5f
     signature_hash: c0b8948945494537
-  - path: src/lib/drift/hash.ts
+  - path: src/lib/code/hash.ts
     symbol: normalizeForHash
     purpose: normalize line endings and trailing whitespace before hashing so cosmetic diffs don't register as changes
     status: exported
@@ -69,25 +69,25 @@ capabilities:
     status: exported
     body_hash: f1a49fef01cd9890
     signature_hash: 19cfa882555a4890
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: resolveSymbol
     purpose: parse a source file and resolve a named symbol to its current declaration text and signature
     status: exported
     body_hash: 631949c31484c5a5
     signature_hash: e953b3f34bf5a525
-  - path: src/lib/drift/treesitter.ts
+  - path: src/lib/code/treesitter.ts
     symbol: signatureOf
     purpose: extract just the declaration head (everything before the body) from a parsed declaration node
     status: internal
     body_hash: dfd4181a1a1f4d33
     signature_hash: d77a31d69b16970b
-  - path: src/lib/wiki/schema.ts
+  - path: src/lib/wiki/page/schema.ts
     symbol: capabilityReference
     purpose: view an authored Capability as the symbol Reference it's anchored on, so it rides the same hash pipeline
     status: exported
     body_hash: 9d55a861b5980aaa
     signature_hash: 8028237cbd703996
-  - path: src/lib/wiki/routing-map.ts
+  - path: src/lib/wiki/store/routing-map.ts
     symbol: slimRoutingMap
     purpose: strip drift hashes and other server-only fields from the routing map before sending it to an external agent
     status: exported
@@ -110,9 +110,9 @@ A **digest** is a short content hash CodeWiki stamps onto a page's citations at 
 
 ## The hash primitive
 
-Every digest in the codebase is produced by one function, `contentHash`, in <Citation path="src/lib/drift/hash.ts" symbol="contentHash" />:
+Every digest in the codebase is produced by one function, `contentHash`, in <Citation path="src/lib/code/hash.ts" symbol="contentHash" />:
 
-<CodeEmbed path="src/lib/drift/hash.ts" symbol="contentHash">{`export function contentHash(text: string): string {
+<CodeEmbed path="src/lib/code/hash.ts" symbol="contentHash">{`export function contentHash(text: string): string {
   return createHash("sha256")
     .update(normalizeForHash(text), "utf8")
     .digest("hex")
@@ -121,7 +121,7 @@ Every digest in the codebase is produced by one function, `contentHash`, in <Cit
 
 It's **SHA-256, truncated to 16 hex characters** (8 bytes) — short enough to sit inline in YAML frontmatter without bloating it, long enough that collisions aren't a practical concern for this use case. Before hashing, the text passes through `normalizeForHash`:
 
-<CodeEmbed path="src/lib/drift/hash.ts" symbol="normalizeForHash">{`export function normalizeForHash(text: string): string {
+<CodeEmbed path="src/lib/code/hash.ts" symbol="normalizeForHash">{`export function normalizeForHash(text: string): string {
   return text
     .replace(/\\r\\n/g, "\\n")
     .split("\\n")
@@ -136,7 +136,7 @@ The same normalization runs at capture time (generation) and check time (view). 
 
 ## What gets hashed
 
-Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/schema.ts" lines={[61,79]} />) declares hash fields per kind:
+Not every reference gets a digest. The `Reference` schema (<Citation path="src/lib/wiki/page/schema.ts" lines={[61,79]} />) declares hash fields per kind:
 
 | Reference kind | Hash fields | Input to `contentHash` |
 | --- | --- | --- |
@@ -144,13 +144,13 @@ Not every reference gets a digest. The `Reference` schema (<Citation path="src/l
 | `lines` | `body_hash` | the sliced line range |
 | `file` | optional `body_hash` | verified whole-file snapshot when available |
 
-A `Capability` (<Citation path="src/lib/wiki/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference — `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
+A `Capability` (<Citation path="src/lib/wiki/page/schema.ts" symbol="capabilityReference" />) carries the same two optional fields as a symbol reference — `capabilityReference()` projects a `Capability` into a `kind: "symbol"` `Reference` so it rides this same pipeline unmodified.
 
 ### Splitting body from signature
 
-For a `symbol` reference, two independent hashes are computed so drift can distinguish "the whole thing changed" from "the implementation changed but the contract didn't." Both come out of tree-sitter's `resolveSymbol` (<Citation path="src/lib/drift/treesitter.ts" symbol="resolveSymbol" />), which returns a `ResolvedSymbol` with both `text` (the full declaration) and `signature` (the declaration head):
+For a `symbol` reference, two independent hashes are computed so drift can distinguish "the whole thing changed" from "the implementation changed but the contract didn't." Both come out of tree-sitter's `resolveSymbol` (<Citation path="src/lib/code/treesitter.ts" symbol="resolveSymbol" />), which returns a `ResolvedSymbol` with both `text` (the full declaration) and `signature` (the declaration head):
 
-<CodeEmbed path="src/lib/drift/treesitter.ts" symbol="signatureOf">{`function signatureOf(node: Node): string {
+<CodeEmbed path="src/lib/code/treesitter.ts" symbol="signatureOf">{`function signatureOf(node: Node): string {
   const body = node.childForFieldName("body");
   if (body && body.startIndex > node.startIndex) {
     return node.text.slice(0, body.startIndex - node.startIndex).trim();
@@ -159,7 +159,7 @@ For a `symbol` reference, two independent hashes are computed so drift can disti
   return firstLine === -1 ? node.text : node.text.slice(0, firstLine);
 }`}</CodeEmbed>
 
-For a function-like node this is everything up to the opening `{` of the body — the parameter list and return type, not the implementation. For declarations without a body field (a type alias, a const), it falls back to the first line. `hashTarget` (<Citation path="src/lib/drift/treesitter.ts" symbol="hashTarget" />) adjusts the parsed node to the intended declaration or statement boundary. A lone `variable_declarator` widens to its declaration, while a declaration with multiple declarators keeps the individual declarator; standalone versus grouped Go specs are handled similarly. Assignment expressions widen to their enclosing expression statement, and an exported target includes its enclosing export statement. This keeps the hash focused on the code a reader cited rather than an arbitrary inner AST fragment.
+For a function-like node this is everything up to the opening `{` of the body — the parameter list and return type, not the implementation. For declarations without a body field (a type alias, a const), it falls back to the first line. `hashTarget` (<Citation path="src/lib/code/treesitter.ts" symbol="hashTarget" />) adjusts the parsed node to the intended declaration or statement boundary. A lone `variable_declarator` widens to its declaration, while a declaration with multiple declarators keeps the individual declarator; standalone versus grouped Go specs are handled similarly. Assignment expressions widen to their enclosing expression statement, and an exported target includes its enclosing export statement. This keeps the hash focused on the code a reader cited rather than an arbitrary inner AST fragment.
 
 <Mermaid chart={`sequenceDiagram
   participant Gen as Generation (capture)
