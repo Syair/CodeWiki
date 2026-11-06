@@ -79,6 +79,19 @@ export type Registry = {
   currentPath: string | null;
 };
 
+/**
+ * What a project's wiki dir holds, as `GET /api/projects` adds it to each
+ * record (ADR-0023): the dir it resolves to ({@link effectiveWikiDir}) and
+ * whether anything is in it, which is what a migration would move.
+ */
+export type ProjectWikiState = { effectiveWikiDir: string; wikiHasContent: boolean };
+
+/** What `GET /api/projects` answers: the registry, each project enriched. */
+export type EnrichedRegistry = {
+  projects: (Project & ProjectWikiState)[];
+  currentPath: string | null;
+};
+
 // Resolved per call, like every store under the user-state dir, so a moved
 // HOME moves the registry with it.
 const configPath = () => join(userStateDir(), "config.json");

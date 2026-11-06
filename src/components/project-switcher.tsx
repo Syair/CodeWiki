@@ -10,15 +10,13 @@ import {
   FolderInput,
   Trash2,
 } from "lucide-react";
-import type { Registry } from "@/lib/projects/registry";
+import type { Project, ProjectWikiState, Registry } from "@/lib/projects/registry";
 import {
   addProject,
   readProjects,
   removeProject,
   setProjectOutput,
   switchProject,
-  type EnrichedProject,
-  type EnrichedRegistry,
 } from "@/lib/projects/projects-client";
 import { useDialogPanel } from "@/components/wiki/modal-shell";
 import { WIKI_DIR } from "@/lib/wiki/store/page-location";
@@ -28,9 +26,18 @@ type Props = {
   initial: Registry;
 };
 
+/**
+ * The registry as the switcher holds it: bare as the server rendered it,
+ * each project's wiki state filled in once `GET /api/projects` answers.
+ */
+type ShownRegistry = {
+  projects: (Project & Partial<ProjectWikiState>)[];
+  currentPath: string | null;
+};
+
 export function ProjectSwitcher({ initial }: Props) {
   const router = useRouter();
-  const [registry, setRegistry] = useState<EnrichedRegistry>(initial);
+  const [registry, setRegistry] = useState<ShownRegistry>(initial);
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newPath, setNewPath] = useState("");
@@ -147,7 +154,7 @@ export function ProjectSwitcher({ initial }: Props) {
     });
   };
 
-  const openOutputEditor = (p: EnrichedProject) => {
+  const openOutputEditor = (p: Project) => {
     setManagingPath(p.path);
     setOutputDraft(p.outputPath ?? "");
     setOutputError(null);

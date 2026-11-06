@@ -6,8 +6,8 @@ import {
   decisionCredentialClient,
   readDecisionSetup,
   saveDecisionSettings,
-  type DecisionSetupView,
 } from "@/lib/decisions/decisions-client";
+import type { DecisionSetupView } from "@/lib/decisions/store";
 import { describeFailure } from "@/lib/http/action-result";
 import { ProviderCredentialControl } from "./provider-credential-control";
 

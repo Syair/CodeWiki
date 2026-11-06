@@ -9,21 +9,8 @@ import {
   type ActionResult,
 } from "@/lib/http/action-result";
 import { credentialClient, type CredentialClient } from "@/lib/credentials/credentials-client";
-import type { DecisionReviewReport } from "./report";
 import type { DecisionSettings } from "./settings";
-
-/** What `GET /api/decisions` answers. */
-export type DecisionSetupView = {
-  settings: DecisionSettings;
-  providers: {
-    id: string;
-    name: string;
-    credentialEnv: string;
-    models: { id: string; name: string }[];
-  }[];
-  credential: { configured: boolean; source: "environment" | "stored" | null };
-  history: DecisionReviewReport[];
-};
+import type { DecisionSetupView } from "./store";
 
 const DECISIONS = "/api/decisions";
 

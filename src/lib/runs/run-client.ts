@@ -19,8 +19,7 @@ import {
   postJson,
   type ActionResult,
 } from "@/lib/http/action-result";
-
-export type RunRead<TSnapshot> = { run: TSnapshot | null };
+import type { RunRead } from "./run-model";
 
 export type RunClient<TSnapshot, TStartBody> = {
   /** Start a run. A 409 (one already in flight) arrives as a failure with that status. */

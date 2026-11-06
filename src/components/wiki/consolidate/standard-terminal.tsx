@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { AgentModelBadge } from "../agent-model-control";
 import type { AgentChoice } from "../use-agents";
-import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-client";
+import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-wire";
 import type { JudgeState } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";
 

@@ -7,12 +7,7 @@
 import type { AgentSelection } from "@/lib/agents/preferences";
 import { postJson, type ActionResult } from "@/lib/http/action-result";
 import { agentSelectionBody } from "@/lib/agents/agents-client";
-import type { AskAnswer, AskTurn } from "./ask";
-
-/** The wire shape of a successful `POST /api/ask`. */
-export type AskResponse = AskAnswer & {
-  agent: { id: string; model: string };
-};
+import type { AskResponse, AskTurn } from "./ask";
 
 export function askQuestion(
   input: {

@@ -20,7 +20,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { AskMarkdown, renderAskInline } from "./ask-markdown";
-import type { AskResponse } from "@/lib/wiki/ask/ask-client";
+import type { AskResponse } from "@/lib/wiki/ask/ask";
 import type { AskExchange } from "./ask-store";
 
 export function AskExchangeView({

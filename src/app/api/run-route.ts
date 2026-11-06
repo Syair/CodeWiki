@@ -11,6 +11,7 @@
 import { NextResponse } from "next/server";
 import type { z } from "zod";
 import { OperationError } from "@/lib/outcome";
+import type { RunRead } from "@/lib/runs/run-model";
 import { handle, parseBody } from "./http-errors";
 import { requireProjectTarget, type ProjectTarget } from "./preamble";
 
@@ -47,12 +48,12 @@ export function runRoute<TSnapshot, TInput, S extends z.ZodType>(config: {
     GET: () =>
       handle(async () => {
         const { cwd } = await requireProjectTarget();
-        return NextResponse.json({ run: config.run.get(cwd) });
+        return NextResponse.json({ run: config.run.get(cwd) } satisfies RunRead<TSnapshot>);
       }, context),
     DELETE: () =>
       handle(async () => {
         const { cwd } = await requireProjectTarget();
-        return NextResponse.json({ run: config.run.cancel(cwd) });
+        return NextResponse.json({ run: config.run.cancel(cwd) } satisfies RunRead<TSnapshot>);
       }, context),
   };
 }

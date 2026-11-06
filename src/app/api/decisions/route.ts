@@ -7,6 +7,7 @@ import {
   readDecisionSettings,
   saveDecisionSettings,
   readDecisionHistory,
+  type DecisionSetupView,
 } from "@/lib/decisions/store";
 
 export const runtime = "nodejs";
@@ -18,7 +19,12 @@ export async function GET() {
     const [{ credential }, history] = await Promise.all([
       decisionProviderStatus(settings), readDecisionHistory(),
     ]);
-    return NextResponse.json({ settings, providers: DECISION_PROVIDERS, credential, history });
+    return NextResponse.json({
+      settings,
+      providers: DECISION_PROVIDERS,
+      credential,
+      history,
+    } satisfies DecisionSetupView);
   });
 }
 export async function PUT(request: Request) {

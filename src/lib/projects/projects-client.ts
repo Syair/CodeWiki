@@ -10,21 +10,7 @@ import {
   postJson,
   type ActionResult,
 } from "@/lib/http/action-result";
-import type { Project } from "./registry";
-
-/**
- * The GET /api/projects response enriches each project (ADR-0023) with its
- * resolved wiki dir and whether that dir has content (drives the Migrate
- * button's enabled state).
- */
-export type EnrichedProject = Project & {
-  effectiveWikiDir?: string;
-  wikiHasContent?: boolean;
-};
-export type EnrichedRegistry = {
-  projects: EnrichedProject[];
-  currentPath: string | null;
-};
+import type { EnrichedRegistry, Project } from "./registry";
 
 const PROJECTS = "/api/projects";
 

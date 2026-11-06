@@ -10,8 +10,8 @@ import {
   judgeConsolidationProposal,
   markConsolidated,
   readConsolidation,
-  type ConsolidationApplyResult,
 } from "@/lib/wiki/consolidation/consolidate-client";
+import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-wire";
 import { CategorizeWikiControl } from "../categorize-wiki-control";
 import { consolidateUrl } from "@/lib/wiki/page/page-url";
 import { useAgents } from "../use-agents";

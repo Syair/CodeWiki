@@ -10,7 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { runAskTurn, type AskTurn } from "@/lib/wiki/ask/ask";
+import { runAskTurn, type AskResponse, type AskTurn } from "@/lib/wiki/ask/ask";
 import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
 import { OperationError } from "@/lib/outcome";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
@@ -118,8 +118,7 @@ export async function POST(req: Request) {
         id: agent.id,
         model: result.configuration?.model ?? agent.model,
         effort: result.configuration?.effort ?? agent.effort,
-        degradedChannel: result.degraded,
       },
-    });
+    } satisfies AskResponse);
   });
 }

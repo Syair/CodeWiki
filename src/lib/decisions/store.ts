@@ -6,7 +6,7 @@ import { atomicReplace } from "@/lib/fs/atomic-file";
 import { DecisionSettingsSchema, StoredDecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
 import { DecisionReviewReportSchema, type DecisionReviewReport } from "./report";
 import { DECISION_PROVIDERS } from "./catalog";
-import { getProviderCredentialStatus } from "@/lib/credentials/store";
+import { getProviderCredentialStatus, type CredentialStatus } from "@/lib/credentials/store";
 
 const settingsPath = () => join(userStateDir(), "decisions.json");
 const historyPath = () => join(userStateDir(), "decision-history.json");
@@ -27,11 +27,24 @@ export async function readDecisionSettings(): Promise<DecisionSettings> {
  */
 export async function decisionProviderStatus(settings: DecisionSettings): Promise<{
   provider: (typeof DECISION_PROVIDERS)[number];
-  credential: Awaited<ReturnType<typeof getProviderCredentialStatus>>;
+  credential: CredentialStatus;
 }> {
   const provider = DECISION_PROVIDERS.find((item) => item.id === settings.provider)!;
   return { provider, credential: await getProviderCredentialStatus(provider.id) };
 }
+
+/**
+ * What `GET /api/decisions` answers, which the route builds and the setup
+ * surface reads: the settings, every provider the catalog declares (its
+ * browser-safe metadata), whether the chosen provider's key is configured,
+ * and the recent review reports.
+ */
+export type DecisionSetupView = {
+  settings: DecisionSettings;
+  providers: typeof DECISION_PROVIDERS;
+  credential: CredentialStatus;
+  history: DecisionReviewReport[];
+};
 
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {
   const validated = DecisionSettingsSchema.parse(value);

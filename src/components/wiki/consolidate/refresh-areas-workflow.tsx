@@ -11,8 +11,8 @@ import type {
 import {
   applyAreaRefreshRequest,
   previewAreaRefreshRequest,
-  type AreaRefreshResult,
 } from "@/lib/wiki/consolidation/consolidate-client";
+import type { AreaRefreshResult } from "@/lib/wiki/consolidation/consolidate-wire";
 import { describeAgentSelection } from "@/lib/agents/selection-display";
 import { useAgents } from "../use-agents";
 import { StrategyCard } from "./refresh-areas-rows";

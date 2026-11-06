@@ -5,15 +5,15 @@
  * unrelated clients: Standard Consolidation, Refresh Areas, and the reader's
  * manual Organize modal.
  *
- * This is its contract, once — named per operation, typed from the same lib
- * types the route returns, and never throwing (every outcome is an
- * `ActionResult`, so the callers' error banners stay the single failure path).
- * It mirrors `page-refresh-client` / `gen-run-client`: the endpoint and its
- * payload types live here, the surfaces above it only decide what to show.
+ * This is its transport, once — named per operation, typed by the answers
+ * `consolidate-wire` declares and the route checks itself against, and never
+ * throwing (every outcome is an `ActionResult`, so the callers' error banners
+ * stay the single failure path). It mirrors `page-refresh-client` /
+ * `gen-run-client`: the endpoint lives here, the surfaces above it only
+ * decide what to show.
  */
 
 import type { AgentSelection } from "@/lib/agents/preferences";
-import type { DecisionReviewReport } from "@/lib/decisions/report";
 import {
   getJson,
   postJson,
@@ -21,81 +21,19 @@ import {
   type ActionResult,
 } from "@/lib/http/action-result";
 import { agentSelectionBody } from "@/lib/agents/agents-client";
+import type { MergeOp, ReparentOp } from "./consolidate-apply";
 import type {
-  ConsolidationStatus,
-  EnrichedProposal,
-} from "./consolidate";
-import type {
-  ApplyResults,
-  MergeOp,
-  ReparentOp,
-} from "./consolidate-apply";
-import type { CandidateVerdict } from "./consolidate-judge";
+  AreaRefreshApplyResult,
+  AreaRefreshPreviewResult,
+  ConsolidationApplyResult,
+  ConsolidationJudgeResult,
+  ConsolidationView,
+  MarkConsolidatedResult,
+} from "./consolidate-wire";
 import type { AreaRefreshStrategy } from "./refresh-areas";
-import type {
-  AreaRefreshPreview,
-  NamedNewArea,
-} from "./refresh-areas-service";
-import type {
-  ApplyAreaRefreshResult,
-  AreaRefreshAreaSummary,
-} from "./refresh-areas-apply";
-import type { CoverageReport } from "@/lib/wiki/coverage/coverage";
+import type { NamedNewArea } from "./refresh-areas-service";
 
 const ENDPOINT = "/api/consolidate";
-
-/** What `GET /api/consolidate` answers: accumulation status + enriched proposal. */
-export type ConsolidationView = {
-  decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
-  status: ConsolidationStatus;
-  proposal: EnrichedProposal;
-};
-
-/** What `{op:"apply"}` answers. `ok` is false when any single op failed. */
-export type ConsolidationApplyResult = {
-  ok: boolean;
-  results: ApplyResults;
-  baseline?: number | null;
-};
-
-/** What `{op:"judge"}` answers — verdicts keyed by the *move* they judged. */
-type ConsolidationJudgeResult = {
-  ok: true;
-  verdicts: CandidateVerdict[];
-  decision?: DecisionReviewReport;
-};
-
-/** What `{op:"mark-consolidated"}` answers. */
-type MarkConsolidatedResult = {
-  ok: true;
-  baseline: number | null;
-  lastConsolidatedAt?: string | null;
-};
-
-/** What `{op:"refresh-areas-preview"}` answers. */
-type AreaRefreshPreviewResult = {
-  ok: true;
-  preview: AreaRefreshPreview;
-};
-
-/**
- * The commit's own report, as the route assembles it: what
- * `commitAreaRefresh` applied, plus the Unmapped delta and the Coverage the
- * wiki ended up with.
- */
-export type AreaRefreshResult = Omit<ApplyAreaRefreshResult, "map"> & {
-  beforeUnmapped: number;
-  afterUnmapped: number;
-  coverage: CoverageReport["totals"];
-  areas: AreaRefreshAreaSummary[];
-};
-
-/** What `{op:"refresh-areas-apply"}` answers. */
-type AreaRefreshApplyResult = {
-  ok: true;
-  result: AreaRefreshResult;
-  baseline?: number | null;
-};
 
 const readConsolidationShared = sharedRead(() =>
   getJson<ConsolidationView>(ENDPOINT),

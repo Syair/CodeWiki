@@ -33,6 +33,14 @@ import {
   commitAreaRefreshOp,
   markConsolidatedOp,
 } from "@/lib/wiki/operations/consolidation-ops";
+import type {
+  AreaRefreshApplyResult,
+  AreaRefreshPreviewResult,
+  ConsolidationApplyResult,
+  ConsolidationJudgeResult,
+  ConsolidationView,
+  MarkConsolidatedResult,
+} from "@/lib/wiki/consolidation/consolidate-wire";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
 import {
   DefaultAgentSelectionFields,
@@ -58,7 +66,11 @@ export async function GET() {
     const settings = await readDecisionSettings();
     const mode = settings.tasks.consolidation;
     const available = mode !== "off" && (await decisionProviderStatus(settings)).credential.configured;
-    return NextResponse.json({ status, proposal, decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available } });
+    return NextResponse.json({
+      status,
+      proposal,
+      decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available },
+    } satisfies ConsolidationView);
   });
 }
 
@@ -103,7 +115,11 @@ export async function POST(req: Request) {
     switch (body.op) {
       case "mark-consolidated": {
         const marker = await markConsolidatedOp(target);
-        return NextResponse.json({ ok: true, baseline: marker.pageCount, lastConsolidatedAt: marker.at });
+        return NextResponse.json({
+          ok: true,
+          baseline: marker.pageCount,
+          lastConsolidatedAt: marker.at,
+        } satisfies MarkConsolidatedResult);
       }
 
       case "apply": {
@@ -113,7 +129,11 @@ export async function POST(req: Request) {
           // The person who reviewed and chose these ops (ADR-0059).
           "human",
         );
-        return NextResponse.json({ ok: results.failed.length === 0, results, baseline: marker.pageCount });
+        return NextResponse.json({
+          ok: results.failed.length === 0,
+          results,
+          baseline: marker.pageCount,
+        } satisfies ConsolidationApplyResult);
       }
 
       case "judge": {
@@ -137,7 +157,11 @@ export async function POST(req: Request) {
           }),
         });
         if (!outcome.ok) throw new HttpError(502, outcome.error);
-        return NextResponse.json({ ok: true, verdicts: outcome.verdicts, decision: outcome.decision });
+        return NextResponse.json({
+          ok: true,
+          verdicts: outcome.verdicts,
+          decision: outcome.decision,
+        } satisfies ConsolidationJudgeResult);
       }
 
       case "refresh-areas-preview": {
@@ -148,7 +172,7 @@ export async function POST(req: Request) {
           strategy: body.strategy,
           agent: body.agentId ? await requireAgent(target, body) : undefined,
         });
-        return NextResponse.json({ ok: true, preview });
+        return NextResponse.json({ ok: true, preview } satisfies AreaRefreshPreviewResult);
       }
 
       case "refresh-areas-apply": {
@@ -174,7 +198,7 @@ export async function POST(req: Request) {
             areas: committed.areas,
           },
           baseline: committed.marker.pageCount,
-        });
+        } satisfies AreaRefreshApplyResult);
       }
     }
   });

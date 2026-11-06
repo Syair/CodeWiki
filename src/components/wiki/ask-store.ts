@@ -14,7 +14,8 @@
 import { useSyncExternalStore } from "react";
 import type { AskTurn } from "@/lib/wiki/ask/ask";
 import type { AgentSelection } from "@/lib/agents/preferences";
-import { askQuestion, type AskResponse } from "@/lib/wiki/ask/ask-client";
+import { askQuestion } from "@/lib/wiki/ask/ask-client";
+import type { AskResponse } from "@/lib/wiki/ask/ask";
 
 /**
  * Turns resent as the conversation window. The route re-bounds whatever

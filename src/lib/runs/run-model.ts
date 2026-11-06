@@ -51,6 +51,13 @@ type RunCore = {
  */
 export type RunSnapshot<TDetail> = RunCore & TDetail;
 
+/**
+ * What a run endpoint's read and cancel answer: the project's latest run, or
+ * null when it has none (never started, or evicted). Its start answers the
+ * snapshot itself.
+ */
+export type RunRead<TSnapshot> = { run: TSnapshot | null };
+
 /** The one phase predicate for every process-owned run, on either side of the wire. */
 export function isRunInFlight(phase: RunPhase): boolean {
   return phase === "running" || phase === "cancelling";

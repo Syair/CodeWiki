@@ -14,7 +14,7 @@ import type {
   EnrichedReparent,
 } from "@/lib/wiki/consolidation/consolidate";
 import type { CandidateVerdict } from "@/lib/wiki/consolidation/consolidate-judge";
-import type { ConsolidationView } from "@/lib/wiki/consolidation/consolidate-client";
+import type { ConsolidationView } from "@/lib/wiki/consolidation/consolidate-wire";
 
 type Merge = EnrichedMerge;
 type Reparent = EnrichedReparent;

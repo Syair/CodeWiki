@@ -98,6 +98,15 @@ export type AskAnswer = {
 type AskFailure = { status: "failed"; message: string };
 export type AskResult = AskAnswer | AskFailure;
 
+/**
+ * What `POST /api/ask` answers for an answered turn, which the route builds
+ * and the overlay reads: the answer, and the Agent with the model and effort
+ * it answered on (under routing, COD-208, the routed configuration's).
+ */
+export type AskResponse = AskAnswer & {
+  agent: { id: string; model: string | null; effort: string | null };
+};
+
 /* ------------------------------------------------------------------ */
 /* Shared toolset — the five read operations, bound to one WikiTarget  */
 /* ------------------------------------------------------------------ */
@@ -288,7 +297,7 @@ const askResponseSchema = z.object({
     .optional(),
 });
 
-type AskResponse = z.infer<typeof askResponseSchema>;
+type AgentAnswer = z.infer<typeof askResponseSchema>;
 
 function askWindow(turns: readonly AskTurn[]): AskTurn[] {
   return turns.slice(-ASK_TRANSCRIPT_WINDOW);
@@ -400,7 +409,7 @@ function foldWhitespace(text: string): string {
  * `search_wiki` serves.
  */
 async function validateAskResponse(
-  response: AskResponse,
+  response: AgentAnswer,
   target: { cwd: string; wikiDir: string },
   map: RoutingMap | null,
 ): Promise<{ pages: AskPageRef[]; quotes: AskQuote[] }> {

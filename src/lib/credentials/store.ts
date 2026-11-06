@@ -32,7 +32,7 @@ type SecretFile = {
 
 type CredentialSource = "environment" | "stored";
 
-type CredentialStatus = {
+export type CredentialStatus = {
   configured: boolean;
   source: CredentialSource | null;
 };

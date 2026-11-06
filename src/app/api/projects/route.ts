@@ -7,6 +7,7 @@ import {
   loadRegistry,
   removeProject,
   setOutputPath,
+  type EnrichedRegistry,
 } from "@/lib/projects/registry";
 import { migrateOutput } from "@/lib/wiki/store/wiki-dir-migration";
 import { handle, parseBody } from "@/app/api/http-errors";
@@ -31,7 +32,7 @@ export async function GET() {
         return { ...p, effectiveWikiDir: dir, wikiHasContent: await hasContent(dir) };
       }),
     );
-    return NextResponse.json({ projects, currentPath: reg.currentPath });
+    return NextResponse.json({ projects, currentPath: reg.currentPath } satisfies EnrichedRegistry);
   }, "api/projects");
 }
 

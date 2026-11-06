@@ -2,8 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ActionFailure, ActionResult } from "@/lib/http/action-result";
-import type { RunClient, RunRead } from "@/lib/runs/run-client";
-import { isRunInFlight, type RunPhase } from "@/lib/runs/run-model";
+import type { RunClient } from "@/lib/runs/run-client";
+import { isRunInFlight, type RunPhase, type RunRead } from "@/lib/runs/run-model";
 
 /**
  * The browser half of a process-owned run (COD-195, COD-196).

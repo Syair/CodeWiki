@@ -54,7 +54,6 @@ describe("POST /api/ask routing (COD-208, ADR-0069)", () => {
       id: "deepseek",
       model: "deepseek-v4-flash",
       effort: "none",
-      degradedChannel: false,
     });
   });
 
