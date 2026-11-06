@@ -10,8 +10,11 @@ const deepseek = (source: "environment" | "stored" | null): Agent => ({
   transport: "api",
   binary: null,
   available: source !== null,
+  path: null,
+  version: null,
   api: {
     provider: "deepseek",
+    providerName: "DeepSeek",
     baseUrl: "https://api.deepseek.com",
     credentialEnv: "DEEPSEEK_API_KEY",
     defaultModel: "deepseek-v4-flash",

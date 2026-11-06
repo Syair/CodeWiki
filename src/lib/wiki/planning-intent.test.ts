@@ -160,6 +160,12 @@ describe("what a resolution decides", () => {
     expect(resolution.ok && resolution.reusableDrafts.map((draft) => draft.title)).toEqual([
       "Recovered flow",
     ]);
+    // The frontier was aged under the id minted for this batch; a pipeline
+    // later run over the prepared scope (a replan) completes under the same
+    // one, so the batch is one observation (COD-168).
+    expect(resolution.ok && resolution.preparedRun).toMatchObject({
+      frontierRunId: expect.any(String),
+    });
   });
 
   it("returns the refusal a start would return, before reading anything", async () => {

@@ -3,7 +3,8 @@ import { mkdir, rename, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { TRUNK_REMOTE_ENV } from "@/lib/git";
+import { systemGit, TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { GIT_FAILED } from "@/lib/git-internal";
 import { loadImportGraph } from "@/lib/wiki/code-graph/graph-source";
 import { loadOrBuildRoutingMap } from "@/lib/wiki/routing-map";
 import { checkDriftForPaths } from "./affected";
@@ -360,6 +361,19 @@ describe("gatherImpactInput over a real revision pair", { timeout: 30_000 }, () 
 
     const quiet = planImpact({ revision: { before, after }, ...input, policy: { mode: "expanded", revalidateNoise: true } });
     expect(quiet.revalidate.map((p) => p.slug)).toEqual(["picking", "pool-class"]);
+  });
+
+  it("broadens when git cannot list the files the import graph is built from", async () => {
+    // Read as an empty repository, the listing failure would leave every
+    // change outside an empty graph and plan no fallback at all.
+    const unlisted: GitPort = {
+      ...systemGit,
+      listFiles: async () => GIT_FAILED,
+      listFilesWithShas: async () => null,
+    };
+    const input = await gatherImpactInput({ root: dir, wikiDir: join(dir, ".codewiki"), before, after, git: unlisted });
+    expect(input.importers).toBeNull();
+    expect(planImpact({ revision: { before, after }, ...input }).fallback).toBe("graph-unavailable");
   });
 
   it("reads no symbol, drift verdict or import edge past the changed-file ceiling, and plans the same fallback", async () => {

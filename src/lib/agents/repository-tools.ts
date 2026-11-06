@@ -25,8 +25,6 @@ import {
 import type { AgentToolDefinition } from "./agent";
 import { containsPath, toPosixPath } from "@/lib/util/path";
 
-export { normalizeRepositoryPath } from "@/lib/repository-path";
-
 const MAX_LIST_RESULTS = 500;
 const MAX_SEARCH_FILES = 500;
 const MAX_SEARCH_RESULTS = 100;
@@ -53,6 +51,8 @@ const TOOL_ERRORS = {
   path: "Path is not in this invocation's repository file universe.",
   paths: "One or more paths are outside this invocation's file universe.",
   output: "Tool result exceeded the per-call output limit. Narrow the request.",
+  universe:
+    "git could not list this repository's files, so this invocation has no file universe to read from. Finish from the evidence already collected.",
   budget:
     "Repository tool budget exhausted for this invocation. Finish from the evidence already collected.",
 } as const;
@@ -290,8 +290,11 @@ export function createRepositoryToolExecutor(
     return relativePath && relativePath !== "." ? relativePath : null;
   };
 
-  const filesPromise = git.listFiles(cwd).then(async (files) => {
-    const universe = [...new Set((files ?? []).filter(searchable))].sort();
+  // A listing git could not give is no universe at all, never an empty one:
+  // read as empty, the model would conclude the repository holds nothing.
+  const filesPromise = git.listFiles(cwd).then(async (listed): Promise<string[] | null> => {
+    if (!listed.ok) return null;
+    const universe = [...new Set(listed.value.filter(searchable))].sort();
     if (!scopedRootsPromise) return universe;
     const scoped = await mapBounded(universe, SEARCH_CONCURRENCY, (file) =>
       canonicalScopedPath(file),
@@ -316,6 +319,7 @@ export function createRepositoryToolExecutor(
       const args = objectArgs(rawArguments);
       if (!args) return bounded({ ok: false, error: TOOL_ERRORS.arguments });
       const files = await filesPromise;
+      if (files === null) return bounded({ ok: false, error: TOOL_ERRORS.universe });
       const allowed = new Set(files);
 
       if (name === "list_files") {
@@ -477,10 +481,10 @@ export function createRepositoryToolExecutor(
         };
         const answer =
           name === "find_symbol"
-            ? await findSymbol(context, args, normalizeRepositoryPath)
+            ? await findSymbol(context, args)
             : name === "read_symbol"
-              ? await readSymbol(context, args, normalizeRepositoryPath)
-              : await findReferences(context, args, normalizeRepositoryPath);
+              ? await readSymbol(context, args)
+              : await findReferences(context, args);
         return bounded(answer);
       }
 

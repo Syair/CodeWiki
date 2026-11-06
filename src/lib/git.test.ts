@@ -309,11 +309,11 @@ describe("systemGit", () => {
 
   it("listFiles lists tracked files; untracked included only on request", async () => {
     const tracked = await systemGit.listFiles(dir);
-    expect(tracked).toContain("src/helpers.ts");
-    expect(tracked).not.toContain("scratch.txt");
+    expect(tracked.ok && tracked.value).toContain("src/helpers.ts");
+    expect(tracked.ok && tracked.value).not.toContain("scratch.txt");
     const all = await systemGit.listFiles(dir, { untracked: true });
-    expect(all).toContain("scratch.txt");
-    expect(await systemGit.listFiles(plainDir)).toBeNull();
+    expect(all.ok && all.value).toContain("scratch.txt");
+    expect(await systemGit.listFiles(plainDir)).toEqual({ ok: false, cause: "git-failed" });
   });
 
   it("listFilesWithShas vouches a sha only where the working tree matches the index", async () => {
@@ -2206,9 +2206,10 @@ describe("systemGit path fidelity", () => {
 
   it("listFiles returns the raw relative path", async () => {
     const tracked = await systemGit.listFiles(repo);
-    expect(tracked).toContain(cjkRenamed);
-    expect(tracked).toContain(spaced);
-    expect(await systemGit.listFiles(repo, { untracked: true })).toContain(cjkRenamed);
+    expect(tracked.ok && tracked.value).toContain(cjkRenamed);
+    expect(tracked.ok && tracked.value).toContain(spaced);
+    const visible = await systemGit.listFiles(repo, { untracked: true });
+    expect(visible.ok && visible.value).toContain(cjkRenamed);
   });
 
   it("changedFilesSince and dirtyFiles return the raw relative path", async () => {

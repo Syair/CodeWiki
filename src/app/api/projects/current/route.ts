@@ -9,14 +9,7 @@ export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseJson<{ path?: string }>(req);
     if (!body.path) return jsonError("Missing path", 400);
-    try {
-      const project = await setCurrentProject(body.path);
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to switch project",
-        400,
-      );
-    }
+    const project = await setCurrentProject(body.path);
+    return NextResponse.json(project);
   });
 }

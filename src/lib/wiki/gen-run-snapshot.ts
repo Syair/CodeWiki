@@ -7,6 +7,7 @@
  * snapshot→outcome mapping are needed on both sides of the wire.
  */
 
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import type { GenOutcome, GenProgress } from "./gen-events";
 import { isRunInFlight, type RunSnapshot } from "./run-model";
 import type { PageType, Provenance } from "./schema";
@@ -51,7 +52,7 @@ export function genOutcomeFromSnapshot(
 ): GenOutcome | null {
   if (isRunInFlight(snapshot.phase)) return null;
   if (snapshot.phase === "cancelled") {
-    return { ok: false, cancelled: true, message: "Cancelled" };
+    return { ok: false, cancelled: true, message: CANCELLED_MESSAGE };
   }
   const result = snapshot.progress.result;
   if (snapshot.phase === "complete" && result) {

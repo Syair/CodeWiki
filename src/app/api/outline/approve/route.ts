@@ -35,6 +35,8 @@ export async function POST(req: Request) {
         model,
         effort,
         pageIds,
+        // The person who approved these Pages in the web app (ADR-0059).
+        authority: "human",
       }),
     );
   });

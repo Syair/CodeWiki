@@ -348,10 +348,14 @@ export async function gatherImpactInput(input: {
       : [],
   );
 
-  let importers: Map<string, Importer[]> | null;
+  let importers: Map<string, Importer[]> | null = null;
   let outsideGraph: string[] = [];
-  try {
-    const graph = await loadImportGraph({ cwd: root, wikiDir: null, git });
+  // An unavailable graph, or an importer whose bytes could not be read, leaves
+  // dependents unsearched, and the plan broadens on that (`graph-unavailable`).
+  // Anything else thrown while searching is a fault and propagates as one: a
+  // bug must not read as an incomplete analysis.
+  const graph = await loadImportGraph({ cwd: root, wikiDir: null, git }).catch(() => null);
+  if (graph) {
     // Edges come only from files in a language whose imports the graph
     // resolves, and point only at its nodes: anything else has no importer
     // the graph could name.
@@ -368,7 +372,8 @@ export async function gatherImpactInput(input: {
       list.push(edge.from);
       reverse.set(edge.to, list);
     }
-    importers = new Map();
+    const found = new Map<string, Importer[]>();
+    const unreadable: string[] = [];
     const cited = new Map<string, Set<string>>();
     for (const page of pages) {
       for (const ref of page.refs) {
@@ -379,7 +384,13 @@ export async function gatherImpactInput(input: {
       }
     }
     const describe = async (path: string, searched: readonly string[]): Promise<Importer> => {
-      const text = await readFile(join(root, path), "utf8").catch(() => "");
+      const text = await readFile(join(root, path), "utf8").catch(() => null);
+      if (text === null) {
+        // Read as empty, it would mention nothing, and a dependent would be
+        // dropped for want of bytes rather than for want of a mention.
+        unreadable.push(path);
+        return { path, mentions: [], symbolMentions: {} };
+      }
       const used = mentions(text, searched);
       const lang = langForPath(path);
       if (!lang || !used.length) return { path, mentions: used, symbolMentions: {} };
@@ -420,7 +431,7 @@ export async function gatherImpactInput(input: {
         if (prior && wanted.every((name) => prior.includes(name))) continue;
         const searched = prior ? [...new Set([...prior, ...wanted])].sort() : wanted;
         const list = await Promise.all((reverse.get(path) ?? []).sort().map((from) => describe(from, searched)));
-        importers.set(path, list);
+        found.set(path, list);
         searchedFor.set(path, searched);
         for (const importer of list) {
           if (!importer.mentions.length) continue;
@@ -430,9 +441,8 @@ export async function gatherImpactInput(input: {
       }
       frontier = next;
     }
-  } catch {
-    importers = null;
-    outsideGraph = [];
+    if (unreadable.length === 0) importers = found;
+    else outsideGraph = [];
   }
   return { changes, pages, importers, outsideGraph };
 }

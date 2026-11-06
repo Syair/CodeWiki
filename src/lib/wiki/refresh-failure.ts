@@ -9,6 +9,7 @@
  * Client-safe: types and pure functions only.
  */
 
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { REVALIDATION_FORBIDDEN } from "./caller-authority";
 import type { CheckoutRemedyRefusal } from "./checkout-refusal";
 import type { RefreshPageResult, RevalidatePageResult } from "./page-refresh";
@@ -75,7 +76,7 @@ export function refreshFailureMessage(outcome: RefreshFailure, confirmHint?: str
     case "busy":
       return WIKI_WRITE_BUSY;
     case "cancelled":
-      return "Cancelled";
+      return CANCELLED_MESSAGE;
     case "not-found":
       return pageNotFoundMessage(outcome.slug);
     default: {

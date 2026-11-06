@@ -638,9 +638,11 @@ export interface GitPort {
   /**
    * Repo file listing (posix): tracked files, plus untracked-but-not-ignored
    * ones when `untracked` is set. As `ls-files` prints them, only the files
-   * below `cwd`, relative to it. Null on failure.
+   * below `cwd`, relative to it. Unanswered when git could not list them,
+   * which is never an empty repository: a caller that reads it as one plans
+   * from a File universe it does not have.
    */
-  listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<string[] | null>;
+  listFiles(cwd: string, opts?: { untracked?: boolean }): Promise<GitAnswer<string[]>>;
   /**
    * Tracked files with the content identity git can vouch for: path → blob
    * sha when the working tree is byte-identical to the indexed blob, null
@@ -1318,8 +1320,9 @@ const SYSTEM_GIT: Omit<GitPort, "trackingRef" | "trunkRemote"> = {
     const args = opts?.untracked
       ? ["ls-files", "-z", "--cached", "--others", "--exclude-standard"]
       : ["ls-files", "-z"];
-    const out = await run(cwd, args);
-    return out === null ? null : splitNul(out).map(toPosixPath);
+    const result = await runGit(cwd, args);
+    if (!result.ok) return unanswered(result);
+    return answered(splitNul(result.stdout).map(toPosixPath));
   },
 
   async listFilesWithShas(cwd) {

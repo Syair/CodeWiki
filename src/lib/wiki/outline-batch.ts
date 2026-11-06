@@ -65,13 +65,6 @@ import { transitionProposals } from "@/lib/wiki/proposal-backlog";
 import type { ProposalTransition } from "@/lib/wiki/proposal-status";
 
 /**
- * Who every write of an outline batch acts for (ADR-0059). A batch runs only
- * after a person approved its Pages in the web app's Planning flow, so it is
- * theirs; no unattended lane drives this runner.
- */
-const OUTLINE_BATCH_AUTHORITY: CallerAuthority = "human";
-
-/**
  * Batch tasks in flight. The same bound as the project's Agent capacity pool:
  * a larger batch cap would only queue inside the pool, and a smaller one (the
  * old fixed 3) silently ignored `CODEWIKI_AGENT_CONCURRENCY`.
@@ -135,6 +128,7 @@ async function reconcileBatchCrossLinks(
   projectPath: string,
   cwd: string,
   wikiDir: string,
+  authority: CallerAuthority,
   deferred: readonly DeferredBatchPage[],
   context: {
     results: readonly WikiBatchMemberResult<PublishedPage>[];
@@ -178,7 +172,7 @@ async function reconcileBatchCrossLinks(
           slug: doc.slug,
           cwd,
           wikiDir,
-          authority: OUTLINE_BATCH_AUTHORITY,
+          authority,
         });
         if (accepted.ok) {
           rebinds.push(accepted.page);
@@ -233,6 +227,7 @@ type RunOnePageOptions = {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  authority: CallerAuthority;
   abortSignal: AbortSignal;
   generate: GenerateFn;
   initialOutput?: { source: string | null; complete: boolean };
@@ -258,6 +253,7 @@ async function runOnePage(
     agent,
     cwd,
     wikiDir,
+    authority,
     abortSignal,
     generate,
     initialOutput,
@@ -286,7 +282,7 @@ async function runOnePage(
       parentTimingId: opts.parentTimingId,
       cwd,
       wikiDir,
-      authority: OUTLINE_BATCH_AUTHORITY,
+      authority,
       // COD-71: Area-detail pages carry an explicit forest parent (the Area
       // overview id) so they generate as its children. Ordinary outline pages
       // leave this undefined and auto-file by citation. Provenance is left at
@@ -387,6 +383,12 @@ export type StartBatchOptions = {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /**
+   * Who every write of the batch acts for (ADR-0059), named by the transport
+   * that approved it: the web app's Planning flow runs a batch only after a
+   * person approved its Pages, so it passes `human`.
+   */
+  authority: CallerAuthority;
   /** Generation call; defaults to the real `generatePage`. Injected in tests. */
   generate?: GenerateFn;
   /** Category reconciliation call; defaults to `runCategorization`. */
@@ -409,6 +411,7 @@ async function runGroupedPages(input: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  authority: CallerAuthority;
   signal: AbortSignal;
   generate: GenerateFn;
   generateGroup: GenerateGroupFn;
@@ -421,6 +424,7 @@ async function runGroupedPages(input: {
     agent,
     cwd,
     wikiDir,
+    authority,
     signal,
     generate,
     generateGroup,
@@ -442,7 +446,7 @@ async function runGroupedPages(input: {
       agent,
       cwd,
       wikiDir,
-      authority: OUTLINE_BATCH_AUTHORITY,
+      authority,
       signal,
       onChunk: (chunk) => {
         for (const page of pages) appendBatchStdout(projectPath, page.id, chunk);
@@ -466,6 +470,7 @@ async function runGroupedPages(input: {
           agent,
           cwd,
           wikiDir,
+          authority,
           abortSignal: signal,
           generate,
           deferPublish: true,
@@ -489,6 +494,7 @@ async function runGroupedPages(input: {
       agent,
       cwd,
       wikiDir,
+      authority,
       abortSignal: signal,
       generate,
       deferPublish: true,
@@ -538,6 +544,7 @@ async function runBatchEngine(
     agent,
     cwd,
     wikiDir,
+    authority,
     generate = generatePage,
     categorize = runCategorization,
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
@@ -599,6 +606,7 @@ async function runBatchEngine(
           agent,
           cwd,
           wikiDir,
+          authority,
           signal,
           generate,
           generateGroup,
@@ -611,6 +619,7 @@ async function runBatchEngine(
           agent,
           cwd,
           wikiDir,
+          authority,
           abortSignal: signal,
           generate,
           deferPublish: true,
@@ -662,7 +671,7 @@ async function runBatchEngine(
       deferred.map(({ prepared }) => prepared.publication),
       {
         afterMembers: (context) =>
-          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, deferred, context),
+          reconcileBatchCrossLinks(projectPath, cwd, wikiDir, authority, deferred, context),
       },
     ));
     if (!committed.ok) {
@@ -747,7 +756,7 @@ async function runBatchEngine(
         wikiDir,
         agent,
         cwd,
-        authority: OUTLINE_BATCH_AUTHORITY,
+        authority,
         signal,
         onChunk: (chunk) => {
           if (stillOurs()) appendCategoryStdout(projectPath, chunk);
@@ -817,9 +826,11 @@ export async function retryOnePage(opts: {
   agent: Agent;
   cwd: string;
   wikiDir: string;
+  /** Who the retried Page's writes act for (ADR-0059), as for the batch. */
+  authority: CallerAuthority;
   generate?: GenerateFn;
 }): Promise<void> {
-  const { projectPath, pageId, agent, cwd, wikiDir, generate = generatePage } = opts;
+  const { projectPath, pageId, agent, cwd, wikiDir, authority, generate = generatePage } = opts;
   const controller = getAbortController(projectPath);
   if (!controller) throw new Error("No abort controller for retry");
   const state = getState(projectPath);
@@ -842,6 +853,7 @@ export async function retryOnePage(opts: {
     agent,
     cwd,
     wikiDir,
+    authority,
     abortSignal: controller.signal,
     generate,
   });

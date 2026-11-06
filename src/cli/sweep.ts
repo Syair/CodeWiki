@@ -1,7 +1,8 @@
 import { agentResolutionOutcome, resolveAgent } from "@/lib/agents/resolve";
 import { impactPlanSummary, type ImpactPlan } from "@/lib/drift/impact";
-import { planBetween, resolveRevision } from "@/lib/drift/impact-io";
+import { planBetween } from "@/lib/drift/impact-io";
 import { systemGit, type GitPort } from "@/lib/git";
+import { OperationError } from "@/lib/outcome";
 import { budgetedAgent, type BudgetExhausted } from "@/lib/agents/agent-budget";
 import { mayRefresh, REFRESH_FORBIDDEN } from "@/lib/wiki/caller-authority";
 import { refreshPages, type RefreshPageResult } from "@/lib/wiki/page-refresh";
@@ -10,6 +11,7 @@ import { refreshFailureMessage } from "@/lib/wiki/refresh-failure";
 import { isValidSlug } from "@/lib/wiki/read";
 import { selectSweep, type SweepCandidate } from "@/lib/wiki/sweep-selection";
 import { readWikiFreshness } from "@/lib/wiki/wiki-freshness";
+import { sinceRangeOp, type SinceRange } from "@/lib/wiki/operations";
 import { booleanFlag, parseArgs, stringFlag, type ParsedArgs } from "./args";
 import { cliAuthority } from "./authority";
 import { CliError, EXIT, EXIT_FOR_OUTCOME, type CliIo, type ExitCode } from "./io";
@@ -141,45 +143,14 @@ export async function sweepCommand(
   }
 
   // A revision that names no commit is a usage error, found before any reading.
-  let revisions: [string, string] | null = null;
-  let sinceRecord: NonNullable<SweepReport["impact"]>["since"] | null = null;
+  let range: SinceRange | null = null;
   if (since !== undefined) {
-    let commit: string;
-    let head: string;
     try {
-      [commit, head] = await Promise.all([
-        resolveRevision(target.cwd, since, deps.git),
-        resolveRevision(target.cwd, "HEAD", deps.git),
-      ]);
+      range = await sinceRangeOp(target, since, deps.git);
     } catch (err) {
-      throw new CliError(`--since: ${err instanceof Error ? err.message : String(err)}`, EXIT.usage);
+      if (!(err instanceof OperationError)) throw err;
+      throw new CliError(`--since: ${err.message}`, EXIT_FOR_OUTCOME[err.outcome]);
     }
-    // "The commits since <rev>" are those `git log <rev>..HEAD` lists. A tree
-    // diff from <rev> itself would also count, reversed, every change <rev>
-    // made after it diverged from HEAD (`--since origin/main` on a branch
-    // main has moved past), and widen the scope with Pages this branch never
-    // touched. So the plan runs from the merge base, as `git diff <rev>...HEAD`.
-    const bases = await deps.git.mergeBases(target.cwd, commit, head);
-    if (!bases.ok) {
-      io.stderr(`codewiki sweep: --since: git could not find where ${since} and HEAD diverge (${bases.cause})\n`);
-      return EXIT.refused;
-    }
-    const [base, ...others] = bases.value;
-    if (base === undefined) {
-      throw new CliError(
-        `--since: ${since} shares no history with HEAD in this clone (a shallow clone may need more history fetched)`,
-        EXIT.usage,
-      );
-    }
-    if (others.length > 0) {
-      throw new CliError(
-        `--since: ${since} and HEAD have ${bases.value.length} merge bases ` +
-          `(${bases.value.map((sha) => sha.slice(0, 12)).join(", ")}); name one of them instead`,
-        EXIT.usage,
-      );
-    }
-    revisions = [base, head];
-    sinceRecord = { revision: since, commit, ancestor: base === commit };
   }
 
   const reading = await readWikiFreshness(target, { git: deps.git });
@@ -188,9 +159,9 @@ export async function sweepCommand(
     return EXIT.refused;
   }
   let impact: ImpactPlan | null = null;
-  if (revisions) {
+  if (range) {
     try {
-      impact = await (deps.planBetween ?? planBetween)(target, ...revisions, undefined, deps.git);
+      impact = await (deps.planBetween ?? planBetween)(target, range.before, range.after, undefined, deps.git);
     } catch (err) {
       io.stderr(`codewiki sweep: impact analysis failed: ${err instanceof Error ? err.message : String(err)}\n`);
       return EXIT.refused;
@@ -220,8 +191,8 @@ export async function sweepCommand(
       ),
       deferred: selection.deferred,
     },
-    ...(impact && sinceRecord
-      ? { impact: { ...impactPlanSummary(impact), since: sinceRecord, uncertainty: impact.uncertainty } }
+    ...(impact && range
+      ? { impact: { ...impactPlanSummary(impact), since: range.since, uncertainty: impact.uncertainty } }
       : {}),
     caps,
     run: null,

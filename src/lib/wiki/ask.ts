@@ -16,6 +16,7 @@
  * renders.
  */
 
+import { CANCELLED_MESSAGE } from "@/lib/agents/cancellation";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
@@ -754,7 +755,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
     // cause still says why it would have handed over.
     if (attempts.length > 0 && input.signal?.aborted) {
       record(null);
-      return { status: "failed", message: "Cancelled" };
+      return { status: "failed", message: CANCELLED_MESSAGE };
     }
 
     // The fallback, or the only attempt for a question routing kept: the

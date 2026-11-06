@@ -67,7 +67,7 @@ export type FakeGitFixture = {
   renames?: Record<string, string>;
   /** `"<sha>:<path>"` → file contents for showFileAtSha; any other read is `git-failed`. */
   filesAtSha?: Record<string, string>;
-  /** Tracked file listing; also returned for `untracked` listings. */
+  /** Tracked file listing; also returned for `untracked` listings. Omit ⇒ `git-failed`. */
   files?: string[];
   /** Untracked, non-ignored files returned only for `listFiles({ untracked: true })`. */
   untrackedFiles?: string[];
@@ -556,10 +556,12 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
         : GIT_FAILED;
     },
     async listFiles(_cwd, opts) {
-      if (!fixture.files) return null;
-      return opts?.untracked
-        ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(toPosixPath)
-        : fixture.files.map(toPosixPath);
+      if (!fixture.files) return GIT_FAILED;
+      return answered(
+        opts?.untracked
+          ? [...fixture.files, ...(fixture.untrackedFiles ?? [])].map(toPosixPath)
+          : fixture.files.map(toPosixPath),
+      );
     },
     async listFilesWithShas() {
       if (!fixture.fileShas) return null;

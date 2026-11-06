@@ -42,19 +42,12 @@ export async function POST(req: Request) {
     if (!body.path || typeof body.path !== "string") {
       return jsonError("Missing path", 400);
     }
-    try {
-      const project = await addProject({
-        path: body.path,
-        name: body.name,
-        outputPath: body.outputPath,
-      });
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to add project",
-        400,
-      );
-    }
+    const project = await addProject({
+      path: body.path,
+      name: body.name,
+      outputPath: body.outputPath,
+    });
+    return NextResponse.json(project);
   });
 }
 
@@ -63,9 +56,11 @@ export async function POST(req: Request) {
  *   - op:"edit"    → setOutputPath: repoint registry only, no file movement.
  *   - op:"migrate" → migrateOutput: move the existing wiki, then repoint.
  * `outputPath: null`/"" clears the override (back to the in-repo default);
- * for migrate that moves the wiki back in-repo. Guard violations (relative
- * path, cross-project collision, non-empty destination, generation in
- * progress, nothing to migrate) come back as 400 with the message.
+ * for migrate that moves the wiki back in-repo. Guard violations are the
+ * registry's and the migration's own refusals, each with its outcome class: a
+ * relative or forbidden path is a 400, an unregistered project a 404, a
+ * collision, non-empty destination or nothing to migrate a 409, a generation
+ * in progress busy. Anything else is an internal fault, never the caller's.
  */
 export async function PATCH(req: Request) {
   return handle(async () => {
@@ -75,18 +70,11 @@ export async function PATCH(req: Request) {
       return jsonError("Missing path", 400);
     }
     const outputPath = body.outputPath ?? null;
-    try {
-      const project =
-        body.op === "migrate"
-          ? await migrateOutput(body.path, outputPath)
-          : await setOutputPath(body.path, outputPath);
-      return NextResponse.json(project);
-    } catch (err) {
-      return jsonError(
-        err instanceof Error ? err.message : "Failed to update output location",
-        400,
-      );
-    }
+    const project =
+      body.op === "migrate"
+        ? await migrateOutput(body.path, outputPath)
+        : await setOutputPath(body.path, outputPath);
+    return NextResponse.json(project);
   });
 }
 

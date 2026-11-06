@@ -131,7 +131,8 @@ export async function createRepositoryPathResolver(
   ]);
 
   const byFolded = new Map<string, Set<string>>();
-  for (const raw of [...(tracked ?? []), ...(visible ?? [])]) {
+  // A listing git could not give leaves the filesystem's spelling to decide.
+  for (const raw of [...(tracked.ok ? tracked.value : []), ...(visible.ok ? visible.value : [])]) {
     const path = normalizeRepositoryPath(raw);
     if (!path) continue;
     const key = folded(path);

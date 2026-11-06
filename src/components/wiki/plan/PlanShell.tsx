@@ -22,7 +22,7 @@ import {
 } from "./use-planning-session";
 import type { AgentSelection } from "@/lib/agents/preferences";
 import type { PlanningQueueSummary } from "@/lib/wiki/planning-queue";
-import { DEFAULT_PAGE_BUDGET, type PlanningBatchPreset } from "@/lib/wiki/planning-contract";
+import { DEFAULT_PAGE_BUDGET, isScoutPlan, type PlanningBatchPreset } from "@/lib/wiki/planning-contract";
 import {
   ActionErrorBanner,
   CancelStrip,
@@ -243,14 +243,14 @@ export function PlanShell({
         />
       )}
 
-      {(state.scope?.kind === "batch" || state.scope?.kind === "area") && state.phase !== "idle" && (
+      {isScoutPlan(state.scope) && state.phase !== "idle" && (
         <CoverageScopeBanner
           scope={state.scope.coverage}
           areaTitle={state.scope.kind === "area" ? state.scope.areaTitle : undefined}
         />
       )}
 
-      {(state.scope?.kind === "batch" || state.scope?.kind === "area") &&
+      {isScoutPlan(state.scope) &&
         state.scope.partitionDrift &&
         state.phase !== "idle" && (
           <div className="border-b border-amber-200 bg-amber-50 px-6 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-100">
@@ -350,7 +350,7 @@ export function PlanShell({
           onStartOver={handleCancel}
           onRepropose={
             canReproposeAfterError(state) &&
-            (state.surveyMarkdown || state.scope?.kind === "batch" || state.scope?.kind === "area")
+            (state.surveyMarkdown || isScoutPlan(state.scope))
               ? handleRepropose
               : undefined
           }

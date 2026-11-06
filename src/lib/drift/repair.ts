@@ -450,7 +450,7 @@ export async function proposeRepairsForPage(
     sha
       ? git.renamedFilesSince(cwd, sha).then((m) => (m.ok ? m.value : new Map<string, string>()))
       : Promise.resolve(new Map<string, string>()),
-    git.listFiles(cwd, { untracked: true }).then((f) => f ?? []),
+    git.listFiles(cwd, { untracked: true }).then((f) => (f.ok ? f.value : [])),
   ]);
 
   const rankedCandidates = broken.map(({ ref }) => {

@@ -31,10 +31,10 @@ export type SourceCleanliness = {
 
 export async function readSourceCleanliness(git: GitPort, cwd: string): Promise<SourceCleanliness> {
   const [dirty, tracked] = await Promise.all([git.dirtyFiles(cwd), git.listFiles(cwd)]);
-  if (!dirty.ok || !tracked) return null;
+  if (!dirty.ok || !tracked.ok) return null;
   return {
     dirty: new Set(dirty.value),
-    tracked: new Set(tracked.map(toPosixPath)),
+    tracked: new Set(tracked.value.map(toPosixPath)),
   };
 }
 

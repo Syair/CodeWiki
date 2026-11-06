@@ -62,14 +62,25 @@ export type ImportGraphRequest = {
 /**
  * List the repo's tracked files (relative, POSIX). Prefers `git ls-files` so we
  * inherit `.gitignore`; the import resolver and exclude set filter the rest.
- * Returns [] if the directory isn't a git repo or git is unavailable — callers
- * treat that as "nothing to cluster".
+ *
+ * Throws when git cannot list them. The target is a git repository, so an
+ * unlistable one has an unknown graph, not an empty one: read as empty, every
+ * change would sit outside a graph that seemed to have been read, and impact
+ * would never take its `graph-unavailable` fallback (ADR-0068).
  */
 export async function listTrackedFiles(
   cwd: string,
   git: GitPort = systemGit,
 ): Promise<string[]> {
-  return (await git.listFiles(cwd)) ?? [];
+  const listed = await git.listFiles(cwd);
+  if (!listed.ok) {
+    throw new Error(
+      listed.cause === "git-timed-out"
+        ? `git ran out of time listing the files of ${cwd}, so its import graph is unknown`
+        : `git could not list the files of ${cwd}, so its import graph is unknown`,
+    );
+  }
+  return listed.value;
 }
 
 /**

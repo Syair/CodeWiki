@@ -2,11 +2,11 @@ import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGit } from "@/test/fake-git";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_BYTES } from "@/lib/source/window";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   createRepositoryToolExecutor,
-  normalizeRepositoryPath,
   observeRepositoryToolCall,
   observeToolResult,
 } from "./repository-tools";
@@ -38,6 +38,19 @@ describe("DeepSeek repository tools", () => {
     );
     const output = JSON.parse(await tools.execute("list_files", "{}"));
     expect(output.files).toEqual(["a.ts", "late.ts"]);
+  });
+
+  it("says the file universe is unknown when git cannot list it, never that the repository is empty", async () => {
+    const tools = createRepositoryToolExecutor(cwd, createFakeGit({}));
+    for (const [name, args] of [
+      ["list_files", "{}"],
+      ["read_file", '{"path":"a.ts"}'],
+      ["search_text", '{"query":"alpha"}'],
+    ] as const) {
+      const output = JSON.parse(await tools.execute(name, args));
+      expect(output).toMatchObject({ ok: false });
+      expect(output.error).toContain("git could not list");
+    }
   });
 
   it("reads bounded tracked files and rejects anything outside the universe", async () => {

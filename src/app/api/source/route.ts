@@ -9,7 +9,12 @@
 import { NextResponse } from "next/server";
 import { resolve } from "node:path";
 import { citingPagesFor } from "@/lib/wiki/routing-map";
-import { openSourceWindow, parseLineRange, sourceWindowOutcome } from "@/lib/source/window";
+import {
+  openSourceWindow,
+  parseLineRange,
+  SOURCE_EXTENSIONS,
+  sourceWindowOutcome,
+} from "@/lib/source/window";
 import type { SourceWireResponse } from "@/lib/source/wire";
 import { vscodeFileUri } from "@/lib/source/editor-uri";
 import { handle, HTTP_STATUS, jsonError } from "@/app/api/http-errors";
@@ -17,37 +22,6 @@ import { requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-/** Shiki language id per extension; null falls back to unhighlighted text. */
-const SHIKI_LANG: Record<string, string> = {
-  ".ts": "typescript",
-  ".tsx": "tsx",
-  ".js": "javascript",
-  ".jsx": "jsx",
-  ".mjs": "javascript",
-  ".cjs": "javascript",
-  ".py": "python",
-  ".rs": "rust",
-  ".go": "go",
-  ".java": "java",
-  ".kt": "kotlin",
-  ".rb": "ruby",
-  ".php": "php",
-  ".cs": "csharp",
-  ".swift": "swift",
-  ".md": "markdown",
-  ".mdx": "mdx",
-  ".json": "json",
-  ".yaml": "yaml",
-  ".yml": "yaml",
-  ".toml": "toml",
-  ".prisma": "prisma",
-  ".sql": "sql",
-  ".css": "css",
-  ".scss": "scss",
-  ".html": "html",
-  ".sh": "shellscript",
-};
 
 /**
  * Both themes, always. This is a server route and the reader can toggle the
@@ -101,7 +75,7 @@ async function highlightLines(
   body: string,
   ext: string,
 ): Promise<string[] | null> {
-  const lang = SHIKI_LANG[ext];
+  const lang = Object.hasOwn(SOURCE_EXTENSIONS, ext) ? SOURCE_EXTENSIONS[ext].highlight : undefined;
   if (!lang) return null;
   try {
     const hl = await getHighlighter();
