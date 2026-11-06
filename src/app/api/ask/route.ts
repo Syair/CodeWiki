@@ -9,11 +9,12 @@
  */
 
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { runAskTurn, type AskTurn } from "@/lib/wiki/ask/ask";
 import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
 import { OperationError } from "@/lib/outcome";
-import { handle, HttpError, parseJson } from "@/app/api/http-errors";
-import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
+import { handle, HttpError, parseBody } from "@/app/api/http-errors";
+import { DefaultAgentSelectionFields, requireAgent, requireProjectTarget } from "@/app/api/preamble";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,14 +31,15 @@ const MAX_QUESTION_CHARS = 2_000;
 const MAX_TRANSCRIPT_TURNS = 12;
 const MAX_TURN_CHARS = 8_000;
 
-type Body = {
-  question?: unknown;
-  transcript?: unknown;
-  agentId?: unknown;
-  model?: unknown;
-  effort?: unknown;
-  cwd?: unknown;
-};
+const BodySchema = z.object({
+  question: z
+    .string()
+    .transform((question) => question.trim().slice(0, MAX_QUESTION_CHARS))
+    .pipe(z.string().min(1, "Missing question")),
+  /** Read leniently by {@link parseTranscript}: a malformed turn is dropped, not refused. */
+  transcript: z.unknown().optional(),
+  ...DefaultAgentSelectionFields,
+});
 
 /** The transcript is client-held state; parse it defensively and re-bound
  * every field — a hostile window must not become prompt bloat. */
@@ -64,24 +66,10 @@ function parseTranscript(value: unknown): AskTurn[] {
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const body = await parseJson<Body>(req);
-
-    const question =
-      typeof body.question === "string"
-        ? body.question.trim().slice(0, MAX_QUESTION_CHARS)
-        : "";
-    if (!question) throw new HttpError(400, "Missing question");
-
-    const target = await requireProjectTarget({
-      cwd: typeof body.cwd === "string" ? body.cwd : undefined,
-    });
+    const { question, transcript, ...selection } = await parseBody(req, BodySchema);
+    const target = await requireProjectTarget();
     const { cwd, wikiDir } = target;
-
-    const agent = await requireAgent(target, {
-      agentId: typeof body.agentId === "string" ? body.agentId : undefined,
-      model: typeof body.model === "string" ? body.model : undefined,
-      effort: typeof body.effort === "string" ? body.effort : undefined,
-    });
+    const agent = await requireAgent(target, selection);
 
     // Cancel on disconnect or ceiling — an abandoned chat must not leave an
     // agent running (same discipline as /api/generate).
@@ -95,7 +83,7 @@ export async function POST(req: Request) {
       cwd,
       wikiDir,
       question,
-      transcript: parseTranscript(body.transcript),
+      transcript: parseTranscript(transcript),
       signal: cancel,
       // COD-208: a locate question asked of the frozen DeepSeek configuration
       // runs first with thinking off and an EvidencePack, and falls back once.

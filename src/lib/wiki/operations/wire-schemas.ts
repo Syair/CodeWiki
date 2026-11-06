@@ -18,7 +18,7 @@ import { CHECKOUT_REMEDIES } from "@/lib/wiki/placement/placement-summary";
 import { ROLES } from "@/lib/wiki/page/schema";
 
 /** True only when `A` and `B` are the same type, both ways. */
-type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+export type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
 const REF_STATUSES = ["fresh", "stale", "broken", "unknown"] as const;
 true satisfies Same<(typeof REF_STATUSES)[number], RefStatus>;

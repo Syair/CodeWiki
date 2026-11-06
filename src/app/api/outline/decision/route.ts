@@ -25,9 +25,7 @@ const Action = z.discriminatedUnion("op", [
 export async function POST(req: Request) {
   return handle(async () => {
     const action = await parseBody(req, Action);
-    const { cwd } = await requireProjectTarget({
-      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
-    });
+    const { cwd } = await requireProjectTarget();
     if (action.op === "hide") return opResponse(await hidePlanningProposal({ cwd, ...action }));
     if (action.op === "restore") return opResponse(await restorePlanningDecision({ cwd, key: action.key }));
     return opResponse(await clearAllPlanningDecisions({ cwd }));

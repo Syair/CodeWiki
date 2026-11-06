@@ -1,19 +1,15 @@
 import { z } from "zod";
 import { retryOutlinePage } from "@/lib/wiki/planning/planning-ops";
 import { handle, parseBody } from "@/app/api/http-errors";
-import { requireProjectTarget } from "@/app/api/preamble";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  agentId: z.string().min(1),
-  model: z.string().min(1).optional(),
-  effort: z.string().min(1).optional(),
+  ...AgentSelectionFields,
   pageId: z.string().min(1),
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd: z.string().optional(),
 });
 
 /**
@@ -24,8 +20,8 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const { agentId, model, effort, pageId, cwd: cwdOverride } = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: cwdOverride });
+    const { agentId, model, effort, pageId } = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
       // The person who clicked the retry in the web app (ADR-0059).
       await retryOutlinePage({ cwd, wikiDir, agentId, model, effort, pageId, authority: "human" }),

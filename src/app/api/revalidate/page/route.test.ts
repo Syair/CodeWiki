@@ -5,7 +5,7 @@ const mocks = vi.hoisted(() => ({
   revalidatePageOp: vi.fn(),
 }));
 
-// The real handle/parseJson, so a refused body reaches the client as the
+// The real handle/parseBody, so a refused body reaches the client as the
 // route's own status; only the project lookup is stubbed.
 vi.mock("@/app/api/preamble", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/app/api/preamble")>()),

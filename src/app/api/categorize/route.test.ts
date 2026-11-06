@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   requireProjectTarget: vi.fn(),
 }));
 
-vi.mock("@/app/api/preamble", () => ({
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
@@ -59,7 +60,7 @@ function post() {
 }
 
 function get() {
-  return GET(new Request("http://localhost/api/categorize"));
+  return GET();
 }
 
 afterEach(() => {
@@ -157,7 +158,7 @@ describe("POST /api/categorize", () => {
     await post();
 
     const cancelled = await (
-      await DELETE(new Request("http://localhost/api/categorize", { method: "DELETE" }))
+      await DELETE()
     ).json();
     expect(cancelled.run.phase).toBe("cancelling");
   });

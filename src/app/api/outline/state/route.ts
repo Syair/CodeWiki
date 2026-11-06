@@ -43,18 +43,11 @@ function stateResponse(
  *
  * Returns the full snapshot for the current project. Cheap; the PlanShell
  * polls this every ~1s while in a non-terminal phase.
- *
- * The optional `cwd` override is validated against the registry (409 for an
- * unknown path) because the snapshot is keyed on it: `getState` is a
- * get-or-create over a process-global store that nothing evicts, so an
- * unchecked query param would mint — and keep — one run state per distinct
- * value a caller invented.
  */
 export async function GET(req: Request) {
   return handle(async () => {
     const url = new URL(req.url);
-    const cwdOverride = url.searchParams.get("cwd") ?? undefined;
-    const { cwd } = await requireProjectTarget({ cwd: cwdOverride });
+    const { cwd } = await requireProjectTarget();
     const snapshot = publicSnapshot(cwd);
     const phaseOnly = url.searchParams.get("fields") === "phase";
     return stateResponse(

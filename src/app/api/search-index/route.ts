@@ -81,9 +81,7 @@ function boundedBody(entries: SearchEntry[]): string {
 
 export async function GET(req: Request) {
   return handle(async () => {
-    const { wikiDir } = await requireProjectTarget({
-      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
-    });
+    const { wikiDir } = await requireProjectTarget();
     // Revalidated on every open: the palette wants a fresh corpus (pages may
     // have been generated since), and an unchanged one costs a 304.
     return etagJson(req, boundedBody(await buildSearchIndex(wikiDir)));

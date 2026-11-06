@@ -1,7 +1,6 @@
-import { NextResponse } from "next/server";
-import { handle, HttpError, parseJson } from "@/app/api/http-errors";
-import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
-import { isValidSlug } from "@/lib/wiki/store/read";
+import { z } from "zod";
+import { AgentSelectionFields, PageSlugSchema, requireAgent } from "@/app/api/preamble";
+import { runRoute } from "@/app/api/run-route";
 import {
   cancelRefreshRun,
   getRefreshRun,
@@ -10,15 +9,6 @@ import {
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-
-type Body = {
-  slugs: string[];
-  agentId: string;
-  model?: string;
-  effort?: string;
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd?: string;
-};
 
 /**
  * Sanity bound, not a policy limit. Every slug costs an agent generation, and
@@ -30,58 +20,23 @@ type Body = {
  */
 const MAX_SLUGS = 500;
 
-export async function POST(req: Request) {
-  return handle(async () => {
-    const body = await parseJson<Body>(req);
-    if (
-      !Array.isArray(body.slugs) ||
-      body.slugs.length === 0 ||
-      body.slugs.some((slug) => typeof slug !== "string" || !isValidSlug(slug))
-    ) {
-      throw new HttpError(400, "At least one valid Page slug is required");
-    }
-    if (body.slugs.length > MAX_SLUGS) {
-      throw new HttpError(400, `At most ${MAX_SLUGS} Pages can be refreshed in one run`);
-    }
-    if (!body.agentId || typeof body.agentId !== "string") {
-      throw new HttpError(400, "Missing agentId");
-    }
-    const target = await requireProjectTarget({ cwd: body.cwd });
-    const agent = await requireAgent(target, body);
-    const { cwd, wikiDir } = target;
-    const started = startRefreshRun({
-      slugs: body.slugs,
-      agent,
-      cwd,
-      wikiDir,
-      // The web app acts for the person using it (ADR-0059).
-      authority: "human",
-    });
-    if (!started.ok) {
-      throw new HttpError(409, "A Page refresh run is already in progress");
-    }
-    return NextResponse.json(started.snapshot, { status: 202 });
-  });
-}
-
-/** Latest process-owned run for this project; survives browser reloads. */
-export async function GET(req: Request) {
-  return handle(async () => {
-    const url = new URL(req.url);
-    const { cwd } = await requireProjectTarget({
-      cwd: url.searchParams.get("cwd") ?? undefined,
-    });
-    return NextResponse.json({ run: getRefreshRun(cwd) });
-  });
-}
-
-/** Cancellation is explicit: a request disconnect does not stop the run. */
-export async function DELETE(req: Request) {
-  return handle(async () => {
-    const url = new URL(req.url);
-    const { cwd } = await requireProjectTarget({
-      cwd: url.searchParams.get("cwd") ?? undefined,
-    });
-    return NextResponse.json({ run: cancelRefreshRun(cwd) });
-  });
-}
+/** The Drift dashboard's batch refresh, a process-owned run (COD-196). */
+export const { POST, GET, DELETE } = runRoute({
+  run: { start: startRefreshRun, get: getRefreshRun, cancel: cancelRefreshRun },
+  name: "A Page refresh run",
+  body: z.object({
+    slugs: z
+      .array(PageSlugSchema)
+      .min(1)
+      .max(MAX_SLUGS, `At most ${MAX_SLUGS} Pages can be refreshed in one run`),
+    ...AgentSelectionFields,
+  }),
+  input: async (body, target) => ({
+    slugs: body.slugs,
+    agent: await requireAgent(target, body),
+    cwd: target.cwd,
+    wikiDir: target.wikiDir,
+    // The web app acts for the person using it (ADR-0059).
+    authority: "human" as const,
+  }),
+});

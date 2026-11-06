@@ -8,7 +8,6 @@ const REGISTERED: Project = {
 };
 
 const registry = vi.hoisted(() => ({
-  getProjectByPath: vi.fn(),
   getCurrentProject: vi.fn(),
 }));
 
@@ -16,7 +15,6 @@ const ops = vi.hoisted(() => ({ publicSnapshot: vi.fn() }));
 
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
-  getProjectByPath: registry.getProjectByPath,
   getCurrentProject: registry.getCurrentProject,
 }));
 
@@ -30,24 +28,11 @@ const get = (query = "", init?: RequestInit) =>
 beforeEach(() => {
   vi.clearAllMocks();
   registry.getCurrentProject.mockResolvedValue(REGISTERED);
-  registry.getProjectByPath.mockImplementation(async (path: string) =>
-    path === REGISTERED.path ? REGISTERED : null,
-  );
   ops.publicSnapshot.mockReturnValue({ phase: "idle" });
 });
 
 describe("GET /api/outline/state", () => {
-  it("409s an unregistered ?cwd rather than minting run state for it", async () => {
-    // `getState` is a get-or-create over a process-global store that nothing
-    // evicts, so every distinct key a caller invents used to stay for the life
-    // of the process.
-    const res = await GET(get("?cwd=/not/a/project"));
-
-    expect(res.status).toBe(409);
-    expect(ops.publicSnapshot).not.toHaveBeenCalled();
-  });
-
-  it("serves the current project's snapshot when no cwd is given", async () => {
+  it("serves the current project's snapshot", async () => {
     const res = await GET(get());
 
     expect(res.status).toBe(200);
@@ -55,8 +40,11 @@ describe("GET /api/outline/state", () => {
     expect(ops.publicSnapshot).toHaveBeenCalledWith(REGISTERED.path);
   });
 
-  it("honours a ?cwd that names a registered project", async () => {
-    const res = await GET(get(`?cwd=${encodeURIComponent(REGISTERED.path)}`));
+  it("never mints run state for a project the query names", async () => {
+    // `getState` is a get-or-create over a process-global store that nothing
+    // evicts, so a key taken off the wire would stay for the life of the
+    // process.
+    const res = await GET(get("?cwd=/not/a/project"));
 
     expect(res.status).toBe(200);
     expect(ops.publicSnapshot).toHaveBeenCalledWith(REGISTERED.path);

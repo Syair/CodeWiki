@@ -9,7 +9,8 @@ const mocks = vi.hoisted(() => ({
   runAskTurn: vi.fn(),
 }));
 
-vi.mock("@/app/api/preamble", () => ({
+vi.mock("@/app/api/preamble", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/api/preamble")>()),
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));

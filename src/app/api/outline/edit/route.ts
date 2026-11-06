@@ -43,9 +43,7 @@ const EditAction = z.discriminatedUnion("op", [
 export async function POST(req: Request) {
   return handle(async () => {
     const action = await parseBody(req, EditAction);
-    const { cwd } = await requireProjectTarget({
-      cwd: new URL(req.url).searchParams.get("cwd") ?? undefined,
-    });
+    const { cwd } = await requireProjectTarget();
     return opResponse(editOutline({ cwd, action }));
   });
 }

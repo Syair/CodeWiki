@@ -22,14 +22,12 @@ const BodySchema = z.object({
   from: z.string().min(1),
   /** New target title, or null to remove the link (unwrap to text). */
   to: z.string().min(1).nullable(),
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd: z.string().optional(),
 });
 
 export async function POST(req: Request) {
   return handle(async () => {
-    const { cwd, ...input } = await parseBody(req, BodySchema);
-    const target = await requireProjectTarget({ cwd });
+    const input = await parseBody(req, BodySchema);
+    const target = await requireProjectTarget();
     // The web app acts for the person using it (ADR-0059).
     const result = await repairCrossLinkOp(target, input, "human");
     return outcomeResponse(

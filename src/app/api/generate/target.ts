@@ -1,104 +1,67 @@
 /**
- * Turning a generation request body into a resolved run target: what the run
+ * Turning a generation request body into a run's start input: what the run
  * is producing, on which project, with which agent. `/api/generate/run`
- * (COD-195) is the one entry point; the body it validates is `GenRequest`.
+ * (COD-195) is the one entry point; the body it validates is
+ * {@link GenerateBodySchema}.
  */
 
+import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
 import { splitPage } from "@/lib/wiki/page/frontmatter";
-import { HttpError, parseJson } from "@/app/api/http-errors";
-import { requireAgent, requireProjectTarget } from "@/app/api/preamble";
-import type { Agent } from "@/lib/agents/agent";
-import type { CallerAuthority } from "@/lib/wiki/publication/caller-authority";
-import type { MissingEvidenceConfirmation } from "@/lib/wiki/placement/checkout-refusal";
-import type { GenRunTarget } from "@/lib/wiki/generation/gen-run-snapshot";
-import { isValidSlug, parseFrontmatterScalars, readPage } from "@/lib/wiki/store/read";
-import { PAGE_TYPES, PROVENANCE, type PageType, type Provenance } from "@/lib/wiki/page/schema";
+import { HttpError } from "@/app/api/http-errors";
+import {
+  AgentSelectionFields,
+  PageSlugSchema,
+  requireAgent,
+  type ProjectTarget,
+} from "@/app/api/preamble";
+import type { StartGenRunInput } from "@/lib/wiki/generation/gen-run";
+import { parseFrontmatterScalars, readPage } from "@/lib/wiki/store/read";
+import { PAGE_TYPES, PROVENANCE, type PageType } from "@/lib/wiki/page/schema";
 
-type GenerateBody = {
-  agentId: string;
-  /** Optional `--model` selection for the agent CLI (validated server-side). */
-  model?: string;
-  effort?: string;
-  topic?: string;
-  type?: PageType;
-  /**
-   * Optional target codebase. Defaults to the current project per the
-   * registry. Must name a *registered* project — it is where the agent is
-   * spawned and where the page is written — so an unknown path is a 409.
-   */
-  cwd?: string;
-  /**
-   * Regen-in-place. When set, skip slug resolution, overwrite the existing
-   * page. Topic may be omitted — falls back to the existing frontmatter
-   * title so the agent has a topic seed.
-   */
-  overwriteSlug?: string;
-  /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
-  provenance?: Provenance;
-  /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
-  parent?: string | null;
-  /**
-   * Format repair for a malformed page (requires overwriteSlug). The page may
-   * not even parse — that's the point — so topic/type fall back to a lenient
-   * scalar parse instead of the validated frontmatter the regen path reads.
-   */
-  reformat?: boolean;
-  /**
-   * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
-   * (requires overwriteSlug): re-sent exactly as the refused regeneration's
-   * `refusal` gave its values and `readAt`.
-   */
-  confirmation?: unknown;
-};
+export const GenerateBodySchema = z
+  .object({
+    ...AgentSelectionFields,
+    topic: z.string().optional(),
+    type: z.enum(PAGE_TYPES).optional(),
+    /**
+     * Regen-in-place. When set, skip slug resolution, overwrite the existing
+     * page. Topic may be omitted — falls back to the existing frontmatter
+     * title so the agent has a topic seed.
+     */
+    overwriteSlug: PageSlugSchema.optional(),
+    /** Provenance to stamp (ADR-0014). Defaults to "outline" when omitted. */
+    provenance: z.enum(PROVENANCE).optional(),
+    /** Forest parent's page id (ADR-0013) for selection/agent expansion. */
+    parent: z.string({ error: "Parent must be a Page id or null" }).nullable().optional(),
+    /**
+     * Format repair for a malformed page (requires overwriteSlug). The page may
+     * not even parse — that's the point — so topic/type fall back to a lenient
+     * scalar parse instead of the validated frontmatter the regen path reads.
+     */
+    reformat: z.boolean().optional(),
+    /**
+     * A human's Missing-evidence confirmation (ADR-0059), for a regeneration
+     * (requires overwriteSlug): re-sent exactly as the refused regeneration's
+     * `refusal` gave its values and `readAt`.
+     */
+    confirmation: z.unknown().optional(),
+  })
+  .refine((body) => !body.reformat || body.overwriteSlug !== undefined, {
+    message: "reformat requires overwriteSlug",
+    path: ["reformat"],
+  });
 
-type ResolvedGeneration = {
-  agent: Agent;
-  cwd: string;
-  wikiDir: string;
-  target: GenRunTarget;
-  /**
-   * Who the generation acts for (ADR-0059): the web app, which acts for the
-   * person using it.
-   */
-  authority: CallerAuthority;
-  /** A regeneration's Missing-evidence confirmation, parsed; absent when none was sent. */
-  confirmation?: MissingEvidenceConfirmation;
-};
-
-export async function resolveGenerationTarget(
-  req: Request,
-): Promise<ResolvedGeneration> {
-  const body = await parseJson<GenerateBody>(req);
-  if (!body.agentId || typeof body.agentId !== "string") {
-    throw new HttpError(400, "Missing agentId");
-  }
-  if (body.type && !PAGE_TYPES.includes(body.type)) {
-    throw new HttpError(400, `Unknown type "${body.type}"`);
-  }
-  if (body.provenance && !PROVENANCE.includes(body.provenance)) {
-    throw new HttpError(400, `Unknown provenance "${body.provenance}"`);
-  }
-  if (
-    body.parent !== undefined &&
-    body.parent !== null &&
-    typeof body.parent !== "string"
-  ) {
-    throw new HttpError(400, "Parent must be a Page id or null");
-  }
-  if (body.overwriteSlug && !isValidSlug(body.overwriteSlug)) {
-    throw new HttpError(400, `Invalid overwriteSlug "${body.overwriteSlug}"`);
-  }
-  if (body.reformat && !body.overwriteSlug) {
-    throw new HttpError(400, "reformat requires overwriteSlug");
-  }
+export async function resolveGeneration(
+  body: z.output<typeof GenerateBodySchema>,
+  project: ProjectTarget,
+): Promise<StartGenRunInput> {
   const confirmation = parseConfirmation(body.confirmation);
   if (confirmation && !body.overwriteSlug) {
     // A create replaces no evidence, so nothing on it could be confirmed.
     throw new HttpError(400, "A Missing-evidence confirmation requires overwriteSlug");
   }
 
-  const project = await requireProjectTarget({ cwd: body.cwd });
   const agent = await requireAgent(project, body);
   const { cwd, wikiDir } = project;
 
@@ -140,6 +103,7 @@ export async function resolveGenerationTarget(
     agent,
     cwd,
     wikiDir,
+    // The web app acts for the person using it (ADR-0059).
     authority: "human",
     ...(confirmation ? { confirmation } : {}),
     target: {
@@ -149,7 +113,7 @@ export async function resolveGenerationTarget(
       reformat: body.reformat === true,
       provenance: body.provenance ?? null,
       // Preserve absent-vs-null: absent enables auto-filing (ADR-0015).
-      ...("parent" in body ? { parent: body.parent } : {}),
+      ...(body.parent !== undefined ? { parent: body.parent } : {}),
     },
   };
 }

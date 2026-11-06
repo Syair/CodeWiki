@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { handle, parseBody } from "@/app/api/http-errors";
-import { requireProjectTarget } from "@/app/api/preamble";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { approveOutlineWithBacklog } from "@/lib/wiki/planning/planning-ops";
 import { opResponse } from "../respond";
 
@@ -8,12 +8,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  agentId: z.string().min(1),
-  model: z.string().min(1).optional(),
-  effort: z.string().min(1).optional(),
+  ...AgentSelectionFields,
   pageIds: z.array(z.string().min(1)).min(1),
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd: z.string().optional(),
 });
 
 /**
@@ -25,8 +21,8 @@ const Body = z.object({
  */
 export async function POST(req: Request) {
   return handle(async () => {
-    const { agentId, model, effort, pageIds, cwd: cwdOverride } = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: cwdOverride });
+    const { agentId, model, effort, pageIds } = await parseBody(req, Body);
+    const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
       await approveOutlineWithBacklog({
         cwd,

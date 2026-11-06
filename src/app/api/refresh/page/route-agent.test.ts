@@ -1,7 +1,8 @@
 /**
  * The Agent a route resolves belongs to the project the request acts on
- * (COD-172): its capacity pool and its telemetry are that project's, not the
- * registry's current selection's, whichever project the request named.
+ * (COD-172): its capacity pool and its telemetry are that project's, and the
+ * request acts on the registry's current selection, whichever project its
+ * body names.
  */
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -14,8 +15,6 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
   getCurrentProject: async () => ({ path: "/current", name: "current" }),
-  getProjectByPath: async (path: string) =>
-    path === "/other" ? { path: "/other", name: "other" } : null,
 }));
 vi.mock("@/lib/agents/resolve", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/agents/resolve")>()),
@@ -32,7 +31,7 @@ beforeEach(() => {
 });
 
 describe("POST /api/refresh/page — the Agent's project", () => {
-  it("draws on the named project's capacity pool and reports into its telemetry", async () => {
+  it("draws on the current project's capacity pool and reports into its telemetry", async () => {
     const res = await POST(
       new Request("http://localhost/api/refresh/page", {
         method: "POST",
@@ -45,8 +44,8 @@ describe("POST /api/refresh/page — the Agent's project", () => {
     const { policy } = mocks.resolveAgent.mock.calls[0][0] as {
       policy: { capacityKey: string; onCall?: unknown };
     };
-    expect(policy.capacityKey).toBe("/other");
+    expect(policy.capacityKey).toBe("/current");
     expect(policy.onCall).toEqual(expect.any(Function));
-    expect(mocks.refreshPage.mock.calls[0][0]).toMatchObject({ cwd: "/other" });
+    expect(mocks.refreshPage.mock.calls[0][0]).toMatchObject({ cwd: "/current" });
   });
 });

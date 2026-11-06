@@ -32,15 +32,13 @@ const BodySchema = z.object({
    * shared boundary every confirming route uses.
    */
   confirmation: z.unknown().optional(),
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd: z.string().optional(),
 });
 
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, BodySchema);
     const confirmation = parseConfirmation(body.confirmation);
-    const target = await requireProjectTarget({ cwd: body.cwd });
+    const target = await requireProjectTarget();
     const result = await applyRepair(
       body.slug,
       body.refIndex,

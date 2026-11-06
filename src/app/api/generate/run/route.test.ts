@@ -36,7 +36,6 @@ const PAGE = [
 ].join("\n");
 
 const registry = vi.hoisted(() => ({
-  getProjectByPath: vi.fn(),
   getCurrentProject: vi.fn(),
 }));
 
@@ -45,7 +44,6 @@ const reader = vi.hoisted(() => ({ readPage: vi.fn() }));
 
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
-  getProjectByPath: registry.getProjectByPath,
   getCurrentProject: registry.getCurrentProject,
 }));
 
@@ -77,9 +75,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   clearGenRuns();
   registry.getCurrentProject.mockResolvedValue(REGISTERED);
-  registry.getProjectByPath.mockImplementation(async (path: string) =>
-    path === REGISTERED.path ? REGISTERED : null,
-  );
   generator.generatePage.mockResolvedValue(ok);
   generator.regeneratePage.mockResolvedValue(ok);
   reader.readPage.mockResolvedValue({ source: PAGE });
@@ -137,15 +132,22 @@ describe("POST /api/generate/run — target", () => {
   it("rejects a malformed parent before starting a run", async () => {
     const res = await POST(post({ agentId: "claude", topic: "auth", parent: 42 }));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: "Parent must be a Page id or null" });
+    expect((await res.json()).issues).toContain("parent: Parent must be a Page id or null");
     expect(generator.generatePage).not.toHaveBeenCalled();
   });
 
-  it("409s a cwd that names no registered project", async () => {
+  it("generates into the current project, whatever project the body names", async () => {
     const res = await POST(post({ agentId: "claude", topic: "auth", cwd: "C:\\Users\\Yang" }));
 
-    expect(res.status).toBe(409);
-    expect(await res.json()).toEqual({ error: "No current project" });
+    expect(res.status).toBe(202);
+    await vi.waitFor(() => expect(generator.generatePage).toHaveBeenCalledTimes(1));
+    expect(generator.generatePage.mock.calls[0][0]).toMatchObject({ cwd: REGISTERED.path });
+  });
+
+  it("refuses an empty Agent choice, which the client never sends for a default", async () => {
+    const res = await POST(post({ agentId: "claude", model: "", topic: "auth" }));
+
+    expect(res.status).toBe(400);
     expect(generator.generatePage).not.toHaveBeenCalled();
   });
 });

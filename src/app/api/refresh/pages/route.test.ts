@@ -2,7 +2,7 @@
  * The batch-refresh boundary.
  *
  * Everything this route validates guards a write into the user's committed
- * pages: a slug becomes `join(wikiDir, ...)`, a `cwd` becomes both the wiki
+ * pages: a slug becomes `join(wikiDir, ...)`, the current project becomes both the wiki
  * write root and a spawned agent's working directory, and the slug list sizes
  * the run.
  */
@@ -18,7 +18,6 @@ const REGISTERED: Project = {
 };
 
 const registry = vi.hoisted(() => ({
-  getProjectByPath: vi.fn(),
   getCurrentProject: vi.fn(),
 }));
 const runs = vi.hoisted(() => ({
@@ -29,7 +28,6 @@ const runs = vi.hoisted(() => ({
 
 vi.mock("@/lib/projects/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/projects/registry")>()),
-  getProjectByPath: registry.getProjectByPath,
   getCurrentProject: registry.getCurrentProject,
 }));
 vi.mock("@/lib/wiki/refresh/refresh-run", () => runs);
@@ -56,9 +54,6 @@ const ok = (slugs: string[] = ["alpha"]) => ({ slugs, agentId: "claude" });
 beforeEach(() => {
   vi.clearAllMocks();
   registry.getCurrentProject.mockResolvedValue(REGISTERED);
-  registry.getProjectByPath.mockImplementation(async (path: string) =>
-    path === REGISTERED.path ? REGISTERED : null,
-  );
   runs.startRefreshRun.mockReturnValue({
     ok: true,
     snapshot: {
@@ -112,7 +107,7 @@ describe("POST /api/refresh/pages", () => {
     const res = await POST(post(ok(tooMany)));
 
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("500") });
+    expect(JSON.stringify(await res.json())).toContain("At most 500 Pages");
     expect(runs.startRefreshRun).not.toHaveBeenCalled();
   });
 
@@ -127,11 +122,11 @@ describe("POST /api/refresh/pages", () => {
     expect(runs.startRefreshRun).not.toHaveBeenCalled();
   });
 
-  it("409s a cwd that names no registered project instead of writing there", async () => {
+  it("acts on the current project, whatever project the body names", async () => {
     const res = await POST(post({ ...ok(), cwd: "C:\\Users\\Yang" }));
 
-    expect(res.status).toBe(409);
-    expect(runs.startRefreshRun).not.toHaveBeenCalled();
+    expect(res.status).toBe(202);
+    expect(runs.startRefreshRun.mock.calls[0]![0]).toMatchObject({ cwd: REGISTERED.path });
   });
 
   it("does not bind the server-owned run to the browser request signal", async () => {
@@ -162,7 +157,7 @@ describe("POST /api/refresh/pages", () => {
   it("returns the latest run so a browser reload can resume polling", async () => {
     runs.getRefreshRun.mockReturnValue({ id: "refresh-1", phase: "running" });
 
-    const res = await GET(new Request("http://localhost/api/refresh/pages"));
+    const res = await GET();
 
     expect(await res.json()).toEqual({ run: { id: "refresh-1", phase: "running" } });
     expect(runs.getRefreshRun).toHaveBeenCalledWith(REGISTERED.path);
@@ -171,9 +166,7 @@ describe("POST /api/refresh/pages", () => {
   it("cancels through the server run instead of aborting a fetch", async () => {
     runs.cancelRefreshRun.mockReturnValue({ id: "refresh-1", phase: "cancelling" });
 
-    const res = await DELETE(
-      new Request("http://localhost/api/refresh/pages", { method: "DELETE" }),
-    );
+    const res = await DELETE();
 
     expect(await res.json()).toEqual({
       run: { id: "refresh-1", phase: "cancelling" },

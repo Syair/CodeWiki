@@ -1,19 +1,14 @@
 import { reproposePlanning } from "@/lib/wiki/planning/planning-ops";
 import { z } from "zod";
 import { handle, parseBody } from "@/app/api/http-errors";
-import { requireProjectTarget } from "@/app/api/preamble";
+import { AgentSelectionFields, requireProjectTarget } from "@/app/api/preamble";
 import { opResponse } from "../respond";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const Body = z.object({
-  agentId: z.string().min(1),
-  /** Optional `--model` selection for the agent CLI (validated server-side). */
-  model: z.string().optional(),
-  effort: z.string().optional(),
-  /** Target codebase. Must name a *registered* project (409 otherwise). */
-  cwd: z.string().optional(),
+  ...AgentSelectionFields,
 });
 
 /**
@@ -26,7 +21,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   return handle(async () => {
     const body = await parseBody(req, Body);
-    const { cwd, wikiDir } = await requireProjectTarget({ cwd: body.cwd });
+    const { cwd, wikiDir } = await requireProjectTarget();
     return opResponse(
       await reproposePlanning({
         cwd,

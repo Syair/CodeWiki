@@ -16,9 +16,8 @@ import {
 
 /**
  * The Agent fields of a request body. Absent means "the Agent's own default":
- * the server resolves no browser preference, every route folds an empty value
- * into absence (`requireAgent`), and the Planning routes refuse an empty
- * string outright — so absence is the only spelling the wire has.
+ * the server resolves no browser preference, and every route refuses an empty
+ * string (`AgentSelectionFields`) — so absence is the only spelling the wire has.
  */
 export type AgentSelectionBody = {
   agentId?: string;

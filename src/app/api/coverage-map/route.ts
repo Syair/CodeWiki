@@ -25,9 +25,7 @@ export async function GET(request: NextRequest) {
     const snapshot = request.nextUrl.searchParams.get("snapshot")?.trim() || null;
     if (!nodeId || nodeId.length > 400) return jsonError("Missing or invalid map node", 400);
 
-    const target = await requireProjectTarget({
-      cwd: request.nextUrl.searchParams.get("cwd") ?? undefined,
-    });
+    const target = await requireProjectTarget();
     let graph = getCoverageGraphSnapshot(snapshot, target);
     let snapshotToken = snapshot;
     if (!graph) {

@@ -18,7 +18,7 @@ export async function GET(req: Request) {
     const slug = url.searchParams.get("slug");
     if (!slug) return jsonError("Missing slug", 400);
 
-    const target = await requireProjectTarget({ cwd: url.searchParams.get("cwd") ?? undefined });
+    const target = await requireProjectTarget();
     const result = await proposeRepairsForPage(slug, target);
     if (!result) {
       return jsonError("Page not found or has no parseable frontmatter", 404);
