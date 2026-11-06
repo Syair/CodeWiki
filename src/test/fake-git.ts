@@ -230,6 +230,7 @@ function withinDir(root: string, dir: string): boolean {
 
 /** The methods that answer a {@link GitAnswer}, and so can report a timeout. */
 const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
+  "headSha",
   "headFullSha",
   "repoFacts",
   "showToplevel",
@@ -237,6 +238,7 @@ const ANSWERING_METHODS: ReadonlySet<keyof GitPort> = new Set<keyof GitPort>([
   "isIgnored",
   "gitlinksAmong",
   "refTips",
+  "currentBranch",
   "localBranchExists",
   "remoteDefaultBranch",
   "firstParentLine",
@@ -423,8 +425,8 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
 
   const port: GitPort = {
     async headSha() {
-      if (graph) return graph.head()?.slice(0, 7) ?? null;
-      return fixture.headSha ?? null;
+      const head = graph ? graph.head()?.slice(0, 7) : fixture.headSha;
+      return head ? answered(head) : GIT_FAILED;
     },
     async headFullSha() {
       const head = graph?.head();
@@ -565,17 +567,17 @@ export function createFakeGit(fixture: FakeGitFixture = {}): GitPort {
     },
 
     async currentBranch() {
-      if (!topology) return null;
-      if (topology.branch !== undefined || !graph) return topology.branch ?? trunkName;
+      if (!topology) return GIT_FAILED;
+      if (topology.branch !== undefined || !graph) return answered(topology.branch ?? trunkName);
       // The branch whose tip HEAD sits at, the trunk first; else detached.
       const head = graph.head();
       const all = graph.refs();
-      if (head && all.get(flatTrunkRef) === head) return trunkName;
+      if (head && all.get(flatTrunkRef) === head) return answered(trunkName);
       const local = [...all]
         .filter(([ref, sha]) => ref.startsWith("refs/heads/") && sha === head)
         .map(([ref]) => ref.slice("refs/heads/".length))
         .sort();
-      return local[0] ?? "HEAD";
+      return answered(local[0] ?? "HEAD");
     },
 
     async localBranchExists(_cwd, branch) {

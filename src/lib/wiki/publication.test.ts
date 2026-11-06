@@ -4,6 +4,7 @@ import { realpathSync } from "node:fs";
 import { mkdir, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { TRUNK_REMOTE_ENV, type GitPort } from "@/lib/git";
+import { GIT_TIMED_OUT } from "@/lib/git-internal";
 import { createFakeGit } from "@/test/fake-git";
 import { splitPage } from "@/lib/drift/frontmatter";
 import { stampingGit } from "@/test/stamping-git";
@@ -578,6 +579,23 @@ describe("Publication", () => {
       expect(result.errors[0]).toContain(`HEAD is detached at ${detached.stamp}`);
       expect(result.errors[0]).toContain("git switch --detach origin/main");
       expect(result.errors[0]).not.toContain("branch");
+    });
+
+    it("claims neither a branch nor a detached HEAD when git cannot name the branch", async () => {
+      const onBranch = stampingGit({ cwd, branch: "feature/login" });
+      const git: GitPort = { ...onBranch.git, currentBranch: async () => GIT_TIMED_OUT };
+
+      const result = await resolveAnchor({ cwd, wikiDir, git, authority: "human" });
+
+      expect(result).toMatchObject({ ok: false, code: "off-trunk" });
+      if (result.ok) return;
+      expect(result.errors[0]).toContain(
+        `HEAD (${onBranch.stamp}) is not on the first-parent history of origin/main`,
+      );
+      expect(result.errors[0]).toContain("git timed out naming the branch it is on");
+      expect(result.errors[0]).not.toContain("detached at");
+      expect(result.errors[0]).toContain("Merge to main first");
+      expect(result.errors[0]).toContain("git switch --detach origin/main");
     });
 
     it("accepts a HEAD detached at origin/main over a stale local main", async () => {

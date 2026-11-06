@@ -49,12 +49,16 @@ export async function runCategorization(input: {
   onChunk?: (chunk: string) => void;
 }): Promise<CategorizationResult> {
   const git = input.git ?? systemGit;
-  const sha = await git.headSha(input.cwd);
-  if (!sha) {
+  const head = await git.headSha(input.cwd);
+  if (!head.ok) {
     return {
       ok: false,
       reason: "no-git",
-      message: `Categorization requires a git repository with a HEAD commit (${input.cwd} has none).`,
+      message:
+        head.cause === "git-timed-out"
+          ? `Categorization requires a git repository with a HEAD commit, and git did not ` +
+            `answer in time reading HEAD in ${input.cwd}. Retry.`
+          : `Categorization requires a git repository with a HEAD commit (${input.cwd} has none).`,
     };
   }
 
