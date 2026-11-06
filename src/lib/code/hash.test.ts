@@ -1,24 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { contentHash, normalizeForHash } from "./hash";
+import { contentHash } from "./hash";
 
-describe("normalizeForHash", () => {
-  it("converts CRLF to LF", () => {
-    expect(normalizeForHash("a\r\nb")).toBe("a\nb");
-  });
-
-  it("strips trailing spaces and tabs per line", () => {
-    expect(normalizeForHash("a  \nb\t\nc")).toBe("a\nb\nc");
-  });
-
-  it("trims leading and trailing whitespace of the whole text", () => {
-    expect(normalizeForHash("\n\nfoo\n\n")).toBe("foo");
-  });
-
-  it("preserves leading indentation within lines", () => {
-    expect(normalizeForHash("if x:\n    return 1")).toBe("if x:\n    return 1");
-  });
-});
-
+/**
+ * A capture-time hash and a check-time hash must agree whenever only line
+ * endings or trailing whitespace differ (ADR-0002), and disagree for any
+ * change a reader would call a code change.
+ */
 describe("contentHash", () => {
   it("returns 16 hex characters", () => {
     expect(contentHash("hello")).toMatch(/^[0-9a-f]{16}$/);
@@ -30,6 +17,14 @@ describe("contentHash", () => {
     const trailing = contentHash("function f() {  \n  return 1;\t\n}\n");
     expect(windows).toBe(unix);
     expect(trailing).toBe(unix);
+  });
+
+  it("ignores blank lines around the whole text", () => {
+    expect(contentHash("\n\nfoo\n\n")).toBe(contentHash("foo"));
+  });
+
+  it("keeps leading indentation significant", () => {
+    expect(contentHash("if x:\n    return 1")).not.toBe(contentHash("if x:\nreturn 1"));
   });
 
   it("changes when content changes", () => {

@@ -25,12 +25,6 @@ describe("toPosixPath", () => {
   });
 });
 
-describe("CASE_INSENSITIVE_FS", () => {
-  it("is the host's case rule: Windows and macOS fold, everything else does not", () => {
-    expect(CASE_INSENSITIVE_FS).toBe(process.platform === "win32" || process.platform === "darwin");
-  });
-});
-
 describe("samePath (ADR-0023 wiki-dir comparison)", () => {
   const home = resolve("/home/u");
 

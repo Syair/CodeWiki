@@ -70,16 +70,6 @@ const indexCache = new LruMap<string, Promise<Map<string, ResolvedSymbol[]>>>(
   MAX_SYMBOL_INDEX_ENTRIES,
 );
 
-/** Test/diagnostic hook. */
-export function _clearSymbolIndexCache(): void {
-  indexCache.clear();
-}
-
-/** Test-only cache-size probe for retention-boundary assertions. */
-export function _symbolIndexCacheSizeForTests(): number {
-  return indexCache.size;
-}
-
 /**
  * Every declaration in `source`, grouped by bare name in document order.
  *

@@ -581,12 +581,23 @@ describe("buildImportEdges", () => {
   });
 
   it("clamps an unsafe concurrency value and skips oversized injected sources", async () => {
-    expect(
-      await buildImportEdges(["src/a.ts"], async () => "export {};", {
-        concurrency: Number.POSITIVE_INFINITY,
-      }),
-    ).toMatchObject({ nodes: ["src/a.ts"], edges: [] });
-    expect(MAX_IMPORT_CONCURRENCY).toBeGreaterThan(1);
+    const many = Array.from({ length: MAX_IMPORT_CONCURRENCY * 3 }, (_, i) => `src/f${i}.ts`);
+    let active = 0;
+    let peak = 0;
+    const built = await buildImportEdges(
+      many,
+      async () => {
+        active++;
+        peak = Math.max(peak, active);
+        await new Promise((resolve) => setImmediate(resolve));
+        active--;
+        return "export {};";
+      },
+      { concurrency: Number.POSITIVE_INFINITY },
+    );
+    expect(built.nodes).toHaveLength(many.length);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(MAX_IMPORT_CONCURRENCY);
 
     const progress: Array<{ completed: number; total: number }> = [];
     const oversized = `import "./b";\n${"x".repeat(MAX_IMPORT_SOURCE_BYTES)}`;

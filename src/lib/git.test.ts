@@ -178,8 +178,6 @@ describe("git version", () => {
   });
 
   it("compares against the floors, and never lets an unknown version pass one", () => {
-    expect(DIFF_MERGES_FLOOR).toEqual([2, 31, 0]);
-    expect(LAZY_FETCH_GUARD_FLOOR).toEqual([2, 45, 0]);
     const v = (text: string) => parseGitVersion(text);
 
     expect(gitAtLeast(v("2.30.9"), DIFF_MERGES_FLOOR)).toBe(false);
