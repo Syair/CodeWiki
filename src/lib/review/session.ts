@@ -16,7 +16,7 @@ import type { ReviewDiscovery, ReviewRequest } from "./types";
 /** Sessions kept at once; opening one more closes the least recently used. */
 export const MAX_REVIEW_SESSIONS = 3;
 /** A session nobody has read for this long is closed on the next access. */
-export const REVIEW_IDLE_MS = 30 * 60_000;
+const REVIEW_IDLE_MS = 30 * 60_000;
 
 export type ReviewSession = {
   id: string;

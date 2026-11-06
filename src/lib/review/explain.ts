@@ -303,7 +303,7 @@ function capped<T>(items: readonly T[], what: string, notes: string[]): T[] {
 }
 
 /** Check each cited location against the snapshot; a failed check is shown, never dropped. */
-export async function verifyRefs(session: ReviewSession, refs: readonly RawRef[]): Promise<ReviewEvidenceRef[]> {
+async function verifyRefs(session: ReviewSession, refs: readonly RawRef[]): Promise<ReviewEvidenceRef[]> {
   const slugs = new Set((await snapshotPages(session)).map((p) => p.slug));
   return Promise.all(
     refs.map(async (ref): Promise<ReviewEvidenceRef> => {

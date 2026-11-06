@@ -27,9 +27,9 @@ import type { ReviewCandidate } from "./types";
 const execFile = promisify(execFileCb);
 
 /** A file's diff is cut here; the cut is reported, never silent. */
-export const MAX_DIFF_CHARS = 200_000;
+const MAX_DIFF_CHARS = 200_000;
 /** A Page body is served up to here for "show the whole Page". */
-export const MAX_PAGE_BODY_CHARS = 40_000;
+const MAX_PAGE_BODY_CHARS = 40_000;
 
 export type ReviewSide = "before" | "head";
 

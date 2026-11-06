@@ -16,7 +16,7 @@ import type {
   ReviewWikiWire,
 } from "@/lib/review/wire";
 
-export class ReviewHttpError extends Error {
+class ReviewHttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
