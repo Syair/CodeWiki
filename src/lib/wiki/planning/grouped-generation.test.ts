@@ -9,7 +9,6 @@ import {
   buildGroupedPagePrompt,
   extractGroupedPageOutputs,
   generatePageGroup,
-  MAX_GROUPED_PAGES,
   planGenerationGroups,
 } from "./grouped-generation";
 import type { BatchPageState } from "./outline-state";
@@ -49,7 +48,6 @@ describe("planGenerationGroups", () => {
       page("other", "area:billing"),
     ]);
 
-    expect(MAX_GROUPED_PAGES).toBe(3);
     expect(planned.groups).toHaveLength(1);
     expect(planned.groups[0].pages.map((candidate) => candidate.id)).toEqual(["a", "b", "c"]);
     expect(planned.singles.map((candidate) => candidate.id).sort()).toEqual(["d", "other"]);

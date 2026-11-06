@@ -13,7 +13,7 @@ import { loadOrBuildRoutingMapReadOnly } from "@/lib/wiki/store/routing-map";
 import { buildGenerationEvidence, type GenerationEvidence } from "@/lib/wiki/generation/generation-evidence";
 import { createGenerationTiming } from "@/lib/wiki/generation/generation-timing";
 
-export const MAX_GROUPED_PAGES = 3;
+const MAX_GROUPED_PAGES = 3;
 
 type GenerationGroup = {
   key: string;

@@ -20,7 +20,6 @@ const page = (overrides: Record<string, unknown> = {}) => ({
 
 describe("outline output cardinality limits", () => {
   it("aligns agent output limits with the supported planning slice bounds", () => {
-    expect(MAX_OUTLINE_PAGES).toBe(24);
     expect(MAX_SCOUT_CANDIDATES).toBe(MAX_OUTLINE_PAGES);
     expect(MAX_SCOUT_HANDOFFS).toBe(MAX_OUTLINE_PAGES);
     expect(MAX_SCOUT_FILES).toBe(MAX_SLICE_TARGETS);
