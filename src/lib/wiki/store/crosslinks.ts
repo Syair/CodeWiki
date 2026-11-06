@@ -176,7 +176,7 @@ export function unwrapUnresolvedTitleOnlyCrossLinks(
  * Pull the `{ id, page }` props off every `<CrossLink>` tag in a body, in
  * document order — the one link extraction every graph consumer shares
  * (knowledge graph, page-graph health, discard's inbound check). Feeding
- * `resolveCrossLink` yields id-keyed edges (ADR-0016) with the title fallback
+ * `resolveCrossLinkFromIndex` yields id-keyed edges (ADR-0016) with the title fallback
  * for not-yet-bound links. Code (fences, inline spans, template literals) is
  * skipped (`scannableBody`) so example markup doesn't count as an edge.
  */
@@ -207,34 +207,6 @@ export type CrossLinkResolverIndex = {
   byTitle: ReadonlyMap<string, ResolvedTarget>;
 };
 
-/** Deterministic operation counters used by the large-corpus performance tests. */
-type CrossLinkResolverStats = {
-  indexBuilds: number;
-  indexPageVisits: number;
-  idLookups: number;
-  titleLookups: number;
-};
-
-let resolverStats: CrossLinkResolverStats = {
-  indexBuilds: 0,
-  indexPageVisits: 0,
-  idLookups: 0,
-  titleLookups: 0,
-};
-
-export function _resetCrossLinkResolverStats(): void {
-  resolverStats = {
-    indexBuilds: 0,
-    indexPageVisits: 0,
-    idLookups: 0,
-    titleLookups: 0,
-  };
-}
-
-export function _getCrossLinkResolverStats(): CrossLinkResolverStats {
-  return { ...resolverStats };
-}
-
 /**
  * Build the resolver tables once per scan. `RoutingMap.pages.find` used to be
  * the effective contract, so retain its first-match behavior when malformed or
@@ -243,11 +215,9 @@ export function _getCrossLinkResolverStats(): CrossLinkResolverStats {
 export function buildCrossLinkResolverIndex(
   map: RoutingMap,
 ): CrossLinkResolverIndex {
-  resolverStats.indexBuilds++;
   const byId = new Map<string, ResolvedTarget>();
   const byTitle = new Map<string, ResolvedTarget>();
   for (const page of map.pages) {
-    resolverStats.indexPageVisits++;
     const target = { id: page.id, slug: page.slug, title: page.title };
     if (!byId.has(page.id)) byId.set(page.id, target);
     if (!byTitle.has(page.title)) byTitle.set(page.title, target);
@@ -260,29 +230,14 @@ export function resolveCrossLinkFromIndex(
   index: CrossLinkResolverIndex,
 ): ResolvedTarget | null {
   if (props.id) {
-    resolverStats.idLookups++;
     const byId = index.byId.get(props.id);
     if (byId) return { ...byId };
   }
   if (props.page) {
-    resolverStats.titleLookups++;
     const byTitle = index.byTitle.get(props.page);
     return byTitle ? { ...byTitle } : null;
   }
   return null;
-}
-
-/**
- * Resolve a cross-link's target page from the map. Prefers the bound `id`;
- * falls back to matching `page` (title) for links not yet bound. Returns null
- * when neither resolves (a dangling link).
- */
-export function resolveCrossLink(
-  props: { id?: string | null; page?: string | null },
-  map: RoutingMap,
-  index?: CrossLinkResolverIndex,
-): ResolvedTarget | null {
-  return resolveCrossLinkFromIndex(props, index ?? buildCrossLinkResolverIndex(map));
 }
 
 /**

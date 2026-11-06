@@ -106,7 +106,6 @@ type CrossLinkScan = {
 /** Process-local LRU for exact page-source + routing-map cross-link scans. */
 const CROSS_LINK_SCAN_CACHE_MAX = 32;
 const crossLinkScanCache = new LruMap<string, Promise<CrossLinkScan>>(CROSS_LINK_SCAN_CACHE_MAX);
-let crossLinkScanComputeCount = 0;
 
 function cloneCrossLinkScan(scan: CrossLinkScan): CrossLinkScan {
   return {
@@ -143,28 +142,11 @@ function crossLinkScanKey(
   return createHash("sha256").update(material).digest("hex");
 }
 
-/** Test/diagnostic hook for deterministic cache and invalidation assertions. */
-export function _clearCrossLinkScanCache(): void {
-  crossLinkScanCache.clear();
-  crossLinkScanComputeCount = 0;
-}
-
-/** Read-only diagnostic used to prove in-flight/cache reuse in tests. */
-export function _getCrossLinkScanComputeCount(): number {
-  return crossLinkScanComputeCount;
-}
-
-/** Read-only cache-size hook for the bounded-LRU test. */
-export function _getCrossLinkScanCacheSize(): number {
-  return crossLinkScanCache.size;
-}
-
 function computeCrossLinkScan(
   map: RoutingMap,
   loaded: readonly LoadedPage[],
   resolver: CrossLinkResolverIndex,
 ): CrossLinkScan {
-  crossLinkScanComputeCount++;
   const nodeIds = new Set(map.pages.map((p) => p.id));
   const seen = new Set<string>();
   const edges: GraphEdge[] = [];
@@ -408,7 +390,7 @@ export function suggestRepoint(
 /**
  * Page-graph integrity for the drift dashboard. Like drift, computed from the
  * pages on disk at view time; nothing is stored. Resolution is the same
- * id-first rule as the knowledge graph and the reader (`resolveCrossLink`), so
+ * id-first rule as the knowledge graph and the reader (`resolveCrossLinkFromIndex`), so
  * "dangling" means the reader's click actually goes nowhere — a bound link
  * whose target was merely retitled resolves by id and is healthy.
  */
