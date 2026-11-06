@@ -50,6 +50,13 @@ describe("renderPrBody", () => {
     expect(body).toContain("- [ ] `codewiki index --check` passes");
   });
 
+  it("spells the run's elapsed time as the web app does", () => {
+    const body = renderPrBody(record((report) => {
+      if (report.run) report.run.metrics.elapsedMs = 183_400;
+    }));
+    expect(body).toContain("- 1 Agent call · 100 input / 20 output tokens · 3m 3s");
+  });
+
   it("puts a person's follow-up for each Page the run could not finish on the checklist", () => {
     const body = renderPrBody(
       record((report) => {

@@ -319,7 +319,7 @@ export function DriftDashboard({
               ).toLocaleString()}{" "}
               tokens ({runMetrics.inputTokens.toLocaleString()} in /{" "}
               {runMetrics.outputTokens.toLocaleString()} out) ·{" "}
-              {formatElapsed(runMetrics.elapsedMs)}
+              {formatDuration(runMetrics.elapsedMs)}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Avoided {runMetrics.avoidedFullRegenerations} full Page regeneration
@@ -525,11 +525,6 @@ function RefreshRunProgress({
       ) : null}
     </section>
   );
-}
-
-function formatElapsed(elapsedMs: number): string {
-  if (elapsedMs < 1_000) return `${elapsedMs} ms`;
-  return `${(elapsedMs / 1_000).toFixed(1)} s`;
 }
 
 /**
