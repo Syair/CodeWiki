@@ -31,6 +31,8 @@ pnpm bench --set blessed # The baseline run — writes committed results under b
 pnpm bench:seed --case ID --agent claude --model opus --effort max --runs 3   # Gold candidates; see bench/ANNOTATING.md
 pnpm bench:trace <runA> [runB]   # Inspect one run's per-trial traces, or compare two case by case (COD-209)
 pnpm bench:impact --repeat 3     # Replay bench/impact-cases.yaml under each impact policy, no Agent call (COD-210)
+pnpm bench:analyze-routing       # Ask-routing analysis over committed runs (ADR-0069)
+pnpm bench:analyze-ask-default   # Ask default-configuration analysis over committed runs
 ```
 
 Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) runs lint/typecheck/test on Ubuntu **and Windows** — path, line-ending, and case-sensitivity bugs are real here; use `node:path` helpers and never assume `/` separators or LF.
@@ -39,7 +41,7 @@ Run `pnpm test:e2e` for UI or route changes. CI (`.github/workflows/ci.yml`) run
 
 Vitest config uses explicit include globs split **by extension**, with tests co-located next to source:
 
-- `*.test.ts` in `src/**` or `scripts/**` → node environment
+- `*.test.ts` in `src/**`, `scripts/**` or `bin/**` → node environment
 - `*.test.tsx` in `src/**` → jsdom environment (setup: `src/test/setup-dom.ts`)
 
 A test outside those patterns is silently never collected — name component tests `.test.tsx` and keep tests next to the file they cover.
