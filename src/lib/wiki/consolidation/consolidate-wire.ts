@@ -11,12 +11,13 @@ import type { CoverageReport } from "@/lib/wiki/coverage/coverage";
 import type { ConsolidationStatus, EnrichedProposal } from "./consolidate";
 import type { ApplyResults } from "./consolidate-apply";
 import type { CandidateVerdict } from "./consolidate-judge";
+import type { ConsolidationReviewStatus } from "./consolidate-decisions";
 import type { AreaRefreshPreview } from "./refresh-areas-service";
 import type { ApplyAreaRefreshResult, AreaRefreshAreaSummary } from "./refresh-areas-apply";
 
 /** What `GET /api/consolidate` answers: accumulation status + enriched proposal. */
 export type ConsolidationView = {
-  decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
+  decisionReview?: ConsolidationReviewStatus;
   status: ConsolidationStatus;
   proposal: EnrichedProposal;
 };

@@ -14,7 +14,10 @@ vi.mock("@/app/api/preamble", async (importOriginal) => ({
   requireAgent: mocks.requireAgent,
   requireProjectTarget: mocks.requireProjectTarget,
 }));
-vi.mock("@/lib/wiki/ask/ask", () => ({ runAskTurn: mocks.runAskTurn }));
+vi.mock("@/lib/wiki/ask/ask", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/wiki/ask/ask")>()),
+  runAskTurn: mocks.runAskTurn,
+}));
 
 const { POST } = await import("./route");
 

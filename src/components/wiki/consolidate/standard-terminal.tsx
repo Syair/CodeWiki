@@ -15,7 +15,10 @@ import {
 } from "lucide-react";
 import { AgentModelBadge } from "../agent-model-control";
 import type { AgentChoice } from "../use-agents";
-import type { ConsolidationApplyResult } from "@/lib/wiki/consolidation/consolidate-wire";
+import type {
+  ConsolidationApplyResult,
+  ConsolidationView,
+} from "@/lib/wiki/consolidation/consolidate-wire";
 import type { JudgeState } from "./standard-proposal";
 import { actionButtonVariants } from "@/components/ui/button";
 
@@ -32,7 +35,7 @@ export function JudgeBar({
   onCancel,
 }: {
   judge: JudgeState;
-  decisionReview?: { enabled: boolean; mode: "shadow" | "active"; available: boolean };
+  decisionReview?: ConsolidationView["decisionReview"];
   /** The Maintenance Agent that reviews when no decision provider does. */
   choice: AgentChoice;
   onRun: () => void;

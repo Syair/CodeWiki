@@ -24,8 +24,11 @@ import {
   consolidationStatus,
   enrichProposal,
 } from "@/lib/wiki/consolidation/consolidate";
-import { reviewConsolidation } from "@/lib/wiki/consolidation/consolidate-decisions";
-import { decisionProviderStatus, readDecisionSettings } from "@/lib/decisions/store";
+import {
+  consolidationReviewStatus,
+  reviewConsolidation,
+} from "@/lib/wiki/consolidation/consolidate-decisions";
+import { readDecisionSettings } from "@/lib/decisions/store";
 import { judgeConsolidation } from "@/lib/wiki/consolidation/consolidate-judge";
 import {
   previewAreaRefresh,
@@ -68,14 +71,8 @@ export async function GET() {
     const marker = await readConsolidationMarker(cwd);
     const status = consolidationStatus(map, marker?.pageCount ?? null);
     const proposal = enrichProposal(proposeConsolidation(map), map);
-    const settings = await readDecisionSettings();
-    const mode = settings.tasks.consolidation;
-    const available = mode !== "off" && (await decisionProviderStatus(settings)).credential.configured;
-    return NextResponse.json({
-      status,
-      proposal,
-      decisionReview: { enabled: mode !== "off", mode: mode === "off" ? "shadow" : mode, available },
-    } satisfies ConsolidationView);
+    const decisionReview = await consolidationReviewStatus(await readDecisionSettings());
+    return NextResponse.json({ status, proposal, decisionReview } satisfies ConsolidationView);
   });
 }
 

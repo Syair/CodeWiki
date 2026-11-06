@@ -10,6 +10,7 @@ afterEach(async () => { await rm(location.home, { recursive: true, force: true }
 
 describe("machine-local decision configuration and credentials", () => {
   it("defaults off, persists across reloads, and fails closed on invalid configuration", async () => {
+    vi.stubEnv("TYPESAFE_API_KEY", "env-secret");
     let store = await import("./store");
     expect(await store.readDecisionSettings()).toEqual(DEFAULT_DECISION_SETTINGS);
     const enabled = { ...DEFAULT_DECISION_SETTINGS, tasks: { ...DEFAULT_DECISION_SETTINGS.tasks, consolidation: "active" as const } };

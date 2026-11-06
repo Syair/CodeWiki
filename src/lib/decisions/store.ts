@@ -3,9 +3,16 @@ import { userStateDir } from "@/lib/util/user-state";
 import { join } from "node:path";
 import { withCrossProcessLock } from "@/lib/fs/cross-process-lock";
 import { atomicReplace } from "@/lib/fs/atomic-file";
-import { DecisionSettingsSchema, StoredDecisionSettingsSchema, DEFAULT_DECISION_SETTINGS, type DecisionSettings } from "./settings";
+import { OperationError } from "@/lib/outcome";
+import {
+  DecisionSettingsSchema,
+  StoredDecisionSettingsSchema,
+  DEFAULT_DECISION_SETTINGS,
+  decisionsEnabled,
+  type DecisionSettings,
+} from "./settings";
 import { DecisionReviewReportSchema, type DecisionReviewReport } from "./report";
-import { DECISION_PROVIDERS } from "./catalog";
+import { DECISION_PROVIDERS, DECISION_TASKS } from "./catalog";
 import { getProviderCredentialStatus, type CredentialStatus } from "@/lib/credentials/store";
 
 const settingsPath = () => join(userStateDir(), "decisions.json");
@@ -46,9 +53,31 @@ export type DecisionSetupView = {
   history: DecisionReviewReport[];
 };
 
+/**
+ * Whether `next` only turns steps off relative to `previous`: the same
+ * provider and model, and every task either off or as it was.
+ */
+function onlyDisables(previous: DecisionSettings, next: DecisionSettings): boolean {
+  return previous.provider === next.provider && previous.model === next.model &&
+    DECISION_TASKS.every((task) => next.tasks[task] === "off" || next.tasks[task] === previous.tasks[task]);
+}
+
+/**
+ * Persist `value`. Enabling decision acceleration needs its provider's key, so
+ * a keyless save that enables anything is a conflict — except one that only
+ * disables: removing a key must not trap independently enabled steps on, so
+ * reductions are permitted while new activation and provider or model changes
+ * are refused. The previous settings are read under the store's lock, so two
+ * saves cannot each judge against a state the other replaced.
+ */
 export async function saveDecisionSettings(value: DecisionSettings): Promise<void> {
   const validated = DecisionSettingsSchema.parse(value);
+  const { provider, credential } = await decisionProviderStatus(validated);
   await withCrossProcessLock(join(userStateDir(), ".locks", "decisions"), async () => {
+    if (decisionsEnabled(validated) && !credential.configured &&
+      !onlyDisables(await readDecisionSettings(), validated)) {
+      throw new OperationError("conflict", `Configure a ${provider.name} API key before enabling decision acceleration.`);
+    }
     await mkdir(userStateDir(), { recursive: true });
     await atomicReplace(settingsPath(), JSON.stringify(validated, null, 2));
   });

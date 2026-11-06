@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { handle, HttpError, parseBody } from "@/app/api/http-errors";
-import { DECISION_PROVIDERS, DECISION_TASKS } from "@/lib/decisions/catalog";
-import { DecisionSettingsSchema, decisionsEnabled } from "@/lib/decisions/settings";
+import { handle, parseBody } from "@/app/api/http-errors";
+import { DECISION_PROVIDERS } from "@/lib/decisions/catalog";
+import { DecisionSettingsSchema } from "@/lib/decisions/settings";
 import {
   decisionProviderStatus,
   readDecisionSettings,
@@ -30,17 +30,7 @@ export async function GET() {
 export async function PUT(request: Request) {
   return handle(async () => {
     const settings = await parseBody(request, DecisionSettingsSchema);
-    const { provider, credential } = await decisionProviderStatus(settings);
-    if (decisionsEnabled(settings) && !credential.configured) {
-      const previous = await readDecisionSettings();
-      // Removing a key must not trap independently enabled steps on. Permit
-      // reductions while refusing new activation or provider/model changes.
-      const onlyDisabling = previous.provider === settings.provider && previous.model === settings.model &&
-        DECISION_TASKS.every((task) => settings.tasks[task] === "off" || settings.tasks[task] === previous.tasks[task]);
-      if (!onlyDisabling) {
-        throw new HttpError(409, `Configure a ${provider.name} API key before enabling decision acceleration.`);
-      }
-    }
+    // A keyless save that would enable anything is the store's own refusal (409).
     await saveDecisionSettings(settings);
     return NextResponse.json({ settings });
   });

@@ -53,6 +53,8 @@ import { WIKI_READ_TOOLS, type WikiReadTool } from "@/lib/wiki/operations/wiki-r
 const ASK_TRANSCRIPT_WINDOW = 6;
 /** Pages one answer may land on. */
 const MAX_ANSWER_PAGES = 8;
+/** Characters kept of one resent question or answer. */
+const MAX_TURN_CHARS = 8_000;
 /** Quotes one answer may carry. */
 const MAX_ANSWER_QUOTES = 8;
 /** Passages pre-retrieved for an Agent with no tool channel (degraded form). */
@@ -301,6 +303,33 @@ type AgentAnswer = z.infer<typeof askResponseSchema>;
 
 function askWindow(turns: readonly AskTurn[]): AskTurn[] {
   return turns.slice(-ASK_TRANSCRIPT_WINDOW);
+}
+
+/**
+ * A transcript as a transport received it. It is client-held state, so it is
+ * read defensively and every field re-bounded by the limits the window and an
+ * answer already have: a hostile window must not become prompt bloat, and a
+ * malformed turn is dropped rather than refusing the question.
+ */
+export function parseAskTranscript(value: unknown): AskTurn[] {
+  if (!Array.isArray(value)) return [];
+  const turns: AskTurn[] = [];
+  for (const item of value.slice(-ASK_TRANSCRIPT_WINDOW)) {
+    if (!item || typeof item !== "object") continue;
+    const record = item as Record<string, unknown>;
+    if (typeof record.question !== "string" || typeof record.answer !== "string") {
+      continue;
+    }
+    const pageSlugs = Array.isArray(record.pageSlugs)
+      ? record.pageSlugs.filter((s): s is string => typeof s === "string").slice(0, MAX_ANSWER_PAGES)
+      : [];
+    turns.push({
+      question: record.question.slice(0, MAX_TURN_CHARS),
+      answer: record.answer.slice(0, MAX_TURN_CHARS),
+      pageSlugs,
+    });
+  }
+  return turns;
 }
 
 function transcriptSection(turns: readonly AskTurn[]): string {

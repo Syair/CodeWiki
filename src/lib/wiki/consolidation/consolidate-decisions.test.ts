@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { reviewConsolidation } from "./consolidate-decisions";
+import { consolidationReviewStatus, reviewConsolidation } from "./consolidate-decisions";
 import { DEFAULT_DECISION_SETTINGS } from "@/lib/decisions/settings";
 import type { DecisionProvider, DecisionRequest, DecisionResult } from "@/lib/decisions/provider";
 import type { EnrichedProposal, PageRef } from "./consolidate";
@@ -77,5 +77,34 @@ describe("Consolidate decision pilot", () => {
   it("does not lose a completed review if telemetry cannot be written", async () => {
     const result = await reviewConsolidation({ proposal, settings, provider: provider(), fallback: async () => original, record: async () => { throw new Error("disk"); } });
     expect(result.ok).toBe(true);
+  });
+});
+
+/**
+ * The Consolidate screen offers the decision review only when the review
+ * itself would answer; these hold the status to the review's own outcome.
+ */
+describe("Consolidate decision review status", () => {
+  it("reports off as a disabled shadow review", async () => {
+    expect(await consolidationReviewStatus(DEFAULT_DECISION_SETTINGS, provider()))
+      .toEqual({ enabled: false, mode: "shadow", available: false });
+  });
+
+  it("is available exactly when the review would ask the provider", async () => {
+    const engine = provider("inverted");
+    expect(await consolidationReviewStatus(settings, engine)).toEqual({ enabled: true, mode: "active", available: true });
+    const result = await reviewConsolidation({ proposal, settings, provider: engine, fallback: async () => original, record });
+    expect(result.decision?.outcome).toBe("accelerated");
+  });
+
+  it("is unavailable when the review would fall back to the Agent", async () => {
+    // No key resolves a provider; a provider for another model has no gate here.
+    const otherModel: DecisionProvider = { ...provider(), model: "jev-0.0.1" };
+    for (const engine of [null, otherModel]) {
+      expect(await consolidationReviewStatus(settings, engine)).toEqual({ enabled: true, mode: "active", available: false });
+      const fallback = vi.fn(async () => original);
+      await reviewConsolidation({ proposal, settings, provider: engine, fallback, record });
+      expect(fallback).toHaveBeenCalledOnce();
+    }
   });
 });

@@ -23,6 +23,51 @@ const criteria = {
 
 type ConsolidationReviewOutcome = JudgeOutcome & { decision?: DecisionReviewReport };
 
+/** The versioned Consolidation gate of the configured model, if it has one. */
+type ConsolidationGate = (typeof DECISION_PROVIDERS)[number]["models"][number]["consolidation"];
+
+/**
+ * The decision provider a review would ask, with the gate for its model, or
+ * null when there is none: no provider resolves (no key), the catalog holds
+ * no Consolidation gate for the model, or the provider resolved is not the
+ * configured one. The one rule both the review and its availability read.
+ */
+async function consolidationDecider(
+  settings: DecisionSettings,
+  provider?: DecisionProvider | null,
+): Promise<{ provider: DecisionProvider; gate: ConsolidationGate } | null> {
+  const resolved = provider === undefined ? await resolveDecisionProvider(settings) : provider;
+  if (!resolved) return null;
+  // This gate is versioned with the model; never transfer confidence thresholds blindly.
+  const gate = DECISION_PROVIDERS.find((p) => p.id === settings.provider)?.models
+    .find((model) => model.id === settings.model)?.consolidation;
+  if (!gate || resolved.id !== settings.provider || resolved.model !== settings.model) return null;
+  return { provider: resolved, gate };
+}
+
+/** Whether Consolidation's decision review is on, in which mode, and able to run. */
+export type ConsolidationReviewStatus = {
+  enabled: boolean;
+  mode: "shadow" | "active";
+  available: boolean;
+};
+
+/**
+ * What the Consolidate screen shows before a review runs: the same provider
+ * and gate {@link reviewConsolidation} requires, so "Review candidates" is
+ * offered only when the decision review would actually answer rather than
+ * fall back to the Agent. `off` reports as a disabled `shadow`, a mode it
+ * never runs in.
+ */
+export async function consolidationReviewStatus(
+  settings: DecisionSettings,
+  provider?: DecisionProvider | null,
+): Promise<ConsolidationReviewStatus> {
+  const mode = settings.tasks.consolidation;
+  if (mode === "off") return { enabled: false, mode: "shadow", available: false };
+  return { enabled: true, mode, available: (await consolidationDecider(settings, provider)) !== null };
+}
+
 /** The pilot only annotates the existing proposal. It has no structural write port. */
 export async function reviewConsolidation(input: {
   proposal: EnrichedProposal;
@@ -64,14 +109,9 @@ export async function reviewConsolidation(input: {
     const timer = setTimeout(() => deadline.abort(), 3_000);
     const signal = input.signal ? AbortSignal.any([input.signal, deadline.signal]) : deadline.signal;
     try {
-      const provider = input.provider === undefined ? await resolveDecisionProvider(settings) : input.provider;
-      if (!provider) { report.reason = "unavailable"; return null; }
-      // This gate is versioned with the model; never transfer confidence thresholds blindly.
-      const policy = DECISION_PROVIDERS.find((p) => p.id === settings.provider)?.models
-        .find((model) => model.id === settings.model)?.consolidation;
-      if (!policy || provider.id !== settings.provider || provider.model !== settings.model) {
-        report.reason = "unavailable"; return null;
-      }
+      const decider = await consolidationDecider(settings, input.provider);
+      if (!decider) { report.reason = "unavailable"; return null; }
+      const { provider, gate: policy } = decider;
       if (candidates.length > 120) { report.reason = "input-limit"; return null; }
       const verdicts: CandidateVerdict[] = [];
       for (let offset = 0; offset < candidates.length; offset += 12) {

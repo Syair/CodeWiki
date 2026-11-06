@@ -10,7 +10,7 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { runAskTurn, type AskResponse, type AskTurn } from "@/lib/wiki/ask/ask";
+import { parseAskTranscript, runAskTurn, type AskResponse } from "@/lib/wiki/ask/ask";
 import { askRoutingEnabled } from "@/lib/wiki/ask/ask-routing";
 import { OperationError } from "@/lib/outcome";
 import { handle, HttpError, parseBody } from "@/app/api/http-errors";
@@ -27,42 +27,16 @@ export const dynamic = "force-dynamic";
 const ASK_TIMEOUT_MS = 3 * 60_000;
 
 const MAX_QUESTION_CHARS = 2_000;
-/** Transcript turns accepted from the wire; the window re-bounds anyway. */
-const MAX_TRANSCRIPT_TURNS = 12;
-const MAX_TURN_CHARS = 8_000;
 
 const BodySchema = z.object({
   question: z
     .string()
     .transform((question) => question.trim().slice(0, MAX_QUESTION_CHARS))
     .pipe(z.string().min(1, "Missing question")),
-  /** Read leniently by {@link parseTranscript}: a malformed turn is dropped, not refused. */
+  /** Read leniently by {@link parseAskTranscript}: a malformed turn is dropped, not refused. */
   transcript: z.unknown().optional(),
   ...DefaultAgentSelectionFields,
 });
-
-/** The transcript is client-held state; parse it defensively and re-bound
- * every field — a hostile window must not become prompt bloat. */
-function parseTranscript(value: unknown): AskTurn[] {
-  if (!Array.isArray(value)) return [];
-  const turns: AskTurn[] = [];
-  for (const item of value.slice(-MAX_TRANSCRIPT_TURNS)) {
-    if (!item || typeof item !== "object") continue;
-    const record = item as Record<string, unknown>;
-    if (typeof record.question !== "string" || typeof record.answer !== "string") {
-      continue;
-    }
-    const pageSlugs = Array.isArray(record.pageSlugs)
-      ? record.pageSlugs.filter((s): s is string => typeof s === "string").slice(0, 8)
-      : [];
-    turns.push({
-      question: record.question.slice(0, MAX_TURN_CHARS),
-      answer: record.answer.slice(0, MAX_TURN_CHARS),
-      pageSlugs,
-    });
-  }
-  return turns;
-}
 
 export async function POST(req: Request) {
   return handle(async () => {
@@ -83,7 +57,7 @@ export async function POST(req: Request) {
       cwd,
       wikiDir,
       question,
-      transcript: parseTranscript(transcript),
+      transcript: parseAskTranscript(transcript),
       signal: cancel,
       // COD-208: a locate question asked of the frozen DeepSeek configuration
       // runs first with thinking off and an EvidencePack, and falls back once.

@@ -8,7 +8,7 @@ import { askEvidencePack } from "@/lib/evidence/ask-evidence";
 import type { EvidencePack } from "@/lib/evidence/pack";
 import { captureReferenceHashes } from "@/lib/drift/capture";
 import { _clearPageBodyCorpusCache } from "@/lib/wiki/search/body-search";
-import { ROUTED_RUNTIME_POLICY, observeAskTool, runAskTurn, type AskTurn } from "./ask";
+import { ROUTED_RUNTIME_POLICY, observeAskTool, parseAskTranscript, runAskTurn, type AskTurn } from "./ask";
 import type { PageFreshness } from "@/lib/wiki/freshness/page-freshness";
 import {
   FROZEN_ASK_CONFIGURATION,
@@ -94,6 +94,20 @@ async function grounded(response: unknown) {
   if (result.status !== "answered") throw new Error(`the turn did not answer: ${JSON.stringify(result)}`);
   return result;
 }
+
+describe("a transcript off the wire", () => {
+  it("keeps well-formed turns within the window and an answer's bounds", () => {
+    const turn = (i: number) => ({ question: `q${i}`, answer: `a${i}`, pageSlugs: Array.from({ length: 20 }, (_, n) => `p${n}`) });
+    const wire: unknown[] = [...Array.from({ length: 10 }, (_, i) => turn(i)), { question: 1, answer: "a" }, null];
+
+    const turns = parseAskTranscript(wire);
+
+    // The malformed tail is dropped, not refused; the rest is the window's last turns.
+    expect(turns.map((t) => t.question)).toEqual(["q6", "q7", "q8", "q9"]);
+    expect(turns.every((t) => t.pageSlugs.length === 8)).toBe(true);
+    expect(parseAskTranscript("not a transcript")).toEqual([]);
+  });
+});
 
 describe("the Ask prompt", () => {
   it("resends only the last six turns of the transcript", async () => {
