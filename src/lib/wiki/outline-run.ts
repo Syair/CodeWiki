@@ -22,7 +22,8 @@ import { readDecisionSettings } from "@/lib/decisions/store";
 
 import { mkdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { agentFailureDetail } from "@/lib/agents/failure";
+import { isCancellation } from "@/lib/agents/cancellation";
+import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "@/lib/agents/agent-json";
 import { surveyPath } from "@/lib/wiki/layout";
@@ -116,16 +117,6 @@ export type RunPipelineOptions = {
   /** Transient-backoff wait, injected so tests don't sit one out. */
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 };
-
-/**
- * The reason half of an "exited with code N" message. CLI agents print API
- * errors to stdout and exit 1 with an empty stderr, so the stream carrying the
- * message is picked by `agentFailureDetail`, not assumed here.
- */
-function detailSuffix(res: { stdout: string; stderr: string }): string {
-  const detail = agentFailureDetail(res);
-  return detail ? `: ${detail}` : "";
-}
 
 /**
  * Runs the Survey when the tagged scope requires it, then proposes Pages.
@@ -224,20 +215,28 @@ export async function runOutlinePipeline(opts: RunPipelineOptions): Promise<void
           appendSurveyMarkdown(projectPath, s);
           updatePlanningProgress(projectPath, {});
         };
-        const surveyResult = await agent.invoke(surveyPrompt, {
-          cwd,
-          signal,
-          onChunk,
-          attribution: { stage: "survey" },
-        });
-        if (signal.aborted) {
+        const surveyResult = await invokeWithTransientRetry(
+          () => agent.invoke(surveyPrompt, {
+            cwd,
+            signal,
+            onChunk,
+            attribution: { stage: "survey" },
+          }),
+          {
+            signal,
+            sleep,
+            // The failed attempt streamed into the Survey; the retry starts it over.
+            onRetry: () => {
+              if (stillOurs()) patchState(projectPath, { surveyMarkdown: "" });
+            },
+          },
+        );
+        if (isCancellation(surveyResult, signal)) {
           cancelRun();
           return;
         }
         if (surveyResult.code !== 0) {
-          failRun(
-            `Survey agent exited with code ${surveyResult.code}${detailSuffix(surveyResult)}`,
-          );
+          failRun(agentExitMessage("Survey agent", surveyResult));
           return;
         }
         const survey = getState(projectPath).surveyMarkdown.trim();

@@ -2069,7 +2069,7 @@ describe("fast batch refresh", () => {
         "needs-full-repair",
       ]);
       expect(result.pages[3].result).toMatchObject({
-        errors: ["fatal: the Agent crashed"],
+        errors: ["Refresh Agent exited with code 1: fatal: the Agent crashed"],
       });
       for (const slug of slugs.slice(0, 3)) {
         expect(await pageText(slug)).toContain(REFRESHED);
@@ -2434,7 +2434,7 @@ describe("fast batch refresh", () => {
     for (const { result: page } of result.pages) {
       expect(page).toMatchObject({
         status: "needs-full-repair",
-        errors: ["Error: invalid model selection"],
+        errors: ["Grouped refresh Agent exited with code 1: Error: invalid model selection"],
       });
     }
   });
@@ -2462,7 +2462,7 @@ describe("fast batch refresh", () => {
     for (const { result: page } of result.pages) {
       expect(page).toMatchObject({
         status: "needs-full-repair",
-        errors: ["API Error: 529 Overloaded"],
+        errors: ["Grouped refresh Agent exited with code 1: API Error: 529 Overloaded"],
       });
     }
     const [report] = await readRunReports(wikiDir);

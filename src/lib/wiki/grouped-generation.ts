@@ -1,4 +1,4 @@
-import { agentFailureDetail } from "@/lib/agents/failure";
+import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
 import { AgentCancelledError, isCancellation } from "@/lib/agents/cancellation";
 import type { GitPort } from "@/lib/git";
@@ -148,6 +148,8 @@ export async function generatePageGroup(input: {
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
   parentTimingId?: string;
+  /** Pause before the single transient-failure retry; tests shorten it. */
+  transientRetryDelayMs?: number;
 }): Promise<GroupedGenerationResult> {
   if (input.pages.length < 2 || input.pages.length > MAX_GROUPED_PAGES) {
     throw new Error(`Grouped generation requires 2-${MAX_GROUPED_PAGES} Pages.`);
@@ -197,20 +199,19 @@ export async function generatePageGroup(input: {
     }));
     const prompt = buildGroupedPagePrompt(pagePrompts);
 
-    const result = await timing.measure("model", () => input.agent.invoke(prompt, {
-      onTiming: timing.record,
-      cwd: input.cwd,
-      signal: input.signal,
-      attribution: { stage: "generation" },
-      onChunk: input.onChunk,
-    }), 1);
+    let attempt = 0;
+    const result = await invokeWithTransientRetry(
+      () => timing.measure("model", () => input.agent.invoke(prompt, {
+        onTiming: timing.record,
+        cwd: input.cwd,
+        signal: input.signal,
+        attribution: { stage: "generation" },
+        onChunk: input.onChunk,
+      }), ++attempt),
+      { signal: input.signal, delayMs: input.transientRetryDelayMs },
+    );
     if (isCancellation(result, input.signal)) throw new AgentCancelledError();
-    if (result.code !== 0) {
-      const detail = agentFailureDetail(result);
-      throw new Error(
-        `Grouped generation agent exited with code ${result.code}${detail ? `: ${detail}` : ""}`,
-      );
-    }
+    if (result.code !== 0) throw new Error(agentExitMessage("Grouped generation agent", result));
     completed = true;
     return {
       outputs: extractGroupedPageOutputs(result.stdout, input.pages.map((page) => page.id))

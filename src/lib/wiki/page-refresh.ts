@@ -18,11 +18,11 @@
  * Where the time goes is recorded per phase by {@link ./refresh-timing}.
  */
 
-import { agentFailureDetail, isTransientAgentFailure, sleepUnlessAborted, TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
+import { agentExitMessage, invokeWithTransientRetry, sleepUnlessAborted } from "@/lib/agents/failure";
 import { meteredAgent } from "@/lib/agents/metered";
 import { type Agent, type AgentInvokeOptions, type AgentResult } from "@/lib/agents/agent";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
-import { cancelledResult, isCancellation } from "@/lib/agents/cancellation";
+import { isCancellation } from "@/lib/agents/cancellation";
 import { systemGit, type GitPort } from "@/lib/git";
 import { checkPageDrift } from "@/lib/drift/check";
 import type { PageDriftReport } from "@/lib/drift/check";
@@ -693,44 +693,23 @@ async function validateCandidate(
 }
 
 /**
- * One Agent call under generation's transient rule (ADR-0007): a failure whose
- * own text names a busy provider or a broken transport gets exactly one more
- * attempt after a pause; anything else is final, so a crashed Agent still ends
- * in needs-full-repair. An abort while the call was still queued for capacity
- * reads as the cancel exit code, so a cancelled run maps the same way whether
- * or not its call had started.
+ * One refresh Agent call under ADR-0007's transient rule, with the pause
+ * charged to the group's Agent time. A crashed Agent is not retried, so it
+ * still ends in needs-full-repair.
  */
-async function invokeWithTransientRetry(
+function invokeRefreshAgent(
   agent: Agent,
   prompt: string,
   options: AgentInvokeOptions,
   retry: { delayMs?: number; clock: RefreshGroupClock },
 ): Promise<AgentResult> {
-  const cancelled = cancelledResult();
-  const invokeOnce = async (): Promise<AgentResult> => {
-    try {
-      return await agent.invoke(prompt, options);
-    } catch (error) {
-      if (options.signal?.aborted) return cancelled;
-      throw error;
-    }
-  };
-  const first = await invokeOnce();
-  if (options.signal?.aborted || !isTransientAgentFailure(first)) return first;
-  retry.clock.transientRetry();
-  await retry.clock.measure("agent", () =>
-    sleepUnlessAborted(retry.delayMs ?? TRANSIENT_RETRY_DELAY_MS, options.signal),
-  );
-  if (options.signal?.aborted) return cancelled;
-  return invokeOnce();
-}
-
-/** The reason a non-zero exit is reported, from whichever stream carried it. */
-function agentExitReason(label: string, result: AgentResult): string {
-  return (
-    agentFailureDetail(result) ??
-    `${label} exited with non-zero code ${String(result.code)}.`
-  );
+  return invokeWithTransientRetry(() => agent.invoke(prompt, options), {
+    signal: options.signal,
+    delayMs: retry.delayMs,
+    onRetry: () => retry.clock.transientRetry(),
+    sleep: (ms, signal) =>
+      retry.clock.measure("agent", () => sleepUnlessAborted(ms, signal)),
+  });
 }
 
 async function invokeProposal(
@@ -739,7 +718,7 @@ async function invokeProposal(
   attempt: number,
   clock: RefreshGroupClock,
 ): Promise<string | RefreshPageResult> {
-  const result = await invokeWithTransientRetry(
+  const result = await invokeRefreshAgent(
     opts.agent,
     prompt,
     {
@@ -758,7 +737,7 @@ async function invokeProposal(
       status: "needs-full-repair",
       slug: opts.slug,
       attempts: attempt,
-      errors: [agentExitReason("Refresh Agent", result)],
+      errors: [agentExitMessage("Refresh Agent", result)],
     };
   }
   return result.stdout;
@@ -1608,7 +1587,7 @@ async function runRefreshBatch(run: {
         if (group.length === 1) {
           await runMember(group[0].slug, group[0].prepared);
         } else {
-          const response = await invokeWithTransientRetry(
+          const response = await invokeRefreshAgent(
             groupAgent,
             groupedRefreshPrompt(group),
             {
@@ -1622,7 +1601,7 @@ async function runRefreshBatch(run: {
           if (isCancellation(response, opts.abortSignal)) {
             for (const { slug } of group) settle(slug, { status: "cancelled" });
           } else if (response.code !== 0) {
-            const reason = agentExitReason("Grouped refresh Agent", response);
+            const reason = agentExitMessage("Grouped refresh Agent", response);
             for (const { slug } of group) {
               settle(slug, {
                 status: "needs-full-repair",

@@ -796,7 +796,7 @@ export async function runAskTurn(input: RunAskTurnInput): Promise<AskResult> {
         // no pipeline transient retry, and its Agent makes one request per
         // provider round (ROUTED_RUNTIME_POLICY). Any failure hands over to
         // the fallback, which keeps its own bounded retries.
-        ...(options.routed ? { maxAttempts: 1, maxTransientRetries: 0 } : {}),
+        ...(options.routed ? { maxAttempts: 1, retryTransient: false } : {}),
       });
 
       if (!outcome.ok) {

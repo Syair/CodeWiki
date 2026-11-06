@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { createFakeAgent } from "@/lib/agents/agent";
 import { generateValidatedJson } from "./agent-json";
+import { cancelledResult } from "./cancellation";
+import { TRANSIENT_RETRY_DELAY_MS } from "./failure";
 
 /**
  * The shared agent→JSON→validate→retry loop (COD-46), tested in isolation
@@ -217,7 +219,7 @@ describe("generateValidatedJson", () => {
       extract,
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      maxTransientRetries: 0,
+      retryTransient: false,
     });
     expect(r.ok).toBe(false);
     // The bug this fixes: the message was "exited with code 1" and nothing else.
@@ -236,7 +238,7 @@ describe("generateValidatedJson", () => {
       extract,
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      transientBackoffMs: 10,
+      transientRetryDelayMs: 10,
       sleep: async (ms) => {
         waits.push(ms);
       },
@@ -270,7 +272,6 @@ describe("generateValidatedJson", () => {
           extract,
           schema: Schema,
           transform: (d) => ({ value: d.n }),
-          transientBackoffMs: 1,
           sleep: async () => {},
         }),
       };
@@ -305,7 +306,7 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(4);
   });
 
-  it("backs off exponentially and gives up after maxTransientRetries", async () => {
+  it("retries a still-busy provider once, never twice (ADR-0007)", async () => {
     const agent = createFakeAgent({ respond: OVERLOADED });
     const waits: number[] = [];
     const r = await generateValidatedJson<S, number>({
@@ -316,14 +317,12 @@ describe("generateValidatedJson", () => {
       schema: Schema,
       transform: (d) => ({ value: d.n }),
       maxAttempts: 1,
-      maxTransientRetries: 3,
-      transientBackoffMs: 100,
       sleep: async (ms) => {
         waits.push(ms);
       },
     });
-    expect(waits).toEqual([100, 200, 400]);
-    expect(agent.calls).toHaveLength(4);
+    expect(waits).toEqual([TRANSIENT_RETRY_DELAY_MS]);
+    expect(agent.calls).toHaveLength(2);
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/exited with code 1: API Error: 529/);
     // Still busy past the transient retries: a fallback can tell it from a
@@ -346,7 +345,7 @@ describe("generateValidatedJson", () => {
       extract,
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      maxTransientRetries: 0,
+      retryTransient: false,
     });
     expect(r).toMatchObject({ ok: false, cause: "transient", transientCause: "network", terminalReason: "network-error" });
     const exit = await generateValidatedJson<S, number>({
@@ -373,7 +372,6 @@ describe("generateValidatedJson", () => {
       extract,
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      maxTransientRetries: 5,
       sleep: async () => {
         ac.abort();
       },
@@ -384,8 +382,20 @@ describe("generateValidatedJson", () => {
     expect(agent.calls).toHaveLength(1);
   });
 
+  it("reads a call a decorator cancelled as a cancellation, not an Agent failure", async () => {
+    const r = await generateValidatedJson<S, number>({
+      agent: createFakeAgent({ respond: cancelledResult("codewiki: budget reached") }),
+      label: "Test",
+      buildPrompt: () => "p",
+      extract,
+      schema: Schema,
+      transform: (d) => ({ value: d.n }),
+    });
+    expect(r).toEqual({ ok: false, error: "Cancelled", cause: "cancelled" });
+  });
+
   it("announces each transient wait with the provider's own words", async () => {
-    const seen: Array<{ retry: number; delayMs: number; detail: string | null }> = [];
+    const seen: Array<{ delayMs: number; detail: string | null }> = [];
     const agent = createFakeAgent({ respond: [OVERLOADED, '{"n":2}'] });
     await generateValidatedJson<S, number>({
       agent,
@@ -394,12 +404,11 @@ describe("generateValidatedJson", () => {
       extract,
       schema: Schema,
       transform: (d) => ({ value: d.n }),
-      transientBackoffMs: 5,
+      transientRetryDelayMs: 5,
       sleep: async () => {},
       onTransientRetry: (info) => seen.push(info),
     });
     expect(seen).toHaveLength(1);
-    expect(seen[0].retry).toBe(1);
     expect(seen[0].delayMs).toBe(5);
     expect(seen[0].detail).toMatch(/529 Overloaded/);
   });

@@ -15,7 +15,7 @@
  * stays thin.
  */
 
-import { agentFailureDetail, isTransientAgentFailure, sleepUnlessAborted, TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
+import { agentExitMessage, invokeWithTransientRetry } from "@/lib/agents/failure";
 import { type Agent } from "@/lib/agents/agent";
 import { AgentCancelledError, CANCELLED_MESSAGE, isCancellation } from "@/lib/agents/cancellation";
 import {
@@ -78,9 +78,6 @@ import { applyCodeOwnedFrontmatter } from "./generated-frontmatter";
 import type { CandidateReference } from "./outline-schema";
 import { buildGenerationEvidence, generationEvidenceIsCurrent, type GenerationEvidence } from "./generation-evidence";
 import { createGenerationTiming } from "./generation-timing";
-
-// The retry pause is shared with Page refresh; it lives beside the classifier.
-export { TRANSIENT_RETRY_DELAY_MS } from "@/lib/agents/failure";
 
 /**
  * The References a Page already carries, read item by item: a Page sent for
@@ -567,27 +564,19 @@ async function runGenerationEngine(
       emit({ kind: "phase", phase: "agent-exited", code: result.code });
       return result;
     };
-    let { stdout, stderr, code, invocation } = await invokeOnce();
-    // ADR-0007: a busy provider or dropped transport gets one more attempt
-    // after a pause, separate from the validation retry. Anything else (a
-    // crashed Agent, an exhausted quota) is final.
-    if (code !== 0 && !abortSignal?.aborted && isTransientAgentFailure({ stdout, stderr, code, invocation })) {
-      const delayMs = opts.transientRetryDelayMs ?? TRANSIENT_RETRY_DELAY_MS;
-      emit({ kind: "agent-stderr", data: `CodeWiki: transient Agent failure (${agentFailureDetail({ stdout, stderr }) ?? `exit ${code}`}); retrying once in ${Math.round(delayMs / 1000)}s.\n` });
-      await sleepUnlessAborted(delayMs, abortSignal);
-      if (abortSignal?.aborted) throw new AgentCancelledError();
-      ({ stdout, stderr, code, invocation } = await invokeOnce());
-    }
+    // ADR-0007's transient retry, separate from the validation retry.
+    const result = await invokeWithTransientRetry(invokeOnce, {
+      signal: abortSignal,
+      delayMs: opts.transientRetryDelayMs,
+      onRetry: ({ delayMs, detail }) =>
+        emit({ kind: "agent-stderr", data: `CodeWiki: transient Agent failure (${detail ?? "no detail"}); retrying once in ${Math.round(delayMs / 1000)}s.\n` }),
+    });
+    const { stdout, code } = result;
     if (code !== 0) {
       // A cancel maps to the cancelled phase rather than an Agent failure —
       // otherwise a clean cancel surfaces as a scary error to the user.
-      if (isCancellation({ code }, abortSignal)) throw new AgentCancelledError();
-      // The CLI prints provider errors to stdout, so the reason is picked
-      // from whichever stream carried it rather than assumed to be stderr.
-      const detail = agentFailureDetail({ stdout, stderr });
-      throw new Error(
-        `Agent exited with non-zero code ${code}${detail ? `: ${detail}` : ""}`,
-      );
+      if (isCancellation(result, abortSignal)) throw new AgentCancelledError();
+      throw new Error(agentExitMessage("Agent", result));
     }
     emit({ kind: "phase", phase: "extracting" });
     const extracted = extractMdx(stdout);
