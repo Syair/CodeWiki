@@ -31,6 +31,7 @@ import { indexSymbols, OversizedSourceError, resolveSymbol } from "@/lib/drift/s
 import type { ResolvedSymbol } from "@/lib/drift/symbol";
 import { declarationNameNode } from "@/lib/drift/languages";
 import { langForPath, withTree, type LangId } from "@/lib/drift/treesitter";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_LINES, SCAN_LINE_CHARS } from "@/lib/source/window";
 import { mapBounded } from "@/lib/util/async";
 import { toPosixPath } from "@/lib/util/path";
@@ -225,10 +226,9 @@ function isRootSpelling(prefix: string): boolean {
 function candidatesOf(
   ctx: SymbolToolContext,
   prefix: unknown,
-  normalize: (p: string) => string | null,
 ): readonly string[] | null {
   if (typeof prefix !== "string" || isRootSpelling(prefix)) return ctx.files;
-  const normalized = normalize(prefix);
+  const normalized = normalizeRepositoryPath(prefix);
   if (normalized === null) return null;
   const within = ctx.files.filter((file) => file === normalized || file.startsWith(`${normalized}/`));
   return within.length > 0 ? within : null;
@@ -339,15 +339,11 @@ function symbolId(path: string, container: string | null | undefined, bare: stri
   return `${path}#${container ? `${container}.` : ""}${bare}`;
 }
 
-export async function findSymbol(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function findSymbol(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
   const limit = limitOf(args.limit, 20, MAX_SYMBOL_RESULTS);
-  const candidates = candidatesOf(ctx, args.path_prefix, normalize);
+  const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare, container } = splitSymbol(symbol);
 
@@ -422,14 +418,10 @@ export async function findSymbol(
   };
 }
 
-export async function readSymbol(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function readSymbol(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
-  const path = typeof args.path === "string" ? normalize(args.path) : null;
+  const path = typeof args.path === "string" ? normalizeRepositoryPath(args.path) : null;
   if (path === null || !ctx.allowed.has(path)) return { ok: false, error: ctx.pathError };
   const lang = langForPath(path);
   if (!lang) return { ok: false, error: SYMBOL_ERRORS.unsupported };
@@ -513,15 +505,11 @@ type FileReferences = {
   cut: boolean;
 };
 
-export async function findReferences(
-  ctx: SymbolToolContext,
-  args: Args,
-  normalize: (p: string) => string | null,
-): Promise<unknown> {
+export async function findReferences(ctx: SymbolToolContext, args: Args): Promise<unknown> {
   const symbol = typeof args.symbol === "string" ? args.symbol.trim() : "";
   if (!SYMBOL_PATTERN.test(symbol)) return { ok: false, error: SYMBOL_ERRORS.symbol };
   const limit = limitOf(args.limit, 50, MAX_REFERENCE_RESULTS);
-  const candidates = candidatesOf(ctx, args.path_prefix, normalize);
+  const candidates = candidatesOf(ctx, args.path_prefix);
   if (candidates === null) return { ok: false, error: ctx.pathError };
   const { bare } = splitSymbol(symbol);
 

@@ -2,11 +2,11 @@ import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFakeGit } from "@/test/fake-git";
+import { normalizeRepositoryPath } from "@/lib/repository-path";
 import { MAX_BYTES } from "@/lib/source/window";
 import { scratchDir } from "@/test/scratch-dir";
 import {
   createRepositoryToolExecutor,
-  normalizeRepositoryPath,
   observeRepositoryToolCall,
   observeToolResult,
 } from "./repository-tools";

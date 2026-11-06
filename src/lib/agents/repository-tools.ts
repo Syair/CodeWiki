@@ -25,8 +25,6 @@ import {
 import type { AgentToolDefinition } from "./agent";
 import { containsPath, toPosixPath } from "@/lib/util/path";
 
-export { normalizeRepositoryPath } from "@/lib/repository-path";
-
 const MAX_LIST_RESULTS = 500;
 const MAX_SEARCH_FILES = 500;
 const MAX_SEARCH_RESULTS = 100;
@@ -483,10 +481,10 @@ export function createRepositoryToolExecutor(
         };
         const answer =
           name === "find_symbol"
-            ? await findSymbol(context, args, normalizeRepositoryPath)
+            ? await findSymbol(context, args)
             : name === "read_symbol"
-              ? await readSymbol(context, args, normalizeRepositoryPath)
-              : await findReferences(context, args, normalizeRepositoryPath);
+              ? await readSymbol(context, args)
+              : await findReferences(context, args);
         return bounded(answer);
       }
 
