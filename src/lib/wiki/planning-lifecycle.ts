@@ -49,7 +49,7 @@ import {
   type BatchPageState,
 } from "./outline-state";
 import { runBatch, retryOnePage, type StartBatchOptions } from "./outline-batch";
-import { runCategorization } from "./categorize-run";
+import { categorizationOutcome, runCategorization } from "./categorize-run";
 import {
   buildCoverageReport,
   buildCoverageGraph,
@@ -377,16 +377,14 @@ export async function retryOutlineCategorization(
   } catch (err) {
     return failed(err instanceof Error ? err.message : String(err));
   }
-  if (!run.ok) return failed(run.message);
-  if (!run.rebalance.ok) return failed(run.rebalance.error);
+  const outcome = categorizationOutcome(run);
+  if (!outcome.ok) return failed(outcome.error);
 
   // Landed. Clear the notice, and point "Back to wiki" at a new shelf when the
   // pass minted one — the same landing rule the first pass applies.
-  const created =
-    run.rebalance.status === "applied" ? run.rebalance.created[0]?.slug : undefined;
   patchState(cwd, {
     categoryError: undefined,
-    ...(created ? { doneRedirectSlug: created } : {}),
+    ...(outcome.landing ? { doneRedirectSlug: outcome.landing } : {}),
   });
   await persistPlanningThroughput({ projectPath: cwd, wikiDir, context: "categorize-retry" });
   return ok(cwd);

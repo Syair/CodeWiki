@@ -41,7 +41,7 @@ import { isCancellation } from "@/lib/agents/cancellation";
 import { configuredAgentCapacity } from "@/lib/agents/capacity";
 import type { CallerAuthority } from "@/lib/wiki/caller-authority";
 import type { ProjectAgentTelemetry } from "@/lib/wiki/agent-telemetry";
-import { rebalanceCategories } from "@/lib/wiki/category-service";
+import { categorizationOutcome, runCategorization } from "@/lib/wiki/categorize-run";
 import { loadPageDocs } from "@/lib/wiki/wiki-pages";
 import { joinPage } from "@/lib/drift/frontmatter";
 import { deletePage } from "@/lib/wiki/write";
@@ -88,9 +88,11 @@ export type GenerateFn = (
   opts: GenerateExecutionOptions,
 ) => Promise<GenerateExecutionResult>;
 
-/** The Category rollup call (ADR-0032), injectable for the same reason — the
- *  batch-completion hook is testable without a real Agent or filesystem. */
-export type CategorizeFn = typeof rebalanceCategories;
+/** The Categorization operation (ADR-0032, COD-173), injectable for the same
+ *  reason — the batch-completion hook is testable without a real Agent or
+ *  filesystem. The whole operation, not the bare rollup: its HEAD precondition
+ *  and role stamping hold for the first pass exactly as for the retry. */
+export type CategorizeFn = typeof runCategorization;
 export type GenerateGroupFn = typeof generatePageGroup;
 export type UpdateBacklogStatusFn = typeof transitionProposals;
 
@@ -396,7 +398,7 @@ export type StartBatchOptions = {
   wikiDir: string;
   /** Generation call; defaults to the real `generatePage`. Injected in tests. */
   generate?: GenerateFn;
-  /** Category reconciliation call; defaults to `rebalanceCategories`. */
+  /** Category reconciliation call; defaults to `runCategorization`. */
   categorize?: CategorizeFn;
   /** Opt-in pilot. Ordinary generation stays single-Page when false/omitted. */
   groupedGeneration?: boolean;
@@ -546,7 +548,7 @@ async function runBatchEngine(
     cwd,
     wikiDir,
     generate = generatePage,
-    categorize = rebalanceCategories,
+    categorize = runCategorization,
     groupedGeneration = process.env.CODEWIKI_GROUPED_GENERATION === "1",
     generateGroup = generatePageGroup,
     commitBatch = commitWikiBatch,
@@ -753,25 +755,21 @@ async function runBatchEngine(
   if (shouldReconcileCategories && !signal.aborted) {
     transitionPhase(projectPath, "categorizing");
     try {
-      {
-        // Publication resolves and trunk-checks the anchor for every Category
-        // page it stamps, so this no longer pre-reads HEAD to hand one over.
-        const res = await timing.measure("categorize", () => categorize({
-          wikiDir,
-          agent,
-          cwd,
-          authority: OUTLINE_BATCH_AUTHORITY,
-          signal,
-          onChunk: (chunk) => {
-            if (stillOurs()) appendCategoryStdout(projectPath, chunk);
-          },
-        }));
-        if (!signal.aborted && res.ok && res.status === "applied") {
-          // category-service owns the one routing-map rebuild for its writes.
-          categoryLanding = res.created[0]?.slug;
-        } else if (!signal.aborted && !res.ok) {
-          categoryFailure = res.error;
-        }
+      const run = await timing.measure("categorize", () => categorize({
+        wikiDir,
+        agent,
+        cwd,
+        authority: OUTLINE_BATCH_AUTHORITY,
+        signal,
+        onChunk: (chunk) => {
+          if (stillOurs()) appendCategoryStdout(projectPath, chunk);
+        },
+      }));
+      if (!signal.aborted) {
+        // category-service owns the one routing-map rebuild for its writes.
+        const outcome = categorizationOutcome(run);
+        if (outcome.ok) categoryLanding = outcome.landing;
+        else categoryFailure = outcome.error;
       }
     } catch (err) {
       if (!signal.aborted) {

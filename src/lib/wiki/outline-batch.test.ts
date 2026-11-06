@@ -24,6 +24,8 @@ import {
 } from "./outline-state";
 import type { PageType } from "./schema";
 import type { CommitWikiBatch } from "./batch-commit";
+import type { CategorizationResult } from "./categorize-run";
+import type { RebalanceResult } from "./category-service";
 import { writePage } from "./write";
 import * as publication from "./publication";
 import { resolveAnchor, type ResolvedAnchor } from "./publication";
@@ -57,6 +59,13 @@ async function mintTestAnchor(): Promise<ResolvedAnchor> {
 }
 
 const PROJECT = "/tmp/outline-batch-test";
+
+/** A Categorization run whose rollup answered `rebalance`. */
+const rolledUp = (rebalance: RebalanceResult): CategorizationResult => ({
+  ok: true,
+  stamped: [],
+  rebalance,
+});
 const agent = createFakeAgent({ respond: "" });
 
 function queued(id: string, type: PageType = "flow"): BatchPageState {
@@ -168,7 +177,7 @@ describe("runBatch", () => {
         enteredCategorize();
         input.onChunk?.("Grouping top-level Pages…");
         await categorizeStarted;
-        return { ok: true, status: "skipped-small", pageCount: 1 };
+        return rolledUp({ ok: true, status: "skipped-small", pageCount: 1 });
       },
     });
 
@@ -295,13 +304,13 @@ describe("runBatch", () => {
       let calls = 0;
       const categorize: CategorizeFn = async () => {
         calls++;
-        return {
+        return rolledUp({
           ok: true,
           status: "applied",
           created: [{ id: "C1", slug: "coverage-planning", title: "Coverage & planning" }],
           reused: [],
           dissolved: [],
-        };
+        });
       };
       // cwd must be a real git repo so the head-sha stamp resolves; the worktree is one.
       await runBatch({ projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate, categorize });
@@ -314,6 +323,49 @@ describe("runBatch", () => {
     }
   });
 
+  it("runs the batch's Category pass as the whole Categorization operation", async () => {
+    // The first pass and the Summary retry are one recipe (COD-173): the role
+    // migration stamps a legacy overview as an Area before the rollup draws
+    // Categories over the top-level candidates.
+    const wikiDir = await scratchDir("codewiki-batch-recipe-");
+    try {
+      const legacy = [
+        "---",
+        "id: LEGACY_AREA",
+        "title: Legacy area",
+        "type: overview",
+        "provenance: outline",
+        "generated_at_sha: abc123",
+        "---",
+        "",
+        "Body.",
+        "",
+      ].join("\n");
+      await writePage("legacy-area", legacy, { wikiDir });
+      seedBatch([queued("a", "overview")]);
+      // cwd must be a real git repo so the HEAD precondition holds; the worktree is one.
+      await runBatch({ projectPath: PROJECT, agent, cwd: process.cwd(), wikiDir, generate: okGenerate });
+
+      expect(await readFile(join(wikiDir, "legacy-area.mdx"), "utf8")).toMatch(/^role: area$/m);
+      expect(getState(PROJECT).categoryError).toBeUndefined();
+    } finally {
+      await rm(wikiDir, { recursive: true, force: true });
+    }
+  });
+
+  it("reports the Category pass's git precondition on the Summary", async () => {
+    const cwd = await scratchDir("codewiki-batch-nogit-");
+    try {
+      seedBatch([queued("a", "overview")]);
+      await runBatch({ projectPath: PROJECT, agent, cwd, wikiDir: join(cwd, ".codewiki"), generate: okGenerate });
+
+      expect(getState(PROJECT).phase).toBe("summary");
+      expect(getState(PROJECT).categoryError).toMatch(/requires a git repository with a HEAD commit/);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+
   it("reconciles Categories after an ordinary batch creates a root Page", async () => {
     const wikiDir = await scratchDir("codewiki-batch-rebalance-");
     try {
@@ -321,7 +373,7 @@ describe("runBatch", () => {
       let calls = 0;
       const categorize: CategorizeFn = async () => {
         calls++;
-        return { ok: true, status: "skipped-small", pageCount: 0 };
+        return rolledUp({ ok: true, status: "skipped-small", pageCount: 0 });
       };
       await runBatch({
         projectPath: PROJECT,
@@ -343,7 +395,7 @@ describe("runBatch", () => {
     let calls = 0;
     const categorize: CategorizeFn = async () => {
       calls++;
-      return { ok: true, status: "skipped-small", pageCount: 0 };
+      return rolledUp({ ok: true, status: "skipped-small", pageCount: 0 });
     };
     await runBatch({
       projectPath: PROJECT,
@@ -361,7 +413,7 @@ describe("runBatch", () => {
     const wikiDir = await scratchDir("codewiki-batch-rebalance-fail-");
     try {
       seedBatch([queued("root-page")]);
-      const categorize: CategorizeFn = async () => ({
+      const categorize: CategorizeFn = async () => rolledUp({
         ok: false,
         error: "Categorizing agent exited with code 1: API Error: 529 Overloaded",
       });
@@ -399,7 +451,7 @@ describe("runBatch", () => {
         attempts: 1,
         message: "boom",
       });
-      const categorize: CategorizeFn = async () => ({
+      const categorize: CategorizeFn = async () => rolledUp({
         ok: false,
         error: "category plan did not cover every Page",
       });
@@ -427,7 +479,7 @@ describe("runBatch", () => {
     try {
       seedBatch([queued("root-page")]);
       patchState(PROJECT, { categoryError: "left over from an earlier batch" });
-      const categorize: CategorizeFn = async () => ({
+      const categorize: CategorizeFn = async () => rolledUp({
         ok: true,
         status: "skipped-small",
         pageCount: 1,
@@ -656,7 +708,7 @@ describe("runBatch", () => {
         wikiDir,
         generate,
         groupedGeneration: false,
-        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+        categorize: async () => rolledUp({ ok: true, status: "skipped-small", pageCount: 0 }),
       });
 
       const a = getState(PROJECT).batch.find((page) => page.id === "a");
@@ -710,7 +762,7 @@ describe("runBatch", () => {
         wikiDir,
         generate,
         groupedGeneration: false,
-        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+        categorize: async () => rolledUp({ ok: true, status: "skipped-small", pageCount: 0 }),
       });
 
       expect(seen).toHaveLength(1);
@@ -759,7 +811,7 @@ describe("runBatch", () => {
         wikiDir,
         generate,
         groupedGeneration: false,
-        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+        categorize: async () => rolledUp({ ok: true, status: "skipped-small", pageCount: 0 }),
       });
 
       const a = await readFile(join(wikiDir, "a.mdx"), "utf8");
@@ -802,7 +854,7 @@ describe("runBatch", () => {
         wikiDir,
         generate,
         groupedGeneration: false,
-        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+        categorize: async () => rolledUp({ ok: true, status: "skipped-small", pageCount: 0 }),
       });
 
       expect(getState(PROJECT).batch.find((page) => page.id === "a")?.status).toBe("done");
@@ -831,7 +883,7 @@ describe("runBatch", () => {
         wikiDir,
         generate,
         groupedGeneration: false,
-        categorize: async () => ({ ok: true, status: "skipped-small", pageCount: 0 }),
+        categorize: async () => rolledUp({ ok: true, status: "skipped-small", pageCount: 0 }),
       });
 
       expect(getState(PROJECT).batch[0]?.status).toBe("failed");
