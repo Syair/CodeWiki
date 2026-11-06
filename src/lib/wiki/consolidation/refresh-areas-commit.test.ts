@@ -104,6 +104,7 @@ describe("committing a reviewed proposal", () => {
     expect(proposal.assignments.length).toBeGreaterThan(0);
 
     const committed = await commitAreaRefresh({
+      authority: "human",
       cwd,
       wikiDir,
       strategy: "assign",
@@ -137,6 +138,7 @@ describe("committing a reviewed proposal", () => {
     coverage.buildCoverageGraph.mockResolvedValueOnce(graph()).mockResolvedValue(grown);
 
     const committed = await commitAreaRefresh({
+      authority: "human",
       cwd,
       wikiDir,
       strategy: "assign",
@@ -155,6 +157,7 @@ describe("committing a reviewed proposal", () => {
       git,
     });
     await commitAreaRefresh({
+      authority: "human",
       cwd,
       wikiDir,
       strategy: "assign",
@@ -177,6 +180,7 @@ describe("what a refusal costs", () => {
     const before = await readFile(join(wikiDir, "alpha.mdx"), "utf8");
 
     const committed = await commitAreaRefresh({
+      authority: "human",
       cwd,
       wikiDir,
       strategy: "assign",
@@ -191,6 +195,7 @@ describe("what a refusal costs", () => {
 
   it("refuses a rejected title before it costs a Coverage graph", async () => {
     const committed = await commitAreaRefresh({
+      authority: "human",
       cwd,
       wikiDir,
       strategy: "assign",

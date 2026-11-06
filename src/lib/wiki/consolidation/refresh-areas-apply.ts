@@ -136,10 +136,10 @@ export async function commitAreaRefresh(input: {
   token: string;
   names: NamedNewArea[];
   /**
-   * Who applies the plan (ADR-0059). Refresh Areas is applied only from the
-   * web app, for the person who reviewed it, so that is the default.
+   * Who applies the plan (ADR-0059). Required, so no entry point can inherit
+   * a privileged authority by omission.
    */
-  authority?: CallerAuthority;
+  authority: CallerAuthority;
   git?: GitPort;
   selectedAssignments?: string[];
   selectedNewAreas?: string[];
@@ -173,7 +173,7 @@ export async function commitAreaRefresh(input: {
       plan,
       names: input.names,
       cwd: input.cwd,
-      authority: input.authority ?? "human",
+      authority: input.authority,
       ...(input.git ? { git: input.git } : {}),
       ...(input.selectedAssignments ? { selectedAssignments: input.selectedAssignments } : {}),
       ...(input.selectedNewAreas ? { selectedNewAreas: input.selectedNewAreas } : {}),

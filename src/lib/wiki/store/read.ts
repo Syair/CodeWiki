@@ -135,12 +135,6 @@ export function isValidSlug(slug: string): boolean {
 }
 
 /**
- * The lenient top-level scalar reader lives with the Page codec; re-exported
- * here only for the app routes that still import it from the store.
- */
-export { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
-
-/**
  * Pull the H2 headings out of an MDX source for the "On this page" rail.
  * Strips frontmatter and fenced code blocks first so headings *inside* example
  * code don't appear in the table of contents.

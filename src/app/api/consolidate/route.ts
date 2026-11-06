@@ -161,6 +161,8 @@ export async function POST(req: Request) {
           names: body.names,
           selectedAssignments: body.selectedAssignments,
           selectedNewAreas: body.selectedNewAreas,
+          // The person who reviewed this proposal in the web app (ADR-0059).
+          authority: "human",
         });
         return NextResponse.json({
           ok: true,

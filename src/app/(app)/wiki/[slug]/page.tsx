@@ -1,9 +1,7 @@
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
-import {
-  extractH2Headings,
-  parseFrontmatterScalars,
-} from "@/lib/wiki/store/read";
+import { extractH2Headings } from "@/lib/wiki/store/read";
+import { parseFrontmatterScalars } from "@/lib/wiki/page/frontmatter";
 import { listPagesWithFrontmatter } from "@/lib/wiki/store/wiki-pages";
 import { loadWikiPagesCached } from "@/lib/wiki/store/wiki-index";
 import type { CompiledPage } from "@/lib/wiki/page/compile-core";

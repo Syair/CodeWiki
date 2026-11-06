@@ -7,7 +7,7 @@
 
 import { z } from "zod";
 import { parseConfirmation } from "@/app/api/confirmation";
-import { splitPage } from "@/lib/wiki/page/frontmatter";
+import { parseFrontmatterScalars, splitPage } from "@/lib/wiki/page/frontmatter";
 import { HttpError } from "@/app/api/http-errors";
 import {
   AgentSelectionFields,
@@ -16,7 +16,7 @@ import {
   type ProjectTarget,
 } from "@/app/api/preamble";
 import type { StartGenRunInput } from "@/lib/wiki/generation/gen-run";
-import { parseFrontmatterScalars, readPage } from "@/lib/wiki/store/read";
+import { readPage } from "@/lib/wiki/store/read";
 import { PAGE_TYPES, PROVENANCE, type PageType } from "@/lib/wiki/page/schema";
 
 export const GenerateBodySchema = z
